@@ -9,11 +9,17 @@ export function ComputerControlButton({
   computerId,
   onTakeControl,
   prominent = false,
+  problemElsewhere = false,
 }: {
   computerId: string;
   onTakeControl?: () => void;
   /** Take control drawn solid rather than outlined: where it is the one action offered, over the Bot's screen. */
   prominent?: boolean;
+  /**
+   * The caller says the problem itself, in its own status line beside this button. The strip over
+   * the Bot's screen is one row tall: a second line under the button covered the screen's own words.
+   */
+  problemElsewhere?: boolean;
 }) {
   const { control, busy, problem, change, someoneElse } =
     useComputerControl(computerId);
@@ -39,7 +45,7 @@ export function ComputerControlButton({
           Finishing the current action…
         </span>
       ) : null}
-      {problem ? (
+      {problem && !problemElsewhere ? (
         <span className="max-w-64 text-xs text-destructive" role="alert">
           {problem}
         </span>

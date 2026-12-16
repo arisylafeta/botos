@@ -28,6 +28,7 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
+import { GlassIconButton } from "@/components/liquid";
 import { RoutineComposerButton } from "@/components/routines/new-routine-button";
 import {
   classifyAttachment,
@@ -39,6 +40,7 @@ import {
 import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
 import { Button } from "../../ui/button";
+import "../chat-liquid.css";
 import { AttachmentStrip } from "./attachment-strip";
 import {
   attachmentsConfigFor,
@@ -129,11 +131,10 @@ const MAX_HEIGHT_PX = 220;
  * The box itself, the same in a conversation and on Home: a card floating in the column's own
  * padding (never docked behind a rule), a little more lift than a list card because it is the one
  * thing on the screen meant to be reached for, and its edge takes the accent while it has focus.
- * No blur: the panel behind it is already frosted, and a second filter under every keystroke is
- * the cost with nothing to show for it.
+ * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
+ * behind it; Home lays a wash of colour under the box and frosts it there.
  */
-const COMPOSER_SURFACE =
-  "liquid-card rounded-card shadow-glass-2 transition-[border-color] duration-fast ease-out focus-within:border-[color-mix(in_oklab,var(--ring)_55%,var(--glass-hairline))] dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground)_3%)]";
+const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-card";
 
 /** The quiet controls in the box's bottom row: muted until pointed at. */
 const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";
@@ -1539,22 +1540,41 @@ export function Composer({
   const sendLabel = parking ? "Queue message" : "Send message";
   const callAction =
     draft.isEmpty && draft.attachments.length === 0 ? voiceCall : undefined;
-  const actionClassName = cn("p-0", CONTROL_HIT, compact ? "self-end" : null);
+  /*
+   * ONE BUTTON, THREE JOBS. Stop, call and send are the same round button in the same place, so it
+   * is one element whose icon changes: the kit blurs the old icon out and the new one in, and the
+   * glass does not blink between a turn starting and the stop square appearing. It is the box's one
+   * tinted piece of glass (the primary colour); everything beside it is quiet.
+   */
+  const actionClassName = cn(
+    "bg-primary text-primary-foreground",
+    CONTROL_HIT,
+    compact ? "self-end" : null,
+  );
+  const actionIcon = "[&_svg]:size-4.5!";
   const primaryAction = canStop ? (
-    <Button
+    <GlassIconButton
       aria-label="Stop the Bot"
-      className={actionClassName}
+      className={cn(actionClassName, "[&_svg]:size-3.5!")}
       data-slot="composer-stop"
       data-testid="composer-stop"
+      icon={<IconPlayerStopFilled />}
+      key="action"
+      material="tinted"
       onClick={onStop}
-      size="icon-sm"
+      pull={false}
       type="button"
-    >
-      <IconPlayerStopFilled className="size-3.5" />
-    </Button>
+    />
   ) : callAction ? (
-    <Button
+    <GlassIconButton
       aria-label={callAction.active ? "Show voice call" : "Start voice call"}
+      className={cn(actionClassName, actionIcon)}
+      disabled={disabled || dictation.busy || !callAction.supported}
+      icon={<IconWaveform stroke={1.75} />}
+      key="action"
+      material="tinted"
+      onClick={callAction.onStart}
+      pull={false}
       title={
         callAction.supported
           ? callAction.active
@@ -1562,25 +1582,20 @@ export function Composer({
             : "Call this Bot"
           : "Voice calls need a microphone and a secure (HTTPS) connection"
       }
-      className={actionClassName}
-      disabled={disabled || dictation.busy || !callAction.supported}
-      onClick={callAction.onStart}
-      size="icon-sm"
       type="button"
-    >
-      <IconWaveform className="size-4.5" stroke={1.75} />
-    </Button>
+    />
   ) : (
-    <Button
+    <GlassIconButton
       aria-label={sendLabel}
-      className={actionClassName}
+      className={cn(actionClassName, actionIcon)}
       data-slot="composer-send"
       disabled={!canSend}
-      size="icon-sm"
+      icon={<IconArrowUp stroke={2} />}
+      key="action"
+      material="tinted"
+      pull={false}
       type="submit"
-    >
-      <IconArrowUp className="size-4.5" stroke={2} />
-    </Button>
+    />
   );
 
   /**
@@ -1748,7 +1763,14 @@ export function Composer({
                 ) : null}
                 {/* No attachments and nothing else behind a plus, so no plus: a disabled one that
                     explained nothing read as broken. */}
-                {routine ? <RoutineComposerButton {...routine} /> : null}
+                {routine ? (
+                  // Dressed from here to match the row (32px, muted until pointed at, an 18px
+                  // icon): the button is `components/routines`' own and came 36px and full
+                  // strength. Asked of its owner in STATUS.md; this wrapper goes when it lands.
+                  <span className="contents [&_[data-slot=composer-routine]]:size-8 [&_[data-slot=composer-routine]]:text-muted-foreground [&_[data-slot=composer-routine]]:hover:text-foreground [&_svg]:size-4.5!">
+                    <RoutineComposerButton {...routine} />
+                  </span>
+                ) : null}
                 {modelPicker}
               </div>
               <div className="flex shrink-0 items-center gap-2">

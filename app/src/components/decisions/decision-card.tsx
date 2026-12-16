@@ -3,10 +3,11 @@ import { type RegisterableHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Badge, type Tone } from "@/components/gallery/frame";
-import { Button } from "@/components/ui/button";
+import { PrimaryButton } from "@/components/liquid";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNewestDecision } from "./newest-decision";
+import "@/components/channels/chat-liquid.css";
 
 /** One answer a person can give. */
 export type DecisionOption = {
@@ -135,7 +136,12 @@ export function DecisionCard({
   return (
     <figure
       ref={card}
-      className="liquid-card my-2 w-full max-w-2xl overflow-hidden rounded-card"
+      // Glass while it waits on the person (the thing on the screen to reach for), a plain card
+      // once it is answered and has become part of the record.
+      className={cn(
+        "my-2 w-full max-w-2xl overflow-hidden rounded-card",
+        waiting ? "chat-glass chat-glass-inline" : "liquid-card",
+      )}
       data-slot="decision-card"
     >
       <figcaption className="flex items-start gap-4 px-4 pt-4 pb-2">
@@ -271,13 +277,15 @@ export function DecisionCard({
               </p>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">
-              <Button disabled={!canSend} onClick={send}>
+              {/* The card's one answer, in the kit's tinted glass: its words change with the row
+                  picked, and the glass blurs one label out and the next in. */}
+              <PrimaryButton disabled={!canSend} onClick={send} pull={false}>
                 {submitting
                   ? "Sending…"
                   : picked === OTHER
                     ? "Send"
                     : (pickedOption?.label ?? "Send")}
-              </Button>
+              </PrimaryButton>
             </div>
           </motion.div>
         ) : null}

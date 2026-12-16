@@ -412,6 +412,7 @@ export function ComputerView({
     control,
     busy: changingControl,
     change: changeControl,
+    problem: controlProblem,
     refresh: refreshControl,
     someoneElse,
   } = useComputerControl(computerId, !settled);
@@ -846,20 +847,34 @@ export function ComputerView({
                     <ChannelAvatar participantIds={[computerId]} size={18} />
                   </span>
                 ) : null}
-                <span className="min-w-0 truncate">
-                  {!control
-                    ? "Checking who has control…"
-                    : control.transitioning
-                      ? "Finishing the current action…"
-                      : someoneElse
-                        ? "Someone else has control."
-                        : // Who holds the wheel, which is always true; whether it is acting right now, the page shows.
-                          `${name ?? "The Bot"} has control`}
+                {/* One line either way: what went wrong with the wheel takes the place of who has
+                    it, in full on hover, instead of a second line that covered the screen. */}
+                <span
+                  className={cn(
+                    "min-w-0",
+                    controlProblem
+                      ? "line-clamp-2 text-destructive text-xs"
+                      : "truncate",
+                  )}
+                  role={controlProblem ? "alert" : undefined}
+                  title={controlProblem ?? undefined}
+                >
+                  {controlProblem
+                    ? controlProblem
+                    : !control
+                      ? "Checking who has control…"
+                      : control.transitioning
+                        ? "Finishing the current action…"
+                        : someoneElse
+                          ? "Someone else has control."
+                          : // Who holds the wheel, which is always true; whether it is acting right now, the page shows.
+                            `${name ?? "The Bot"} has control`}
                 </span>
               </span>
               <ComputerControlButton
                 computerId={computerId}
                 onTakeControl={openExpanded}
+                problemElsewhere
                 prominent
               />
             </div>

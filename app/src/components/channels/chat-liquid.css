@@ -1,0 +1,315 @@
+/*
+ * The conversation screens' own glass (area B): the composer's surface, the wash of colour Home
+ * lays behind it, and the bubbles. Everything reads the shared tokens of ../../liquid.css and the
+ * theme, so the three skins and dark mode follow by themselves; there is no colour literal here but
+ * the white of a highlight and the black of a shadow.
+ *
+ * In Tailwind's `components` layer, like liquid.css, so a utility on the same element still wins.
+ */
+@layer components {
+  /*
+   * ── The composer ────────────────────────────────────────────────────────────────────────────
+   * A lens laid on the panel: brighter along its top edge than at its foot, a rim of light just
+   * inside its border, and a shadow that carries a little of the accent, as glass throws the colour
+   * of what is under it.
+   */
+  .chat-glass {
+    position: relative;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 94%, transparent) 0%,
+      color-mix(in oklab, var(--card) 76%, transparent) 100%
+    );
+    border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95),
+      inset 0 0 0 1px rgb(255 255 255 / 0.4),
+      0 1px 2px rgb(15 23 42 / 0.05),
+      0 18px 38px -14px color-mix(in oklab, var(--ring) 34%, transparent),
+      0 8px 20px -12px rgb(15 23 42 / 0.12);
+  }
+  .dark .chat-glass {
+    background: linear-gradient(
+      180deg,
+      color-mix(
+          in oklab,
+          color-mix(in oklab, var(--card), var(--foreground) 9%) 82%,
+          transparent
+        )
+        0%,
+      color-mix(
+          in oklab,
+          color-mix(in oklab, var(--card), var(--foreground) 3%) 72%,
+          transparent
+        )
+        100%
+    );
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      inset 0 0 0 1px rgb(255 255 255 / 0.03),
+      0 1px 2px rgb(0 0 0 / 0.3),
+      0 20px 44px -16px color-mix(in oklab, var(--ring) 38%, transparent),
+      0 12px 28px -12px rgb(0 0 0 / 0.5);
+  }
+  /* The box that takes typing: its edge takes the accent while focus is inside it. */
+  .chat-glass-focus {
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .chat-glass-focus::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--ring) 16%, transparent),
+      inset 0 0 18px color-mix(in oklab, var(--ring) 10%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .chat-glass-focus:focus-within {
+    border-color: color-mix(in oklab, var(--ring) 36%, transparent);
+  }
+  .chat-glass-focus:focus-within::after {
+    opacity: 1;
+  }
+
+  /*
+   * In the transcript, where a scroller clips whatever reaches past it: the same lens with a
+   * shadow that stays close under the card, so nothing is cut off in a straight line below it.
+   */
+  .chat-glass-inline,
+  .dark .chat-glass-inline {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95),
+      inset 0 0 0 1px rgb(255 255 255 / 0.4),
+      0 1px 2px rgb(15 23 42 / 0.06);
+  }
+  .dark .chat-glass-inline {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      inset 0 0 0 1px rgb(255 255 255 / 0.03),
+      0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  /*
+   * Over Home's wash there is something to frost, so there the box blurs what is behind it and
+   * lets more of it through.
+   */
+  .chat-hero .chat-glass {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 84%, transparent) 0%,
+      color-mix(in oklab, var(--card) 58%, transparent) 100%
+    );
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+  }
+  .dark .chat-hero .chat-glass {
+    background: linear-gradient(
+      180deg,
+      color-mix(
+          in oklab,
+          color-mix(in oklab, var(--card), var(--foreground) 10%) 70%,
+          transparent
+        )
+        0%,
+      color-mix(
+          in oklab,
+          color-mix(in oklab, var(--card), var(--foreground) 4%) 52%,
+          transparent
+        )
+        100%
+    );
+  }
+
+  /*
+   * ── Home's wash ─────────────────────────────────────────────────────────────────────────────
+   * Three soft fields of colour behind the composer and the Bot cards: the accent, and the accent
+   * turned a little either way round the wheel. Clear glass needs something to bend; over the flat
+   * panel it reads as a grey pill. A real element with plain gradients, because the kit's glass
+   * does not see masks, filters or pseudo-elements. It never moves: a wash that drifted would make
+   * the frosted box above it blur again on every frame.
+   */
+  .chat-aurora {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        30rem 15rem at 50% 42%,
+        color-mix(in oklab, var(--ring) var(--chat-wash-a), transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        20rem 12rem at 33% 61%,
+        color-mix(
+          in oklab,
+          oklch(from var(--ring) l c calc(h - 58)) var(--chat-wash-b),
+          transparent
+        ),
+        transparent 72%
+      ),
+      radial-gradient(
+        20rem 12rem at 67% 61%,
+        color-mix(
+          in oklab,
+          oklch(from var(--ring) l c calc(h + 44)) var(--chat-wash-c),
+          transparent
+        ),
+        transparent 72%
+      );
+    --chat-wash-a: 34%;
+    --chat-wash-b: 22%;
+    --chat-wash-c: 17%;
+  }
+  .dark .chat-aurora {
+    --chat-wash-a: 40%;
+    --chat-wash-b: 26%;
+    --chat-wash-c: 20%;
+  }
+  @media (max-width: 767px) {
+    .chat-aurora {
+      background:
+        radial-gradient(
+          22rem 13rem at 50% 11rem,
+          color-mix(in oklab, var(--ring) var(--chat-wash-a), transparent),
+          transparent 72%
+        ),
+        radial-gradient(
+          15rem 11rem at 18% 27rem,
+          color-mix(
+            in oklab,
+            oklch(from var(--ring) l c calc(h - 58)) var(--chat-wash-b),
+            transparent
+          ),
+          transparent 72%
+        ),
+        radial-gradient(
+          15rem 11rem at 84% 29rem,
+          color-mix(
+            in oklab,
+            oklch(from var(--ring) l c calc(h + 44)) var(--chat-wash-c),
+            transparent
+          ),
+          transparent 72%
+        );
+    }
+  }
+
+  /*
+   * ── A float of ours ─────────────────────────────────────────────────────────────────────────
+   * The picker under the To field and the lists the composer opens: the shared float, growing out
+   * of the edge it hangs from.
+   */
+  .chat-drop {
+    transform-origin: top center;
+    animation: chat-drop var(--dur-base) var(--ease-out) both;
+  }
+  @keyframes chat-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  /* A message arriving: a short rise, once. */
+  .chat-arrive {
+    animation: chat-arrive var(--dur-slow) var(--ease-out) both;
+  }
+  @keyframes chat-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-glass-focus,
+    .chat-glass-focus::after {
+      transition: none;
+    }
+    .chat-drop,
+    .chat-arrive {
+      animation: none;
+    }
+  }
+}
+
+/*
+ * ── Outside the layer, on purpose ───────────────────────────────────────────────────────────────
+ * Two things here have to outrank rules this area does not own: `ui/bubble` fills its variant from
+ * the parent with a selector no class on the content can beat, and the packaged chat's stylesheet
+ * is not in a cascade layer at all. Unlayered rules outrank every layered one, so these are kept to
+ * the few properties that make the surface and nothing else.
+ */
+
+/* A person's own message: a drop of the accent, lit from above. */
+.chat-bubble-mine {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--ring) 17%, var(--card)),
+    color-mix(in oklab, var(--ring) 11%, var(--card))
+  );
+  border: 1px solid color-mix(in oklab, var(--ring) 24%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    0 1px 2px rgb(15 23 42 / 0.04),
+    0 8px 18px -10px color-mix(in oklab, var(--ring) 45%, transparent);
+  color: var(--foreground);
+}
+.dark .chat-bubble-mine {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--ring) 32%, var(--card)),
+    color-mix(in oklab, var(--ring) 22%, var(--card))
+  );
+  border-color: rgb(255 255 255 / 0.09);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 10px 22px -12px color-mix(in oklab, var(--ring) 50%, transparent);
+}
+
+/* The packaged chat's box (`/bot`): the same lens as every other composer in the app. */
+[data-slot="bot-chat"] [data-testid="copilot-chat-input"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--ob-card) 94%, transparent) 0%,
+    color-mix(in oklab, var(--ob-card) 76%, transparent) 100%
+  );
+  border: 1px solid color-mix(in oklab, var(--ob-foreground) 9%, transparent);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 0 0 1px rgb(255 255 255 / 0.4),
+    0 1px 2px rgb(15 23 42 / 0.05),
+    0 18px 38px -14px color-mix(in oklab, var(--ob-ring) 34%, transparent),
+    0 8px 20px -12px rgb(15 23 42 / 0.12);
+}
+.dark [data-slot="bot-chat"] [data-testid="copilot-chat-input"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, var(--ob-card), var(--ob-foreground) 9%) 82%,
+        transparent
+      )
+      0%,
+    color-mix(
+        in oklab,
+        color-mix(in oklab, var(--ob-card), var(--ob-foreground) 3%) 72%,
+        transparent
+      )
+      100%
+  );
+  border-color: rgb(255 255 255 / 0.1);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03),
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 20px 44px -16px color-mix(in oklab, var(--ob-ring) 38%, transparent),
+    0 12px 28px -12px rgb(0 0 0 / 0.5);
+}

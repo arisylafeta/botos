@@ -17,6 +17,7 @@ import {
 } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationHeader } from "@/components/channels/conversation-header";
+import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { FLOAT_LIST } from "@/components/channels/float-styles";
 import { InlineNotice } from "@/components/channels/inline-notice";
@@ -449,6 +450,12 @@ function NewConversation({ composition }: { composition: string }) {
                 pickerInput.current?.focus();
               },
             }
+          : {})}
+        // Who the conversation will be with, introduced the way an open conversation introduces
+        // its Bot, the moment one is picked: the middle of the screen used to stay empty until the
+        // first message. A group has no single Bot to introduce.
+        {...(!group && selected[0]
+          ? { intro: <ConversationIntro agent={selected[0]} /> }
           : {})}
         messages={sent ? [sent] : []}
         starterSuggestions={

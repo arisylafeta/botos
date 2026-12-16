@@ -6,12 +6,15 @@
  * without being a block of the primary colour, which is spent on the send button. The corner
  * nearest the edge it hangs from is tighter, so a run of them reads as spoken from that side.
  *
- * Marked important because `ui/bubble` sets its variant's fill from the parent with a selector that
- * outranks a class on the content. Filed with A (STATUS.md, Requests to A) as a `mine` variant;
- * this goes when that lands.
+ * The fill, edge and light are `.chat-bubble-mine` (chat-liquid.css), written outside the cascade
+ * layers because `ui/bubble` sets its variant's fill from the parent with a selector that outranks
+ * a class on the content. Filed with A (STATUS.md, Requests to A) as a `mine` variant; this goes
+ * when that lands.
  */
+import "./chat-liquid.css";
+
 export const MINE_BUBBLE =
-  "rounded-card! rounded-br-xs! border-hairline! bg-[color-mix(in_oklab,var(--ring)_14%,var(--card))]! px-3.5! py-2! text-base! leading-[1.6]! text-foreground! dark:bg-[color-mix(in_oklab,var(--ring)_24%,var(--card))]!";
+  "chat-bubble-mine rounded-card! rounded-br-xs! px-3.5! py-2! text-base! leading-[1.6]!";
 
 /** Somebody else's message in a group: a plain card on the panel, tight corner on their side. */
 export const THEIRS_BUBBLE =

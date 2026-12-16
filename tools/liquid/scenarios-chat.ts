@@ -281,6 +281,86 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: "chat-glass-dialog",
+    route: "/",
+    viewport: "desktop",
+    description:
+      "Conversation: open the Bot drawer, press Delete…, the glass pane rises; Cancel, it leaves.",
+    setup: async (page) => {
+      await openConversation(page, /Competitor pricing scan/i);
+      const button = await need(page, "Bot button", (p) =>
+        p.getByRole("button", { name: /this conversation's bot/i }),
+      );
+      await button.click();
+      await settle(page, 1200);
+    },
+    run: async (page) => {
+      const del = await need(page, "Delete button", (p) =>
+        p.getByRole("button", { name: /delete conversation/i }),
+      );
+      await del.hover();
+      await settle(page, 150);
+      await del.click();
+      await settle(page, 900);
+      const cancel = await need(page, "Cancel", (p) =>
+        p.getByRole("dialog").getByRole("button", { name: /cancel/i }),
+      );
+      await cancel.click();
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "chat-computer-tabs",
+    route: "/",
+    viewport: "desktop",
+    description:
+      "Conversation: open the Computer, move the lens from Screen to Terminal and back.",
+    setup: async (page) => {
+      await openConversation(page, /Competitor pricing scan/i);
+      const button = await need(page, "Computer button", (p) =>
+        p.getByRole("button", { name: /open computer/i }),
+      );
+      await button.click();
+      await settle(page, 1500);
+    },
+    run: async (page) => {
+      const terminal = await need(page, "Terminal tab", (p) =>
+        p.getByRole("radio", { name: /terminal/i }),
+      );
+      await terminal.click();
+      await settle(page, 800);
+      const screen = await need(page, "Screen tab", (p) =>
+        p.getByRole("radio", { name: /screen/i }),
+      );
+      await screen.click();
+      await settle(page, 800);
+    },
+  },
+  {
+    name: "chat-home-tiles",
+    route: "/",
+    viewport: "desktop",
+    description:
+      "Home: move across the glass Bot tiles (they swell), press one and hold, let go off it.",
+    run: async (page) => {
+      const tiles = page.locator("main a[href*='/channel/new']");
+      const n = Math.min(await tiles.count(), 4);
+      if (n === 0) throw new Error("skipped: no Bot tiles on Home");
+      for (let i = 0; i < n; i++) {
+        await tiles.nth(i).hover();
+        await page.waitForTimeout(260);
+      }
+      const box = await tiles.first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(260);
+      // Let go away from the tile, so the press shows and nothing navigates.
+      await page.mouse.move(box.x + box.width / 2, box.y - 120, { steps: 6 });
+      await page.mouse.up();
+      await settle(page, 500);
+    },
+  },
+  {
     name: "chat-send",
     route: "/",
     description:

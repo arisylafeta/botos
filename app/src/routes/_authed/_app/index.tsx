@@ -21,8 +21,10 @@ import { WorkingNow } from "@/components/channels/working-now";
 import { BusinessLink } from "@/components/edition/business-link";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { ShimmerBar } from "@/components/liquid";
+import { GlassButton } from "@/components/liquid-glass";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { Button } from "@/components/ui/button";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { defaultAgentProfile } from "@/lib/agents/default-agent";
 import {
   type AgentProfile,
@@ -201,7 +203,18 @@ function RouteComponent() {
        * height; from the top on a phone, where centring pushed the box under the fold the moment
        * the keyboard opened. `pb-16` keeps the block optically above the middle.
        */}
-      <div className="liquid-enter flex w-full flex-1 flex-col items-center px-4 pt-6 pb-24 md:justify-center md:px-8 md:pt-0 md:pb-16">
+      <div className="chat-hero liquid-enter relative isolate flex w-full flex-1 flex-col items-center px-4 pt-6 pb-24 md:justify-center md:px-8 md:pt-0 md:pb-16">
+        {/*
+         * The wash: the one place in the app with colour behind the content, so the frosted box
+         * and the glass Bot tiles have something to bend. Under everything in this block (the
+         * block isolates, the wash is at the back of it) and clipped to it.
+         */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+        >
+          <div className="chat-aurora liquid-fade-in" />
+        </div>
         {/* No product-name label above the greeting: the sidebar already names the product, and a
             second heading over the first made the page open on a word that says nothing. */}
         <h1 className="text-balance text-center font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl">
@@ -422,35 +435,38 @@ function ExploreSection({
 /**
  * One Bot to start a conversation with: its orb, its name and what it is for, on one line each.
  *
- * A card on the panel, not glass: four of them repeat, and what is behind them is the panel's own
- * frost. The whole card is the link; it fills on hover and gives a little under the press.
+ * A tile of the kit's clear glass over Home's wash: it swells under the pointer and gives under the
+ * press like every glass button, and it is the link itself. At most four are drawn. The words are
+ * the glass's own tone (it reads its backdrop), the second line the same colour at less strength:
+ * the muted token is measured against the panel, not against glass.
  */
 function ExploreBot({ agent }: { agent: AgentProfile }) {
+  const theme = useGlassTheme();
   return (
-    <Link
-      className="liquid-card liquid-press group/explore flex h-16 min-w-0 items-center gap-3 rounded-card px-3 outline-none transition-[background-color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_4%)] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-      search={{ agent: agent.id }}
-      to="/channel/new"
+    <GlassButton
+      asChild
+      className="h-16! w-full min-w-0 justify-start! gap-3! rounded-[18px] px-3! text-left font-normal! text-sm!"
+      key={theme}
+      pull={false}
+      size="xl"
+      tint={theme === "dark" ? 0.22 : 0.6}
     >
-      <span aria-hidden="true" className="flex shrink-0">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate font-medium text-sm" title={agent.name}>
-          {agent.name}
+      <Link search={{ agent: agent.id }} to="/channel/new">
+        <span aria-hidden="true" className="flex shrink-0">
+          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
         </span>
-        <span
-          className="truncate text-muted-foreground text-xs max-sm:text-sm"
-          title={agent.roleDescription}
-        >
-          {agent.roleDescription}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate font-medium text-sm" title={agent.name}>
+            {agent.name}
+          </span>
+          <span
+            className="truncate text-xs opacity-70 max-sm:text-sm"
+            title={agent.roleDescription}
+          >
+            {agent.roleDescription}
+          </span>
         </span>
-      </span>
-      <IconChevronRight
-        aria-hidden
-        className="-mr-1 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/explore:opacity-100 group-focus-visible/explore:opacity-100 max-sm:hidden"
-        stroke={1.75}
-      />
-    </Link>
+      </Link>
+    </GlassButton>
   );
 }
