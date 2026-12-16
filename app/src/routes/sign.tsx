@@ -153,6 +153,7 @@ function SignScreen() {
           className="w-full"
           disabled={opening !== null}
           icon={<ProviderLogo provider={provider} />}
+          iconPosition="start"
           key={`${provider}-${theme}`}
           onClick={() => handleSignIn(provider)}
           size="lg"
