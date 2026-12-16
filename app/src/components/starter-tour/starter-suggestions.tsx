@@ -80,22 +80,20 @@ function StarterSuggestionChoices({ onSelect, disabled = false }: Props) {
 
   return (
     /*
-     * Inset by the composer's own padding (`px-3`), so the first task lines up with "Ask anything"
-     * rather than with the composer's border. In a window narrower than the conversation column the
-     * composer runs to the pane's edge, and with no inset the first task sat on that edge too, its
-     * border lost in the pane's. `mb-3` is the app's gap between stacked controls; the 8px it had
-     * read as the row sitting on the composer.
+     * Chips the width of the composer under them: each is a small card of its own, so the first one
+     * lines up with the composer's edge, the way two stacked cards do. `mb-3` is the app's gap
+     * between stacked controls; the 8px it had read as the row sitting on the composer.
      */
     <section
       aria-label="Starter tasks"
-      className="relative mb-3 w-full max-w-2xl px-3 [&>div]:gap-1 [&>div]:bg-transparent"
+      className="relative mb-3 w-full max-w-2xl [&>div]:gap-2 [&>div]:bg-transparent"
     >
       <CopilotChatSuggestionView
         suggestions={STARTER_SUGGESTIONS}
         suggestion={{
           disabled: disabled || sending,
           className:
-            "px-2 py-1 text-xs leading-4 text-muted-foreground bg-transparent",
+            "liquid-card liquid-press h-8 rounded-full px-3 text-sm leading-5 font-normal text-foreground/85 transition-[background-color,color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_5%)] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50",
         }}
         onSelectSuggestion={(_suggestion, index) => {
           void choose(index);

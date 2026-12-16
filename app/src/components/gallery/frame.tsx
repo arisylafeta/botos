@@ -17,13 +17,15 @@ export function GalleryFrame({
   return (
     <figure
       data-slot="gallery-frame"
-      className="my-2 w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-card dark:border-transparent"
+      className="liquid-card my-2 w-full max-w-2xl overflow-hidden rounded-card"
     >
       {(title || action) && (
-        <figcaption className="flex items-start justify-between gap-4 border-b border-border px-4 py-3">
+        <figcaption className="flex items-start justify-between gap-4 px-4 pt-3">
           <div className="min-w-0">
             {title ? (
-              <p className="truncate text-sm font-medium">{title}</p>
+              <p className="truncate text-sm font-medium" title={title}>
+                {title}
+              </p>
             ) : null}
             {caption ? (
               <p className="mt-0.5 text-xs text-muted-foreground">{caption}</p>
@@ -41,12 +43,10 @@ export function GalleryFrame({
 export type Tone = "neutral" | "positive" | "caution" | "negative";
 
 const TONES: Record<Tone, string> = {
-  neutral: "bg-foreground/5 text-foreground/70",
-  positive:
-    "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:bg-emerald-500/15",
-  caution:
-    "bg-amber-500/10 text-amber-700 dark:text-amber-400 dark:bg-amber-500/15",
-  negative: "bg-red-500/10 text-red-700 dark:text-red-400 dark:bg-red-500/15",
+  neutral: "bg-surface-pressed text-muted-foreground",
+  positive: "bg-success/12 text-success",
+  caution: "bg-warning/12 text-warning",
+  negative: "bg-destructive/12 text-destructive",
 };
 
 export function Badge({
@@ -58,7 +58,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}
+      className={`inline-flex items-center rounded-xs px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}
     >
       {children}
     </span>
@@ -99,7 +99,7 @@ export function FigureLink({
       aria-label={name}
       className={cn(
         className ?? "-m-1 block p-1",
-        "rounded-md transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
+        "rounded-[8px] transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none",
       )}
       href={href}
       rel="noreferrer noopener"

@@ -96,7 +96,10 @@ export function ApprovalSettings() {
       {me?.role === "admin" && !personal ? (
         <p className="mt-6 text-muted-foreground text-sm">
           Team settings and shared account requests are in{" "}
-          <Link className="underline underline-offset-4" to="/admin/approvals">
+          <Link
+            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+            to="/admin/approvals"
+          >
             Admin → Approvals
           </Link>
           .
@@ -211,7 +214,10 @@ export function ApprovalSettings() {
             The strictest matching rule wins. An "ask" rule beats an "allow"
             rule.{personal ? " " : " Team rules are locked. "}Rules for one Bot
             are on{" "}
-            <Link className="underline underline-offset-4" to="/bots">
+            <Link
+              className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+              to="/bots"
+            >
               that Bot's page
             </Link>
             .

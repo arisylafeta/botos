@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 const bars = (container: HTMLElement) => [
-  ...container.querySelectorAll<HTMLElement>(".rounded-t-md"),
+  ...container.querySelectorAll<HTMLElement>(".rounded-t-xs"),
 ];
 
 test("a bar keeps its node while its label streams", () => {

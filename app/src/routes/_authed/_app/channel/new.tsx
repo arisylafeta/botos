@@ -16,9 +16,11 @@ import {
   toAgentOptions,
 } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
+import { ConversationHeader } from "@/components/channels/conversation-header";
 import { ConversationView } from "@/components/channels/conversation-view";
+import { FLOAT_LIST } from "@/components/channels/float-styles";
+import { InlineNotice } from "@/components/channels/inline-notice";
 import { seedMessage } from "@/components/channels/transcript-messages";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import {
   Combobox,
@@ -41,6 +43,7 @@ import { modelCatalogueQueryOptions } from "@/lib/models/queries";
 import { useDraftModel } from "@/lib/models/run-model";
 import { useSkillCommands } from "@/lib/plugins/skill-commands";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 import { newId } from "../../../../lib/new-id";
 
 /**
@@ -269,100 +272,113 @@ function NewConversation({ composition }: { composition: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        className="h-12 border-b border-border sticky top-0 flex flex-row px-2 items-center"
-        data-slot="conversation-header"
-      >
-        <SidebarToggle className="mr-1" />
-        <span className="text-sm text-muted-foreground">To:</span>
-        <Combobox
-          // Do not auto-open when a recipient is already chosen; the field is already answered.
-          open={pickerOpen ?? (!chosen && !loadError && !waitingForUrlAgent)}
-          onOpenChange={setPickerOpen}
-          autoHighlight
-          multiple
-          items={profiles ?? []}
-          isItemEqualToValue={(item: AgentProfile, value: AgentProfile) =>
-            item.id === value.id
-          }
-          itemToStringLabel={(item: AgentProfile) => item.name}
-          itemToStringValue={(item: AgentProfile) => item.id}
-          onValueChange={(next: AgentProfile[], details) => {
-            const kept = toFieldChange(selected, next, details.reason);
-            setPicked(kept);
-            setAskedForBot(false);
-            // The first Bot stays in the URL so a reload keeps the conversation's recipient; the
-            // rest of a group lives in the page. Not a separate navigation history entry.
-            void navigate({
-              replace: true,
-              search: kept[0] ? { agent: kept[0].id } : {},
-              state: ownedBy(composition),
-            });
-          }}
-          value={selected}
+      <ConversationHeader className="[&>div]:flex-1">
+        {/*
+         * The field is one capsule, inset in the header's own padding: the label, the Bots picked
+         * and the place to type another. It used to be a row ruled across the whole panel with its
+         * list hanging edge to edge under it.
+         */}
+        <div
+          className="liquid-field flex min-h-10 w-full max-w-xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5"
+          ref={anchor}
         >
-          <ComboboxChips
-            ref={anchor}
-            className="flex-1 border-none bg-transparent! focus-within:ring-0 dark:bg-transparent!"
+          <span className="shrink-0 text-muted-foreground text-sm">To</span>
+          <Combobox
+            // Do not auto-open when a recipient is already chosen; the field is already answered.
+            open={pickerOpen ?? (!chosen && !loadError && !waitingForUrlAgent)}
+            onOpenChange={setPickerOpen}
+            autoHighlight
+            multiple
+            items={profiles ?? []}
+            isItemEqualToValue={(item: AgentProfile, value: AgentProfile) =>
+              item.id === value.id
+            }
+            itemToStringLabel={(item: AgentProfile) => item.name}
+            itemToStringValue={(item: AgentProfile) => item.id}
+            onValueChange={(next: AgentProfile[], details) => {
+              const kept = toFieldChange(selected, next, details.reason);
+              setPicked(kept);
+              setAskedForBot(false);
+              // The first Bot stays in the URL so a reload keeps the conversation's recipient; the
+              // rest of a group lives in the page. Not a separate navigation history entry.
+              void navigate({
+                replace: true,
+                search: kept[0] ? { agent: kept[0].id } : {},
+                state: ownedBy(composition),
+              });
+            }}
+            value={selected}
           >
-            {selected.map((profile) => (
-              <ComboboxChip
-                className="gap-1.5 pl-1"
-                key={profile.id}
-                removeLabel={`Remove ${profile.name}`}
-              >
-                <ChannelAvatar participantIds={[profile.id]} size={16} />
-                {profile.name}
-              </ComboboxChip>
-            ))}
-            <ComboboxChipsInput
-              ref={pickerInput}
-              // The popup opening is not enough on its own: typing filters through this input, so
-              // the caret starts here whenever the recipient question is still open. A recipient
-              // already chosen means the composer takes focus instead.
-              autoFocus={!chosen}
-              placeholder={
-                selected.length
-                  ? "Add another Bot for a group…"
-                  : "Choose a Bot…"
-              }
-            />
-          </ComboboxChips>
-          {/* Allow max-w to constrain the popup even though its anchor is full-width. */}
-          <ComboboxContent
-            anchor={anchor}
-            className="flex min-w-0 max-w-lg flex-col"
-            sideOffset={12}
-          >
-            <div className="shrink-0 border-b p-1">
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => {
-                  setPickerOpen(false);
-                  setCreatingBot(true);
-                }}
-              >
-                <AgentOrb size="24px" state="idle" />
-                <span className="font-medium">New Bot</span>
-                <span className="text-muted-foreground">Create a new Bot</span>
-              </button>
-            </div>
-            <ComboboxEmpty>No Bots found.</ComboboxEmpty>
-            <ComboboxList className="min-h-0">
-              {(item: AgentProfile) => (
-                <ComboboxItem key={item.id} value={item} className="h-10">
-                  <ChannelAvatar participantIds={[item.id]} size={24} />
-                  {item.name}
-                  <span className="truncate text-muted-foreground ml-1">
-                    {item.title}
-                  </span>
-                </ComboboxItem>
+            <ComboboxChips className="min-h-9 flex-1 border-none bg-transparent! shadow-none! focus-within:ring-0 dark:bg-transparent!">
+              {selected.map((profile) => (
+                <ComboboxChip
+                  className="gap-1.5 rounded-full pl-1"
+                  key={profile.id}
+                  removeLabel={`Remove ${profile.name}`}
+                >
+                  <ChannelAvatar participantIds={[profile.id]} size={16} />
+                  {profile.name}
+                </ComboboxChip>
+              ))}
+              <ComboboxChipsInput
+                ref={pickerInput}
+                // The popup opening is not enough on its own: typing filters through this input, so
+                // the caret starts here whenever the recipient question is still open. A recipient
+                // already chosen means the composer takes focus instead.
+                autoFocus={!chosen}
+                placeholder={
+                  selected.length
+                    ? "Add another Bot for a group…"
+                    : "Choose a Bot…"
+                }
+              />
+            </ComboboxChips>
+            {/* Allow max-w to constrain the popup even though its anchor is full-width. */}
+            <ComboboxContent
+              anchor={anchor}
+              className={cn(
+                FLOAT_LIST,
+                "flex min-w-0 max-w-[min(32rem,calc(100vw-1.5rem))] flex-col",
               )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-      </div>
+              sideOffset={8}
+            >
+              <div className="shrink-0 p-1 pb-0">
+                <button
+                  type="button"
+                  className="flex min-h-10 w-full items-center gap-2 rounded-[8px] px-2 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setCreatingBot(true);
+                  }}
+                >
+                  <AgentOrb size="24px" state="idle" />
+                  <span className="font-medium">New Bot</span>
+                  <span className="truncate text-muted-foreground">
+                    Create a new Bot
+                  </span>
+                </button>
+                <div aria-hidden className="liquid-divider-inset mt-1" />
+              </div>
+              <ComboboxEmpty>No Bots found.</ComboboxEmpty>
+              <ComboboxList className="min-h-0">
+                {(item: AgentProfile) => (
+                  <ComboboxItem
+                    key={item.id}
+                    value={item}
+                    className="h-10 rounded-[8px]"
+                  >
+                    <ChannelAvatar participantIds={[item.id]} size={24} />
+                    {item.name}
+                    <span className="ml-1 truncate text-muted-foreground">
+                      {item.title}
+                    </span>
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </div>
+      </ConversationHeader>
       <NewBotSheet
         open={creatingBot}
         onClose={() => setCreatingBot(false)}
@@ -453,12 +469,10 @@ function NewConversation({ composition }: { composition: string }) {
         }
         notice={
           loadError || error ? (
-            <p className="px-3.5 pb-2 text-sm text-destructive" role="alert">
-              {loadError ?? error}
-            </p>
+            <InlineNotice className="mb-2">{loadError ?? error}</InlineNotice>
           ) : askedForBot && recipients.length === 0 ? (
             <p
-              className="px-3.5 pb-2 text-sm text-muted-foreground"
+              className="px-1 pb-2 text-muted-foreground text-sm"
               role="status"
             >
               Choose a Bot first.

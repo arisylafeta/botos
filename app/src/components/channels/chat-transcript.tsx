@@ -46,6 +46,7 @@ import {
   ArgumentsArrivingContext,
   TurnInFlightContext,
 } from "@/components/gallery/streaming";
+import { ShimmerBar } from "@/components/liquid";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   Dialog,
@@ -68,7 +69,6 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import { ShimmerBar } from "@/components/liquid";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { attachmentUrl } from "@/lib/channels/attachments";
 import { readResponsibilityTurn } from "@/lib/channels/responsibility-turn";
@@ -107,12 +107,11 @@ import {
 import { useResultVisibility } from "@/lib/product-telemetry";
 import { readTeamBotConsent } from "@/lib/team-bots";
 import { cn } from "@/lib/utils";
-import { BOT_PROSE, INLINE_TAG, MINE_BUBBLE } from "./bubble-styles";
-import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { VOICE_CHAT_ACTIVITY, type VoiceChatEntry } from "@/lib/voice/archive";
 import { AppAccessCard } from "./app-access-card";
 import { ChannelAvatar } from "./avatar";
 import { isBrowserStep } from "./browser-activity";
+import { BOT_PROSE, INLINE_TAG, MINE_BUBBLE } from "./bubble-styles";
 import {
   attachmentModality,
   type SentAttachment,
@@ -135,6 +134,7 @@ import {
 } from "./tool-activity";
 import { ToolRenderBoundary, toolCallFinal } from "./tool-boundary";
 import { ToolLine } from "./tool-line";
+import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { shouldDrawEarlier, useTranscriptPages } from "./transcript-pages";
 import { TranscriptRail } from "./transcript-rail";
 import {
@@ -753,7 +753,7 @@ function ResponsibilityFiring({
         </p>
         <p className="whitespace-pre-wrap">{turn.instruction}</p>
         <details className="group mt-1">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-xs text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
             Details
             <IconChevronDown
               aria-hidden
@@ -1241,18 +1241,20 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
        * name — is what says the file is gone when the reader reaches it.
        */
       <div
-        className="flex h-32 w-44 flex-col justify-center gap-2 rounded-xl border border-destructive border-dashed p-3 text-destructive"
+        className="liquid-card flex h-32 w-44 flex-col justify-center gap-2 rounded-card p-3 text-muted-foreground"
         role="note"
       >
-        <IconAlertTriangle className="size-6" />
-        <p className="text-sm">{unavailableSentence(filename)}</p>
+        <IconAlertTriangle className="size-5 text-destructive" stroke={1.75} />
+        <p className="text-foreground text-sm">
+          {unavailableSentence(filename)}
+        </p>
       </div>
     );
   }
 
   if (modality === "document") {
     return (
-      <div className="flex h-32 w-44 flex-col justify-between rounded-xl border border-border bg-muted/40 p-3">
+      <div className="liquid-card flex h-32 w-44 flex-col justify-between rounded-card p-3">
         <IconFile className="size-6 text-muted-foreground" />
         <div className="min-w-0">
           {/* `title` because the tile is fixed-width and a long name is cut, not wrapped. */}
@@ -1269,7 +1271,7 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
     <AttachmentLightbox filename={filename} url={url}>
       <img
         alt={filename ? `Attachment: ${filename}` : "Attachment"}
-        className="size-32 rounded-xl object-cover"
+        className="size-32 rounded-card object-cover"
         onError={() => setFailedToLoad(true)}
         src={url}
       />
@@ -1351,7 +1353,7 @@ export function LightboxPicture({
   return (
     <img
       alt={filename ?? "Attachment"}
-      className="max-h-[88svh] max-w-[92vw] rounded-lg object-contain"
+      className="max-h-[88svh] max-w-[92vw] rounded-card object-contain"
       onError={() => setFailedToLoad(true)}
       src={url}
     />
@@ -1398,7 +1400,7 @@ function AttachmentLightbox({
         // A button, not a link: it opens something on this page, and a middle-click offering a new
         // tab to a raw image file is not the promise this makes. `block` so the tile is not sitting
         // on a text baseline with a stray gap under it.
-        className="block cursor-zoom-in overflow-hidden rounded-xl"
+        className="liquid-press block cursor-zoom-in overflow-hidden rounded-card outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         render={<button aria-label={`Open ${label}`} type="button" />}
       >
         {children}
@@ -1420,7 +1422,7 @@ function AttachmentLightbox({
         onClick={(event) => {
           if (event.target === event.currentTarget) setOpen(false);
         }}
-        overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-sm"
+        overlayClassName="bg-black/80"
         showCloseButton={false}
       >
         {/* Named for a screen reader; the picture carries the same name in its alt text. */}

@@ -35,7 +35,7 @@ export function QuoteCard({ quote, attribution, context }: Partial<QuoteArgs>) {
 
   return (
     <GalleryFrame caption={context} title="Quotation">
-      <blockquote className="border-l-2 border-border pl-4">
+      <blockquote className="relative pl-4 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:rounded-full before:bg-border">
         <GalleryMarkdown className="text-sm leading-relaxed">
           {quote}
         </GalleryMarkdown>

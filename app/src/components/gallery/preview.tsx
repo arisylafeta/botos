@@ -13,7 +13,7 @@ import { GALLERY_COMPONENTS } from "@/lib/copilot/gallery-registry";
  * person cannot have.
  *
  * The tiles are quiet on purpose. Every one of them is a different shape, colour and density, and
- * the eye should land on those rather than on frames we drew around them: one hairline, one label,
+ * the eye should land on those rather than on frames we drew around them: one tonal tile, one label,
  * and the component left to be the interesting thing.
  */
 
@@ -48,7 +48,9 @@ export function GalleryPreview({
 }) {
   if (!available) {
     return (
-      <p className="text-muted-foreground text-sm">Loading what it can draw…</p>
+      <p className="text-muted-foreground text-sm">
+        <span className="liquid-shimmer-text">Loading what it can draw…</span>
+      </p>
     );
   }
 
@@ -69,18 +71,18 @@ export function GalleryPreview({
 
   return (
     <ul
-      className={`grid gap-px overflow-hidden rounded-xl border border-border bg-border ${
+      className={`grid gap-3 ${
         columns === 2 ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"
       }`}
     >
       {shown.map((component) => (
         <li
-          className="flex flex-col gap-3 bg-background p-4"
+          className="liquid-inset flex min-w-0 flex-col gap-3 rounded-card p-4"
           key={component.name}
         >
           <div className="flex items-baseline justify-between gap-3">
-            <h3 className="font-medium text-sm">{component.title}</h3>
-            <span className="shrink-0 text-[11px] text-muted-foreground uppercase tracking-wider">
+            <h3 className="min-w-0 font-medium text-sm">{component.title}</h3>
+            <span className="shrink-0 font-medium text-muted-foreground text-xs capitalize">
               {component.kind}
             </span>
           </div>

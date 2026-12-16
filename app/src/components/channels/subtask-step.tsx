@@ -77,10 +77,10 @@ export function SubtaskStep({
         className="tool-line min-w-0"
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none items-center gap-1.5">
+        <summary className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-[8px] px-1.5 py-0.5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
           <span
             aria-hidden
-            className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform"
+            className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
           >
             ▸
           </span>
@@ -88,7 +88,7 @@ export function SubtaskStep({
             <StepIcon kind="subtask" />
             {/* Shimmers while it works, as every running step does. See `StepRow`. */}
             <span
-              className={running ? "shrink-0 tool-line-running" : "shrink-0"}
+              className={running ? "shrink-0 liquid-shimmer-text" : "shrink-0"}
             >
               {step.label}
             </span>
@@ -154,11 +154,7 @@ function SubtaskStatus({
   if (handedBack)
     return <span className="shrink-0 text-muted-foreground">Handed back</span>;
   if (step.failed)
-    return (
-      <span className="shrink-0 text-amber-600 dark:text-amber-500">
-        Didn't finish
-      </span>
-    );
+    return <span className="shrink-0 text-warning">Didn't finish</span>;
   return steps ? (
     <span className="shrink-0 text-muted-foreground">{steps}</span>
   ) : null;

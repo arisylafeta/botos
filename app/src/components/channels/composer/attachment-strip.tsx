@@ -1,7 +1,6 @@
 import { IconFile, IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 
-import { Skeleton } from "@/components/ui/skeleton";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { Collapse } from "./collapse";
 
@@ -99,9 +98,9 @@ export function AttachmentStrip({
                * A name, not an announcement. `role="status"` would make each of these a live
                * region, and a paste of eight images would interrupt eight times to say so.
                */
-              <Skeleton
+              <span
                 aria-label={`${image.alt ?? "Attachment"}, uploading`}
-                className="size-20 rounded-row"
+                className="glass-shimmer-bar block size-20 rounded-row"
                 role="img"
               />
             ) : (

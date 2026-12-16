@@ -23,7 +23,7 @@ export function ComputerTerminal({ computerId }: { computerId: string }) {
   const [retryKey, setRetryKey] = useState(0);
 
   return (
-    <figure className="overflow-hidden rounded-2xl border dark:border-white/15">
+    <figure className="liquid-card overflow-hidden rounded-card">
       <div
         className="relative h-[clamp(16rem,55vh,30rem)] p-2.5"
         style={{ background: TERMINAL_BACKGROUND }}
@@ -38,7 +38,7 @@ export function ComputerTerminal({ computerId }: { computerId: string }) {
         />
         {reconnecting && !problem ? (
           <span
-            className="absolute top-2 right-2 rounded-full bg-black/60 px-2.5 py-1 font-medium text-white text-xs backdrop-blur-sm"
+            className="absolute top-2 right-2 rounded-full bg-black/70 px-2.5 py-1 font-medium text-white text-xs"
             role="status"
           >
             Reconnecting…
@@ -48,7 +48,7 @@ export function ComputerTerminal({ computerId }: { computerId: string }) {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/90 p-4 text-center text-muted-foreground text-sm">
             <span>{problem}</span>
             <button
-              className="underline"
+              className="rounded-xs underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
               onClick={() => {
                 setProblem(null);
                 setRetryKey((value) => value + 1);
@@ -61,7 +61,7 @@ export function ComputerTerminal({ computerId }: { computerId: string }) {
         ) : null}
       </div>
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 ${driving ? "bg-amber-500/10" : ""}`}
+        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 ${driving ? "m-3 rounded-row border border-hairline bg-warning/10" : ""}`}
       >
         {driving ? (
           <span className="text-sm">

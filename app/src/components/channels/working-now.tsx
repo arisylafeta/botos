@@ -23,7 +23,7 @@ export function WorkingNow({
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
       <Link
-        className="pointer-events-auto flex max-w-xl min-w-0 items-center gap-3 rounded-full border bg-popover py-2 pr-2 pl-2.5 text-popover-foreground shadow-lg transition-colors hover:bg-muted"
+        className="liquid-float liquid-press liquid-enter pointer-events-auto flex max-w-xl min-w-0 items-center gap-3 rounded-full py-2 pr-2 pl-2.5 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         params={{ channelId: working.id }}
         to={
           working.agentIds.length > 1
@@ -40,7 +40,7 @@ export function WorkingNow({
             {title}
           </span>
         </span>
-        <span className="shrink-0 rounded-full border bg-background px-3 py-1 font-medium text-xs">
+        <span className="liquid-inset shrink-0 rounded-full px-3 py-1.5 font-medium text-xs">
           Open
         </span>
       </Link>

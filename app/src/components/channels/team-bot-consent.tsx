@@ -29,7 +29,7 @@ export function TeamBotConsentCard({
     );
   return (
     <div
-      className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm"
+      className="liquid-card flex flex-col gap-3 rounded-card p-4 text-sm"
       data-team-bot-consent={serverId}
     >
       <p>{message}</p>

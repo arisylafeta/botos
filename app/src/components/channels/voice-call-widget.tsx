@@ -82,9 +82,9 @@ export function VoiceCallWidget({
       initial={{ opacity: reduceMotion ? 1 : 0, y: reduceMotion ? 0 : -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={transition}
-      className="absolute top-4 right-4 z-20 w-[min(22.95rem,calc(100%-2rem))] rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-lg dark:border-transparent"
+      className="liquid-float absolute top-4 right-4 z-20 w-[min(23rem,calc(100%-2rem))] rounded-float p-4"
     >
-      <div className="mb-3 flex items-center justify-between gap-3 px-1 text-[0.65rem] text-muted-foreground">
+      <div className="mb-3 flex items-center justify-between gap-3 px-1 text-muted-foreground text-xs">
         <span className="truncate" role="status" title={status}>
           {status}
         </span>
@@ -122,7 +122,7 @@ export function VoiceCallWidget({
         </div>
       ) : (
         <>
-          <div className="flex h-18 items-center gap-4 rounded-full bg-muted/60 px-4">
+          <div className="liquid-inset flex h-16 items-center gap-4 rounded-full px-4">
             <div
               title={name}
               className={cn(
@@ -243,7 +243,7 @@ export function VoiceCallWidget({
               ref={hangup}
               variant="destructive"
               size="icon"
-              className="size-12 rounded-full bg-rose-500 text-white hover:bg-rose-600 dark:bg-rose-500 dark:hover:bg-rose-600"
+              className="size-12 rounded-full bg-destructive text-background hover:bg-destructive/85"
               onClick={session.end}
               aria-label="End voice call"
               title="End call"
@@ -261,7 +261,7 @@ export function VoiceCallWidget({
                 transition={transition}
                 className="overflow-hidden"
               >
-                <div className="mt-3 h-16 overflow-y-auto rounded-xl bg-muted/40 p-2 text-xs leading-relaxed text-muted-foreground">
+                <div className="liquid-inset mt-3 h-16 overflow-y-auto rounded-row p-2 text-muted-foreground text-xs leading-relaxed">
                   {state.reply ||
                     state.transcript ||
                     "Speak when you’re ready. This call is part of this conversation."}

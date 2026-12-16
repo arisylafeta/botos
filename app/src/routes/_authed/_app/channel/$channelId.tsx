@@ -9,9 +9,7 @@ import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { ConversationActions } from "@/components/channels/conversation-actions";
-import {
-  ConversationHeader,
-} from "@/components/channels/conversation-header";
+import { ConversationHeader } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";

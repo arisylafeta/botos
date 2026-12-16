@@ -824,7 +824,7 @@ export function LiveScreen({
     <>
       <canvas
         ref={canvasRef}
-        className={`block h-auto w-full ${driving ? "cursor-default focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring" : ""}`}
+        className={`block h-auto w-full ${driving ? "cursor-default focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-(--focus-ring)" : ""}`}
         // Only forward input during takeover. Then the screen is a stop in the Tab order and takes every key while it has
         // the focus, which is what a screen reader is told by `application`.
         {...(driving
@@ -844,7 +844,7 @@ export function LiveScreen({
       {inputProblem ? (
         <span
           role="status"
-          className="absolute bottom-2 left-2 max-w-[80%] rounded-full bg-black/70 px-2.5 py-1 font-medium text-white text-xs backdrop-blur-sm"
+          className="absolute bottom-2 left-2 max-w-[80%] rounded-full bg-black/70 px-2.5 py-1 font-medium text-white text-xs"
         >
           {inputProblem}
         </span>

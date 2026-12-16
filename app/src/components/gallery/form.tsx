@@ -81,7 +81,9 @@ export function FormCard(props: Record<string, unknown>) {
     return (
       <GalleryFrame title="Preparing your form…">
         <p className="text-sm text-muted-foreground">
-          The Bot is putting the questions together.
+          <span className="liquid-shimmer-text">
+            The Bot is putting the questions together.
+          </span>
         </p>
       </GalleryFrame>
     );
@@ -248,7 +250,9 @@ function FormEntry({
                   key={field.id}
                   className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4 text-sm"
                 >
-                  <dt className="text-muted-foreground">{field.label}</dt>
+                  <dt className="break-words text-muted-foreground">
+                    {field.label}
+                  </dt>
                   <dd className="whitespace-pre-wrap break-words font-medium">
                     {Object.hasOwn(answer.values, field.id)
                       ? answer.values[field.id]
@@ -323,7 +327,7 @@ function FormEntry({
                 ) : field.type === "select" ? (
                   <select
                     {...shared}
-                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                    className="liquid-field h-9 w-full px-2.5 text-sm disabled:opacity-50 max-md:h-10"
                     onChange={(event) => change(event.target.value)}
                   >
                     <option value="">Choose an option</option>
@@ -369,7 +373,7 @@ function FormEntry({
               Couldn't send your answers. Try again.
             </p>
           )}
-          <div className="flex justify-end border-t border-border pt-3">
+          <div className="flex justify-end">
             <Button type="submit" size="sm" disabled={sending || !respond}>
               {sending ? "Sending…" : (args.submitLabel ?? "Submit answers")}
             </Button>

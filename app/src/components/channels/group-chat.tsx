@@ -31,15 +31,15 @@ import {
   replyRemarkPlugins,
 } from "@/lib/markdown";
 import { newId } from "@/lib/new-id";
+import { cn } from "@/lib/utils";
 import { ChannelAvatar } from "./avatar";
+import { BOT_PROSE, MINE_BUBBLE, THEIRS_BUBBLE } from "./bubble-styles";
 import { RestoringTranscript } from "./chat-transcript";
 import { Composer, toAgentOptions } from "./composer";
-import { cn } from "@/lib/utils";
-import { BOT_PROSE, MINE_BUBBLE, THEIRS_BUBBLE } from "./bubble-styles";
 import { ComposerDrawer } from "./composer-drawer";
 import { InlineNotice } from "./inline-notice";
-import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { TeamBotConsentCard } from "./team-bot-consent";
+import { TRANSCRIPT_FADE } from "./transcript-fade";
 
 /**
  * One conversation with several Bots, read from the server's shared transcript.
@@ -289,10 +289,7 @@ function GroupLine({
         </MessageHeader>
         {(message.status === "running" || message.status === "queued") &&
         !message.text ? (
-          <p
-            className="liquid-shimmer-text w-fit text-sm"
-            role="status"
-          >
+          <p className="liquid-shimmer-text w-fit text-sm" role="status">
             Thinking
           </p>
         ) : message.status === "waiting" ? (

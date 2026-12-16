@@ -710,11 +710,7 @@ export function StepStatus({
   if (step.refused)
     return <span className="shrink-0 text-destructive">Blocked</span>;
   if (step.failed)
-    return (
-      <span className="shrink-0 text-amber-600 dark:text-amber-500">
-        Didn't work
-      </span>
-    );
+    return <span className="shrink-0 text-warning">Didn't work</span>;
   return null;
 }
 
@@ -737,7 +733,7 @@ export function StepRow({
   const line = (
     <span className="flex min-w-0 items-center gap-2">
       <StepIcon kind={step.kind} />
-      <span className={running ? "shrink-0 tool-line-running" : "shrink-0"}>
+      <span className={running ? "shrink-0 liquid-shimmer-text" : "shrink-0"}>
         {step.label}
       </span>
       {step.href ? (
@@ -745,7 +741,7 @@ export function StepRow({
           href={step.href}
           target="_blank"
           rel="noopener noreferrer"
-          className="truncate text-muted-foreground underline decoration-muted-foreground/40 underline-offset-2 hover:decoration-current"
+          className="truncate rounded-xs text-muted-foreground underline decoration-muted-foreground/40 underline-offset-2 outline-none transition-colors duration-fast ease-out hover:text-foreground hover:decoration-current focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         >
           {step.detail ?? step.href}
         </a>
@@ -773,10 +769,10 @@ export function StepRow({
   return (
     <li className="min-w-0">
       <details className="tool-line min-w-0">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5">
+        <summary className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-[8px] px-1.5 py-0.5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
           <span
             aria-hidden
-            className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform"
+            className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
           >
             ▸
           </span>
@@ -832,9 +828,9 @@ export function StepOutput({
     if (element) setLong(element.scrollHeight > element.clientHeight + 1);
   }, []);
   return (
-    <div className="rounded-md bg-muted/50 px-3 py-2">
+    <div className="liquid-inset rounded-[8px] px-3 py-2">
       <div
-        className={`relative ${open ? "" : "max-h-40 overflow-hidden"}`}
+        className={`relative ${open ? "" : "max-h-40 overflow-hidden"} ${long && !open ? "[mask-image:linear-gradient(to_bottom,black_65%,transparent)]" : ""}`}
         ref={measure}
       >
         {verbatim ? (
@@ -851,13 +847,10 @@ export function StepOutput({
             </Streamdown>
           </div>
         )}
-        {long && !open ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-muted to-transparent" />
-        ) : null}
       </div>
       {long ? (
         <button
-          className="mt-1 text-muted-foreground hover:text-foreground"
+          className="mt-1 rounded-xs text-muted-foreground outline-none transition-colors duration-fast ease-out hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
           onClick={() => setOpen(!open)}
           type="button"
         >

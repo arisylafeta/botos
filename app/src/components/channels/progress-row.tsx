@@ -27,7 +27,7 @@ export function ProgressRow({
       role="status"
     >
       {media ? <span aria-hidden="true">{media}</span> : null}
-      <span className="tool-line-running">{label}</span>
+      <span className="liquid-shimmer-text">{label}</span>
     </p>
   );
 }

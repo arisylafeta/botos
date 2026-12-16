@@ -22,9 +22,7 @@ function RouteComponent() {
   useMarkOpenChannelRead(channelId);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ConversationHeader
-        actions={<GroupPeopleButton channelId={channelId} />}
-      >
+      <ConversationHeader actions={<GroupPeopleButton channelId={channelId} />}>
         <ChannelAvatar
           participantIds={channel.data?.agentIds ?? []}
           size={24}

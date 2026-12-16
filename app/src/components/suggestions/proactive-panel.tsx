@@ -198,7 +198,10 @@ export function ProactiveResearchSettings({
           {blocked === "Off for all your Bots" ? (
             <>
               You turned off check-ins for all your Bots in{" "}
-              <Link className="underline underline-offset-4" to="/routines">
+              <Link
+                className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                to="/routines"
+              >
                 Routines
               </Link>
               .

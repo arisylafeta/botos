@@ -87,7 +87,7 @@ export function ComputerViewPanel({
           </TabsList>
           {youHaveIt ? (
             <span
-              className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-800 text-xs dark:text-amber-300"
+              className="rounded-full bg-warning/12 px-2.5 py-1 font-medium text-warning text-xs"
               role="status"
             >
               You have control
@@ -102,7 +102,9 @@ export function ComputerViewPanel({
         </TabsContent>
       </Tabs>
       <div className="mt-8">
-        <h3 className="mb-2 font-medium text-sm">Activity</h3>
+        <h3 className="mb-3 font-semibold text-base tracking-[-0.01em]">
+          Activity
+        </h3>
         <ActivityLog computerId={agentId} />
       </div>
     </section>

@@ -104,7 +104,7 @@ function Sources({ basis, sources, asOf: when }: Provenance) {
   return (
     <p className="mt-3 text-xs text-muted-foreground">
       {unchecked ? (
-        <span className="text-amber-700 dark:text-amber-400">
+        <span className="text-warning">
           From the Bot's own knowledge. Not checked against a source.
         </span>
       ) : null}
@@ -117,7 +117,7 @@ function Sources({ basis, sources, asOf: when }: Provenance) {
               {index > 0 ? ", " : null}
               {entry.url ? (
                 <a
-                  className="underline underline-offset-2 hover:text-foreground"
+                  className="rounded-xs underline underline-offset-2 transition-colors duration-fast ease-out hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
                   href={entry.url}
                   rel="noreferrer"
                   target="_blank"
@@ -217,7 +217,7 @@ function Empty() {
         role="status"
         style={{ height: HEIGHT }}
       >
-        <span className="tool-line-running">Drawing the chart…</span>
+        <span className="liquid-shimmer-text">Drawing the chart…</span>
       </p>
     );
   }
@@ -234,7 +234,7 @@ function Legend({ items }: { items: { label: string; colour: string }[] }) {
       {byPosition(items).map(({ item, key }) => (
         <li className="flex items-center gap-1.5 text-xs" key={key}>
           <span
-            className="size-2 shrink-0 rounded-[3px]"
+            className="size-2 shrink-0 rounded-full"
             style={{ background: item.colour }}
           />
           <span className="text-muted-foreground">{item.label}</span>
@@ -299,7 +299,7 @@ function RankedBars({ points, max }: { points: BarPoint[]; max: number }) {
                 style={{ paddingRight: `calc(${widest}ch + 0.375rem)` }}
               >
                 <span
-                  className={`h-3 shrink-0 rounded-r-[4px] transition-[width] motion-reduce:transition-none ${isValue(entry.value) ? "" : "bg-muted"}`}
+                  className={`h-3 shrink-0 rounded-r-full transition-[width] duration-base ease-out motion-reduce:transition-none ${isValue(entry.value) ? "" : "bg-muted"}`}
                   data-bar=""
                   style={{
                     // A bar whose number has not arrived holds a sliver in a muted tone.
@@ -391,7 +391,7 @@ export function BarChartCard({
                   their natural height and only the bar itself scales. */}
               <div className="flex w-full flex-1 items-end">
                 <div
-                  className={`w-full rounded-t-md transition-[height] ${isValue(entry.value) ? "" : "bg-muted"}`}
+                  className={`w-full rounded-t-xs transition-[height] duration-base ease-out motion-reduce:transition-none ${isValue(entry.value) ? "" : "bg-muted"}`}
                   style={{
                     // Normalize to the largest bar so similar values still show their differences.
                     // A bar whose number has not arrived holds the floor in a muted tone.
@@ -494,7 +494,7 @@ export function PieChartCard({
                   wrap={false}
                 >
                   <span
-                    className="size-2.5 shrink-0 rounded-[3px]"
+                    className="size-2.5 shrink-0 rounded-full"
                     style={{ background: slice.colour }}
                   />
                   <span className="min-w-0 flex-1 truncate">{slice.label}</span>
@@ -570,7 +570,7 @@ function Plot({
         {/* Two guide lines give slope context without turning the chart into a grid. */}
         {[0.5, 1].map((fraction) => (
           <line
-            className="stroke-border"
+            className="stroke-hairline"
             key={fraction}
             strokeDasharray="3 3"
             x1={pad.left}
@@ -710,7 +710,7 @@ export function ProgressChartCard({
                       {formatNumber(entry.value)} / {formatNumber(entry.target)}
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-foreground/5">
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-inset">
                     <div
                       className="h-full rounded-full"
                       style={{

@@ -33,6 +33,7 @@ import {
 } from "@/lib/models/effort";
 import type { ModelCatalogue, ModelOption } from "@/lib/models/queries";
 import { cn } from "@/lib/utils";
+import { FLOAT_LIST } from "../float-styles";
 
 /** The composer's message box around `inside`, if it is in one. */
 function messageBox(inside: HTMLElement | null): HTMLElement | null {
@@ -290,6 +291,7 @@ function Picker({
       <ComboboxContent
         align="start"
         className={cn(
+          FLOAT_LIST,
           // A grid: the search over the models on the left, the efforts down the right.
           "grid grid-rows-[auto_minmax(0,1fr)] *:data-[slot=input-group]:m-2 *:data-[slot=input-group]:mb-1",
           effortsOnly
@@ -360,7 +362,7 @@ function Picker({
                   "min-h-0 overflow-y-auto p-1.5",
                   effortsOnly
                     ? "col-start-1 row-span-2 row-start-1"
-                    : "col-start-2 row-span-2 row-start-1 border-l",
+                    : "liquid-inset col-start-2 row-span-2 row-start-1 m-1.5 ml-0 rounded-row",
                 )}
                 items={group.items}
                 key="thinking"

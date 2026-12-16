@@ -98,7 +98,7 @@ const RailMark = memo(function RailMark({
       <TooltipPrimitive.Trigger
         aria-current={current ? "true" : undefined}
         aria-label={turn.prompt}
-        className="group flex h-3 w-8 cursor-pointer items-center rounded-sm px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex h-3 w-8 cursor-pointer items-center rounded-xs px-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         data-slot="rail-mark"
         data-turn={turn.id}
         delay={0}
@@ -106,10 +106,11 @@ const RailMark = memo(function RailMark({
       >
         <span
           className={cn(
-            "h-0.5 rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none",
+            // The mark grows by scale, not width: nothing is laid out again while it moves.
+            "h-0.5 w-4 origin-left rounded-full transition-[scale,background-color] duration-fast ease-out motion-reduce:transition-none",
             current
-              ? "w-4 bg-foreground"
-              : "w-2.5 bg-muted-foreground/40 group-hover:w-4 group-hover:bg-muted-foreground group-focus-visible:w-4",
+              ? "bg-foreground"
+              : "scale-x-[0.625] bg-foreground/25 group-hover:scale-x-100 group-hover:bg-muted-foreground group-focus-visible:scale-x-100",
           )}
         />
       </TooltipPrimitive.Trigger>
@@ -121,7 +122,7 @@ const RailMark = memo(function RailMark({
           sideOffset={8}
         >
           <TooltipPrimitive.Popup
-            className="w-80 origin-(--transform-origin) rounded-xl border bg-popover p-4 text-popover-foreground shadow-md data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 motion-reduce:animate-none"
+            className="liquid-float liquid-pop w-80 rounded-card p-4"
             data-slot="rail-preview"
           >
             <p className="truncate font-medium text-sm">{turn.prompt}</p>

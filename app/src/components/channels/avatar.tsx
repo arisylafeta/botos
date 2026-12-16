@@ -182,7 +182,10 @@ function TypingBadge() {
 function Dot({ className }: { className?: string }) {
   return (
     <span
-      className={cn("size-1 rounded-full bg-primary animate-bounce", className)}
+      className={cn(
+        "size-1 rounded-full bg-primary motion-safe:animate-bounce",
+        className,
+      )}
     />
   );
 }

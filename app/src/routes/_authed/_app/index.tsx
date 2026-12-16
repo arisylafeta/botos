@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -6,23 +7,28 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { AgentCard } from "@/components/agents/agent-card";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   Composer,
   type ComposerDraft,
   toAgentOptions,
 } from "@/components/channels/composer";
 import { heldFileOf } from "@/components/channels/composer/attachments";
+import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
 import { BusinessLink } from "@/components/edition/business-link";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
+import { ShimmerBar } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { defaultAgentProfile } from "@/lib/agents/default-agent";
-import { agentListQueryOptions, isSharedWithYou } from "@/lib/agents/queries";
+import {
+  type AgentProfile,
+  agentListQueryOptions,
+  isSharedWithYou,
+} from "@/lib/agents/queries";
 import { firstConversationGreeting } from "@/lib/auth/greeting";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import {
@@ -43,6 +49,7 @@ import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { editionOf } from "@/lib/edition-guard";
 import { newId } from "@/lib/new-id";
 import { useAnyBotSkillCommands } from "@/lib/plugins/skill-commands";
+import { cn } from "@/lib/utils";
 
 /** How many Bots the home page shows before pointing to the rest. Two rows of two. */
 const EXPLORE_SHOWN = 4;
@@ -68,6 +75,8 @@ function RouteComponent() {
     data: agents,
     isPending: loading,
     isError: failed,
+    isFetching: refetchingAgents,
+    refetch: refetchAgents,
   } = useQuery(agentListQueryOptions());
   const explore = agents?.filter(isSharedWithYou);
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
@@ -187,19 +196,22 @@ function RouteComponent() {
       <SidebarToggleBar>
         <BusinessLink />
       </SidebarToggleBar>
-      <div className="flex-1 flex flex-col items-center justify-center w-full p-4 mt-8">
+      {/*
+       * Centred in the panel on a desktop window, where there is room to hold the box at eye
+       * height; from the top on a phone, where centring pushed the box under the fold the moment
+       * the keyboard opened. `pb-16` keeps the block optically above the middle.
+       */}
+      <div className="liquid-enter flex w-full flex-1 flex-col items-center px-4 pt-6 pb-24 md:justify-center md:px-8 md:pt-0 md:pb-16">
         {/* No product-name label above the greeting: the sidebar already names the product, and a
             second heading over the first made the page open on a word that says nothing. */}
-        <div className="flex flex-col items-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-center">
-            {firstConversationGreeting(
-              user,
-              channels.isSuccess && channels.data.length === 0,
-            )}
-          </h1>
-        </div>
+        <h1 className="text-balance text-center font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl">
+          {firstConversationGreeting(
+            user,
+            channels.isSuccess && channels.data.length === 0,
+          )}
+        </h1>
         <div
-          className="mt-8 w-full flex flex-col items-center"
+          className="mt-6 flex w-full flex-col items-center md:mt-8"
           onKeyDownCapture={() => {
             typed.current = true;
           }}
@@ -253,17 +265,18 @@ function RouteComponent() {
           {fallback ? (
             // Said out loud: a message that silently reaches somebody you did not choose is the
             // kind of surprise that costs trust the first time it happens.
-            <p className="mt-2 w-full max-w-2xl text-xs text-muted-foreground text-center">
-              OpenBot picks the right Bot. Type <code>@</code> to choose one.
+            <p className="mt-3 w-full max-w-2xl text-center text-muted-foreground text-xs max-sm:text-sm">
+              OpenBot picks the right Bot. Type{" "}
+              <kbd className="liquid-inset rounded-xs px-1 py-0.5 font-mono text-foreground/80">
+                @
+              </kbd>{" "}
+              to choose one.
             </p>
           ) : null}
           {error ? (
-            <p
-              className="mt-2 w-full max-w-2xl text-sm text-destructive"
-              role="alert"
-            >
+            <InlineNotice className="mt-3 w-full max-w-2xl">
               {error}
-            </p>
+            </InlineNotice>
           ) : failed && agents === undefined ? (
             // The composer above is `disabled={!fallback}`, and a failed query does not by
             // itself mean `fallback` is undefined: TanStack Query keeps its last good `data`
@@ -272,13 +285,13 @@ function RouteComponent() {
             // failed to load anything. `agents === undefined` is the one condition that is only
             // true when the query has never once returned successfully, so this alert can only
             // ever claim a load failure while that is actually what happened.
-            <p
-              className="mt-2 w-full max-w-2xl text-sm text-destructive"
-              role="alert"
+            <InlineNotice
+              className="mt-3 w-full max-w-2xl"
+              onRetry={() => void refetchAgents()}
+              retrying={refetchingAgents}
             >
-              Couldn't load your Bots, so there's no one to send this to. Reload
-              the page.
-            </p>
+              Couldn't load your Bots, so there's no one to send this to.
+            </InlineNotice>
           ) : null}
         </div>
         {/*
@@ -289,79 +302,155 @@ function RouteComponent() {
          */}
         <div className="mt-10 w-full max-w-2xl">
           {loading || capabilities.isPending ? (
-            <>
-              <h2 className="font-semibold text-base">Explore Bots</h2>
-              <Skeleton className="mt-4 h-[140px]" />
-            </>
+            <ExploreSection>
+              <ul
+                aria-label="Loading Bots"
+                className={EXPLORE_GRID}
+                role="status"
+              >
+                {EXPLORE_PLACEHOLDERS.map((id) => (
+                  <li
+                    aria-hidden="true"
+                    className="liquid-card flex h-16 items-center gap-3 rounded-card px-3"
+                    key={id}
+                  >
+                    <ShimmerBar h={32} round w={32} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-2">
+                      <ShimmerBar h={10} w="40%" />
+                      <ShimmerBar h={8} w="80%" />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </ExploreSection>
           ) : explore?.length ? (
             // Wins over `failed`: a failed background refetch does not clear TanStack Query's
             // cached `data`, so a stale list here beats an error card claiming there is
             // nothing to explore, which would be false while this list is still populated.
-            <section aria-labelledby="explore-agents-heading">
-              <div className="flex flex-row items-center justify-between gap-4">
-                <h2
-                  id="explore-agents-heading"
-                  className="font-semibold text-base"
-                >
-                  Explore Bots
-                </h2>
-                {explore.length > EXPLORE_SHOWN ? (
-                  <Link
-                    className="text-muted-foreground text-sm hover:text-foreground"
-                    to="/bots"
+            <ExploreSection
+              action={
+                explore.length > EXPLORE_SHOWN ? (
+                  <Button
+                    className="-mr-2 text-muted-foreground hover:text-foreground"
+                    render={<Link to="/bots" />}
+                    size="sm"
+                    variant="ghost"
                   >
                     All Bots
-                  </Link>
-                ) : null}
-              </div>
-              <ul className="mt-4 grid min-h-[140px] grid-cols-1 content-start gap-3 sm:grid-cols-2">
+                    <IconChevronRight data-icon="inline-end" />
+                  </Button>
+                ) : null
+              }
+            >
+              <ul className={cn(EXPLORE_GRID, "liquid-fade-in")}>
                 {explore.slice(0, EXPLORE_SHOWN).map((agent) => (
                   <li className="min-w-0" key={agent.id}>
-                    <Link search={{ agent: agent.id }} to="/channel/new">
-                      <AgentCard agent={agent} appearance="row" />
-                    </Link>
+                    <ExploreBot agent={agent} />
                   </li>
                 ))}
               </ul>
-            </section>
+            </ExploreSection>
           ) : personal ? null : failed && agents === undefined ? (
             // `agents === undefined` narrows this to "the query has never once returned
             // successfully" — not merely "the last request errored". `?.length` alone can't
             // tell that apart from a slice that loaded and is genuinely empty: TanStack Query
             // never clears `data` on a failed background refetch, so once the query has
             // resolved even one response, `agents` stays defined and `explore`'s emptiness is a
-            // fact about that response, not a symptom of the failure. Rendering the destructive
-            // card there would say the opposite of what a populated composer beside it (still
+            // fact about that response, not a symptom of the failure. Rendering the error
+            // there would say the opposite of what a populated composer beside it (still
             // working off that same, successfully loaded `agents`) proves.
-            <>
-              <h2 className="font-semibold text-base">Explore Bots</h2>
-              <Empty className="mt-4 h-[140px] border border-dashed border-destructive">
-                <EmptyHeader>
-                  <EmptyTitle className="text-destructive">
-                    Couldn't load the Bots shared with you.
-                  </EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            </>
+            <ExploreSection>
+              <div className="min-h-[140px]">
+                <InlineNotice
+                  onRetry={() => void refetchAgents()}
+                  retrying={refetchingAgents}
+                >
+                  Couldn't load the Bots shared with you.
+                </InlineNotice>
+              </div>
+            </ExploreSection>
           ) : (
             // Reached both when the query never failed and `explore` is genuinely empty, and
             // when it failed but `agents` is defined — a loaded, empty slice either way. Same
             // plain copy for both: an empty roster is a fact, not an error.
-            <>
-              <h2 className="font-semibold text-base">Explore Bots</h2>
-              <Empty className="mt-4 h-[140px] border border-dashed">
-                <EmptyHeader>
-                  <EmptyTitle className="text-muted-foreground">
-                    Nobody has shared a Bot with you yet.
-                  </EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            </>
+            <ExploreSection>
+              <div className="min-h-[140px]">
+                <p className="liquid-inset flex h-16 items-center justify-center rounded-card px-4 text-center text-muted-foreground text-sm">
+                  Nobody has shared a Bot with you yet.
+                </p>
+              </div>
+            </ExploreSection>
           )}
         </div>
       </div>
       {/* A Bot already working somewhere, and the way to it. Nothing while every Bot is idle. */}
       <WorkingNow channels={channels.data} />
     </>
+  );
+}
+
+/** Two rows of two: the footprint every state of the Explore section keeps. */
+const EXPLORE_GRID =
+  "grid min-h-[140px] grid-cols-1 content-start gap-3 sm:grid-cols-2";
+
+const EXPLORE_PLACEHOLDERS = ["first", "second"] as const;
+
+/** The Explore heading and whatever state is under it, with the heading at the same height in all. */
+function ExploreSection({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section aria-labelledby="explore-agents-heading">
+      <div className="flex min-h-8 flex-row items-center justify-between gap-4">
+        <h2
+          className="font-semibold text-base tracking-[-0.01em]"
+          id="explore-agents-heading"
+        >
+          Explore Bots
+        </h2>
+        {action}
+      </div>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * One Bot to start a conversation with: its orb, its name and what it is for, on one line each.
+ *
+ * A card on the panel, not glass: four of them repeat, and what is behind them is the panel's own
+ * frost. The whole card is the link; it fills on hover and gives a little under the press.
+ */
+function ExploreBot({ agent }: { agent: AgentProfile }) {
+  return (
+    <Link
+      className="liquid-card liquid-press group/explore flex h-16 min-w-0 items-center gap-3 rounded-card px-3 outline-none transition-[background-color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_4%)] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+      search={{ agent: agent.id }}
+      to="/channel/new"
+    >
+      <span aria-hidden="true" className="flex shrink-0">
+        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate font-medium text-sm" title={agent.name}>
+          {agent.name}
+        </span>
+        <span
+          className="truncate text-muted-foreground text-xs max-sm:text-sm"
+          title={agent.roleDescription}
+        >
+          {agent.roleDescription}
+        </span>
+      </span>
+      <IconChevronRight
+        aria-hidden
+        className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/explore:opacity-100 group-focus-visible/explore:opacity-100"
+        stroke={1.75}
+      />
+    </Link>
   );
 }

@@ -1,6 +1,6 @@
+import type { Message } from "@ag-ui/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import type { Message } from "@ag-ui/core";
 import { useLayoutEffect, useState } from "react";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import {
@@ -87,7 +87,9 @@ function RouteComponent() {
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <ConversationHeader>
-        {agentId ? <ChannelAvatar participantIds={[agentId]} size={24} /> : null}
+        {agentId ? (
+          <ChannelAvatar participantIds={[agentId]} size={24} />
+        ) : null}
         <ConversationTitle
           className={agentId ? undefined : "font-normal text-muted-foreground"}
         >

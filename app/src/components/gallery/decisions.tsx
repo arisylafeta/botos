@@ -58,7 +58,9 @@ export function ApprovalCard(props: Waiting<ApprovalArgs> & { name?: string }) {
   if (status === "inProgress") {
     return (
       <GalleryFrame title={args.title ?? "Waiting for the Bot…"}>
-        <p className="text-sm text-muted-foreground">Preparing the request…</p>
+        <p className="text-sm text-muted-foreground">
+          <span className="liquid-shimmer-text">Preparing the request…</span>
+        </p>
       </GalleryFrame>
     );
   }
@@ -112,7 +114,7 @@ export function ApprovalCard(props: Waiting<ApprovalArgs> & { name?: string }) {
     >
       <GalleryMarkdown className="text-sm">{args.summary}</GalleryMarkdown>
       {command || details.length ? (
-        <dl className="mt-3 grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+        <dl className="liquid-inset mt-3 grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-[8px] px-3 py-2 text-sm">
           {command ? (
             <div className="contents">
               <dt className="truncate text-muted-foreground">Command</dt>
@@ -163,7 +165,9 @@ export function ChoiceCard(props: Waiting<ChoiceArgs>) {
   if (status === "inProgress") {
     return (
       <GalleryFrame title={args.title ?? "Waiting for the Bot…"}>
-        <p className="text-sm text-muted-foreground">Preparing the question…</p>
+        <p className="text-sm text-muted-foreground">
+          <span className="liquid-shimmer-text">Preparing the question…</span>
+        </p>
       </GalleryFrame>
     );
   }
