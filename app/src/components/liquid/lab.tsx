@@ -285,6 +285,7 @@ function Lab() {
                     title: "Delete “Atlas”?",
                     description: "Its conversations are deleted with it.",
                     confirmLabel: "Delete Bot",
+                    tone: "destructive",
                   })
                 }
                 variant="secondary"

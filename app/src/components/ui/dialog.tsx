@@ -232,6 +232,7 @@ function DialogDescription({
 }
 
 export {
+  growFrom,
   Dialog,
   DialogBody,
   DialogClose,

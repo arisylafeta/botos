@@ -1,14 +1,7 @@
-import { type ReactNode, useCallback, useState } from "react";
-import {
-  createConfirm,
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { type ReactNode, useCallback, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { growFrom } from "@/components/ui/dialog";
 
 export interface ConfirmOptions {
   /**
@@ -23,12 +16,9 @@ export interface ConfirmOptions {
   /** The way out. "Cancel" unless the question has a better word for it. */
   cancelLabel?: string;
   /**
-   * `default`: the confirming answer is the main action (`solid`). This is also right for a
-   * destruction the person chose: they pressed Delete, so "Delete Bot" is the main action.
-   *
-   * `destructive`: only for a destruction the person did NOT set out to do, such as "Don't Save"
-   * when they only closed a draft. The answer is then the kit's `destructive` (red words on the
-   * quiet button), never the main action.
+   * `default`: the confirming answer is the main action (tinted glass in `--primary`).
+   * `destructive`: the answer removes something for good ("Delete Bot", "Remove person",
+   * "Don't Save"): it is drawn in red, so every destructive confirm in the app looks alike.
    */
   tone?: "default" | "destructive";
 }
@@ -40,88 +30,105 @@ export interface UseConfirm {
   dialog: ReactNode;
 }
 
+type Asked = { options: ConfirmOptions; answer: (agreed: boolean) => void };
+
 /**
- * Asks a question that must be answered, as a liquid glass alert, from code.
+ * Asks a question that must be answered, from code.
  *
  * ```tsx
  * const { confirm, dialog } = useConfirm();
  * // …render {dialog} once, then:
- * if (await confirm({ title: "Delete “Atlas”?", confirmLabel: "Delete Bot" })) remove();
+ * if (await confirm({ title: "Delete “Atlas”?", confirmLabel: "Delete Bot", tone: "destructive" })) remove();
  * ```
  *
  * For what cannot be taken back. Something undoable is undone, or said with a toast.
- * A second question asked while one is open waits for the first answer. The pane is the kit's:
- * Cancel first, the confirming answer last, and no padding, corners or gaps of ours on it.
+ * A second question asked while one is open waits for the first answer.
+ *
+ * The same glass as `ui/dialog` (one dialog design across the app): the blurred scrim, the pane
+ * that grows out of whatever was pressed, Cancel first and the answer last. An alert, so a press
+ * outside does not answer it and focus starts on Cancel, the least destructive answer.
  */
 export function useConfirm(): UseConfirm {
-  const theme = useGlassTheme();
-  // One asker, and so one controller, for the life of the component.
-  const [ask] = useState(() => createConfirm<ConfirmOptions>());
-  const [question, setQuestion] = useState<ConfirmOptions | null>(null);
+  const queue = useRef<Asked[]>([]);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
 
-  const confirm = useCallback((options: ConfirmOptions) => ask(options), [ask]);
+  const confirm = useCallback((options: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      const next: Asked = { options, answer: resolve };
+      setAsked((current) => {
+        if (current) {
+          queue.current.push(next);
+          return current;
+        }
+        setOpen(true);
+        return next;
+      });
+    });
+  }, []);
 
-  const alert = (
-    <GlassDialog
-      alert
-      controller={ask.controller}
-      onOpenChange={(next: boolean) => setOpen(next)}
-      // A canvas reads the theme when it mounts, so a theme switch redraws the pane.
-      key={theme}
-      // The question on show is the one being asked now, not the last one queued.
-      onPayloadChange={(payload) =>
-        setQuestion((payload as ConfirmOptions | undefined) ?? null)
-      }
-    >
-      {/*
-       * Over a page of rows and small text: more of the pane's own tone and a deeper frost than
-       * the kit's 0.6 / 10px, and a darker dim, so nothing behind can be read through it.
-       */}
-      <GlassDialogContent blur={26} dim={0.42} tint={0.9}>
-        <GlassDialogTitle>{question?.title}</GlassDialogTitle>
-        {question?.description ? (
-          <GlassDialogDescription>
-            {question.description}
-          </GlassDialogDescription>
-        ) : null}
-        <GlassDialogFooter>
-          <GlassDialogClose>
-            {question?.cancelLabel ?? "Cancel"}
-          </GlassDialogClose>
-          <GlassDialogClose
-            value="confirm"
-            // The app's own primary, not the kit's blue.
-            className={
-              question?.tone === "destructive"
-                ? undefined
-                : "bg-primary! text-primary-foreground! hover:bg-primary/85!"
-            }
-            variant={question?.tone === "destructive" ? "destructive" : "solid"}
-          >
-            {question?.confirmLabel}
-          </GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
-  );
+  const answer = (agreed: boolean) => {
+    asked?.answer(agreed);
+    setOpen(false);
+  };
 
   const dialog = (
-    <>
-      {/*
-       * The page goes out of focus while a question is open, as it does behind `ui/dialog`. The
-       * kit pictures the page for its glass and skips this layer, so the pane still bends the
-       * sharp page, not a blur of it.
-       */}
-      {open ? (
-        <div
-          aria-hidden="true"
-          className="liquid-fade-in pointer-events-none fixed inset-0 z-40 backdrop-blur-[8px]"
-          data-glass-skip=""
-        />
-      ) : null}
-      {alert}
-    </>
+    <AlertDialog.Root
+      onOpenChange={(next) => {
+        // Escape, or anything else that closes it without a button: the answer is no.
+        if (!next && open) answer(false);
+      }}
+      // Once the pane has left, the next question in line is asked.
+      onOpenChangeComplete={(next) => {
+        if (next) return;
+        const following = queue.current.shift() ?? null;
+        setAsked(following);
+        if (following) setOpen(true);
+      }}
+      open={open}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="liquid-scrim fixed inset-0 z-50" />
+        <AlertDialog.Popup
+          className="liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5"
+          data-slot="confirm"
+          initialFocus={cancel}
+          ref={growFrom}
+        >
+          <div className="flex flex-col gap-1.5">
+            <AlertDialog.Title className="text-balance font-semibold text-foreground text-lg leading-snug tracking-[-0.01em]">
+              {asked?.options.title}
+            </AlertDialog.Title>
+            {asked?.options.description ? (
+              <AlertDialog.Description className="text-pretty text-muted-foreground text-sm leading-relaxed">
+                {asked.options.description}
+              </AlertDialog.Description>
+            ) : null}
+          </div>
+          <div className="flex flex-row items-center justify-end gap-2 max-sm:*:flex-1">
+            <Button
+              onClick={() => answer(false)}
+              ref={cancel}
+              variant="secondary"
+            >
+              {asked?.options.cancelLabel ?? "Cancel"}
+            </Button>
+            <Button
+              className={
+                asked?.options.tone === "destructive"
+                  ? "liquid-button-danger text-white"
+                  : undefined
+              }
+              data-tone={asked?.options.tone ?? "default"}
+              onClick={() => answer(true)}
+            >
+              {asked?.options.confirmLabel}
+            </Button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 
   return { confirm, dialog };

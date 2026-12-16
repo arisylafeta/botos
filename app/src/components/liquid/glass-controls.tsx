@@ -1,27 +1,20 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
-import {
-  Checkbox as KitCheckbox,
-  type CheckboxProps as KitCheckboxProps,
-} from "@/components/liquid-glass/controls/Checkbox";
+import { useMemo } from "react";
 import {
   RangeSlider as KitRangeSlider,
   type RangeSliderProps as KitRangeSliderProps,
 } from "@/components/liquid-glass/controls/RangeSlider";
-import {
-  Switch as KitSwitch,
-  type SwitchProps as KitSwitchProps,
-} from "@/components/liquid-glass/controls/Switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 /*
- * The kit's canvas controls (the knob that swells into a lens while you hold it), on OpenBot's
- * theme. For the handful of controls a hand plays with: a hero toggle, a volume or a speed, the
- * one checkbox of a consent. Rows of settings use `ui/switch` and `ui/checkbox`, which look the
- * same at rest and cost nothing (PLAN §2: at most ~12 kit elements a view).
+ * Controls under their "glass" names.
  *
- * The kit's controls show their own `label`. Pass `aria-label` instead to name one whose words
- * are already on screen: it is written onto the control the kit draws.
+ * The switch and the checkbox are CSS glass (`ui/switch`, `ui/checkbox`): the QA rule is that
+ * anything pressed, typed into or switched is CSS, and the kit's canvas controls measured 2–7fps
+ * on the software renderer with long tasks on every page that mounted them. Only the slider is
+ * still the kit's (a hero control, at most one on a view, where a hand plays with it).
  */
 
 /**
@@ -47,86 +40,101 @@ function useAccent(theme: string): string | undefined {
   }, [theme]);
 }
 
-function useAriaLabel(label: string | undefined, role: string) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    if (!label) return;
-    ref.current
-      ?.querySelector(`[role="${role}"], input`)
-      ?.setAttribute("aria-label", label);
-  });
-  return ref;
-}
-
 export interface GlassSwitchProps
-  extends Omit<KitSwitchProps, "theme" | "onChange"> {
+  extends Omit<
+    React.ComponentProps<typeof Switch>,
+    "size" | "onCheckedChange" | "checked"
+  > {
+  checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
-  "aria-label"?: string;
+  /** Words drawn beside the switch. Without them, name it with `aria-label` or `aria-labelledby`. */
+  label?: string;
+  size?: "sm" | "md" | "lg";
   className?: string;
 }
 
-/** The kit's switch. Give it `label` (drawn beside it) or `aria-label`. */
+/**
+ * A glass switch. It is `ui/switch` (CSS glass: the kit's proportions, a knob that swells while
+ * held, the accent while on), kept under this name for the screens that asked for the kit's
+ * switch: anything switched is CSS glass now, and this one follows server state as `ui/switch`
+ * does (it never shows an answer the caller has not agreed to).
+ */
 export function GlassSwitch({
   onCheckedChange,
-  label = "",
-  "aria-label": ariaLabel,
+  label,
+  size = "md",
   className,
   ...rest
 }: GlassSwitchProps) {
-  const theme = useGlassTheme();
-  const accent = useAccent(theme);
-  const ref = useAriaLabel(ariaLabel, "switch");
+  const control = (
+    <Switch
+      onCheckedChange={(next) => onCheckedChange?.(next)}
+      size={size === "sm" ? "sm" : "default"}
+      {...rest}
+    />
+  );
+  if (!label) {
+    return (
+      <span className={cn("inline-flex", className)} data-slot="glass-switch">
+        {control}
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn("inline-flex", className)}
+    // biome-ignore lint/a11y/noLabelWithoutControl: the switch is the label's own child.
+    <label
+      className={cn(
+        "inline-flex select-none items-center gap-2.5 text-sm",
+        className,
+      )}
       data-slot="glass-switch"
-      ref={ref}
     >
-      <KitSwitch
-        color={accent}
-        key={theme}
-        label={label}
-        onChange={onCheckedChange}
-        theme={theme}
-        {...rest}
-      />
-    </span>
+      {control}
+      {label}
+    </label>
   );
 }
 
 export interface GlassCheckboxProps
-  extends Omit<KitCheckboxProps, "theme" | "onChange"> {
+  extends Omit<
+    React.ComponentProps<typeof Checkbox>,
+    "onCheckedChange" | "checked"
+  > {
+  checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
-  "aria-label"?: string;
+  label?: string;
   className?: string;
 }
 
-/** The kit's checkbox: a glass cap over the box. Give it `label` or `aria-label`. */
+/** A glass checkbox: `ui/checkbox` (CSS glass), under the name the kit's went by. */
 export function GlassCheckbox({
   onCheckedChange,
-  label = "",
-  "aria-label": ariaLabel,
+  label,
   className,
   ...rest
 }: GlassCheckboxProps) {
-  const theme = useGlassTheme();
-  const accent = useAccent(theme);
-  const ref = useAriaLabel(ariaLabel, "checkbox");
+  const control = (
+    <Checkbox onCheckedChange={(next) => onCheckedChange?.(next)} {...rest} />
+  );
+  if (!label) {
+    return (
+      <span className={cn("inline-flex", className)} data-slot="glass-checkbox">
+        {control}
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn("inline-flex", className)}
+    // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is the label's own child.
+    <label
+      className={cn(
+        "inline-flex select-none items-center gap-2.5 text-sm",
+        className,
+      )}
       data-slot="glass-checkbox"
-      ref={ref}
     >
-      <KitCheckbox
-        color={accent}
-        key={theme}
-        label={label}
-        onChange={onCheckedChange}
-        theme={theme}
-        {...rest}
-      />
-    </span>
+      {control}
+      {label}
+    </label>
   );
 }
 
@@ -136,7 +144,7 @@ export interface GlassSliderProps
   className?: string;
 }
 
-/** The kit's slider: the thumb becomes a lens while it is dragged. */
+/** The kit's slider: the thumb becomes a lens while it is dragged. A hero control: one a view. */
 export function GlassSlider({
   onValueChange,
   className,

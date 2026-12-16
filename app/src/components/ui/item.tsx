@@ -135,7 +135,9 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-title"
       className={cn(
-        "line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        // `min-w-0 max-w-full`: a long title gives way instead of pushing the row wide; put the
+        // words in a `truncate` span (or use `ListRow`) for the ellipsis, since this is a flex row.
+        "line-clamp-1 flex w-fit max-w-full min-w-0 items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
         className,
       )}
       {...props}

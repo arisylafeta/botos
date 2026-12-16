@@ -1,6 +1,10 @@
-import { type ReactNode, useMemo } from "react";
-import { type GlassTabOption, GlassTabs } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedTabOption<T extends string> {
@@ -20,7 +24,24 @@ export interface SegmentedTabsProps<T extends string> {
   className?: string;
 }
 
-/** Tabs with the kit's travelling glass lens, an optional count after each label. 40px (`md`) unless told otherwise. */
+const HEIGHT = { sm: "h-8", md: "h-10", lg: "h-12" } as const;
+const ITEM = {
+  sm: "px-3 text-[13px]",
+  md: "px-4 text-sm",
+  lg: "px-5 text-[15px]",
+} as const;
+
+/**
+ * A choice among two to five sibling views, with a lens of glass that travels to the chosen one.
+ *
+ * CSS glass, not the kit's canvas `GlassTabs` it first wrapped. Measured on the kit's (software
+ * renderer, by three areas): 15–30fps while the lens moved, long tasks up to 2s, unselected labels
+ * at 3.9:1 in light, and in dark a lens that hid its own label until it settled. This one is a
+ * capsule moved with `transform` on the compositor: 60fps, labels at 4.9:1 and above in both
+ * themes, the label always over the lens. Same props, same roles (a radio group).
+ *
+ * 40px (`md`) unless told otherwise. Arrow keys move the choice; Tab enters and leaves the group.
+ */
 export function SegmentedTabs<T extends string>({
   options,
   value,
@@ -29,45 +50,109 @@ export function SegmentedTabs<T extends string>({
   size = "md",
   className,
 }: SegmentedTabsProps<T>) {
-  const theme = useGlassTheme();
-
-  const mappedOptions = useMemo<readonly GlassTabOption<T>[]>(
-    () =>
-      options.map((option) => {
-        const hasCount = option.count !== undefined && option.count > 0;
-        return {
-          value: option.value,
-          icon: option.icon,
-          "aria-label":
-            option["aria-label"] ??
-            (hasCount ? `${option.label} (${option.count})` : undefined),
-          label: hasCount ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{option.label}</span>
-              <span className="text-xs tabular-nums opacity-60">
-                {option.count}
-              </span>
-            </span>
-          ) : (
-            option.label
-          ),
-        };
-      }),
-    [options],
+  const group = useRef<HTMLDivElement>(null);
+  const [lens, setLens] = useState<{ left: number; width: number } | null>(
+    null,
   );
 
+  // Where the chosen option is, measured after layout and again whenever the group resizes
+  // (a count changes, the font loads, the window narrows).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: options and value move the lens.
+  useLayoutEffect(() => {
+    const element = group.current;
+    if (!element) return;
+    const measure = () => {
+      const chosen = element.querySelector<HTMLElement>(
+        '[aria-checked="true"]',
+      );
+      setLens(
+        chosen ? { left: chosen.offsetLeft, width: chosen.offsetWidth } : null,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [options, value]);
+
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (!step) return;
+    event.preventDefault();
+    const at = options.findIndex((option) => option.value === value);
+    const next = options[(at + step + options.length) % options.length];
+    if (!next) return;
+    onValueChange(next.value);
+    group.current
+      ?.querySelector<HTMLElement>(`[data-value="${CSS.escape(next.value)}"]`)
+      ?.focus();
+  };
+
   return (
-    <GlassTabs<T>
-      key={theme}
-      size={size}
+    <div
       aria-label={ariaLabel}
-      value={value}
-      onValueChange={onValueChange}
-      options={mappedOptions}
-      // Tokens only, so the track and the lens follow the theme and every skin. Important, because
-      // the kit writes its own track fill on the same element.
-      highlightClassName="bg-(--glass-card-fill) shadow-glass-1"
-      className={cn("bg-inset!", className)}
-    />
+      className={cn(
+        "relative isolate inline-flex max-w-full shrink-0 items-center rounded-full bg-inset p-0.5",
+        HEIGHT[size],
+        className,
+      )}
+      data-slot="segmented-tabs"
+      onKeyDown={move}
+      ref={group}
+      role="radiogroup"
+    >
+      {/* The lens. Behind the labels, so a label is never dimmed or hidden by it. */}
+      {lens ? (
+        <span
+          aria-hidden="true"
+          className="liquid-tabs-lens liquid-tabs-lens-x absolute inset-y-0.5 left-0 -z-10 rounded-full"
+          style={{
+            width: lens.width,
+            transform: `translateX(${lens.left}px)`,
+          }}
+        />
+      ) : null}
+      {options.map((option) => {
+        const chosen = option.value === value;
+        const hasCount = option.count !== undefined && option.count > 0;
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a radio drawn as a button, as the kit's was.
+          <button
+            aria-checked={chosen}
+            aria-label={
+              option["aria-label"] ??
+              (hasCount ? `${option.label} (${option.count})` : undefined)
+            }
+            className={cn(
+              "inline-flex h-full min-w-0 shrink items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium outline-none transition-[color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.97] motion-reduce:scale-100! [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
+              ITEM[size],
+              chosen
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            data-value={option.value}
+            key={option.value}
+            onClick={() => onValueChange(option.value)}
+            role="radio"
+            tabIndex={chosen ? 0 : -1}
+            type="button"
+          >
+            {option.icon}
+            <span className="truncate">{option.label}</span>
+            {hasCount ? (
+              <span className="text-xs tabular-nums opacity-70">
+                {option.count}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
