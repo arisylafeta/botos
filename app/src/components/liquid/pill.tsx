@@ -20,8 +20,12 @@ const TONE: Record<PillTone, string> = {
   neutral: "bg-inset text-muted-foreground",
   accent:
     "bg-surface-selected text-[color-mix(in_oklch,var(--ring)_70%,var(--foreground))]",
-  success: "bg-success/12 text-success",
-  warning: "bg-warning/12 text-warning",
+  // Light: the status colours are too bright to read at 12px on their own tint (measured 4.2:1
+  // and 2.9:1), so the words take some of the foreground. Dark holds 7:1 and above as it is.
+  success:
+    "bg-success/12 text-[color-mix(in_oklch,var(--success)_72%,var(--foreground))] dark:text-success",
+  warning:
+    "bg-warning/12 text-[color-mix(in_oklch,var(--warning)_58%,var(--foreground))] dark:text-warning",
   danger: "bg-destructive/10 text-destructive",
   solid: "bg-primary text-primary-foreground",
 };
