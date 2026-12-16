@@ -12,7 +12,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
-| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | in progress | round 1 (baseline) | BEFORE baseline recorded | — |
+| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | done (wrapped up, known issues in the F section) | wrap-up shoot, 36 shots | BEFORE baseline only | green · green (F's files) · not run |
 
 ## A — Foundation & shell
 
@@ -87,17 +87,25 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Connections (list, detail, browse, tools) | in progress | |
-| Routines (list, new, schedule, goal, check-in) | in progress | goal and check-in page bodies are C's and B's components |
-| Skills, memory, capabilities, browser | in progress | `/skills/new` and `/skills/:slug` bodies are D's `components/manage` |
-| Mobile 390px sweep (all areas) | in progress | findings go to the owners' "Requests" below |
+| Connections (list, detail, browse, tools) | done | shared confirm on Disconnect |
+| Routines (list, new, schedule, goal, check-in) | done | goal and check-in page bodies are C's and B's components |
+| Skills, memory, capabilities, browser | done | `/skills/new` and `/skills/:slug` bodies are D's `components/manage`; `/skills/new` is personal-edition only and goes to `/skills` on a team preview |
+| Mobile 390px sweep (all areas) | done (2 sweeps) | sweep 2 is in the wrap-up report for the integrator; it is not copied into the list below |
 
 Notes:
 - The preview needs Bun 1.4.3 on PATH (`/root/scratch/liquid-F/bun143`); on the machine's 1.3.14 the server's database driver fails and every page is blank.
 - F's shared parts are in `components/connections/liquid-parts.tsx` (`InlineNotice`, `FieldError`, `StatusPill`, `StatusDot`, `PrimaryAction`, `DelayedShimmer`), with the same props as D's `components/manage/liquid-parts.tsx` so the integrator can fold them into one.
 
-Open issues:
--
+Open issues (wrap-up, 2026-12-16):
+- Dark-mode gate not completed: contrast ratios were not measured and focus rings were not tabbed through on F's screens.
+- No after-motion measurement; only the BEFORE baseline in `reviews/F-round-1.md`.
+- `/memory` at 390px: each fact is still a ~120px block with "Bots use this" on its own row.
+- `/memory`, `/routines` (Check-ins): nothing is drawn under the heading while the read is pending (no shimmer), seen in the wrap-up shoot. Sweep 2 saw the same on `/connections/:key` and `/routines/goals/:id`; not re-checked.
+- `/routines` at 390px: schedule meta wraps to two lines with a "·" at the line end.
+- `/skills`, `/capabilities`, `/memory` filter tabs are smaller (12px in 36px) than Routines' (14px in 40px); their primary action sits beside a section heading, not in the page header.
+- `/connections/new`: the empty Key field reads as disabled; Cancel is bare text.
+- `/browser`: old phone header and no tab bar (A's shell hides it there); on a preview without `/api/browser` the desktop page stays in shimmer for many seconds before the notice.
+- `/connections/:key/bots/:id` and `/connections/:key/tools/:tool` land on the connection page with no sign the deep link was dropped (sweep 2, not re-checked).
 
 ## Requests to A
 
