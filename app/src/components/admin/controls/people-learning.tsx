@@ -121,6 +121,7 @@ export function WhoApprovesSection() {
     <PageSection title="Approval">
       <PageRows>
         <Item
+          className="text-left"
           render={<button onClick={() => setOpen(true)} type="button" />}
           size="sm"
         >
@@ -128,7 +129,8 @@ export function WhoApprovesSection() {
             <IconUserCheck />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle>{LABEL}</ItemTitle>
+            {/* A long question: on a phone it takes two lines, and reads from the left. */}
+            <ItemTitle className="line-clamp-2">{LABEL}</ItemTitle>
             <ItemDescription>
               {CHOICES.find((choice) => choice.value === current)?.title}
             </ItemDescription>
@@ -170,6 +172,7 @@ function WhoApprovesDialog({
               <Fragment key={choice.value}>
                 {index > 0 ? <Separator /> : null}
                 <Item
+                  className="text-left"
                   render={
                     <button
                       aria-pressed={draft === choice.value}
@@ -300,6 +303,7 @@ export function PeopleProposalsSection() {
                 <Fragment key={`${person.userId}:${proposal.id}`}>
                   {index > 0 ? <Separator /> : null}
                   <Item
+                    className="text-left"
                     render={
                       <button
                         onClick={() =>
@@ -418,6 +422,7 @@ export function SharingRequestsSection() {
             <Fragment key={`${request.userId}:${request.skillName}`}>
               {index > 0 ? <Separator /> : null}
               <Item
+                className="text-left"
                 render={
                   <button
                     onClick={() =>

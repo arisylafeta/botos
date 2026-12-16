@@ -288,14 +288,16 @@ function SweepNow() {
           </ItemDescription>
         )}
       </ItemContent>
-      <ItemActions className="max-sm:basis-full max-sm:pl-11">
+      {/* The row's title says what; the button only has to say go, so it stays at the row's end on a phone. */}
+      <ItemActions>
         <Button
+          aria-label="Stop inactive computers now"
           disabled={sweep.isPending}
           onClick={() => sweep.mutate()}
           size="sm"
           variant="outline"
         >
-          {sweep.isPending ? "Stopping…" : "Stop inactive computers now"}
+          {sweep.isPending ? "Stopping…" : "Stop now"}
         </Button>
       </ItemActions>
     </Item>
@@ -506,7 +508,7 @@ function NetworkDialog({
               Remove policy
             </Button>
           ) : null}
-          <Button onClick={onClose} size="sm" type="button" variant="ghost">
+          <Button onClick={onClose} size="sm" type="button" variant="outline">
             Cancel
           </Button>
           <Button
@@ -553,6 +555,7 @@ function DaysDialog({
         <DialogBody>
           <Field>
             <FieldLabel htmlFor="inactive-days">Days without use</FieldLabel>
+            <FieldDescription>0 turns it off. Checked hourly.</FieldDescription>
             <Input
               aria-invalid={!valid}
               className="tabular-nums"
@@ -561,11 +564,10 @@ function DaysDialog({
               onChange={(event) => setDays(event.target.value)}
               value={days}
             />
-            <FieldDescription>0 turns it off. Checked hourly.</FieldDescription>
           </Field>
         </DialogBody>
         <DialogFooter>
-          <Button onClick={onClose} size="sm" type="button" variant="ghost">
+          <Button onClick={onClose} size="sm" type="button" variant="outline">
             Cancel
           </Button>
           <Button

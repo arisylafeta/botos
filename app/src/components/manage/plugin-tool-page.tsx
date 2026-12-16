@@ -224,20 +224,21 @@ export function PluginToolPage({
             <ItemMedia variant="icon">
               {tool.effect === "write" ? <IconPencil /> : <IconEye />}
             </ItemMedia>
-            <ItemContent>
-              <ItemTitle>Effect</ItemTitle>
+            <ItemContent className="min-w-0">
+              {/* The answer rides the label's line, so the sentence under it keeps the row's width on a phone. */}
+              <div className="flex flex-row flex-wrap items-center gap-2">
+                <ItemTitle>Effect</ItemTitle>
+                <StatusPill
+                  tone={tool.effect === "write" ? "warning" : "neutral"}
+                >
+                  {tool.effect === "write" ? "changes things" : "reads"}
+                </StatusPill>
+              </div>
               <ItemDescription className="line-clamp-none">
                 Set by the connector, not the tool's name. Anything unknown
                 counts as a write.
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
-              <StatusPill
-                tone={tool.effect === "write" ? "warning" : "neutral"}
-              >
-                {tool.effect === "write" ? "changes things" : "reads"}
-              </StatusPill>
-            </ItemActions>
           </Item>
         </PageRows>
         {/*

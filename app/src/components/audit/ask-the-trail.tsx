@@ -93,7 +93,10 @@ export function AuditAnswerNote({
           {answer.reading ? (
             <p
               className={
-                edited ? "flex gap-2 px-3.5 opacity-60" : "flex gap-2 px-3.5"
+                // Stale once the chips change: said in the quiet colour, never by fading the text.
+                edited
+                  ? "flex gap-2 px-3.5 text-muted-foreground"
+                  : "flex gap-2 px-3.5"
               }
               data-audit-reading
             >

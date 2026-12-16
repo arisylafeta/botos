@@ -16,7 +16,11 @@ import {
   DescribeRule,
   type WrittenRule,
 } from "@/components/boundaries/describe-rule";
-import { InsetNotice } from "@/components/boundaries/inset";
+import {
+  BoundariesNotSetUp,
+  boundariesNotSetUp,
+  InsetNotice,
+} from "@/components/boundaries/inset";
 import { ruleIcon } from "@/components/boundaries/rule-icon";
 import { RulePreview } from "@/components/boundaries/rule-preview";
 import { RuleReading } from "@/components/boundaries/rule-reading";
@@ -208,6 +212,15 @@ function NewRulePage() {
     })),
     { key: "custom", value: "custom" },
   ];
+
+  /* A deployment with no boundary has nowhere to keep a rule, so it is not offered the form. */
+  if (boundariesNotSetUp(stored.error)) {
+    return (
+      <PageShell backButton={BACK} title="Add rule">
+        <BoundariesNotSetUp />
+      </PageShell>
+    );
+  }
 
   return (
     <PageShell

@@ -25,6 +25,8 @@ export const Route = createFileRoute("/_authed/admin/")({
  *
  * A group's name sits inside its card, as the sidebar's group labels do. Above the card, a column
  * that began with a named group started lower than the one beside it that began with an unnamed one.
+ * A page with a group to itself is one pressable card; its mark lines up with the rows' marks in the
+ * group cards around it (16px in from the card's edge either way).
  */
 function RouteComponent() {
   let position = 0;
@@ -36,30 +38,33 @@ function RouteComponent() {
       <div className="gap-x-3 sm:columns-2">
         {ADMIN_SECTIONS.map((section) => {
           const index = position++;
-          const titled = section.items.length > 1;
+          const [only] = section.items;
           return (
             <StaggerItem
               className="mb-3 break-inside-avoid"
               index={index}
               key={section.title}
             >
-              <section
-                aria-label={section.title}
-                className={cn(surface.card, "flex flex-col p-1.5")}
-              >
-                {titled ? (
+              {section.items.length === 1 && only ? (
+                // A group of one page is that page: the card itself is the link, and presses as one.
+                <AdminRow card entry={only} />
+              ) : (
+                <section
+                  aria-label={section.title}
+                  className={cn(surface.card, "flex flex-col p-1.5")}
+                >
                   <h2 className="px-2.5 pt-2 pb-1 font-medium text-muted-foreground text-xs">
                     {section.title}
                   </h2>
-                ) : null}
-                <ul className="flex flex-col gap-0.5">
-                  {section.items.map((item) => (
-                    <li key={item.title}>
-                      <AdminRow entry={item} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                  <ul className="flex flex-col gap-0.5">
+                    {section.items.map((item) => (
+                      <li key={item.title}>
+                        <AdminRow entry={item} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </StaggerItem>
           );
         })}
@@ -71,21 +76,36 @@ function RouteComponent() {
 /**
  * One Admin page: its mark, its name and what it is for. The whole row is the link, since it goes
  * exactly one place.
+ *
+ * `card` is the page that has a group to itself: the same row, drawn as a pressable card. Inside a
+ * group the row fills on hover and gives a little under the finger, and the chevron leans the way
+ * the link goes.
  */
-function AdminRow({ entry }: { entry: AdminEntry }) {
+function AdminRow({
+  card = false,
+  entry,
+}: {
+  card?: boolean;
+  entry: AdminEntry;
+}) {
   return (
     <Link
       {...entry.linkOptions}
       className={cn(
-        surface.row,
-        surface.focus,
-        "flex min-h-14 flex-row items-center gap-3 px-2.5 py-2",
+        "group/row flex min-h-14 flex-row items-center gap-3",
+        card
+          ? [surface.card, surface.pressable, "px-4 py-3.5"]
+          : [
+              surface.row,
+              surface.focus,
+              "px-2.5 py-2 transition-[background-color,transform] active:scale-[0.99] motion-reduce:active:scale-100",
+            ],
       )}
     >
       <span
         className={cn(
-          surface.inset,
-          "flex size-8 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground",
+          "flex size-8 shrink-0 items-center justify-center rounded-[8px]",
+          "bg-[color-mix(in_oklch,var(--ring)_12%,transparent)] text-[color-mix(in_oklch,var(--ring)_58%,var(--foreground))]",
         )}
       >
         <entry.icon aria-hidden="true" className="size-4" stroke={1.75} />
@@ -100,7 +120,7 @@ function AdminRow({ entry }: { entry: AdminEntry }) {
       </span>
       <IconChevronRight
         aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground/70"
+        className="size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover/row:translate-x-0.5"
         stroke={1.75}
       />
     </Link>

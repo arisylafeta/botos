@@ -115,6 +115,20 @@ const VIEWS: readonly { value: View; label: string }[] = [
   { value: "recordings", label: "Recordings" },
 ];
 
+/**
+ * The same four on a phone, where "Participation" is the word that does not fit: it is "Setup"
+ * there, and still read out by its full name.
+ */
+const PHONE_VIEWS: readonly {
+  value: View;
+  label: string;
+  "aria-label"?: string;
+}[] = VIEWS.map((view) =>
+  view.value === "participation"
+    ? { ...view, label: "Setup", "aria-label": "Participation" }
+    : view,
+);
+
 /** What automatic assignment found, in words, or nothing when there is nothing to say. */
 function automaticMessage(
   automatic: LearningAutoAssignState | null | undefined,
@@ -438,16 +452,28 @@ export function LearningPage() {
       title="Automatic learning"
       description="Learn from finished conversations, review the skills OpenBot proposes, and give published skills to Bots."
     >
-      {/* Four tabs are wider than a phone: the row scrolls sideways inside the page's own gutter. */}
+      {/*
+       * Four tabs with their full names are wider than a phone, so a phone gets the set with the
+       * shorter first label. Should a larger text size still outgrow the screen, the row scrolls
+       * sideways inside the page's own gutter instead of cutting a label off.
+       */}
       <nav
         aria-label="Automatic learning"
         className="-mx-4 -my-1 flex flex-row overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0"
       >
         <SegmentedTabs
           aria-label="Automatic learning views"
-          className="shrink-0"
+          className="shrink-0 max-sm:hidden"
           onValueChange={setView}
           options={VIEWS}
+          size="md"
+          value={view}
+        />
+        <SegmentedTabs
+          aria-label="Automatic learning views"
+          className="shrink-0 sm:hidden"
+          onValueChange={setView}
+          options={PHONE_VIEWS}
           size="md"
           value={view}
         />
@@ -963,6 +989,7 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
             <Fragment key={proposal.id}>
               {index > 0 ? <Separator /> : null}
               <Item
+                className="text-left"
                 render={
                   <button onClick={() => setOpen(proposal.id)} type="button" />
                 }
@@ -972,13 +999,31 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
                   <IconSparkles />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>
-                    {skillTitle(proposal.title, proposal.description)}
+                  {/*
+                   * On a phone the status sits on the title's line, so the description under it
+                   * has the row's whole width; on a wide screen it is at the row's end.
+                   */}
+                  <ItemTitle className="max-sm:w-full max-sm:justify-between">
+                    <span
+                      className="truncate"
+                      title={skillTitle(proposal.title, proposal.description)}
+                    >
+                      {skillTitle(proposal.title, proposal.description)}
+                    </span>
+                    <StatusPill
+                      className="sm:hidden"
+                      tone={STATUS_TONE[proposal.status]}
+                    >
+                      {STATUS[proposal.status]}
+                    </StatusPill>
                   </ItemTitle>
                   <ItemDescription>{proposal.description}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <StatusPill tone={STATUS_TONE[proposal.status]}>
+                  <StatusPill
+                    className="max-sm:hidden"
+                    tone={STATUS_TONE[proposal.status]}
+                  >
                     {STATUS[proposal.status]}
                   </StatusPill>
                   <IconChevronRight className="size-4 text-muted-foreground" />
@@ -1167,6 +1212,7 @@ function PublishedSkills({ agentId }: { agentId?: string }) {
             <Fragment key={skill.name}>
               {index > 0 ? <Separator /> : null}
               <Item
+                className="text-left"
                 render={
                   <button onClick={() => setOpen(skill.name)} type="button" />
                 }

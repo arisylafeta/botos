@@ -1,4 +1,5 @@
 import {
+  IconAlertTriangle,
   IconArrowUpRight,
   IconBook,
   IconBox,
@@ -122,6 +123,14 @@ import { cn } from "@/lib/utils";
  *
  * Drawn under Admin in the team edition and under Settings in the personal one: see `manage-paths`.
  */
+
+/**
+ * Where a row stands, at its end. One element at every width: beside the text from a tablet up, and
+ * on a phone the row's last line, under the text and starting where the text starts (32px mark, 12px
+ * gap), pulled up so it reads as that row's own line and never takes the name's width.
+ */
+const ROW_STANDING =
+  "flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11";
 
 /** Which of the four dialogs is open, or none. */
 type OpenDialog = "token" | "client" | "instance" | "grant" | null;
@@ -1035,9 +1044,9 @@ export function PluginPage({
                     {paths.deploymentName}, on its own data.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
+                <div className={ROW_STANDING}>
                   <StatusPill>Built in</StatusPill>
-                </ItemActions>
+                </div>
               </Item>
             ) : null}
 
@@ -1063,11 +1072,11 @@ export function PluginPage({
                     }
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions className="max-sm:hidden">
+                <div className={ROW_STANDING}>
                   <StatusPill>
                     {brokeredReach(provider, brokeredApp).badge}
                   </StatusPill>
-                </ItemActions>
+                </div>
               </Item>
             ) : null}
 
@@ -1097,9 +1106,9 @@ export function PluginPage({
                     {server?.entraScope}
                   </code>
                 </ItemContent>
-                <ItemActions className="max-sm:hidden">
+                <div className={ROW_STANDING}>
                   <StatusPill>Microsoft Entra</StatusPill>
-                </ItemActions>
+                </div>
               </Item>
             ) : null}
 
@@ -1121,7 +1130,7 @@ export function PluginPage({
                       : "Sent with every call to this vendor."}
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
+                <div className={ROW_STANDING}>
                   <StatusPill
                     tone={
                       server?.hasCredential
@@ -1137,6 +1146,8 @@ export function PluginPage({
                         ? "None needed"
                         : "Not set"}
                   </StatusPill>
+                </div>
+                <ItemActions>
                   <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </ItemActions>
               </Item>
@@ -1159,9 +1170,9 @@ export function PluginPage({
                     vendor on first connect. There is nothing to paste.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions className="max-sm:hidden">
+                <div className={ROW_STANDING}>
                   <StatusPill>Self-registered</StatusPill>
-                </ItemActions>
+                </div>
               </Item>
             ) : null}
 
@@ -1182,12 +1193,14 @@ export function PluginPage({
                     it can't reach anyone's documents.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
+                <div className={ROW_STANDING}>
                   <StatusPill
                     tone={server?.hasCredential ? "success" : "warning"}
                   >
                     {server?.hasCredential ? "Registered" : "Not registered"}
                   </StatusPill>
+                </div>
+                <ItemActions>
                   <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </ItemActions>
               </Item>
@@ -1312,7 +1325,8 @@ export function PluginPage({
                             : `Connect your own account to try this connector. ${reassurance}`}
                       </ItemDescription>
                     </ItemContent>
-                    <ItemActions>
+                    {/* On a phone its own line under the text: the standing at the start, Connect at the end. */}
+                    <ItemActions className="max-sm:order-last max-sm:-mt-1 max-sm:basis-full max-sm:justify-between max-sm:pl-11">
                       {youConnected ? (
                         /* The dot is decorative: the word beside it already says which. */
                         <StatusPill dot tone="success">
@@ -1365,14 +1379,19 @@ export function PluginPage({
                       checked against the vendor's pattern before it is saved.
                     </ItemDescription>
                   </ItemContent>
-                  <ItemActions>
+                  <div className={ROW_STANDING}>
                     {server?.url ? (
-                      <span className="max-w-48 truncate text-muted-foreground text-xs max-sm:hidden">
+                      <span
+                        className="max-w-48 truncate text-muted-foreground text-xs max-sm:max-w-full max-sm:text-sm"
+                        title={server.url}
+                      >
                         {server.url}
                       </span>
                     ) : (
                       <StatusPill tone="warning">Not set</StatusPill>
                     )}
+                  </div>
+                  <ItemActions>
                     <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                   </ItemActions>
                 </Item>
@@ -1494,7 +1513,8 @@ export function PluginPage({
                       : undefined
                   }
                 />
-                Refresh tools
+                {/* The words stay its name on a phone, where only the arrow is drawn beside Grant tools. */}
+                <span className="max-sm:sr-only">Refresh tools</span>
               </Button>
               {/*
                * The page's primary action where refresh is ghost: granting is the thing an
@@ -1566,7 +1586,7 @@ export function PluginPage({
                         </>
                       )}
                     </ItemContent>
-                    <ItemActions>
+                    <div className={ROW_STANDING}>
                       {/*
                        * How many Bots hold it, not which. The names were here as a chip each and
                        * turned every row into a wrapping cluster of controls — twenty-four of them
@@ -1576,7 +1596,7 @@ export function PluginPage({
                        * one at a time.
                        */}
                       {personal ? null : (
-                        <span className="whitespace-nowrap text-muted-foreground text-xs max-sm:hidden">
+                        <span className="whitespace-nowrap text-muted-foreground text-xs max-sm:order-last max-sm:text-sm">
                           {grantSummary(tool.grantedTo.length, bots.length)}
                         </span>
                       )}
@@ -1589,10 +1609,12 @@ export function PluginPage({
                       >
                         {tool.effect === "write" ? "changes things" : "reads"}
                       </StatusPill>
-                      {personal ? null : (
+                    </div>
+                    {personal ? null : (
+                      <ItemActions>
                         <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                      )}
-                    </ItemActions>
+                      </ItemActions>
+                    )}
                   </Item>
                   {index !== server.tools.length - 1 && <Separator />}
                 </React.Fragment>
@@ -1611,7 +1633,13 @@ export function PluginPage({
            */}
           {!personal && server.tools.length > 0 && bots.length > 0 ? (
             <>
-              <h3 className="mt-8 font-medium text-sm">By Bot</h3>
+              {/* A list's label inside its section: the section's own type a step down, and one line on what the rows open. */}
+              <div className="mt-8 flex flex-col gap-0.5">
+                <h3 className="font-medium text-sm">By Bot</h3>
+                <p className="text-pretty text-muted-foreground text-sm">
+                  The same access, one Bot at a time.
+                </p>
+              </div>
               <PageRows>
                 {bots.map((bot, index) => (
                   <React.Fragment key={bot.id}>
@@ -1627,12 +1655,21 @@ export function PluginPage({
                           size={28}
                         />
                       </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{bot.name}</ItemTitle>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                          <span className="truncate" title={bot.name}>
+                            {bot.name}
+                          </span>
+                        </ItemTitle>
+                        {/* What the Bot holds is the line under its name: the answer, not an instruction. */}
                         <ItemDescription>
-                          {bot.hidden
-                            ? "Hidden from your roster. Turn this app's actions on or off one at a time."
-                            : "Turn this app's actions on or off one at a time."}
+                          {bot.hidden ? "Hidden from your roster. " : ""}
+                          {heldSummary(
+                            server.tools.filter((tool) =>
+                              tool.grantedTo.includes(bot.id),
+                            ).length,
+                            server.tools.length,
+                          )}
                         </ItemDescription>
                       </ItemContent>
                       <ItemActions>
@@ -1643,14 +1680,6 @@ export function PluginPage({
                         {shared ? (
                           <BotApprovalText botId={bot.id} serverId={key} />
                         ) : null}
-                        <span className="whitespace-nowrap text-muted-foreground text-xs">
-                          {heldSummary(
-                            server.tools.filter((tool) =>
-                              tool.grantedTo.includes(bot.id),
-                            ).length,
-                            server.tools.length,
-                          )}
-                        </span>
                         <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                       </ItemActions>
                     </Item>
@@ -1907,10 +1936,15 @@ export function PluginPage({
                   className="min-w-0"
                 >
                   <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+                    {/* The mark carries the caution; the words stay in the text colour, which the warning hue is too pale for on a light pane. */}
                     <p
-                      className="font-medium text-sm text-warning"
+                      className="flex flex-row items-center gap-1.5 font-medium text-sm"
                       id="grant-writes-heading"
                     >
+                      <IconAlertTriangle
+                        aria-hidden="true"
+                        className="size-4 text-warning"
+                      />
                       Changes things
                     </p>
                     <Button

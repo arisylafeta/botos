@@ -4,6 +4,8 @@ import {
   IconLock,
   IconLockOpen,
   IconSearch,
+  IconUser,
+  IconUserShield,
   IconUsers,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
@@ -18,12 +20,17 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { CodeChip, InlineNotice } from "@/components/manage/liquid-parts";
+import {
+  CodeChip,
+  InlineNotice,
+  StatusPill,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -188,6 +195,9 @@ function PeoplePage() {
             {rows.map((person, index) => {
               const isSelf = person.id === currentUser.data?.id;
               const busy = setRole.isPending || setAccess.isPending;
+              const admin = person.role === "admin";
+              const roleLocked = busy || person.configuredAdmin || isSelf;
+              const meta = `${person.name ? `${person.email} · ` : ""}${describe(person)}`;
 
               return (
                 <StaggerItem index={index} key={person.id}>
@@ -201,30 +211,45 @@ function PeoplePage() {
                       )}
                     </ItemMedia>
                     <ItemContent className="min-w-0">
-                      <ItemTitle>
-                        <span className="truncate">
+                      <ItemTitle className="w-full min-w-0">
+                        <span
+                          className="truncate"
+                          title={person.name ?? person.email}
+                        >
                           {person.name ?? person.email}
                         </span>
                         {isSelf ? (
-                          <span className="font-normal text-muted-foreground text-xs">
+                          <span className="shrink-0 font-normal text-muted-foreground text-xs">
                             You
                           </span>
                         ) : null}
                       </ItemTitle>
-                      <ItemDescription>
-                        {person.name ? `${person.email} · ` : ""}
-                        {describe(person)}
+                      {/* One line however long the address is: the whole of it is in the tooltip. */}
+                      <ItemDescription
+                        className="line-clamp-1 break-all"
+                        title={meta}
+                      >
+                        {meta}
                       </ItemDescription>
                     </ItemContent>
                     {/*
                      * The role is a named choice and the rest is a menu. Removing access is the
                      * louder decision, so it is not a second control beside the role: two of them on
                      * one row invites somebody to change the wrong one, and these do very different
-                     * things. On a phone the controls take a line of their own under the name.
+                     * things.
+                     *
+                     * On a phone the row stays one line: the role is read from a pill, and changing
+                     * it moves into the same menu, so there is one control at the row's end.
                      */}
-                    <ItemActions className="max-sm:basis-full max-sm:justify-between max-sm:pl-11">
+                    <ItemActions className="max-sm:gap-1">
+                      <StatusPill
+                        className="sm:hidden"
+                        tone={admin ? "accent" : "neutral"}
+                      >
+                        {admin ? ROLE_LABEL.admin : ROLE_LABEL.user}
+                      </StatusPill>
                       <Select
-                        disabled={busy || person.configuredAdmin || isSelf}
+                        disabled={roleLocked}
                         items={ROLE_LABEL}
                         onValueChange={(role) =>
                           setRole.mutate({
@@ -232,11 +257,11 @@ function PeoplePage() {
                             role: role as "admin" | "user",
                           })
                         }
-                        value={person.role === "admin" ? "admin" : "user"}
+                        value={admin ? "admin" : "user"}
                       >
                         <SelectTrigger
                           aria-label={`Role: ${person.email}`}
-                          className="w-28"
+                          className="w-28 max-sm:hidden"
                           size="sm"
                         >
                           <SelectValue />
@@ -262,6 +287,21 @@ function PeoplePage() {
                           }
                         />
                         <DropdownMenuContent align="end" className="w-auto">
+                          {/* The role select's other choice, where the select has no room. */}
+                          <DropdownMenuItem
+                            className="whitespace-nowrap sm:hidden"
+                            disabled={roleLocked}
+                            onClick={() =>
+                              setRole.mutate({
+                                userId: person.id,
+                                role: admin ? "user" : "admin",
+                              })
+                            }
+                          >
+                            {admin ? <IconUser /> : <IconUserShield />}
+                            {admin ? "Make member" : "Make admin"}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="sm:hidden" />
                           <DropdownMenuItem
                             className="whitespace-nowrap"
                             disabled={terminate.isPending}

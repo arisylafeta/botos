@@ -16,21 +16,18 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import {
+  Loading,
+  ShimmerBar,
+  ShimmerText,
+  useConfirm,
+} from "@/components/liquid";
 import {
   InlineNotice,
   PrimaryAction,
   surface,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -103,8 +100,20 @@ function ReviewerGuidancePage() {
     checked !== null && checked.text === text && checked.reading.check.ok;
   const unchanged = text === (saved.data ?? "");
   const ready = passed && !unchanged;
-  const [removing, setRemoving] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const back = () => void navigate({ to: "/admin/approvals" });
+
+  /* Asked first, in the glass alert: the words are gone once removed. */
+  const removeGuidance = async () => {
+    remove.reset();
+    const agreed = await confirm({
+      title: "Remove the guidance?",
+      description:
+        "The reviewer goes back to its own instructions from the next action it checks.",
+      confirmLabel: "Remove",
+    });
+    if (agreed) remove.mutate(undefined, { onSuccess: back });
+  };
 
   const runCheck = () => {
     if (!text || check.isPending) return;
@@ -261,51 +270,23 @@ function ReviewerGuidancePage() {
               </ItemContent>
               <ItemActions className="max-sm:basis-full max-sm:pl-11">
                 <Button
-                  onClick={() => {
-                    remove.reset();
-                    setRemoving(true);
-                  }}
+                  aria-busy={remove.isPending}
+                  disabled={remove.isPending}
+                  onClick={() => void removeGuidance()}
                   size="sm"
                   variant="destructive"
                 >
-                  Remove guidance
+                  {remove.isPending ? "Removing…" : "Remove guidance"}
                 </Button>
               </ItemActions>
             </Item>
           </PageRows>
+          {remove.error ? (
+            <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
+          ) : null}
         </PageSection>
       ) : null}
-      <Dialog onOpenChange={setRemoving} open={removing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove the guidance?</DialogTitle>
-            <DialogDescription>
-              The reviewer goes back to its own instructions from the next
-              action it checks.
-            </DialogDescription>
-          </DialogHeader>
-          {remove.error ? (
-            <InsetNotice>{remove.error.message}</InsetNotice>
-          ) : null}
-          <DialogFooter>
-            <Button
-              onClick={() => setRemoving(false)}
-              size="sm"
-              variant="outline"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(undefined, { onSuccess: back })}
-              size="sm"
-              variant="destructive"
-            >
-              {remove.isPending ? "Removing…" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </PageShell>
   );
 }

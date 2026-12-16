@@ -95,6 +95,13 @@ const FILTERS = [
   },
 ] as const;
 
+/** The saved views as the segmented tabs take them: by label, each with its icon. */
+const VIEW_TABS = FILTERS.map((filter) => ({
+  value: filter.label,
+  label: filter.label,
+  icon: <filter.icon />,
+}));
+
 /** A saved view's query with one Bot's rows asked for too, for the table and the export alike. */
 export function withBot(search: string, bot: string | undefined): string {
   if (!bot) return search;
@@ -447,38 +454,29 @@ export function AuditPage({
                       </div>
                       <div className="flex basis-full flex-wrap items-center gap-2">
                         {/*
-                         * The saved views are one control with one answer, so they are drawn as a
-                         * segmented group: the pressed one is raised, the rest sit flat in the same
-                         * track. Five do not fit a phone, where the same choice is a menu.
+                         * The saved views are one control with one answer, so they are the kit's
+                         * segmented tabs, by label: "Everything" asks for no filter, and a tab's value
+                         * can't be empty. Five do not fit a phone or a narrow window, where the same
+                         * choice is a menu.
                          */}
-                        <fieldset
-                          aria-label="View"
-                          className="hidden items-center gap-0.5 rounded-full bg-inset p-0.5 md:inline-flex"
-                        >
-                          {FILTERS.map((filter) => {
-                            const active = view === filter.search;
-                            return (
-                              <Button
-                                aria-pressed={active}
-                                className={cn(
-                                  "h-7 px-2.5 text-[0.8125rem]",
-                                  active
-                                    ? "bg-card text-foreground shadow-glass-1 hover:bg-card"
-                                    : "text-muted-foreground hover:bg-transparent hover:text-foreground",
-                                )}
-                                key={filter.label}
-                                onClick={() => setView(filter.search)}
-                                size="sm"
-                                type="button"
-                                variant="ghost"
-                              >
-                                <filter.icon className="size-3.5" />
-                                {filter.label}
-                              </Button>
-                            );
-                          })}
-                        </fieldset>
-                        <div className="md:hidden">
+                        <div className="hidden xl:flex">
+                          <SegmentedTabs
+                            aria-label="View"
+                            onValueChange={(next) =>
+                              setView(
+                                FILTERS.find((filter) => filter.label === next)
+                                  ?.search ?? FILTERS[0].search,
+                              )
+                            }
+                            options={VIEW_TABS}
+                            size="sm"
+                            value={
+                              FILTERS.find((filter) => filter.search === view)
+                                ?.label ?? FILTERS[0].label
+                            }
+                          />
+                        </div>
+                        <div className="xl:hidden">
                           {/* By label: "Everything" asks for no filter, and a menu's value can't be empty. */}
                           <Select
                             onValueChange={(next) =>

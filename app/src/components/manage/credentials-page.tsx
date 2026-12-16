@@ -10,6 +10,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { useConfirm } from "@/components/liquid";
 import {
   InlineNotice,
   PrimaryAction,
@@ -88,6 +89,19 @@ export function CredentialsList({
   const revokeCredential = useMutation(
     revokeCredentialMutationOptions(queryClient),
   );
+  /* Revoking can't be taken back and whatever signs in with the key stops at once, so it is asked. */
+  const { confirm, dialog } = useConfirm();
+  const revoke = async (id: string, name: string) => {
+    const yes = await confirm({
+      title: `Revoke ${name}?`,
+      description: personal
+        ? "Anything that signs in with this key stops working at once. You can't undo this, but you can add a new key."
+        : "Anything that signs in with this credential stops working at once. You can't undo this, but you can add a new credential.",
+      confirmLabel: "Revoke",
+      tone: "destructive",
+    });
+    if (yes) revokeCredential.mutate(id);
+  };
 
   if (credentials.isPending)
     return <LoadingRows label={`Loading ${noun}s`} rows={3} />;
@@ -140,40 +154,57 @@ export function CredentialsList({
                 {credential.kind === "model" ? <IconSparkles /> : <IconPlug />}
               </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle>
-                  {PROVIDER_NAMES[credential.provider] ?? credential.provider}
-                </ItemTitle>
-                <ItemDescription>
+                {/* The status rides the name's line, so a phone row is two lines and one button. */}
+                <div className="flex min-w-0 flex-row items-center gap-2">
+                  <ItemTitle className="min-w-0">
+                    <span
+                      className="truncate"
+                      title={
+                        PROVIDER_NAMES[credential.provider] ??
+                        credential.provider
+                      }
+                    >
+                      {PROVIDER_NAMES[credential.provider] ??
+                        credential.provider}
+                    </span>
+                  </ItemTitle>
+                  <StatusPill
+                    dot={!credential.revokedAt}
+                    tone={credential.revokedAt ? "neutral" : "success"}
+                  >
+                    {credential.revokedAt ? "Revoked" : "Active"}
+                  </StatusPill>
+                </div>
+                <ItemDescription className="line-clamp-1 break-all">
                   {credential.kind === "model" ? "Model key" : "Connector key"}{" "}
                   · {credential.keyId}
                 </ItemDescription>
               </ItemContent>
-              {/* On a phone the status and Revoke take a line of their own under the name. */}
-              <ItemActions className="max-sm:basis-full max-sm:justify-between max-sm:pl-11">
-                <StatusPill
-                  dot={!credential.revokedAt}
-                  tone={credential.revokedAt ? "neutral" : "success"}
-                >
-                  {credential.revokedAt ? "Revoked" : "Active"}
-                </StatusPill>
-                {/* A revoked key stays listed and has nothing left to do, so it offers nothing. */}
-                {credential.revokedAt ? null : (
+              {/* A revoked key stays listed and has nothing left to do, so it offers nothing. */}
+              {credential.revokedAt ? null : (
+                <ItemActions>
                   <Button
                     aria-label={`Revoke ${PROVIDER_NAMES[credential.provider] ?? credential.provider} ${credential.keyId}`}
                     disabled={revokeCredential.isPending}
-                    onClick={() => revokeCredential.mutate(credential.id)}
+                    onClick={() =>
+                      void revoke(
+                        credential.id,
+                        `${PROVIDER_NAMES[credential.provider] ?? credential.provider} ${credential.keyId}`,
+                      )
+                    }
                     size="sm"
                     variant="outline"
                   >
                     Revoke
                   </Button>
-                )}
-              </ItemActions>
+                </ItemActions>
+              )}
             </Item>
             {index !== credentials.data.length - 1 && <Separator />}
           </StaggerItem>
         ))}
       </PageRows>
+      {dialog}
     </>
   );
 }

@@ -3,6 +3,7 @@ import {
   IconBolt,
   IconClockPause,
   IconDeviceDesktop,
+  IconDots,
   IconFolder,
   IconSchool,
 } from "@tabler/icons-react";
@@ -39,6 +40,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Item,
   ItemActions,
   ItemContent,
@@ -51,6 +58,7 @@ import { useBotNames } from "@/lib/agents/bot-names";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { clearBrowserMutationOptions } from "@/lib/browser/mutations";
+import { ClientError } from "@/lib/client";
 import {
   type HostAccessPendingOperation,
   type HostFolderGrant,
@@ -73,6 +81,15 @@ import { cn } from "@/lib/utils";
  * it, lined up with the title, so three buttons do not squeeze the row's words into a ribbon.
  */
 const ROW_ACTIONS = "max-sm:basis-full max-sm:flex-wrap max-sm:pl-11";
+
+/**
+ * The server has no Bot computer at all: its computer routes are mounted only with a provider and
+ * the policy that governs it, so the list answers 404 and always will until the deployment changes.
+ * That is a fact about the setup, not a read that failed, and asking again cannot change it.
+ */
+function isNotSetUp(error: unknown): boolean {
+  return error instanceof ClientError && error.status === 404;
+}
 
 /** One row's identity: the computer, and on a shared computer the Bot's seat on it. */
 function rowId(computer: ComputerProfile): string {
@@ -158,6 +175,8 @@ export function ComputersPage({
   const fleet = useQuery({
     ...computerFleetQueryOptions(),
     enabled: agentId === undefined || admin,
+    // "There are none here" is an answer, so it is not asked twice. Anything else keeps the app's one retry.
+    retry: (failures, error) => !isNotSetUp(error) && failures < 1,
   });
   const hostAccess = useQuery(hostAccessQueryOptions());
   const agents = useQuery(agentListQueryOptions());
@@ -182,6 +201,7 @@ export function ComputersPage({
    * update is said beside the buttons, because the top of this page is a long scroll away from them.
    */
   const problem = fleet.error !== null;
+  const notSetUp = isNotSetUp(fleet.error);
   /** Each Bot's avatar seed, for the rows that are a Bot's. A Bot that is gone has none. */
   const seeds = new Map(
     (agents.data ?? []).map((agent) => [agent.id, agent.avatarSeed]),
@@ -347,7 +367,20 @@ export function ComputersPage({
               {setState.error.message}
             </InlineNotice>
           ) : null}
-          {problem ? (
+          {notSetUp ? (
+            /* Not a failure, so no alarm and no Try again: the same answer would come back. */
+            <InlineNotice
+              className="mt-3"
+              title={
+                personal ? "Bot browsers are off" : "Bot computers are off"
+              }
+              tone="info"
+            >
+              {personal
+                ? "OpenBot is running without a computer for your Bots, so there are no browsers to list."
+                : "This deployment runs without a computer for its Bots, so there are none to list. Whoever runs the server can turn them on in its configuration."}
+            </InlineNotice>
+          ) : problem ? (
             <InlineNotice
               className="mt-3"
               onRetry={() => void fleet.refetch()}
@@ -406,8 +439,13 @@ export function ComputersPage({
                       )}
                       <ItemContent className="min-w-0">
                         <div className="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                          <ItemTitle title={computer.computer}>
-                            {titleOf(computer)}
+                          <ItemTitle
+                            className="max-w-full"
+                            title={computer.computer}
+                          >
+                            <span className="truncate">
+                              {titleOf(computer)}
+                            </span>
                           </ItemTitle>
                           <StatusPill
                             dot
@@ -431,20 +469,18 @@ export function ComputersPage({
                                     ? "Leaves directly"
                                     : `Leaves through ${computer.egress}`
                               }`}
-                          {computer.updateAvailable
-                            ? " · Update available"
-                            : ""}
                         </ItemDescription>
                       </ItemContent>
-                      <ItemActions className={ROW_ACTIONS}>
+                      <ItemActions className="max-sm:hidden">
                         {computer.updateAvailable ? (
                           <Button
+                            aria-label="Update computer"
                             disabled={busy === rowId(computer)}
                             onClick={() => update.ask(computer)}
                             size="sm"
                             variant="secondary"
                           >
-                            Update computer
+                            Update
                           </Button>
                         ) : null}
                         <Button
@@ -481,6 +517,58 @@ export function ComputersPage({
                             Reset
                           </Button>
                         )}
+                      </ItemActions>
+                      {/*
+                       * On a phone the same actions sit behind one button at the row's end. Three
+                       * buttons there wrapped into two loose lines under every row.
+                       */}
+                      <ItemActions className="self-start sm:hidden">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                aria-label={`More for ${titleOf(computer)}`}
+                                disabled={busy === rowId(computer)}
+                                size="icon-sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <IconDots />
+                              </Button>
+                            }
+                          />
+                          <DropdownMenuContent align="end" className="w-auto">
+                            {computer.updateAvailable ? (
+                              <DropdownMenuItem
+                                onClick={() => update.ask(computer)}
+                              >
+                                Update
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem
+                              disabled={!computer.running}
+                              onClick={() => void run(computer, "stop")}
+                            >
+                              Stop browser
+                            </DropdownMenuItem>
+                            {personal && isOwnBrowser(computer) ? (
+                              <DropdownMenuItem
+                                disabled={clearOwnBrowser.isPending}
+                                onClick={clearing.ask}
+                                variant="destructive"
+                              >
+                                Clear browser data
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                onClick={() => reset.ask(computer)}
+                                variant="destructive"
+                              >
+                                Reset
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </ItemActions>
                     </Item>
                     {index !== computers.length - 1 && <Separator />}
@@ -523,7 +611,7 @@ export function ComputersPage({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={reset.close} size="sm" variant="ghost">
+            <Button onClick={reset.close} size="sm" variant="outline">
               Cancel
             </Button>
             <Button
@@ -568,7 +656,7 @@ export function ComputersPage({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={update.close} size="sm" variant="ghost">
+            <Button onClick={update.close} size="sm" variant="outline">
               Cancel
             </Button>
             <Button
@@ -611,8 +699,8 @@ export function ComputersPage({
         <p className="mt-3 px-1 text-pretty text-muted-foreground text-xs leading-relaxed">
           Stop browser closes a computer's browsers and keeps their logins.
           Reset deletes the profiles and signs every Bot on it out of
-          everything. Update computer moves a computer on an older image to the
-          new one and keeps its files and sign-ins. All three show in{" "}
+          everything. Update moves a computer on an older image to the new one
+          and keeps its files and sign-ins. All three show in{" "}
           <Link className="underline underline-offset-4" {...paths.audit()}>
             {paths.auditLabel}
           </Link>

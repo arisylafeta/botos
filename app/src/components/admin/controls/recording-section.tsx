@@ -47,7 +47,7 @@ export function RecordingSection() {
                 <IconTerminal2 />
               </ItemMedia>
               <ItemContent>
-                <ItemTitle>Action Recording</ItemTitle>
+                <ItemTitle>Action recording</ItemTitle>
                 <ItemDescription>
                   {data.settings.actionRecording
                     ? `Shell commands Bots run are recorded with secrets removed, and kept ${data.actionRecordRetentionDays} days.`
@@ -56,7 +56,7 @@ export function RecordingSection() {
               </ItemContent>
               <ItemActions>
                 <Switch
-                  aria-label="Action Recording"
+                  aria-label="Action recording"
                   checked={data.settings.actionRecording}
                   disabled={saving}
                   onCheckedChange={(checked) =>

@@ -9,7 +9,11 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ReadFailure } from "@/components/boundaries/inset";
+import {
+  BoundariesNotSetUp,
+  boundariesNotSetUp,
+  ReadFailure,
+} from "@/components/boundaries/inset";
 import { ruleIcon } from "@/components/boundaries/rule-icon";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
@@ -71,7 +75,9 @@ function BoundariesPage() {
     return (
       <PageShell description={DESCRIPTION} title="Boundaries">
         {/* The rows' shape until the policy is known: a rule list that guesses is worse than a wait. */}
-        {stored.error ? (
+        {boundariesNotSetUp(stored.error) ? (
+          <BoundariesNotSetUp />
+        ) : stored.error ? (
           <ReadFailure
             onRetry={() => void stored.refetch()}
             retrying={stored.isRefetching}
@@ -157,7 +163,7 @@ function BoundariesPage() {
                   : "Off. A matching action is stopped, and the Bot is told which rule stopped it."}
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions className="max-sm:self-start max-sm:pt-0.5">
               <Switch
                 aria-label="Trial mode"
                 checked={trial}
@@ -181,7 +187,7 @@ function BoundariesPage() {
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Stopped actions</ItemTitle>
-              <ItemDescription>
+              <ItemDescription className="max-sm:line-clamp-none">
                 In Activity, choose Blocked to see every action a rule stopped
                 and which rule it was.
               </ItemDescription>

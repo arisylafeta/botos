@@ -85,8 +85,16 @@ export function McpAllowlistSection() {
                 <ItemMedia variant="icon">
                   <IconShieldCheck />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Only approved servers</ItemTitle>
+                <ItemContent className="min-w-0">
+                  {/* The count rides the title's line, so it shows on a phone and the switch has the row's end to itself. */}
+                  <div className="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                    <ItemTitle>Only approved servers</ItemTitle>
+                    {mcpAllowlist.enabled ? (
+                      <StatusPill>
+                        {`${mcpAllowlist.servers.length} approved`}
+                      </StatusPill>
+                    ) : null}
+                  </div>
                   <ItemDescription className="line-clamp-none">
                     {mcpAllowlist.enabled
                       ? "On. Bots can only call tools on the servers approved below."
@@ -94,11 +102,6 @@ export function McpAllowlistSection() {
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  {mcpAllowlist.enabled ? (
-                    <StatusPill className="max-sm:hidden">
-                      {`${mcpAllowlist.servers.length} approved`}
-                    </StatusPill>
-                  ) : null}
                   <Switch
                     aria-label="Only approved MCP servers"
                     checked={mcpAllowlist.enabled}
@@ -119,7 +122,11 @@ export function McpAllowlistSection() {
                         <IconServer />
                       </ItemMedia>
                       <ItemContent className="min-w-0">
-                        <ItemTitle>{server.title}</ItemTitle>
+                        <ItemTitle className="max-w-full">
+                          <span className="truncate" title={server.title}>
+                            {server.title}
+                          </span>
+                        </ItemTitle>
                         <ItemDescription className="break-all">
                           {server.url}
                         </ItemDescription>
@@ -228,6 +235,9 @@ export function McpAllowlistSection() {
                     <FieldLabel htmlFor="mcp-allowlist-address">
                       Server address
                     </FieldLabel>
+                    <FieldDescription>
+                      The full address, starting with https://.
+                    </FieldDescription>
                     <Input
                       autoComplete="off"
                       id="mcp-allowlist-address"
@@ -237,9 +247,6 @@ export function McpAllowlistSection() {
                       type="url"
                       value={address}
                     />
-                    <FieldDescription>
-                      The full address, starting with https://.
-                    </FieldDescription>
                   </Field>
                 </DialogBody>
                 <DialogFooter className="mt-4">

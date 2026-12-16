@@ -156,10 +156,11 @@ export function WhoCell({
 }) {
   return (
     <>
-      <div>
+      {/* A row with no Bot holds only words for a screen reader: stacked on a phone it takes no gap. */}
+      <div className="max-sm:has-[>.sr-only:only-child]:hidden">
         <BotCell event={event} nameFor={nameFor} />
       </div>
-      <div className="text-xs">
+      <div className="text-xs max-sm:text-[0.8125rem]">
         <StartedByCell
           deployment={deployment}
           event={event}
@@ -1036,9 +1037,16 @@ export function DecisionCell({
        * plain text, so a page of them is quiet and the two pills on it are found at a glance.
        */}
       {outcome === "allowed" ? (
-        <span className="text-muted-foreground">
+        /*
+         * Plain words in the table. On a phone the row is stacked and has no outcome dot, so the
+         * decision is a quiet pill there: the one place a row says how it went.
+         */
+        <StatusPill
+          className="h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-snug sm:min-h-0 sm:rounded-none sm:bg-transparent sm:p-0 sm:font-normal sm:text-sm sm:leading-normal"
+          tone="neutral"
+        >
           {decisionText(event, storedNames)}
-        </span>
+        </StatusPill>
       ) : (
         <StatusPill
           className="h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-snug"

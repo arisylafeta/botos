@@ -141,15 +141,20 @@ function ProviderRow({ listing }: { listing: AvailableModels }) {
             <IconCloud />
           </ItemMedia>
         )}
-        <ItemContent>
-          <ItemTitle>{name}</ItemTitle>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="w-full min-w-0">
+            <span className="truncate" title={name}>
+              {name}
+            </span>
+          </ItemTitle>
           <ItemDescription>
             {listing.listed
               ? `Default ${listing.default} · ${modelCount(listing.models.length)} listed`
               : `Default ${listing.default} · couldn't read its models`}
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
+        {/* On a phone the status goes under the words, on their left edge, so the name keeps its line. */}
+        <ItemActions className="max-sm:basis-full max-sm:pl-11">
           <StatusPill dot tone={listing.listed ? "success" : "warning"}>
             {listing.listed ? "Connected" : "Models not read"}
           </StatusPill>

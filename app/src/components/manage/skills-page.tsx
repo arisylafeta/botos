@@ -107,8 +107,12 @@ export function SkillsPage() {
                     <ItemMedia>
                       <Monogram name={skill.title} />
                     </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{skill.title}</ItemTitle>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="max-w-full">
+                        <span className="truncate" title={skill.title}>
+                          {skill.title}
+                        </span>
+                      </ItemTitle>
                       {/*
                        * The name and what it is for. Not the command: the `/` menu finds a skill by
                        * its name, so the command is the skill's key rather than something to read.
@@ -117,10 +121,16 @@ export function SkillsPage() {
                         <ItemDescription>{skill.summary}</ItemDescription>
                       ) : null}
                     </ItemContent>
-                    <ItemActions>
+                    {/*
+                     * How many Bots offer it. Beside the text from a tablet up; on a phone the row's
+                     * last line, under the text, so the pill never takes the name's width.
+                     */}
+                    <div className="flex shrink-0 flex-row items-center max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11">
                       <StatusPill tone={held > 0 ? "accent" : "neutral"}>
                         {grantSummary(held, bots.length)}
                       </StatusPill>
+                    </div>
+                    <ItemActions>
                       <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                     </ItemActions>
                   </Item>

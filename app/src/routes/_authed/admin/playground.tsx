@@ -1,5 +1,5 @@
 import { OpenGenerativeUIActivityRenderer } from "@copilotkit/react-core/v2";
-import { IconTrash } from "@tabler/icons-react";
+import { IconDots, IconFolderOpen, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -9,6 +9,7 @@ import {
   type SegmentedTabOption,
   SegmentedTabs,
   ShimmerText,
+  useConfirm,
 } from "@/components/liquid";
 import {
   InlineNotice,
@@ -18,13 +19,11 @@ import {
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -149,7 +148,7 @@ const PANES: readonly SegmentedTabOption<Pane>[] = [
 const CARD = "liquid-card rounded-[16px]";
 
 function PlaygroundPage() {
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const queryClient = useQueryClient();
   const saved = useQuery(sandboxedListQueryOptions());
   const components = saved.data ?? [];
@@ -218,7 +217,25 @@ function PlaygroundPage() {
     publishDraft.mutate(payload, { onSuccess: () => setNotice("Published.") });
   };
 
-  const load = (component: SandboxedRecord) =>
+  /*
+   * Deleting does not come back, so it is asked first, in the glass alert, by name: what is agreed
+   * to says which component it removes.
+   */
+  const remove = async (name: string) => {
+    const agreed = await confirm({
+      title: `Delete “${name}”?`,
+      description:
+        "It's removed from this deployment, and no Bot can draw it. You can't undo this.",
+      confirmLabel: "Delete",
+    });
+    if (!agreed) return;
+    setError(null);
+    removeComponent.mutate(name);
+  };
+
+  const load = (component: SandboxedRecord) => {
+    // On a phone the list is on the Preview pane: opening one goes to where it is edited.
+    setPane("edit");
     setDraft({
       slug: component.name.replace(/^custom_/, ""),
       title: component.title,
@@ -229,6 +246,7 @@ function PlaygroundPage() {
       argumentSchema: JSON.stringify(component.draftArgumentSchema, null, 2),
       sampleArguments: JSON.stringify(component.sampleArguments, null, 2),
     });
+  };
 
   return (
     /*
@@ -360,18 +378,21 @@ function PlaygroundPage() {
               {editor === "html" ? (
                 <CodeField
                   label="HTML"
+                  labelHidden
                   onChange={set("html")}
                   value={draft.html}
                 />
               ) : editor === "css" ? (
                 <CodeField
                   label="CSS"
+                  labelHidden
                   onChange={set("css")}
                   value={draft.css}
                 />
               ) : editor === "js" ? (
                 <CodeField
                   label="JavaScript"
+                  labelHidden
                   onChange={set("jsFunctions")}
                   value={draft.jsFunctions}
                 />
@@ -424,7 +445,7 @@ function PlaygroundPage() {
                 Drawn with the sample arguments
               </span>
             </div>
-            <div className="glass-backdrop flex min-h-64 flex-col justify-center rounded-[12px] p-4 md:p-6">
+            <div className="glass-backdrop flex min-h-64 flex-col justify-center gap-2 rounded-[12px] p-4 ring-1 ring-hairline ring-inset md:p-6">
               {sample === null ? (
                 <p className="text-center text-destructive text-sm">
                   {validation.ok
@@ -433,24 +454,39 @@ function PlaygroundPage() {
                       "Fix the JSON fields before previewing.")}
                 </p>
               ) : (
-                <div className="overflow-hidden rounded-[8px] shadow-glass-1 ring-1 ring-foreground/10">
-                  <OpenGenerativeUIActivityRenderer
-                    activityType="open-generative-ui"
-                    agent={null}
-                    content={{
-                      css: draft.css,
-                      cssComplete: true,
-                      html: [draft.html],
-                      htmlComplete: true,
-                      // Provide sample args in the same sandbox evaluation as the component code.
-                      jsFunctions: `window.__args = ${JSON.stringify(sample)};\n${draft.jsFunctions}`,
-                      jsFunctionsComplete: true,
-                      generating: false,
-                    }}
-                    key={`${draft.html}${draft.css}${draft.jsFunctions}${draft.sampleArguments}`}
-                    message={null}
-                  />
-                </div>
+                /*
+                 * The frame says what the sheet is: the name a Bot calls it by over the sandbox's
+                 * own white page, so in dark mode the sheet reads as a document on a desk.
+                 */
+                <figure className="flex flex-col gap-2">
+                  <figcaption className="flex flex-row items-center justify-between gap-2 px-1">
+                    <span
+                      className="truncate font-mono text-muted-foreground text-xs"
+                      title={`custom_${draft.slug || "untitled"}`}
+                    >
+                      custom_{draft.slug || "untitled"}
+                    </span>
+                    <StatusPill tone="neutral">Sandbox</StatusPill>
+                  </figcaption>
+                  <div className="overflow-hidden rounded-[8px] shadow-glass-2 ring-1 ring-foreground/10">
+                    <OpenGenerativeUIActivityRenderer
+                      activityType="open-generative-ui"
+                      agent={null}
+                      content={{
+                        css: draft.css,
+                        cssComplete: true,
+                        html: [draft.html],
+                        htmlComplete: true,
+                        // Provide sample args in the same sandbox evaluation as the component code.
+                        jsFunctions: `window.__args = ${JSON.stringify(sample)};\n${draft.jsFunctions}`,
+                        jsFunctionsComplete: true,
+                        generating: false,
+                      }}
+                      key={`${draft.html}${draft.css}${draft.jsFunctions}${draft.sampleArguments}`}
+                      message={null}
+                    />
+                  </div>
+                </figure>
               )}
             </div>
           </section>
@@ -496,9 +532,12 @@ function PlaygroundPage() {
                 {components.map((component, index) => (
                   <li key={component.name}>
                     {index === 0 ? null : <div className={surface.divider} />}
-                    <div className="flex min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5">
-                      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-                        <span className="truncate font-mono text-[0.8125rem]">
+                    <div className="flex min-h-12 flex-row items-center justify-between gap-3 px-3 py-2.5">
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span
+                          className="truncate font-mono text-[0.8125rem]"
+                          title={component.name}
+                        >
                           {component.name}
                         </span>
                         <span className="flex flex-row flex-wrap items-center gap-1.5">
@@ -519,7 +558,8 @@ function PlaygroundPage() {
                           </span>
                         </span>
                       </div>
-                      <div className="flex flex-row items-center gap-2">
+                      {/* Two actions beside the name on a wide screen; one menu on a phone. */}
+                      <div className="flex flex-row items-center gap-2 max-sm:hidden">
                         <Button
                           onClick={() => load(component)}
                           size="sm"
@@ -530,7 +570,7 @@ function PlaygroundPage() {
                         </Button>
                         <Button
                           aria-label={`Delete ${component.name}`}
-                          onClick={() => setDeleting(component.name)}
+                          onClick={() => void remove(component.name)}
                           size="icon-sm"
                           type="button"
                           variant="ghost"
@@ -538,6 +578,38 @@ function PlaygroundPage() {
                           <IconTrash />
                         </Button>
                       </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              aria-label={`More for ${component.name}`}
+                              className="sm:hidden"
+                              size="icon-sm"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <IconDots />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end" className="w-auto">
+                          <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            onClick={() => load(component)}
+                          >
+                            <IconFolderOpen />
+                            Open
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            onClick={() => void remove(component.name)}
+                            variant="destructive"
+                          >
+                            <IconTrash />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </li>
                 ))}
@@ -547,45 +619,7 @@ function PlaygroundPage() {
         </div>
       </div>
 
-      {/*
-       * Deleting was a bare button on a row of one-line entries, and it does not come back. The
-       * dialog names the component, so what is agreed to says which one it removes.
-       */}
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
-        }}
-        open={deleting !== null}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete {deleting}?</DialogTitle>
-            <DialogDescription>
-              It's removed from this deployment, and no Bot can draw it. You
-              can't undo this.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={() => setDeleting(null)} size="sm" variant="ghost">
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                const name = deleting;
-                setDeleting(null);
-                if (name) {
-                  setError(null);
-                  removeComponent.mutate(name);
-                }
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              Delete it
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirmDialog}
     </div>
   );
 }
@@ -629,20 +663,25 @@ function CodeField({
   value,
   onChange,
   error,
+  labelHidden = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  /** The tab above already names the one field under it: the label is kept for a screen reader. */
+  labelHidden?: boolean;
 }) {
   const id = useId();
   return (
     <Field className="min-h-0 flex-1" data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel className={cn(labelHidden && "sr-only")} htmlFor={id}>
+        {label}
+      </FieldLabel>
       <Textarea
         aria-describedby={error ? `${id}-error` : undefined}
         aria-invalid={Boolean(error)}
-        className="min-h-0 flex-1 resize-none font-mono text-xs leading-relaxed"
+        className="min-h-0 flex-1 resize-none font-mono text-[0.8125rem] leading-relaxed [tab-size:2]"
         id={id}
         onChange={(event) => onChange(event.target.value)}
         spellCheck={false}

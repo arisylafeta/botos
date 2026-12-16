@@ -228,6 +228,7 @@ function CheckInSettings({ data }: { data: EnterpriseOverview }) {
         </Item>
         <Separator />
         <Item
+          className="text-left"
           render={<button onClick={() => setLimitOpen(true)} type="button" />}
           size="sm"
         >
@@ -406,7 +407,11 @@ function BotRow({
   onOpen: () => void;
 }) {
   return (
-    <Item render={<button onClick={onOpen} type="button" />} size="sm">
+    <Item
+      className="text-left"
+      render={<button onClick={onOpen} type="button" />}
+      size="sm"
+    >
       <ItemMedia>
         <AbstractAvatar name={bot.name} seed={bot.avatarSeed} size={28} />
       </ItemMedia>

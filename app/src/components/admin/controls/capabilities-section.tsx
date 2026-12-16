@@ -172,7 +172,8 @@ export function CapabilitiesSection() {
                                 : "Off for everybody, unless a role or group turns it on."}
                             </ItemDescription>
                           </ItemContent>
-                          <ItemActions>
+                          {/* On a phone the switch sits on its label's line, above the sentence. */}
+                          <ItemActions className="max-sm:self-start max-sm:pt-0.5">
                             {/* A role or group that differs is said on the row, and opens the overrides. */}
                             {overrides > 0 ? (
                               <button

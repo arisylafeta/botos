@@ -12,7 +12,12 @@ import {
   type WrittenRule,
 } from "@/components/boundaries/describe-rule";
 import { DryRunChanges } from "@/components/boundaries/dry-run-changes";
-import { InsetNotice, ReadFailure } from "@/components/boundaries/inset";
+import {
+  BoundariesNotSetUp,
+  boundariesNotSetUp,
+  InsetNotice,
+  ReadFailure,
+} from "@/components/boundaries/inset";
 import { RulePreview } from "@/components/boundaries/rule-preview";
 import { RuleReading } from "@/components/boundaries/rule-reading";
 import { LoadingRows } from "@/components/layout/loading-rows";
@@ -23,21 +28,18 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import {
+  Loading,
+  ShimmerBar,
+  ShimmerText,
+  useConfirm,
+} from "@/components/liquid";
 import {
   InlineNotice,
   PrimaryAction,
   surface,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   Item,
@@ -88,7 +90,9 @@ function RulePage() {
   if (!policy) {
     return (
       <PageShell backButton={BACK} title="Rule">
-        {stored.error ? (
+        {boundariesNotSetUp(stored.error) ? (
+          <BoundariesNotSetUp />
+        ) : stored.error ? (
           <ReadFailure
             onRetry={() => void stored.refetch()}
             retrying={stored.isRefetching}
@@ -139,7 +143,7 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const savePolicy = useMutation(saveActionPolicyMutationOptions(queryClient));
-  const [removing, setRemoving] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const label = ruleLabel(policy, rule);
 
   /*
@@ -149,10 +153,19 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
    */
   const reach = useQuery(policyDryRunQueryOptions(withoutRule(policy, rule)));
 
-  const remove = () =>
+  /* Asked first, in the glass alert: the rule and its name go together and are not kept anywhere. */
+  const remove = async () => {
+    savePolicy.reset();
+    const agreed = await confirm({
+      title: `Remove “${label.name}”?`,
+      description: "Every Bot can do this again from its next action.",
+      confirmLabel: "Remove",
+    });
+    if (!agreed) return;
     savePolicy.mutate(withoutRule(policy, rule), {
       onSuccess: () => void navigate({ to: "/admin/boundaries" }),
     });
+  };
 
   return (
     <PageShell
@@ -224,47 +237,25 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
             </ItemContent>
             <ItemActions className="max-sm:basis-full max-sm:pl-11">
               <Button
-                onClick={() => setRemoving(true)}
+                aria-busy={savePolicy.isPending}
+                disabled={savePolicy.isPending}
+                onClick={() => void remove()}
                 size="sm"
                 variant="destructive"
               >
-                Remove rule
+                {savePolicy.isPending ? "Removing…" : "Remove rule"}
               </Button>
             </ItemActions>
           </Item>
         </PageRows>
+        {savePolicy.error ? (
+          <InlineNotice className="mt-3">
+            {savePolicy.error.message}
+          </InlineNotice>
+        ) : null}
       </PageSection>
 
-      <Dialog onOpenChange={setRemoving} open={removing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove “{label.name}”?</DialogTitle>
-            <DialogDescription>
-              Every Bot can do this again from its next action.
-            </DialogDescription>
-          </DialogHeader>
-          {savePolicy.error ? (
-            <InsetNotice>{savePolicy.error.message}</InsetNotice>
-          ) : null}
-          <DialogFooter>
-            <Button
-              onClick={() => setRemoving(false)}
-              size="sm"
-              variant="outline"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={savePolicy.isPending}
-              onClick={remove}
-              size="sm"
-              variant="destructive"
-            >
-              {savePolicy.isPending ? "Removing…" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </PageShell>
   );
 }

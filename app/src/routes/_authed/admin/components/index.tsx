@@ -33,6 +33,9 @@ const PREVIEW_STAGE =
 /** One tile's shape, for the shimmer and the loaded card alike, so nothing moves when they swap. */
 const TILE = "liquid-card flex flex-col gap-3 rounded-[16px] p-1";
 
+/** The stage inside a tile: an inset with a hairline, so it reads as set into the card in both themes. */
+const TILE_STAGE = "aspect-[16/10] ring-1 ring-hairline ring-inset";
+
 function RouteComponent() {
   const components = useQuery(componentListQueryOptions());
 
@@ -101,9 +104,12 @@ function RouteComponent() {
             >
               <div className="flex flex-col gap-1.5 px-3 pt-3">
                 <div className="flex flex-row items-center justify-between gap-2">
-                  <h4 className="truncate font-medium text-sm leading-5">
+                  <h2
+                    className="truncate font-medium text-sm leading-5"
+                    title={component.title}
+                  >
                     {component.title}
-                  </h4>
+                  </h2>
                   <StatusPill
                     dot
                     tone={component.published ? "success" : "neutral"}
@@ -116,7 +122,7 @@ function RouteComponent() {
                 </p>
               </div>
               {/* The preview fits itself to this box, on both axes (see `FittedPreview`). */}
-              <div className={cn(PREVIEW_STAGE, "aspect-[16/10]")}>
+              <div className={cn(PREVIEW_STAGE, TILE_STAGE)}>
                 <div className="absolute inset-0">
                   <AdminComponentPreview
                     kind={component.kind}

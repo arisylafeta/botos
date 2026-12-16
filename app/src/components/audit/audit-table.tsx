@@ -204,15 +204,17 @@ export function AuditTable({
           )}
         </div>
       ) : (
-        <div
-          className={cn(
-            surface.card,
-            surface.fadeIn,
-            "mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden",
-          )}
-        >
-          <Table className="max-sm:block" containerClassName="min-h-0 flex-1">
-            <TableHeader className="bg-muted shadow-none max-sm:sr-only">
+        <div className="mx-4 mb-4 flex min-h-0 flex-1 flex-col">
+          {/*
+           * The table's own container is the card and the scroller: no second card around it. It
+           * lands in the shimmer's place without a fade: the bars and the rows share one geometry,
+           * and a fade here left the card empty for a beat beside the toolbar's glass tabs.
+           */}
+          <Table
+            className="max-sm:block"
+            containerClassName="min-h-0 flex-1 rounded-card"
+          >
+            <TableHeader className="max-sm:sr-only">
               {table.getHeaderGroups().map((group) => (
                 <TableRow
                   className="border-0 hover:bg-transparent"
@@ -253,22 +255,24 @@ export function AuditTable({
                         <TableCell
                           className={cn(
                             "py-2.5 max-sm:block max-sm:p-0",
+                            // On a phone the decision's pill carries the outcome's colour, so
+                            // the dot gives its width back to the words.
                             cell.column.id === "mark" &&
-                              "w-8 pr-0 pl-4 max-sm:col-start-1 max-sm:row-start-1 max-sm:w-auto",
+                              "w-8 pr-0 pl-4 max-sm:hidden",
                             cell.column.id === "when" &&
-                              "whitespace-nowrap text-[0.8125rem] text-muted-foreground tabular-nums max-sm:col-start-3 max-sm:row-start-1 max-sm:text-right",
+                              "whitespace-nowrap text-[0.8125rem] text-muted-foreground tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:text-right",
                             cell.column.id === "what" &&
-                              "max-sm:col-start-2 max-sm:row-start-1",
+                              "max-sm:col-start-1 max-sm:row-start-1",
                             // Room for a Bot's name and "Started by a person" on a line each; a longer
                             // name wraps. Without it the column gave way to Decision's longer lines.
                             cell.column.id === "bot" &&
-                              "min-w-40 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:[&>div:empty]:hidden",
+                              "min-w-40 xl:min-w-52 max-sm:col-start-1 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:[&>div:empty]:hidden",
                             // Room for a reason line such as "Stopped by: Bots may not visit social
                             // media sites" on a line or two. Without it the column got what What, whose
                             // longest rows never wrap, left over: about 150px at 1280, and the rule's
                             // name ran to three lines.
                             cell.column.id === "decision" &&
-                              "min-w-64 pr-4 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-3 max-sm:min-w-0",
+                              "min-w-64 pr-4 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:min-w-0",
                           )}
                           data-column={cell.column.id}
                           key={cell.id}
@@ -304,9 +308,9 @@ export function AuditTable({
 const ROW =
   "border-0 bg-[linear-gradient(var(--glass-hairline),var(--glass-hairline))] bg-[length:calc(100%-1.5rem)_1px] bg-[position:0.75rem_0] bg-no-repeat first:bg-none";
 
-/** Under 640px a row is a grid: the mark, what happened, and the time; the Bot and decision under. */
+/** Under 640px a row is a grid: what happened and the time; the Bot and the decision under. */
 const ROW_STACKED =
-  "max-sm:grid max-sm:h-auto max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-x-2.5 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3";
+  "max-sm:grid max-sm:h-auto max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-4 max-sm:py-3 max-sm:active:bg-surface-pressed";
 
 const SHIMMER_ROWS = [
   { what: 132, on: 88, decision: 168 },
@@ -332,18 +336,27 @@ function AuditTableShimmer() {
       )}
       label="Loading events"
     >
-      <div aria-hidden="true" className="h-9 shrink-0 bg-muted max-sm:hidden" />
+      <div
+        aria-hidden="true"
+        className="grid h-9 shrink-0 grid-cols-[0.5rem_5.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)] items-center gap-x-6 px-4 shadow-[inset_0_-1px_0_var(--glass-hairline)] max-sm:hidden"
+      >
+        <span />
+        <ShimmerBar h={8} w={36} />
+        <ShimmerBar h={8} w={32} />
+        <ShimmerBar h={8} w={24} />
+        <ShimmerBar h={8} w={52} />
+      </div>
       {SHIMMER_ROWS.map((row, index) => (
         <div
           className={cn(
             ROW,
-            "grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 px-4 py-3 sm:grid-cols-[0.5rem_5.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-6 sm:py-2.5",
+            "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3 sm:grid-cols-[0.5rem_5.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-6 sm:py-2.5",
           )}
           // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
           key={index}
         >
-          <ShimmerBar className="mt-1.5" h={8} round w={8} />
-          <div className="flex flex-col gap-2 py-1 max-sm:order-3">
+          <ShimmerBar className="mt-1.5 max-sm:hidden" h={8} round w={8} />
+          <div className="flex flex-col gap-2 py-1 max-sm:order-3 max-sm:items-end">
             <ShimmerBar h={10} w={60} />
             <ShimmerBar h={8} w={76} />
           </div>
@@ -355,8 +368,14 @@ function AuditTableShimmer() {
             <ShimmerBar h={10} w={72} />
             <ShimmerBar h={8} w={104} />
           </div>
-          <div className="py-1 max-sm:hidden">
-            <ShimmerBar h={10} w={row.decision} />
+          <div className="py-1 max-sm:order-4 max-sm:col-span-2">
+            <ShimmerBar className="max-sm:hidden" h={10} w={row.decision} />
+            <ShimmerBar
+              className="sm:hidden"
+              h={20}
+              radius={10}
+              w={row.on + 24}
+            />
           </div>
         </div>
       ))}

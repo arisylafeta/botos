@@ -40,7 +40,7 @@ export function SignInSection() {
                   : "People can also sign in with Google, Microsoft or Okta."}
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions className="max-sm:self-start max-sm:pt-0.5">
               <Switch
                 aria-label="Require SSO"
                 checked={data.settings.ssoRequired}
@@ -57,7 +57,19 @@ export function SignInSection() {
               <IconFingerprint />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>SCIM provisioning</ItemTitle>
+              {/*
+               * Read-only: it follows the environment, so it is a status and not a switch. On the
+               * title's line, where it does not take a column from the sentence under it.
+               */}
+              <ItemTitle className="w-full justify-between">
+                SCIM provisioning
+                <StatusPill
+                  dot={data.scim.configured}
+                  tone={data.scim.configured ? "success" : "neutral"}
+                >
+                  {data.scim.configured ? "On" : "Not set up"}
+                </StatusPill>
+              </ItemTitle>
               <ItemDescription className="line-clamp-none leading-relaxed">
                 {data.scim.configured ? (
                   <>
@@ -81,15 +93,6 @@ export function SignInSection() {
                 )}
               </ItemDescription>
             </ItemContent>
-            {/* Read-only: it follows the environment, so it is a status and not a switch. */}
-            <ItemActions>
-              <StatusPill
-                dot={data.scim.configured}
-                tone={data.scim.configured ? "success" : "neutral"}
-              >
-                {data.scim.configured ? "On" : "Not set up"}
-              </StatusPill>
-            </ItemActions>
           </Item>
         </PageRows>
       )}

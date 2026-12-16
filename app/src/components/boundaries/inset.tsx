@@ -3,10 +3,14 @@ import {
   IconCircleCheck,
   IconInfoCircle,
   IconRefresh,
+  IconShieldOff,
 } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 import type * as React from "react";
+import { PageEmpty } from "@/components/layout/page-shell";
 import { surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
+import { ClientError } from "@/lib/client";
 import { cn } from "@/lib/utils";
 
 type Tone = "error" | "warning" | "info" | "success";
@@ -108,7 +112,8 @@ export function ReadFailure({
     <div
       className={cn(
         surface.card,
-        "flex flex-row items-start gap-3 p-4 text-sm",
+        surface.fadeIn,
+        "flex flex-row items-center gap-3 p-3 pl-4 text-sm max-sm:flex-wrap",
         className,
       )}
       data-slot="inline-notice"
@@ -116,22 +121,65 @@ export function ReadFailure({
     >
       <IconAlertTriangle
         aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-destructive"
+        className="size-4 shrink-0 self-start mt-2 text-destructive"
+        stroke={1.75}
       />
-      <p className="min-w-0 flex-1 text-pretty leading-relaxed" role="alert">
+      <p
+        className="min-w-0 flex-1 text-pretty py-1.5 leading-relaxed"
+        role="alert"
+      >
         {children}
       </p>
       <Button
         aria-busy={retrying}
-        className="shrink-0"
+        className="shrink-0 max-sm:ml-7"
         disabled={retrying}
         onClick={onRetry}
         size="sm"
         variant="secondary"
       >
-        <IconRefresh className={retrying ? "animate-spin" : undefined} />
+        <IconRefresh
+          className={
+            retrying ? "animate-spin motion-reduce:animate-none" : undefined
+          }
+        />
         Try again
       </Button>
     </div>
+  );
+}
+
+/**
+ * Is this the answer of a deployment that has no boundary at all, rather than a read that broke?
+ *
+ * The boundary is part of Bot computers: the server mounts both or neither. With computers off the
+ * policy route is not there, so the read is a 404 however often it is tried.
+ */
+export function boundariesNotSetUp(error: unknown): boolean {
+  return error instanceof ClientError && error.status === 404;
+}
+
+/**
+ * Boundaries in a deployment that has none to show, because Bot computers are off. A state of its
+ * own, with the one way forward, in place of a failure and a Try again that can never succeed.
+ */
+export function BoundariesNotSetUp() {
+  return (
+    <PageEmpty
+      action={
+        <Button
+          render={(props) => <Link {...props} to="/admin/computers" />}
+          size="sm"
+          variant="secondary"
+        >
+          Open Computers
+        </Button>
+      }
+      icon={IconShieldOff}
+      title="Boundaries need Bot computers"
+    >
+      Bot computers are off in this deployment, so there are no rules to check.
+      Turn computers on, then add your first rule here.
+    </PageEmpty>
   );
 }

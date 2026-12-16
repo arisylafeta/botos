@@ -7,8 +7,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useState } from "react";
 import { DescribeField } from "@/components/boundaries/describe-rule";
+import { InsetNotice, InsetRows } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
-import { PageCard, PageRows } from "@/components/layout/page-shell";
+import { PageCard } from "@/components/layout/page-shell";
 import { InlineNotice, StatusPill } from "@/components/manage/liquid-parts";
 import { SharedApprovalFields } from "@/components/plugins/shared-approval-fields";
 import { Button } from "@/components/ui/button";
@@ -136,7 +137,8 @@ function ActionRows<T extends ChangedAction>({
   const shown = open ? actions : actions.slice(0, SHOWN);
   return (
     <>
-      <PageRows className="mt-0">
+      {/* Inside the form's card, so the rows sit on the inset surface: a second card here would be a frame in a frame. */}
+      <InsetRows>
         {shown.map((action, index) => (
           <React.Fragment key={action.ref}>
             <Item size="sm">
@@ -166,7 +168,7 @@ function ActionRows<T extends ChangedAction>({
             {index !== shown.length - 1 && <Separator />}
           </React.Fragment>
         ))}
-      </PageRows>
+      </InsetRows>
       {actions.length > SHOWN ? (
         <div>
           <Button
@@ -314,9 +316,9 @@ export function DescribeGrants({
           }}
         />
         {saved && !written ? (
-          <div role="status">
-            <InlineNotice tone="info">{saved}</InlineNotice>
-          </div>
+          <InsetNotice role="status" tone="success">
+            {saved}
+          </InsetNotice>
         ) : null}
         {written ? (
           <ReadingStatus
@@ -369,7 +371,7 @@ export function DescribeGrants({
       </FieldGroup>
       {/* While the consent dialog is open the refusal is said there, once. */}
       {save.error && !asking ? (
-        <InlineNotice className="mt-5">{save.error.message}</InlineNotice>
+        <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
       ) : null}
       {/*
        * Stacked over the card, as the switches' own consent dialog is: the shared account is its own

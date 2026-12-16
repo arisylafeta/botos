@@ -205,7 +205,7 @@ export function SkillPage({ slug }: { slug: string }) {
         )}
       </PageSection>
 
-      {/* No Cancel: the Bots above save on their own, and Back is the way out. */}
+      {/* No Cancel: the Bots above save on their own, and Back is the way out. Save arrives with the first change. */}
       <PageSection
         description="What the skill is called and what a Bot is told when someone uses it."
         title="Details"
@@ -227,6 +227,7 @@ export function SkillPage({ slug }: { slug: string }) {
               await saveSkill.mutateAsync({ ...values, global: true });
               toast.add({ title: "Skill saved", type: "success" });
             }}
+            bar="dirty"
             slugLocked
             submitLabel="Save changes"
           />
@@ -240,11 +241,11 @@ export function SkillPage({ slug }: { slug: string }) {
             render={<button onClick={() => setRemoving(true)} type="button" />}
             size="sm"
           >
-            <ItemMedia variant="icon">
+            <ItemMedia className="text-destructive" variant="icon">
               <IconTrash />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>Delete</ItemTitle>
+              <ItemTitle className="text-destructive">Delete</ItemTitle>
               <ItemDescription>
                 People can't run it any more, and no Bot offers it. You can't
                 undo this.

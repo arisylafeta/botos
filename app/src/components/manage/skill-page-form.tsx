@@ -7,6 +7,7 @@ import {
   PrimaryAction,
 } from "@/components/manage/liquid-parts";
 import { SkillTools } from "@/components/skills/skill-tools";
+import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldDescription,
@@ -28,11 +29,12 @@ import { type SkillFormValues, skillFormSchema } from "@/lib/skills/form";
  * on a new skill Save was below the fold before a word was written.
  *
  * `bar` floats Cancel and Save at the bottom of the page, for the screen that is only this form.
- * Without it the button sits in the card's footer, for a page that has other things on it which save
- * on their own.
+ * `bar="dirty"` is for a page that has other things on it which save on their own: the bar arrives
+ * once something here has changed, says so, and offers to put it back. The fields and the tools
+ * under them are one form, so one Save after both, not a button in the card between them.
  */
 export function SkillPageForm({
-  bar = false,
+  bar = true,
   cancel,
   defaultValues,
   error,
@@ -40,7 +42,7 @@ export function SkillPageForm({
   slugLocked = false,
   submitLabel,
 }: {
-  bar?: boolean;
+  bar?: true | "dirty";
   /** The way out without saving, drawn before the submit button. */
   cancel?: ReactNode;
   defaultValues: SkillFormValues;
@@ -83,91 +85,75 @@ export function SkillPageForm({
         form.handleSubmit();
       }}
     >
-      <PageCard
-        footer={
-          bar ? undefined : (
-            <>
-              {cancel}
-              {submit}
-            </>
-          )
-        }
-      >
+      <PageCard>
         <FieldGroup>
-          {/* Side by side from a tablet up: the name and what is typed to run it are one thought. */}
-          <div className="grid gap-5 sm:grid-cols-2">
-            <form.Field name="title">
-              {(field) => {
-                const isInvalid =
-                  field.state.meta.isTouched && !field.state.meta.isValid;
-                return (
-                  <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Title</FieldLabel>
-                    <Input
-                      aria-invalid={isInvalid}
-                      id={field.name}
-                      name={field.name}
-                      onBlur={field.handleBlur}
-                      onChange={(event) =>
-                        field.handleChange(event.target.value)
-                      }
-                      placeholder="Standup notes"
-                      value={field.state.value}
-                    />
-                    {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
+          <form.Field name="title">
+            {(field) => {
+              const isInvalid =
+                field.state.meta.isTouched && !field.state.meta.isValid;
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor={field.name}>Title</FieldLabel>
+                  <FieldDescription>
+                    The name in the <code>/</code> menu.
+                  </FieldDescription>
+                  <Input
+                    aria-invalid={isInvalid}
+                    id={field.name}
+                    name={field.name}
+                    onBlur={field.handleBlur}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    placeholder="Standup notes"
+                    value={field.state.value}
+                  />
+                  {isInvalid ? (
+                    <FieldError errors={field.state.meta.errors} />
+                  ) : null}
+                </Field>
+              );
+            }}
+          </form.Field>
+          <form.Field name="slug">
+            {(field) => {
+              const isInvalid =
+                field.state.meta.isTouched && !field.state.meta.isValid;
+              return (
+                <Field data-invalid={isInvalid}>
+                  <FieldLabel htmlFor={field.name}>Command</FieldLabel>
+                  <FieldDescription>
+                    {slugLocked ? (
+                      "A command can't change. To rename the skill, write a new one and delete this one."
                     ) : (
-                      <FieldDescription>
-                        The name in the <code>/</code> menu.
-                      </FieldDescription>
+                      <>
+                        What people type after <code>/</code>. Lower-case
+                        letters, numbers and hyphens.
+                      </>
                     )}
-                  </Field>
-                );
-              }}
-            </form.Field>
-            <form.Field name="slug">
-              {(field) => {
-                const isInvalid =
-                  field.state.meta.isTouched && !field.state.meta.isValid;
-                return (
-                  <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Command</FieldLabel>
-                    <Input
-                      aria-invalid={isInvalid}
-                      className="font-mono"
-                      disabled={slugLocked}
-                      id={field.name}
-                      name={field.name}
-                      onBlur={field.handleBlur}
-                      /*
-                       * Lower-cased as they type, not refused afterwards. The server's pattern has
-                       * no capitals in it, and "Standup" is a reasonable thing to type.
-                       */
-                      onChange={(event) =>
-                        field.handleChange(event.target.value.toLowerCase())
-                      }
-                      placeholder="standup"
-                      value={field.state.value}
-                    />
-                    {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
-                    ) : (
-                      <FieldDescription>
-                        {slugLocked ? (
-                          "A command can't change. To rename the skill, write a new one and delete this one."
-                        ) : (
-                          <>
-                            What people type after <code>/</code>. Lower-case
-                            letters, numbers and hyphens.
-                          </>
-                        )}
-                      </FieldDescription>
-                    )}
-                  </Field>
-                );
-              }}
-            </form.Field>
-          </div>
+                  </FieldDescription>
+                  <Input
+                    aria-invalid={isInvalid}
+                    className="font-mono"
+                    disabled={slugLocked}
+                    id={field.name}
+                    name={field.name}
+                    onBlur={field.handleBlur}
+                    /*
+                     * Lower-cased as they type, not refused afterwards. The server's pattern has
+                     * no capitals in it, and "Standup" is a reasonable thing to type.
+                     */
+                    onChange={(event) =>
+                      field.handleChange(event.target.value.toLowerCase())
+                    }
+                    placeholder="standup"
+                    value={field.state.value}
+                  />
+                  {isInvalid ? (
+                    <FieldError errors={field.state.meta.errors} />
+                  ) : null}
+                </Field>
+              );
+            }}
+          </form.Field>
           <form.Field name="summary">
             {(field) => {
               const isInvalid =
@@ -175,6 +161,10 @@ export function SkillPageForm({
               return (
                 <Field data-invalid={isInvalid}>
                   <FieldLabel htmlFor={field.name}>One-liner</FieldLabel>
+                  <FieldDescription>
+                    Shown beside the command in the <code>/</code> menu.
+                    Optional.
+                  </FieldDescription>
                   <Input
                     aria-invalid={isInvalid}
                     id={field.name}
@@ -186,12 +176,7 @@ export function SkillPageForm({
                   />
                   {isInvalid ? (
                     <FieldError errors={field.state.meta.errors} />
-                  ) : (
-                    <FieldDescription>
-                      Shown beside the command in the <code>/</code> menu.
-                      Optional.
-                    </FieldDescription>
-                  )}
+                  ) : null}
                 </Field>
               );
             }}
@@ -203,6 +188,10 @@ export function SkillPageForm({
               return (
                 <Field data-invalid={isInvalid}>
                   <FieldLabel htmlFor={field.name}>Instructions</FieldLabel>
+                  <FieldDescription>
+                    What the Bot is told when someone uses this skill. Write it
+                    as instructions to the Bot.
+                  </FieldDescription>
                   {/* Prose written to a Bot, not code, so it is set in the page's own face. */}
                   <Textarea
                     aria-invalid={isInvalid}
@@ -216,20 +205,12 @@ export function SkillPageForm({
                   />
                   {isInvalid ? (
                     <FieldError errors={field.state.meta.errors} />
-                  ) : (
-                    <FieldDescription>
-                      What the Bot is told when someone uses this skill. Write
-                      it as instructions to the Bot.
-                    </FieldDescription>
-                  )}
+                  ) : null}
                 </Field>
               );
             }}
           </form.Field>
         </FieldGroup>
-        {!bar && error ? (
-          <InlineNotice className="mt-5">{error.message}</InlineNotice>
-        ) : null}
       </PageCard>
 
       {/* Rows that each open a dialog, so they are a list under the card, not a field inside it. */}
@@ -247,17 +228,33 @@ export function SkillPageForm({
         </form.Field>
       </PageSection>
 
-      {bar ? (
-        <>
-          {error ? (
-            <InlineNotice className="mt-8">{error.message}</InlineNotice>
-          ) : null}
-          <FormActionBar>
-            {cancel}
-            {submit}
-          </FormActionBar>
-        </>
+      {error ? (
+        <InlineNotice className="mt-8">{error.message}</InlineNotice>
       ) : null}
+      {bar === "dirty" ? (
+        <form.Subscribe selector={(state) => state.isDirty}>
+          {(isDirty) =>
+            isDirty ? (
+              <FormActionBar className="liquid-enter" status="Unsaved changes">
+                <Button
+                  className="h-10 px-4"
+                  onClick={() => form.reset()}
+                  type="button"
+                  variant="ghost"
+                >
+                  Discard
+                </Button>
+                {submit}
+              </FormActionBar>
+            ) : null
+          }
+        </form.Subscribe>
+      ) : (
+        <FormActionBar>
+          {cancel}
+          {submit}
+        </FormActionBar>
+      )}
     </form>
   );
 }

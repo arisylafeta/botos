@@ -109,9 +109,7 @@ function RouteComponent() {
     return (
       <PageShell backButton={BACK} title="UI components">
         <Loading label="Loading the component">
-          <div className={PREVIEW_CARD}>
-            <ShimmerBar className="aspect-[2/1]" h="auto" radius={12} />
-          </div>
+          <ShimmerBar className="aspect-[2/1]" h="auto" radius={14} />
         </Loading>
         <LoadingRows className="mt-8" label="Loading its settings" rows={4} />
       </PageShell>
@@ -182,20 +180,17 @@ function RouteComponent() {
 }
 
 /**
- * The card the preview sits in: 16px with 4px of padding, so the 12px stage inside is concentric
- * with it and needs no border of its own.
- */
-const PREVIEW_CARD = "liquid-card rounded-[16px] p-1";
-
-/**
  * The stage a preview is drawn on: the app's own ambient wash, so it follows the theme and the skin.
  * The preview's own notice is written for a pale artwork, so its colour is set back to a token here.
  *
  * A component with nothing to draw here says so in one line, and a one-line notice does not need a
  * stage half the screen tall: it gets a shallow one.
+ *
+ * The stage is the surface: an inset on the page with a hairline of its own, not a card holding a
+ * second card.
  */
 const PREVIEW_STAGE =
-  "glass-backdrop relative aspect-[2/1] overflow-hidden rounded-[12px] has-[.text-slate-700]:aspect-[4/1] max-sm:has-[.text-slate-700]:aspect-[3/1] [&_.text-slate-700]:text-muted-foreground [&_.text-slate-700]:text-sm";
+  "glass-backdrop relative aspect-[2/1] overflow-hidden rounded-card ring-1 ring-hairline ring-inset has-[.text-slate-700]:aspect-[4/1] max-sm:has-[.text-slate-700]:aspect-[3/1] [&_.text-slate-700]:text-muted-foreground [&_.text-slate-700]:text-sm";
 
 /** Which sub-dialog is open, if any. */
 type Sheet = "description" | "grants" | "functions" | null;
@@ -326,18 +321,10 @@ function ComponentDetail({
       }
       title={component.title}
     >
-      {/*
-       * The render at the top of the page, in one card: inside a prose column that is what the
-       * gallery's tiles do, and a page has no dialog edge to reach for.
-       */}
-      <div className={cn(PREVIEW_CARD, surface.fadeIn)}>
-        <div className={PREVIEW_STAGE}>
-          <div className="absolute inset-0">
-            <AdminComponentPreview
-              kind={component.kind}
-              name={component.name}
-            />
-          </div>
+      {/* The render at the top of the page, on a stage of its own. */}
+      <div className={cn(PREVIEW_STAGE, surface.fadeIn)}>
+        <div className="absolute inset-0">
+          <AdminComponentPreview kind={component.kind} name={component.name} />
         </div>
       </div>
 
@@ -483,7 +470,7 @@ function ComponentDetail({
                 setDraft(component.draftDescription);
               }}
               size="sm"
-              variant="ghost"
+              variant="outline"
             >
               Cancel
             </Button>

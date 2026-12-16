@@ -67,6 +67,14 @@ import { cn } from "@/lib/utils";
  * Drawn under Admin in the team edition and under Settings in the personal one: see `manage-paths`.
  */
 
+/**
+ * Where a row stands, at its end. One element at every width: beside the text from a tablet up, and
+ * on a phone the row's last line, under the text and starting where the text starts (32px mark, 12px
+ * gap), pulled up so it reads as that row's own line.
+ */
+const ROW_STANDING =
+  "flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11";
+
 /** Above this many apps the page offers a search, since nobody reads a list that long top to bottom. */
 const SEARCH_FROM = 9;
 
@@ -255,27 +263,45 @@ export function PluginsListPage({
                                   name={server.title}
                                 />
                               </ItemMedia>
-                              <ItemContent>
-                                <ItemTitle>{server.title}</ItemTitle>
+                              <ItemContent className="min-w-0">
+                                <ItemTitle className="max-w-full">
+                                  <span
+                                    className="truncate"
+                                    title={server.title}
+                                  >
+                                    {server.title}
+                                  </span>
+                                </ItemTitle>
                                 {/*
                                  * The vendor's last failure takes the description's place when
                                  * there is one. A server with no tools and no explanation reads as
                                  * a server that offers nothing, which sends somebody looking in the
-                                 * wrong place.
+                                 * wrong place. No line at all for an app with neither, so its name
+                                 * sits level with its mark.
                                  */}
-                                <ItemDescription
-                                  className={
-                                    failure ? "text-destructive" : undefined
-                                  }
-                                >
-                                  {failure ?? server.summary}
-                                </ItemDescription>
+                                {(failure ?? server.summary) ? (
+                                  <ItemDescription
+                                    className={
+                                      failure ? "text-destructive" : undefined
+                                    }
+                                  >
+                                    {failure ?? server.summary}
+                                  </ItemDescription>
+                                ) : null}
                               </ItemContent>
                               {/*
-                               * One element, so the row says its standing once. On a phone it wraps
-                               * to a line of its own under the text, so it never squeezes it.
+                               * One element, so the row says its standing once. On a phone it is
+                               * the row's last line, tucked under the text and lined up with it,
+                               * so it never squeezes the name.
                                */}
-                              <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:pl-11">
+                              <div
+                                className={cn(
+                                  ROW_STANDING,
+                                  // With no line under the name, the 32px mark sets the first line's height: tuck up past it.
+                                  !(failure ?? server.summary) &&
+                                    "max-sm:-mt-3.5",
+                                )}
+                              >
                                 <PendingRequests count={requests} />
                                 <Standing
                                   failed={failure != null}
@@ -318,16 +344,19 @@ export function PluginsListPage({
                             <Link
                               {...paths.plugin(entry.key)}
                               className={cn(
-                                surface.inset,
+                                surface.card,
                                 surface.pressable,
-                                "flex min-h-16 w-full flex-row items-start gap-3 p-3",
+                                "group/tile flex min-h-16 w-full flex-row items-start gap-3 p-3",
                               )}
                               data-testid={`plugin-${entry.key}`}
                             >
                               <AppMark id={entry.key} name={entry.title} />
                               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span className="flex flex-row items-center gap-2">
-                                  <span className="truncate font-medium text-sm leading-snug">
+                                  <span
+                                    className="truncate font-medium text-sm leading-snug"
+                                    title={entry.title}
+                                  >
                                     {entry.title}
                                   </span>
                                   <PendingRequests count={requests} />
@@ -336,6 +365,11 @@ export function PluginsListPage({
                                   {entry.summary}
                                 </span>
                               </span>
+                              {/* Says the tile opens, and wakes up with it: quiet until the pointer is on the card. */}
+                              <IconChevronRight
+                                aria-hidden="true"
+                                className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover/tile:translate-x-0.5"
+                              />
                             </Link>
                           </li>
                         );
@@ -394,9 +428,9 @@ export function PluginsListPage({
                       {moreApps.description}
                     </ItemDescription>
                   </ItemContent>
-                  <ItemActions className="max-sm:hidden">
+                  <div className={ROW_STANDING}>
                     <StatusPill tone="warning">Needs setup</StatusPill>
-                  </ItemActions>
+                  </div>
                 </Item>
               )}
             </PageRows>
@@ -423,7 +457,7 @@ function Standing({ failed, summary }: { failed: boolean; summary: string }) {
     return <StatusPill tone="warning">{summary}</StatusPill>;
   }
   return (
-    <span className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
+    <span className="whitespace-nowrap text-muted-foreground text-xs tabular-nums max-sm:text-sm">
       {summary}
     </span>
   );

@@ -35,7 +35,6 @@ export function NewSkillPage() {
       title="New skill"
     >
       <SkillPageForm
-        bar
         cancel={
           <Button
             className="h-10 px-4"
