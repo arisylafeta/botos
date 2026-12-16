@@ -6,10 +6,9 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 /**
@@ -250,6 +249,29 @@ export function StatusDot({
   );
 }
 
+function watchRootClass(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributeFilter: ["class"],
+    attributes: true,
+  });
+  return () => observer.disconnect();
+}
+
+/**
+ * Light or dark, read from `class="dark"` on `<html>`, which is what the kit itself reads. Not
+ * `useGlassTheme`: that needs `ThemeProvider` above it and throws without one, and a shared part is
+ * also drawn where there is none (a list rendered on its own, as its tests render it).
+ */
+function useRootTheme(): "light" | "dark" {
+  return useSyncExternalStore(
+    watchRootClass,
+    () =>
+      document.documentElement.classList.contains("dark") ? "dark" : "light",
+    () => "light",
+  );
+}
+
 /**
  * The one primary action of a view, in tinted glass on `--primary`: a page header's New button, a
  * form's Save. One per view; everything beside it is a plain button.
@@ -262,7 +284,7 @@ export function PrimaryAction({
   size = "sm",
   ...props
 }: GlassButtonProps) {
-  const theme = useGlassTheme();
+  const theme = useRootTheme();
   return (
     <GlassButton
       className={cn(
@@ -295,24 +317,47 @@ export function DelayedShimmer({
   children,
   className,
   label,
+  role = "status",
 }: {
   children: React.ReactNode;
   className?: string;
   /** What is loading, read once: "Loading your connections". */
   label: string;
+  /**
+   * `status` unless the page announces its own news in a `status` (a landing notice, a saved
+   * line): then the shimmer is a `progressbar`, so the one live region stays the page's.
+   */
+  role?: "status" | "progressbar";
 }) {
   const shown = useDelayed();
-  return (
-    <div aria-label={label} className={className} role="status">
-      <div
-        aria-hidden="true"
-        className={cn(
-          "transition-opacity duration-fast ease-out",
-          shown ? "opacity-100" : "opacity-0",
-        )}
-      >
-        {children}
-      </div>
+  const bars = (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "transition-opacity duration-fast ease-out",
+        shown ? "opacity-100" : "opacity-0",
+      )}
+    >
+      {children}
+    </div>
+  );
+  return role === "progressbar" ? (
+    <div
+      aria-busy="true"
+      aria-label={label}
+      className={className}
+      role="progressbar"
+    >
+      {bars}
+    </div>
+  ) : (
+    <div
+      aria-busy="true"
+      aria-label={label}
+      className={className}
+      role="status"
+    >
+      {bars}
     </div>
   );
 }

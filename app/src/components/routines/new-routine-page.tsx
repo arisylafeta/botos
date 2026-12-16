@@ -4,6 +4,10 @@ import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
+  InlineNotice,
+  PrimaryAction,
+} from "@/components/connections/liquid-parts";
+import {
   PageCard,
   PageSection,
   PageShell,
@@ -358,7 +362,7 @@ export function NewRoutinePage({
           description="Pick the Bot that does the work, and say what one run of it is."
           title="What it does"
         >
-          <PageCard className="mt-4">
+          <PageCard className="mt-3">
             <FieldGroup>
               <form.Field name="agentId">
                 {(field) => {
@@ -538,7 +542,7 @@ export function NewRoutinePage({
               }
               title={does === "tell" ? "How often it looks" : "When it starts"}
             >
-              <PageCard className="mt-4">
+              <PageCard className="mt-3">
                 <FieldGroup>
                   {/* Only tell you has no start of its own, only how often it looks. */}
                   <form.Subscribe
@@ -626,7 +630,8 @@ export function NewRoutinePage({
                           {starts === "schedule" ? (
                             <Field>
                               <FieldLabel htmlFor="repeat">When</FieldLabel>
-                              <div className="flex flex-wrap gap-3">
+                              {/* One row: how often, which day, what time. Stacked on a phone. */}
+                              <div className="flex flex-col gap-3 sm:flex-row">
                                 <form.Field name="repeat">
                                   {(field) => (
                                     <Select
@@ -638,7 +643,7 @@ export function NewRoutinePage({
                                       value={field.state.value}
                                     >
                                       <SelectTrigger
-                                        className="min-w-40 flex-1"
+                                        className="w-full sm:flex-1"
                                         id="repeat"
                                       >
                                         <SelectValue />
@@ -678,7 +683,7 @@ export function NewRoutinePage({
                                             >
                                               <SelectTrigger
                                                 aria-label="Day of the week"
-                                                className="min-w-36 flex-1"
+                                                className="w-full sm:flex-1"
                                               >
                                                 <SelectValue />
                                               </SelectTrigger>
@@ -715,7 +720,7 @@ export function NewRoutinePage({
                                             >
                                               <SelectTrigger
                                                 aria-label="Day of the month"
-                                                className="min-w-24"
+                                                className="w-full sm:w-28"
                                               >
                                                 <SelectValue />
                                               </SelectTrigger>
@@ -741,35 +746,26 @@ export function NewRoutinePage({
                                             const isInvalid =
                                               field.name in shown;
                                             return (
-                                              <>
-                                                <Input
-                                                  disabled={saved}
-                                                  aria-invalid={isInvalid}
-                                                  aria-describedby={
-                                                    isInvalid
-                                                      ? errorId(field.name)
-                                                      : undefined
-                                                  }
-                                                  aria-label="Time"
-                                                  className="w-32"
-                                                  onBlur={field.handleBlur}
-                                                  onChange={(event) =>
-                                                    field.handleChange(
-                                                      event.target.value,
-                                                    )
-                                                  }
-                                                  step={900}
-                                                  type="time"
-                                                  value={field.state.value}
-                                                />
-                                                {isInvalid ? (
-                                                  <FieldError
-                                                    id={errorId(field.name)}
-                                                  >
-                                                    {shown[field.name]}
-                                                  </FieldError>
-                                                ) : null}
-                                              </>
+                                              <Input
+                                                disabled={saved}
+                                                aria-invalid={isInvalid}
+                                                aria-describedby={
+                                                  isInvalid
+                                                    ? errorId(field.name)
+                                                    : undefined
+                                                }
+                                                aria-label="Time"
+                                                className="w-full tabular-nums sm:w-32"
+                                                onBlur={field.handleBlur}
+                                                onChange={(event) =>
+                                                  field.handleChange(
+                                                    event.target.value,
+                                                  )
+                                                }
+                                                step={900}
+                                                type="time"
+                                                value={field.state.value}
+                                              />
                                             );
                                           }}
                                         </form.Field>
@@ -782,14 +778,24 @@ export function NewRoutinePage({
                                 selector={(state) => state.values}
                               >
                                 {(values) => (
-                                  <FieldDescription>
-                                    <span className="font-medium text-foreground">
-                                      {scheduleSentence(values)}
-                                    </span>
-                                    , your time ({timeZone}). For anything else,
-                                    like every other Tuesday, ask the Bot in a
-                                    conversation.
-                                  </FieldDescription>
+                                  <>
+                                    {/* Under the row, not in it: a message beside the time would
+                                        push the controls out of line. */}
+                                    {values.repeat !== "hourly" &&
+                                    "time" in shown ? (
+                                      <FieldError id={errorId("time")}>
+                                        {shown.time}
+                                      </FieldError>
+                                    ) : null}
+                                    <FieldDescription>
+                                      <span className="font-medium text-foreground">
+                                        {scheduleSentence(values)}
+                                      </span>
+                                      , your time ({timeZone}). For anything
+                                      else, like every other Tuesday, ask the
+                                      Bot in a conversation.
+                                    </FieldDescription>
+                                  </>
                                 )}
                               </form.Subscribe>
                             </Field>
@@ -923,33 +929,35 @@ export function NewRoutinePage({
                   {(field) => {
                     const isInvalid = field.name in shown;
                     return (
-                      // The box alone, as New skill's instructions are: the section says what it is.
-                      <Field className="mt-4" data-invalid={isInvalid}>
-                        <FieldLabel className="sr-only" htmlFor={field.name}>
-                          Done when (optional)
-                        </FieldLabel>
-                        <Textarea
-                          disabled={saved}
-                          aria-invalid={isInvalid}
-                          aria-describedby={
-                            isInvalid ? errorId(field.name) : undefined
-                          }
-                          id={field.name}
-                          name={field.name}
-                          onBlur={field.handleBlur}
-                          onChange={(event) =>
-                            field.handleChange(event.target.value)
-                          }
-                          placeholder="The report has this quarter's numbers and a source link."
-                          rows={3}
-                          value={field.state.value}
-                        />
-                        {isInvalid ? (
-                          <FieldError id={errorId(field.name)}>
-                            {shown[field.name]}
-                          </FieldError>
-                        ) : null}
-                      </Field>
+                      // The box alone in its card: the section says what it is.
+                      <PageCard className="mt-3">
+                        <Field data-invalid={isInvalid}>
+                          <FieldLabel className="sr-only" htmlFor={field.name}>
+                            Done when (optional)
+                          </FieldLabel>
+                          <Textarea
+                            disabled={saved}
+                            aria-invalid={isInvalid}
+                            aria-describedby={
+                              isInvalid ? errorId(field.name) : undefined
+                            }
+                            id={field.name}
+                            name={field.name}
+                            onBlur={field.handleBlur}
+                            onChange={(event) =>
+                              field.handleChange(event.target.value)
+                            }
+                            placeholder="The report has this quarter's numbers and a source link."
+                            rows={3}
+                            value={field.state.value}
+                          />
+                          {isInvalid ? (
+                            <FieldError id={errorId(field.name)}>
+                              {shown[field.name]}
+                            </FieldError>
+                          ) : null}
+                        </Field>
+                      </PageCard>
                     );
                   }}
                 </form.Field>
@@ -962,7 +970,7 @@ export function NewRoutinePage({
           description="Where each run posts, and what the Routines page calls it."
           title="Where it shows up"
         >
-          <PageCard className="mt-4">
+          <PageCard className="mt-3">
             <FieldGroup>
               <form.Subscribe selector={(state) => state.values.agentId}>
                 {(agentId) => {
@@ -1066,11 +1074,12 @@ export function NewRoutinePage({
         </PageSection>
 
         {createFromPlan.error ? (
-          <p className="mt-8 text-destructive text-sm" role="alert">
+          <InlineNotice className="mt-6">
             {createFromPlan.error.message}
-          </p>
+          </InlineNotice>
         ) : null}
-        <div className="mt-8 flex justify-end gap-2">
+        {/* The page's buttons, under the last card and lined up with its edge. Nothing sticks. */}
+        <div className="mt-6 flex items-center justify-end gap-2">
           {/* Cancel says nothing was kept. After a partial or uncertain save the work is kept, and Go to
                   Routines goes to the same list. */}
           {saved ? (
@@ -1086,7 +1095,8 @@ export function NewRoutinePage({
                   {...after(savedFor)}
                 />
               )}
-              variant="outline"
+              size="sm"
+              variant="secondary"
             >
               Go to Routines
             </Button>
@@ -1094,13 +1104,14 @@ export function NewRoutinePage({
             <>
               {createFromPlan.isPending ? (
                 // Not a link while the writes are on their way: leaving now would hide what they answer.
-                <Button disabled variant="outline">
+                <Button disabled size="sm" variant="ghost">
                   Cancel
                 </Button>
               ) : (
                 <Button
                   render={(props) => <Link {...props} {...back} />}
-                  variant="outline"
+                  size="sm"
+                  variant="ghost"
                 >
                   Cancel
                 </Button>
@@ -1109,14 +1120,14 @@ export function NewRoutinePage({
                   disabled button says nothing about why, and a keyboard can't reach it. */}
               <form.Subscribe selector={(state) => state.isSubmitting}>
                 {(isSubmitting) => (
-                  <Button
+                  <PrimaryAction
                     disabled={isSubmitting || createFromPlan.isPending}
                     type="submit"
                   >
                     {isSubmitting || createFromPlan.isPending
                       ? "Creating…"
                       : "Create routine"}
-                  </Button>
+                  </PrimaryAction>
                 )}
               </form.Subscribe>
             </>

@@ -1,6 +1,12 @@
 import { IconArrowUpRight, IconUser } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  DelayedShimmer,
+  FieldError,
+  StatusDot,
+} from "@/components/connections/liquid-parts";
+import { ShimmerBar } from "@/components/liquid";
 import { ConnectionFields } from "@/components/plugins/connection-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -973,7 +979,10 @@ function KeyGuideNote({
   title: string;
 }) {
   return (
-    <div className="mb-3 flex flex-col gap-1.5 text-sm" data-testid="key-guide">
+    <div
+      className="mb-4 flex flex-col gap-1.5 text-pretty text-sm leading-relaxed"
+      data-testid="key-guide"
+    >
       <p>
         OpenBot connects to {title} with a key from your {title} account, not a
         sign-in.
@@ -981,7 +990,7 @@ function KeyGuideNote({
       {guide ? <p className="text-muted-foreground">{guide.steps}</p> : null}
       {guide?.url ? (
         <a
-          className="inline-flex items-center gap-1 self-start font-medium underline underline-offset-4"
+          className="liquid-focus inline-flex items-center gap-1 self-start rounded-xs font-medium underline decoration-foreground/30 underline-offset-4 transition-colors duration-fast ease-out hover:decoration-foreground"
           href={guide.url}
           rel="noopener noreferrer"
           target="_blank"
@@ -1003,7 +1012,7 @@ function KeyGuideNote({
 export function NotConnected() {
   return (
     <span
-      className="text-muted-foreground text-xs"
+      className="whitespace-nowrap text-muted-foreground text-xs"
       data-testid="account-not-connected"
     >
       Not connected
@@ -1228,16 +1237,18 @@ export function BrokeredAccountRow({
                * at it twice. A button that cannot work is worse than no button — it invites the
                * second press that files a record of an act that did not happen.
                */
-              <span className="text-muted-foreground text-xs">Key missing</span>
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground text-xs">
+                <StatusDot tone="warning" />
+                Key missing
+              </span>
             ) : account.connected ? (
               <>
                 {/* Decorative: the word beside it already says which. */}
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-emerald-500"
-                />
+                <StatusDot tone="success" />
                 {/* The same word for both kinds. The line beneath says what it rests on. */}
-                <span className="text-muted-foreground text-xs">Connected</span>
+                <span className="whitespace-nowrap text-muted-foreground text-xs">
+                  Connected
+                </span>
               </>
             ) : (
               <>
@@ -1261,7 +1272,7 @@ export function BrokeredAccountRow({
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Connect
                   {/* A key app opens a form here and leaves for nowhere, so no arrow. */}
@@ -1277,7 +1288,7 @@ export function BrokeredAccountRow({
          * desktop width, and the part about what Disconnect also ends was the part cut away.
          */}
         {connectedActions ? (
-          <ItemFooter className="flex-wrap justify-start">
+          <ItemFooter className="flex-wrap justify-start pt-1">
             {/*
              * OFFERED ONLY ON A KEY APP, BECAUSE THAT IS THE ONLY KIND A RE-CHECK IS AN ACT ON.
              * A consent connection is written verified by the confirm, with no probe behind it,
@@ -1356,7 +1367,7 @@ export function BrokeredAccountRow({
                 onClick={account.disconnect}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="destructive"
               >
                 Disconnect
               </Button>
@@ -1416,9 +1427,7 @@ export function BrokeredAccountRow({
             {account.fieldsError ? (
               // `role="alert"` and the destructive colour for the reason the submission refusal
               // has them: this is the server refusing, not the dialog waiting.
-              <p className="text-destructive text-sm" role="alert">
-                {account.fieldsError}
-              </p>
+              <FieldError>{account.fieldsError}</FieldError>
             ) : account.fields ? (
               <>
                 <KeyGuideNote guide={account.guide} title={title} />
@@ -1429,9 +1438,20 @@ export function BrokeredAccountRow({
                 />
               </>
             ) : account.requestingFields ? (
-              <p className="text-muted-foreground text-sm">
-                Checking what the app needs…
-              </p>
+              <>
+                {/* The form's shape while the app says what it asks for; the words are for a reader. */}
+                <p className="sr-only">Checking what the app needs…</p>
+                <DelayedShimmer
+                  label="Checking what the app needs"
+                  role="progressbar"
+                >
+                  <div className="liquid-inset flex flex-col gap-2.5 rounded-row p-3">
+                    <ShimmerBar h={12} w={96} />
+                    <ShimmerBar h={10} w="70%" />
+                    <ShimmerBar h={36} radius={10} w="100%" />
+                  </div>
+                </DelayedShimmer>
+              </>
             ) : (
               /*
                * AND THE LINE FOR A PRESS THAT ANSWERED NOTHING AT ALL, which is what is left once
@@ -1441,7 +1461,7 @@ export function BrokeredAccountRow({
                * That answer also takes any held list away with it, which is why this is reachable
                * on a second open and not only on a first.
                */
-              <p className="text-muted-foreground text-sm">
+              <p className="text-pretty text-muted-foreground text-sm">
                 Couldn't find out what this app needs. Close this and try again.
               </p>
             )}
@@ -1455,9 +1475,9 @@ export function BrokeredAccountRow({
              * form stays up holding what was typed — a key is corrected, not retyped.
              */}
             {account.submissionError ? (
-              <p className="mt-3 text-destructive text-sm" role="alert">
+              <FieldError className="mt-3">
                 {account.submissionError}
-              </p>
+              </FieldError>
             ) : null}
           </DialogBody>
         </DialogContent>
@@ -1489,7 +1509,7 @@ function AccountListRow({
         <ItemMedia variant="icon">
           <IconUser />
         </ItemMedia>
-        <ItemContent>
+        <ItemContent className="min-w-0">
           <ItemTitle className="break-all">{label}</ItemTitle>
           <ItemDescription>
             {isDefault
@@ -1516,7 +1536,7 @@ function AccountListRow({
             onClick={onDisconnect}
             size="sm"
             type="button"
-            variant="outline"
+            variant="destructive"
           >
             Disconnect
           </Button>

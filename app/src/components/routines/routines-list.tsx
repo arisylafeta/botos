@@ -6,6 +6,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
+import {
+  InlineNotice,
+  StatusPill,
+  TONE_TEXT,
+} from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
@@ -49,8 +54,22 @@ import {
   routinesQueryOptions,
   stoppedRoutinesGuidance,
 } from "@/lib/routines/queries";
+import { cn } from "@/lib/utils";
 import { NewRoutineButton } from "./new-routine-button";
-import { lastRunLabel, scheduleWords } from "./routine-page";
+import { scheduleWords } from "./routine-page";
+import { lastRunLabel } from "./routine-runs";
+
+/**
+ * The small word beside a row's title that says which kind of routine it is, drawn as a check-in's
+ * row draws its own (`SettingRow`), so the three kinds read as one list.
+ */
+function Kind({ children }: { children: string }) {
+  return (
+    <span className="shrink-0 font-normal text-muted-foreground text-xs">
+      {children}
+    </span>
+  );
+}
 
 type BotDirectory = Map<string, AgentProfile>;
 
@@ -96,13 +115,16 @@ function RoutineItem({
       <ItemMedia variant="icon">
         {routine.enabled ? <IconClock /> : <IconPlayerPause />}
       </ItemMedia>
-      <ItemContent className={routine.enabled ? "" : "opacity-60"}>
+      <ItemContent>
         {/* The clamp is on the words: on the title itself it undid the gap before the kind label. */}
-        <ItemTitle>
+        <ItemTitle
+          className={cn(
+            "items-baseline",
+            !routine.enabled && "text-muted-foreground",
+          )}
+        >
           <span className="line-clamp-2">{routine.title ?? does}</span>
-          <span className="font-normal text-muted-foreground text-xs">
-            Schedule
-          </span>
+          <Kind>Schedule</Kind>
         </ItemTitle>
         <ItemDescription>{line}</ItemDescription>
         {routine.title && routine.title !== does ? (
@@ -110,7 +132,7 @@ function RoutineItem({
         ) : null}
         {/* Only a last run worth stopping for: a quiet success is in the details. */}
         {outcome === "failed" || outcome === "skipped" ? (
-          <ItemDescription className={lastRun.className}>
+          <ItemDescription className={TONE_TEXT[lastRun.tone]}>
             {lastRun.text}
           </ItemDescription>
         ) : null}
@@ -121,7 +143,11 @@ function RoutineItem({
         ) : null}
       </ItemContent>
       <ItemActions>
-        <IconChevronRight className="size-4 text-muted-foreground" />
+        {routine.enabled ? null : <StatusPill>Paused</StatusPill>}
+        <IconChevronRight
+          aria-hidden="true"
+          className="size-4 text-muted-foreground"
+        />
       </ItemActions>
     </Item>
   );
@@ -203,12 +229,15 @@ function GoalItem({
       <ItemMedia variant="icon">
         <Icon />
       </ItemMedia>
-      <ItemContent className={goal.status === "active" ? "" : "opacity-60"}>
-        <ItemTitle>
-          {goal.title}
-          <span className="font-normal text-muted-foreground text-xs">
-            Goal
-          </span>
+      <ItemContent>
+        <ItemTitle
+          className={cn(
+            "items-baseline",
+            goal.status !== "active" && "text-muted-foreground",
+          )}
+        >
+          <span className="line-clamp-2">{goal.title}</span>
+          <Kind>Goal</Kind>
         </ItemTitle>
         <ItemDescription>{line}</ItemDescription>
         {/* Until only on a goal that can end: one that repeats never reaches it. */}
@@ -224,7 +253,15 @@ function GoalItem({
         ) : null}
       </ItemContent>
       <ItemActions>
-        <IconChevronRight className="size-4 text-muted-foreground" />
+        {goal.status === "paused" ? (
+          <StatusPill>Paused</StatusPill>
+        ) : goal.status === "completed" ? (
+          <StatusPill tone="success">Completed</StatusPill>
+        ) : null}
+        <IconChevronRight
+          aria-hidden="true"
+          className="size-4 text-muted-foreground"
+        />
       </ItemActions>
     </Item>
   );
@@ -244,11 +281,17 @@ const EMPTY_BODY =
 export function RoutinesList({
   agentId,
   embedded = false,
+  emptyAction = true,
 }: {
   /** Show only this Bot's. Absent shows all of the person's, each with its Bot. */
   agentId?: string;
   /** Where the page section's own top margin is somebody else's spacing. */
   embedded?: boolean;
+  /**
+   * Whether the empty state offers New routine. Off where the page's own title row already has
+   * it: a view has one primary action, not the same one twice.
+   */
+  emptyAction?: boolean;
 } = {}) {
   const routines = useQuery(routinesQueryOptions());
   const goals = useQuery(responsibilitiesQueryOptions());
@@ -283,32 +326,41 @@ export function RoutinesList({
   const noWorker = nothingIsFiring(sweep, scheduled);
   const edition = useQuery(deploymentCapabilitiesQueryOptions()).data?.edition;
   const pending = routines.isPending || goals.isPending || checkIns.isPending;
-  const failed = [
-    routines.error ? "routines" : null,
-    goals.error ? "goals" : null,
-    checkIns.error ? "check-ins" : null,
-  ].filter((name): name is string => name !== null);
+  const reads = [
+    { name: "routines", read: routines },
+    { name: "goals", read: goals },
+    { name: "check-ins", read: checkIns },
+  ].filter(({ read }) => read.error);
+  const failed = reads.map(({ name }) => name);
 
   return (
     <PageSection className={embedded ? "mt-0" : undefined}>
-      {/* A fact about OpenBot rather than a row to act on, so said as a sentence. */}
+      {/* A fact about OpenBot rather than a row to act on, so said as a notice above the rows. */}
       {noWorker ? (
-        <p className="mt-4 text-muted-foreground text-sm" role="alert">
-          <span className="font-medium text-amber-600 dark:text-amber-500">
-            Routines aren't running.
-          </span>{" "}
+        <InlineNotice
+          className="mt-3"
+          role="alert"
+          title="Routines aren't running."
+          tone="warning"
+        >
           {stoppedRoutinesGuidance(
             sweep?.lastSweptAt ? relativeTime(sweep.lastSweptAt) : null,
             edition,
           )}
-        </p>
+        </InlineNotice>
       ) : null}
 
       {/* One read failing leaves the other two listed, and says which part is missing. */}
       {failed.length > 0 ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => {
+            for (const { read } of reads) read.refetch();
+          }}
+          retrying={reads.some(({ read }) => read.isFetching)}
+        >
           Couldn't load your {failed.join(" and ")}. Reload the page.
-        </p>
+        </InlineNotice>
       ) : null}
 
       {/*
@@ -320,7 +372,9 @@ export function RoutinesList({
       ) : rows.length === 0 ? (
         failed.length > 0 ? null : (
           <PageEmpty
-            action={<NewRoutineButton agentId={agentId} variant="outline" />}
+            action={
+              emptyAction ? <NewRoutineButton agentId={agentId} /> : undefined
+            }
             icon={IconClock}
             title={agentId ? "No routines for this Bot yet" : "No routines yet"}
           >

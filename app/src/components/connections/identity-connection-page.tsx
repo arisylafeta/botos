@@ -2,6 +2,7 @@ import { IconBrandGithub, IconChevronRight } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { InlineNotice } from "@/components/connections/liquid-parts";
 import {
   PageRows,
   PageSection,
@@ -76,16 +77,9 @@ export function IdentityConnectionPage({
       title={title}
     >
       {notice ? (
-        <p
-          className={
-            notice.tone === "error"
-              ? "mt-4 text-destructive text-sm"
-              : "mt-4 text-muted-foreground text-sm"
-          }
-          role={notice.tone === "error" ? "alert" : "status"}
-        >
+        <InlineNotice tone={notice.tone === "error" ? "error" : "success"}>
           {notice.text}
-        </p>
+        </InlineNotice>
       ) : null}
       <LinkedAccountSection provider={provider} />
       {provider === "github" ? (
@@ -135,7 +129,10 @@ function GithubTools() {
             </ItemDescription>
           </ItemContent>
           <ItemActions>
-            <IconChevronRight className="size-4 text-muted-foreground" />
+            <IconChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
           </ItemActions>
         </Item>
       </PageRows>

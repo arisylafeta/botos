@@ -1,5 +1,7 @@
 import { IconPlug } from "@tabler/icons-react";
+import type * as React from "react";
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * An app's logo, or its initial where it has none.
@@ -24,7 +26,7 @@ export function PluginLogo({
     <img
       alt=""
       src={logo}
-      className="size-6 object-contain"
+      className="size-6 rounded-xs object-contain"
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => setFailedUrl(logo)}
@@ -38,6 +40,31 @@ export function AppInitial({ name }: { name: string }) {
   return (
     <span aria-hidden className="font-medium text-sm leading-none">
       {initial || "?"}
+    </span>
+  );
+}
+
+/**
+ * The tile an app's mark sits on wherever apps are told apart by it: 36px, 8px corners, the inset
+ * fill. The fill is behind a vendor's logo too, so a transparent or pale mark keeps an edge in both
+ * themes, and a logo, an initial and a glyph all take the same box.
+ */
+export function LogoTile({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "liquid-inset flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-sm text-muted-foreground",
+        className,
+      )}
+      data-slot="logo-tile"
+    >
+      {children}
     </span>
   );
 }

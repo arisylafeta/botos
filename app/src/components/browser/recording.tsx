@@ -11,7 +11,11 @@ import {
 } from "@tabler/icons-react";
 import { type UseMutationOptions, useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  PrimaryAction,
+  TONE_TEXT,
+} from "@/components/connections/liquid-parts";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -319,12 +323,12 @@ export function StoppedIcon({
   return stopped.empty || stopped.kept || stopped.retrying ? (
     <IconAlertTriangle
       aria-hidden="true"
-      className={cn("text-amber-600 dark:text-amber-400", className)}
+      className={cn(TONE_TEXT.warning, className)}
     />
   ) : (
     <IconCircleCheck
       aria-hidden="true"
-      className={cn("text-emerald-600 dark:text-emerald-400", className)}
+      className={cn(TONE_TEXT.success, className)}
     />
   );
 }
@@ -367,16 +371,28 @@ export function StoppedRow({
   );
 }
 
-/** The same, as a line under the bar above a browser shown in the page (hosted OpenBot). */
-export function StoppedNotice({ stopped }: { stopped: Stopped }) {
+/**
+ * The same, as a rounded notice between the toolbar and the page of a browser shown in the page (hosted OpenBot).
+ * `children` is what comes of the recording next (`LearningNextNotice`), in the same card under a short hairline.
+ */
+export function StoppedNotice({
+  stopped,
+  children,
+}: {
+  stopped: Stopped;
+  children?: ReactNode;
+}) {
   return (
-    <p
-      className="flex items-center gap-2 border-b border-border px-3 py-2 text-sm"
-      role="status"
-    >
-      <StoppedIcon stopped={stopped} className="size-4 shrink-0" />
-      <span className="min-w-0">{stoppedSentence(stopped)}</span>
-    </p>
+    <div className="liquid-card liquid-fade-in rounded-card p-1">
+      <p
+        className="flex items-start gap-3 px-3 py-2.5 text-sm leading-relaxed"
+        role="status"
+      >
+        <StoppedIcon stopped={stopped} className="mt-0.5 size-4 shrink-0" />
+        <span className="min-w-0 text-pretty">{stoppedSentence(stopped)}</span>
+      </p>
+      {children}
+    </div>
   );
 }
 
@@ -441,6 +457,7 @@ export function RecordingRow({
           {whileRecording}
           <Button
             size="sm"
+            variant="secondary"
             disabled={recording.stopping || recording.phase !== "recording"}
             onClick={() => void recording.stop()}
           >
@@ -506,9 +523,13 @@ export function RecordingBar({
   if (recording.phase !== "idle") {
     return (
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <span className="flex min-w-0 items-center gap-2 text-sm">
+        {/* The recording as a capsule on the toolbar: its mark, its name, its time. */}
+        <span className="liquid-card flex h-8 min-w-0 items-center gap-2 rounded-full pr-3 pl-2.5 text-sm">
           <RecordingMark live={recording.phase === "recording"} />
-          <span className="truncate font-medium">
+          <span
+            className="truncate font-medium"
+            title={recording.recordingTitle}
+          >
             {recording.recordingTitle}
           </span>
           <span
@@ -521,6 +542,7 @@ export function RecordingBar({
         {children}
         <Button
           size="sm"
+          variant="secondary"
           disabled={recording.stopping || recording.phase !== "recording"}
           onClick={() => void recording.stop()}
         >
@@ -531,14 +553,21 @@ export function RecordingBar({
   }
   return (
     <Popover onOpenChange={setNaming} open={naming}>
+      {/* The page's one bold action. The dot is the recording's own red, as the mark of a live one is. */}
       <PopoverTrigger
-        className={buttonVariants({ size: "sm" })}
         disabled={recording.starting}
+        render={
+          <PrimaryAction
+            icon={
+              <IconPlayerRecordFilled
+                aria-hidden="true"
+                className="size-3.5 text-destructive"
+              />
+            }
+            iconPosition="start"
+          />
+        }
       >
-        <IconPlayerRecordFilled
-          className="text-red-500"
-          data-icon="inline-start"
-        />
         {recording.starting ? "Starting…" : "Record"}
       </PopoverTrigger>
       <PopoverContent

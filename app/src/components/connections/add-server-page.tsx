@@ -2,6 +2,11 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import {
+  InlineNotice,
+  FieldError as NoticeLine,
+  PrimaryAction,
+} from "@/components/connections/liquid-parts";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
@@ -148,7 +153,8 @@ export function AddServerPage() {
             <>
               <Button
                 render={(props) => <Link {...props} to="/connections" />}
-                variant="outline"
+                size="sm"
+                variant="ghost"
               >
                 Cancel
               </Button>
@@ -156,8 +162,9 @@ export function AddServerPage() {
                 selector={(state) => [state.canSubmit, state.isSubmitting]}
               >
                 {([canSubmit, isSubmitting]) => (
-                  <Button
+                  <PrimaryAction
                     disabled={!canSubmit || isSubmitting || busy || !!signingIn}
+                    size="sm"
                     type="submit"
                   >
                     {signingIn
@@ -165,7 +172,7 @@ export function AddServerPage() {
                       : isSubmitting || add.isPending
                         ? "Adding…"
                         : "Add server"}
-                  </Button>
+                  </PrimaryAction>
                 )}
               </form.Subscribe>
             </>
@@ -274,14 +281,12 @@ export function AddServerPage() {
             />
           ) : null}
           {approve.error ? (
-            <p className="mt-5 text-destructive text-sm" role="alert">
-              {approve.error.message}
-            </p>
+            <NoticeLine className="mt-5">{approve.error.message}</NoticeLine>
           ) : null}
           {signingIn && desktopShell() ? (
-            <p className="mt-5 text-muted-foreground text-sm" role="status">
+            <InlineNotice className="mt-5" quiet role="status" tone="info">
               Finish signing in to {signingIn} in your browser.
-            </p>
+            </InlineNotice>
           ) : null}
         </PageCard>
       </form>
@@ -306,38 +311,39 @@ function RefusalNotice({
       ? "This server needs a key, and only an admin can add one. Ask an admin to add it."
       : refusal.error;
   return (
-    <div
-      className="mt-5 flex flex-col items-start gap-3"
+    <InlineNotice
+      action={
+        refusal.code === "not-approved" && refusal.canApprove ? (
+          <Button
+            disabled={busy}
+            onClick={onApprove}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Approve and add
+          </Button>
+        ) : refusal.serverId ? (
+          <Button
+            render={(props) => (
+              <Link
+                {...props}
+                params={{ key: refusal.serverId ?? "" }}
+                to="/connections/$key"
+              />
+            )}
+            size="sm"
+            variant="secondary"
+          >
+            Open it
+          </Button>
+        ) : undefined
+      }
+      className="mt-5 break-words"
       data-testid="add-server-refusal"
+      quiet
     >
-      <p className="break-words text-destructive text-sm" role="alert">
-        {sentence}
-      </p>
-      {refusal.code === "not-approved" && refusal.canApprove ? (
-        <Button
-          disabled={busy}
-          onClick={onApprove}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Approve and add
-        </Button>
-      ) : refusal.serverId ? (
-        <Button
-          render={(props) => (
-            <Link
-              {...props}
-              params={{ key: refusal.serverId ?? "" }}
-              to="/connections/$key"
-            />
-          )}
-          size="sm"
-          variant="outline"
-        >
-          Open it
-        </Button>
-      ) : null}
-    </div>
+      {sentence}
+    </InlineNotice>
   );
 }

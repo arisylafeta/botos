@@ -1,6 +1,18 @@
-import { IconBrain, IconPlus, IconRobot, IconUser } from "@tabler/icons-react";
+import {
+  IconBrain,
+  IconDatabase,
+  IconPlus,
+  IconRobot,
+  IconUser,
+} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useId, useState } from "react";
+import {
+  FieldError,
+  InlineNotice,
+  PrimaryAction,
+} from "@/components/connections/liquid-parts";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -21,9 +33,7 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemFooter,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -52,26 +62,25 @@ export function RememberFact() {
   const remember = useMutation(createMemoryMutationOptions(queryClient));
   return (
     <>
-      <Button
+      <PrimaryAction
+        icon={<IconPlus aria-hidden="true" className="size-4" />}
+        iconPosition="start"
         onClick={() => {
           // Opening starts clean: no draft or failure left from an earlier attempt.
           setContent("");
           remember.reset();
           setOpen(true);
         }}
-        size="sm"
-        variant="ghost"
       >
-        <IconPlus />
         Remember a fact
-      </Button>
+      </PrimaryAction>
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Remember a fact</DialogTitle>
             <DialogDescription>All your Bots will know it.</DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4">
+          <DialogBody className="mt-4 flex flex-col gap-3">
             {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
                 direct child of DialogContent and keeps scrolling. */}
             <form
@@ -91,6 +100,7 @@ export function RememberFact() {
                   Something you want your Bots to know
                 </FieldLabel>
                 <Textarea
+                  className="min-h-24"
                   id={`${formId}-content`}
                   required
                   maxLength={6000}
@@ -101,13 +111,11 @@ export function RememberFact() {
               </Field>
             </form>
             {remember.error ? (
-              <p role="alert" className="text-destructive text-sm">
-                {remember.error.message}
-              </p>
+              <FieldError>{remember.error.message}</FieldError>
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button onClick={() => setOpen(false)} size="sm" variant="outline">
+            <Button onClick={() => setOpen(false)} size="sm" variant="ghost">
               Cancel
             </Button>
             <Button
@@ -146,12 +154,18 @@ export function MemoryList({
       description={description}
       title="Your memories"
     >
-      {memories.isPending ? null : memories.error ? (
-        <p role="alert" className="mt-4 text-destructive text-sm">
+      {memories.isPending ? (
+        <LoadingRows label="Loading your memories" media="none" />
+      ) : memories.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void memories.refetch()}
+          retrying={memories.isFetching}
+        >
           {memories.error.message}
-        </p>
+        </InlineNotice>
       ) : memories.data.length ? (
-        <PageRows>
+        <PageRows className="liquid-fade-in">
           {memories.data.map((memory, index) => (
             <Fragment key={memory.id}>
               {index > 0 ? <Separator /> : null}
@@ -164,7 +178,7 @@ export function MemoryList({
         </PageRows>
       ) : (
         <PageEmpty icon={IconBrain} title="No memories yet">
-          Add one with Remember a fact.
+          Facts you add, and what your Bots learn about you, show up here.
         </PageEmpty>
       )}
     </PageSection>
@@ -202,20 +216,34 @@ function MemoryRow({
         : memory.reviewState === "unreviewed"
           ? "Imported · needs review"
           : "Reviewed";
+  const SourceIcon = heldByIntelligence
+    ? IconDatabase
+    : memory.formedBy === "bot"
+      ? IconRobot
+      : IconUser;
   return (
-    <Item size="sm">
-      <ItemMedia variant="icon">
-        {memory.formedBy === "bot" ? <IconRobot /> : <IconUser />}
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle className="line-clamp-none whitespace-pre-wrap">
+    // The switch stays level with the fact's first line however far the fact wraps.
+    <Item className="items-start" size="sm">
+      <ItemContent className="min-w-0 gap-1">
+        {/* The fact is the row. Three lines of it; the rest is in Edit. */}
+        <ItemTitle
+          className="line-clamp-3 block w-full whitespace-pre-wrap break-words"
+          title={memory.content}
+        >
           {memory.content}
         </ItemTitle>
-        <ItemDescription className="line-clamp-none">
-          {memory.provenance} · {status}
-        </ItemDescription>
+        <p className="flex items-start gap-1.5 text-pretty text-muted-foreground text-xs max-sm:text-sm">
+          <SourceIcon
+            aria-hidden="true"
+            className="mt-px size-3.5 shrink-0 max-sm:mt-0.5"
+            stroke={1.75}
+          />
+          <span className="min-w-0">
+            {memory.provenance} · {status}
+          </span>
+        </p>
         {memory.formedBy === "bot" && (
-          <ItemDescription className="line-clamp-none">
+          <p className="text-pretty pl-5 text-muted-foreground text-xs tabular-nums max-sm:text-sm">
             From {memory.sourceApp ?? "a conversation"}
             {memory.observedAt
               ? `, read ${new Date(memory.observedAt).toLocaleString()}`
@@ -223,38 +251,45 @@ function MemoryRow({
             {memory.sourceLink && (
               <>
                 {" · "}
-                <a href={memory.sourceLink} target="_blank" rel="noreferrer">
+                <a
+                  className="liquid-focus rounded-xs underline underline-offset-4 hover:text-foreground"
+                  href={memory.sourceLink}
+                  rel="noreferrer"
+                  target="_blank"
+                >
                   Open record
                 </a>
               </>
             )}
-          </ItemDescription>
+          </p>
         )}
-        {/* A set, so it wraps onto its own line rather than crowding the fact. */}
-        <ItemFooter>
-          <div className="flex flex-wrap gap-2">
+        {/* A set, so it wraps onto its own line rather than crowding the fact. Pulled left by the
+            buttons' own padding, so their words line up with the fact above them. */}
+        <ItemFooter className="mt-1 justify-start">
+          <div className="-ml-3 flex flex-wrap gap-1">
             <Button
               onClick={() => {
                 save.reset();
                 setEditing(true);
               }}
               size="sm"
-              variant="outline"
+              variant="ghost"
             >
               Edit
             </Button>
             {memory.reviewState === "unreviewed" && (
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 onClick={() => update({ reviewState: "confirmed" })}
               >
                 Confirm
               </Button>
             )}
             <Button
+              className="border-transparent"
               size="sm"
-              variant="outline"
+              variant="destructive"
               disabled={forget.isPending}
               onClick={() => forget.mutate(memory.id)}
             >
@@ -263,13 +298,13 @@ function MemoryRow({
           </div>
         </ItemFooter>
         {!editing && (save.error || forget.error) && (
-          <p role="alert" className="text-destructive text-sm">
+          <FieldError>
             {save.error?.message || forget.error?.message}
-          </p>
+          </FieldError>
         )}
       </ItemContent>
       {heldByIntelligence ? null : (
-        <ItemActions>
+        <ItemActions className="pt-0.5">
           {/* Binary and immediate: Bots stop or start using it when switched. */}
           <Switch
             aria-label={`Use this memory: ${clip(memory.content)}`}
@@ -326,7 +361,7 @@ function EditMemoryDialog({
           <DialogTitle>Edit memory</DialogTitle>
           <DialogDescription>{memory.provenance}</DialogDescription>
         </DialogHeader>
-        <DialogBody className="mt-4">
+        <DialogBody className="mt-4 flex flex-col gap-3">
           <Field>
             <FieldLabel className="sr-only" htmlFor={id}>
               Memory
@@ -340,14 +375,10 @@ function EditMemoryDialog({
               value={content}
             />
           </Field>
-          {error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
+          {error ? <FieldError>{error}</FieldError> : null}
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" variant="outline">
+          <Button onClick={onClose} size="sm" variant="ghost">
             Cancel
           </Button>
           <Button

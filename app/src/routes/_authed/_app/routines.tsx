@@ -23,7 +23,8 @@ function RoutinesPage() {
       description="Your Bots work on their own: on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
       title="Routines"
     >
-      <RoutinesList />
+      {/* The title row has New routine, so the empty list does not repeat it. */}
+      <RoutinesList emptyAction={false} />
       <CheckInsSection />
     </PageShell>
   );

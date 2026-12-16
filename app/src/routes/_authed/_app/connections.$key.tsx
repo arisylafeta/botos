@@ -11,11 +11,17 @@ import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { IdentityConnectionPage } from "@/components/connections/identity-connection-page";
 import {
+  DelayedShimmer,
+  InlineNotice,
+  StatusDot,
+} from "@/components/connections/liquid-parts";
+import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { ShimmerBar } from "@/components/liquid";
 import { PluginPage } from "@/components/manage/plugin-page";
 import {
   BrokeredAccountRow,
@@ -349,7 +355,17 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    * whole of its state defaulted to "you have never connected this".
    */
   if (plugins.isPending || connections.isPending) {
-    return <PageShell title="Account">{null}</PageShell>;
+    return (
+      <PageShell
+        backButton={{
+          label: "Connections",
+          linkProps: { to: "/connections" as const },
+        }}
+        title="Account"
+      >
+        <AccountLoading />
+      </PageShell>
+    );
   }
 
   const back = {
@@ -376,10 +392,13 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   if (connections.error) {
     return (
       <PageShell backButton={back} title={server?.title ?? key}>
-        <p className="mt-12 text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void connections.refetch()}
+          retrying={connections.isFetching}
+        >
           Couldn't load this connection. Reload the page, or ask an admin if it
           keeps happening.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -392,10 +411,13 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   if (!plugins.data) {
     return (
       <PageShell backButton={back} title={key}>
-        <p className="mt-12 text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isFetching}
+        >
           Couldn't load this app. Reload the page, or ask an admin if it keeps
           happening.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -437,13 +459,13 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
          * saying what just happened.
          */}
         {landedAction ? (
-          <p
-            className="text-sm"
+          <InlineNotice
             data-landed-action={landedAction}
             role="status"
+            tone="success"
           >
             {landedActionNotice(landedAction)}
-          </p>
+          </InlineNotice>
         ) : null}
 
         {/* One fact, so no heading and no actions: there is nothing here for this person to do. */}
@@ -521,19 +543,17 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         title={server.title}
       >
         {notice ? (
-          <p className="break-words text-destructive text-sm" role="alert">
-            {notice}
-          </p>
+          <InlineNotice className="break-words">{notice}</InlineNotice>
         ) : null}
 
         {landedAction ? (
-          <p
-            className="text-sm"
+          <InlineNotice
             data-landed-action={landedAction}
             role="status"
+            tone="success"
           >
             {landedActionNotice(landedAction)}
-          </p>
+          </InlineNotice>
         ) : null}
 
         {/* One decision, so no heading: it would only repeat the row's own title. */}
@@ -629,9 +649,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
       title={app.title}
     >
       {notice ? (
-        <p className="break-words text-destructive text-sm" role="alert">
-          {notice}
-        </p>
+        <InlineNotice className="break-words">{notice}</InlineNotice>
       ) : null}
 
       {/* One decision, so no heading: it would only repeat the row's own title. */}
@@ -662,10 +680,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                   <DropdownMenuTrigger
                     render={
                       <Button size="sm" type="button" variant="outline">
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 rounded-full bg-emerald-500"
-                        />
+                        <StatusDot tone="success" />
                         Connected
                         <IconChevronDown />
                       </Button>
@@ -746,7 +761,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                 <ItemTitle>Connected</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <span className="text-muted-foreground text-xs">
+                <span className="text-muted-foreground text-xs tabular-nums">
                   {new Date(connection.connectedAt).toLocaleString()}
                 </span>
               </ItemActions>
@@ -755,6 +770,26 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         </PageSection>
       ) : null}
     </PageShell>
+  );
+}
+
+/**
+ * The page's shape while the app and your account are read: the one account row, as tall as the
+ * real one, so the row arrives where its shimmer was.
+ */
+function AccountLoading() {
+  return (
+    <DelayedShimmer label="Loading this connection" role="progressbar">
+      <PageRows className="mt-0">
+        <div className="flex min-h-16 items-center gap-3 px-3 py-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <ShimmerBar h={12} w={128} />
+            <ShimmerBar h={10} w="72%" />
+          </div>
+          <ShimmerBar h={32} round w={96} />
+        </div>
+      </PageRows>
+    </DelayedShimmer>
   );
 }
 

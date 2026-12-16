@@ -1,6 +1,10 @@
 import { IconClock, IconHistory, IconTrash } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import {
+  FieldError,
+  InlineNotice,
+} from "@/components/connections/liquid-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,9 +56,9 @@ export function GoalSchedules({
   if (routines === undefined)
     return (
       <PageSection title="Schedules">
-        <p className="mt-4 text-destructive text-sm" role="alert">
+        <InlineNotice className="mt-3">
           Couldn't load this goal's schedules. Reload the page.
-        </p>
+        </InlineNotice>
       </PageSection>
     );
   if (routines.length === 0) return null;
@@ -111,17 +115,22 @@ export function GoalSchedules({
                       onSuccess: () => setConfirmingId(null),
                     });
                   }}
-                  size="sm"
+                  className={
+                    confirmingId === routine.id
+                      ? undefined
+                      : "text-muted-foreground hover:text-foreground"
+                  }
+                  size={confirmingId === routine.id ? "sm" : "icon-sm"}
                   type="button"
                   variant={
                     confirmingId === routine.id ? "destructive" : "ghost"
                   }
                 >
-                  <IconTrash />
+                  <IconTrash aria-hidden="true" />
                   {confirmingId === routine.id ? "Delete for good" : null}
                 </Button>
               </ItemActions>
-              <ItemFooter className="flex-wrap">
+              <ItemFooter className="flex-wrap gap-2 pl-11">
                 <LastRunChip lastRun={routine.lastRun} />
                 <Button
                   aria-expanded={historyId === routine.id}
@@ -129,16 +138,18 @@ export function GoalSchedules({
                   onClick={() =>
                     setHistoryId(historyId === routine.id ? null : routine.id)
                   }
+                  className="text-muted-foreground aria-expanded:text-foreground"
                   size="sm"
                   type="button"
                   variant="ghost"
                 >
-                  <IconHistory />
+                  <IconHistory aria-hidden="true" />
                   History
                 </Button>
               </ItemFooter>
               {historyId === routine.id ? (
-                <div className="basis-full border-border border-t pt-2">
+                // An inset of its own under the row, not a rule across the card.
+                <div className="liquid-fade-in basis-full">
                   <RoutineRuns routine={routine} />
                 </div>
               ) : null}
@@ -147,9 +158,9 @@ export function GoalSchedules({
         ))}
       </PageRows>
       {setEnabled.error || remove.error ? (
-        <p className="mt-2 text-destructive text-sm" role="alert">
+        <FieldError className="mt-3">
           {setEnabled.error?.message ?? remove.error?.message}
-        </p>
+        </FieldError>
       ) : null}
     </PageSection>
   );

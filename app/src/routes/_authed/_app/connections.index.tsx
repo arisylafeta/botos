@@ -17,31 +17,33 @@ import {
 } from "@tanstack/react-router";
 import * as React from "react";
 import {
+  DelayedShimmer,
+  InlineNotice,
+  PrimaryAction,
+} from "@/components/connections/liquid-parts";
+import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { RowMark } from "@/components/layout/row-mark";
-import { AppInitial, PluginLogo } from "@/components/plugins/plugin-logo";
+import { ShimmerBar } from "@/components/liquid";
+import {
+  AppInitial,
+  LogoTile,
+  PluginLogo,
+} from "@/components/plugins/plugin-logo";
 import { providerIcon } from "@/components/settings/linked-accounts";
 import {
   linkedNotice,
   visibleLinkedNotice,
 } from "@/components/settings/linked-notice";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { useConnectApp } from "@/lib/connections/connect-app";
@@ -71,6 +73,7 @@ import {
   pluginsProvider,
 } from "@/lib/plugins/queries";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 
 /**
  * The services a Bot reads as you.
@@ -423,14 +426,12 @@ function RouteComponent() {
        * because it takes a name, an address and sometimes a key (the layout skill's Procedure 5).
        */
       action={
-        <Button
-          render={(props) => <Link {...props} to="/connections/new" />}
-          size="sm"
-          variant="outline"
-        >
-          <IconPlus />
-          Add server
-        </Button>
+        <PrimaryAction asChild size="sm">
+          <Link to="/connections/new">
+            <IconPlus aria-hidden="true" className="size-4" />
+            Add server
+          </Link>
+        </PrimaryAction>
       }
       className="@container"
       description={
@@ -445,36 +446,36 @@ function RouteComponent() {
        * came back to now reads "Connected", which is the same news told by the thing it is news
        * about. `?linked=` is different and says both outcomes, through `linkedNotice` below.
        */}
-      {arrival.outcome === "failed" ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't connect that account. Nothing was saved. Try again.
-        </p>
-      ) : null}
-      {notice ? (
-        notice.tone === "error" ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {notice.text}
-          </p>
-        ) : (
-          <p className="mt-4 text-sm text-muted-foreground" role="status">
-            {notice.text}
-          </p>
-        )
-      ) : null}
-      {/*
-       * The brokered per-action verifier's own channel. It lands here rather than on an app's page
-       * because three of its refusals have no app to name, and a notice that sometimes appears one
-       * level in and sometimes here would be a notice people learn to look for in two places.
-       */}
-      {authorizationNotice ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {authorizationNotice}
-        </p>
-      ) : null}
-      {connectApp.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {connectApp.error}
-        </p>
+      {arrival.outcome === "failed" ||
+      notice ||
+      authorizationNotice ||
+      connectApp.error ? (
+        <div className="flex flex-col gap-2">
+          {arrival.outcome === "failed" ? (
+            <InlineNotice>
+              Couldn't connect that account. Nothing was saved. Try again.
+            </InlineNotice>
+          ) : null}
+          {notice ? (
+            notice.tone === "error" ? (
+              <InlineNotice>{notice.text}</InlineNotice>
+            ) : (
+              <InlineNotice tone="success">{notice.text}</InlineNotice>
+            )
+          ) : null}
+          {/*
+           * The brokered per-action verifier's own channel. It lands here rather than on an app's
+           * page because three of its refusals have no app to name, and a notice that sometimes
+           * appears one level in and sometimes here would be a notice people learn to look for in
+           * two places.
+           */}
+          {authorizationNotice ? (
+            <InlineNotice>{authorizationNotice}</InlineNotice>
+          ) : null}
+          {connectApp.error ? (
+            <InlineNotice>{connectApp.error}</InlineNotice>
+          ) : null}
+        </div>
       ) : null}
       {/*
        * The first section has no heading of its own: in the team edition it is the page's one list,
@@ -496,39 +497,40 @@ function RouteComponent() {
            * A failed read is not missing setup, so Retry comes first. Only the team edition has an
            * admin to ask; a personal owner is pointed at Setup, which is theirs.
            */
-          <div className="mt-4 flex flex-col items-start gap-3" role="alert">
-            <p className="text-destructive text-sm">
-              {edition === "team"
-                ? "Couldn't load your connections. Try again, or ask an admin if it keeps happening."
-                : edition === "personal"
-                  ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
-                  : "Couldn't load your connections. Try again."}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                disabled={plugins.isFetching || connections.isFetching}
-                onClick={() => {
-                  if (plugins.error) void plugins.refetch();
-                  if (connections.error) void connections.refetch();
-                }}
-                size="sm"
-                variant="outline"
-              >
-                {plugins.isFetching || connections.isFetching
-                  ? "Retrying…"
-                  : "Retry"}
-              </Button>
-              {edition === "personal" ? (
+          <InlineNotice
+            action={
+              <>
                 <Button
-                  render={<Link to="/settings/setup" />}
+                  disabled={plugins.isFetching || connections.isFetching}
+                  onClick={() => {
+                    if (plugins.error) void plugins.refetch();
+                    if (connections.error) void connections.refetch();
+                  }}
                   size="sm"
-                  variant="ghost"
+                  variant="secondary"
                 >
-                  Open Setup
+                  {plugins.isFetching || connections.isFetching
+                    ? "Retrying…"
+                    : "Retry"}
                 </Button>
-              ) : null}
-            </div>
-          </div>
+                {edition === "personal" ? (
+                  <Button
+                    render={<Link to="/settings/setup" />}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Open Setup
+                  </Button>
+                ) : null}
+              </>
+            }
+          >
+            {edition === "team"
+              ? "Couldn't load your connections. Try again, or ask an admin if it keeps happening."
+              : edition === "personal"
+                ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
+                : "Couldn't load your connections. Try again."}
+          </InlineNotice>
         ) : rows.length === 0 ? (
           <PageEmpty
             action={
@@ -553,17 +555,11 @@ function RouteComponent() {
           </PageEmpty>
         ) : (
           <>
-            <InputGroup className="h-9 border-transparent bg-muted/60 shadow-none dark:bg-muted/60">
-              <InputGroupAddon>
-                <IconSearch aria-hidden="true" className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                aria-label="Search connections"
-                placeholder="Search connections"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </InputGroup>
+            <SearchField
+              label="Search connections"
+              onChange={setSearch}
+              value={search}
+            />
             {matching.length === 0 ? (
               <PageEmpty icon={IconSearch} title="No matches">
                 Nothing matches “{search.trim()}”.
@@ -574,10 +570,17 @@ function RouteComponent() {
           </>
         )}
         {links.error || providers.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => {
+              if (links.error) void links.refetch();
+              if (providers.error) void providers.refetch();
+            }}
+            retrying={links.isFetching || providers.isFetching}
+          >
             Couldn't load GitHub and Slack, so they aren't listed. Reload the
             page.
-          </p>
+          </InlineNotice>
         ) : null}
       </PageSection>
       {showingApps && personal && yourApps.length > 0 ? (
@@ -603,10 +606,14 @@ function RouteComponent() {
        */}
       <PageSection>
         <PageRows>
-          <Item render={<Link to="/settings/vault" />} size="sm">
-            <ItemMedia variant="icon">
-              <IconLock />
-            </ItemMedia>
+          <Item
+            className="liquid-press"
+            render={<Link to="/settings/vault" />}
+            size="sm"
+          >
+            <LogoTile>
+              <IconLock className="size-4" />
+            </LogoTile>
             <ItemContent>
               <ItemTitle>Vault</ItemTitle>
               <ItemDescription>
@@ -641,7 +648,7 @@ function ConnectionGrid({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
+    <div className={GRID}>
       {rows.map((row) => (
         <ConnectionItem
           key={row.key}
@@ -668,22 +675,61 @@ function ConnectionGrid({
  */
 function ConnectionsLoading() {
   return (
-    <div aria-label="Loading your connections" role="status">
-      <div aria-hidden="true">
-        <Skeleton className="h-9 w-full rounded-md bg-muted/60 motion-reduce:animate-none" />
-        <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
-          {["a", "b", "c", "d"].map((key) => (
-            <div
-              className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-card px-3"
-              key={key}
-            >
-              <Skeleton className="size-8 rounded-md motion-reduce:animate-none" />
-              <Skeleton className="h-3.5 w-28 motion-reduce:animate-none" />
+    <DelayedShimmer label="Loading your connections">
+      <div className="liquid-inset h-10 rounded-row md:h-9" />
+      <div className={GRID}>
+        {[112, 84, 136, 96].map((width) => (
+          <div
+            className={cn(TILE, "liquid-card flex items-center")}
+            key={width}
+          >
+            <ShimmerBar h={36} radius={8} w={36} />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <ShimmerBar h={12} w={width} />
+              <ShimmerBar h={10} w="70%" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
-    </div>
+    </DelayedShimmer>
+  );
+}
+
+/** The grid every group of tiles sits in: one column, two once the page column is wide enough. */
+const GRID = "mt-3 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2";
+
+/**
+ * One tile's box, shared by the real tiles and their shimmer so nothing moves when the apps
+ * arrive: a 14px card around a 36px mark, 64px tall whatever it holds.
+ */
+const TILE =
+  "@container/tile min-h-16 min-w-0 flex-nowrap gap-3 rounded-card px-3 py-2.5";
+
+/** The search over the tiles: a field on the liquid tokens with its glyph inside. */
+function SearchField({
+  label,
+  onChange,
+  value,
+}: {
+  label: string;
+  onChange: (value: string) => void;
+  value: string;
+}) {
+  return (
+    <label className="liquid-field flex h-10 cursor-text items-center gap-2 px-3 md:h-9">
+      <IconSearch
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+      <input
+        aria-label={label}
+        className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={label}
+        type="text"
+        value={value}
+      />
+    </label>
   );
 }
 
@@ -697,21 +743,25 @@ function BrowseTile({
 }) {
   return (
     <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5"
+      className={cn(TILE, "liquid-press")}
       data-testid="account-browse"
       render={<Link {...link} />}
       size="sm"
       variant="outline"
     >
-      <RowMark className="size-9">
+      <LogoTile>
         <IconApps className="size-4" />
-      </RowMark>
+      </LogoTile>
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="block w-auto truncate">{browse.title}</ItemTitle>
-        <ItemDescription className="line-clamp-1 text-xs">
+        <ItemDescription className="line-clamp-1" title={browse.description}>
           {browse.description}
         </ItemDescription>
       </ItemContent>
+      <IconChevronRight
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
     </Item>
   );
 }
@@ -731,7 +781,7 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5 text-left"
+      className={cn(TILE, "liquid-press text-left")}
       data-testid={`account-${row.key}`}
       render={
         onPress ? (
@@ -743,14 +793,16 @@ function ConnectionItem({
       size="sm"
       variant="outline"
     >
-      <RowMark className="size-9">
+      <LogoTile>
         <ConnectionMark mark={row.mark} name={row.title} />
-      </RowMark>
+      </LogoTile>
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="block w-auto truncate">{row.title}</ItemTitle>
+        <ItemTitle className="block w-auto truncate" title={row.title}>
+          {row.title}
+        </ItemTitle>
         {row.summary ? (
           <ItemDescription
-            className="line-clamp-1 break-all text-xs"
+            className="line-clamp-1 break-all"
             title={row.summary}
           >
             {row.summary}
@@ -791,20 +843,29 @@ function ConnectionStateLabel({
   const { state } = row;
   if (state === "connected") {
     return (
-      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1 whitespace-nowrap text-muted-foreground text-xs">
         <IconCheck
           aria-hidden="true"
-          className="size-3.5 text-emerald-600 dark:text-emerald-400"
+          className="size-3.5 text-success"
+          stroke={2.25}
         />
         {row.noAccount ? "On" : "Connected"}
       </span>
     );
   }
   if (state === "team") {
-    return <span className="text-xs text-muted-foreground">Team account</span>;
+    return (
+      <span className="whitespace-nowrap text-muted-foreground text-xs">
+        Team account
+      </span>
+    );
   }
+  /*
+   * What pressing the tile does, as a capsule on the inset fill: it is the tile that is pressed, so
+   * this is a label that looks pressable and darkens with the tile's hover, not a second button.
+   */
   const pill = (
-    <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+    <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-inset px-3 font-medium text-foreground text-xs transition-colors duration-fast ease-out group-hover/item:bg-surface-pressed">
       {pending
         ? row.action === "add"
           ? "Adding…"
@@ -819,7 +880,7 @@ function ConnectionStateLabel({
     return (
       <span className="flex items-center gap-2">
         <span
-          className="text-xs text-muted-foreground"
+          className="whitespace-nowrap text-muted-foreground text-xs @max-[22rem]/tile:sr-only"
           data-testid="tile-not-connected"
         >
           Not connected

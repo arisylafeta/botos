@@ -2,6 +2,12 @@ import { IconPlugConnected, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
 import {
+  FieldError,
+  InlineNotice,
+  StatusDot,
+} from "@/components/connections/liquid-parts";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import {
   PageEmpty,
   PageRows,
   PageSection,
@@ -108,7 +114,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
             setAdding(true);
           }}
           size="sm"
-          variant="ghost"
+          variant="secondary"
         >
           <IconPlus />
           Add source
@@ -117,64 +123,71 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
       description="Apps you connected that this Bot can read show up here, and you can add more. Sources refresh every 15 minutes. Only this Bot sees what they hold."
       title="App sources"
     >
-      {sources.isPending ? null : sources.error ? (
-        <p role="alert" className="mt-4 text-destructive text-sm">
-          {sources.error.message}
-        </p>
-      ) : shown.length === 0 ? (
-        <PageEmpty
-          action={
-            <Button
-              onClick={() => {
-                // The draft is kept on purpose; the last attempt's failure is not.
-                setError("");
-                add.reset();
-                setAdding(true);
-              }}
-              size="sm"
-              variant="outline"
-            >
-              <IconPlus />
-              Add source
-            </Button>
-          }
-          icon={IconPlugConnected}
-          title="No sources yet"
+      {sources.isPending ? (
+        <LoadingRows label="Loading this Bot's sources" rows={2} />
+      ) : sources.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void sources.refetch()}
+          retrying={sources.isFetching}
         >
+          {sources.error.message}
+        </InlineNotice>
+      ) : shown.length === 0 ? (
+        // No button here: Add source is on the section's own line, just above.
+        <PageEmpty icon={IconPlugConnected} title="No sources yet">
           Apps this Bot can read from show up here.
         </PageEmpty>
       ) : (
-        <PageRows>
+        <PageRows className="liquid-fade-in">
           {shown.map((source, index) => (
             <Fragment key={source.id}>
               {index > 0 ? <Separator /> : null}
-              <Item size="sm">
+              {/* The switch stays level with the title whatever the row holds under it. */}
+              <Item className="items-start" size="sm">
                 <ItemMedia variant="icon">
                   <IconPlugConnected />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{source.title}</ItemTitle>
-                  <ItemDescription>
-                    {source.enabled
-                      ? source.syncStatus === "succeeded"
-                        ? "Up to date"
-                        : source.syncStatus
-                      : "Turned off"}
-                    {source.lastSyncAt
-                      ? ` · Last read ${new Date(source.lastSyncAt).toLocaleString()}`
-                      : ""}
+                <ItemContent className="min-w-0 gap-1">
+                  <ItemTitle
+                    className="block w-full truncate"
+                    title={source.title}
+                  >
+                    {source.title}
+                  </ItemTitle>
+                  <ItemDescription className="line-clamp-none flex items-center gap-1.5 tabular-nums">
+                    <StatusDot
+                      tone={
+                        !source.enabled
+                          ? "neutral"
+                          : source.syncError
+                            ? "danger"
+                            : source.syncStatus === "succeeded"
+                              ? "success"
+                              : "accent"
+                      }
+                    />
+                    <span className="min-w-0">
+                      {source.enabled
+                        ? source.syncStatus === "succeeded"
+                          ? "Up to date"
+                          : source.syncStatus
+                        : "Turned off"}
+                      {source.lastSyncAt
+                        ? ` · Last read ${new Date(source.lastSyncAt).toLocaleString()}`
+                        : ""}
+                    </span>
                   </ItemDescription>
                   {source.syncError && (
-                    <p role="alert" className="text-destructive text-sm">
-                      {source.syncError}
-                    </p>
+                    <FieldError>{source.syncError}</FieldError>
                   )}
-                  {/* A set, so it wraps onto its own line rather than crowding the title. */}
-                  <ItemFooter>
-                    <div className="flex flex-wrap gap-2">
+                  {/* A set, so it wraps onto its own line rather than crowding the title. Pulled left
+                      by the buttons' own padding, so their words line up with the title. */}
+                  <ItemFooter className="mt-1 justify-start">
+                    <div className="-ml-3 flex flex-wrap gap-1">
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         disabled={!source.enabled || action.isPending}
                         onClick={() =>
                           action.mutate({ sourceId: source.id, name: "sync" })
@@ -183,8 +196,9 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
                         Sync now
                       </Button>
                       <Button
+                        className="border-transparent"
                         size="sm"
-                        variant="outline"
+                        variant="destructive"
                         onClick={() =>
                           action.mutate({ sourceId: source.id, name: "remove" })
                         }
@@ -194,7 +208,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
                     </div>
                   </ItemFooter>
                 </ItemContent>
-                <ItemActions>
+                <ItemActions className="pt-1.5">
                   {/* Binary and immediate: it refreshes, or stops refreshing, when switched. */}
                   <Switch
                     aria-label={`Read ${source.title}`}
@@ -214,9 +228,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
         </PageRows>
       )}
       {action.error && (
-        <p role="alert" className="mt-4 text-destructive text-sm">
-          {action.error.message}
-        </p>
+        <InlineNotice className="mt-3">{action.error.message}</InlineNotice>
       )}
       <Dialog onOpenChange={setAdding} open={adding}>
         <DialogContent>
@@ -226,7 +238,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
               OpenBot reads it now, then every 15 minutes while it's on.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4 overflow-y-auto">
+          <DialogBody className="mt-4 flex flex-col gap-3 overflow-y-auto">
             {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
                 direct child of DialogContent and keeps scrolling. */}
             <form
@@ -407,17 +419,13 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
               </FieldGroup>
             </form>
             {(error || add.error || tools.error) && (
-              <p role="alert" className="text-destructive text-sm">
+              <FieldError>
                 {error || add.error?.message || tools.error?.message}
-              </p>
+              </FieldError>
             )}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button
-              onClick={() => setAdding(false)}
-              size="sm"
-              variant="outline"
-            >
+            <Button onClick={() => setAdding(false)} size="sm" variant="ghost">
               Cancel
             </Button>
             <Button

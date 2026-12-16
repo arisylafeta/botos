@@ -9,7 +9,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { TEACH_A_BOT } from "@/components/browser/browser-nav-item";
+import {
+  InlineNotice,
+  PrimaryAction,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageRows,
   PageSection,
@@ -17,10 +23,7 @@ import {
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
 import { LearningReview } from "@/components/settings/learning-review";
-import {
-  LearningSharing,
-  SkillMark,
-} from "@/components/settings/learning-sharing";
+import { LearningSharing } from "@/components/settings/learning-sharing";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -43,6 +46,8 @@ import { grantSummary } from "@/lib/agents/grant-summary";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { browserStateQueryOptions } from "@/lib/browser/queries";
+import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { personalLearningQueryOptions } from "@/lib/learning/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import { removeSkillMutationOptions } from "@/lib/plugins/mutations";
 import {
@@ -86,6 +91,8 @@ export function SkillsSettingsPage({
   const { data: agents } = useQuery(agentListQueryOptions());
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
   const browser = useQuery(browserStateQueryOptions());
+  const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
+  const sharing = useQuery(personalLearningQueryOptions());
   const [error, setError] = useState<string | null>(null);
   const removeSkill = useMutation({
     ...removeSkillMutationOptions(queryClient),
@@ -116,7 +123,7 @@ export function SkillsSettingsPage({
       <ItemContent>
         <ItemTitle>
           {skill.title}
-          <SkillMark>Written</SkillMark>
+          <StatusPill>Written</StatusPill>
         </ItemTitle>
         {/* What it is for, not its command: the `/` menu finds a skill by its name. */}
         {skill.summary ? (
@@ -182,14 +189,14 @@ export function SkillsSettingsPage({
         <ItemContent>
           <ItemTitle>
             {skill.title}
-            <SkillMark>Written</SkillMark>
+            <StatusPill>Written</StatusPill>
           </ItemTitle>
           {skill.summary ? (
             <ItemDescription>{skill.summary}</ItemDescription>
           ) : null}
         </ItemContent>
         <ItemActions>
-          <span className="text-muted-foreground text-xs">
+          <span className="text-muted-foreground text-xs tabular-nums max-sm:hidden">
             {grantSummary(held, bots.length)}
           </span>
           <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -201,6 +208,44 @@ export function SkillsSettingsPage({
   const written = writtenKnown
     ? [...mine.map(writtenRow), ...(personal ? everyBot.map(everyBotRow) : [])]
     : [];
+
+  const newSkill =
+    // The personal edition's skills each have a switch per Bot, so a new one is written
+    // on the page that leads to those switches. Elsewhere a person's own skill is
+    // written in the panel beside the list. While that panel is open its Save is the
+    // view's one bold action, so this steps back to a plain button.
+    showCreate || showEdit ? (
+      <Button
+        render={<Link search={{ new: true }} to="/skills" />}
+        size="sm"
+        variant="secondary"
+      >
+        <IconPlus />
+        New skill
+      </Button>
+    ) : (
+      <PrimaryAction asChild>
+        {personal ? (
+          <Link {...paths.newSkill()}>
+            <IconPlus aria-hidden="true" className="size-4" />
+            New skill
+          </Link>
+        ) : (
+          <Link search={{ new: true }} to="/skills">
+            <IconPlus aria-hidden="true" className="size-4" />
+            New skill
+          </Link>
+        )}
+      </PrimaryAction>
+    );
+
+  /*
+   * `LearningSharing` draws nothing until it knows the edition and has one of its two reads. The
+   * same reads are asked for here (one request each, from the cache), so that gap is the list's
+   * shape in shimmer rather than a page with only its title.
+   */
+  const nothingYet =
+    capabilities.isPending || (sharing.isPending && !writtenKnown);
 
   return (
     <DetailPanel
@@ -219,37 +264,27 @@ export function SkillsSettingsPage({
         description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what OpenBot proposes."
         title="Skills"
       >
-        {error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <InlineNotice>{error}</InlineNotice> : null}
         {loaded && !writtenKnown ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <InlineNotice
+            className={error ? "mt-3" : undefined}
+            onRetry={() => {
+              void plugins.refetch();
+              void me.refetch();
+            }}
+            retrying={plugins.isFetching || me.isFetching}
+          >
             Couldn't load the skills you wrote. Reload the page.
-          </p>
+          </InlineNotice>
         ) : null}
 
+        {nothingYet && !(loaded && !writtenKnown) ? (
+          <PageSection action={newSkill} title="Your skills">
+            <LoadingRows label="Loading your skills" rows={2} />
+          </PageSection>
+        ) : null}
         <LearningSharing
-          action={
-            <Button
-              render={(props) =>
-                // The personal edition's skills each have a switch per Bot, so a new one is written
-                // on the page that leads to those switches. Elsewhere a person's own skill is
-                // written in the panel beside the list.
-                personal ? (
-                  <Link {...props} {...paths.newSkill()} />
-                ) : (
-                  <Link {...props} search={{ new: true }} to="/skills" />
-                )
-              }
-              size="sm"
-              variant="ghost"
-            >
-              <IconPlus />
-              New skill
-            </Button>
-          }
+          action={newSkill}
           written={written}
           writtenKnown={writtenKnown}
         />

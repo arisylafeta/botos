@@ -2,6 +2,11 @@ import { RESEARCH_ROLES } from "@openbot/shared/research";
 import { IconChevronRight, IconPlugOff, IconWorld } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import {
+  InlineNotice,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows } from "@/components/layout/page-shell";
 import { PluginLogo } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
@@ -113,12 +118,17 @@ export function SkillTools({
     );
   };
 
-  if (plugins.isPending) return null;
+  if (plugins.isPending)
+    return <LoadingRows label="Loading the tools" rows={2} />;
   if (!plugins.data) {
     return (
-      <p className="mt-4 text-destructive text-sm" role="alert">
+      <InlineNotice
+        className="mt-3"
+        onRetry={() => void plugins.refetch()}
+        retrying={plugins.isFetching}
+      >
         Couldn't load the tools. Reload the page.
-      </p>
+      </InlineNotice>
     );
   }
 
@@ -210,7 +220,7 @@ export function SkillTools({
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <span className="text-muted-foreground text-xs">
+                  <span className="text-muted-foreground text-xs tabular-nums">
                     {summary(count, group.tools.length, group.unavailable)}
                   </span>
                   <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -239,7 +249,7 @@ export function SkillTools({
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="mt-4 overflow-y-auto">
-              <div className="flex flex-col gap-px">
+              <div className="flex flex-col gap-1">
                 {current.tools.map((tool) => (
                   <Item
                     key={tool.ref}
@@ -257,9 +267,7 @@ export function SkillTools({
                        * worth seeing before ticking it.
                        */}
                       {tool.writes ? (
-                        <span className="text-amber-600 text-xs dark:text-amber-500">
-                          changes things
-                        </span>
+                        <StatusPill tone="warning">changes things</StatusPill>
                       ) : null}
                       <Checkbox
                         aria-label={`Use ${tool.title}`}
