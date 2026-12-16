@@ -18,12 +18,14 @@ import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import { NewOrganizationDialog } from "@/components/organizations/new-organization-dialog";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { agentKeys } from "@/lib/agents/queries";
 import { authKeys } from "@/lib/auth/queries";
 import { botLifecycleKeys } from "@/lib/bot-lifecycle/queries";
 import { type ChannelSummary, channelKeys } from "@/lib/channels/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
+import { organizationKeys } from "@/lib/organizations/queries";
 import { userPreferencesQueryOptions } from "@/lib/settings/message-list";
 import { settleReactWork } from "./settle-react-work";
 
@@ -96,7 +98,11 @@ function conversation(id: string, summary: string): ChannelSummary {
   };
 }
 
-function renderNarrowApp(start = "/channel/models") {
+function renderNarrowApp(
+  start = "/channel/models",
+  /** A team's OpenBot, for somebody in two organizations who may create another. */
+  { severalOrganizations = false } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -108,6 +114,34 @@ function renderNarrowApp(start = "/channel/models") {
     localEvaluation: true,
     edition: "personal",
   });
+  if (severalOrganizations) {
+    queryClient.setQueryData(deploymentKeys.capabilities(), {
+      generativeUi: true,
+      selfHostBanner: false,
+      localEvaluation: false,
+      edition: "team",
+    });
+    queryClient.setQueryData(organizationKeys.mine(), {
+      organizations: [
+        {
+          id: "default",
+          slug: "default",
+          name: "Acme",
+          role: "admin",
+          active: true,
+        },
+        {
+          id: "research",
+          slug: "research",
+          name: "Acme Research",
+          role: "member",
+          active: false,
+        },
+      ],
+      canCreate: true,
+      currentId: "default",
+    });
+  }
   queryClient.setQueryData(authKeys.currentUser(), {
     id: "dana",
     name: "Dana Fresh",
@@ -118,6 +152,7 @@ function renderNarrowApp(start = "/channel/models") {
   queryClient.setQueryData(userPreferencesQueryOptions("dana").queryKey, {
     messageListEmphasis: "thread",
     selfHostBannerDismissed: true,
+    dismissedNotices: [],
     narration: null,
     skin: "openbot",
     proactive: "on",
@@ -150,6 +185,7 @@ function renderNarrowApp(start = "/channel/models") {
           <AppSidebar />
           {/* The page's own Show sidebar button, which is how a narrow window opens the sheet. */}
           <SidebarToggle />
+          <NewOrganizationDialog />
         </SidebarProvider>
       ),
     }),
@@ -221,6 +257,32 @@ test("Settings in the account menu closes the sheet and opens Settings", async (
   );
   await app.sheetCloses();
   expect(app.router.state.location.pathname).toBe("/settings");
+});
+
+test("New organization in the account menu closes the sheet and opens its dialog", async () => {
+  const app = renderNarrowApp("/channel/models", {
+    severalOrganizations: true,
+  });
+  const sheet = await app.openSheet();
+  // The organization being worked in is under the person's name, cut short if it has to be.
+  const account = within(sheet).getByRole("button", { name: /Dana Fresh/ });
+  expect(account.textContent).toContain("Acme");
+  await app.user.click(account);
+  const menu = await app.view.findByRole("menu");
+  expect(
+    within(menu)
+      .getAllByRole("menuitemradio")
+      .map((choice) => choice.textContent),
+  ).toEqual(["Acme", "Acme Research"]);
+  await app.user.click(
+    within(menu).getByRole("menuitem", { name: "New organization" }),
+  );
+  await app.sheetCloses();
+  const dialog = await app.view.findByRole("dialog", {
+    name: "New organization",
+  });
+  expect(within(dialog).getByLabelText("Name")).toBeTruthy();
+  expect(app.router.state.location.pathname).toBe("/channel/models");
 });
 
 test("searching the sheet keeps it open", async () => {

@@ -52,11 +52,13 @@ import { channelListQueryOptions } from "@/lib/channels/queries";
 import {
   type ChatLink,
   confirmSmsMutationOptions,
-  deliveryQueryOptions,
-  type Reachability,
+  type Destination,
+  destinationsQueryOptions,
   removeDeliveryBindingMutationOptions,
   startChatLinkMutationOptions,
   startSmsMutationOptions,
+  type Transports,
+  transportsQueryOptions,
 } from "@/lib/delivery";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
@@ -85,14 +87,13 @@ function writePending(id: string) {
   }
 }
 
-type Transport = Reachability["bindings"][number]["transport"];
+type Transport = Destination["transport"];
 type ChatPlatform = ChatLink["platform"];
 
 /** A one-time link message, the conversation and Bot it links, and when it stops working. */
 type HeldLink = ChatLink & {
   channelId: string;
   agentId: string;
-  expiresAt: number;
 };
 
 const TRANSPORT: Record<
@@ -125,7 +126,8 @@ const TRANSPORT: Record<
  * a phone number — and the answer is a code to send back.
  */
 export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
-  const reach = useQuery(deliveryQueryOptions());
+  const connected = useQuery(destinationsQueryOptions());
+  const transports = useQuery(transportsQueryOptions());
   // People read Bots by name; the id is what the list used to show.
   const botName = useBotNames();
   const [challengeId, setChallengeId] = useState(readPending);
@@ -149,10 +151,8 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
   // Who can turn a transport on decides what a row that can't act says: "Admin needed" to
   // everybody else, "Not set up" to the admin, who needs no telling to ask one.
   const admin = useQuery(currentUserQueryOptions()).data?.role === "admin";
-  const destinations = reach.data?.bindings.filter(
-    (binding) =>
-      binding.enabled &&
-      (fixedBot === undefined || binding.agentId === fixedBot),
+  const destinations = connected.data?.filter(
+    (destination) => fixedBot === undefined || destination.botId === fixedBot,
   );
   /*
    * A transport the deployment cannot reach is a row that says why rather than one that opens a
@@ -160,7 +160,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
    * so the code can still be confirmed.
    */
   const open = (transport: Transport) =>
-    !!reach.data?.available[transport] ||
+    !!transports.data?.[transport] ||
     (transport === "sms" && challengeId !== "");
   const summary = (transport: Transport) => {
     if (transport === "sms" && challengeId) {
@@ -175,17 +175,17 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
       ? "An admin has to turn on text messages first."
       : "An admin has to turn on Slack and Teams first.";
   };
-  const destinationName = (binding: Reachability["bindings"][number]) =>
+  const destinationName = (binding: Destination) =>
     binding.transport === "slack"
       ? "Slack"
       : binding.transport === "teams"
         ? "Microsoft Teams"
         : binding.address;
-  const askToDisconnect = async (binding: Reachability["bindings"][number]) => {
+  const askToDisconnect = async (binding: Destination) => {
     remove.reset();
     const agreed = await confirm({
       title: `Disconnect ${destinationName(binding)}?`,
-      description: `${botName(binding.agentId)} stops continuing the conversation there. You can connect it again.`,
+      description: `${botName(binding.botId)} stops continuing the conversation there. You can connect it again.`,
       confirmLabel: "Disconnect",
     });
     // A refusal is said above the rows (`remove.error`).
@@ -211,12 +211,12 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         {remove.error ? (
           <InlineError>{remove.error.message}</InlineError>
         ) : null}
-        {reach.isPending ? (
+        {connected.isPending ? (
           <RowsShimmer label="Loading connected destinations" rows={1} />
-        ) : reach.error || !destinations ? (
+        ) : connected.error || !destinations ? (
           <InlineError
-            onRetry={() => void reach.refetch()}
-            retrying={reach.isFetching}
+            onRetry={() => void connected.refetch()}
+            retrying={connected.isFetching}
           >
             Couldn't load where this reaches you.
           </InlineError>
@@ -240,7 +240,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                         {destinationName(binding)}
                       </ItemTitle>
                       <ItemDescription>
-                        {botName(binding.agentId)}
+                        {botName(binding.botId)}
                         {binding.optedOutAt
                           ? " · You texted STOP. Text START to resume."
                           : null}
@@ -264,71 +264,69 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
           </BotRows>
         )}
       </PageSection>
-      {/* With nothing read there is no telling which of these can be connected, and the error
-          above already says so once. */}
-      {reach.error && !reach.data ? null : (
-        <PageSection
-          description="In a Slack or Teams channel that others can read, the Bot replies to you in a direct message."
-          title="Connect a conversation"
-        >
-          {reach.data ? (
-            <BotRows>
-              {(Object.keys(TRANSPORT) as Transport[]).map(
-                (transport, index) => {
-                  const Icon = TRANSPORT[transport].icon;
-                  const opens = open(transport);
-                  return (
-                    <Fragment key={transport}>
-                      {index > 0 ? <Separator /> : null}
-                      <Item
-                        render={
-                          opens ? (
-                            <button
-                              onClick={() => setConnecting(transport)}
-                              type="button"
-                            />
-                          ) : undefined
-                        }
-                        size="sm"
-                      >
-                        {/* A row that can't act says so with its pill and has no chevron. Its
+      {/* What can be connected, once the deployment has said; with nothing read, the error and a retry. */}
+      <PageSection
+        description="In a Slack or Teams channel that others can read, the Bot replies to you in a direct message."
+        title="Connect a conversation"
+      >
+        {transports.data ? (
+          <BotRows>
+            {(Object.keys(TRANSPORT) as Transport[]).map((transport, index) => {
+              const Icon = TRANSPORT[transport].icon;
+              const opens = open(transport);
+              return (
+                <Fragment key={transport}>
+                  {index > 0 ? <Separator /> : null}
+                  <Item
+                    render={
+                      opens ? (
+                        <button
+                          onClick={() => setConnecting(transport)}
+                          type="button"
+                        />
+                      ) : undefined
+                    }
+                    size="sm"
+                  >
+                    {/* A row that can't act says so with its pill and has no chevron. Its
                             words stay at full strength: faded, they fell below AA in dark. */}
-                        <ItemMedia variant="icon">
-                          <Icon />
-                        </ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="flex-wrap gap-y-1">
-                            {TRANSPORT[transport].link}
-                            {opens ? null : (
-                              <Pill>
-                                {admin ? "Not set up" : "Admin needed"}
-                              </Pill>
-                            )}
-                          </ItemTitle>
-                          <ItemDescription>
-                            {summary(transport)}
-                          </ItemDescription>
-                        </ItemContent>
-                        {opens ? (
-                          <ItemActions>
-                            <IconChevronRight className="size-4 text-muted-foreground" />
-                          </ItemActions>
-                        ) : null}
-                      </Item>
-                    </Fragment>
-                  );
-                },
-              )}
-            </BotRows>
-          ) : (
-            <RowsShimmer label="Loading what you can connect" rows={3} />
-          )}
-        </PageSection>
-      )}
+                    <ItemMedia variant="icon">
+                      <Icon />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="flex-wrap gap-y-1">
+                        {TRANSPORT[transport].link}
+                        {opens ? null : (
+                          <Pill>{admin ? "Not set up" : "Admin needed"}</Pill>
+                        )}
+                      </ItemTitle>
+                      <ItemDescription>{summary(transport)}</ItemDescription>
+                    </ItemContent>
+                    {opens ? (
+                      <ItemActions>
+                        <IconChevronRight className="size-4 text-muted-foreground" />
+                      </ItemActions>
+                    ) : null}
+                  </Item>
+                </Fragment>
+              );
+            })}
+          </BotRows>
+        ) : transports.error ? (
+          <InlineError
+            onRetry={() => void transports.refetch()}
+            retrying={transports.isFetching}
+          >
+            Couldn't load what you can connect.
+          </InlineError>
+        ) : (
+          <RowsShimmer label="Loading what you can connect" rows={3} />
+        )}
+      </PageSection>
       {confirmDialog}
-      {connecting && reach.data ? (
+      {connecting && transports.data ? (
         <ConnectDialog
-          available={reach.data.available}
+          available={transports.data}
           botName={botName}
           challengeId={challengeId}
           fixedBot={fixedBot}
@@ -362,7 +360,7 @@ function ConnectDialog({
   onClose,
 }: {
   transport: Transport;
-  available: Reachability["available"];
+  available: Transports;
   fixedBot: string | undefined;
   botName: (id: string) => string;
   challengeId: string;
@@ -389,12 +387,7 @@ function ConnectDialog({
       { channelId, agentId, platform },
       {
         onSuccess: (result) => {
-          onLinked({
-            ...result,
-            channelId,
-            agentId,
-            expiresAt: Date.now() + result.expiresInMinutes * 60_000,
-          });
+          onLinked({ ...result, channelId, agentId });
           setCopied(false);
         },
       },

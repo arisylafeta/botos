@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   attentionSummary,
+  useStoppedTasks,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
 import {
@@ -49,7 +50,7 @@ export function BotRoster() {
   const hidden = useQuery(agentListQueryOptions(true));
   const attention = useQuery(botAttentionQueryOptions());
   const list = useNeedsYou();
-  const byId = new Map((attention.data ?? []).map((bot) => [bot.agentId, bot]));
+  const byId = new Map((attention.data ?? []).map((bot) => [bot.botId, bot]));
 
   if (agents.isPending)
     return (
@@ -142,7 +143,14 @@ function HiddenSection({
   return (
     <PageSection
       action={
-        <Button onClick={() => setOpen(!open)} size="sm" variant="ghost">
+        // Short on screen; to a screen reader it says which list it opens, beside Done's own Show.
+        <Button
+          aria-expanded={open}
+          aria-label={open ? "Hide hidden Bots" : "Show hidden Bots"}
+          onClick={() => setOpen(!open)}
+          size="sm"
+          variant="ghost"
+        >
           {open ? "Hide" : "Show"}
         </Button>
       }
@@ -188,7 +196,9 @@ function BotTile({
   agent: AgentProfile;
   state: BotAttention | undefined;
 }) {
-  const summary = state ? attentionSummary(state) : "";
+  const stopped = useStoppedTasks();
+  // Paused is its own pill on the tile, so the summary leaves it out.
+  const summary = state ? attentionSummary(state, stopped(agent.id)) : "";
   const waiting = state ? waitingOnYou(state) : 0;
   return (
     <Link

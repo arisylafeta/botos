@@ -7,8 +7,8 @@ import {
 import { ShimmerBar } from "@/components/liquid";
 import { SkillAgents } from "@/components/skills/skill-agents";
 import { SkillFields } from "@/components/skills/skill-fields";
-import { saveSkillMutationOptions } from "@/lib/plugins/mutations";
-import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
+import { saveSkillMutationOptions } from "@/lib/skills/mutations";
+import { skillListQueryOptions } from "@/lib/skills/queries";
 
 /** The panel's column: the same measure and padding as `NewSkill`. */
 const PANEL =
@@ -17,16 +17,15 @@ const PANEL =
 /**
  * Editing a skill, in the same panel that writes one.
  *
- * THERE IS NO EDIT ENDPOINT, AND NONE IS NEEDED. `POST /api/plugins/skills` upserts on the slug:
- * `installSkill` does `onConflictDoUpdate` and deliberately leaves `owner_user_id` alone, so a
- * re-save changes the words and never quietly changes whose skill it is. The route has already
- * refused anyone editing a skill that is not theirs before it gets that far.
+ * THERE IS NO SEPARATE EDIT, AND NONE IS NEEDED. `replaceSkill` writes under the slug and keeps
+ * whose the skill is, so a re-save changes the words and never quietly changes its owner. The server
+ * has already refused anyone editing a skill that is not theirs before it gets that far.
  */
 export function EditSkill({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { data, isPending, isFetching, refetch } = useQuery(
-    pluginsPageQueryOptions(),
+    skillListQueryOptions(),
   );
 
   /*
@@ -34,7 +33,7 @@ export function EditSkill({ slug }: { slug: string }) {
    * behind this panel just made, so react-query serves it from cache and the form is filled on the
    * first frame instead of flashing empty fields at somebody who came here to change one word.
    */
-  const skill = data?.skills.find((candidate) => candidate.slug === slug);
+  const skill = data?.find((candidate) => candidate.slug === slug);
 
   const saveSkill = useMutation(saveSkillMutationOptions(queryClient));
 
@@ -67,7 +66,7 @@ export function EditSkill({ slug }: { slug: string }) {
     return (
       <div className={PANEL}>
         <InlineNotice onRetry={() => void refetch()} retrying={isFetching}>
-          Couldn't load this skill. Reload the page.
+          Couldn't load this skill. Try again in a moment.
         </InlineNotice>
       </div>
     );

@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import {
-  deliveryQueryOptions,
-  type Reachability,
+  type Delivery,
+  deliveriesQueryOptions,
+  devicesQueryOptions,
   removePushDeviceMutationOptions,
 } from "@/lib/delivery";
 import { queryClient } from "@/query-client";
@@ -27,8 +28,6 @@ const PLATFORM: Record<"ios" | "android", string> = {
   ios: "iOS",
   android: "Android",
 };
-
-type Delivery = Reachability["deliveries"][number];
 
 /** Each channel as the switches under "Where updates go" name it. */
 const CHANNEL: Record<Delivery["transport"], string> = {
@@ -54,7 +53,7 @@ const KIND: Record<Delivery["kind"], string> = {
  * Where a delivery got to. `accepted` is the provider taking it without saying yet that it arrived,
  * and `unknown` is a send that may or may not have gone; the error under the row says which.
  */
-const STATE: Record<Delivery["state"], string> = {
+const STATE: Partial<Record<string, string>> = {
   queued: "Waiting to send",
   running: "Sending",
   accepted: "Sending",
@@ -65,7 +64,7 @@ const STATE: Record<Delivery["state"], string> = {
   opted_out: "Not sent",
 };
 
-const STATE_TONE: Record<Delivery["state"], PillTone> = {
+const STATE_TONE: Partial<Record<string, PillTone>> = {
   queued: "neutral",
   running: "neutral",
   accepted: "neutral",
@@ -84,26 +83,43 @@ const WHEN = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
+/**
+ * A delivery as one line of words: how it went out, where it got to, and when. A state a newer
+ * server sends that this app doesn't know is left out. The row itself puts the state in a pill on
+ * the title's line and the rest under it.
+ */
+export function deliveryLine(
+  delivery: Pick<Delivery, "transport" | "state" | "createdAt">,
+): string {
+  return [
+    CHANNEL[delivery.transport],
+    STATE[delivery.state],
+    WHEN.format(new Date(delivery.createdAt)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The phones that receive push notifications for every one of the person's Bots. */
 export function NativeDevices() {
-  const reach = useQuery(deliveryQueryOptions());
+  const devices = useQuery(devicesQueryOptions());
   const remove = useMutation(removePushDeviceMutationOptions(queryClient));
   const { confirm, dialog } = useConfirm();
   return (
     <PageSection
       // With nothing listed the row below says this itself.
       description={
-        reach.data?.devices.length
+        devices.data?.length
           ? "Sign in to the OpenBot app on another phone and turn on notifications to add it."
           : undefined
       }
       title="Your devices"
     >
-      {reach.error ? (
+      {devices.error ? (
         <InlineNotice
           className="mt-3"
-          onRetry={() => void reach.refetch()}
-          retrying={reach.isRefetching}
+          onRetry={() => void devices.refetch()}
+          retrying={devices.isRefetching}
         >
           Couldn't load your devices.
         </InlineNotice>
@@ -112,9 +128,9 @@ export function NativeDevices() {
         <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
       ) : null}
       {dialog}
-      {reach.isPending ? (
+      {devices.isPending ? (
         <LoadingRows label="Loading your devices" rows={1} />
-      ) : !reach.data ? null : reach.data.devices.length === 0 ? (
+      ) : !devices.data ? null : devices.data.length === 0 ? (
         <PageRows>
           <QuietRow icon={IconDevices} title="No devices yet">
             Sign in to the OpenBot app on your phone and turn on notifications
@@ -123,7 +139,7 @@ export function NativeDevices() {
         </PageRows>
       ) : (
         <PageRows>
-          {reach.data.devices.map((device, index) => (
+          {devices.data.map((device, index) => (
             <Fragment key={device.id}>
               {index > 0 ? <Separator /> : null}
               <Item size="sm">
@@ -163,13 +179,21 @@ export function NativeDevices() {
 
 /** What was sent to the person outside the web app, most recent first, with any failure. */
 export function RecentDeliveries() {
-  const reach = useQuery(deliveryQueryOptions());
+  const deliveries = useQuery(deliveriesQueryOptions());
   return (
     <PageSection title="Recent deliveries">
-      {/* The devices section above already says the read failed, with the way to retry it. */}
-      {reach.isPending ? (
+      {deliveries.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void deliveries.refetch()}
+          retrying={deliveries.isRefetching}
+        >
+          Couldn't load your recent deliveries.
+        </InlineNotice>
+      ) : null}
+      {deliveries.isPending ? (
         <LoadingRows label="Loading recent deliveries" rows={1} />
-      ) : !reach.data ? null : reach.data.deliveries.length === 0 ? (
+      ) : !deliveries.data ? null : deliveries.data.length === 0 ? (
         <PageRows>
           <QuietRow icon={IconSend} title="No deliveries yet">
             Updates sent to your phone, Slack or Teams show up here.
@@ -177,7 +201,7 @@ export function RecentDeliveries() {
         </PageRows>
       ) : (
         <PageRows>
-          {reach.data.deliveries.map((delivery, index) => (
+          {deliveries.data.map((delivery, index) => (
             <Fragment key={delivery.id}>
               {index > 0 ? <Separator /> : null}
               <Item size="sm">
@@ -191,9 +215,12 @@ export function RecentDeliveries() {
                    */}
                   <div className="flex items-start justify-between gap-3">
                     <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
-                    <Pill dot tone={STATE_TONE[delivery.state]}>
-                      {STATE[delivery.state]}
-                    </Pill>
+                    {/* A state a newer server sends that this app doesn't know gets no pill. */}
+                    {STATE[delivery.state] ? (
+                      <Pill dot tone={STATE_TONE[delivery.state] ?? "neutral"}>
+                        {STATE[delivery.state]}
+                      </Pill>
+                    ) : null}
                   </div>
                   <ItemDescription>
                     {CHANNEL[delivery.transport]} ·{" "}

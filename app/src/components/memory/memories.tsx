@@ -211,7 +211,7 @@ export function MemoryList({
                 <Fragment key={memory.id}>
                   {index > 0 ? <Separator /> : null}
                   <MemoryRow
-                    botName={botName(memory.formedByAgentId)}
+                    botName={botName(memory.formedByBotId)}
                     confirm={confirm}
                     memory={memory}
                   />
@@ -455,7 +455,7 @@ function EditMemoryDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Edit memory</DialogTitle>
-          <DialogDescription>{memory.provenance}</DialogDescription>
+          <DialogDescription>Change what your Bots remember.</DialogDescription>
         </DialogHeader>
         <DialogBody className="mt-4 flex flex-col gap-3">
           <Field>

@@ -23,7 +23,9 @@ export function ToolLine({
   running,
   refused,
   failed,
+  failedLabel,
   notYet,
+  interrupted,
   byYou,
   bare,
   children,
@@ -37,7 +39,10 @@ export function ToolLine({
    * not happen, so its line says what was attempted. Without it the label is used.
    */
   attempted?: string;
-  /** What it was done to. Muted, and truncated rather than wrapped. */
+  /**
+   * What it was done to. Muted, and truncated rather than wrapped, except on a refused or failed
+   * step, where it is the reason and wraps in full.
+   */
   detail?: string;
   running?: boolean;
   /** A policy or a boundary said no. Final: nothing the Bot does differently will help. */
@@ -45,11 +50,22 @@ export function ToolLine({
   /** It was permitted and did not work. A different request might. */
   failed?: boolean;
   /**
+   * What a failed step says in place of "<label>, didn't work", where the label would claim the step
+   * happened: a file that was not saved reads "Didn't save a file", not "Saved a file, didn't work".
+   */
+  failedLabel?: string;
+  /**
    * Nothing was done yet, for an ordinary reason: a computer still starting turned the call away
    * before it reached anything. Muted like a success, because nothing went wrong, and labelled so it
    * does not read as one.
    */
   notYet?: boolean;
+  /**
+   * The step was under way when its run was cut off, so nobody knows how it ended. Muted, because
+   * nothing is known to have gone wrong, and labelled with what was tried so it reads neither as
+   * done nor as still happening.
+   */
+  interrupted?: boolean;
   /**
    * The step was handed to the person and they did it themselves. Muted like a success, because it
    * was done, and labelled so it does not read as the Bot having done it.
@@ -70,9 +86,21 @@ export function ToolLine({
       ? "text-warning"
       : "text-muted-foreground";
 
+  /*
+   * A REFUSED OR FAILED STEP'S DETAIL IS THE REASON, AND A REASON CUT OFF SAYS NOTHING. Truncated,
+   * "budget.xlsx can't be sent. Bots c..." left a person on a phone not knowing why, nor what would
+   * work. So on those rows the detail wraps in full, and the row wraps too, putting it under the
+   * label when it does not fit beside it. Every other row keeps one line, its detail truncated.
+   */
+  const saysWhy = (refused === true || failed === true) && Boolean(detail);
+
   const text = (
     <span
-      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm ${tone}`}
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm",
+        tone,
+        saysWhy && "flex-wrap",
+      )}
     >
       {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
       {/*
@@ -94,15 +122,23 @@ export function ToolLine({
         {refused
           ? `Blocked: ${attempted ?? label}`
           : failed
-            ? `${label}, didn't work`
-            : notYet
-              ? `${label}, not done yet`
-              : byYou
-                ? `${label}, done by you`
-                : label}
+            ? (failedLabel ?? `${label}, didn't work`)
+            : interrupted
+              ? `${attempted ?? label}, interrupted`
+              : notYet
+                ? `${label}, not done yet`
+                : byYou
+                  ? `${label}, done by you`
+                  : label}
       </span>
       {detail ? (
-        <span className="min-w-0 shrink-[100] truncate">{detail}</span>
+        <span
+          className={
+            saysWhy ? "min-w-0 break-words" : "min-w-0 shrink-[100] truncate"
+          }
+        >
+          {detail}
+        </span>
       ) : null}
     </span>
   );

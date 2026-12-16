@@ -112,7 +112,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
   // One alert for the whole list, so no row carries a glass pane of its own.
   const { confirm, dialog } = useConfirm();
   const shown = (sources.data ?? []).filter(
-    (source) => fixedBot === undefined || source.agentId === fixedBot,
+    (source) => fixedBot === undefined || source.botId === fixedBot,
   );
   return (
     <PageSection
@@ -224,7 +224,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
                   setError("");
                   add.mutate(
                     {
-                      agentId,
+                      botId: agentId,
                       toolRef,
                       title,
                       args: values,

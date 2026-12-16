@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { ConnectionBanner } from "@/components/layout/connection-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import {
   MobileTabBar,
@@ -30,6 +31,7 @@ function RouteComponent() {
       <MobileTabBarShell>
         <SettingsSidebar />
         <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+          <ConnectionBanner />
           <Outlet />
         </SidebarInset>
         <MobileTabBar />

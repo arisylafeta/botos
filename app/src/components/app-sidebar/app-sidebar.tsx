@@ -1,15 +1,22 @@
 import { IconLogout, IconPlus, IconSearch } from "@tabler/icons-react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link, type LinkOptions, useParams } from "@tanstack/react-router";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import {
+  Link,
+  type LinkOptions,
+  useParams,
+  useRouterState,
+} from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
+import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
+import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
+import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
+import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
 import {
-  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   InputGroup,
@@ -28,7 +35,6 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
 import { untitledLine } from "@/lib/channels/label";
 import {
@@ -41,8 +47,11 @@ import {
 import { useChannelEvents } from "@/lib/channels/use-channel-events";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
-import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
+import {
+  useOrganizationChoices,
+  useWaitingInvitationCount,
+} from "@/lib/organizations/queries";
 import { relativeTimeShort } from "@/lib/relative-time";
 import {
   type MessageListEmphasis,
@@ -54,8 +63,8 @@ import {
   recordingTooltip,
   useLiveRecording,
 } from "../browser/browser-nav-item";
-import { OpenBotVersion } from "../layout/openbot-version";
 import { Button } from "../ui/button";
+import { AccountMenu, accountMenuClassName } from "./account-label";
 import { Channel } from "./channel";
 import { ChannelPagination } from "./channel-pagination";
 import { useSignOut } from "./use-sign-out";
@@ -63,23 +72,6 @@ import { useSignOut } from "./use-sign-out";
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 
 const userMenuItemClassName = "gap-2.5";
-
-function UserAvatar() {
-  const { data: currentUser } = useQuery(currentUserQueryOptions());
-  const initials =
-    currentUser?.name
-      ?.trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase())
-      .join("") ?? currentUser?.email.slice(0, 2).toUpperCase();
-
-  return (
-    <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-muted-foreground text-xs">
-      {initials}
-    </div>
-  );
-}
 
 /**
  * Cap layout animation because `layout` measures every animated row on each reorder.
@@ -336,6 +328,40 @@ function SearchResults({
   );
 }
 
+/**
+ * Whether the pointer has stayed where it was since the page last changed.
+ *
+ * The account menu opens upwards, over the rows above it, and Invitations sits right over Bots. Chosen
+ * from there, the menu goes and leaves the pointer resting on Bots, which took its hover fill: the
+ * same fill the open page's row has, so on /invitations Bots read as the page that was open. Until
+ * the pointer moves, a row it happens to be over is not filled. A browser can tell the page what is
+ * under a pointer that did not move, with no distance moved; only a real move counts.
+ */
+function usePointerRestingSinceNavigation(): boolean {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const [movedOn, setMovedOn] = useState<string | null>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const moved = (event: PointerEvent) => {
+      // By the distance the event reports, or, where a browser reports none, by where it lands.
+      const before = last.current;
+      last.current = { x: event.clientX, y: event.clientY };
+      if (
+        event.movementX !== 0 ||
+        event.movementY !== 0 ||
+        (before !== null &&
+          (before.x !== event.clientX || before.y !== event.clientY))
+      )
+        setMovedOn(pathname);
+    };
+    window.addEventListener("pointermove", moved);
+    return () => window.removeEventListener("pointermove", moved);
+  }, [pathname]);
+  return movedOn !== pathname;
+}
+
 /** One of the main menu's own destinations, in the sidebar's footer, with what goes at the end of its row. */
 function PrimaryNavItem({
   item,
@@ -349,7 +375,9 @@ function PrimaryNavItem({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="h-9 gap-2.5 text-sidebar-foreground/85 max-md:h-11"
+        // No hover fill under a pointer that has not moved since the page changed (see
+        // usePointerRestingSinceNavigation); the open page's row keeps its own.
+        className="h-9 gap-2.5 text-sidebar-foreground/85 max-md:h-11 group-data-[pointer-resting]/footer-menu:hover:bg-transparent group-data-[pointer-resting]/footer-menu:data-[status=active]:hover:bg-surface-selected"
         render={(props) => (
           <Link
             {...props}
@@ -401,9 +429,13 @@ function SkillsNavItem({ item }: { item: NavigationItem }) {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const emphasis = useMessageListEmphasis();
-  const { data: currentUser } = useQuery(currentUserQueryOptions());
   const signOut = useSignOut();
   const signOutOffered = useSignOutOffered();
+  // Where OpenBot lists no organizations, the menu has none at all.
+  const organizationChoices = useOrganizationChoices();
+  const invitationsWaiting = useWaitingInvitationCount();
+  const switchOrganization = useSwitchOrganization();
+  const pointerResting = usePointerRestingSinceNavigation();
   const channels = useInfiniteQuery(channelListQueryOptions());
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
@@ -562,7 +594,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu className="gap-0.5">
+        <SidebarMenu
+          className="group/footer-menu gap-0.5"
+          data-pointer-resting={pointerResting || undefined}
+        >
           {navigation
             .filter((item) => item.section === "primary")
             .map((item) =>
@@ -577,27 +612,26 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               ),
             )}
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <SidebarMenuButton className="h-11 gap-2.5 max-md:h-12" />
-                }
-              >
-                <UserAvatar />
-                {/* The name and the release the server runs, side by side: 80/20 of the row. */}
-                <span className="grid min-w-0 flex-1 grid-cols-[4fr_1fr] items-center gap-2">
-                  <span className="truncate font-medium text-sm">
-                    {currentUser?.name || currentUser?.email}
-                  </span>
-                  <OpenBotVersion className="text-right text-muted-foreground text-xs leading-3 tabular-nums" />
-                </span>
-              </DropdownMenuTrigger>
+            <AccountMenu>
               <DropdownMenuContent
                 align="start"
-                className="min-w-56"
+                className={accountMenuClassName}
                 side="top"
                 sideOffset={8}
               >
+                {organizationChoices ? (
+                  <OrganizationMenuItems
+                    choices={organizationChoices}
+                    invitationsWaiting={invitationsWaiting}
+                    itemClassName={userMenuItemClassName}
+                    onNew={() => {
+                      // A narrow window's sheet would wait behind the dialog.
+                      setOpenMobile(false);
+                      openNewOrganization();
+                    }}
+                    switching={switchOrganization}
+                  />
+                ) : null}
                 {navigation
                   .filter((item) => item.section === "account")
                   .map((item) => (
@@ -623,7 +657,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   </DropdownMenuItem>
                 ) : null}
               </DropdownMenuContent>
-            </DropdownMenu>
+            </AccountMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

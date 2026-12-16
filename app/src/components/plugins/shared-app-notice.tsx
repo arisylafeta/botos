@@ -5,6 +5,7 @@ import {
 } from "@/components/connections/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import {
   botSharedAppsQueryOptions,
   requestSharedUseMutationOptions,
@@ -32,7 +33,7 @@ export function SharedAppNotice({
   const apps = shared.data?.apps ?? [];
   if (apps.length === 0) return null;
 
-  if (me?.role === "admin") {
+  if (isOrganizationAdmin(me?.role)) {
     return (
       <div className="flex flex-col gap-2">
         {apps.map((app) => (

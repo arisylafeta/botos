@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
 import { useEffect } from "react";
+import { ClientVersionGate } from "@/components/layout/client-version-gate";
 import { systemStates } from "@/components/layout/system-states";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster, toast } from "@/components/ui/toast";
@@ -152,7 +153,10 @@ function RootComponent() {
         {/* `motion/react` follows the system's reduced-motion setting everywhere, once, here. */}
         <MotionConfig reducedMotion="user">
           <TooltipProvider>
-            <Outlet />
+            {/* In place of every route when this app and its OpenBot can't work together. */}
+            <ClientVersionGate>
+              <Outlet />
+            </ClientVersionGate>
             <Toaster />
           </TooltipProvider>
         </MotionConfig>

@@ -20,8 +20,9 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
-import { Notice, SegmentedTabs } from "@/components/liquid";
+import { SegmentedTabs } from "@/components/liquid";
 import { KIND_LABEL } from "@/components/responsibilities/triggers";
+import { useGoalTriggers } from "@/components/responsibilities/use-goal-reads";
 import {
   checkInStatus,
   useCheckInsBlocked,
@@ -37,7 +38,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import {
   type ProactiveSetting,
   proactiveSettingsQueryOptions,
@@ -46,7 +46,6 @@ import { relativeTime } from "@/lib/relative-time";
 import {
   type ResponsibilityRecord,
   responsibilitiesQueryOptions,
-  triggersQueryOptions,
 } from "@/lib/responsibilities";
 import { describeEvent } from "@/lib/routines/events";
 import {
@@ -58,10 +57,8 @@ import {
   routineDoes,
 } from "@/lib/routines/merged";
 import {
-  nothingIsFiring,
   type RoutineRecord,
   routinesQueryOptions,
-  stoppedRoutinesGuidance,
 } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
 import { NewRoutineButton } from "./new-routine-button";
@@ -180,14 +177,11 @@ function ListRow({
 /**
  * Where a scheduled routine stands. The first that is true: paused, its conversation gone, a last
  * run worth stopping for (a quiet success is in its details), one running now, and otherwise when
- * it runs next. `stalled` is nothing firing at all, when a next run would be a promise nobody keeps.
+ * it runs next.
  */
-function routineStatus(
-  routine: RoutineRecord,
-  stalled: boolean,
-): RowStatus | null {
+function routineStatus(routine: RoutineRecord): RowStatus {
   if (!routine.enabled) return { text: "Paused", tone: "neutral" };
-  if (routine.channel.gone)
+  if (routine.conversation.gone)
     return { text: "Conversation deleted", tone: "danger" };
   const lastRun = lastRunLabel(routine.lastRun);
   const outcome = routine.lastRun?.status;
@@ -195,7 +189,6 @@ function routineStatus(
     return { text: lastRun.text, tone: lastRun.tone };
   if (routine.lastRun && outcome === null)
     return { text: lastRun.text, tone: "accent", live: true };
-  if (stalled) return null;
   if (new Date(routine.nextRunAt).getTime() <= Date.now())
     return { text: "Due", tone: "warning" };
   return {
@@ -213,15 +206,12 @@ function RoutineItem({
   routine,
   botName,
   agentId,
-  stalled,
 }: {
   routine: RoutineRecord;
   /** Absent on one Bot's own list. */
   botName?: string;
   /** The Bot whose own list this is, so the page's back link returns to it. */
   agentId?: string;
-  /** Nothing is firing routines, so no row promises a next run. */
-  stalled: boolean;
 }) {
   const does = routineDoes(routine);
   const line = [
@@ -244,7 +234,7 @@ function RoutineItem({
           to="/routines/schedules/$routineId"
         />
       }
-      status={routineStatus(routine, stalled)}
+      status={routineStatus(routine)}
       title={routine.title ?? does}
     />
   );
@@ -285,10 +275,7 @@ function GoalItem({
     (Boolean(goal.successCriteria) &&
       goalCanEnd(goal, routines, undefined) &&
       !goal.endsWhenMet);
-  const triggers = useQuery({
-    ...triggersQueryOptions(goal.id),
-    enabled: triggersDecide,
-  });
+  const triggers = useGoalTriggers(goal.id, { enabled: triggersDecide });
   const starts =
     goal.status === "active"
       ? goalStarts(
@@ -474,14 +461,6 @@ export function RoutinesList({
     agentId,
   });
   const showBot = agentId === undefined;
-  const sweep = routines.data?.sweep;
-  // Every routine, including the ones folded into a goal's row: a goal on a schedule is a
-  // schedule the sweep must fire too.
-  const scheduled = (routines.data?.routines ?? []).filter(
-    (routine) => agentId === undefined || routine.agentId === agentId,
-  ).length;
-  const noWorker = nothingIsFiring(sweep, scheduled);
-  const edition = useQuery(deploymentCapabilitiesQueryOptions()).data?.edition;
   const pending = routines.isPending || goals.isPending || checkIns.isPending;
   const reads = [
     { name: "routines", read: routines },
@@ -511,20 +490,6 @@ export function RoutinesList({
 
   return (
     <PageSection className={embedded ? "mt-0 md:mt-0" : undefined}>
-      {/* A fact about OpenBot rather than a row to act on, so said as a notice above the rows. */}
-      {noWorker ? (
-        <Notice
-          className="mt-3"
-          title="Routines aren't running."
-          tone="warning"
-        >
-          {stoppedRoutinesGuidance(
-            sweep?.lastSweptAt ? relativeTime(sweep.lastSweptAt) : null,
-            edition,
-          )}
-        </Notice>
-      ) : null}
-
       {/* One read failing leaves the other two listed, and says which part is missing. */}
       {failed.length > 0 ? (
         <InlineNotice
@@ -534,7 +499,7 @@ export function RoutinesList({
           }}
           retrying={reads.some(({ read }) => read.isFetching)}
         >
-          Couldn't load your {failed.join(" and ")}. Reload the page.
+          Couldn't load your {failed.join(" and ")}. Try again in a moment.
         </InlineNotice>
       ) : null}
 
@@ -592,7 +557,6 @@ export function RoutinesList({
                         : undefined
                     }
                     routine={row.routine}
-                    stalled={noWorker}
                   />
                 ) : row.kind === "goal" ? (
                   <GoalItem

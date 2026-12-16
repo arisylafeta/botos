@@ -16,7 +16,12 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  type AddServerByUrlOutcome,
+  addServerByUrlMutationOptions,
+} from "@/lib/apps/mutations";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { desktopShell } from "@/lib/desktop/shell";
 import { setEnterpriseSettingMutationOptions } from "@/lib/enterprise/mutations";
@@ -25,11 +30,7 @@ import {
   type AddServerFormValues,
   addServerFormSchema,
 } from "@/lib/plugins/form";
-import {
-  type AddServerByUrlOutcome,
-  addServerByUrlMutationOptions,
-  connectAccountMutationOptions,
-} from "@/lib/plugins/mutations";
+import { connectAccountMutationOptions } from "@/lib/plugins/mutations";
 import { queryClient } from "@/query-client";
 
 type Refusal = Extract<AddServerByUrlOutcome, { added: false }>;
@@ -53,7 +54,7 @@ export function AddServerPage() {
   const personal =
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
   /* A key is used by every Bot that uses the server, so only an admin gives one. Personal: the one person. */
-  const mayGiveKey = personal || me?.role === "admin";
+  const mayGiveKey = personal || isOrganizationAdmin(me?.role);
   const add = useMutation(addServerByUrlMutationOptions(queryClient));
   const connect = useMutation(connectAccountMutationOptions("settings"));
   const approve = useMutation(setEnterpriseSettingMutationOptions(queryClient));
@@ -325,7 +326,7 @@ function RefusalNotice({
   return (
     <InlineNotice
       action={
-        refusal.code === "not-approved" && refusal.canApprove ? (
+        refusal.code === "not-approved" && mayGiveKey ? (
           <Button
             disabled={busy}
             onClick={onApprove}

@@ -1,4 +1,4 @@
-import { IconMoon, IconSun } from "@tabler/icons-react";
+import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React from "react";
 import {
@@ -11,6 +11,7 @@ import { AiModelSection } from "@/components/settings/ai-connection";
 import { MessageListPreference } from "@/components/settings/message-list-preference";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
+import { StarOnGitHubSection } from "@/components/settings/star-on-github";
 import { UsageDataSection } from "@/components/settings/usage-data";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { formatHotkey, HOTKEYS } from "@/lib/hotkeys/hotkeys";
+import type { ThemePreference } from "@/lib/theme";
 import { SkinPicker } from "@/skins/skin-picker";
 
 export const Route = createFileRoute("/_authed/settings/")({
@@ -30,13 +32,13 @@ export const Route = createFileRoute("/_authed/settings/")({
 });
 
 const THEMES = [
+  { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-] as const;
+] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
 
 function RouteComponent() {
-  const { dark, setDark } = useTheme();
-
+  const { theme, setTheme, dark } = useTheme();
   /*
    * The measurements that used to be written out here now live in `PageShell`, which Skills, Admin
    * and this screen all render through. The reason they match is no longer that somebody remembered
@@ -68,24 +70,33 @@ function RouteComponent() {
       <PageSection title="Appearance">
         <PageRows>
           {/*
-           * Two named choices, so a segmented control rather than a switch: a switch says on or
-           * off, and "off" is not what the light theme is.
+           * Three named choices, so a segmented control rather than a switch: a switch says on or
+           * off, and "off" is not what the light theme is. System follows the device and is where
+           * everybody starts.
            */}
           <Item size="sm">
             <ItemMedia variant="icon">
-              {dark ? <IconMoon /> : <IconSun />}
+              {theme === "system" ? (
+                <IconDeviceDesktop />
+              ) : dark ? (
+                <IconMoon />
+              ) : (
+                <IconSun />
+              )}
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Theme</ItemTitle>
-              <ItemDescription>Light or dark, on this device.</ItemDescription>
+              <ItemDescription>
+                System matches your device's light or dark setting.
+              </ItemDescription>
             </ItemContent>
             {/* On a phone the control takes its own line, as Conversation list's does. */}
             <ItemActions className="max-sm:basis-full max-sm:pl-11">
               <SegmentedTabs
                 aria-label="Theme"
-                onValueChange={(value) => setDark(value === "dark")}
+                onValueChange={setTheme}
                 options={THEMES}
-                value={dark ? "dark" : "light"}
+                value={theme}
               />
             </ItemActions>
           </Item>
@@ -128,6 +139,8 @@ function RouteComponent() {
           ))}
         </PageRows>
       </PageSection>
+      {/* Last: OpenBot itself rather than this person's OpenBot. Gone when the deployment says so. */}
+      <StarOnGitHubSection />
     </PageShell>
   );
 }

@@ -31,39 +31,13 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { grantRoster } from "@/lib/agents/grant-roster";
+import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { useManagePaths } from "@/lib/manage-paths";
 import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
-import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
 import { cn } from "@/lib/utils";
-
-/**
- * A tool's parameters as its schema lists them: name, type, whether it must be given. Null for a
- * tool that takes none, or whose schema is not an object of properties.
- */
-function parametersOf(
-  schema: Record<string, unknown> | undefined,
-): { name: string; type: string; required: boolean }[] | null {
-  const properties = schema?.properties;
-  if (!properties || typeof properties !== "object") return null;
-  const required = Array.isArray(schema?.required) ? schema.required : [];
-  const list = Object.entries(properties as Record<string, unknown>).map(
-    ([name, value]) => {
-      const type = (value as { type?: unknown } | null)?.type;
-      return {
-        name,
-        type: Array.isArray(type)
-          ? type.join(" | ")
-          : typeof type === "string"
-            ? type
-            : "any",
-        required: required.includes(name),
-      };
-    },
-  );
-  return list.length > 0 ? list : null;
-}
 
 /**
  * One tool, and which Bots hold it.
@@ -88,10 +62,13 @@ export function PluginToolPage({
   const alwaysOn = key === ALWAYS_ON_APP;
   const paths = useManagePaths();
   const queryClient = useQueryClient();
-  const plugins = useQuery(pluginsPageQueryOptions());
-  const { data: agents } = useQuery(agentListQueryOptions());
+  const plugins = useQuery(appsQueryOptions());
+  const setup = useQuery(appSetupQueryOptions());
+  // Under Admin, every Bot in the organization (lib/agents/list-scope.tsx).
+  const scope = useBotListScope();
+  const { data: agents } = useQuery(agentListQueryOptions(false, scope));
   /* The ones this person has hidden, so a grant one of them holds still has its switch here. */
-  const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
+  const { data: hiddenAgents } = useQuery(agentListQueryOptions(true, scope));
   /*
    * Whether a call from this Bot could be authenticated at all.
    *
@@ -100,7 +77,7 @@ export function PluginToolPage({
    * past the front door. A Bot with the grant and neither credential produced "May call this tool"
    * beside a tool that refused every call, with no audit row, because the call never arrived.
    */
-  const sharedCallback = plugins.data?.botsMayCallBack === true;
+  const sharedCallback = setup.data?.botsMayCallBack === true;
   const canCallBack = (bot: { id: string }) =>
     sharedCallback ||
     [...(agents ?? []), ...(hiddenAgents ?? [])].find(
@@ -113,7 +90,7 @@ export function PluginToolPage({
     onError: (thrown: Error) => setError(thrown.message),
   });
 
-  const server = plugins.data?.servers.find((row) => row.id === key);
+  const server = plugins.data?.find((row) => row.id === key);
   const tool = server?.tools.find((row) => row.name === toolName);
 
   const back = {
@@ -149,7 +126,7 @@ export function PluginToolPage({
           onRetry={() => void plugins.refetch()}
           retrying={plugins.isRefetching}
         >
-          Couldn't load plugins. Reload the page.
+          Couldn't load plugins. Try again in a moment.
         </InlineNotice>
       </PageShell>
     );
@@ -193,8 +170,6 @@ export function PluginToolPage({
     hidden: agent.hidden,
     avatarSeed: agent.avatarSeed,
   }));
-
-  const parameters = parametersOf(tool.inputSchema);
 
   return (
     <PageShell
@@ -242,9 +217,8 @@ export function PluginToolPage({
           </Item>
         </PageRows>
         {/*
-         * What a call to it carries, as the connector declares it: the name a boundary or a grant
-         * is written against, then each parameter. Monospaced and selectable, because these are
-         * copied into rules.
+         * The name a boundary or a grant is written against, as the connector declares it.
+         * Monospaced and selectable, because it is copied into rules.
          */}
         <dl
           className={cn(
@@ -256,25 +230,6 @@ export function PluginToolPage({
             <dt className="text-muted-foreground">name</dt>
             <dd className="min-w-0 select-all break-all">{tool.ref}</dd>
           </div>
-          {parameters === null ? (
-            <div className="flex flex-row flex-wrap gap-x-3">
-              <dt className="text-muted-foreground">takes</dt>
-              <dd>nothing</dd>
-            </div>
-          ) : (
-            parameters.map((parameter) => (
-              <div
-                className="flex flex-row flex-wrap gap-x-3"
-                key={parameter.name}
-              >
-                <dt className="min-w-0 break-all">{parameter.name}</dt>
-                <dd className="text-muted-foreground">
-                  {parameter.type}
-                  {parameter.required ? ", required" : ""}
-                </dd>
-              </div>
-            ))
-          )}
         </dl>
       </PageSection>
 

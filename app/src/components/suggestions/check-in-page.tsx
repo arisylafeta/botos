@@ -103,7 +103,7 @@ export function CheckInRoutePage({
     );
   const botName =
     [...(bots.data ?? []), ...(hidden.data ?? [])].find(
-      (bot) => bot.id === setting.agentId,
+      (bot) => bot.id === setting.botId,
     )?.name ?? "A Bot";
   return (
     <CheckInPage

@@ -67,7 +67,7 @@ export function AccessRequestsSection({ app }: { app?: string }) {
           onRetry={() => void inbox.refetch()}
           retrying={inbox.isFetching}
         >
-          Couldn't load access requests. Reload the page.
+          Couldn't load access requests. Try again in a moment.
         </InlineNotice>
       </PageSection>
     );

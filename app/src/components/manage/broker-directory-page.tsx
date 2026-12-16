@@ -4,6 +4,7 @@ import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageShell } from "@/components/layout/page-shell";
 import { CodeChip, InlineNotice } from "@/components/manage/liquid-parts";
 import { BrokerDirectory } from "@/components/plugins/broker-directory";
+import { appSetupQueryOptions } from "@/lib/apps/queries";
 import {
   type BrokerDirectory as Broker,
   useManagePaths,
@@ -13,7 +14,6 @@ import {
   directoryRouteDecision,
   providerVocabulary,
 } from "@/lib/plugins/provider-vocabulary";
-import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
 
 /**
  * A broker's directory, searched rather than listed, behind its guard: it answers only on a
@@ -33,7 +33,7 @@ import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
  */
 export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
   const paths = useManagePaths();
-  const plugins = useQuery(pluginsPageQueryOptions());
+  const setup = useQuery(appSetupQueryOptions());
   /*
    * `data` stays undefined PERMANENTLY on a failed read, not only while loading, so the gate below
    * would answer "pending" forever and draw a blank page. A failure is said, and the directory is
@@ -41,19 +41,19 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
    */
   const { directoryLabel, envVar } = providerVocabulary(provider);
   const back = { label: paths.pluginsLabel, linkProps: paths.plugins() };
-  if (plugins.isError) {
+  if (setup.isError) {
     return (
       <PageShell backButton={back} title={directoryLabel}>
         <InlineNotice
-          onRetry={() => void plugins.refetch()}
-          retrying={plugins.isRefetching}
+          onRetry={() => void setup.refetch()}
+          retrying={setup.isRefetching}
         >
-          Couldn't load the app settings. Reload the page.
+          Couldn't load the app settings. Try again in a moment.
         </InlineNotice>
       </PageShell>
     );
   }
-  const decision = directoryRouteDecision(provider, plugins.data);
+  const decision = directoryRouteDecision(provider, setup.data);
   if (decision === "redirect") return <Navigate replace {...paths.plugins()} />;
   /* The frame the directory will have, and the shape of its list, while the page says which provider this is. */
   if (decision === "pending") {
@@ -68,7 +68,7 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
    * draws neither the search field nor the list. The directory's own request would only come back
    * refused, and a field over a refusal reads as a search that found nothing.
    */
-  if (!plugins.data?.composioConfigured) {
+  if (!setup.data?.directoryAvailable) {
     return (
       <PageShell
         backButton={back}

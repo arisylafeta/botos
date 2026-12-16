@@ -52,7 +52,7 @@ jobs:
   # the thing that breaks when a dependency is not portable.
   app:
     name: app (${{ matrix.platform }})
-    runs-on: ${{ matrix.platform == 'macos' && 'macos-latest' || matrix.platform == 'windows' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'windows-latest' || 'openbot-windows-16core') || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'macos' && 'macos-latest' || matrix.platform == 'windows' && (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'windows-latest' || 'openbot-windows-16core') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'openbot-ubuntu-16core') }}
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +85,7 @@ jobs:
         with:
           bun-version: 1.4.3
           no-cache: ${{ inputs.channel == 'release' || runner.os == 'Windows' }}
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable
       - if: inputs.channel != 'release'
@@ -288,6 +288,13 @@ jobs:
       - name: Update download ahead regression tests
         if: matrix.platform == 'linux'
         run: cargo test --locked --lib update_ready::live -- --ignored --test-threads=1
+        working-directory: desktop/src-tauri
+      # The AI connection changed in the app, on the runner's Docker with this tree's Compose file:
+      # a plan's engine starts alone and stops alone, the picked Bot restarts alone, and the
+      # database never stops.
+      - name: AI connection change regression tests
+        if: matrix.platform == 'linux'
+        run: cargo test --locked --lib ai_connection::tests::real_engine -- --ignored --test-threads=1
         working-directory: desktop/src-tauri
       # OpenBot's machine on Windows shares one network namespace with every WSL distro, so a
       # stopped machine's port rules outlive it. Reproduced on real netavark, both generations

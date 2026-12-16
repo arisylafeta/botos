@@ -193,6 +193,33 @@ export function BotProfile({
   );
 }
 
+/** The top of a Bot's page: its orb, what it is for and what it does. */
+export function BotProfileHeader({
+  agent,
+}: {
+  agent: Pick<
+    AgentProfile,
+    "name" | "title" | "roleDescription" | "avatarSeed"
+  >;
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-4">
+      <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
+      <div className="min-w-0">
+        {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
+        {agent.title && (
+          <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
+            {shownSubtitle(agent.title)}
+          </p>
+        )}
+        <p className="mt-0.5 line-clamp-2 text-pretty text-foreground/70 text-sm leading-relaxed">
+          {agent.roleDescription}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Who this Bot is: its orb, what it is for, and the page's one bold action, on a glass card with
  * the Bot's own colours washed behind it, so each Bot's page opens in its own light. The washes
@@ -226,20 +253,7 @@ function BotHero({ agent }: { agent: AgentProfile }) {
           "liquid-sheen flex flex-col gap-4 rounded-[22px] p-4 sm:flex-row sm:items-center sm:p-5",
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
-          <div className="min-w-0">
-            {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
-            {agent.title && (
-              <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
-                {shownSubtitle(agent.title)}
-              </p>
-            )}
-            <p className="mt-0.5 line-clamp-2 text-pretty text-foreground/70 text-sm leading-relaxed">
-              {agent.roleDescription}
-            </p>
-          </div>
-        </div>
+        <BotProfileHeader agent={agent} />
         {/* The page's one bold action: talking to the Bot is what most visits are for. */}
         <PrimaryButton
           asChild

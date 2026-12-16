@@ -1,8 +1,5 @@
 import type {
   LearningAutoAssignState,
-  LearningProposal,
-  LearningRunSummary,
-  LearningSettings,
   LearningTarget,
 } from "@openbot/shared/learning";
 import {
@@ -75,26 +72,37 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
-import { skillTitle } from "@/lib/learning/display";
 import {
+  containerIdFor,
+  containerName,
+  containerNameLimit,
+  containerTitle,
+  skillTitle,
+} from "@/lib/learning/display";
+import {
+  createLearningContainer,
+  type LearningParticipation,
   reviewLearningProposalMutationOptions,
+  saveLearningSettings,
   startLearningRunMutationOptions,
 } from "@/lib/learning/mutations";
 import {
-  createLearningContainer,
+  type LearningRunSummary,
   learnedSkillsQueryOptions,
   learningAutomaticQueryOptions,
   learningDeliveryQueryOptions,
   learningKeys,
+  learningOrganizationSpaceQueryOptions,
   learningOverviewQueryOptions,
   learningProposalQueryOptions,
   learningProposalsQueryOptions,
   learningRunsQueryOptions,
   learningSettingsQueryOptions,
-  saveLearningSettings,
 } from "@/lib/learning/queries";
 import { cn } from "@/lib/utils";
+import { useCurrentOrganizationName } from "@/lib/organizations/queries";
 import { queryClient as appQueryClient } from "@/query-client";
 
 export const Route = createFileRoute("/_authed/admin/learning")({
@@ -129,19 +137,48 @@ const PHONE_VIEWS: readonly {
     : view,
 );
 
-/** What automatic assignment found, in words, or nothing when there is nothing to say. */
+/**
+ * The default container, as the page calls it. Where OpenBot keeps a container for the organization
+ * alone (`own`), it is the organization's. Otherwise it is the one the deployment was given.
+ */
+function defaultWords(own: string | null) {
+  return own === null
+    ? { use: "Use deployment default", shown: "Deployment default" }
+    : {
+        use: "Use this organization's default",
+        shown: "This organization's default",
+      };
+}
+
+/**
+ * The picker's choice for the default container rather than a Bot. Not empty, which the picker
+ * draws as nothing chosen, and never a Bot's id, which always has a character other than a space.
+ */
+const THE_DEFAULT = " ";
+
+/**
+ * What automatic assignment found, in words, or nothing when there is nothing to say. Inside an
+ * organization with a container of its own (`own`), the container is named as the organization's
+ * and never by its id.
+ */
 function automaticMessage(
   automatic: LearningAutoAssignState | null | undefined,
-  settings: LearningSettings,
+  settings: LearningParticipation,
+  own: string | null,
+  organization: string | undefined,
 ): string | undefined {
   if (!automatic) return undefined;
   if (
     automatic.state === "assigned" &&
     settings.defaultTarget?.containerId === automatic.containerId
   )
-    return `OpenBot assigned this project's "${automatic.containerId}" container automatically. You can change it here.`;
+    return own === null
+      ? `OpenBot assigned this project's "${automatic.containerId}" container automatically. You can change it here.`
+      : `${organization ? `Bots in ${organization}` : "Bots"} learn into this organization's default container. You can change it here.`;
   if (automatic.state === "absent")
-    return `This project has no "${automatic.containerId}" Learning container yet. Nothing is collected.`;
+    return own === null
+      ? `This project has no "${automatic.containerId}" Learning container yet. Nothing is collected.`
+      : "This organization's default container doesn't exist yet. Nothing is collected.";
   if (automatic.state === "not_entitled")
     return "This project's plan doesn't include Learning. No container was assigned.";
   if (automatic.state === "learning_off")
@@ -151,15 +188,21 @@ function automaticMessage(
   return undefined;
 }
 
-/** A container and, optionally, the exact revision of it to use. `label` names whose it is. */
+/**
+ * A container and the revision to hold it at. Inside an organization with a container of its own
+ * (`own`), the field holds only the name the admin gave one, and an empty field is the
+ * organization's default: lib/learning/display.ts turns a name into the id the server keeps.
+ */
 function TargetFields({
   target,
   onChange,
   label,
+  own,
 }: {
   target: LearningTarget | null;
   onChange: (target: LearningTarget | null) => void;
   label: string;
+  own: string | null;
 }) {
   const fieldId = useId();
   return (
@@ -170,19 +213,26 @@ function TargetFields({
           id={`${fieldId}-container`}
           aria-label={`${label} container ID`}
           className="font-mono"
-          value={target?.containerId ?? ""}
-          maxLength={64}
-          placeholder="support-learning"
+          value={target ? containerName(own, target.containerId) : ""}
+          maxLength={containerNameLimit(own)}
+          placeholder={
+            own === null ? "support-learning" : "This organization's default"
+          }
           onChange={(event) =>
             onChange(
-              event.target.value
-                ? { ...target, containerId: event.target.value }
+              event.target.value || own !== null
+                ? {
+                    ...target,
+                    containerId: containerIdFor(own, event.target.value),
+                  }
                 : null,
             )
           }
         />
         <FieldDescription>
-          1 to 64 lowercase letters, numbers and single hyphens.
+          {own === null
+            ? "1 to 64 lowercase letters, numbers and single hyphens."
+            : `Leave empty for this organization's default. 1 to ${containerNameLimit(own)} lowercase letters, numbers and single hyphens.`}
         </FieldDescription>
       </Field>
       <Field>
@@ -217,8 +267,10 @@ function TargetFields({
  */
 function ContainerSetup({
   automatic,
+  own,
 }: {
   automatic: Extract<LearningAutoAssignState, { state: "absent" }>;
+  own: string | null;
 }) {
   const queryClient = useQueryClient();
   const create = useMutation({
@@ -241,7 +293,9 @@ function ContainerSetup({
           >
             {create.isPending
               ? "Creating…"
-              : `Create the ${automatic.containerId} container`}
+              : own === null
+                ? `Create the ${automatic.containerId} container`
+                : "Create this organization's default container"}
           </Button>
           <span className="text-muted-foreground text-xs">
             Uses this deployment's backend credentials.
@@ -263,28 +317,25 @@ function ContainerSetup({
   );
 }
 
-/**
- * Who approves is saved from its own dialog. A Participation draft copied the
- * whole object earlier, so sending those two keys back would overwrite a
- * newer choice; PUT /settings keeps the stored value when they are omitted.
- */
-function withoutReviewKeys(settings: LearningSettings): LearningSettings {
-  const { personalReview: _review, autoApprove: _auto, ...rest } = settings;
-  return rest;
-}
-
 type Mode = "inherit" | "exclude" | "container";
 
-const MODES: Record<Mode, string> = {
-  inherit: "Use the default",
-  exclude: "Leave out",
-  container: "Its own container",
-};
+/** The choices' names. The default is the deployment's, or the organization's where it has its own (`own`). */
+function modes(own: string | null): Record<Mode, string> {
+  return {
+    inherit: defaultWords(own).use,
+    exclude: "Leave out",
+    container: "Its own container",
+  };
+}
 
-/** What the choice means for this Bot, under its name. */
-function modeSays(mode: Mode, hasDefault: boolean): string {
+/**
+ * What the choice means for this Bot, under its name. Inside an organization with a container of its
+ * own (`own`), there is always a default: an empty one is the organization's.
+ */
+function modeSays(mode: Mode, hasDefault: boolean, own: string | null): string {
   if (mode === "exclude") return "Left out of learning.";
   if (mode === "container") return "Learns in a container of its own.";
+  if (own !== null) return "Learns in this organization's default container.";
   return hasDefault
     ? "Learns in the default container."
     : "Left out: there is no default container.";
@@ -295,24 +346,27 @@ function ParticipationSelect({
   mode,
   name,
   onMode,
+  own,
 }: {
   mode: Mode;
   name: string;
   onMode: (mode: Mode) => void;
+  own: string | null;
 }) {
+  const labels = modes(own);
   return (
     <Select onValueChange={(value) => onMode(value as Mode)} value={mode}>
       <SelectTrigger
         aria-label={`${name} participation`}
-        className="w-full sm:w-48"
+        className="w-full sm:w-60"
       >
-        <SelectValue>{MODES[mode]}</SelectValue>
+        <SelectValue>{labels[mode]}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end">
         <SelectGroup>
-          {(Object.keys(MODES) as Mode[]).map((value) => (
+          {(Object.keys(labels) as Mode[]).map((value) => (
             <SelectItem key={value} value={value}>
-              {MODES[value]}
+              {labels[value]}
             </SelectItem>
           ))}
         </SelectGroup>
@@ -352,22 +406,35 @@ export function LearningPage() {
   const queryClient = useQueryClient();
   const settingsQuery = useQuery(learningSettingsQueryOptions());
   const automatic = useQuery(learningAutomaticQueryOptions());
-  const agents = useQuery(agentListQueryOptions());
-  const hiddenAgents = useQuery(agentListQueryOptions(true));
+  const scope = useBotListScope();
+  const agents = useQuery(agentListQueryOptions(false, scope));
+  const hiddenAgents = useQuery(agentListQueryOptions(true, scope));
   const roster = [...(agents.data ?? []), ...(hiddenAgents.data ?? [])];
   const [view, setView] = useState<View>("participation");
-  const [draft, setDraft] = useState<LearningSettings | null>(null);
+  const [draft, setDraft] = useState<LearningParticipation | null>(null);
   const [selected, setSelected] = useState("");
   const [saved, setSaved] = useState(false);
   const overview = useQuery(
     learningOverviewQueryOptions(selected || undefined),
   );
   const delivery = useQuery(learningDeliveryQueryOptions(selected));
-  const settings = draft ?? settingsQuery.data;
+  /*
+   * The container OpenBot keeps for this organization alone, by the id the server gives it, or null
+   * where it keeps none. Nothing that names a container is drawn until this has answered, so an id
+   * that says nothing to a person is never on the page, even for a moment.
+   */
+  const organizationSpace = useQuery(learningOrganizationSpaceQueryOptions());
+  const own = organizationSpace.data ?? null;
+  const organization = useCurrentOrganizationName();
+  const words = defaultWords(own);
+  const settings = organizationSpace.isSuccess
+    ? (draft ?? settingsQuery.data)
+    : undefined;
+  const settingsError = settingsQuery.error ?? organizationSpace.error;
   // About what is saved, so it steps aside while an edit is in progress.
   const automaticNote =
-    settingsQuery.data && !draft
-      ? automaticMessage(automatic.data, settingsQuery.data)
+    settings && settingsQuery.data && !draft
+      ? automaticMessage(automatic.data, settingsQuery.data, own, organization)
       : undefined;
   const save = useMutation({
     mutationFn: saveLearningSettings,
@@ -378,7 +445,7 @@ export function LearningPage() {
       await queryClient.invalidateQueries({ queryKey: learningKeys.all });
     },
   });
-  function change(next: LearningSettings) {
+  function change(next: LearningParticipation) {
     setDraft(next);
     setSaved(false);
     save.reset();
@@ -386,7 +453,7 @@ export function LearningPage() {
   const botIds = [
     ...new Set([
       ...roster.map((agent) => agent.id),
-      ...Object.keys(settings?.agents ?? {}),
+      ...Object.keys(settings?.bots ?? {}),
     ]),
   ];
   const nameFor = (id: string) =>
@@ -403,12 +470,14 @@ export function LearningPage() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Container</ItemTitle>
-          {overview.isPending ? (
+          {overview.isPending || organizationSpace.isPending ? (
             <ShimmerText w={160} />
-          ) : snapshot ? (
+          ) : snapshot && organizationSpace.isSuccess ? (
             <ItemDescription className="line-clamp-none">
               {snapshot.configuration === "configured"
-                ? `${snapshot.container?.name} (${snapshot.container?.id})`
+                ? snapshot.container
+                  ? containerTitle(snapshot.container, own, organization)
+                  : "A Learning container is assigned."
                 : snapshot.configuration === "invalid"
                   ? "The selected container or its instrumentation isn't available."
                   : snapshot.configuration === "selection_required"
@@ -420,20 +489,22 @@ export function LearningPage() {
         {/* Beside the name on a wide screen, on a line of its own under it on a phone. */}
         <ItemFooter className="max-sm:pl-11 sm:basis-auto">
           <Select
-            onValueChange={(value) => setSelected(value as string)}
-            value={selected}
+            onValueChange={(value) =>
+              setSelected(value === THE_DEFAULT || value === null ? "" : value)
+            }
+            value={selected || THE_DEFAULT}
           >
             <SelectTrigger
               aria-label="Show the container for"
               className="w-full sm:w-52"
             >
               <SelectValue>
-                {selected ? nameFor(selected) : "Deployment default"}
+                {selected ? nameFor(selected) : words.shown}
               </SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
               <SelectGroup>
-                <SelectItem value="">Deployment default</SelectItem>
+                <SelectItem value={THE_DEFAULT}>{words.shown}</SelectItem>
                 {botIds.map((id) => (
                   <SelectItem key={id} value={id}>
                     {nameFor(id)}
@@ -482,13 +553,20 @@ export function LearningPage() {
        */}
       <div>
         <div className={cn(view !== "participation" && "hidden")}>
-          {settingsQuery.isPending && <ParticipationLoading />}
-          {settingsQuery.error && (
+          {(settingsQuery.isPending || organizationSpace.isPending) && (
+            <ParticipationLoading />
+          )}
+          {settingsError && (
             <InlineNotice
-              onRetry={() => void settingsQuery.refetch()}
-              retrying={settingsQuery.isRefetching}
+              onRetry={() => {
+                void settingsQuery.refetch();
+                void organizationSpace.refetch();
+              }}
+              retrying={
+                settingsQuery.isRefetching || organizationSpace.isRefetching
+              }
             >
-              {settingsQuery.error.message}
+              {settingsError.message}
             </InlineNotice>
           )}
           {settings && (
@@ -496,7 +574,7 @@ export function LearningPage() {
               className={surface.fadeIn}
               onSubmit={(event) => {
                 event.preventDefault();
-                save.mutate(withoutReviewKeys(settings));
+                save.mutate(settings);
               }}
             >
               <PageRows className="mt-0">
@@ -525,19 +603,24 @@ export function LearningPage() {
               </PageRows>
 
               <PageSection
-                description="Where Bots learn unless they have a container of their own. It must already exist in the same project."
+                description={
+                  own === null
+                    ? "Where Bots learn unless they have a container of their own. It must already exist in the same project. Until you save here, OpenBot uses that project's openbot container."
+                    : "Where Bots learn unless they have a container of their own. Until you choose another, it is this organization's default container."
+                }
                 title="Default container"
               >
                 <PageCard className="mt-4 grid gap-4">
                   <TargetFields
                     label="Default"
+                    own={own}
                     target={settings.defaultTarget}
                     onChange={(defaultTarget) =>
                       change({ ...settings, defaultTarget })
                     }
                   />
                   {!draft && automatic.data?.state === "absent" && (
-                    <ContainerSetup automatic={automatic.data} />
+                    <ContainerSetup automatic={automatic.data} own={own} />
                   )}
                 </PageCard>
                 {automaticNote && (
@@ -577,8 +660,8 @@ export function LearningPage() {
                 ) : (
                   <PageRows>
                     {botIds.map((id, index) => {
-                      const override = settings.agents[id];
-                      const mode: Mode = !Object.hasOwn(settings.agents, id)
+                      const override = settings.bots[id];
+                      const mode: Mode = !Object.hasOwn(settings.bots, id)
                         ? "inherit"
                         : override === null
                           ? "exclude"
@@ -606,16 +689,18 @@ export function LearningPage() {
                                 {modeSays(
                                   mode,
                                   settings.defaultTarget !== null,
+                                  own,
                                 )}
                               </ItemDescription>
                             </ItemContent>
                             {/* Beside the name on a wide screen, under it on a phone. */}
                             <ItemFooter className="max-sm:pl-10 sm:basis-auto">
                               <ParticipationSelect
+                                own={own}
                                 mode={mode}
                                 name={nameFor(id)}
                                 onMode={(next) => {
-                                  const mappings = { ...settings.agents };
+                                  const mappings = { ...settings.bots };
                                   if (next === "inherit") delete mappings[id];
                                   else
                                     mappings[id] =
@@ -626,7 +711,7 @@ export function LearningPage() {
                                               settings.defaultTarget
                                                 ?.containerId ?? "",
                                           };
-                                  change({ ...settings, agents: mappings });
+                                  change({ ...settings, bots: mappings });
                                 }}
                               />
                             </ItemFooter>
@@ -639,12 +724,13 @@ export function LearningPage() {
                               >
                                 <TargetFields
                                   label={nameFor(id)}
+                                  own={own}
                                   target={override ?? null}
                                   onChange={(target) =>
                                     change({
                                       ...settings,
-                                      agents: {
-                                        ...settings.agents,
+                                      bots: {
+                                        ...settings.bots,
                                         [id]: target ?? { containerId: "" },
                                       },
                                     })
@@ -911,20 +997,38 @@ export function LearningPage() {
   );
 }
 
-const STATUS: Record<LearningProposal["status"], string> = {
+const STATUS: Partial<Record<string, string>> = {
   pending_review: "To review",
   approved: "Published",
   rejected: "Rejected",
 };
 
-const STATUS_TONE: Record<
-  LearningProposal["status"],
-  "accent" | "success" | "neutral"
-> = {
+const STATUS_TONE: Partial<Record<string, "accent" | "success" | "neutral">> = {
   pending_review: "accent",
   approved: "success",
   rejected: "neutral",
 };
+
+/** A proposal's status in a word. Nothing for one a newer server sends that this app doesn't know. */
+export function proposalStatusWord(status: string): string | null {
+  return STATUS[status] ?? null;
+}
+
+/** A proposal's status as a pill, or nothing for a status this app doesn't know. */
+function ProposalStatus({
+  className,
+  status,
+}: {
+  className?: string;
+  status: string;
+}) {
+  const word = proposalStatusWord(status);
+  return word ? (
+    <StatusPill className={className} tone={STATUS_TONE[status] ?? "neutral"}>
+      {word}
+    </StatusPill>
+  ) : null;
+}
 
 /**
  * The skills Intelligence proposed for the container shown above, to approve (which publishes it to
@@ -1010,22 +1114,18 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
                     >
                       {skillTitle(proposal.title, proposal.description)}
                     </span>
-                    <StatusPill
+                    <ProposalStatus
                       className="sm:hidden"
-                      tone={STATUS_TONE[proposal.status]}
-                    >
-                      {STATUS[proposal.status]}
-                    </StatusPill>
+                      status={proposal.status}
+                    />
                   </ItemTitle>
                   <ItemDescription>{proposal.description}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <StatusPill
+                  <ProposalStatus
                     className="max-sm:hidden"
-                    tone={STATUS_TONE[proposal.status]}
-                  >
-                    {STATUS[proposal.status]}
-                  </StatusPill>
+                    status={proposal.status}
+                  />
                   <IconChevronRight className="size-4 text-muted-foreground" />
                 </ItemActions>
               </Item>
@@ -1056,7 +1156,7 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
   );
 }
 
-const RUN_STATUS: Record<LearningRunSummary["status"], string> = {
+const RUN_STATUS: Partial<Record<string, string>> = {
   queued: "Queued",
   freezing: "Starting",
   batching: "Analyzing",
@@ -1078,9 +1178,13 @@ function failureSentence(code: string | null): string {
   return (code && FAILURES[code]) || "The run failed.";
 }
 
-const RUN_POLL_MS = 10_000;
+/**
+ * How often the runs are read while one is going. A run takes minutes, and every read goes through the organization's
+ * one project key, which the backend limits, so this is unhurried.
+ */
+const RUN_POLL_MS = 30_000;
 
-/** Re-read the runs every few seconds while one is still going, so Queued does not outlive the run. */
+/** Re-read the runs every so often while one is still going, so Queued does not outlive the run. */
 export function runPollInterval(
   runs: Pick<LearningRunSummary, "status">[] | undefined,
 ): number | false {
@@ -1091,11 +1195,28 @@ export function runPollInterval(
     : false;
 }
 
+/**
+ * A run's title: where it stands, and whether somebody started it. A status a newer server sends that
+ * this app doesn't know is left out.
+ */
+export function runTitle(
+  run: Pick<LearningRunSummary, "status" | "triggerSource">,
+): string {
+  return [
+    RUN_STATUS[run.status],
+    run.triggerSource === "manual" ? "Manual" : "Automatic",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** One line saying how many skills and insights a run produced, for the counts it has. */
 function runCounts(run: LearningRunSummary): string | null {
   const counts = [
-    run.proposals !== null ? `${run.proposals} proposed` : null,
-    run.insights !== null ? `${run.insights} insights` : null,
+    run.proposalCount !== null ? `${run.proposalCount} proposed` : null,
+    run.insightCount !== null
+      ? `${run.insightCount} ${run.insightCount === 1 ? "insight" : "insights"}`
+      : null,
   ].filter((count) => count !== null);
   return counts.length > 0 ? counts.join(", ") : null;
 }
@@ -1153,10 +1274,7 @@ function AnalysisRuns({ agentId }: { agentId?: string }) {
                   <IconHistory />
                 </ItemMedia>
                 <ItemContent>
-                  {/* One string: `ItemTitle` sets each text child in a span of its own. */}
-                  <ItemTitle>
-                    {`${RUN_STATUS[run.status]} · ${run.trigger === "manual" ? "Manual" : "Automatic"}`}
-                  </ItemTitle>
+                  <ItemTitle>{runTitle(run)}</ItemTitle>
                   {[runTimes(run), runCounts(run)]
                     .filter((line) => line !== null)
                     .map((line) => (

@@ -3,6 +3,7 @@ import {
   IconBolt,
   IconClockPause,
   IconDeviceDesktop,
+  IconDeviceDesktopOff,
   IconDots,
   IconFolder,
   IconSchool,
@@ -10,6 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { SharedComputersNotice } from "@/components/admin/shared-computers-notice";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   ClearBrowserDialog,
@@ -25,7 +27,6 @@ import {
 import { StaggerItem } from "@/components/layout/stagger";
 import { useConfirm } from "@/components/liquid";
 import {
-  CodeChip,
   InlineNotice,
   Monogram,
   StatusPill,
@@ -48,10 +49,11 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { useBotNames } from "@/lib/agents/bot-names";
+import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { clearBrowserMutationOptions } from "@/lib/browser/mutations";
-import { ClientError } from "@/lib/client";
 import {
   type HostAccessPendingOperation,
   type HostFolderGrant,
@@ -65,7 +67,10 @@ import {
   type ComputerProfile,
   computerFleetQueryOptions,
 } from "@/lib/computers/queries";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import {
+  deploymentCapabilitiesQueryOptions,
+  useNoBotComputers,
+} from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import { cn } from "@/lib/utils";
 
@@ -74,15 +79,6 @@ import { cn } from "@/lib/utils";
  * it, lined up with the title, so three buttons do not squeeze the row's words into a ribbon.
  */
 const ROW_ACTIONS = "max-sm:basis-full max-sm:flex-wrap max-sm:pl-11";
-
-/**
- * The server has no Bot computer at all: its computer routes are mounted only with a provider and
- * the policy that governs it, so the list answers 404 and always will until the deployment changes.
- * That is a fact about the setup, not a read that failed, and asking again cannot change it.
- */
-function isNotSetUp(error: unknown): boolean {
-  return error instanceof ClientError && error.status === 404;
-}
 
 /** One row's identity: the computer, and on a shared computer the Bot's seat on it. */
 function rowId(computer: ComputerProfile): string {
@@ -137,15 +133,23 @@ export function ComputersPage({
   const clearing = useClearBrowserData(clearOwnBrowser);
 
   // Every computer is an admin's to list. On one Bot's page a person who isn't an admin has only folders.
-  const admin = useQuery(currentUserQueryOptions()).data?.role === "admin";
+  const admin = isOrganizationAdmin(
+    useQuery(currentUserQueryOptions()).data?.role,
+  );
+  /*
+   * An OpenBot with no computers for Bots has no list to read: the server refuses it, and "Couldn't
+   * load the computers. Reload the page." sent a person to retry what can never work. So the list
+   * waits until the deployment has said whether there are computers, and is not asked for where
+   * there are none.
+   */
+  const noComputers = useNoBotComputers();
   const fleet = useQuery({
     ...computerFleetQueryOptions(),
-    enabled: agentId === undefined || admin,
-    // "There are none here" is an answer, so it is not asked twice. Anything else keeps the app's one retry.
-    retry: (failures, error) => !isNotSetUp(error) && failures < 1,
+    enabled: (agentId === undefined || admin) && noComputers === false,
   });
   const hostAccess = useQuery(hostAccessQueryOptions());
-  const agents = useQuery(agentListQueryOptions());
+  // Under Admin, every Bot in the organization (lib/agents/list-scope.tsx).
+  const agents = useQuery(agentListQueryOptions(false, useBotListScope()));
   const setState = useMutation(setComputerStateMutationOptions(queryClient));
   const requestGrant = useMutation(
     requestHostFolderGrantMutationOptions(queryClient),
@@ -167,7 +171,6 @@ export function ComputersPage({
    * update is said beside the buttons, because the top of this page is a long scroll away from them.
    */
   const problem = fleet.error !== null;
-  const notSetUp = isNotSetUp(fleet.error);
   /** Each Bot's avatar seed, for the rows that are a Bot's. A Bot that is gone has none. */
   const seeds = new Map(
     (agents.data ?? []).map((agent) => [agent.id, agent.avatarSeed]),
@@ -288,16 +291,8 @@ export function ComputersPage({
   const body = (
     <>
       {personal || agentId ? null : isolation === "shared" ? (
-        <InlineNotice
-          className="mt-4"
-          title="Every person's Bots run on one computer."
-          tone="warning"
-        >
-          Each person keeps their own browser profile and folder for each Bot,
-          so logins aren't shared. A command one Bot runs can still read
-          another's files. Set <CodeChip>COMPUTER_SUPERVISOR_URL</CodeChip> to
-          give each person a computer of their own.
-        </InlineNotice>
+        // The server's own word on whether this is a shared install (one person's isn't).
+        <SharedComputersNotice className="mt-4" />
       ) : isolation === "per-person" ? (
         <InlineNotice
           className="mt-4"
@@ -356,7 +351,7 @@ export function ComputersPage({
                 : "Its computer"
               : personal
                 ? "Your Bots' browsers"
-                : "Computers in this deployment"
+                : "Computers in this organization"
           }
         >
           {setState.error ? (
@@ -364,19 +359,15 @@ export function ComputersPage({
               {setState.error.message}
             </InlineNotice>
           ) : null}
-          {notSetUp ? (
+          {noComputers ? (
             /* Not a failure, so no alarm and no Try again: the same answer would come back. */
-            <InlineNotice
-              className="mt-3"
-              title={
-                personal ? "Bot browsers are off" : "Bot computers are off"
-              }
-              tone="info"
+            <PageEmpty
+              icon={IconDeviceDesktopOff}
+              title="No computers for Bots"
             >
-              {personal
-                ? "OpenBot is running without a computer for your Bots, so there are no browsers to list."
-                : "This deployment runs without a computer for its Bots, so there are none to list. Whoever runs the server can turn them on in its configuration."}
-            </InlineNotice>
+              Bots can't browse or run commands on this OpenBot. Set up
+              computers for Bots, and they show up here.
+            </PageEmpty>
           ) : problem ? (
             <InlineNotice
               className="mt-3"
@@ -587,7 +578,9 @@ export function ComputersPage({
 
       {/* What each button does, once, under the rows that carry them. Nothing to explain when
           the list is not there. */}
-      {(agentId && !admin) || !computers?.length ? null : personal ? (
+      {(agentId && !admin) ||
+      noComputers ||
+      !computers?.length ? null : personal ? (
         <p className="mt-3 px-1 text-pretty text-muted-foreground text-xs leading-relaxed">
           Stop browser closes a browser and keeps its sign-ins. Reset deletes a
           Bot's browser profile and signs it out of everything.{" "}

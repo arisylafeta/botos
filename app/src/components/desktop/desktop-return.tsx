@@ -1,10 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { useCountdown } from "@/components/plugins/consent-handoff";
 import { buttonVariants } from "@/components/ui/button";
 import { desktopShell } from "@/lib/desktop/shell";
-import { confirmBrokeredConnectionMutationOptions } from "@/lib/plugins/mutations";
+import { appNameFromKey } from "@/lib/plugins/consent-handoff";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,68 +20,115 @@ export const DESKTOP_LINK = "openbot://open";
  * (`/desktop-return`).
  *
  * The Desktop window opens every site outside OpenBot in the browser, so the vendor's redirect lands
- * there as well (`desktopReturnUrlFor` on the server). This page does what the account's page does on
- * arrival, asking the server to confirm the account so it is recorded, and then hands the person back
- * to the window through `openbot://`. The window refreshes its apps when it has the focus again.
+ * there as well (`desktopReturnUrlFor` on the server). That browser is not the window, and the
+ * personal edition only admits requests carrying its install's token, which only the window has. So
+ * this page is not behind sign-in and asks the API nothing: it hands the person back to the window
+ * through `openbot://`, and the window confirms the account itself when it has the focus again,
+ * whatever screen it is on (`confirmOnReturn` in lib/plugins/confirm-on-return.ts).
+ *
+ * IT SAYS HOW THE SIGN-IN WENT, FOR A COUNTDOWN, BEFORE IT HANDS BACK. Handing back at once took
+ * the person to the window before they could read anything, so the page flashed by. What it says
+ * comes from `status`, which the app's broker adds to the address on the way back (`success` or
+ * `failed`). The window still confirms the account itself; this is only what to tell the person.
  *
  * Loaded in the Desktop window itself, it goes to the account's page instead, which confirms on its
  * own.
  */
 export function DesktopReturn({
   app,
+  status,
   openDesktop = (link: string) => window.location.assign(link),
 }: {
   /** The app the sign-in was for, by its key. */
   app?: string;
+  /** How the sign-in went, as the broker reported it on the way back. */
+  status?: string;
   /** Follows the `openbot://` link. Replaced in tests, which cannot follow one. */
   openDesktop?: (link: string) => void;
 }) {
   const navigate = useNavigate();
-  const { mutate: confirm } = useMutation(
-    confirmBrokeredConnectionMutationOptions(useQueryClient()),
-  );
   const started = useRef(false);
+  const inWindow = desktopShell() !== null;
+  const [handedBack, setHandedBack] = useState(false);
 
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || !inWindow) return;
     started.current = true;
-    if (desktopShell()) {
-      void navigate(
-        app
-          ? { to: "/connections/$key", params: { key: app } }
-          : { to: "/connections" },
-      );
-      return;
-    }
-    // Handed back once the account is recorded, or once that failed: the window shows either.
-    const handBack = () => openDesktop(DESKTOP_LINK);
-    if (!app) {
-      handBack();
-      return;
-    }
-    confirm(app, { onSettled: handBack });
-  }, [app, confirm, navigate, openDesktop]);
+    void navigate(
+      app
+        ? { to: "/connections/$key", params: { key: app } }
+        : { to: "/connections" },
+    );
+  }, [app, inWindow, navigate]);
+
+  const handBack = () => {
+    if (handedBack) return;
+    setHandedBack(true);
+    openDesktop(DESKTOP_LINK);
+  };
+  const seconds = useCountdown(!inWindow && !handedBack, handBack);
+
+  const name = app ? appNameFromKey(app) : null;
+  const heading =
+    status === "success"
+      ? `${name ?? "Your account"} is connected`
+      : status === "failed"
+        ? `Couldn't connect ${name ?? "your account"}`
+        : "Back to OpenBot";
+  const line =
+    status === "success"
+      ? `Bots that have ${name ?? "the app"} can use it now.`
+      : status === "failed"
+        ? "Nothing was connected. You can try again in OpenBot."
+        : null;
 
   return (
-    <AuthShell
-      description="OpenBot opens on its own. You can close this tab."
-      title="Back to OpenBot"
-    >
-      <div className="flex justify-center">
+    <AuthShell description={line ?? undefined} title={heading}>
+      <div className="flex flex-col items-center gap-4 text-center">
         {/*
-         * A link drawn as the primary button, the size of `PrimaryButton`'s `lg`. An anchor with the
-         * button's classes rather than `PrimaryButton asChild`, which gives the anchor
-         * `role="button"`: this goes somewhere, so it stays a link.
+         * Links drawn as buttons, the size of `PrimaryButton`'s `lg`. Anchors with the button's
+         * classes rather than `PrimaryButton asChild`, which gives the anchor `role="button"`: these
+         * go somewhere, so they stay links.
          */}
-        <a
-          className={cn(
-            buttonVariants(),
-            "h-12 gap-2 rounded-full px-6 text-[15px]",
-          )}
-          href={DESKTOP_LINK}
-        >
-          Open OpenBot
-        </a>
+        {handedBack ? (
+          <>
+            <p className="text-muted-foreground text-sm" role="status">
+              OpenBot opens on its own. You can close this tab.
+            </p>
+            <a
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "h-12 gap-2 rounded-full px-6 text-[15px]",
+              )}
+              href={DESKTOP_LINK}
+            >
+              Open OpenBot
+            </a>
+          </>
+        ) : (
+          <>
+            <p
+              aria-live="polite"
+              className="font-medium text-sm tabular-nums"
+              data-testid="return-countdown"
+            >
+              Back to OpenBot in {Math.max(seconds, 0)}
+            </p>
+            <a
+              className={cn(
+                buttonVariants(),
+                "h-12 gap-2 rounded-full px-6 text-[15px]",
+              )}
+              href={DESKTOP_LINK}
+              onClick={(event) => {
+                event.preventDefault();
+                handBack();
+              }}
+            >
+              Back to OpenBot now
+            </a>
+          </>
+        )}
       </div>
     </AuthShell>
   );

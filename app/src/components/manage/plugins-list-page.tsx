@@ -35,8 +35,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import {
+  appSetupQueryOptions,
+  appsQueryOptions,
+  catalogueQueryOptions,
+} from "@/lib/apps/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import {
+  directoryProvider,
   moreAppsRow,
   moreAppsSectionDescription,
 } from "@/lib/plugins/provider-vocabulary";
@@ -45,8 +51,6 @@ import {
   connectionsQueryOptions,
   type PluginServer,
   personalConnections,
-  pluginsPageQueryOptions,
-  pluginsProvider,
 } from "@/lib/plugins/queries";
 import { toolsListError } from "@/lib/plugins/tools-error";
 import { cn } from "@/lib/utils";
@@ -120,7 +124,9 @@ export function PluginsListPage({
   children?: React.ReactNode;
 } = {}) {
   const paths = useManagePaths();
-  const plugins = useQuery(pluginsPageQueryOptions());
+  const plugins = useQuery(appsQueryOptions());
+  const catalogue = useQuery(catalogueQueryOptions());
+  const setup = useQuery(appSetupQueryOptions());
   const connections = useQuery(connectionsQueryOptions());
   /*
    * Requests waiting per app, so an administrator sees which app somebody is asking about from the
@@ -128,10 +134,10 @@ export function PluginsListPage({
    */
   const requestCounts = usePendingRequestCounts();
   // A NAME for the "More apps" row, which cannot be read off a row that may not exist yet.
-  const provider = pluginsProvider(plugins.data);
+  const provider = directoryProvider(setup.data);
   const moreApps = moreAppsRow(
     provider,
-    plugins.data?.composioConfigured ?? false,
+    setup.data?.directoryAvailable ?? false,
   );
 
   /*
@@ -144,16 +150,16 @@ export function PluginsListPage({
       (row) => row.serverId,
     ),
   );
-  const added = new Set((plugins.data?.servers ?? []).map((s) => s.id));
-  const explore = (plugins.data?.catalogue ?? []).filter(
+  const added = new Set((plugins.data ?? []).map((s) => s.id));
+  const explore = (catalogue.data ?? []).filter(
     (entry) => !added.has(entry.key),
   );
   /** Keyed by catalogue key, which is also the server id, so a row can ask how it is reached. */
   const authByKey = new Map(
-    (plugins.data?.catalogue ?? []).map((entry) => [entry.key, entry.auth]),
+    (catalogue.data ?? []).map((entry) => [entry.key, entry.auth]),
   );
 
-  const servers = plugins.data?.servers ?? [];
+  const servers = plugins.data ?? [];
   /*
    * Over names and the one line under them, on this page only: nothing is asked of the server, so
    * the same lists are narrowed in place. Offered once the two lists together are long.
@@ -178,14 +184,17 @@ export function PluginsListPage({
       title="Apps"
     >
       {/* Pending, error, empty, rows. Pending draws the shape of the list and asserts nothing. */}
-      {plugins.isPending ? (
+      {plugins.isPending || catalogue.isPending ? (
         <LoadingRows className="mt-8" label="Loading apps" rows={4} />
-      ) : plugins.error ? (
+      ) : plugins.error || catalogue.error ? (
         <InlineNotice
-          onRetry={() => void plugins.refetch()}
-          retrying={plugins.isRefetching}
+          onRetry={() => {
+            void plugins.refetch();
+            void catalogue.refetch();
+          }}
+          retrying={plugins.isRefetching || catalogue.isRefetching}
         >
-          Couldn't load apps. Reload the page.
+          Couldn't load apps. Try again in a moment.
         </InlineNotice>
       ) : (
         <>

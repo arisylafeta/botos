@@ -17,6 +17,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -25,7 +26,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { GlassSwitch } from "@/components/liquid";
 import { Separator } from "@/components/ui/separator";
 import {
   type ActionKind,
@@ -113,7 +113,7 @@ export function TeamApprovalSettings() {
         </p>
       ) : null}
       {settings ? (
-        <PageSection title="Team settings">
+        <PageSection title="Organization settings">
           <PageRows>
             <Item size="sm">
               <ItemMedia variant="icon">
@@ -237,7 +237,7 @@ export function TeamApprovalSettings() {
       ) : null}
       <PageSection
         description="These apply to every member's Bots. Members can't change them."
-        title="Team rules"
+        title="Organization rules"
       >
         <PageRows>
           {teamRules.map((rule) => (
@@ -272,10 +272,10 @@ export function TeamApprovalSettings() {
           <RuleForm
             description={
               teamRules.length === 0
-                ? "No team rules yet. Add a tool or app, and what a Bot does before using it."
+                ? "No organization rules yet. Add a tool or app, and what a Bot does before using it."
                 : undefined
             }
-            label="Add a team rule"
+            label="Add an organization rule"
             save={addTeamRule}
           />
         </PageRows>

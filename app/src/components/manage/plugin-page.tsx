@@ -26,7 +26,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { useState } from "react";
-import { PrimaryButton, useConfirm } from "@/components/liquid";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ASK_FIRST_TITLE } from "@/components/approvals/ask-first-copy";
 import { LoadingRows } from "@/components/layout/loading-rows";
@@ -36,6 +35,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
 import { AppMark } from "@/components/manage/app-mark";
 import {
   CodeChip,
@@ -51,6 +51,7 @@ import {
   useBrokeredAccount,
 } from "@/components/plugins/brokered-account-row";
 import { SkippedToolsNotice } from "@/components/plugins/skipped-tools-notice";
+import { AppTeamGrantsRow } from "@/components/team-grants/team-grants-row";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -76,34 +77,42 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { grantRoster } from "@/lib/agents/grant-roster";
 import { grantSummary } from "@/lib/agents/grant-summary";
+import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import {
+  addCuratedServerMutationOptions,
+  refreshPluginServerMutationOptions,
+  registerOAuthClientMutationOptions,
+  removePluginServerMutationOptions,
+  setOwnerGrantsMutationOptions,
+} from "@/lib/apps/mutations";
+import {
+  appSetupQueryOptions,
+  appsQueryOptions,
+  catalogueQueryOptions,
+} from "@/lib/apps/queries";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { storeMcpToken } from "@/lib/credentials/mutations";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { atStart, useManagePaths } from "@/lib/manage-paths";
 import {
-  addCuratedServerMutationOptions,
   connectAccountMutationOptions,
   grantPlugin,
   invalidatePlugins,
-  refreshPluginServerMutationOptions,
-  registerOAuthClientMutationOptions,
-  removePluginServerMutationOptions,
-  setOwnerGrantsMutationOptions,
 } from "@/lib/plugins/mutations";
 import {
   brokeredConnectionDescription,
   brokeredDisconnectNote,
-  brokeredProvenance,
   brokeredReach,
+  directoryProvider,
+  fromDirectory,
 } from "@/lib/plugins/provider-vocabulary";
 import {
   type CatalogueItem,
   connectionsQueryOptions,
   type PluginServer,
   personalConnections,
-  pluginsPageQueryOptions,
-  pluginsProvider,
+  sharedConnectionQueryOptions,
 } from "@/lib/plugins/queries";
 import {
   botSharedAppsQueryOptions,
@@ -111,6 +120,7 @@ import {
 } from "@/lib/plugins/shared-use";
 import { toolInWords, toolName } from "@/lib/plugins/tool-words";
 import { toolsListError } from "@/lib/plugins/tools-error";
+import { teamListQueryOptions } from "@/lib/teams/queries";
 import { cn } from "@/lib/utils";
 
 /**
@@ -176,10 +186,19 @@ function BotApprovalText({
 }) {
   const exposure = useQuery(botSharedAppsQueryOptions(botId));
   const app = exposure.data?.apps.find((one) => one.serverId === serverId);
+  /* An approval that names a team is read by the team's name: one read, shared by every row. */
+  const teams = useQuery({
+    ...teamListQueryOptions(),
+    enabled: Boolean(
+      app?.approval?.members.some((member) => member.kind === "team"),
+    ),
+  });
   if (!app) return null;
   return (
     <span className="text-muted-foreground text-xs max-sm:hidden">
-      {app.approval ? describeApproval(app.approval) : "Not approved"}
+      {app.approval
+        ? describeApproval(app.approval, teams.data?.teams)
+        : "Not approved"}
     </span>
   );
 }
@@ -223,9 +242,9 @@ function listedTools<T extends { name: string }>(
 /**
  * How this vendor is reached, from whichever record we have.
  *
- * The row's own provenance is asked first because it is a fact this deployment recorded when the
- * app was enabled, not an inference: a brokered app is reached through Composio whatever the
- * catalogue does or does not say about it.
+ * Where the app came from (its `source`) is asked first because it is a fact this deployment
+ * recorded when the app was added, not an inference: an app from the directory is reached through
+ * the directory's service whatever the catalogue does or does not say about it.
  *
  * That order matters because the catalogue has nothing to say about a brokered app — it is not a
  * curated entry — and what stood here was `entry?.auth ?? "deployment-bearer"`: a guess, and the
@@ -242,7 +261,7 @@ export function connectionKindFor(
   server: PluginServer | undefined,
   auth: CatalogueItem["auth"] | undefined,
 ): CatalogueItem["auth"] | "brokered" | "person-entra" {
-  if (server && brokeredProvenance(server.provenance)) return "brokered";
+  if (server && fromDirectory(server)) return "brokered";
   if (server?.entraScope) return "person-entra";
   // Added by its address, and it signs each person in: the same shape as a catalogue OAuth vendor.
   if (server?.signIn) return "user-oauth";
@@ -291,7 +310,7 @@ function GrantOption({
 /**
  * A row whose whole content is connection state, standing in for it when it could not be read.
  *
- * DRAWN BY BOTH ROWS THAT READ `/api/plugins/connections` — the brokered account and the
+ * DRAWN BY BOTH ROWS THAT READ listConnections — the brokered account and the
  * `user-oauth` one — because the defaulting they suffer from is the same and so is the honest
  * answer to it. Neither is drawn on a deployment-token server, which has no connection state to
  * fail on.
@@ -315,8 +334,8 @@ function ConnectionStateUnreadable() {
       <ItemContent>
         <ItemTitle>Your account</ItemTitle>
         <ItemDescription className="line-clamp-none" role="alert">
-          Couldn't load whether you've connected an account here. Reload the
-          page, or check {paths.deploymentName}'s logs if it keeps happening.
+          Couldn't load whether you've connected an account here. Try again in a
+          moment, or check {paths.deploymentName}'s logs if it keeps happening.
         </ItemDescription>
       </ItemContent>
     </Item>
@@ -335,11 +354,15 @@ export function PluginPage({
   // One person: adding and connecting are one step, and nothing here is about other people.
   const personal =
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
+  // Whose vault a secret saved here goes into: each organization has its own.
+  const vaultOwner = personal ? "OpenBot" : "this organization";
   // Routines is on for every Bot in every edition and has no off switch. See personal-defaults.ts.
   const alwaysOn = key === ALWAYS_ON_APP;
   const queryClient = useQueryClient();
-  const plugins = useQuery(pluginsPageQueryOptions());
-  const provider = pluginsProvider(plugins.data);
+  const plugins = useQuery(appsQueryOptions());
+  const catalogue = useQuery(catalogueQueryOptions());
+  const setup = useQuery(appSetupQueryOptions());
+  const provider = directoryProvider(setup.data);
   /*
    * The administrator's OWN connections, not the deployment's.
    *
@@ -349,9 +372,11 @@ export function PluginPage({
    * only ever returns the caller's, so this cannot become a list of who has connected what.
    */
   const connections = useQuery(connectionsQueryOptions());
-  const { data: agents } = useQuery(agentListQueryOptions());
+  // Under Admin, every Bot in the organization (lib/agents/list-scope.tsx).
+  const scope = useBotListScope();
+  const { data: agents } = useQuery(agentListQueryOptions(false, scope));
   /* The ones this person has hidden, so a grant one of them holds is still on this page. */
-  const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
+  const { data: hiddenAgents } = useQuery(agentListQueryOptions(true, scope));
   /*
    * The row itself rather than whether there is one, because the brokered row below wants what the
    * last re-check found and that is written on this same row. Asking a second time for it would be
@@ -368,7 +393,7 @@ export function PluginPage({
   /*
    * A CONNECTIONS READ THAT FAILED IS SAID RATHER THAN DEFAULTED, AND ONLY WHERE IT IS READ.
    *
-   * Nothing read `connections.error` at all, so a 500 from `/api/plugins/connections` degraded an
+   * Nothing read `connections.error` at all, so a 500 from listConnections degraded an
    * account whose last check did not come back clean to "not connected" — dropping the sentence and
    * withdrawing both Re-check and Disconnect — with no error text anywhere on the page.
    *
@@ -450,8 +475,8 @@ export function PluginPage({
      */
     onSuccess: async (_data, serverId) => {
       const listed = queryClient
-        .getQueryData(pluginsPageQueryOptions().queryKey)
-        ?.catalogue.some((item) => item.key === serverId);
+        .getQueryData(catalogueQueryOptions().queryKey)
+        ?.some((item) => item.key === serverId);
       if (!listed) await navigate(paths.plugins());
     },
   });
@@ -487,8 +512,8 @@ export function PluginPage({
       window.location.href = authorizationUrl;
     },
   });
-  const entry = plugins.data?.catalogue.find((item) => item.key === key);
-  const server = plugins.data?.servers.find((item) => item.id === key);
+  const entry = catalogue.data?.find((item) => item.key === key);
+  const server = plugins.data?.find((item) => item.id === key);
   /*
    * Everybody on the roster, and anybody hidden from it who holds one of this app's grants,
    * withdrawn ones included: see `grantRoster`. Named from the roster rows themselves, because the
@@ -523,7 +548,7 @@ export function PluginPage({
   const auth = connectionKindFor(server, entry?.auth);
   /* Added by its address, and it answered with no account at all: nothing is missing here. */
   const openByUrl =
-    server?.provenance === "custom" &&
+    server?.source === "address" &&
     !server.signIn &&
     !server.entraScope &&
     !server.hasCredential;
@@ -562,9 +587,12 @@ export function PluginPage({
    * per the rules of hooks; what changes is which row feeds it.
    */
   const shared = server?.accountMode === "shared";
-  const sharedConnection = (connections.data?.connections ?? []).find(
-    (row) => row.serverId === key && row.holder === "deployment",
-  );
+  // A Shared app's one account, read on its own: a person's connections never carry it.
+  const sharedAccount = useQuery({
+    ...sharedConnectionQueryOptions(key),
+    enabled: shared,
+  });
+  const sharedConnection = shared ? sharedAccount.data : undefined;
   const accountRow = shared ? sharedConnection : connection;
 
   /*
@@ -575,16 +603,17 @@ export function PluginPage({
    * no Disconnect beside it and nothing brokered to confirm.
    */
   const brokeredAccount = useBrokeredAccount({
-    authScheme: server?.authScheme ?? null,
+    connectsWith: server?.connectsWith ?? null,
     // Off the declared capability, never off the vendor's name. See the row's own field.
-    reconnectsInPlace: plugins.data?.authorizesPerAction ?? false,
+    reconnectsInPlace: setup.data?.authorizesPerAction ?? false,
     brokered: auth === "brokered",
-    configured: plugins.data?.composioConfigured ?? false,
+    configured: setup.data?.directoryAvailable ?? false,
     recorded: shared ? (sharedConnection?.connected ?? false) : youConnected,
     report: setError,
     // Back to this page afterwards, not to the personal settings screen.
     returnTo: "admin",
     serverId: key,
+    shared,
     /*
      * Absent where this person has never connected the app, and false rather than asserted: with no
      * row there is nothing that could have been checked, which is exactly what the server's own
@@ -651,10 +680,10 @@ export function PluginPage({
   const connectNew = async () => {
     if (!(await add()) || auth !== "user-oauth") return;
     const fresh = await queryClient.fetchQuery({
-      ...pluginsPageQueryOptions(),
+      ...appsQueryOptions(),
       staleTime: 0,
     });
-    const added = fresh.servers.find((item) => item.id === key);
+    const added = fresh.find((item) => item.id === key);
     if (added && (added.hasCredential || added.dynamicClient)) {
       connectSelf.mutate(key);
     }
@@ -702,7 +731,7 @@ export function PluginPage({
    * still in flight drew the brokered row with the whole of its state defaulted to "you have never
    * connected this". The personal screen had the identical gap; see its own note.
    */
-  if (plugins.isPending || connections.isPending) {
+  if (plugins.isPending || catalogue.isPending || connections.isPending) {
     return (
       <PageShell backButton={back} title="App">
         <LoadingRows label="Loading this app" media="icon" rows={2} />
@@ -718,16 +747,19 @@ export function PluginPage({
    * is no evidence for the first. Nothing on this page survives the failure: the title, the tools
    * and the grants are all that one response.
    */
-  if (!plugins.data) {
+  if (!plugins.data || !catalogue.data) {
     return (
       <PageShell backButton={back} title={paths.pluginsLabel}>
         <InlineNotice
-          onRetry={() => void plugins.refetch()}
-          retrying={plugins.isRefetching}
+          onRetry={() => {
+            void plugins.refetch();
+            void catalogue.refetch();
+          }}
+          retrying={plugins.isRefetching || catalogue.isRefetching}
         >
           {personal
-            ? "Couldn't load your apps. Reload the page."
-            : "Couldn't load apps. Reload the page."}
+            ? "Couldn't load your apps. Try again in a moment."
+            : "Couldn't load apps. Try again in a moment."}
         </InlineNotice>
       </PageShell>
     );
@@ -856,7 +888,7 @@ export function PluginPage({
               {mark}
               <ItemContent>
                 <ItemTitle>
-                  {personal ? "Turned on" : "Enable for this deployment"}
+                  {personal ? "Turned on" : "Enable for this organization"}
                 </ItemTitle>
                 <ItemDescription className="line-clamp-none">
                   {personal
@@ -871,7 +903,7 @@ export function PluginPage({
                   aria-label={
                     personal
                       ? `Turn ${title} on or off`
-                      : `Enable ${title} for this deployment`
+                      : `Enable ${title} for this organization`
                   }
                   checked={server !== undefined}
                   onCheckedChange={(next) => {
@@ -892,8 +924,8 @@ export function PluginPage({
           {/* The personal edition has one person, so whose account it is has one answer: yours. */}
           {!personal &&
           server &&
-          brokeredProvenance(server.provenance) &&
-          server.authScheme !== "NO_AUTH" ? (
+          fromDirectory(server) &&
+          server.connectsWith !== "nothing" ? (
             <>
               <Separator />
               <Item size="sm">
@@ -905,8 +937,8 @@ export function PluginPage({
                   <ItemDescription className="line-clamp-none">
                     {server.accountMode === "shared"
                       ? server.sharedOnly
-                        ? "One shared account for everyone. It signs in with this deployment's own client, so it can't be made personal."
-                        : "One shared account for everyone."
+                        ? "One shared account for everyone in this organization. It signs in with this deployment's own client, so it can't be made personal."
+                        : "One shared account for everyone in this organization."
                       : server.sharedOnly
                         ? "It signs in with this deployment's own client, so only a shared account can connect it."
                         : "Each person connects their own."}
@@ -962,7 +994,7 @@ export function PluginPage({
                     {server.ownerGrants !== "any"
                       ? "Only an admin can give it to a Bot."
                       : shared
-                        ? "Bot owners who give it to their Bots let those Bots use the team account."
+                        ? "Bot owners who give it to their Bots let those Bots use the shared account."
                         : "People can let Bots they own use it, on the account of whoever is asking."}
                   </ItemDescription>
                 </ItemContent>
@@ -981,6 +1013,11 @@ export function PluginPage({
                   />
                 </ItemActions>
               </Item>
+              {/*
+               * Which teams may give it to their own Bots without asking. A set of teams, so a
+               * summary and a dialog, with an icon like the other rows of this card.
+               */}
+              <AppTeamGrantsRow appId={key} separator="before" title={title} />
             </>
           ) : null}
         </PageRows>
@@ -1021,7 +1058,7 @@ export function PluginPage({
                       ? `${title} answers without an account, so ${personal ? "your Bots use" : "Bots use"} it as it is. Add a key only if ${title} gives you one.`
                       : personal
                         ? `What OpenBot sends to ${title}. Your Bots all use it.`
-                        : `What ${paths.deploymentName} sends to the vendor. One credential for everybody.`
+                        : "What OpenBot sends to the vendor. One credential for everybody in this organization."
           }
           title="Connection"
         >
@@ -1272,9 +1309,9 @@ export function PluginPage({
                       <IconUsersGroup />
                     </ItemMedia>
                     <ItemContent>
-                      <ItemTitle>Team account</ItemTitle>
+                      <ItemTitle>Shared account</ItemTitle>
                       <ItemDescription className="line-clamp-none">
-                        {`${title} connects only as one shared account. Make it shared above, then connect the team account here and give it to Bots.`}
+                        {`${title} connects only as one shared account. Make it shared above, then connect that account here and give it to Bots.`}
                       </ItemDescription>
                     </ItemContent>
                   </Item>
@@ -1283,9 +1320,9 @@ export function PluginPage({
                     account={brokeredAccount}
                     edition={paths.edition}
                     connectedDescription={`Connected${sharedConnection?.displayName ? ` as ${sharedConnection.displayName}` : ""}${sharedConnection?.connectedBy ? ` by ${sharedConnection.connectedBy}` : ""}. Every Bot with these tools acts as this account.`}
-                    disconnectedDescription="No team account is connected. Bots with these tools are refused."
-                    heading="Team account"
-                    notice="Sign in as the team account, not your own."
+                    disconnectedDescription="No shared account is connected. Bots with these tools are refused."
+                    heading="Shared account"
+                    notice="Sign in as the shared account, not your own."
                     provider={provider}
                     title={title}
                   />
@@ -1401,12 +1438,12 @@ export function PluginPage({
                     </ItemDescription>
                   </ItemContent>
                   <div className={ROW_STANDING}>
-                    {server?.url ? (
+                    {server?.address ? (
                       <span
                         className="max-w-48 truncate text-muted-foreground text-xs max-sm:max-w-full max-sm:text-sm"
-                        title={server.url}
+                        title={server.address}
                       >
-                        {server.url}
+                        {server.address}
                       </span>
                     ) : (
                       <StatusPill tone="warning">Not set</StatusPill>
@@ -1454,7 +1491,7 @@ export function PluginPage({
              * A server added by its address has no catalogue entry to say where it is, so the
              * address itself is shown. Read-only: a server at a different address is another server.
              */}
-            {server?.provenance === "custom" ? (
+            {server?.source === "address" ? (
               <>
                 <Separator />
                 <Item size="sm">
@@ -1464,7 +1501,7 @@ export function PluginPage({
                   <ItemContent>
                     <ItemTitle>Server address</ItemTitle>
                     <ItemDescription className="line-clamp-none select-all break-all font-mono text-[0.8125rem]">
-                      {server.url}
+                      {server.address}
                     </ItemDescription>
                   </ItemContent>
                 </Item>
@@ -1478,7 +1515,7 @@ export function PluginPage({
            * into somebody else's console. With no public URL there is no URI to give, and that is
            * said as the one notice of this section.
            */}
-          {auth === "user-oauth" && !plugins.data?.redirectUri ? (
+          {auth === "user-oauth" && !setup.data?.redirectUri ? (
             <InlineNotice className="mt-3">
               {atStart(paths.deploymentName)} has no public URL, so{" "}
               {personal ? "you can't" : "nobody can"} finish connecting. Set{" "}
@@ -1499,9 +1536,9 @@ export function PluginPage({
                   with an error that doesn't mention OpenBot.
                 </p>
               )}
-              {plugins.data?.redirectUri && !server?.dynamicClient ? (
+              {setup.data?.redirectUri && !server?.dynamicClient ? (
                 <code className="block select-all break-all rounded-[8px] bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] px-2.5 py-1.5 font-mono text-[0.8125rem]">
-                  {plugins.data.redirectUri}
+                  {setup.data.redirectUri}
                 </code>
               ) : null}
             </div>
@@ -1772,10 +1809,10 @@ export function PluginPage({
             </DialogTitle>
             <DialogDescription>
               {dialog === "client"
-                ? `From the vendor's console. The secret is saved in ${paths.deploymentName}'s vault and never shown again.`
+                ? `From the vendor's console. The secret is saved in ${vaultOwner}'s vault and never shown again.`
                 : dialog === "instance"
                   ? "Your own hostname with this vendor. It is checked against the vendor's pattern before it is saved."
-                  : `Saved in ${paths.deploymentName}'s vault and never shown again.`}
+                  : `Saved in ${vaultOwner}'s vault and never shown again.`}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4">

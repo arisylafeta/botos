@@ -76,7 +76,7 @@ export function GoalSchedules({
     return (
       <PageSection title="Schedules">
         <InlineNotice className="mt-3">
-          Couldn't load this goal's schedules. Reload the page.
+          Couldn't load this goal's schedules. Try again in a moment.
         </InlineNotice>
       </PageSection>
     );

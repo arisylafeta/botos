@@ -1,7 +1,23 @@
+import { IconBuildingBank, IconUsersGroup } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, type ReactNode, useId } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  describeApproval,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
+import {
+  type ApprovalMember,
+  approvalNamesNobody,
   type SharedUseApproval,
 } from "@/lib/plugins/shared-use";
+import { MISSING_TEAM } from "@/lib/teams/names";
+import { teamListQueryOptions } from "@/lib/teams/queries";
 
 export function sharedSectionSentence(
   effect: "read" | "write",
@@ -13,15 +29,23 @@ export function sharedSectionSentence(
     : "Anyone who can use this Bot can read what this account can read.";
 }
 
-/**
- * Who may use a shared account through one Bot: the audience the Bot has now, offered as the
- * default, and only ever NARROWED here. Named people are offered only when the Bot is published to
- * named people, because that list is what a `people` approval records.
- */
+const AUDIENCES: { audience: SharedUseApproval["audience"]; label: string }[] =
+  [
+    { audience: "owner", label: "Only its owner" },
+    { audience: "people", label: "Named teams and people" },
+    { audience: "team", label: "Everyone" },
+  ];
+
 /** One choice: a row tall enough for a thumb, with the fill a row takes under the pointer. */
 const CHOICE =
   "-mx-2 flex min-h-9 cursor-pointer items-center gap-2.5 rounded-row px-2 py-1.5 transition-colors duration-fast ease-out hover:bg-surface-hover max-sm:min-h-11";
 
+/**
+ * Who may use a shared account through one Bot: the audience the Bot has now, offered as the
+ * default, which an admin can change here. Only its owner, everyone in the organization, or the
+ * teams the admin names. Whoever the audience already names (people, and directory groups from
+ * before there were teams) is kept and shown under the named choice.
+ */
 export function SharedApprovalFields({
   value,
   onChange,
@@ -29,42 +53,34 @@ export function SharedApprovalFields({
   value: SharedUseApproval;
   onChange: (next: SharedUseApproval) => void;
 }) {
-  const named = value.audience === "people" || value.members.length > 0;
-  const options: { audience: SharedUseApproval["audience"]; label: string }[] =
-    [
-      { audience: "owner", label: "Only its owner" },
-      ...(named
-        ? [
-            {
-              audience: "people" as const,
-              label: `Named: ${describeApproval({ ...value, audience: "people", outsideInput: false })}`,
-            },
-          ]
-        : []),
-      { audience: "team", label: "Everyone" },
-    ];
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0 text-sm">
       <legend className="mb-1.5 p-0 font-medium">
         Who can use the shared account through this Bot
       </legend>
-      {options.map((option) => (
-        <label className={CHOICE} key={option.audience}>
-          <input
-            className="size-4 shrink-0 accent-primary"
-            checked={value.audience === option.audience}
-            name="shared-audience"
-            onChange={() =>
-              onChange({
-                ...value,
-                audience: option.audience,
-                members: option.audience === "people" ? value.members : [],
-              })
-            }
-            type="radio"
-          />
-          {option.label}
-        </label>
+      {AUDIENCES.map((option) => (
+        <Fragment key={option.audience}>
+          <label className={CHOICE}>
+            <input
+              className="size-4 shrink-0 accent-primary"
+              checked={value.audience === option.audience}
+              name="shared-audience"
+              onChange={() =>
+                onChange({
+                  ...value,
+                  audience: option.audience,
+                  members: option.audience === "people" ? value.members : [],
+                })
+              }
+              type="radio"
+            />
+            {option.label}
+          </label>
+          {/* Under the choice it belongs to, so the teams never read as part of the one after. */}
+          {option.audience === "people" && value.audience === "people" ? (
+            <NamedMembers onChange={onChange} value={value} />
+          ) : null}
+        </Fragment>
       ))}
       <label className={CHOICE}>
         <input
@@ -78,5 +94,168 @@ export function SharedApprovalFields({
         Messages from outside (email, Slack, webhooks) can use it
       </label>
     </fieldset>
+  );
+}
+
+/**
+ * Who a named audience names. The organization's teams are ticked by name, and a ticked team is kept
+ * as a member of kind `team` holding its id. What the audience named before is listed beneath and
+ * can be taken out: a directory group by its own name, and a team that has been deleted since.
+ * People are counted, as the line describing an approval counts them.
+ *
+ * Mounted only for a named audience, so the organization's teams are read once, when they are needed.
+ * Stacked in one column for the dialog it sits in.
+ */
+function NamedMembers({
+  value,
+  onChange,
+}: {
+  value: SharedUseApproval;
+  onChange: (next: SharedUseApproval) => void;
+}) {
+  const id = useId();
+  const teams = useQuery(teamListQueryOptions());
+  const chosen = new Set(
+    value.members
+      .filter((member) => member.kind === "team")
+      .map((member) => member.value),
+  );
+  const without = (gone: ApprovalMember) =>
+    value.members.filter(
+      (member) => !(member.kind === gone.kind && member.value === gone.value),
+    );
+  const toggle = (teamId: string) => {
+    const member: ApprovalMember = { kind: "team", value: teamId };
+    onChange({
+      ...value,
+      members: chosen.has(teamId)
+        ? without(member)
+        : [...value.members, member],
+    });
+  };
+  const remove = (member: ApprovalMember) =>
+    onChange({ ...value, members: without(member) });
+
+  const groups = value.members.filter((member) => member.kind === "group");
+  // Only once the teams have arrived: before that, a team not found is a team not loaded yet.
+  const deleted = teams.data
+    ? value.members.filter(
+        (member) =>
+          member.kind === "team" &&
+          !teams.data.teams.some((team) => team.id === member.value),
+      )
+    : [];
+  const people = value.members.filter(
+    (member) => member.kind === "user",
+  ).length;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3 ps-6" data-shared-named>
+      {/* A group of tickboxes named by the heading above it, as the Publish dialog lists teams. */}
+      <fieldset
+        aria-labelledby={`${id}-teams`}
+        className="flex min-w-0 flex-col gap-2"
+      >
+        <p className="font-medium text-xs leading-none" id={`${id}-teams`}>
+          Teams
+        </p>
+        {teams.isPending ? null : teams.error ? (
+          <p className="text-destructive text-sm" role="alert">
+            {teams.error.message}
+          </p>
+        ) : teams.data.teams.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            There are no teams yet. Create one on the Teams page.
+          </p>
+        ) : (
+          <div className="max-h-48 space-y-2 overflow-y-auto">
+            {teams.data.teams.map((team) => (
+              // A long name wraps under itself: cut short, two teams could read alike.
+              <div className="flex items-start gap-2" key={team.id}>
+                <Checkbox
+                  checked={chosen.has(team.id)}
+                  className="mt-0.5"
+                  id={`${id}-team-${team.id}`}
+                  onCheckedChange={() => toggle(team.id)}
+                />
+                <label
+                  className="min-w-0 break-words text-sm"
+                  htmlFor={`${id}-team-${team.id}`}
+                >
+                  {team.name}
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
+      </fieldset>
+      {deleted.length > 0 || groups.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {deleted.map((member) => (
+            <NamedRow
+              icon={<IconUsersGroup />}
+              key={`team:${member.value}`}
+              onRemove={() => remove(member)}
+              removeLabel="Remove a team that no longer exists"
+              title={MISSING_TEAM}
+            />
+          ))}
+          {groups.map((member) => (
+            <NamedRow
+              description="Directory group"
+              icon={<IconBuildingBank />}
+              key={`group:${member.value}`}
+              onRemove={() => remove(member)}
+              removeLabel={`Remove directory group ${member.value}`}
+              title={member.value}
+            />
+          ))}
+        </div>
+      ) : null}
+      {people > 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {people === 1 ? "1 person is named." : `${people} people are named.`}
+        </p>
+      ) : null}
+      {approvalNamesNobody(value) && teams.data?.teams.length ? (
+        <p className="text-muted-foreground text-sm">Choose a team.</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** One thing the audience already names, with the button that takes it out. Muted, for a dialog. */
+function NamedRow({
+  icon,
+  title,
+  description,
+  removeLabel,
+  onRemove,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  removeLabel: string;
+  onRemove: () => void;
+}) {
+  return (
+    <Item data-shared-member size="xs" variant="muted">
+      <ItemMedia variant="icon">{icon}</ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="line-clamp-none break-words">{title}</ItemTitle>
+        {description ? <ItemDescription>{description}</ItemDescription> : null}
+      </ItemContent>
+      <ItemActions>
+        <Button
+          aria-label={removeLabel}
+          onClick={onRemove}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Remove
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }

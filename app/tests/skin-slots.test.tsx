@@ -263,7 +263,7 @@ function conversationRoutes(path: string) {
 }
 
 test.each([
-  // The name while the conversation loads, in the glossary's word for it.
+  // Every request fails here: the conversation is named while it loads and once it could not be.
   ["a conversation with one Bot", "/channel/c-1", "Conversation"],
   ["a group conversation", "/group/g-1", "Group"],
   ["a new conversation", "/channel/new", "To:"],
@@ -276,7 +276,7 @@ test.each([
   expect(
     view.container.querySelectorAll('[data-slot="conversation-header"]'),
   ).toHaveLength(1);
-  expect(header.textContent).toContain(heading);
+  await waitFor(() => expect(header.textContent).toContain(heading));
 });
 
 test("no app-level hook reuses a name the ui primitives give themselves", async () => {

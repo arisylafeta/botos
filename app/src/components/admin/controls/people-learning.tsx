@@ -241,6 +241,7 @@ export function PeopleProposalsSection() {
   const review = useMutation(reviewPersonProposalMutationOptions(queryClient));
   const [open, setOpen] = useState<{
     userId: string;
+    containerId: string;
     proposalId: string;
   } | null>(null);
   if (settings.isPending) return null;
@@ -283,7 +284,7 @@ export function PeopleProposalsSection() {
           {unreadable.map((person) => (
             <InlineNotice
               className="mt-4"
-              key={person.userId}
+              key={person.personId}
               onRetry={() => void people.refetch()}
               retrying={people.isRefetching}
             >
@@ -300,7 +301,7 @@ export function PeopleProposalsSection() {
           ) : (
             <PageRows>
               {rows.map(({ person, proposal }, index) => (
-                <Fragment key={`${person.userId}:${proposal.id}`}>
+                <Fragment key={`${person.personId}:${proposal.id}`}>
                   {index > 0 ? <Separator /> : null}
                   <Item
                     className="text-left"
@@ -308,7 +309,8 @@ export function PeopleProposalsSection() {
                       <button
                         onClick={() =>
                           setOpen({
-                            userId: person.userId,
+                            userId: person.personId,
+                            containerId: person.containerId,
                             proposalId: proposal.id,
                           })
                         }
@@ -341,7 +343,11 @@ export function PeopleProposalsSection() {
           decided={review.data?.status}
           deciding={review.isPending}
           error={review.error}
-          load={personProposalQueryOptions(open.userId, open.proposalId)}
+          load={personProposalQueryOptions(
+            open.userId,
+            open.containerId,
+            open.proposalId,
+          )}
           onClose={() => {
             setOpen(null);
             review.reset();
@@ -363,6 +369,7 @@ export function SharingRequestsSection() {
   const requests = useQuery(sharingRequestsQueryOptions());
   const decide = useMutation(decideSharingMutationOptions(queryClient));
   const [open, setOpen] = useState<{
+    requestId: string;
     userId: string;
     skillName: string;
     requestedAt: string;
@@ -379,13 +386,14 @@ export function SharingRequestsSection() {
   if (settings.isPending) return null;
   if (!people && rows.length === 0 && !requests.error && !settings.error)
     return null;
-  // After a refused decision the list is read again; its stamp, not the one from opening, is current.
-  const requestedAt =
-    rows.find(
-      (request) =>
-        request.userId === open?.userId &&
-        request.skillName === open?.skillName,
-    )?.requestedAt ?? open?.requestedAt;
+  // After a refused decision the list is read again; its request and stamp, not the ones from opening, are current.
+  const current = rows.find(
+    (request) =>
+      request.personId === open?.userId &&
+      request.skillName === open?.skillName,
+  );
+  const requestedAt = current?.requestedAt ?? open?.requestedAt;
+  const requestId = current?.id ?? open?.requestId;
   // Deciding means having seen the skill, and on the version the request is about.
   const cannotDecide =
     decide.isPending || !skill.data || requests.isFetching || !requestedAt;
@@ -419,7 +427,7 @@ export function SharingRequestsSection() {
       ) : (
         <PageRows>
           {rows.map((request, index) => (
-            <Fragment key={`${request.userId}:${request.skillName}`}>
+            <Fragment key={request.id}>
               {index > 0 ? <Separator /> : null}
               <Item
                 className="text-left"
@@ -427,7 +435,8 @@ export function SharingRequestsSection() {
                   <button
                     onClick={() =>
                       setOpen({
-                        userId: request.userId,
+                        requestId: request.id,
+                        userId: request.personId,
                         skillName: request.skillName,
                         requestedAt: request.requestedAt,
                       })
@@ -461,7 +470,7 @@ export function SharingRequestsSection() {
                 onClick={() =>
                   decide.mutate(
                     {
-                      ...open,
+                      requestId: requestId ?? open.requestId,
                       requestedAt: requestedAt ?? open.requestedAt,
                       decision: "decline",
                     },
@@ -478,7 +487,7 @@ export function SharingRequestsSection() {
                 onClick={() =>
                   decide.mutate(
                     {
-                      ...open,
+                      requestId: requestId ?? open.requestId,
                       requestedAt: requestedAt ?? open.requestedAt,
                       decision: "approve",
                     },

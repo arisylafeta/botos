@@ -45,7 +45,7 @@ const WORDS = {
       "Browse the components your Bots can show in conversations. Every Bot can use all of them.",
     emptyTitle: "No components yet",
     empty:
-      "Components show up here once OpenBot has loaded them. Reload the page if this stays empty.",
+      "Components show up here once OpenBot has loaded them. Check back in a moment if this stays empty.",
   },
 } as const;
 

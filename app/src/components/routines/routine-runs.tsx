@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   DelayedShimmer,
@@ -10,12 +9,9 @@ import {
 } from "@/components/connections/liquid-parts";
 import { ShimmerBar } from "@/components/liquid";
 import { relativeTime } from "@/lib/relative-time";
-import {
-  type RoutineRecord,
-  type RoutineRunRecord,
-  routineRunsQueryOptions,
-} from "@/lib/routines/queries";
+import type { RoutineRecord, RoutineRunRecord } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
+import { useRoutineRuns } from "./use-routine-runs";
 
 /*
  * What a routine has done, where a person sees a routine: its own row on the Routines list, its own
@@ -90,15 +86,23 @@ export const RUN_SOURCE: Record<RoutineRunRecord["source"], string> = {
   schedule: "Scheduled",
 };
 
+/** How a run's status reads on its row. Nothing for one a newer server sends that this app doesn't know. */
+export function runStatusOf(status: string) {
+  const known: Partial<Record<string, (typeof RUN_STATUS)["running"]>> =
+    RUN_STATUS;
+  return known[status] ?? null;
+}
+
 /** A run's status as its dot and its word, the dot pulsing while the run is open. */
 export function RunStatus({
   className,
   status,
 }: {
   className?: string;
-  status: RoutineRunRecord["status"];
+  status: string;
 }) {
-  const known = RUN_STATUS[status] ?? RUN_STATUS.skipped;
+  const known = runStatusOf(status);
+  if (!known) return null;
   return (
     <span
       className={cn(
@@ -120,8 +124,9 @@ export function RunStatus({
 }
 
 /** A run's status as a pill at its row's end, its dot pulsing while the run is open. */
-export function RunPill({ status }: { status: RoutineRunRecord["status"] }) {
-  const known = RUN_STATUS[status] ?? RUN_STATUS.skipped;
+export function RunPill({ status }: { status: string }) {
+  const known = runStatusOf(status);
+  if (!known) return null;
   return (
     <StatusPill
       className={
@@ -145,7 +150,7 @@ const HISTORY = "liquid-inset w-full rounded-[var(--radius-lg)] px-3 py-1.5";
  * compact list a goal's schedule opens under itself; a routine's own page draws its runs as rows.
  */
 export function RoutineRuns({ routine }: { routine: RoutineRecord }) {
-  const runs = useQuery(routineRunsQueryOptions(routine.id));
+  const runs = useRoutineRuns(routine.id);
   // Pending draws the list's shape: "No runs yet." would otherwise flash for the fetch.
   if (runs.isPending)
     return (
@@ -195,10 +200,10 @@ export function RoutineRuns({ routine }: { routine: RoutineRecord }) {
             {RUN_SOURCE[run.source] ?? "Scheduled"} ·{" "}
             {relativeTime(run.startedAt)}
           </span>
-          {routine.channel.gone ? null : (
+          {routine.conversation.gone ? null : (
             <Link
               className="liquid-focus ml-auto rounded-xs text-muted-foreground underline decoration-foreground/25 underline-offset-4 transition-colors duration-fast ease-out hover:text-foreground"
-              params={{ channelId: routine.channel.id }}
+              params={{ channelId: routine.conversation.id }}
               to="/channel/$channelId"
             >
               Open conversation

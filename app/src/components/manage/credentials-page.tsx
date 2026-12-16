@@ -50,7 +50,7 @@ export function CredentialsPage() {
     <PageShell
       // The page's one primary action. An empty list offers it in the empty state instead.
       action={credentials.data?.length === 0 ? undefined : add}
-      description="Manage this deployment’s keys and tokens. Saved secrets cannot be viewed again."
+      description="Manage this organization’s keys and tokens. Saved secrets cannot be viewed again."
       title={paths.credentialsLabel}
     >
       <PageSection title={`Saved ${noun}s`}>

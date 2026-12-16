@@ -21,6 +21,14 @@ const CATALOGUE_MARKS: ReadonlyMap<
   ["notion", IconBrandNotion],
 ]);
 
+/**
+ * ON A WHITE TILE IN DARK MODE, BECAUSE SOME MARKS DISAPPEAR WITHOUT ONE. GitHub's mark is black,
+ * and on the dark page it all but vanished. A vendor's artwork is never recoloured, so dark mode
+ * gives every mark a white tile instead: the same rule the framework marks follow
+ * (`agents/harness-mark.tsx`). Every mark reads on white.
+ */
+export const LOGO_TILE = "rounded-xs dark:bg-white dark:p-0.5";
+
 /** A listed app's own glyph, or undefined for a key that has none. */
 export const catalogueMark = (key: string) => keyedLookup(CATALOGUE_MARKS, key);
 
@@ -65,7 +73,7 @@ export function PluginLogo({
     <img
       alt=""
       src={logo}
-      className="size-6 rounded-xs object-contain"
+      className={cn("size-6 object-contain", LOGO_TILE)}
       referrerPolicy="no-referrer"
       loading="lazy"
       onError={() => setFailedUrl(logo)}

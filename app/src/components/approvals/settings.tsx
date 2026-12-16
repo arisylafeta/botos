@@ -12,6 +12,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -20,7 +21,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { GlassSwitch } from "@/components/liquid";
 import { Separator } from "@/components/ui/separator";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
@@ -32,6 +32,7 @@ import {
   updateApprovalRuleMutationOptions,
 } from "@/lib/approvals";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { queryClient } from "@/query-client";
 import {
@@ -124,9 +125,9 @@ export function ApprovalSettings() {
           {error.message}
         </p>
       ) : null}
-      {me?.role === "admin" && !personal ? (
+      {isOrganizationAdmin(me?.role) && !personal ? (
         <p className="mt-6 text-muted-foreground text-sm">
-          Team settings and shared account requests are in{" "}
+          Organization settings and shared account requests are in{" "}
           <Link
             className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             to="/admin/approvals"
@@ -243,8 +244,8 @@ export function ApprovalSettings() {
         description={
           <>
             The strictest matching rule wins. An "ask" rule beats an "allow"
-            rule.{personal ? " " : " Team rules are locked. "}Rules for one Bot
-            are on{" "}
+            rule.{personal ? " " : " Organization rules are locked. "}Rules for
+            one Bot are on{" "}
             <Link
               className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
               to="/bots"
