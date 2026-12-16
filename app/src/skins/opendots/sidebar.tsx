@@ -621,7 +621,7 @@ function UserRow() {
         <span className="truncate text-[12px] text-(--opendots-muted)">
           {name}
         </span>
-        <OpenBotVersion className="text-[10px] leading-3 text-(--opendots-icon)" />
+        <OpenBotVersion className="text-xs leading-3 text-(--opendots-icon)" />
       </span>
       {signOutOffered ? (
         <IconAction

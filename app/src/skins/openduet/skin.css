@@ -311,9 +311,10 @@
 }
 
 /*
- * The bar a page draws above its scroller holds its own back link. The chrome's back disc goes
+ * The bar a page draws at the top of its scroller (`page-bar`, or above it on a full-width page) holds its own back link. The chrome's back disc goes
  * where that link goes (`header.tsx`), so the bar is not drawn twice.
  */
+[data-skin="openduet"] [data-openduet-page] [data-slot="page-bar"],
 [data-skin="openduet"]
   [data-openduet-page]
   div:has(+ div > div > [data-slot="page-header"]) {
