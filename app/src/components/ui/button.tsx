@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "liquid-button-primary text-primary-foreground disabled:opacity-100 aria-disabled:opacity-100",
+          "liquid-button-primary text-primary-foreground disabled:text-muted-foreground disabled:opacity-100 aria-disabled:text-muted-foreground aria-disabled:opacity-100",
         outline:
           "border-hairline bg-transparent hover:bg-surface-hover aria-expanded:bg-surface-hover",
         secondary: "liquid-button-glass text-secondary-foreground",
