@@ -217,7 +217,7 @@ function Empty() {
         role="status"
         style={{ height: HEIGHT }}
       >
-        <span className="liquid-shimmer-text">Drawing the chart…</span>
+        <span className="tool-line-running">Drawing the chart…</span>
       </p>
     );
   }

@@ -733,7 +733,7 @@ export function StepRow({
   const line = (
     <span className="flex min-w-0 items-center gap-2">
       <StepIcon kind={step.kind} />
-      <span className={running ? "shrink-0 liquid-shimmer-text" : "shrink-0"}>
+      <span className={running ? "shrink-0 tool-line-running" : "shrink-0"}>
         {step.label}
       </span>
       {step.href ? (

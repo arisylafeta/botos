@@ -77,3 +77,10 @@ export function ConversationNotice({
     />
   );
 }
+
+/**
+ * The fill of a tinted glass control in the header: the card's own tone, so the kit's rim and
+ * highlight read on the flat panel in both themes. For `GlassIconButton material="tinted"`.
+ */
+export const HEADER_GLASS =
+  "bg-card text-muted-foreground hover:text-foreground dark:bg-[color-mix(in_oklab,var(--card),var(--foreground)_10%)]";

@@ -68,7 +68,7 @@ function StatusBadge({ status }: { status: TerminalBlockStatus }) {
           className={cn(
             "inline-flex items-center gap-1",
             // Only ever on words: Running has no icon, and an icon under it would turn transparent.
-            status.state === "running" ? "liquid-shimmer-text" : undefined,
+            status.state === "running" ? "tool-line-running" : undefined,
           )}
         >
           {icon}

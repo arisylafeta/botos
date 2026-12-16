@@ -88,7 +88,7 @@ export function SubtaskStep({
             <StepIcon kind="subtask" />
             {/* Shimmers while it works, as every running step does. See `StepRow`. */}
             <span
-              className={running ? "shrink-0 liquid-shimmer-text" : "shrink-0"}
+              className={running ? "shrink-0 tool-line-running" : "shrink-0"}
             >
               {step.label}
             </span>

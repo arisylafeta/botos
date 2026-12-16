@@ -87,7 +87,7 @@ export function ToolLine({
             ? "shrink-0 whitespace-nowrap"
             : "min-w-0",
           // The words shimmer while the step runs; the icon beside them keeps its own colour.
-          running && "liquid-shimmer-text",
+          running && "tool-line-running",
         )}
       >
         {refused

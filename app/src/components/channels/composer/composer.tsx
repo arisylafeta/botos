@@ -28,7 +28,6 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
-import { GlassIconButton } from "@/components/liquid";
 import { RoutineComposerButton } from "@/components/routines/new-routine-button";
 import {
   classifyAttachment,
@@ -41,6 +40,7 @@ import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
 import { Button } from "../../ui/button";
 import "../chat-liquid.css";
+import { GlassAction } from "../glass";
 import { AttachmentStrip } from "./attachment-strip";
 import {
   attachmentsConfigFor,
@@ -1544,37 +1544,26 @@ export function Composer({
    * ONE BUTTON, THREE JOBS. Stop, call and send are the same round button in the same place, so it
    * is one element whose icon changes: the kit blurs the old icon out and the new one in, and the
    * glass does not blink between a turn starting and the stop square appearing. It is the box's one
-   * tinted piece of glass (the primary colour); everything beside it is quiet.
+   * tinted piece of glass (the primary colour); everything beside it is quiet. `GlassAction` rather
+   * than the kit's `GlassButton`, so the button keeps the `data-slot` the skins and tests name.
    */
-  const actionClassName = cn(
-    "bg-primary text-primary-foreground",
-    CONTROL_HIT,
-    compact ? "self-end" : null,
-  );
-  const actionIcon = "[&_svg]:size-4.5!";
+  const actionClassName = cn(CONTROL_HIT, compact ? "self-end" : null);
   const primaryAction = canStop ? (
-    <GlassIconButton
+    <GlassAction
       aria-label="Stop the Bot"
-      className={cn(actionClassName, "[&_svg]:size-3.5!")}
+      className={actionClassName}
       data-slot="composer-stop"
       data-testid="composer-stop"
-      icon={<IconPlayerStopFilled />}
-      key="action"
-      material="tinted"
+      icon={<IconPlayerStopFilled className="size-3.5" />}
       onClick={onStop}
-      pull={false}
-      type="button"
     />
   ) : callAction ? (
-    <GlassIconButton
+    <GlassAction
       aria-label={callAction.active ? "Show voice call" : "Start voice call"}
-      className={cn(actionClassName, actionIcon)}
+      className={actionClassName}
       disabled={disabled || dictation.busy || !callAction.supported}
-      icon={<IconWaveform stroke={1.75} />}
-      key="action"
-      material="tinted"
+      icon={<IconWaveform className="size-4.5" stroke={1.75} />}
       onClick={callAction.onStart}
-      pull={false}
       title={
         callAction.supported
           ? callAction.active
@@ -1582,18 +1571,14 @@ export function Composer({
             : "Call this Bot"
           : "Voice calls need a microphone and a secure (HTTPS) connection"
       }
-      type="button"
     />
   ) : (
-    <GlassIconButton
+    <GlassAction
       aria-label={sendLabel}
-      className={cn(actionClassName, actionIcon)}
+      className={actionClassName}
       data-slot="composer-send"
       disabled={!canSend}
-      icon={<IconArrowUp stroke={2} />}
-      key="action"
-      material="tinted"
-      pull={false}
+      icon={<IconArrowUp className="size-4.5" stroke={2} />}
       type="submit"
     />
   );

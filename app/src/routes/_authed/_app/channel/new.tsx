@@ -284,7 +284,7 @@ function NewConversation({ composition }: { composition: string }) {
           className="liquid-field mx-auto flex min-h-10 w-full max-w-3xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5"
           ref={anchor}
         >
-          <span className="shrink-0 text-muted-foreground text-sm">To</span>
+          <span className="shrink-0 text-muted-foreground text-sm">To:</span>
           <Combobox
             // Do not auto-open when a recipient is already chosen; the field is already answered.
             open={pickerOpen ?? (!chosen && !loadError && !waitingForUrlAgent)}

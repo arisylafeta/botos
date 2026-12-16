@@ -1,8 +1,10 @@
 import { IconDeviceDesktop } from "@tabler/icons-react";
 import { useEffect, useRef } from "react";
+import { HEADER_GLASS } from "@/components/channels/conversation-header";
 import { GlassIconButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { useComputerControl } from "@/lib/computers/use-control";
+import { cn } from "@/lib/utils";
 
 /** The same ownership action appears in chat, the computer sidebar, and the full-size viewer. */
 export function ComputerControlButton({
@@ -93,20 +95,29 @@ export function ComputerChatControls({
     <GlassIconButton
       aria-expanded={open}
       aria-label={open ? "Close Computer" : "Open Computer"}
-      className={open ? "text-foreground" : undefined}
+      /*
+       * When the Computer wants the person the whole button says so: the glass takes the warning
+       * tint and the icon its colour. It used to be a dot perched on the icon's corner, which read
+       * as a speck on a 32px control and said nothing to somebody who does not see colour well; the
+       * tinted glass is a different shape of light. The mark's name stays for screen readers.
+       */
+      className={cn(
+        needsYou ? "bg-warning/20 text-warning" : HEADER_GLASS,
+        open && !needsYou ? "text-foreground" : null,
+      )}
       disabled={!computerId}
       icon={
         <span className="relative grid place-items-center">
           <IconDeviceDesktop className="size-4.5" stroke={1.75} />
           {needsYou ? (
-            <span
-              aria-label="Needs you"
-              className="absolute -top-1 -right-1 size-2 rounded-full bg-warning ring-2 ring-background"
-              role="img"
-            />
+            <span aria-label="Needs you" className="sr-only" role="img" />
           ) : null}
         </span>
       }
+      // The glass reads its colour when it mounts. Tinted either way: the header is over a flat
+      // panel, where clear glass has nothing to bend.
+      key={needsYou ? "needs-you" : "idle"}
+      material="tinted"
       onClick={() => onOpenChange(!open)}
     />
   );

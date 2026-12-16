@@ -16,15 +16,14 @@ import {
   toAgentOptions,
 } from "@/components/channels/composer";
 import { heldFileOf } from "@/components/channels/composer/attachments";
+import { GlassTileLayer, glassTile } from "@/components/channels/glass";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
 import { BusinessLink } from "@/components/edition/business-link";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { ShimmerBar } from "@/components/liquid";
-import { GlassButton } from "@/components/liquid-glass";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { Button } from "@/components/ui/button";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { defaultAgentProfile } from "@/lib/agents/default-agent";
 import {
   type AgentProfile,
@@ -435,38 +434,34 @@ function ExploreSection({
 /**
  * One Bot to start a conversation with: its orb, its name and what it is for, on one line each.
  *
- * A tile of the kit's clear glass over Home's wash: it swells under the pointer and gives under the
- * press like every glass button, and it is the link itself. At most four are drawn. The words are
+ * A tile of the kit's clear glass over Home's wash (`glassTile`): it swells under the pointer and
+ * gives under the press like every glass button, and it is the link itself. At most four are drawn. The words are
  * the glass's own tone (it reads its backdrop), the second line the same colour at less strength:
  * the muted token is measured against the panel, not against glass.
  */
 function ExploreBot({ agent }: { agent: AgentProfile }) {
-  const theme = useGlassTheme();
   return (
-    <GlassButton
-      asChild
-      className="h-16! w-full min-w-0 justify-start! gap-3! rounded-[18px] px-3! text-left font-normal! text-sm!"
-      key={theme}
-      pull={false}
-      size="xl"
-      tint={theme === "dark" ? 0.22 : 0.6}
+    <Link
+      {...glassTile("h-16 w-full min-w-0 gap-3 px-3 text-left text-sm")}
+      search={{ agent: agent.id }}
+      to="/channel/new"
     >
-      <Link search={{ agent: agent.id }} to="/channel/new">
-        <span aria-hidden="true" className="flex shrink-0">
-          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+      {/* Bends the wash and nothing else: see `GlassTileLayer`. */}
+      <GlassTileLayer backdrop=".chat-hero" />
+      <span aria-hidden="true" className="flex shrink-0">
+        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate font-medium text-sm" title={agent.name}>
+          {agent.name}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate font-medium text-sm" title={agent.name}>
-            {agent.name}
-          </span>
-          <span
-            className="truncate text-xs opacity-70 max-sm:text-sm"
-            title={agent.roleDescription}
-          >
-            {agent.roleDescription}
-          </span>
+        <span
+          className="truncate text-xs opacity-70 max-sm:text-sm"
+          title={agent.roleDescription}
+        >
+          {agent.roleDescription}
         </span>
-      </Link>
-    </GlassButton>
+      </span>
+    </Link>
   );
 }

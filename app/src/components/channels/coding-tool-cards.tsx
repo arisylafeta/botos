@@ -134,7 +134,9 @@ function OutcomeStatus({
 }) {
   if (outcome.state === "running")
     return (
-      <span className="liquid-shimmer-text shrink-0 text-xs">{running}</span>
+      <span className="tool-line-running shrink-0 text-muted-foreground text-xs">
+        {running}
+      </span>
     );
   if (outcome.state === "stopped")
     return (

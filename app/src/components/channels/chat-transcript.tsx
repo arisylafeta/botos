@@ -286,7 +286,7 @@ export function RestoringTranscript() {
 function Thinking() {
   return (
     <p
-      className="liquid-shimmer-text w-fit text-sm"
+      className="tool-line-running w-fit text-muted-foreground text-sm"
       // `status` rather than `alert`: this is progress, not something that interrupts what somebody
       // is doing. The text says it, so a screen reader is told the same thing the shimmer implies.
       role="status"

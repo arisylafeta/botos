@@ -9,7 +9,10 @@ import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { ConversationActions } from "@/components/channels/conversation-actions";
-import { ConversationHeader } from "@/components/channels/conversation-header";
+import {
+  ConversationHeader,
+  HEADER_GLASS,
+} from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
@@ -20,6 +23,7 @@ import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import { type AgentChannel, channelQueryOptions } from "@/lib/channels/queries";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { EASE_OUT } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 const chatSearchSchema = z.object({
   settings: z.boolean().optional(),
@@ -128,7 +132,10 @@ function RouteComponent() {
             <GlassIconButton
               aria-label="This conversation's Bot"
               aria-pressed={isSettingsOpen}
-              className={isSettingsOpen ? "text-foreground" : undefined}
+              // Tinted, not clear: the panel behind the header is one flat colour, so there is
+              // nothing for clear glass to bend, and clear glass pictures the page on every frame.
+              className={cn(HEADER_GLASS, isSettingsOpen && "text-foreground")}
+              material="tinted"
               disabled={agentId === undefined}
               icon={<IconSettings className="size-4.5" stroke={1.75} />}
               onClick={() => show(isSettingsOpen ? null : "settings")}
@@ -139,7 +146,12 @@ function RouteComponent() {
         {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
         <motion.div
           animate={{ opacity: 1 }}
-          className="shrink-0"
+          // The avatar's room is kept while the conversation loads, so the name does not move when
+          // it arrives; a conversation that could not be loaded has no avatar to wait for.
+          className={cn(
+            "shrink-0",
+            channel.isError && !channel.data ? "hidden" : null,
+          )}
           initial={{ opacity: 0 }}
           key={`avatar:${channel.data?.name ?? channelId}`}
           transition={{

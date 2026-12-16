@@ -94,10 +94,25 @@
   }
 
   /*
-   * Over Home's wash there is something to frost, so there the box blurs what is behind it and
-   * lets more of it through.
+   * Over Home's wash there is something to frost, so there the box lets more of it through and
+   * blurs what is behind it. The blur is on a layer of its own under the box's content, never on
+   * the box: `backdrop-filter` makes its element the containing block of every `position: fixed`
+   * descendant, and the `@` and `/` menus are fixed at the caret. `isolation` gives the layer a
+   * stacking context to sit at the back of without doing that.
    */
   .chat-hero .chat-glass {
+    isolation: isolate;
+    /* Over the Bot tiles below it: the `@` menu opens downwards out of this box. */
+    z-index: 1;
+    background: none;
+  }
+  .chat-hero .chat-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
     background: linear-gradient(
       180deg,
       color-mix(in oklab, var(--card) 84%, transparent) 0%,
@@ -106,7 +121,7 @@
     backdrop-filter: blur(18px) saturate(170%);
     -webkit-backdrop-filter: blur(18px) saturate(170%);
   }
-  .dark .chat-hero .chat-glass {
+  .dark .chat-hero .chat-glass::before {
     background: linear-gradient(
       180deg,
       color-mix(
@@ -312,4 +327,31 @@
     0 1px 2px rgb(0 0 0 / 0.3),
     0 20px 44px -16px color-mix(in oklab, var(--ob-ring) 38%, transparent),
     0 12px 28px -12px rgb(0 0 0 / 0.5);
+}
+
+/*
+ * The composer's `@` and `/` menus (prompt-area draws them and takes no class; it names each by its
+ * trigger's character): the shared float, as every other menu in the app, fading in where it opens.
+ */
+[role="listbox"][aria-label="@ suggestions"],
+[role="listbox"][aria-label="/ suggestions"] {
+  padding: 4px;
+  border: 1px solid var(--glass-hairline);
+  border-radius: var(--radius-card);
+  background: var(--glass-float-fill);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+  color: var(--popover-foreground);
+  backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+  animation: liquid-fade-in var(--dur-fast) var(--ease-out) both;
+}
+[role="listbox"][aria-label="@ suggestions"] > [role="option"],
+[role="listbox"][aria-label="/ suggestions"] > [role="option"] {
+  border-radius: var(--radius-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  [role="listbox"][aria-label="@ suggestions"],
+  [role="listbox"][aria-label="/ suggestions"] {
+    animation: none;
+  }
 }

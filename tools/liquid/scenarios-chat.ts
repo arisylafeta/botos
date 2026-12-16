@@ -256,7 +256,9 @@ const scenarios: Scenario[] = [
       "Phone: open the sidebar sheet, go to a conversation, scroll it, focus the composer.",
     run: async (page) => {
       const toggle = await need(page, "sidebar toggle", (p) =>
-        p.getByRole("button", { name: /show sidebar/i }),
+        p.getByRole("button", {
+          name: /show sidebar|toggle sidebar|open sidebar|conversations and menu/i,
+        }),
       );
       await toggle.click();
       await settle(page, 700);

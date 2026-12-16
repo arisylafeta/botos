@@ -289,7 +289,10 @@ function GroupLine({
         </MessageHeader>
         {(message.status === "running" || message.status === "queued") &&
         !message.text ? (
-          <p className="liquid-shimmer-text w-fit text-sm" role="status">
+          <p
+            className="tool-line-running w-fit text-muted-foreground text-sm"
+            role="status"
+          >
             Thinking
           </p>
         ) : message.status === "waiting" ? (
