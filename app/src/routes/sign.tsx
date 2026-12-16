@@ -7,6 +7,7 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { ProviderLogo } from "@/components/auth/provider-logo";
 import { GlassButton } from "@/components/liquid-glass";
 import { InlineNotice, useThemeKey } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   providerName,
@@ -137,33 +138,55 @@ function SignScreen() {
   }
 
   const theme = useThemeKey();
+  // At most two, and no company form beside them.
+  const glassProviders = !options?.sso && providers.length <= 2;
   const providerButtons = (
     <div className="flex flex-col gap-2">
-      {providers.map((provider) => (
-        /*
-         * Every provider gets the same button, and it is clear glass rather than the app's tinted
-         * primary. Google's guidelines require their button be at least as prominent as any other
-         * sign-in option, so making one provider the loud one would break that for the others. The
-         * same size and weight throughout is also the honest presentation: a deployment that
-         * configured three has three, and none of them is the recommended one.
-         */
-        <GlassButton
-          // Tinted with the card's own fill: clear glass over the calm pane has nothing to bend
-          // and reads as a grey slab (a black one in the dark theme).
-          className="w-full bg-card text-card-foreground"
-          material="tinted"
-          disabled={opening !== null}
-          icon={<ProviderLogo provider={provider} />}
-          iconPosition="start"
-          key={`${provider}-${theme}`}
-          onClick={() => handleSignIn(provider)}
-          size="lg"
-        >
-          {opening === provider
+      {providers.map((provider) => {
+        const label =
+          opening === provider
             ? `Opening ${providerName(provider)}…`
-            : `Continue with ${providerName(provider)}`}
-        </GlassButton>
-      ))}
+            : `Continue with ${providerName(provider)}`;
+        /*
+         * Every provider gets the same button, and never the app's dark primary. Google's
+         * guidelines require their button be at least as prominent as any other provider's, so
+         * making one the loud one would break that for the others. The same size and weight
+         * throughout is also the honest presentation: a deployment that configured three has
+         * three, and none of them is the recommended one.
+         *
+         * GLASS ONLY WHERE THEY ARE THE PAGE'S ONLY BUTTONS. Beside the company form, its submit
+         * is the one glass control and these are plain capsules of the same height: four glass
+         * buttons at once ran at 2 frames a second where one runs at 30 (software rendering,
+         * docs/liquid-ui/reviews/E-round-4.md), and PLAN §2 gives a view one glass primary.
+         */
+        return glassProviders ? (
+          <GlassButton
+            // Tinted with the card's own fill: clear glass over the calm pane has nothing to
+            // bend and reads as a grey slab (a black one in the dark theme).
+            className="w-full bg-card text-card-foreground"
+            disabled={opening !== null}
+            icon={<ProviderLogo provider={provider} />}
+            iconPosition="start"
+            key={`${provider}-${theme}`}
+            material="tinted"
+            onClick={() => handleSignIn(provider)}
+            size="lg"
+          >
+            {label}
+          </GlassButton>
+        ) : (
+          <Button
+            className="h-12 w-full gap-2.5 rounded-full font-semibold text-[15px]"
+            disabled={opening !== null}
+            key={provider}
+            onClick={() => handleSignIn(provider)}
+            variant="secondary"
+          >
+            <ProviderLogo provider={provider} />
+            {label}
+          </Button>
+        );
+      })}
     </div>
   );
 

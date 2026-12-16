@@ -33,8 +33,8 @@ import { MainChatLink } from "./links";
 import { MenuSheet } from "./menu-sheet";
 import {
   centreBot,
-  inColumn,
   type FuseTab,
+  inColumn,
   statusLine,
   tabFor,
   waitingOnYou,

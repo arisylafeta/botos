@@ -11,7 +11,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | not started | — | — | — |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
-| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | review round 2 | 2 | — | green · green · — |
+| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | done | 4 | round 4 | green · green · green |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
 
 ## A — Foundation & shell
@@ -75,17 +75,20 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Settings layout + pages | review round 2 | General, Notifications, Vault, Computer, Setup, gallery on liquid rows; kit glass switches (`settings/glass-switch.tsx`), kit `GlassTabs` for every two-way choice, kit glass dialogs for Name and Standing instructions (`settings/glass-form-dialog.tsx`), `useConfirm()` for deletes. Approvals' body is B's (`components/approvals/settings`) |
-| Sign-in, sign-in request, desktop return | review round 2 | One auth shell (`auth/auth-shell.tsx`): pane on the backdrop, kit glass buttons and email field; glass checkbox on the sign-in request |
-| Onboarding | review round 2 | Welcome, then the name when it is not known. The "OpenBot for Business / Book a demo" step is removed (QA directive 2) |
-| Route error / not-found / forbidden / offline (components/states) | review round 2 | Wired by A through `layout/system-states.ts` |
+| Settings layout + pages | done (round 4) | General, Notifications, Vault, Computer, Setup, gallery on liquid rows; kit glass switches (`settings/glass-switch.tsx`), kit `GlassTabs` for two-way choices, `useConfirm()` for deletes. Name and Standing instructions are forms on `ui/dialog`. Approvals' body is B's (`components/approvals/settings`) |
+| Sign-in, sign-in request, desktop return | done (round 4) | One auth shell (`auth/auth-shell.tsx`). Sign in: one glass control beside the company form, email on a `.liquid-field` capsule |
+| Onboarding | done (round 4) | Welcome, then the name when it is not known. The "OpenBot for Business / Book a demo" step is removed (QA directive 2) |
+| Route error / not-found / forbidden / offline (components/states) | done (round 4) | Wired by A through `layout/system-states.ts` |
 
 Notes:
-- `tools/liquid/motion.ts`: appended `e-theme-tabs`, `e-glass-switch`, `e-instructions-dialog`, `e-settings-nav`, `e-recorder-accordion`, `e-sign-in`, `e-onboarding-steps` (append-only).
-- `components/states/layer-order.ts` is deleted now that `index.html` pins the layer order.
+- **Typing and kit glass do not mix** (measured, `reviews/E-round-3.md` and `E-round-4.md`): a field inside a kit `GlassDialog` pane stalls on every keystroke under software rendering. E keeps forms on `ui/dialog` and the kit for what is pressed.
+- `tools/liquid/motion.ts`: appended `e-theme-tabs`, `e-glass-switch`, `e-glass-button`, `e-name-dialog`, `e-instructions-dialog`, `e-settings-nav`, `e-recorder-accordion`, `e-sign-in`, `e-onboarding-steps` (append-only). A scenario that skips under `--frames` can leave the process hanging; run with `timeout`.
+- Final screenshots and clips: `docs/screenshots/after/E/`.
 
 Open issues:
+- Kit glass controls miss the fps and long-task targets under software GL (sign in 7.5 fps, onboarding 12, segmented tabs 30 with a 2.1 s long task). To be re-measured on a real GPU.
 - `components/onboarding/booking-calendar.tsx` is still imported by A's `edition/team-features-dialog.tsx` (request filed); E deletes it once that import goes.
+- Sign-in card rises ~10px when the email message appears.
 
 ## F — Workspace capabilities + mobile QA
 

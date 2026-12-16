@@ -618,6 +618,32 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    name: "e-glass-button",
+    route: "/desktop-return",
+    description:
+      "E: hover, press and release (off target) the one kit glass button on Desktop return.",
+    run: async (page) => {
+      const b = await first(
+        page,
+        "glass button",
+        (p) => p.getByRole("button", { name: /open openbot/i }),
+        (p) => p.getByRole("link", { name: /open openbot/i }),
+      );
+      const box = await b.boundingBox();
+      if (!box) throw skip("button has no box");
+      await page.mouse.move(box.x - 40, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+        steps: 8,
+      });
+      await settle(page, 300);
+      await page.mouse.down();
+      await settle(page, 200);
+      await page.mouse.move(box.x + box.width + 60, box.y - 80, { steps: 4 });
+      await page.mouse.up();
+      await settle(page, 300);
+    },
+  },
+  {
     name: "e-settings-nav",
     route: "/settings",
     description:

@@ -10,8 +10,8 @@ import {
   BREAKDOWN_DESCRIPTION,
   breakdownProps,
 } from "./a2ui-breakdown";
-import { A2UITextField } from "./a2ui-text-field";
 import { A2UICode, A2UIMarkdown } from "./a2ui-markdown";
+import { A2UITextField } from "./a2ui-text-field";
 
 /**
  * The standard components a Bot is not given.
