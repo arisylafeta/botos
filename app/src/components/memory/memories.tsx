@@ -14,13 +14,17 @@ import {
   PrimaryAction,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import { type UseConfirm, useConfirm } from "@/components/liquid";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import {
+  SegmentedTabs,
+  type UseConfirm,
+  useConfirm,
+} from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -159,6 +163,9 @@ export function MemoryList({
     agents.data?.find((agent) => agent.id === id)?.name ?? "your Bot";
   // One alert for the whole list, so no row carries a glass pane of its own.
   const { confirm, dialog } = useConfirm();
+  const [view, setView] = useState<MemoryView>("all");
+  const all = memories.data ?? [];
+  const shown = all.filter(VIEW_FILTER[view]);
   return (
     <PageSection
       action={action}
@@ -175,19 +182,50 @@ export function MemoryList({
         >
           {memories.error.message}
         </InlineNotice>
-      ) : memories.data.length ? (
-        <PageRows className="liquid-fade-in">
-          {memories.data.map((memory, index) => (
-            <Fragment key={memory.id}>
-              {index > 0 ? <Separator /> : null}
-              <MemoryRow
-                botName={botName(memory.formedByAgentId)}
-                confirm={confirm}
-                memory={memory}
-              />
-            </Fragment>
-          ))}
-        </PageRows>
+      ) : all.length ? (
+        <div className="liquid-fade-in">
+          {/* Three ways to read the one list. The counts say whether a view is worth opening. */}
+          <SegmentedTabs
+            aria-label="Which memories to show"
+            className="mt-3"
+            onValueChange={setView}
+            options={[
+              { value: "all", label: "All", count: all.length },
+              {
+                value: "review",
+                label: "Needs review",
+                count: all.filter(VIEW_FILTER.review).length,
+              },
+              {
+                value: "off",
+                label: "Turned off",
+                count: all.filter(VIEW_FILTER.off).length,
+              },
+            ]}
+            size="sm"
+            value={view}
+          />
+          <PageRows>
+            {shown.length ? (
+              shown.map((memory, index) => (
+                <Fragment key={memory.id}>
+                  {index > 0 ? <Separator /> : null}
+                  <MemoryRow
+                    botName={botName(memory.formedByAgentId)}
+                    confirm={confirm}
+                    memory={memory}
+                  />
+                </Fragment>
+              ))
+            ) : (
+              <PageEmpty inline>
+                {view === "review"
+                  ? "Nothing needs your review."
+                  : "No memory is turned off."}
+              </PageEmpty>
+            )}
+          </PageRows>
+        </div>
       ) : (
         <PageEmpty icon={IconBrain} title="No memories yet">
           Facts you add, and what your Bots learn about you, show up here.
@@ -197,6 +235,16 @@ export function MemoryList({
     </PageSection>
   );
 }
+
+type MemoryView = "all" | "review" | "off";
+
+/** Intelligence keeps only a memory's words, so one it holds is never paused or waiting for review. */
+const VIEW_FILTER: Record<MemoryView, (memory: MemoryRecord) => boolean> = {
+  all: () => true,
+  review: (memory) =>
+    memory.formedBy !== "intelligence" && memory.reviewState === "unreviewed",
+  off: (memory) => memory.formedBy !== "intelligence" && !memory.enabled,
+};
 
 /** A date and a time, short enough to sit in a row's one meta line. */
 const WHEN = new Intl.DateTimeFormat(undefined, {
@@ -273,35 +321,37 @@ function MemoryRow({
             className="size-3.5 shrink-0"
             stroke={1.75}
           />
-          <span className="min-w-0 truncate">
-            {meta}
-            {/* On a phone the pill has no room beside the switch, so the words say it here. */}
-            {unreviewed ? <span className="sm:hidden"> · needs review</span> : null}
-          </span>
+          <span className="min-w-0 truncate">{meta}</span>
         </p>
         {failure ? <FieldError>{failure.message}</FieldError> : null}
       </ItemContent>
-      <ItemActions className="gap-1.5">
+      {/* On a phone the cluster is the row's last line: the switch with its words, then the rest. */}
+      <ItemActions className="gap-2 max-sm:basis-full max-sm:justify-end">
+        {heldByIntelligence ? null : (
+          // Binary and immediate: Bots stop or start using it when switched.
+          <div className="flex items-center gap-2 text-muted-foreground text-sm max-sm:mr-auto max-sm:min-h-11 sm:order-2">
+            <Switch
+              aria-label={`Use this memory: ${clip(memory.content)}`}
+              checked={memory.enabled}
+              disabled={save.isPending}
+              onCheckedChange={(enabled) => update({ enabled })}
+            />
+            <span aria-hidden="true" className="sm:hidden">
+              Bots use this
+            </span>
+          </div>
+        )}
         {unreviewed ? (
-          <StatusPill className="max-sm:hidden" tone="warning">
+          <StatusPill className="sm:order-1" tone="warning">
             Needs review
           </StatusPill>
         ) : null}
-        {heldByIntelligence ? null : (
-          // Binary and immediate: Bots stop or start using it when switched.
-          <Switch
-            aria-label={`Use this memory: ${clip(memory.content)}`}
-            checked={memory.enabled}
-            disabled={save.isPending}
-            onCheckedChange={(enabled) => update({ enabled })}
-          />
-        )}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
                 aria-label={`More for this memory: ${clip(memory.content)}`}
-                className="max-sm:size-11"
+                className="max-sm:size-11 sm:order-3"
                 size="icon-sm"
                 variant="ghost"
               >
@@ -329,7 +379,6 @@ function MemoryRow({
               {memory.sourceLink ? (
                 <DropdownMenuItem
                   render={
-                    // biome-ignore lint/a11y/useAnchorContent: the menu item's children are the link's words.
                     <a
                       href={memory.sourceLink}
                       rel="noreferrer"

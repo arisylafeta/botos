@@ -1,10 +1,11 @@
-import { IconPlugConnected, IconPlus } from "@tabler/icons-react";
+import { IconDots, IconPlugConnected, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
 import {
   FieldError,
   InlineNotice,
-  StatusDot,
+  type PillTone,
+  StatusPill,
 } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
@@ -12,6 +13,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import { useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +24,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Field,
   FieldDescription,
@@ -34,7 +43,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemFooter,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -51,6 +59,7 @@ import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   addMemorySourceMutationOptions,
   availableMemorySourcesQueryOptions,
+  type MemorySource,
   memorySourceActionMutationOptions,
   memorySourcesQueryOptions,
 } from "@/lib/memory";
@@ -100,6 +109,8 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
     : [];
   const add = useMutation(addMemorySourceMutationOptions(queryClient));
   const action = useMutation(memorySourceActionMutationOptions(queryClient));
+  // One alert for the whole list, so no row carries a glass pane of its own.
+  const { confirm, dialog } = useConfirm();
   const shown = (sources.data ?? []).filter(
     (source) => fixedBot === undefined || source.agentId === fixedBot,
   );
@@ -143,86 +154,24 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
           {shown.map((source, index) => (
             <Fragment key={source.id}>
               {index > 0 ? <Separator /> : null}
-              {/* The switch stays level with the title whatever the row holds under it. */}
-              <Item className="items-start" size="sm">
-                <ItemMedia variant="icon">
-                  <IconPlugConnected />
-                </ItemMedia>
-                <ItemContent className="min-w-0 gap-1">
-                  <ItemTitle
-                    className="block w-full truncate"
-                    title={source.title}
-                  >
-                    {source.title}
-                  </ItemTitle>
-                  <ItemDescription className="line-clamp-none flex items-center gap-1.5 tabular-nums">
-                    <StatusDot
-                      tone={
-                        !source.enabled
-                          ? "neutral"
-                          : source.syncError
-                            ? "danger"
-                            : source.syncStatus === "succeeded"
-                              ? "success"
-                              : "accent"
-                      }
-                    />
-                    <span className="min-w-0">
-                      {source.enabled
-                        ? source.syncStatus === "succeeded"
-                          ? "Up to date"
-                          : source.syncStatus
-                        : "Turned off"}
-                      {source.lastSyncAt
-                        ? ` · Last read ${new Date(source.lastSyncAt).toLocaleString()}`
-                        : ""}
-                    </span>
-                  </ItemDescription>
-                  {source.syncError && (
-                    <FieldError>{source.syncError}</FieldError>
-                  )}
-                  {/* A set, so it wraps onto its own line rather than crowding the title. Pulled left
-                      by the buttons' own padding, so their words line up with the title. */}
-                  <ItemFooter className="mt-1 justify-start">
-                    <div className="-ml-3 flex flex-wrap gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!source.enabled || action.isPending}
-                        onClick={() =>
-                          action.mutate({ sourceId: source.id, name: "sync" })
-                        }
-                      >
-                        Sync now
-                      </Button>
-                      <Button
-                        className="border-transparent"
-                        size="sm"
-                        variant="destructive"
-                        onClick={() =>
-                          action.mutate({ sourceId: source.id, name: "remove" })
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </ItemFooter>
-                </ItemContent>
-                <ItemActions className="pt-1.5">
-                  {/* Binary and immediate: it refreshes, or stops refreshing, when switched. */}
-                  <Switch
-                    aria-label={`Read ${source.title}`}
-                    checked={source.enabled}
-                    disabled={action.isPending}
-                    onCheckedChange={(enabled) =>
-                      action.mutate({
-                        sourceId: source.id,
-                        name: enabled ? "enable" : "disable",
-                      })
-                    }
-                  />
-                </ItemActions>
-              </Item>
+              <SourceRow
+                busy={action.isPending}
+                onAction={(name) =>
+                  action.mutate({ sourceId: source.id, name })
+                }
+                onRemove={async () => {
+                  if (
+                    await confirm({
+                      title: `Remove “${source.title}”?`,
+                      description:
+                        "This Bot stops reading it. What it already learned stays in Memory.",
+                      confirmLabel: "Remove Source",
+                    })
+                  )
+                    action.mutate({ sourceId: source.id, name: "remove" });
+                }}
+                source={source}
+              />
             </Fragment>
           ))}
         </PageRows>
@@ -230,6 +179,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
       {action.error && (
         <InlineNotice className="mt-3">{action.error.message}</InlineNotice>
       )}
+      {dialog}
       <Dialog onOpenChange={setAdding} open={adding}>
         <DialogContent>
           <DialogHeader>
@@ -440,5 +390,116 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
         </DialogContent>
       </Dialog>
     </PageSection>
+  );
+}
+
+/** A date and a time, short enough to sit in a row's one meta line. */
+const WHEN = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** What a source is doing, in the pill at its row's end. */
+function sourceState(source: MemorySource): { label: string; tone: PillTone } {
+  if (!source.enabled) return { label: "Turned off", tone: "neutral" };
+  if (source.syncError) return { label: "Couldn't read", tone: "danger" };
+  if (source.syncStatus === "succeeded")
+    return { label: "Up to date", tone: "success" };
+  if (source.syncStatus === "running")
+    return { label: "Reading", tone: "accent" };
+  return { label: "Waiting", tone: "neutral" };
+}
+
+/**
+ * One source, drawn as a memory is: its name, one line under it, and at the row's end how it is
+ * doing (a pill), whether the Bot reads it (a switch) and a menu with the rest (Sync now, Remove).
+ * The line under the name is when it was last read, or why the last read failed.
+ */
+function SourceRow({
+  source,
+  busy,
+  onAction,
+  onRemove,
+}: {
+  source: MemorySource;
+  busy: boolean;
+  onAction: (name: "sync" | "enable" | "disable") => void;
+  onRemove: () => void;
+}) {
+  const state = sourceState(source);
+  const lastRead = source.lastSyncAt
+    ? `Last read ${WHEN.format(new Date(source.lastSyncAt))}`
+    : "Not read yet";
+  return (
+    <Item size="sm">
+      <ItemMedia variant="icon">
+        <IconPlugConnected />
+      </ItemMedia>
+      <ItemContent className="min-w-0 gap-1">
+        <ItemTitle className="block w-full truncate" title={source.title}>
+          {source.title}
+        </ItemTitle>
+        {source.enabled && source.syncError ? (
+          <FieldError className="text-xs max-sm:text-sm">
+            {source.syncError}
+          </FieldError>
+        ) : (
+          <ItemDescription className="truncate tabular-nums" title={lastRead}>
+            {lastRead}
+          </ItemDescription>
+        )}
+      </ItemContent>
+      {/* On a phone the cluster is the row's last line: the switch with its words, then the rest. */}
+      <ItemActions className="gap-2 max-sm:basis-full max-sm:justify-end max-sm:pl-11">
+        {/* Binary and immediate: it refreshes, or stops refreshing, when switched. */}
+        <div className="flex items-center gap-2 text-muted-foreground text-sm max-sm:mr-auto max-sm:min-h-11 sm:order-2">
+          <Switch
+            aria-label={`Read ${source.title}`}
+            checked={source.enabled}
+            disabled={busy}
+            onCheckedChange={(enabled) =>
+              onAction(enabled ? "enable" : "disable")
+            }
+          />
+          <span aria-hidden="true" className="sm:hidden">
+            Read this
+          </span>
+        </div>
+        <StatusPill className="sm:order-1" dot tone={state.tone}>
+          {state.label}
+        </StatusPill>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                aria-label={`More for ${source.title}`}
+                className="max-sm:size-11 sm:order-3"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconDots />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto min-w-40">
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                disabled={!source.enabled || busy}
+                onClick={() => onAction("sync")}
+              >
+                Sync now
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={busy}
+                onClick={onRemove}
+                variant="destructive"
+              >
+                Remove
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ItemActions>
+    </Item>
   );
 }
