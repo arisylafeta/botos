@@ -13,7 +13,7 @@ export function OpenBotVersion({ className }: { className?: string }) {
   if (!version) return null;
   return (
     <span
-      className={cn("block truncate tabular-nums", className)}
+      className={cn("block truncate text-xs tabular-nums", className)}
       data-slot="openbot-version"
     >
       {/^\d/.test(version) ? `v${version}` : version}

@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "@/lib/utils";
 import {
   Empty,
@@ -36,15 +36,31 @@ const COLUMN_WIDTH: Record<Exclude<ShellWidth, "full">, string> = {
  */
 export function PageColumn({
   bar,
+  barContent,
+  barTitle,
   children,
   className,
   width = "prose",
 }: {
   bar: boolean;
+  /** What the bar holds (the sidebar toggle, a Back link). Drawn stuck to the top of the scroller. */
+  barContent?: React.ReactNode;
+  /** The page's title, shown in the bar once the page's own heading has scrolled away. */
+  barTitle?: string;
   children: React.ReactNode;
   className?: string;
   width?: Exclude<ShellWidth, "full">;
 }) {
+  /*
+   * Whether the heading has left the top of the scroller. One boolean that flips at a threshold,
+   * so scrolling re-renders this twice per trip, not once per frame.
+   */
+  const [scrolled, setScrolled] = React.useState(false);
+  const onScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const past = event.currentTarget.scrollTop > 56;
+    setScrolled((was) => (was === past ? was : past));
+  }, []);
+
   return (
     <>
       {/*
@@ -59,7 +75,37 @@ export function PageColumn({
        * Separate from the centred column below so the scrollbar rides the pane's edge instead of
        * appearing inside the measure with content either side of it.
        */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        data-slot="page-scroller"
+        onScroll={barContent ? onScroll : undefined}
+      >
+        {barContent ? (
+          /*
+           * The bar rides the top of the scroller. At rest it is bare, so the page reads as one
+           * sheet; once the heading has scrolled under it, it frosts over and says the page's name,
+           * as a large title collapses into a navigation bar. No rule under it: the blur is the edge.
+           */
+          <div
+            className={cn(
+              "sticky top-0 z-10 flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14",
+              scrolled && "liquid-bar",
+            )}
+            data-scrolled={scrolled ? "" : undefined}
+            data-slot="page-bar"
+          >
+            {barContent}
+            {/* Drawn only once the heading is gone, so the page never says its name twice at once. */}
+            {barTitle && scrolled ? (
+              <span
+                aria-hidden="true"
+                className="liquid-fade-in min-w-0 flex-1 truncate px-1.5 font-semibold text-sm"
+              >
+                {barTitle}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div
           className={cn(
             /*
@@ -240,13 +286,36 @@ export function PageEmpty({
   action,
   children,
   icon: Icon,
+  inline = false,
   title,
 }: {
   action?: React.ReactNode;
   children?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
+  /**
+   * One quiet line, for a section that is empty inside a card or between other rows, where a
+   * whole empty state would shout. The title (if any) leads the sentence; the action sits at its end.
+   */
+  inline?: boolean;
   title?: string;
 }) {
+  if (inline) {
+    return (
+      <div
+        className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm"
+        data-slot="empty"
+        data-variant="inline"
+      >
+        <p className="min-w-0 flex-1 text-pretty text-muted-foreground leading-relaxed">
+          {title ? (
+            <span className="font-medium text-foreground">{title}. </span>
+          ) : null}
+          {children}
+        </p>
+        {action}
+      </div>
+    );
+  }
   return (
     // `isolate` gives the pattern its own stacking context, so it sits behind the text, not on it.
     <Empty className="liquid-inset relative isolate mt-3 overflow-hidden rounded-card">

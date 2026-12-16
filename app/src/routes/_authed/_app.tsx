@@ -1,8 +1,11 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
-import { SelfHostBanner } from "@/components/layout/self-host-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
+import {
+  MobileTabBar,
+  MobileTabBarShell,
+} from "@/components/navigation/mobile-tab-bar";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { useActiveSkin } from "@/skins/registry";
 
@@ -23,21 +26,24 @@ function RouteComponent() {
 
   return (
     /*
-     * The content sits in a panel inset from the window, on the sidebar's tint, so the sidebar and
-     * the window's edge read as one frame and the page as the thing inside it. Before, the sidebar,
-     * the page and the cards on it were three near-identical whites told apart only by hairlines.
+     * The window is the backdrop: calm washes that the sidebar sits on directly. The page is a
+     * frosted panel inset 8px from the window's edge, so the sidebar and the edge read as one frame
+     * and the page as the thing floating in it. On a phone the panel is the whole screen.
      *
      * One viewport, never scrolls: panes scroll inside the panel, which is also what keeps its
      * rounded corners on screen. A growable shell lets the transcript's scroller size against the
      * page, grow it, and grow again. Admin and settings use the same panel.
      */
     <SidebarShell className="h-svh overflow-hidden">
-      <AppSidebar />
-      <SidebarInset className="min-h-0 overflow-hidden">
-        <UpdateBanner />
-        <SelfHostBanner />
-        <Outlet />
-      </SidebarInset>
+      <MobileTabBarShell>
+        <AppSidebar />
+        <SidebarInset className="min-h-0 overflow-hidden">
+          <UpdateBanner />
+          <Outlet />
+        </SidebarInset>
+        {/* Outside the panel: a blurred panel would become the bar's containing block. */}
+        <MobileTabBar />
+      </MobileTabBarShell>
     </SidebarShell>
   );
 }

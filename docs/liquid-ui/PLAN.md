@@ -526,6 +526,23 @@ Counts in scope (routes above + `components/{admin,audit,boundaries,learning,wha
 
 ---
 
+## QA directives — mandatory
+
+From the QA lead (15:00 and 15:30, 2026-12-16). These override anything softer above, including the earlier "keep the self-host banner" note. Every area ticks each one off in its round review file.
+
+Bar: "obviously liquid, smooth and premium", not "clean and default".
+1. Flat white cards on grey are NOT acceptable. The glass kit must be visibly in use on primary surfaces: GlassTabs (travelling lens) for every segmented/tab control, glass dialogs, glass popovers/menus/selects, glass cards and list rows with glass hover/press response, glass primary buttons, glass switches/checkboxes/sliders from the kit controls. Use A's primitives; if A hasn't shipped one yet, request it and build a thin local wrapper over the kit.
+2. Remove ALL upstream CopilotKit sales/marketing: the "Self-host OpenBot for your organization. Book a call" banner (A), and any "Book a call"/sales-calendar flows in onboarding or elsewhere (E: onboarding.tsx has a Book a call calendar step — remove that step/CTA cleanly, keep onboarding working). This is Ari's fork.
+3. Dialogs: strong scrim + real backdrop blur so content behind never bleeds through legibly; dialogs grow out of their trigger.
+4. Rows: no status dots perched on icon corners; graceful truncation; title/meta hierarchy; grouped actions that don't crowd titles; on mobile, actions collapse into an overflow menu/action sheet, switches are labelled.
+5. Screenshots must be of a healthy seeded preview. A 500/error screen or empty seed where data should exist is not a valid round.
+6. Motion: every interactive element has press/hover feedback with consistent spring/easing from PLAN.md; no stutter; reduced-motion respected.
+7. Polish checklist per screen: aligned baselines, consistent radii, 4/8 spacing rhythm, AA contrast on glass in both themes, no double borders, no orphan stock shadcn controls, mobile at 390px has no overflow or wrapped button soup.
+
+A's side of these (what every area inherits by merging `liquid-ui-A`): see "A — Foundation & shell" in STATUS.md.
+
+---
+
 ## 5. Tooling notes
 
 - `tools/liquid/preview.sh <L>`: per-area loopback preview from `/root/liquid-wt/<L>` (override `LIQUID_WT`), env + pids + logs in `/root/liquid-ui-work/preview/areas/<L>/`. It starts the shared `liquid-preview` Postgres if down, creates `openbot_<l>`, migrates, starts intelligence-lite + server + Vite, and seeds on first run (`LIQUID_NO_SEED=1` skips). Area `stop` never stops the shared database. If a screen is blank on a fresh start (`/api/me` 500, Bun Postgres `ERR_POSTGRES_UNSUPPORTED_INTEGER_SIZE`), run `preview.sh <L> restart`.
