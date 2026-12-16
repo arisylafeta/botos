@@ -278,7 +278,7 @@
  */
 :root[data-skin="opendots"] [data-opendots-main] [data-slot="detail-pane"] {
   background: var(--opendots-pane);
-  border-left-color: var(--opendots-line);
+  border-color: var(--opendots-line);
 }
 
 :root[data-skin="opendots"]

@@ -205,14 +205,25 @@ body {
     background: transparent;
   }
 
+  /* A translucent thumb, so a scrollbar reads the same on the frame, the panel and a card. */
   ::-webkit-scrollbar-thumb {
-    background: var(--border);
+    background: color-mix(in oklch, var(--foreground) 14%, transparent);
     border-radius: 5px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklch, var(--foreground) 24%, transparent);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 14%, transparent)
+      transparent;
+  }
+
+  /* Selected text takes the one accent. */
+  ::selection {
+    background: color-mix(in oklch, var(--ring) 28%, transparent);
   }
 }
 
