@@ -90,7 +90,10 @@ Open issues:
 
 Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it and notes the commit.
 
--
+- [ ] (D) `components/layout/page-shell.tsx` — on mobile, Admin has only the lone sidebar icon in the bar: show the page title (and Back) in the 56px bar once the header scrolls away, per PLAN §4.2 "Layouts". D cannot do this from the routes — 2026-12-16
+- [ ] (D) `liquid.css` — D draws its own cards/insets/rows through `components/manage/liquid-parts.css` (`.mg-card`, `.mg-inset`, `.mg-row`, `.mg-pressable`, `.mg-divider`, `.mg-action-bar`), reading `--glass-hairline`, `--glass-highlight`, `--glass-shadow-1/2`, `--surface-hover/pressed/selected`, `--radius-*`, `--dur-*`, `--ease-out`, `--glass-blur-bar`, `--warning` with fallbacks. When `.liquid-card`/`.liquid-inset`/`.liquid-bar` land, D swaps the strings in `liquid-parts.tsx` (`surface`) and deletes the CSS. Please keep those token names — 2026-12-16
+- [ ] (D) `components/liquid` — `useConfirm()` (kit `GlassDialog`) for Admin's destructive confirms (remove a person, delete a skill, a rule, a credential); D keeps `ui/dialog` confirms until it exists — 2026-12-16
+- [ ] (D) `components/layout/page-parts.tsx` — `PageEmpty` without the dashed border and dot grid, and a one-line variant for an empty section inside a card — 2026-12-16
 
 ## Requests between areas (non-A)
 
