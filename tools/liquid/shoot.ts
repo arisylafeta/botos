@@ -264,7 +264,9 @@ async function loadParams(base: string) {
     c.kind === "group" ||
     c.isGroup === true ||
     c.group === true ||
-    c.type === "group";
+    c.type === "group" ||
+    // The channels list carries no kind: a group is a conversation with more than one Bot.
+    (Array.isArray(c.agentIds) && c.agentIds.length > 1);
   const server = plugins?.servers?.[0];
   const rules = policy?.policy?.rules ?? policy?.rules ?? [];
   const p: Record<string, string | undefined> = {
@@ -448,8 +450,50 @@ await pool(shots, CONC, async ({ job, vp, theme, state }) => {
       await state.run(page);
       await page.waitForTimeout(400);
     }
-    await page.screenshot({ path: join(OUT, file) });
-    Object.assign(entry, { file, status });
+    // A frame with nothing drawn is not a shot: wait for words on screen, and take the frame again
+    // when it comes out as one flat colour (a redirect caught mid-way, or the software renderer
+    // dropping a frame under load). A frame that stays empty is reported as blank, never as ok.
+    let blank = false;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const words = await page
+        .waitForFunction(
+          () => {
+            const scope =
+              document.querySelector('[role="dialog"],[role="alertdialog"]') ??
+              document.querySelector("main") ??
+              document.body;
+            const walker = document.createTreeWalker(
+              scope,
+              NodeFilter.SHOW_TEXT,
+            );
+            while (walker.nextNode()) {
+              const node = walker.currentNode;
+              if ((node.textContent ?? "").trim().length < 2) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const box = range.getBoundingClientRect();
+              if (
+                box.width > 2 &&
+                box.height > 2 &&
+                box.bottom > 0 &&
+                box.top < innerHeight
+              )
+                return true;
+            }
+            return false;
+          },
+          undefined,
+          { timeout: 8000, polling: 200 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      const png: Uint8Array = await page.screenshot({ path: join(OUT, file) });
+      // One flat colour compresses to a few kilobytes at either size.
+      blank = !words || png.byteLength < 9000;
+      if (!blank) break;
+      await page.waitForTimeout(1500);
+    }
+    Object.assign(entry, { file, status: blank ? "blank" : status });
   } catch (e) {
     const msg = String((e as Error).message).split("\n")[0];
     entry.status = e instanceof Skip ? `skipped: ${msg}` : `error: ${msg}`;
@@ -484,7 +528,9 @@ const stateSkips = report.filter(
 );
 const errs = report.filter(
   (r) =>
-    String(r.status).startsWith("error") || String(r.status).startsWith("http"),
+    String(r.status).startsWith("error") ||
+    String(r.status).startsWith("http") ||
+    r.status === "blank",
 );
 const withConsole = by((r) => Number(r.consoleErrors) > 0);
 console.log(

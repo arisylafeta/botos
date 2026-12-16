@@ -1,30 +1,45 @@
 #!/usr/bin/env bash
-# Per-area preview of the liquid UI redesign (local only, loopback, single-user mode).
-#   tools/liquid/preview.sh <A-F> [start|stop|status|restart|logs]   (default: start)
+# Preview of the liquid UI redesign (local only, loopback, single-user mode).
+#   tools/liquid/preview.sh <A-F|int> [start|stop|status|restart|logs]   (default: start)
 # Area L (index i = 0..5): code from /root/liquid-wt/<L> (override with LIQUID_WT),
 #   app 4411+i · server 4421+i · intelligence-lite 4431+i · database openbot_<l>
 #   in the shared liquid-preview Postgres on 127.0.0.1:4320.
-# Stopping an area kills only that area's process groups; the shared database stays up.
+# int (the merged liquid-ui branch): code from the checkout this script lives in (override with
+#   LIQUID_WT), app 4419 · server 4429 · intelligence-lite 4439 · database openbot_int.
+# Stopping kills only that preview's process groups; the shared database stays up.
+# Set LIQUID_BUN_DIR to a directory holding the Bun to run with (the repo pins 1.4.3; on the
+# system's 1.3.14 the server's Postgres driver can hang under parallel queries).
 set -euo pipefail
 
 LETTER="${1:-}"; ACTION="${2:-start}"
-case "$LETTER" in A|B|C|D|E|F) ;; a|b|c|d|e|f) LETTER="$(echo "$LETTER" | tr a-f A-F)" ;;
-  *) echo "usage: $0 <A-F> [start|stop|status|restart|logs]" >&2; exit 2 ;; esac
-IDX=$(( $(printf '%d' "'$LETTER") - 65 ))
-LOWER="$(echo "$LETTER" | tr A-F a-f)"
-APP_PORT=$((4411 + IDX)); SERVER_PORT=$((4421 + IDX)); INTEL_PORT=$((4431 + IDX))
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -n "${LIQUID_BUN_DIR:-}" ] && [ -x "$LIQUID_BUN_DIR/bun" ] && export PATH="$LIQUID_BUN_DIR:$PATH"
+case "$LETTER" in
+  A|B|C|D|E|F) ;;
+  a|b|c|d|e|f) LETTER="$(echo "$LETTER" | tr a-f A-F)" ;;
+  int|INT) LETTER="INT" ;;
+  *) echo "usage: $0 <A-F|int> [start|stop|status|restart|logs]" >&2; exit 2 ;; esac
+if [ "$LETTER" = "INT" ]; then
+  LOWER="int"; APP_PORT=4419; SERVER_PORT=4429; INTEL_PORT=4439
+  DEFAULT_WT="$(cd "$HERE/../.." && pwd)"
+else
+  IDX=$(( $(printf '%d' "'$LETTER") - 65 ))
+  LOWER="$(echo "$LETTER" | tr A-F a-f)"
+  APP_PORT=$((4411 + IDX)); SERVER_PORT=$((4421 + IDX)); INTEL_PORT=$((4431 + IDX))
+  DEFAULT_WT="/root/liquid-wt/$LETTER"
+fi
 for p in "$APP_PORT" "$SERVER_PORT" "$INTEL_PORT"; do
-  if [ "$p" -lt 4411 ] || [ "$p" -gt 4436 ]; then echo "refusing port $p (allowed 4411-4436)" >&2; exit 1; fi
+  if [ "$p" -lt 4411 ] || [ "$p" -gt 4439 ]; then echo "refusing port $p (allowed 4411-4439)" >&2; exit 1; fi
 done
 
-WT="${LIQUID_WT:-/root/liquid-wt/$LETTER}"
+WT="${LIQUID_WT:-$DEFAULT_WT}"
 PREVIEW="/root/liquid-ui-work/preview"
 AREA_DIR="$PREVIEW/areas/$LETTER"
 RUN="$AREA_DIR/run"
 ENV_FILE="$AREA_DIR/preview.env"
 DB="openbot_$LOWER"
 PG="postgres://openbot:openbot@127.0.0.1:4320"
-SEED="$(cd "$(dirname "$0")" && pwd)/seed.ts"
+SEED="$HERE/seed.ts"
 mkdir -p "$RUN"
 
 write_env() {
