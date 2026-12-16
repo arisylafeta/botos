@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, type ReactElement } from "react";
+import { createElement, isValidElement, type ReactElement } from "react";
 import type { GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,16 @@ const SIZE = {
   lg: "h-12 gap-2 rounded-full px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
   xl: "h-16 gap-2.5 rounded-full px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
 } as const;
+
+/**
+ * The `asChild` element with no `children` prop at all. The button draws the icon and the label
+ * itself and Base UI merges the render element's own props last, so a `children: undefined` left on
+ * it would win and the button would come out empty.
+ */
+function withoutChildren(child: ReactElement<{ children?: React.ReactNode }>) {
+  const { children: _children, ...props } = child.props;
+  return createElement(child.type, { ...props, key: child.key });
+}
 
 /**
  * The one primary action of a view: tinted glass in `--primary`, a step larger than `Button`.
@@ -43,7 +53,7 @@ export function PrimaryButton({
     <Button
       className={cn(SIZE[size ?? "md"], className)}
       data-slot="primary-button"
-      render={child ? cloneElement(child, { children: undefined }) : undefined}
+      render={child ? withoutChildren(child) : undefined}
       // The kit button's native props are a button's own; only its glass knobs were dropped.
       {...(rest as React.ComponentProps<typeof Button>)}
     >
