@@ -8,7 +8,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | Area | Owner scope | Worktree / branch | Ports (app/server/intel) | Status | Last screenshot round | Last motion check | Typecheck · lint · build |
 |---|---|---|---|---|---|---|---|
 | A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | review round 1 | 1 | — | green · green · — |
-| B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | review round 3 | round 2 | round 3 (running) | typecheck green · biome green · build pending |
+| B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | done | round 4 | round 4 (before/after/reduced, numbers in `reviews/B-round-4.md`) | typecheck green · biome green (area files) · build green · 80 targeted tests pass |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
@@ -40,15 +40,17 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Home / new conversation | review round 3 | Wash of colour behind a frosted composer, Bots as kit glass tiles (`GlassButton asChild`), tinted glass send. `/channel/new`: To capsule, float picker, the picked Bot introduced in the middle |
-| Channel + group thread, composer | review round 3 | One borderless `ConversationHeader`, lens composer (`components/channels/chat-liquid.css`), lit own-message bubble, shimmer loading, error `Notice` with Try again |
-| Messages, tool-call / computer cards, run states | review round 3 | Streamdown tables/code on cards, tool lines with shimmer text, Computer drawer on `SegmentedTabs`, control strip one row |
-| Approvals (inline + settings components) | review round 3 | Decision card is a lens while it waits with a tinted glass answer. `/approvals` itself is a redirect to E's `/settings/approvals`, which draws this area's `components/approvals` |
+| Home / new conversation | done | Wash of colour behind a frosted composer, Bots as CSS glass tiles (`.chat-tile`; the kit's glass redraws on every key press, measured in `reviews/B-round-4.md`), tinted kit glass send. `/channel/new`: To capsule, float picker, the picked Bot introduced in the middle |
+| Channel + group thread, composer | done | One borderless `ConversationHeader`, lens composer (`components/channels/chat-liquid.css`), lit own-message bubble, shimmer loading, error `Notice` with Try again |
+| Messages, tool-call / computer cards, run states | done | Streamdown tables/code on cards, tool lines with shimmer text, Computer drawer on `SegmentedTabs`, control strip one row |
+| Approvals (inline + settings components) | done | Decision card is a lens while it waits with a tinted glass answer. `/approvals` itself is a redirect to E's `/settings/approvals`, which draws this area's `components/approvals` |
 
 Notes for other areas:
 - `components/channels/chat-liquid.css` is this area's own stylesheet (the composer lens, Home's wash, the own-message bubble, the packaged chat's composer). It reads A's tokens only.
 - `InlineNotice` (`components/channels`) is now a thin name over A's `Notice`.
 - `tools/liquid/scenarios-chat.ts` holds the chat motion scenarios (`motion.ts --scenarios-file`).
+- **For every area that puts kit glass near a text field:** the kit's engine wakes all of its glass on every `keydown`/`keyup` on the window. Small glass is fine; clear glass the size of a card beside an input took typing to under 8fps on the software renderer.
+- `components/channels/glass.tsx` `GlassAction`: the kit's `GlassLayer` on a real `<button>` that keeps `data-slot` (the kit's `GlassButton` overwrites it).
 
 Open issues:
 - `/bot` with no messages is an empty canvas above the composer: the packaged chat owns that list.
@@ -121,7 +123,8 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 
 - [ ] (B) `ui/bubble.tsx` — a `mine` variant (a person's own message): this area fills it from the call site through `.chat-bubble-mine` in `components/channels/chat-liquid.css`, outside the cascade layers, because the variant's fill is set from the parent with a selector no class on the content can beat. Spec: gradient `color-mix(in oklab, var(--ring) 17%→11%, var(--card))` (dark 32%→22%), border `--ring` 24% (dark white 9%), top highlight, `rounded-card` with `rounded-br-xs` — 2026-12-16
 - [ ] (B) `ui/combobox.tsx` — draw the popup as `.liquid-float rounded-card` with `.liquid-pop`; this area dresses its two (`/channel/new` To picker, the model picker) through `components/channels/float-styles.ts` meanwhile — 2026-12-16
-- [ ] (B) `components/liquid/icon-button.tsx` — pass `type`, `title` and `data-*` through is already fine; please keep `material="tinted"` + a `bg-*` class working (the composer's send button and the Computer button's needs-you state use it) — 2026-12-16
+- [ ] (B) `ui/dialog.tsx` — the scrim dims but does not blur; the page behind a form dialog (group People) stays legible (QA directive 3) — 2026-12-16
+- [ ] (B) `components/liquid/icon-button.tsx` — please keep `material="tinted"` + a `bg-*` class working (the composer's send button and the Computer button's needs-you state use it) — 2026-12-16
 - [ ] (B) `tools/liquid/shoot.ts` — fill `/group/$channelId` from a channel with more than one Bot (`agentIds.length > 1`); today it uses the first channel, a one-to-one, and shoots the error state — 2026-12-16
 
 ## Requests between areas (non-A)

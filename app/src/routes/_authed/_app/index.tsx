@@ -16,7 +16,6 @@ import {
   toAgentOptions,
 } from "@/components/channels/composer";
 import { heldFileOf } from "@/components/channels/composer/attachments";
-import { GlassTileLayer, glassTile } from "@/components/channels/glass";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
 import { BusinessLink } from "@/components/edition/business-link";
@@ -426,7 +425,14 @@ function ExploreSection({
         </h2>
         {action}
       </div>
-      <div className="mt-3">{children}</div>
+      {/*
+       * The tiles' own wash: the two side fields of colour, behind the tiles and reaching a
+       * little past them.
+       */}
+      <div className="chat-tiles relative isolate mt-3">
+        <div aria-hidden="true" className="chat-aurora-tiles liquid-fade-in" />
+        {children}
+      </div>
     </section>
   );
 }
@@ -434,34 +440,39 @@ function ExploreSection({
 /**
  * One Bot to start a conversation with: its orb, its name and what it is for, on one line each.
  *
- * A tile of the kit's clear glass over Home's wash (`glassTile`): it swells under the pointer and
- * gives under the press like every glass button, and it is the link itself. At most four are drawn. The words are
- * the glass's own tone (it reads its backdrop), the second line the same colour at less strength:
- * the muted token is measured against the panel, not against glass.
+ * A glass tile over the wash, drawn in CSS (`.chat-tile`): translucent, lit along its top edge,
+ * the wash's colour coming through it. Not the kit's WebGL glass, and that was measured, not
+ * assumed: the kit wakes every piece of its glass on each key press anywhere on the page, and two
+ * clear tiles beside the composer took typing from 60 frames a second to under 8 with 26 tasks over
+ * 100ms (software renderer; docs/liquid-ui/reviews/B-round-4.md). The whole tile is the link; it
+ * lights up under the pointer and gives a little under the press.
  */
 function ExploreBot({ agent }: { agent: AgentProfile }) {
   return (
     <Link
-      {...glassTile("h-16 w-full min-w-0 gap-3 px-3 text-left text-sm")}
+      className="chat-tile liquid-press group/tile flex h-16 w-full min-w-0 items-center gap-3 rounded-[18px] px-3 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
       search={{ agent: agent.id }}
       to="/channel/new"
     >
-      {/* Bends the wash and nothing else: see `GlassTileLayer`. */}
-      <GlassTileLayer backdrop=".chat-hero" />
-      <span aria-hidden="true" className="flex shrink-0">
+      <span aria-hidden="true" className="relative flex shrink-0">
         <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="relative flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium text-sm" title={agent.name}>
           {agent.name}
         </span>
         <span
-          className="truncate text-xs opacity-70 max-sm:text-sm"
+          className="truncate text-muted-foreground text-xs max-sm:text-sm"
           title={agent.roleDescription}
         >
           {agent.roleDescription}
         </span>
       </span>
+      <IconChevronRight
+        aria-hidden
+        className="relative -mr-1 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100 max-sm:hidden"
+        stroke={1.75}
+      />
     </Link>
   );
 }
