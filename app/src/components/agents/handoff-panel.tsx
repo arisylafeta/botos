@@ -2,11 +2,8 @@ import { IconArrowsExchange, IconBolt, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import {
   Item,
   ItemActions,
@@ -82,17 +79,17 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
     >
       {/* Facts about the deployment rather than rows to act on, so said as sentences. */}
       {enabled ? null : (
-        <PageEmpty icon={IconArrowsExchange} title="Handoffs are off">
+        <BotEmpty icon={IconArrowsExchange} title="Handoffs are off">
           An admin turned off handing work between Bots. These settings are
           kept, and they apply again once it's back on.
-        </PageEmpty>
+        </BotEmpty>
       )}
 
       {grantable ? null : (
-        <PageEmpty icon={IconLock} title="Can't hand off work">
+        <BotEmpty icon={IconLock} title="Can't hand off work">
           This Bot can't hand work to other Bots. Other Bots can still hand work
           to it.
-        </PageEmpty>
+        </BotEmpty>
       )}
 
       {setGrant.error ? (
@@ -102,12 +99,12 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
       ) : null}
 
       {grantable && total === 0 ? (
-        <PageEmpty icon={IconBolt} title="No other Bots yet">
+        <BotEmpty icon={IconBolt} title="No other Bots yet">
           When there are more, you can let this Bot ask them here.
-        </PageEmpty>
+        </BotEmpty>
       ) : null}
       {candidates.length > 0 ? (
-        <PageRows>
+        <BotRows>
           {candidates.map((candidate, index) => (
             <Fragment key={candidate.id}>
               {index > 0 ? <Separator /> : null}
@@ -149,13 +146,13 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       ) : null}
 
       {canGrant ? null : (
-        <PageEmpty icon={IconLock} title="Set by an admin">
+        <BotEmpty icon={IconLock} title="Set by an admin">
           An admin decides which Bots this one can ask.
-        </PageEmpty>
+        </BotEmpty>
       )}
     </PageSection>
   );

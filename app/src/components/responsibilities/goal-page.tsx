@@ -14,10 +14,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
-import { LoadingRows } from "@/components/layout/loading-rows";
+import { BotRows, RowsShimmer } from "@/components/bots/liquid";
 import {
   PageCard,
-  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
@@ -257,7 +256,7 @@ export function GoalPage({
     >
       {/* What can be done to it now. The page title names it, so this first section has no heading. */}
       <PageSection>
-        <PageRows>
+        <BotRows>
           {goal.status !== "completed" ? (
             <>
               <Item size="sm">
@@ -373,7 +372,7 @@ export function GoalPage({
             }}
             title="Delete goal"
           />
-        </PageRows>
+        </BotRows>
         {action.error ? (
           <p className="mt-3 text-destructive text-sm" role="alert">
             {action.error.message}
@@ -484,7 +483,7 @@ export function GoalPage({
 
       {standing.length ? (
         <PageSection title="Where it stands">
-          <PageRows>
+          <BotRows>
             {standing.map(({ key, label, icon: Icon, text }, index) => (
               <Fragment key={key}>
                 {index > 0 ? <Separator /> : null}
@@ -499,7 +498,7 @@ export function GoalPage({
                 </Item>
               </Fragment>
             ))}
-          </PageRows>
+          </BotRows>
         </PageSection>
       ) : null}
 
@@ -511,7 +510,7 @@ export function GoalPage({
 
       {goal.subscriptions.length > 0 ? (
         <PageSection title="Events">
-          <PageRows>
+          <BotRows>
             {goal.subscriptions.map((subscription, index) => (
               <Fragment
                 key={`${subscription.source}:${subscription.eventType}`}
@@ -531,7 +530,7 @@ export function GoalPage({
                 </Item>
               </Fragment>
             ))}
-          </PageRows>
+          </BotRows>
         </PageSection>
       ) : null}
 
@@ -609,7 +608,7 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
   return (
     <PageSection title="Runs">
       {runs.isPending ? (
-        <LoadingRows className="mt-4" label="Loading its runs" rows={2} />
+        <RowsShimmer className="mt-4" label="Loading its runs" rows={2} />
       ) : runs.error ? (
         <div className="mt-4 flex flex-wrap items-center gap-3" role="alert">
           <p className="text-destructive text-sm">
@@ -626,7 +625,7 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
           </Button>
         </div>
       ) : runs.data.length ? (
-        <PageRows>
+        <BotRows>
           {runs.data.map((run, index) => (
             <Fragment key={run.id}>
               {index > 0 ? <Separator /> : null}
@@ -670,7 +669,7 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       ) : (
         <p className="mt-4 text-muted-foreground text-sm">No runs yet.</p>
       )}

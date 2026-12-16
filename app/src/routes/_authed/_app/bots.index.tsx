@@ -9,12 +9,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { BotRoster } from "@/components/bots/bot-roster";
-import {
-  PageRows,
-  PageSection,
-  PageShell,
-} from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import { BotRows, PrimaryAction } from "@/components/bots/liquid";
+import { PageSection, PageShell } from "@/components/layout/page-shell";
 import {
   Item,
   ItemActions,
@@ -46,16 +42,11 @@ function BotsPage() {
   return (
     <PageShell
       action={
-        <Button
-          render={(props) => (
-            <Link {...props} search={{ new: true }} to="/bots" />
-          )}
-          size="sm"
-          variant="ghost"
-        >
-          <IconPlus />
-          New Bot
-        </Button>
+        <PrimaryAction asChild icon={<IconPlus />} iconPosition="start">
+          <Link search={{ new: true }} to="/bots">
+            New Bot
+          </Link>
+        </PrimaryAction>
       }
       description={
         personal
@@ -100,7 +91,7 @@ function WhatYourBotsLearn() {
   const memory = useOffersMemory();
   return (
     <PageSection title="What your Bots learn">
-      <PageRows>
+      <BotRows>
         {memory ? (
           <>
             <Item render={<Link to="/memory" />} size="sm">
@@ -134,7 +125,7 @@ function WhatYourBotsLearn() {
             <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
           </ItemActions>
         </Item>
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }

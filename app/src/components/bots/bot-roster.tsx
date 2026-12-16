@@ -1,18 +1,20 @@
-import { IconBolt, IconChevronRight, IconPlus } from "@tabler/icons-react";
+import { IconBolt, IconChevronRight } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   attentionSummary,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  BotEmpty,
+  BotRows,
+  InlineError,
+  Pill,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { Button } from "@/components/ui/button";
@@ -57,32 +59,24 @@ export function BotRoster() {
   if (agents.isPending)
     return (
       <PageSection>
-        <LoadingRows label="Loading your Bots" media="avatar" />
+        <RowsShimmer label="Loading your Bots" media="avatar" />
       </PageSection>
     );
   // Only when nothing ever loaded: a failed background refetch keeps the roster it had.
   if (agents.data === undefined) {
     return (
-      <p className="mt-6 text-destructive text-sm" role="alert">
-        Couldn't load your Bots. Reload the page.
-      </p>
+      <InlineError
+        onRetry={() => void agents.refetch()}
+        retrying={agents.isFetching}
+      >
+        Couldn't load your Bots.
+      </InlineError>
     );
   }
   // Every Bot stays in its own section; what it waits on is on the board above, by name.
   const { pinned, yours, shared } = groupRoster(agents.data);
   const available = pinned.length + yours.length + shared.length;
   const hiddenCount = hidden.data?.length ?? 0;
-  const newBot = (
-    <Button
-      render={(props) => <Link {...props} search={{ new: true }} to="/bots" />}
-      size="sm"
-      variant="outline"
-    >
-      <IconPlus />
-      New Bot
-    </Button>
-  );
-
   return (
     <>
       {/*
@@ -117,28 +111,16 @@ export function BotRoster() {
         // Waits for the hidden list, so it never says "No Bots yet" to someone who hid theirs.
         hidden.isPending ? null : (
           <PageSection>
-            <PageEmpty
-              action={newBot}
+            <BotEmpty
               icon={IconBolt}
               title={hiddenCount ? "No Bots on your list" : "No Bots yet"}
             >
               {hiddenCount
-                ? "The Bots you hid are below. Create a Bot for a specific job."
-                : "Create a Bot for a specific job."}
-            </PageEmpty>
+                ? "The Bots you hid are below. Create one for a specific job with New Bot."
+                : "A Bot does one job for you. Create the first with New Bot."}
+            </BotEmpty>
           </PageSection>
         )
-      ) : yours.length === 0 ? (
-        <p className="mt-12 text-muted-foreground text-sm">
-          Create a Bot for a specific job.{" "}
-          <Link
-            className="font-medium text-foreground underline underline-offset-4"
-            search={{ new: true }}
-            to="/bots"
-          >
-            New Bot
-          </Link>
-        </p>
       ) : null}
       <DoneTasks done={list.done} />
       {hidden.data?.length ? (
@@ -186,14 +168,14 @@ function RosterRows({
   byId: Map<string, BotAttention>;
 }) {
   return (
-    <PageRows>
+    <BotRows>
       {agents.map((agent, index) => (
         <Fragment key={agent.id}>
           {index > 0 ? <Separator /> : null}
           <RosterRow agent={agent} state={byId.get(agent.id)} />
         </Fragment>
       ))}
-    </PageRows>
+    </BotRows>
   );
 }
 
@@ -209,11 +191,7 @@ function RosterRow({
   agent: AgentProfile;
   state: BotAttention | undefined;
 }) {
-  const summary = state
-    ? [state.paused ? "Paused" : "", attentionSummary(state)]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
+  const summary = state ? attentionSummary(state) : "";
   const waiting = state ? waitingOnYou(state) : 0;
   return (
     <Item
@@ -221,7 +199,7 @@ function RosterRow({
       size="sm"
     >
       <ItemMedia>
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={28} />
+        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{agent.name}</ItemTitle>
@@ -230,12 +208,9 @@ function RosterRow({
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        {waiting > 0 ? (
-          <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium text-primary-foreground tabular-nums">
-            {waiting}
-          </span>
-        ) : null}
-        <IconChevronRight className="size-4 text-muted-foreground" />
+        {state?.paused ? <Pill>Paused</Pill> : null}
+        {waiting > 0 ? <Pill tone="primary">{waiting}</Pill> : null}
+        <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </ItemActions>
     </Item>
   );

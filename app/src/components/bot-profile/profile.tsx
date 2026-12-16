@@ -1,14 +1,18 @@
-import {
-  IconBell,
-  IconChevronRight,
-  IconMessage,
-  IconPlayerPause,
-} from "@tabler/icons-react";
+import { IconBell, IconMessage, IconPlayerPause } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import {
+  BotCard,
+  BotRows,
+  InlineError,
+  PrimaryAction,
+  RowsShimmer,
+  useDelayed,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -44,6 +48,7 @@ import {
   requestNotificationPermission,
   useNotificationPermission,
 } from "@/lib/notifications/permission";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { BotActivityGlance, BotActivityRow } from "./activity";
 import { BotPausedBanner } from "./pause-banner";
@@ -78,23 +83,35 @@ export function BotProfile({
 
   return (
     <>
-      <div className="mt-6 flex items-center gap-3">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={40} />
-        <div className="min-w-0">
-          {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
-          {agent.title && (
-            <p className="line-clamp-3 text-pretty font-medium">
-              {shownSubtitle(agent.title)}
+      <BotCard className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
+          <div className="min-w-0">
+            {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
+            {agent.title && (
+              <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
+                {shownSubtitle(agent.title)}
+              </p>
+            )}
+            <p className="mt-0.5 line-clamp-2 text-pretty text-muted-foreground text-sm leading-relaxed">
+              {agent.roleDescription}
             </p>
-          )}
-          <p className="line-clamp-2 text-muted-foreground text-sm">
-            {agent.roleDescription}
-          </p>
+          </div>
         </div>
-      </div>
-      <div className="mt-4">
-        <BotPausedBanner agentId={agent.id} />
-      </div>
+        {/* The page's one bold action: talking to the Bot is what most visits are for. */}
+        <PrimaryAction
+          asChild
+          className="max-sm:w-full"
+          icon={<IconMessage />}
+          iconPosition="start"
+          size="md"
+        >
+          <Link search={{ agent: agent.id }} to="/channel/new">
+            Message
+          </Link>
+        </PrimaryAction>
+      </BotCard>
+      <BotPausedBanner agentId={agent.id} />
 
       {/* Its questions and approvals, its tasks, and what its check-ins found, in one card. */}
       <BotNeedsYou agentId={agent.id} />
@@ -106,12 +123,17 @@ export function BotProfile({
         {agent.canManage ? (
           <SharedAppNotice botId={agent.id} reason="publish" />
         ) : null}
-        {lifecycle.isPending ? null : lifecycle.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load this Bot's settings. Reload the page.
-          </p>
+        {lifecycle.isPending ? (
+          <RowsShimmer label="Loading this Bot's settings" rows={3} />
+        ) : lifecycle.error ? (
+          <InlineError
+            onRetry={() => void lifecycle.refetch()}
+            retrying={lifecycle.isFetching}
+          >
+            Couldn't load this Bot's settings.
+          </InlineError>
         ) : (
-          <PageRows>
+          <BotRows>
             <Item size="sm">
               <ItemMedia variant="icon">
                 <IconPlayerPause />
@@ -209,24 +231,8 @@ export function BotProfile({
                 </Item>
               </>
             ) : null}
-            <Separator />
-            <Item
-              render={<Link to="/channel/new" search={{ agent: agent.id }} />}
-              size="sm"
-            >
-              <ItemMedia variant="icon">
-                <IconMessage />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Message {agent.name}</ItemTitle>
-                <ItemDescription>Start a conversation.</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 text-muted-foreground" />
-              </ItemActions>
-            </Item>
             <BotActivityRow agentId={agent.id} />
-          </PageRows>
+          </BotRows>
         )}
       </PageSection>
 
@@ -235,5 +241,33 @@ export function BotProfile({
       {settings}
       {manage}
     </>
+  );
+}
+
+/** The profile before the Bot has loaded: the hero's box and the first card, at their sizes. */
+export function BotProfileShimmer() {
+  const shown = useDelayed();
+  return (
+    <Loading label="Loading this Bot">
+      <div
+        aria-hidden
+        className={cn(
+          "transition-opacity duration-150",
+          shown ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <BotCard className="flex items-center gap-4">
+          <ShimmerBar h={56} round w={56} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <ShimmerBar h={14} w={168} />
+            <ShimmerBar className="max-w-[70%]" h={11} w={320} />
+          </div>
+        </BotCard>
+        <div className="mt-12">
+          <ShimmerBar h={14} w={72} />
+        </div>
+      </div>
+      <RowsShimmer label="Loading this Bot's settings" rows={3} />
+    </Loading>
   );
 }

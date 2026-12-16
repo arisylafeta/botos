@@ -14,11 +14,8 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -188,16 +185,16 @@ function ActivitySection({
   return (
     <PageSection title={title}>
       {items.length === 0 ? (
-        <PageEmpty icon={IconHistory}>{empty}</PageEmpty>
+        <BotEmpty icon={IconHistory}>{empty}</BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {items.map((item, index) => (
             <Fragment key={item.id}>
               {index > 0 ? <Separator /> : null}
               <ActivityRow agentId={agentId} item={item} live={live} />
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -237,7 +234,7 @@ export function BotActivityGlance({ agentId }: { agentId: string }) {
   if (activity.isPending || upcoming.length === 0) return null;
   return (
     <PageSection title="Activity">
-      <PageRows>
+      <BotRows>
         {upcoming.map(({ item, live }) => (
           <Fragment key={item.id}>
             <ActivityRow agentId={agentId} item={item} live={live} />
@@ -245,7 +242,7 @@ export function BotActivityGlance({ agentId }: { agentId: string }) {
           </Fragment>
         ))}
         <AllActivityItem activity={activity.data} agentId={agentId} />
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }
@@ -405,7 +402,7 @@ export function BotActivitySections({ agentId }: { agentId: string }) {
         title="In progress"
       />
       <PageSection title="Scheduled">
-        <PageRows>
+        <BotRows>
           {activity.data.scheduled
             .filter((item) => !isRoutine(item))
             .map((item) => (
@@ -444,7 +441,7 @@ export function BotActivitySections({ agentId }: { agentId: string }) {
               <IconChevronRight className="size-4 text-muted-foreground" />
             </ItemActions>
           </Item>
-        </PageRows>
+        </BotRows>
       </PageSection>
       <ActivitySection
         agentId={agentId}
@@ -473,7 +470,7 @@ function BotActionsSection({ agentId }: { agentId: string }) {
   if (!personal && !admin) return null;
   return (
     <PageSection title="Actions">
-      <PageRows>
+      <BotRows>
         <Item
           render={
             personal ? (
@@ -498,7 +495,7 @@ function BotActionsSection({ agentId }: { agentId: string }) {
             <IconChevronRight className="size-4 text-muted-foreground" />
           </ItemActions>
         </Item>
-      </PageRows>
+      </BotRows>
     </PageSection>
   );
 }

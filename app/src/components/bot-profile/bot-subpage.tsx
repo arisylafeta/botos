@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type * as React from "react";
+import { InlineError, RowsShimmer } from "@/components/bots/liquid";
 import { PageShell } from "@/components/layout/page-shell";
 import { type AgentProfile, agentQueryOptions } from "@/lib/agents/queries";
 
@@ -34,10 +35,15 @@ export function BotSubpage({
       description={description}
       title={title}
     >
-      {agent.isPending ? null : agent.error ? (
-        <p className="mt-6 text-destructive text-sm" role="alert">
+      {agent.isPending ? (
+        <RowsShimmer label={`Loading ${title}`} rows={3} />
+      ) : agent.error ? (
+        <InlineError
+          onRetry={() => void agent.refetch()}
+          retrying={agent.isFetching}
+        >
           Couldn't open this Bot. It may not be shared with you.
-        </p>
+        </InlineError>
       ) : (
         children(agent.data)
       )}

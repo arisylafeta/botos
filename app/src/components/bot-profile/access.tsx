@@ -8,11 +8,8 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import {
   AppAccessAction,
   appAccessSentence,
@@ -182,7 +179,7 @@ function YourApps({ agent }: { agent: AgentProfile }) {
           Couldn't load your apps. Reload the page.
         </p>
       ) : rows.length === 0 ? (
-        <PageEmpty
+        <BotEmpty
           action={
             <Button
               render={(props) => <Link {...props} to="/connections" />}
@@ -197,9 +194,9 @@ function YourApps({ agent }: { agent: AgentProfile }) {
           title="No apps to give yet"
         >
           Connect an app to let your Bots use it.
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {rows.map((app, index) => {
             const granted = app.access?.granted ?? false;
             const locked = granted && !app.access?.givenByOwner;
@@ -242,7 +239,7 @@ function YourApps({ agent }: { agent: AgentProfile }) {
               </Fragment>
             );
           })}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -282,7 +279,7 @@ function YourSkills({ agentId }: { agentId: string }) {
           Couldn't load your skills. Reload the page.
         </p>
       ) : skills.length === 0 ? (
-        <PageEmpty
+        <BotEmpty
           action={
             <Button
               render={(props) => <Link {...props} to="/skills" />}
@@ -297,9 +294,9 @@ function YourSkills({ agentId }: { agentId: string }) {
           title="No skills yet"
         >
           Skills you write show up here.
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {skills.map((skill, index) => (
             <Fragment key={skill.slug}>
               {index > 0 ? <Separator /> : null}
@@ -330,7 +327,7 @@ function YourSkills({ agentId }: { agentId: string }) {
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -419,13 +416,13 @@ function Granted({
         </p>
       ) : null}
       {count === 0 && kind === "skills" ? (
-        <PageEmpty icon={IconBox} title="No skills yet">
+        <BotEmpty icon={IconBox} title="No skills yet">
           {mine
             ? "Turn one on under Your skills, or write one on the Skills page."
             : "The Bot's owner or an admin gives it skills."}
-        </PageEmpty>
+        </BotEmpty>
       ) : count === 0 ? (
-        <PageEmpty icon={IconApps} title="No apps yet">
+        <BotEmpty icon={IconApps} title="No apps yet">
           {/*
            * The personal edition has no Your apps and no admin: every Bot gets every app you
            * connect, so the one way in is Connections.
@@ -439,9 +436,9 @@ function Granted({
           ) : (
             "An admin has to add them. Until then this Bot can only talk with you."
           )}
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {shownStates.map((app, index) => {
             const labels = tools.get(app.key) ?? [];
             return (
@@ -526,7 +523,7 @@ function Granted({
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );

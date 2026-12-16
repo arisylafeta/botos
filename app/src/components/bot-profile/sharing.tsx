@@ -8,11 +8,8 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,7 +89,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
           </p>
         ) : null}
         {published ? (
-          <PageRows>
+          <BotRows>
             <Item size="sm">
               <ItemMedia variant="icon">
                 <IconUsersGroup />
@@ -147,9 +144,9 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                 </Button>
               </ItemActions>
             </Item>
-          </PageRows>
+          </BotRows>
         ) : (
-          <PageEmpty
+          <BotEmpty
             icon={IconShare}
             title={
               agent.visibility === "public"
@@ -162,7 +159,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
               : agent.mine
                 ? "Only you can use it."
                 : null}
-          </PageEmpty>
+          </BotEmpty>
         )}
       </PageSection>
       {agent.mine && (published || publishable) ? (
@@ -172,7 +169,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
         >
           {/* More than one value — an audience, then people and groups — so a summary row and a
               dialog rather than a form on the page. */}
-          <PageRows>
+          <BotRows>
             <Item
               render={
                 <button onClick={() => setPublishing(true)} type="button" />
@@ -190,7 +187,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                 <IconChevronRight className="size-4 text-muted-foreground" />
               </ItemActions>
             </Item>
-          </PageRows>
+          </BotRows>
           {publishing ? (
             <PublishDialog
               botId={agent.id}
@@ -373,9 +370,9 @@ function Assignments({ bot }: { bot: TeamBot }) {
         </p>
       ) : null}
       {assigned.length === 0 ? (
-        <PageEmpty icon={IconUsersGroup} title="Not assigned to any group" />
+        <BotEmpty icon={IconUsersGroup} title="Not assigned to any group" />
       ) : null}
-      <PageRows>
+      <BotRows>
         {assigned.map((name) => (
           <Fragment key={name}>
             <Item size="sm">
@@ -416,7 +413,7 @@ function Assignments({ bot }: { bot: TeamBot }) {
             <IconChevronRight className="size-4 text-muted-foreground" />
           </ItemActions>
         </Item>
-      </PageRows>
+      </BotRows>
       {assigning ? (
         <AssignDialog bot={bot} onClose={() => setAssigning(false)} />
       ) : null}

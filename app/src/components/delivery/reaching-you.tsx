@@ -8,11 +8,8 @@ import {
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -188,9 +185,9 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
           </p>
         ) : null}
         {reach.isPending || !destinations ? null : destinations.length === 0 ? (
-          <PageEmpty icon={IconSend} title="No destinations connected" />
+          <BotEmpty icon={IconSend} title="No destinations connected" />
         ) : (
-          <PageRows>
+          <BotRows>
             {destinations.map((binding, index) => {
               const Icon = TRANSPORT[binding.transport].icon;
               return (
@@ -229,7 +226,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 </Fragment>
               );
             })}
-          </PageRows>
+          </BotRows>
         )}
       </PageSection>
       <PageSection
@@ -237,7 +234,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         title="Connect a conversation"
       >
         {reach.data ? (
-          <PageRows>
+          <BotRows>
             {(Object.keys(TRANSPORT) as Transport[]).map((transport, index) => {
               const Icon = TRANSPORT[transport].icon;
               const opens = open(transport);
@@ -271,7 +268,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 </Fragment>
               );
             })}
-          </PageRows>
+          </BotRows>
         ) : null}
       </PageSection>
       {connecting && reach.data ? (

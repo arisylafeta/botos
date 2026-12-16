@@ -10,7 +10,8 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -214,7 +215,7 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
         </p>
       )}
       {triggers.data?.length ? (
-        <PageRows>
+        <BotRows>
           {triggers.data.map((trigger, index) => (
             <Fragment key={trigger.id}>
               {index > 0 ? <Separator /> : null}
@@ -229,7 +230,7 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
               />
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       ) : null}
       {adding ? (
         <NewTriggerDialog

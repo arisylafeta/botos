@@ -8,7 +8,8 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { BotRows } from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -208,7 +209,7 @@ export function ManageSection({
           {error.message}
         </p>
       ) : null}
-      <PageRows>
+      <BotRows>
         <Item size="sm">
           <ItemMedia variant="icon">
             <IconPin />
@@ -332,7 +333,7 @@ export function ManageSection({
             </Item>
           </>
         ) : null}
-      </PageRows>
+      </BotRows>
       <ResetDialog agent={agent} onOpenChange={setResetOpen} open={resetOpen} />
       <Dialog onOpenChange={setDeleteOpen} open={deleteOpen}>
         <DialogContent>

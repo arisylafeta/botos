@@ -13,8 +13,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
 import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
+import { BotRows } from "@/components/bots/liquid";
 import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -139,7 +140,7 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
   return (
     <>
       <PageSection title="Identity">
-        <PageRows>
+        <BotRows>
           {fields.map(({ field, label, icon: Icon }, index) => (
             <Fragment key={field}>
               {index > 0 ? <Separator /> : null}
@@ -205,7 +206,7 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
               </Item>
             </>
           ) : null}
-        </PageRows>
+        </BotRows>
       </PageSection>
       <ConnectionSection agent={agent} />
       {open ? (
@@ -496,7 +497,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
   const builtIn = !agent.endpoint || agent.builtIn;
   return (
     <PageSection title="Connection">
-      <PageRows>
+      <BotRows>
         <Item size="sm">
           <ItemMedia variant="icon">
             <IconPlugConnected />
@@ -514,7 +515,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
             </ItemDescription>
           </ItemContent>
         </Item>
-      </PageRows>
+      </BotRows>
       {!builtIn && agent.canManage ? (
         <CallbackTokenPanel
           agentId={agent.id}
