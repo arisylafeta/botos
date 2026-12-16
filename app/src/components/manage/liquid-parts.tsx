@@ -97,7 +97,7 @@ export function InlineNotice({
     <div
       className={cn(
         surface.card,
-        "flex items-start gap-3 p-3 pl-4 text-sm max-sm:flex-wrap",
+        "flex items-start gap-3 py-3 pr-4 pl-4 text-sm max-sm:flex-wrap",
         className,
       )}
       data-slot="inline-notice"
@@ -258,27 +258,24 @@ export function PrimaryAction({
    * same size reads as "not yet", and nothing moves when it becomes the real button.
    */
   if (props.disabled && !props.asChild) {
-    const {
-      asChild: _asChild,
-      icon,
-      iconPosition = "end",
-      material: _material,
-      pull: _pull,
-      tempo: _tempo,
-      tint: _tint,
-      children,
-      ...rest
-    } = props;
+    const { children, icon, iconPosition = "end" } = props;
     return (
       <button
+        aria-busy={props["aria-busy"]}
+        aria-describedby={props["aria-describedby"]}
+        aria-label={props["aria-label"]}
         className={cn(
           "inline-flex shrink-0 cursor-not-allowed select-none items-center justify-center whitespace-nowrap rounded-full bg-inset font-medium text-muted-foreground",
           DISABLED_SIZE[size],
           className,
         )}
         data-slot="primary-action"
-        type="button"
-        {...rest}
+        disabled
+        form={props.form}
+        id={props.id}
+        name={props.name}
+        title={props.title}
+        type={props.type ?? "button"}
       >
         {iconPosition === "start" ? icon : null}
         {children}

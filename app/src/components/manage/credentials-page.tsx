@@ -172,12 +172,12 @@ export function CredentialsList({
               {credential.revokedAt ? null : (
                 <ItemActions>
                   <Button
-                    aria-label={`Revoke ${PROVIDER_NAMES[credential.provider] ?? credential.provider} ${credential.keyId}`}
+                    aria-label={`Revoke ${credential.provider} ${credential.keyId}`}
                     disabled={revokeCredential.isPending}
                     onClick={() =>
                       void revoke(
                         credential.id,
-                        `${PROVIDER_NAMES[credential.provider] ?? credential.provider} ${credential.keyId}`,
+                        `${credential.provider} ${credential.keyId}`,
                       )
                     }
                     size="sm"

@@ -424,7 +424,10 @@ export const SCENARIOS: Scenario[] = [
       const menu = page.getByRole("menu").first();
       await menu.waitFor({ timeout: 2000 });
       await settle(page, 400);
-      const items = menu.getByRole("menuitem");
+      // Some items are for a phone only: move over the ones that are drawn.
+      const items = menu.locator(
+        '[role="menuitem"]:visible:not([aria-disabled="true"])',
+      );
       for (let i = 0; i < (await items.count()); i++) {
         await items.nth(i).hover();
         await settle(page, 150);
@@ -460,6 +463,38 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 600);
       await page.keyboard.press("Escape");
       await settle(page, 600);
+    },
+  },
+  {
+    name: "admin-tabs",
+    route: "/admin/learning",
+    description:
+      "Automatic learning: the glass tabs' lens travels Review → Published → Recordings → back.",
+    run: async (page) => {
+      const tabs = page.locator('main [role="radio"]:visible');
+      const n = await tabs.count();
+      if (n < 2) throw skip("no visible segmented tabs");
+      for (let i = 1; i < Math.min(n, 4); i++) {
+        await tabs.nth(i).click();
+        await settle(page, 450);
+      }
+      await tabs.nth(0).click();
+      await settle(page, 450);
+    },
+  },
+  {
+    name: "admin-select",
+    route: "/admin/people",
+    description: "People: open a member's role select and close it.",
+    viewport: "desktop",
+    run: async (page) => {
+      const t = await first(page, "role select", (p) =>
+        p.locator('main [role="combobox"]:not([disabled]):not([data-disabled])'),
+      );
+      await t.click();
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
     },
   },
   {
