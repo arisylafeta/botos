@@ -594,6 +594,144 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 300);
     },
   },
+  // ── Area A (foundation & shell) scenarios, appended ──────────────────────────────────────────
+  {
+    name: "a-settings-dialog",
+    route: "/settings",
+    description:
+      "A: open the Name row's dialog (ui/dialog as a liquid float), type, close with Escape.",
+    run: async (page) => {
+      const t = await first(page, "Name row", (p) =>
+        p.locator("main").getByRole("button", { name: /^name/i }),
+      );
+      await t.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 2000 })
+        .catch(() => {
+          throw skip("no dialog opened");
+        });
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "a-toast",
+    route: "/settings",
+    description:
+      "A: raise two toasts through the app's own manager (dev module), let them stack, dismiss.",
+    run: async (page) => {
+      const raised = await page.evaluate(async () => {
+        try {
+          const mod = await import(
+            /* @vite-ignore */ `${location.origin}/src/components/ui/toast.tsx`
+          );
+          mod.toast.add({ title: "Skill saved", type: "success" });
+          setTimeout(
+            () =>
+              mod.toast.add({
+                title: "Couldn't reach the server",
+                description: "Check the connection and try again.",
+                type: "error",
+              }),
+            450,
+          );
+          setTimeout(() => mod.toast.close(), 1700);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (!raised) throw skip("toast module not reachable (not a dev server)");
+      await settle(page, 2400);
+    },
+  },
+  {
+    name: "a-tab-bar",
+    route: "/bots",
+    description:
+      "A: phone tab bar — press through Routines, Connections and back to Bots.",
+    viewport: "mobile",
+    run: async (page) => {
+      const bar = await first(page, "mobile tab bar", (p) =>
+        p.locator('[data-slot="mobile-tab-bar"]'),
+      );
+      for (const name of ["Routines", "Connections", "Bots"]) {
+        await bar.getByRole("link", { name }).click();
+        await settle(page, 550);
+      }
+    },
+  },
+  {
+    name: "a-mobile-scroll",
+    route: "/settings",
+    description:
+      "A: scroll a settings page on a phone, so the sticky page bar frosts over and shows the title.",
+    viewport: "mobile",
+    run: async (page) => {
+      const vp = page.viewportSize();
+      await page.mouse.move(vp.width / 2, vp.height / 2);
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, 140);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, -140);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "a-detail-drawer",
+    route: "/",
+    description:
+      "A: open a conversation from the sidebar, open and close its side drawer (layout/detail-panel).",
+    viewport: "desktop",
+    run: async (page) => {
+      const row = await first(page, "sidebar conversation", (p) =>
+        p.locator(
+          '[data-slot="sidebar"] a[href^="/channel/"]:not([href$="/new"])',
+        ),
+      );
+      await row.click();
+      await settle(page, 900);
+      const t = await first(
+        page,
+        "drawer trigger",
+        (p) => p.getByRole("button", { name: /computer|screen/i }),
+        (p) =>
+          p.getByRole("button", { name: /this conversation's bot|settings/i }),
+      );
+      await t.click();
+      await settle(page, 700);
+      await t.click();
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "a-sidebar-hover",
+    route: "/",
+    description:
+      "A: move the pointer down the sidebar's conversation rows and nav, then press one.",
+    viewport: "desktop",
+    run: async (page) => {
+      const rows = page.locator(
+        '[data-slot="sidebar"] a[href^="/channel/"], [data-slot="sidebar"] a[href="/bots"], [data-slot="sidebar"] a[href="/routines"]',
+      );
+      const n = Math.min(await rows.count(), 8);
+      if (!n) throw skip("no sidebar rows");
+      for (let i = 0; i < n; i++) {
+        await rows.nth(i).hover();
+        await page.waitForTimeout(90);
+      }
+      await rows.nth(n - 1).click();
+      await settle(page, 500);
+    },
+  },
 ];
 
 // Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).
