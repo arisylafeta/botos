@@ -455,6 +455,27 @@
     background: var(--glass-card-surface-hover);
   }
 
+  /* A person's own chat bubble (`Bubble variant="mine"`): the accent in glass. */
+  [data-slot="bubble"][data-variant="mine"] > [data-slot="bubble-content"] {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ring) 17%, var(--card)),
+      color-mix(in oklab, var(--ring) 11%, var(--card))
+    );
+    border-color: color-mix(in oklab, var(--ring) 24%, transparent);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+  .dark
+    [data-slot="bubble"][data-variant="mine"]
+    > [data-slot="bubble-content"] {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ring) 32%, var(--card)),
+      color-mix(in oklab, var(--ring) 22%, var(--card))
+    );
+    border-color: rgb(255 255 255 / 0.09);
+  }
+
   /* The travelling lens of `ui/tabs`: a lit capsule that springs between tabs. */
   .liquid-tabs-lens {
     background: var(--glass-card-surface-hover);

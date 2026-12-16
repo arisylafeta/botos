@@ -539,6 +539,17 @@ Bar: "obviously liquid, smooth and premium", not "clean and default".
 6. Motion: every interactive element has press/hover feedback with consistent spring/easing from PLAN.md; no stutter; reduced-motion respected.
 7. Polish checklist per screen: aligned baselines, consistent radii, 4/8 spacing rhythm, AA contrast on glass in both themes, no double borders, no orphan stock shadcn controls, mobile at 390px has no overflow or wrapped button soup.
 
+### Dark mode gate (QA lead, 15:40)
+
+Dark mode is an explicit pass/fail gate. For every screen in your area, in dark:
+1. Contrast: WCAG AA (4.5:1 for body/secondary text, 3:1 for large text and UI component boundaries) — measure it, don't eyeball. Secondary text is currently too dim (e.g. bot role subtitles like "Research analyst", timestamps, meta lines, placeholders, sidebar section labels). Raise the muted-foreground tokens in dark (A owns tokens) and verify with a script (compute contrast of computed colours vs the effective background, accounting for glass translucency — sample the rendered pixels behind text in the screenshot if needed). Record measured ratios in your review file.
+2. Glass on dark: edges, specular highlights and inner light must read correctly — no grey haze, no muddy blur, no glowing white rims, no invisible boundaries. Glass must still separate from the backdrop.
+3. Focus rings: visible on every interactive element in dark and light (keyboard Tab through each screen in Playwright and screenshot focused states).
+4. Include dark variants of states: hover, pressed, open menus/dialogs, empty/loading/error.
+Final deliverables need at least two dark after-shots and one dark animation clip (e.g. dialog open or tab switch in dark) under docs/screenshots/after/.
+
+A raised dark `--muted-foreground` to `oklch(0.76 …)`; measured ratios are in `reviews/A-round-3.md`.
+
 A's side of these (what every area inherits by merging `liquid-ui-A`): see "A — Foundation & shell" in STATUS.md.
 
 ---

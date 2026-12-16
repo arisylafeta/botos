@@ -374,7 +374,15 @@ function PrimaryNavItem({
           <item.icon />
         </div>
         <span className="text-sm">{item.label}</span>
-        {children}
+        {/*
+         * What the row carries at its end (a count, a dot), centred on the label's line: a count
+         * is a 20px capsule with its digit dead centre, whatever line-height it arrived with.
+         */}
+        {children ? (
+          <span className="ml-auto flex shrink-0 items-center *:ml-0 [&>.tabular-nums]:grid [&>.tabular-nums]:h-5 [&>.tabular-nums]:min-w-5 [&>.tabular-nums]:place-items-center [&>.tabular-nums]:leading-none">
+            {children}
+          </span>
+        ) : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

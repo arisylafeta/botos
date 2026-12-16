@@ -507,7 +507,14 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      /*
+       * The navigation's own tray of glass at the foot of the rail, so the list above ends at an
+       * edge instead of running into it. 6px in from the rail's 18px corner, so 12px itself.
+       */
+      className={cn(
+        "liquid-card m-1.5 flex flex-col gap-2 rounded-lg p-1",
+        className,
+      )}
       {...props}
     />
   );
@@ -518,7 +525,14 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      /*
+       * The navigation's own tray of glass at the foot of the rail, so the list above ends at an
+       * edge instead of running into it. 6px in from the rail's 18px corner, so 12px itself.
+       */
+      className={cn(
+        "liquid-card m-1.5 flex flex-col gap-2 rounded-lg p-1",
+        className,
+      )}
       {...props}
     />
   );

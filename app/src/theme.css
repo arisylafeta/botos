@@ -69,7 +69,8 @@
   --secondary: oklch(0.253 0.032 297.6);
   --secondary-foreground: oklch(0.956 0.005 286.3);
   --muted: oklch(0.253 0.032 297.6);
-  --muted-foreground: oklch(0.69 0.017 285.9);
+  /* 0.76, not 0.69: secondary text sits on translucent glass in dark, and has to hold AA there. */
+  --muted-foreground: oklch(0.76 0.017 285.9);
   --accent: oklch(0.28 0.037 297.7);
   --accent-foreground: oklch(0.956 0.005 286.3);
   --destructive: oklch(0.792 0.121 16.4);
