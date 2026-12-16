@@ -109,7 +109,8 @@ export function PageShell({
         {barRow}
         <div
           className={cn(
-            "shrink-0 px-4 md:px-8",
+            // 16px, the gutter the full-width content under it keeps, so the title lines up with it.
+            "shrink-0 px-4",
             bar ? "pt-2 md:pt-4" : "pt-4 md:pt-10",
           )}
         >
