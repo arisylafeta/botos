@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ShimmerBar } from "@/components/liquid";
 import {
   BOOKING_CALENDAR_ORIGIN,
   type BookingCalendarColors,
@@ -50,6 +51,9 @@ function appColors(): BookingCalendarColors | undefined {
     : undefined;
 }
 
+/** The rows drawn while the calendar loads: a few weeks, enough to read as a month. */
+const CALENDAR_WEEKS = ["first", "second", "third", "fourth"];
+
 /** What Calendly posts to the window it is embedded in: `{ event: "calendly.…", payload }`. */
 type CalendlyMessage = {
   event?: unknown;
@@ -60,13 +64,13 @@ type CalendlyMessage = {
  * The OpenBot for Business calendar, inline, where somebody books a call without leaving the app:
  * onboarding's Book a demo step and the OpenBot for Business dialog.
  *
- * A REAL CONTROL, SO A CARD, NOT THE ILLUSTRATION'S PANEL. It has the illustrations' rounded
- * corners and border, but the cards' fill: the muted fill is what says "this is only a picture" on
- * every other step. Calendly draws in the card's colour and the app's text and primary colours.
+ * A REAL CONTROL, IN THE SAME CARD THE PICTURES HAVE, with nothing muted in it: a picture is
+ * desaturated and inert, and this is neither. Calendly draws in the card's colour and the app's
+ * text and primary colours.
  *
  * ITS OWN MESSAGES SAY IT LOADED. A frame's `load` fires for an error page too, so the calendar
  * counts as there only once Calendly, from its own origin and this frame, says so. Until then a
- * spinner stands in its place. Offline, an `error` from the frame, or no word from it in
+ * shimmer in the calendar's shape stands in its place. Offline, an `error` from the frame, or no word from it in
  * {@link BOOKING_CALENDAR_TIMEOUT_MS} on screen, and `onFailed` hands back to the plain button. A
  * booking made in it calls `onBooked`. Its height follows what it reports, so it never scrolls
  * inside the step.
@@ -159,13 +163,13 @@ export function BookingCalendar({
   return (
     <div className="flex w-full min-w-0 justify-center">
       <div
-        className="relative w-full max-w-lg overflow-hidden rounded-2xl border border-border bg-card"
+        className="liquid-card relative w-full max-w-lg overflow-hidden rounded-float border shadow-glass-2"
         data-booking-calendar=""
         data-ready={ready ? "" : undefined}
       >
         <iframe
           className={cn(
-            "block w-full border-0 transition-opacity motion-reduce:transition-none",
+            "block w-full border-0 transition-opacity duration-base ease-out",
             ready ? "opacity-100" : "opacity-0",
           )}
           ref={frame}
@@ -183,13 +187,21 @@ export function BookingCalendar({
         />
         {ready ? null : (
           <div
-            className="absolute inset-0 grid place-items-center text-muted-foreground"
+            className="absolute inset-0 flex flex-col items-center gap-8 px-6 pt-10"
             role="status"
           >
-            <span
-              aria-hidden
-              className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-            />
+            {/* The calendar's own shape: who the call is with, the month, then its weeks. */}
+            <div className="flex flex-col items-center gap-3">
+              <ShimmerBar h={48} round w={48} />
+              <ShimmerBar h={12} w={96} />
+              <ShimmerBar h={20} w={192} />
+            </div>
+            <div className="flex w-full max-w-80 flex-col gap-4">
+              <ShimmerBar className="mx-auto" h={12} w={128} />
+              {CALENDAR_WEEKS.map((week) => (
+                <ShimmerBar h={32} key={week} round />
+              ))}
+            </div>
             <span className="sr-only">Loading the calendar</span>
           </div>
         )}

@@ -19,7 +19,7 @@ import {
   type OnboardingStep,
   OnboardingWizard,
 } from "@/components/onboarding/onboarding-wizard";
-import { Button } from "@/components/ui/button";
+import { InlineNotice } from "@/components/states";
 import { currentUserQueryOptions, needsOnboarding } from "@/lib/auth/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
@@ -119,17 +119,17 @@ function welcomeStep(computer: boolean): OnboardingStep {
           >
             <div className="flex flex-col gap-1">
               <h2
-                className="text-lg font-semibold text-pretty"
+                className="text-base font-semibold tracking-[-0.01em] text-pretty"
                 id="onboarding-permissions"
               >
                 Choose when Bots ask
               </h2>
-              <p className="text-pretty text-muted-foreground">
+              <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
                 {ALWAYS_ASKS_SHORT}
               </p>
             </div>
             <AskFirstSwitch />
-            <p className="text-sm text-pretty text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground lg:text-xs">
               You can change this anytime in Settings.
             </p>
           </section>
@@ -195,12 +195,9 @@ function useBookDemoStep(): OnboardingStep {
         next();
       },
       notice: (
-        <p
-          className="text-sm text-center text-muted-foreground lg:text-left"
-          role="status"
-        >
+        <InlineNotice className="text-left" tone="info">
           Couldn't load the calendar. Book a call opens it in your browser.
-        </p>
+        </InlineNotice>
       ),
     };
   }
@@ -363,30 +360,18 @@ function RouteComponent() {
 
   const capabilitiesFailed =
     capabilitiesError && !capabilities ? (
-      <div className="flex flex-col items-center gap-1 lg:items-start">
-        <p
-          className="text-sm text-center text-destructive lg:text-left"
-          role="alert"
-        >
-          Couldn't load your setup. Try again to continue.
-        </p>
-        <Button
-          disabled={loadingCapabilities}
-          onClick={() => retryCapabilities()}
-          size="sm"
-          variant="ghost"
-        >
-          Try again
-        </Button>
-      </div>
+      <InlineNotice
+        className="text-left"
+        onRetry={() => retryCapabilities()}
+        retrying={loadingCapabilities}
+      >
+        Couldn't load your setup. Try again to continue.
+      </InlineNotice>
     ) : undefined;
   const finishFailed = complete.error ? (
-    <p
-      className="text-sm text-center text-destructive lg:text-left"
-      role="alert"
-    >
+    <InlineNotice className="text-left">
       Couldn't finish setting up. Try again.
-    </p>
+    </InlineNotice>
   ) : undefined;
 
   const byId: Record<StepId, OnboardingStep> = {
@@ -436,7 +421,7 @@ function RouteComponent() {
       animate={{ opacity: leaving ? 0 : 1 }}
       className={`min-h-svh w-full ${leaving ? "pointer-events-none" : ""}`}
       initial={false}
-      transition={{ duration: reduced ? 0 : 0.3, ease: "easeOut" }}
+      transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
     >
       {waiting ? null : (
         <OnboardingWizard

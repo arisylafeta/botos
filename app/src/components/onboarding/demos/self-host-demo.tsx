@@ -3,9 +3,9 @@ import { AnimatePresence, motion } from "motion/react";
 import type { ReactNode } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { appConfig } from "@/lib/generated/application-config";
+import { DemoStage } from "../demo-stage";
 import { LaptopIllustration } from "../laptop-illustration";
 import { OrganizationFlow } from "../organization-flow";
-import { DemoStage } from "../demo-stage";
 
 /** Every framework the New Bot wizard offers by name; "an agent you already run" is the sentence. */
 export const FRAMEWORKS = WEB_HARNESSES.filter(
@@ -29,7 +29,7 @@ const PANELS: Array<{ id: string; caption: string; picture: () => ReactNode }> =
         <div className="flex flex-wrap justify-center gap-2">
           {FRAMEWORKS.map((harness) => (
             <span
-              className="text-xs flex items-center gap-2 rounded-full bg-card px-3 py-1.5 ring-1 ring-border shadow-sm"
+              className="liquid-inset text-xs flex items-center gap-2 rounded-full px-3 py-1.5 font-medium"
               key={harness.id}
             >
               <HarnessMark id={harness.mark} name={harness.name} />
@@ -48,8 +48,8 @@ const PANELS: Array<{ id: string; caption: string; picture: () => ReactNode }> =
 
 function Panel({ panel }: { panel: (typeof PANELS)[number] }) {
   return (
-    <div className="flex flex-col items-center gap-5" data-panel={panel.id}>
-      <p className="text-xs font-medium text-muted-foreground">
+    <div className="flex flex-col items-center gap-6" data-panel={panel.id}>
+      <p className="text-sm font-medium text-muted-foreground">
         {panel.caption}
       </p>
       {panel.picture()}
@@ -67,7 +67,7 @@ export function SelfHostDemo() {
     <DemoStage
       beats={PANELS.length}
       beatMs={3200}
-      className="flex min-h-[22rem] flex-col justify-center gap-10 px-4 py-8 sm:px-6"
+      className="flex min-h-88 flex-col justify-center gap-10 px-4 py-8 sm:px-6"
       kind="self-host"
       label={`${PRODUCT} on a laptop; frameworks that work as Bots: ${FRAMEWORKS.map((harness) => harness.name).join(", ")}; and your organization signing in with Google, Microsoft or Okta`}
       rest={-1}
@@ -79,10 +79,10 @@ export function SelfHostDemo() {
           <AnimatePresence initial={false} mode="wait">
             <motion.div
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              initial={{ opacity: 0, y: 8 }}
+              exit={{ opacity: 0, transition: { duration: 0.16 } }}
+              initial={{ opacity: 0, y: 6 }}
               key={PANELS[beat]?.id}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
               {PANELS[beat] ? <Panel panel={PANELS[beat]} /> : null}
             </motion.div>

@@ -3,11 +3,15 @@ import {
   IconBrain,
   IconDeviceDesktop,
   IconMessages,
+  IconRefresh,
   IconSparkles,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows } from "@/components/layout/page-shell";
+import { StatusPill, type StatusTone } from "@/components/setup/status-pill";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -52,6 +56,8 @@ const PRODUCT = appConfig.brand.productName;
  * An admin is handed the page to open or the variables to set; a member is handed neither, because
  * the server never sends them one.
  *
+ * Over the list, for an admin: how many are ready, as a count and a thin meter, and Check again.
+ *
  * NOTHING HERE BLOCKS ANYTHING. A required gap is drawn plainly, in red, and the step around it still
  * lets the person carry on: they cannot set a server's environment from a browser, and keeping them
  * out of the app would not set it either.
@@ -81,15 +87,21 @@ export function SetupChecklist({
   const checking = checklist.isFetching || recheck.isPending;
   const checkAgain = (
     <Button
-      className="self-center lg:self-start"
+      aria-busy={checking || undefined}
+      className="shrink-0"
       disabled={checking}
       onClick={() => {
         if (checklist.error) void checklist.refetch();
         else recheck.mutate();
       }}
       size="sm"
-      variant="ghost"
+      variant="secondary"
     >
+      <IconRefresh
+        aria-hidden="true"
+        className={cn(checking && "animate-spin motion-reduce:animate-none")}
+        stroke={1.75}
+      />
       {checking ? "Checking…" : "Check again"}
     </Button>
   );
@@ -97,27 +109,40 @@ export function SetupChecklist({
   return (
     <div className="flex w-full flex-col gap-3" data-setup-checklist="">
       {recheck.error ? (
-        <p className="text-sm text-destructive" role="alert">
-          Couldn't check again. Try again.
-        </p>
+        <InlineNotice>Couldn't check again. Try again.</InlineNotice>
       ) : null}
-      {/* Nothing while the first answer is on its way: OpenBot has no loading placeholder. */}
-      {checklist.isPending ? null : checklist.error ? (
-        <>
-          <p className="text-sm text-destructive" role="alert">
-            Couldn't check your setup. Check again.
-          </p>
-          {checkAgain}
-        </>
+      {checklist.isPending ? (
+        // The list's own shape while the first answer is on its way, so nothing jumps when it lands.
+        <LoadingRows
+          className="liquid-fade-in [animation-delay:150ms] [&>div]:mt-0"
+          label="Checking your setup"
+          rows={5}
+        />
+      ) : checklist.error ? (
+        <InlineNotice action={checkAgain}>
+          Couldn't check your setup. Check again.
+        </InlineNotice>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground" role="status">
-            {checklist.data.audience === "member"
-              ? memberSummaryOf(checklist.data.rows)
-              : summaryOf(checklist.data.rows)}
-          </p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              {/* The count and its meter are the admin's: a member is told who sees to it, and counts nothing. */}
+              {checklist.data.audience === "member" ? null : (
+                <Progress rows={checklist.data.rows} />
+              )}
+              <p
+                className="text-pretty text-muted-foreground text-sm leading-relaxed"
+                role="status"
+              >
+                {checklist.data.audience === "member"
+                  ? memberSummaryOf(checklist.data.rows)
+                  : summaryOf(checklist.data.rows)}
+              </p>
+            </div>
+            {checkAgain}
+          </div>
           <PageRows className="mt-0">
-            <ul aria-label="Setup">
+            <ul aria-label="Setup" className="flex flex-col">
               {checklist.data.rows.map((row, at) => (
                 <li
                   data-ready={row.ready ? "" : undefined}
@@ -135,9 +160,41 @@ export function SetupChecklist({
               ))}
             </ul>
           </PageRows>
-          {checkAgain}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * How far along setup is, as a count and a thin meter: "3 of 5 ready". The sentence under it says
+ * what to do about the rest. The fill grows by `scaleX`, so a check that changes it moves nothing
+ * else on the page.
+ */
+function Progress({ rows }: { rows: SetupRow[] }) {
+  const ready = rows.filter((row) => row.ready).length;
+  const share = rows.length === 0 ? 0 : ready / rows.length;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="font-medium text-sm tabular-nums" id="setup-progress">
+        {ready} of {rows.length} ready
+      </p>
+      <div
+        aria-labelledby="setup-progress"
+        aria-valuemax={rows.length}
+        aria-valuemin={0}
+        aria-valuenow={ready}
+        className="h-1.5 w-full max-w-64 overflow-hidden rounded-full bg-inset"
+        role="progressbar"
+      >
+        <div
+          className={cn(
+            "h-full origin-left rounded-full transition-transform duration-slow ease-out motion-reduce:transition-none",
+            share === 1 ? "bg-success" : "bg-foreground/70",
+          )}
+          style={{ transform: `scaleX(${share})` }}
+        />
+      </div>
     </div>
   );
 }
@@ -179,22 +236,13 @@ export function memberSummaryOf(rows: SetupRow[]): string {
 }
 
 /** The pill's words and colours: done green, a gap that blocks red, everything else amber. */
-function pillFor(row: SetupRow) {
-  if (row.status === "ready")
-    return {
-      label: "Ready",
-      tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    };
+function pillFor(row: SetupRow): { label: string; tone: StatusTone } {
+  if (row.status === "ready") return { label: "Ready", tone: "success" };
   if (row.status === "not_checked")
-    return {
-      label: "Not checked",
-      tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-    };
+    return { label: "Not checked", tone: "warning" };
   return {
     label: "Needs setup",
-    tone: row.required
-      ? "bg-destructive/10 text-destructive"
-      : "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    tone: row.required ? "danger" : "warning",
   };
 }
 
@@ -213,14 +261,14 @@ function SetupItem({
   return (
     <Item size="sm">
       <ItemMedia variant="icon">
-        <Icon />
+        <Icon stroke={1.75} />
       </ItemMedia>
       <ItemContent className="min-w-0">
         {/* `line-clamp-none` makes the title a block, so the tag keeps its own space. */}
         <ItemTitle className="line-clamp-none [overflow-wrap:anywhere]">
           {row.title}
           {row.required && !member ? (
-            <span className="text-xs ms-2 whitespace-nowrap font-normal text-muted-foreground">
+            <span className="ms-2 whitespace-nowrap font-normal text-muted-foreground text-xs">
               Required
             </span>
           ) : null}
@@ -231,14 +279,7 @@ function SetupItem({
       </ItemContent>
       {pill ? (
         <ItemActions className="shrink-0 self-start">
-          <span
-            className={cn(
-              "text-xs rounded-full px-2 py-0.5 font-medium",
-              pill.tone,
-            )}
-          >
-            {pill.label}
-          </span>
+          <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
         </ItemActions>
       ) : null}
       {!row.ready && row.fix ? (
@@ -251,7 +292,11 @@ function SetupItem({
 }
 
 const LINK =
-  "rounded-sm font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring";
+  "rounded-xs font-medium text-foreground underline decoration-foreground/25 underline-offset-4 outline-none transition-colors duration-fast hover:decoration-current focus-visible:decoration-current focus-visible:ring-3 focus-visible:ring-ring";
+
+/** A variable's name as it is typed: a chip that can be picked out of the sentence and copied. */
+const NAME =
+  "liquid-inset rounded-sm px-1.5 py-0.5 font-mono text-[0.8125rem] text-foreground [overflow-wrap:anywhere]";
 
 /** How to close one gap: a page to open, or the variables to set and a guide. */
 function Fix({
@@ -281,21 +326,19 @@ function Fix({
 
   if (fix.kind === "page") {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
         Open {page(fix)}. {fix.docsUrl ? guide(fix.docsUrl) : null}
       </p>
     );
   }
 
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="text-pretty text-muted-foreground text-sm leading-loose">
       Set{" "}
       {fix.names.map((name, at) => (
         <Fragment key={name}>
           {at > 0 ? (at === fix.names.length - 1 ? " and " : ", ") : null}
-          <code className="text-xs rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground [overflow-wrap:anywhere]">
-            {name}
-          </code>
+          <code className={NAME}>{name}</code>
         </Fragment>
       ))}
       , then restart {PRODUCT}.

@@ -15,9 +15,12 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { RowMark } from "@/components/layout/row-mark";
 import { describe } from "@/components/layout/update-banner";
+import { StatusPill } from "@/components/setup/status-pill";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -51,6 +54,16 @@ import {
 import { COMPUTER_SECTION } from "@/lib/settings/computer-sections";
 import { queryClient } from "@/query-client";
 
+/**
+ * On a phone a row's buttons take a line of their own, under the text and lined up with it (the
+ * 36px mark and its 12px gap), so the sentence beside them keeps the row's whole width.
+ */
+const OWN_LINE_ON_PHONE = "max-sm:basis-full max-sm:pl-12";
+
+/** A path as the computer writes it: one chip that wraps anywhere instead of running off the row. */
+const PATH =
+  "liquid-inset inline-block max-w-full break-all rounded-sm px-1.5 py-0.5 font-mono text-[0.8125rem] text-foreground";
+
 const READINESS: Record<IntelligenceReadiness, string> = {
   ready: "Ready",
   starting: "Starting",
@@ -80,12 +93,32 @@ export function ThisComputerSections() {
     enabled: Boolean(data?.intelligenceStack),
   });
 
-  if (!data && (listed.isPending || measured.isPending)) return null;
+  // The first section's shape while the desktop app answers, so Browsers below doesn't jump up
+  // and back. It carries no id: an address that names this section scrolls once the real one draws.
+  if (!data && (listed.isPending || measured.isPending))
+    return (
+      <PageSection title="App">
+        <LoadingRows
+          className="liquid-fade-in [animation-delay:150ms]"
+          label="Reading what OpenBot runs on this computer"
+          rows={3}
+        />
+      </PageSection>
+    );
   if (!data)
     return (
-      <p className="text-destructive text-sm" role="alert">
-        Could not read what OpenBot runs on this computer.
-      </p>
+      <PageSection id={COMPUTER_SECTION.thisComputer} title="App">
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => {
+            void listed.refetch();
+            void measured.refetch();
+          }}
+          retrying={listed.isFetching || measured.isFetching}
+        >
+          Couldn't read what OpenBot runs on this computer.
+        </InlineNotice>
+      </PageSection>
     );
   const isMeasured = measured.data !== undefined;
   return (
@@ -120,7 +153,7 @@ function OpenBotSection({
       <PageRows>
         <Item size="sm">
           <RowMark>
-            <IconCpu className="size-4" />
+            <IconCpu className="size-4" stroke={1.75} />
           </RowMark>
           <ItemContent>
             <ItemTitle>
@@ -151,7 +184,7 @@ function OpenBotSection({
             </ItemDescription>
           </ItemContent>
           {status.openbotRunning && (
-            <ItemActions>
+            <ItemActions className={OWN_LINE_ON_PHONE}>
               {status.openbotHeld && (
                 <Button
                   disabled={busy}
@@ -212,7 +245,7 @@ function IntelligenceSection({
       <PageRows>
         <Item size="sm">
           <RowMark>
-            <IconSparkles className="size-4" />
+            <IconSparkles className="size-4" stroke={1.75} />
           </RowMark>
           <ItemContent>
             <ItemTitle>
@@ -234,7 +267,7 @@ function IntelligenceSection({
                         : "Memory could not be measured."}
             </ItemDescription>
           </ItemContent>
-          <ItemActions>
+          <ItemActions className={OWN_LINE_ON_PHONE}>
             {running ? (
               <>
                 <Button
@@ -308,7 +341,7 @@ function MachineSection({
       <PageRows>
         <Item size="sm">
           <RowMark>
-            <IconServer className="size-4" />
+            <IconServer className="size-4" stroke={1.75} />
           </RowMark>
           <ItemContent>
             {/* Docker or Podman, said as setup says it. Which one is in Copy diagnostics. */}
@@ -321,20 +354,20 @@ function MachineSection({
             )}
           </ItemContent>
           <ItemActions>
-            <span className="text-muted-foreground text-sm">
+            <StatusPill dot tone={status.engine ? "success" : "warning"}>
               {status.engine ? "Running" : "Not running"}
-            </span>
+            </StatusPill>
           </ItemActions>
         </Item>
         <Separator />
         <Item size="sm">
           <RowMark>
-            <IconFolder className="size-4" />
+            <IconFolder className="size-4" stroke={1.75} />
           </RowMark>
           <ItemContent>
             <ItemTitle>Installed in</ItemTitle>
-            <ItemDescription className="line-clamp-none break-all">
-              {status.root}
+            <ItemDescription className="line-clamp-none">
+              <code className={PATH}>{status.root}</code>
             </ItemDescription>
           </ItemContent>
         </Item>
@@ -360,7 +393,7 @@ function LogsRow({ folder }: { folder: string }) {
   return (
     <Item size="sm">
       <RowMark>
-        <IconFileText className="size-4" />
+        <IconFileText className="size-4" stroke={1.75} />
       </RowMark>
       <ItemContent>
         <ItemTitle>Logs</ItemTitle>
@@ -368,8 +401,8 @@ function LogsRow({ folder }: { folder: string }) {
           Logs stay on this computer and leave out your keys and messages. Share
           them when you ask for help.
         </ItemDescription>
-        <ItemDescription className="line-clamp-none break-all">
-          {folder}
+        <ItemDescription className="line-clamp-none">
+          <code className={PATH}>{folder}</code>
         </ItemDescription>
         {open.error && (
           <ItemDescription
@@ -380,7 +413,7 @@ function LogsRow({ folder }: { folder: string }) {
           </ItemDescription>
         )}
       </ItemContent>
-      <ItemActions>
+      <ItemActions className={OWN_LINE_ON_PHONE}>
         <Button
           disabled={open.isPending}
           onClick={() => open.mutate()}
@@ -429,7 +462,7 @@ function VersionRow({ status }: { status: DesktopStatus }) {
   return (
     <Item size="sm">
       <RowMark>
-        <IconInfoCircle className="size-4" />
+        <IconInfoCircle className="size-4" stroke={1.75} />
       </RowMark>
       <ItemContent>
         {/* The build it was made from is for support, in Copy diagnostics. */}
@@ -465,7 +498,7 @@ function VersionRow({ status }: { status: DesktopStatus }) {
         )}
       </ItemContent>
       {updatesItself && !offer.isLoading && (
-        <ItemActions>
+        <ItemActions className={OWN_LINE_ON_PHONE}>
           {found?.found === "available" ? (
             <Button
               disabled={installing}
@@ -522,7 +555,7 @@ function PartRows({
   group,
   separatorFirst = false,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; stroke?: number }>;
   parts: DesktopPart[];
   group: PartGroup;
   separatorFirst?: boolean;
@@ -532,7 +565,7 @@ function PartRows({
       {(separatorFirst || index > 0) && <Separator />}
       <Item size="sm">
         <RowMark>
-          <Icon className="size-4" />
+          <Icon className="size-4" stroke={1.75} />
         </RowMark>
         <ItemContent>
           <ItemTitle className="font-normal">

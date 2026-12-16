@@ -68,7 +68,7 @@ export function TeamDemo() {
   return (
     <DemoStage
       beats={cards.length}
-      className="flex flex-col gap-2.5 p-4 sm:p-6"
+      className="flex min-h-80 flex-col justify-center gap-2 p-4 sm:min-h-88 sm:p-5"
       kind="team"
       label={`Bots you can work with: ${cards
         .map(
@@ -84,8 +84,7 @@ export function TeamDemo() {
             return (
               <div
                 className={cn(
-                  "flex min-w-0 items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border shadow-sm",
-                  card.example && "opacity-75",
+                  "liquid-inset flex min-w-0 items-center gap-3 rounded-lg p-3",
                 )}
                 data-team-card={card.id}
                 data-working={working ? "" : undefined}
@@ -100,26 +99,34 @@ export function TeamDemo() {
                   />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm truncate font-medium">{card.name}</p>
+                  <p
+                    className={cn(
+                      "text-sm truncate font-medium",
+                      // Dimmed by its colour, never by opacity: the words still have to be read.
+                      card.example && "text-foreground/80",
+                    )}
+                  >
+                    {card.name}
+                  </p>
                   <p className="text-xs truncate text-muted-foreground">
                     {card.example ? "Example" : card.role || "Ready"}
                   </p>
                 </div>
                 <span
                   className={cn(
-                    "text-xs flex shrink-0 items-center gap-1 text-blue-600 dark:text-blue-400 transition-opacity duration-300",
+                    "text-xs flex shrink-0 items-center gap-1.5 font-medium text-muted-foreground transition-opacity duration-slow ease-out",
                     working ? "opacity-100" : "opacity-0",
                   )}
                 >
-                  <span className="size-1.5 rounded-full bg-blue-500" />
+                  <span className="size-1.5 rounded-full bg-ring" />
                   Working
                 </span>
               </div>
             );
           })}
-          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-dashed border-foreground/25 p-3">
-            <span className="size-11 shrink-0 rounded-full border border-dashed border-foreground/30" />
-            <p className="text-sm truncate font-medium text-foreground/70">
+          <div className="flex min-w-0 items-center gap-3 rounded-lg border border-dashed border-foreground/20 p-3">
+            <span className="size-11 shrink-0 rounded-full border border-dashed border-foreground/25" />
+            <p className="text-sm truncate font-medium text-muted-foreground">
               Your own Bot
             </p>
           </div>
