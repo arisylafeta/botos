@@ -1,17 +1,12 @@
 import { IconMenu2, IconMessageCirclePlus } from "@tabler/icons-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { type ComponentType, createContext, useContext } from "react";
-import {
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-} from "@/components/liquid-glass";
 import { useSidebar } from "@/components/ui/sidebar";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * Where a thumb goes on a phone: one body of glass floating over the foot of the page, holding the
+ * Where a thumb goes on a phone: one capsule floating over the foot of the page, holding the
  * places a person comes back to and the way into the conversation list.
  *
  * Below 768px the sidebar is a sheet that starts closed, so before this the only navigation was a
@@ -19,6 +14,14 @@ import { cn } from "@/lib/utils";
  *
  * It stands down inside a conversation. The composer owns the foot of the screen there, and a bar
  * over it would cover the field somebody is typing in; the page's own bar keeps the way back.
+ *
+ * WHY THIS IS CSS AND NOT THE KIT'S GLASS. The plan drew it as a `GlassButtonGroup`, and it was
+ * built that way first. Measured (tools/liquid/motion.ts, `mobile-nav`): with the WebGL group
+ * fixed over the page, opening the sidebar sheet ran at 20fps with 14 long tasks of up to 210ms,
+ * because the glass redraws itself whenever the page under it changes, and something always
+ * changes under a bar that floats over a scroller. The same capsule as a `.liquid-float` runs at
+ * 60fps with none. A bar that is on screen for the whole session is the wrong place to spend the
+ * glass budget (PLAN §2), so the kit's glass stays on the things a hand presses once.
  */
 
 /** Routes whose foot belongs to a composer or to a full-screen surface. */
@@ -37,7 +40,7 @@ type Tab = {
 };
 
 const ITEM =
-  "relative h-12 min-w-11 gap-1.5 px-2.5 text-muted-foreground transition-colors duration-fast ease-out aria-[current=page]:text-foreground";
+  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-muted-foreground outline-none transition-[background-color,color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:bg-surface-pressed active:duration-instant motion-reduce:scale-100!";
 
 /** Whether the tab bar is on screen. False outside the app's own shell: Admin and Settings have none. */
 const TabBarVisible = createContext(false);
@@ -69,7 +72,6 @@ export function MobileTabBar() {
   const { openMobile, setOpenMobile } = useSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
   const navigation = useNavigationItems();
-  const theme = useGlassTheme();
   const visible = useMobileTabBarVisible();
 
   if (!visible) return null;
@@ -97,43 +99,40 @@ export function MobileTabBar() {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
       data-slot="mobile-tab-bar"
     >
-      <GlassButtonGroup
-        aria-label="Main"
-        className="pointer-events-auto max-w-full bg-(--glass-float-fill) shadow-(--glass-shadow-3)"
-        key={theme}
-        material="tinted"
-        size="lg"
-      >
+      <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
         {tabs.map((tab) => {
           const active = tab.exact
             ? pathname === tab.to
             : pathname === tab.to || pathname.startsWith(`${tab.to}/`);
           return (
-            <GlassButtonGroupItem asChild key={tab.key}>
-              <Link
-                aria-current={active ? "page" : undefined}
-                aria-label={tab.label}
-                className={cn(ITEM, active && "bg-surface-selected px-3.5")}
-                to={tab.to}
-              >
-                <tab.icon className="size-5" stroke={1.75} />
-                {/* The place you are in says its name; the others stay icons, so five fit a phone. */}
-                {active ? (
-                  <span className="font-medium text-sm">{tab.label}</span>
-                ) : null}
-              </Link>
-            </GlassButtonGroupItem>
+            <Link
+              aria-current={active ? "page" : undefined}
+              aria-label={tab.label}
+              className={cn(
+                ITEM,
+                active && "bg-surface-selected px-3.5 text-foreground",
+              )}
+              key={tab.key}
+              to={tab.to}
+            >
+              <tab.icon className="size-5" stroke={1.75} />
+              {/* The place you are in says its name; the others stay icons, so five fit a phone. */}
+              {active ? (
+                <span className="font-medium text-sm">{tab.label}</span>
+              ) : null}
+            </Link>
           );
         })}
-        <GlassButtonGroupItem
+        <button
           aria-expanded={openMobile}
           aria-label="Conversations and menu"
           className={ITEM}
           onClick={() => setOpenMobile(true)}
+          type="button"
         >
           <IconMenu2 className="size-5" stroke={1.75} />
-        </GlassButtonGroupItem>
-      </GlassButtonGroup>
+        </button>
+      </div>
     </nav>
   );
 }
