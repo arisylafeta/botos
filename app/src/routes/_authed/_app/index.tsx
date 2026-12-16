@@ -18,7 +18,6 @@ import {
 import { heldFileOf } from "@/components/channels/composer/attachments";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
-import { BusinessLink } from "@/components/edition/business-link";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { ShimmerBar } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
@@ -193,9 +192,7 @@ function RouteComponent() {
 
   return (
     <>
-      <SidebarToggleBar>
-        <BusinessLink />
-      </SidebarToggleBar>
+      <SidebarToggleBar />
       {/*
        * Centred in the panel on a desktop window, where there is room to hold the box at eye
        * height; from the top on a phone, where centring pushed the box under the fold the moment

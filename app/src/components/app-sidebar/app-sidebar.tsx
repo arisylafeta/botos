@@ -42,11 +42,7 @@ import { useChannelEvents } from "@/lib/channels/use-channel-events";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
-import {
-  isNavigationLink,
-  type NavigationLink,
-  useNavigationItems,
-} from "@/lib/navigation";
+import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
 import { relativeTimeShort } from "@/lib/relative-time";
 import {
   type MessageListEmphasis,
@@ -58,7 +54,6 @@ import {
   recordingTooltip,
   useLiveRecording,
 } from "../browser/browser-nav-item";
-import { navigationRender } from "../edition/team-features-dialog";
 import { OpenBotVersion } from "../layout/openbot-version";
 import { Button } from "../ui/button";
 import { Channel } from "./channel";
@@ -347,7 +342,7 @@ function PrimaryNavItem({
   tooltip,
   children,
 }: {
-  item: NavigationLink;
+  item: NavigationItem;
   tooltip?: React.ComponentProps<typeof SidebarMenuButton>["tooltip"];
   children?: React.ReactNode;
 }) {
@@ -392,7 +387,7 @@ function PrimaryNavItem({
  * The Skills entry. While any of the person's Recorders records, it carries a red dot named for the recording, and a
  * tooltip saying the same, as the Teach a Bot entry once did. Nothing extra otherwise.
  */
-function SkillsNavItem({ item }: { item: NavigationLink }) {
+function SkillsNavItem({ item }: { item: NavigationItem }) {
   const recording = useLiveRecording();
   return (
     <PrimaryNavItem
@@ -569,7 +564,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarFooter>
         <SidebarMenu className="gap-0.5">
           {navigation
-            .filter(isNavigationLink)
             .filter((item) => item.section === "primary")
             .map((item) =>
               // Skills says when a recording is live: teaching a Bot a task is how a skill is recorded.
@@ -610,15 +604,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <DropdownMenuItem
                       className={userMenuItemClassName}
                       key={item.id}
-                      nativeButton={item.kind === "dialog"}
-                      // A link closes a narrow window's sheet as it is followed; a dialog has to
-                      // close it itself, or the sheet waits behind the dialog.
-                      render={navigationRender(
-                        item,
-                        item.kind === "dialog"
-                          ? { onClick: () => setOpenMobile(false) }
-                          : {},
-                      )}
+                      // A link closes a narrow window's sheet as it is followed.
+                      render={<Link to={item.to} />}
                     >
                       <item.icon />
                       <BrandName>{item.label}</BrandName>

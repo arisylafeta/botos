@@ -2,7 +2,7 @@ import { IconMenu2, IconMessageCirclePlus } from "@tabler/icons-react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { type ComponentType, createContext, useContext } from "react";
 import { useSidebar } from "@/components/ui/sidebar";
-import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
+import { useNavigationItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -76,7 +76,6 @@ export function MobileTabBar() {
 
   if (!visible) return null;
 
-  const links = navigation.filter(isNavigationLink);
   const tabs: Tab[] = [
     {
       key: "home",
@@ -86,7 +85,7 @@ export function MobileTabBar() {
       exact: true,
     },
     ...TAB_IDS.flatMap((id) => {
-      const item = links.find((link) => link.id === id);
+      const item = navigation.find((link) => link.id === id);
       return item
         ? [{ key: item.id, label: item.label, to: item.to, icon: item.icon }]
         : [];

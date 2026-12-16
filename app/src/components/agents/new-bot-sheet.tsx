@@ -27,7 +27,6 @@ import {
   LIQUID_INSET,
   PrimaryAction,
 } from "@/components/bots/liquid";
-import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
 import { Loading, ShimmerBar } from "@/components/liquid";
 import { PluginLogo } from "@/components/plugins/plugin-logo";
 import { RoutinesAppHint } from "@/components/routines/routines-app-hint";
@@ -754,9 +753,7 @@ function AboutStep({
           value={instructions}
         />
       </Field>
-      {personal ? (
-        <BusinessComputerLink />
-      ) : (
+      {personal ? null : (
         <>
           <FieldSet>
             <FieldLegend variant="label">Who can see it</FieldLegend>

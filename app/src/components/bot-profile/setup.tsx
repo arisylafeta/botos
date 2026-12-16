@@ -17,7 +17,6 @@ import { GlassChoice } from "@/components/bots/glass-choice";
 import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
 import { GlassSwitch } from "@/components/bots/glass-switch";
 import { BotRows } from "@/components/bots/liquid";
-import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
 import { PageSection } from "@/components/layout/page-shell";
 import { Input } from "@/components/ui/input";
 import {
@@ -173,16 +172,7 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
               </Item>
             </Fragment>
           ))}
-          {personal ? (
-            <>
-              <Separator />
-              <Item size="sm">
-                <ItemContent>
-                  <BusinessComputerLink />
-                </ItemContent>
-              </Item>
-            </>
-          ) : (
+          {personal ? null : (
             <>
               <Separator />
               <VisibilityRow

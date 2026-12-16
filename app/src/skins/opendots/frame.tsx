@@ -19,7 +19,6 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import AgentOrb from "@/components/agents/orb/agent-orb";
 import { BotsNavBadge } from "@/components/bot-profile/attention";
-import { NavigationTarget } from "@/components/edition/team-features-dialog";
 import { OpenBotVersion } from "@/components/layout/openbot-version";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import {
@@ -148,10 +147,10 @@ function RailDestination({
   const Icon = item.icon;
   return (
     <RailTip label={item.label}>
-      <NavigationTarget
+      <Link
         aria-label={item.label}
         className={cn(railButton, "relative")}
-        item={item}
+        to={item.to}
       >
         <Icon />
         {item.id === "bots" && showBadge ? (
@@ -168,7 +167,7 @@ function RailDestination({
             <BotsNavBadge onIcon />
           </span>
         ) : null}
-      </NavigationTarget>
+      </Link>
     </RailTip>
   );
 }

@@ -2,7 +2,7 @@
  * The names that carry the trademark sign where they stand as a brand: beside the logo, as a
  * heading, as a menu entry. Prose that mentions OpenBot ("OpenBot is ready") stays plain.
  */
-const TRADEMARKED = new Set(["OpenBot", "OpenBot for Business"]);
+const TRADEMARKED = new Set(["OpenBot"]);
 
 /**
  * The trademark sign as open.bot sets it: a small superscript in the word's own colour, at 45% of
@@ -10,7 +10,7 @@ const TRADEMARKED = new Set(["OpenBot", "OpenBot for Business"]);
  * the capitals in this typeface, so the lift is set in ems. Never under 8px, so it still reads
  * beside a 14px sidebar name. Hidden from screen readers, so the name is read once and plainly.
  */
-export function Trademark() {
+function Trademark() {
   return (
     <sup
       aria-hidden="true"
@@ -23,7 +23,7 @@ export function Trademark() {
 }
 
 /**
- * A product name as a brand mark: OpenBot and OpenBot for Business get the trademark sign, and any
+ * A product name as a brand mark: OpenBot gets the trademark sign, and any
  * other name (a deployment's own product name from brand.yaml, a Bot, a page) is drawn as it is.
  */
 export function BrandName({ children }: { children: string }) {

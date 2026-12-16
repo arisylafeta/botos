@@ -472,7 +472,7 @@ test("custom-agent selection validates the name before advancing", async () => {
   expect(await view.findByRole("button", { name: /^LangChain/ })).toBeTruthy();
 });
 
-test("personal Bot creation hides team visibility and isolation controls and links to Business", async () => {
+test("personal Bot creation hides team visibility and isolation controls", async () => {
   const view = draw(
     <NewBotSheet open onClose={() => {}} onCreated={() => {}} />,
     "personal",
@@ -480,17 +480,8 @@ test("personal Bot creation hides team visibility and isolation controls and lin
   await view.findByLabelText("Name");
   expect(view.queryByText("Who can see it")).toBeNull();
   expect(view.queryByRole("checkbox", { name: "Isolated" })).toBeNull();
-  // It opens the OpenBot for Business dialog over the sheet, never the website.
-  expect(
-    view.queryByRole("link", {
-      name: "Give each Bot its own computer with OpenBot for Business.",
-    }),
-  ).toBeNull();
-  expect(
-    view.getByRole("button", {
-      name: "Give each Bot its own computer with OpenBot for Business.",
-    }),
-  ).toBeTruthy();
+  // No sales line in place of them: nothing offers a computer for each Bot.
+  expect(view.queryByText(/OpenBot for Business/)).toBeNull();
   const user = userEvent.setup({ document: view.baseElement.ownerDocument });
   const name = view.getByLabelText("Name");
   await user.type(name, "Personal Research");

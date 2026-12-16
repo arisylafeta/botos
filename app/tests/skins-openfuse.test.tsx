@@ -31,7 +31,7 @@ import type { BotActivity, BotAttention } from "@/lib/bot-lifecycle/queries";
 import type { ChannelSummary } from "@/lib/channels/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import type { MemoryRecord } from "@/lib/memory";
-import { isNavigationLink, navigationFor } from "@/lib/navigation";
+import { navigationFor } from "@/lib/navigation";
 import type { PluginsPage } from "@/lib/plugins/queries";
 import type { ProactiveSetting, ProactiveSuggestion } from "@/lib/proactive";
 import type { ResponsibilityRecord } from "@/lib/responsibilities";
@@ -829,7 +829,7 @@ describe("every OpenBot surface stays reachable", () => {
       renderAt("/s/goals");
       const menu = within(await openMenu());
       await menu.findByRole("link", { name: /^Settings$/ });
-      for (const item of navigationFor(role).filter(isNavigationLink)) {
+      for (const item of navigationFor(role)) {
         expect(
           menu
             .getByRole("link", { name: new RegExp(`^${item.label}$`) })
