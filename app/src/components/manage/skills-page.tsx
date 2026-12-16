@@ -1,19 +1,26 @@
-import { IconChevronRight, IconFileText, IconPlus } from "@tabler/icons-react";
+import { IconBook2, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import {
+  InlineNotice,
+  Monogram,
+  PrimaryAction,
+  StatusPill,
+} from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -43,37 +50,36 @@ export function SkillsPage() {
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
 
   const skills = plugins.data?.skills ?? [];
-  const newSkill = (size: "lg" | "sm") => (
-    <Button
-      render={(props) => <Link {...props} {...paths.newSkill()} />}
-      size={size}
-      variant={size === "lg" ? "default" : "outline"}
-    >
-      <IconPlus />
-      New skill
-    </Button>
-  );
-
   return (
     <PageShell
-      action={newSkill("lg")}
+      action={
+        /* The page's one primary action. An empty list points at it and does not draw a second. */
+        <PrimaryAction asChild>
+          <Link {...paths.newSkill()}>
+            <IconPlus aria-hidden="true" className="size-4" />
+            New skill
+          </Link>
+        </PrimaryAction>
+      }
       description="Write instructions a Bot follows when someone picks a skill from the / menu. A skill only uses what a Bot can already do, and you choose which Bots offer it."
       title="Skills"
     >
       {/* One section, so no title: the page title already names it. */}
       <PageSection>
         {/* A read that failed says so; `isPending` goes false on it too, and it is not "none". */}
-        {plugins.isPending ? null : !plugins.data ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load skills. Reload the page.
-          </p>
-        ) : skills.length === 0 ? (
-          <PageEmpty
-            action={newSkill("sm")}
-            icon={IconFileText}
-            title="No skills yet"
+        {plugins.isPending ? (
+          <LoadingRows label="Loading skills" rows={4} />
+        ) : !plugins.data ? (
+          <InlineNotice
+            className="mt-4"
+            onRetry={() => void plugins.refetch()}
+            retrying={plugins.isRefetching}
           >
-            Write one, then choose which Bots offer it.
+            Couldn't load skills. Reload the page.
+          </InlineNotice>
+        ) : skills.length === 0 ? (
+          <PageEmpty icon={IconBook2} title="No skills yet">
+            Write one with New skill, then choose which Bots offer it.
           </PageEmpty>
         ) : (
           <PageRows>
@@ -97,6 +103,10 @@ export function SkillsPage() {
                     render={<Link {...paths.skill(skill.slug)} />}
                     size="sm"
                   >
+                    {/* The skill's initial on a tile: each row gets a mark of its own to scan by. */}
+                    <ItemMedia>
+                      <Monogram name={skill.title} />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{skill.title}</ItemTitle>
                       {/*
@@ -108,9 +118,9 @@ export function SkillsPage() {
                       ) : null}
                     </ItemContent>
                     <ItemActions>
-                      <span className="text-muted-foreground text-xs">
+                      <StatusPill tone={held > 0 ? "accent" : "neutral"}>
                         {grantSummary(held, bots.length)}
-                      </span>
+                      </StatusPill>
                       <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                     </ItemActions>
                   </Item>

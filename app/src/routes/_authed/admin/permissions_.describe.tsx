@@ -6,9 +6,11 @@ import {
   PermissionsPreview,
 } from "@/components/admin/controls/describe-capabilities";
 import { DescribeField } from "@/components/boundaries/describe-rule";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryAction } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { saveCapabilityChangesMutationOptions } from "@/lib/capability-changes/mutations";
@@ -104,16 +106,20 @@ function DescribePermissionsPage() {
               >
                 Cancel
               </Button>
-              <Button disabled={!ready || save.isPending} type="submit">
+              <PrimaryAction
+                disabled={!ready || save.isPending}
+                size="md"
+                type="submit"
+              >
                 {save.isPending ? "Saving…" : "Save changes"}
-              </Button>
+              </PrimaryAction>
             </>
           }
         >
           <FieldGroup>
             <DescribeField
               action="Write changes"
-              description="Say in a sentence who may or may not do something, and your model writes the changes from this OpenBot's roles and groups. A second reading that never sees your words says what the changes do."
+              description="One sentence on who may or may not do something. Your model writes the changes, and a second reading that never sees your words says what they do."
               id="permissions-english"
               label="Describe the change"
               placeholder="Contractors can't use their own computer"
@@ -160,16 +166,14 @@ function DescribePermissionsPage() {
             {current &&
             !current.check.ok &&
             current.check.problems.length === 0 ? (
-              <p className="text-destructive text-sm">{current.check.error}</p>
+              <InsetNotice>{current.check.error}</InsetNotice>
             ) : null}
             {changes.length > 0 ? (
               <PermissionsPreview preview={preview} />
             ) : null}
           </FieldGroup>
           {save.error ? (
-            <p className="mt-5 text-destructive text-sm" role="alert">
-              {save.error.message}
-            </p>
+            <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
           ) : null}
         </PageCard>
       </form>

@@ -1,13 +1,16 @@
 import type { LearningPersonalReview } from "@openbot/shared/learning";
 import {
+  IconAlertTriangle,
   IconCheck,
   IconChevronRight,
   IconShare,
   IconSparkles,
   IconUserCheck,
+  IconVideo,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -15,7 +18,8 @@ import {
 } from "@/components/layout/page-shell";
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
-import { skillTitle } from "@/lib/learning/display";
+import { QuietRow } from "@/components/learning/quiet-row";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +38,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { skillTitle } from "@/lib/learning/display";
 import {
   decideSharingMutationOptions,
   reviewPersonProposalMutationOptions,
@@ -67,12 +72,29 @@ const CHOICES: {
   },
 ];
 
-/** What a section says when the settings it depends on did not load. */
-function SettingsError({ message }: { message?: string }) {
-  return (
-    <p className="mt-4 text-destructive text-sm" role="alert">
-      {message ?? "Couldn't load Learning settings. Reload the page."}
-    </p>
+/**
+ * What a section says when the settings it depends on did not load.
+ *
+ * The three sections here share one read and sit on one view, so only the first says it as a notice
+ * with a way to try again (`onRetry`). The others say it in a line, so one failure is not three
+ * banners.
+ */
+function SettingsError({
+  message,
+  onRetry,
+  retrying,
+}: {
+  message?: string;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
+  const said = message ?? "Couldn't load Learning settings.";
+  return onRetry ? (
+    <InlineNotice className="mt-4" onRetry={onRetry} retrying={retrying}>
+      {said}
+    </InlineNotice>
+  ) : (
+    <QuietRow icon={IconAlertTriangle} title={said} />
   );
 }
 
@@ -82,7 +104,12 @@ const LABEL = "Who approves skills learned from people's recordings";
 export function WhoApprovesSection() {
   const [open, setOpen] = useState(false);
   const settings = useQuery(learningSettingsQueryOptions());
-  if (settings.isPending) return null;
+  if (settings.isPending)
+    return (
+      <PageSection title="Approval">
+        <LoadingRows label="Loading who approves" rows={1} />
+      </PageSection>
+    );
   if (settings.error || !settings.data)
     return (
       <PageSection title="Approval">
@@ -172,9 +199,7 @@ function WhoApprovesDialog({
             ))}
           </PageRows>
           {save.error ? (
-            <p className="mt-3 text-destructive text-sm" role="alert">
-              {save.error.message}
-            </p>
+            <InlineNotice className="mt-3">{save.error.message}</InlineNotice>
           ) : null}
         </DialogBody>
         <DialogFooter className="mt-4">
@@ -219,7 +244,11 @@ export function PeopleProposalsSection() {
   if (settings.error)
     return (
       <PageSection title="From people's recordings">
-        <SettingsError message={settings.error.message} />
+        <SettingsError
+          message={settings.error.message}
+          onRetry={() => void settings.refetch()}
+          retrying={settings.isRefetching}
+        />
       </PageSection>
     );
   if (!admins) return null;
@@ -236,24 +265,31 @@ export function PeopleProposalsSection() {
       title="From people's recordings"
       description="Approve a skill to publish it to the Bots of the person who taught it."
     >
-      {people.isPending ? null : people.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
+      {people.isPending ? (
+        <LoadingRows label="Loading skills from people's recordings" rows={2} />
+      ) : people.error ? (
+        <InlineNotice
+          className="mt-4"
+          onRetry={() => void people.refetch()}
+          retrying={people.isRefetching}
+        >
           {people.error.message}
-        </p>
+        </InlineNotice>
       ) : (
         <>
           {unreadable.map((person) => (
-            <p
-              className="mt-4 text-destructive text-sm"
+            <InlineNotice
+              className="mt-4"
               key={person.userId}
-              role="alert"
+              onRetry={() => void people.refetch()}
+              retrying={people.isRefetching}
             >
-              {`Couldn't read ${person.name}'s skills. Reload the page to try again.`}
-            </p>
+              {`Couldn't read ${person.name}'s skills.`}
+            </InlineNotice>
           ))}
           {rows.length === 0 ? (
             unreadable.length > 0 ? null : (
-              <PageEmpty icon={IconSparkles} title="Nothing to review">
+              <PageEmpty icon={IconVideo} title="Nothing to review">
                 Skills learned from people's recordings appear here when they
                 are ready.
               </PageEmpty>
@@ -361,14 +397,21 @@ export function SharingRequestsSection() {
       {settings.error ? (
         <SettingsError message={settings.error.message} />
       ) : null}
-      {requests.isPending ? null : requests.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
+      {requests.isPending ? (
+        <LoadingRows label="Loading sharing requests" rows={1} />
+      ) : requests.error ? (
+        <InlineNotice
+          className="mt-4"
+          onRetry={() => void requests.refetch()}
+          retrying={requests.isRefetching}
+        >
           {requests.error.message}
-        </p>
+        </InlineNotice>
       ) : rows.length === 0 ? (
-        <PageEmpty icon={IconShare} title="No requests to share">
-          Requests to share a skill appear here when people send them.
-        </PageEmpty>
+        // The view's second list, so one line: the empty state belongs to the list above it.
+        <QuietRow icon={IconShare} title="No requests to share">
+          Requests appear here when people send them.
+        </QuietRow>
       ) : (
         <PageRows>
           {rows.map((request, index) => (
@@ -408,11 +451,6 @@ export function SharingRequestsSection() {
         footer={
           open ? (
             <>
-              {decide.error ? (
-                <p className="mr-auto text-destructive text-sm" role="alert">
-                  {decide.error.message}
-                </p>
-              ) : null}
               <Button
                 disabled={cannotDecide}
                 onClick={() =>
@@ -450,6 +488,11 @@ export function SharingRequestsSection() {
           ) : undefined
         }
         name={open?.skillName ?? null}
+        notice={
+          decide.error ? (
+            <InlineNotice>{decide.error.message}</InlineNotice>
+          ) : undefined
+        }
         title={open ? skillTitle(open.skillName) : undefined}
         onClose={close}
         source={{ kind: "person", userId: open?.userId ?? "" }}

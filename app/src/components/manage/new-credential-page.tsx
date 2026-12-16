@@ -1,7 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import { PrimaryAction, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -32,6 +35,7 @@ import {
   modelKeyQueryOptions,
 } from "@/lib/credentials/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import { cn } from "@/lib/utils";
 
 /** Without `items` the trigger draws the raw value, so the type read "model" in lower case. */
 const KIND_LABEL = { model: "Model", connector: "Connector" } as const;
@@ -70,7 +74,24 @@ export function NewCredentialPage() {
        * The form starts on the provider the Bots run on, so it waits for the answer. A failed read
        * still offers the form: the server files a model key under the Bots' name either way.
        */}
-      {modelKey.isPending ? null : (
+      {modelKey.isPending ? (
+        // The form's card: three labelled fields and the buttons, so nothing moves when it lands.
+        <Loading
+          className={cn(surface.card, "flex flex-col gap-5 p-4 md:p-5")}
+          label="Loading the form"
+        >
+          {["type", "provider", "secret"].map((field) => (
+            <div className="flex flex-col gap-2" key={field}>
+              <ShimmerText w={72} />
+              <ShimmerBar h={36} radius={8} />
+            </div>
+          ))}
+          <div className="mt-1 flex justify-end gap-2">
+            <ShimmerBar h={40} round w={84} />
+            <ShimmerBar h={40} round w={148} />
+          </div>
+        </Loading>
+      ) : (
         <CredentialForm modelKey={modelKey.data ?? null} />
       )}
     </PageShell>
@@ -138,16 +159,17 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
               selector={(state) => [state.canSubmit, state.isSubmitting]}
             >
               {([canSubmit, isSubmitting]) => (
-                <Button
+                <PrimaryAction
                   disabled={
                     !canSubmit || isSubmitting || createCredential.isPending
                   }
+                  size="md"
                   type="submit"
                 >
                   {isSubmitting || createCredential.isPending
                     ? "Saving…"
                     : "Save credential"}
-                </Button>
+                </PrimaryAction>
               )}
             </form.Subscribe>
           </>
@@ -341,17 +363,17 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
               provider,
               kind === "model" ? modelKey?.keyId : keyId,
             ) ? (
-              <p className="mt-5 text-amber-600 text-sm dark:text-amber-500">
+              <InsetNotice className="mt-5" tone="warning">
                 This key already has an active credential. Saving replaces it
                 and revokes the old one.
-              </p>
+              </InsetNotice>
             ) : null
           }
         </form.Subscribe>
         {createCredential.error ? (
-          <p className="mt-5 text-destructive text-sm" role="alert">
+          <InsetNotice className="mt-5">
             Couldn't save the credential. Try again.
-          </p>
+          </InsetNotice>
         ) : null}
       </PageCard>
     </form>

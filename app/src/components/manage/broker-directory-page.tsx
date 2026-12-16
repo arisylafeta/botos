@@ -1,11 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageShell } from "@/components/layout/page-shell";
+import { CodeChip, InlineNotice } from "@/components/manage/liquid-parts";
 import { BrokerDirectory } from "@/components/plugins/broker-directory";
 import {
   type BrokerDirectory as Broker,
   useManagePaths,
 } from "@/lib/manage-paths";
-import { directoryRouteDecision } from "@/lib/plugins/provider-vocabulary";
+import {
+  directoryDescriptions,
+  directoryRouteDecision,
+  providerVocabulary,
+} from "@/lib/plugins/provider-vocabulary";
 import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
 
 /**
@@ -32,15 +39,55 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
    * would answer "pending" forever and draw a blank page. A failure is said, and the directory is
    * not drawn: it would fire a request against a provider nobody has confirmed.
    */
+  const { directoryLabel, envVar } = providerVocabulary(provider);
+  const back = { label: paths.pluginsLabel, linkProps: paths.plugins() };
   if (plugins.isError) {
     return (
-      <p className="m-4 text-destructive text-sm" role="alert">
-        Couldn't load the app settings. Reload the page.
-      </p>
+      <PageShell backButton={back} title={directoryLabel}>
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
+          Couldn't load the app settings. Reload the page.
+        </InlineNotice>
+      </PageShell>
     );
   }
   const decision = directoryRouteDecision(provider, plugins.data);
   if (decision === "redirect") return <Navigate replace {...paths.plugins()} />;
-  if (decision === "pending") return null;
+  /* The frame the directory will have, and the shape of its list, while the page says which provider this is. */
+  if (decision === "pending") {
+    return (
+      <PageShell backButton={back} title={directoryLabel}>
+        <LoadingRows label="Loading apps" rows={6} />
+      </PageShell>
+    );
+  }
+  /*
+   * WITH NO KEY THERE IS NO DIRECTORY TO SEARCH, so the page says the one thing that is missing and
+   * draws neither the search field nor the list. The directory's own request would only come back
+   * refused, and a field over a refusal reads as a search that found nothing.
+   */
+  if (!plugins.data?.composioConfigured) {
+    return (
+      <PageShell
+        backButton={back}
+        description={directoryDescriptions(paths.edition).page}
+        title={directoryLabel}
+      >
+        <InlineNotice title="Connecting apps isn't set up" tone="warning">
+          {paths.edition === "personal" ? (
+            "Set it up in Settings under Setup. Until then there are no apps to browse here."
+          ) : (
+            <>
+              Set <CodeChip>{envVar}</CodeChip> on this deployment, then reload
+              this page. Until then there are no apps to browse here, and
+              nothing to connect.
+            </>
+          )}
+        </InlineNotice>
+      </PageShell>
+    );
+  }
   return <BrokerDirectory provider={provider} />;
 }

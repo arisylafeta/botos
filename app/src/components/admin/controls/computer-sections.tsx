@@ -1,12 +1,15 @@
 import {
+  IconBuilding,
   IconChevronRight,
-  IconDeviceDesktop,
-  IconNetwork,
-  IconWorld,
+  IconHourglassLow,
+  IconPlayerStop,
+  IconPlus,
+  IconUsersGroup,
 } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { PageRows } from "@/components/layout/page-shell";
+import { InlineNotice, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,6 +57,7 @@ import type {
   NetworkMode,
   NetworkPolicy,
 } from "@/lib/enterprise/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { ControlsSection } from "./controls-section";
 import {
@@ -123,7 +127,7 @@ export function InactiveComputersSection() {
               size="sm"
             >
               <ItemMedia variant="icon">
-                <IconDeviceDesktop />
+                <IconHourglassLow />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>Stop inactive computers</ItemTitle>
@@ -137,8 +141,9 @@ export function InactiveComputersSection() {
                 <IconChevronRight className="size-4 text-muted-foreground" />
               </ItemActions>
             </Item>
+            <Separator />
+            <SweepNow />
           </PageRows>
-          <SweepNow />
           <DaysDialog
             initial={data.settings.inactiveComputerDays}
             onClose={() => setDaysOpen(false)}
@@ -186,7 +191,7 @@ export function NetworkSection() {
                 size="sm"
               >
                 <ItemMedia variant="icon">
-                  <IconWorld />
+                  <IconBuilding />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Organization</ItemTitle>
@@ -216,7 +221,7 @@ export function NetworkSection() {
                     size="sm"
                   >
                     <ItemMedia variant="icon">
-                      <IconNetwork />
+                      <IconUsersGroup />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>Group: {policy.scopeId}</ItemTitle>
@@ -233,13 +238,14 @@ export function NetworkSection() {
             </PageRows>
             {data.groups.length > 0 ? (
               <Button
-                className="mt-4"
+                className="mt-3"
                 onClick={() =>
                   setNetworkScope({ scopeKind: "group", scopeId: "" })
                 }
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
+                <IconPlus />
                 Add a group policy
               </Button>
             ) : null}
@@ -257,29 +263,42 @@ export function NetworkSection() {
   );
 }
 
+/**
+ * The second row of the card: stop them now, without waiting for the hourly check. What it did, or
+ * why it could not, is said in the row itself.
+ */
 function SweepNow() {
   const sweep = useMutation(terminateInactiveComputersMutationOptions());
   return (
-    <div className="mt-4 flex items-center gap-3">
-      <Button
-        disabled={sweep.isPending}
-        onClick={() => sweep.mutate()}
-        size="sm"
-        variant="outline"
-      >
-        {sweep.isPending ? "Stopping…" : "Stop inactive computers now"}
-      </Button>
-      {sweep.data ? (
-        <span className="text-muted-foreground text-sm">
-          Stopped {sweep.data.stopped.length}.
-        </span>
-      ) : null}
-      {sweep.error ? (
-        <span className="text-destructive text-sm" role="alert">
-          {sweep.error.message}
-        </span>
-      ) : null}
-    </div>
+    <Item size="sm">
+      <ItemMedia variant="icon">
+        <IconPlayerStop />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>Stop them now</ItemTitle>
+        {sweep.error ? (
+          <ItemDescription className="text-destructive" role="alert">
+            {sweep.error.message}
+          </ItemDescription>
+        ) : (
+          <ItemDescription>
+            {sweep.data
+              ? `Stopped ${sweep.data.stopped.length}.`
+              : "Stops every computer past the limit, without waiting for the hourly check."}
+          </ItemDescription>
+        )}
+      </ItemContent>
+      <ItemActions className="max-sm:basis-full max-sm:pl-11">
+        <Button
+          disabled={sweep.isPending}
+          onClick={() => sweep.mutate()}
+          size="sm"
+          variant="outline"
+        >
+          {sweep.isPending ? "Stopping…" : "Stop inactive computers now"}
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -348,7 +367,7 @@ function NetworkDialog({
               : "Group network policy"}
           </DialogTitle>
         </DialogHeader>
-        <DialogBody className="mt-4 space-y-4 overflow-y-auto">
+        <DialogBody>
           {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
               direct child of DialogContent and keeps scrolling. */}
           <form
@@ -447,7 +466,12 @@ function NetworkDialog({
               </Field>
               <AllowlistPreview candidate={candidate} />
               {initial.scopeKind === "organization" ? (
-                <div className="flex items-center justify-between gap-4">
+                <div
+                  className={cn(
+                    surface.inset,
+                    "flex min-h-12 items-center justify-between gap-4 px-3 py-2",
+                  )}
+                >
                   <Label htmlFor="network-locked">
                     Lock so groups can't replace this policy
                   </Label>
@@ -461,14 +485,13 @@ function NetworkDialog({
             </FieldGroup>
           </form>
           {(save.error ?? remove.error) ? (
-            <p className="text-destructive text-sm" role="alert">
-              {(save.error ?? remove.error)?.message}
-            </p>
+            <InlineNotice>{(save.error ?? remove.error)?.message}</InlineNotice>
           ) : null}
         </DialogBody>
-        <DialogFooter className="mt-4">
+        <DialogFooter>
           {existing ? (
             <Button
+              className="mr-auto"
               disabled={remove.isPending}
               onClick={() =>
                 remove.mutate(
@@ -483,7 +506,7 @@ function NetworkDialog({
               Remove policy
             </Button>
           ) : null}
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
+          <Button onClick={onClose} size="sm" type="button" variant="ghost">
             Cancel
           </Button>
           <Button
@@ -527,20 +550,22 @@ function DaysDialog({
         <DialogHeader>
           <DialogTitle>Stop inactive computers</DialogTitle>
         </DialogHeader>
-        <DialogBody className="mt-4 space-y-2">
-          <Label htmlFor="inactive-days">Days without use</Label>
-          <Input
-            id="inactive-days"
-            inputMode="numeric"
-            onChange={(event) => setDays(event.target.value)}
-            value={days}
-          />
-          <p className="text-muted-foreground text-xs">
-            0 turns it off. Checked hourly.
-          </p>
+        <DialogBody>
+          <Field>
+            <FieldLabel htmlFor="inactive-days">Days without use</FieldLabel>
+            <Input
+              aria-invalid={!valid}
+              className="tabular-nums"
+              id="inactive-days"
+              inputMode="numeric"
+              onChange={(event) => setDays(event.target.value)}
+              value={days}
+            />
+            <FieldDescription>0 turns it off. Checked hourly.</FieldDescription>
+          </Field>
         </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
+        <DialogFooter>
+          <Button onClick={onClose} size="sm" type="button" variant="ghost">
             Cancel
           </Button>
           <Button

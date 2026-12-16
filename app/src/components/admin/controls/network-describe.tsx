@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DescribeField } from "@/components/boundaries/describe-rule";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { PageRows } from "@/components/layout/page-shell";
+import { InlineNotice, StatusPill } from "@/components/manage/liquid-parts";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Item,
@@ -137,9 +138,12 @@ export function AllowlistPreview({
     >
       <FieldLabel id="network-preview">On recent page visits</FieldLabel>
       {preview.error ? (
-        <p className="text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void preview.refetch()}
+          retrying={preview.isRefetching}
+        >
           {preview.error.message}
-        </p>
+        </InlineNotice>
       ) : (
         <ReplayAnswer report={preview.data} />
       )}
@@ -221,7 +225,7 @@ const WHEN = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 
-/** One row per site, the verdict on the right in the Decision column's colours. */
+/** One row per site, the verdict on the right as a pill in the Decision column's tones. */
 function HostRows({ hosts }: { hosts: NetworkReplayHost[] }) {
   const nameFor = useBotNames();
   return (
@@ -253,15 +257,9 @@ function HostRows({ hosts }: { hosts: NetworkReplayHost[] }) {
                 </ItemDescription>
               </ItemContent>
               <ItemActions className="self-start">
-                <span
-                  className={
-                    block
-                      ? "font-medium text-destructive text-sm"
-                      : "font-medium text-emerald-600 text-sm dark:text-emerald-400"
-                  }
-                >
+                <StatusPill tone={block ? "danger" : "success"}>
                   {block ? "Would block" : "Would allow"}
-                </span>
+                </StatusPill>
               </ItemActions>
             </Item>
             {index !== hosts.length - 1 && <Separator />}

@@ -1,18 +1,8 @@
-import {
-  IconAlertTriangle,
-  IconFilter,
-  IconInfoCircle,
-  IconSparkles,
-} from "@tabler/icons-react";
+import { IconFilter } from "@tabler/icons-react";
 import { useState } from "react";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { type AuditAnswer, askAuditTrail } from "@/lib/audit/ask";
-import { isComposing } from "@/lib/composing";
+import { AskComposer } from "./ask-composer";
 
 /** The longest question the server takes. */
 const QUESTION_LIMIT = 500;
@@ -56,41 +46,20 @@ export function AskTheTrail({
         void ask();
       }}
     >
-      <InputGroup className="max-w-2xl">
-        <InputGroupAddon>
-          <IconSparkles />
-        </InputGroupAddon>
-        <InputGroupInput
-          aria-label="Ask about the audit trail"
-          maxLength={QUESTION_LIMIT}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            // A composing IME's Enter picks a word. It doesn't ask.
-            if (event.key === "Enter" && isComposing(event))
-              event.preventDefault();
-          }}
-          placeholder="Ask what Bots did, like “Gmail changes by a routine last week”"
-          value={text}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            disabled={!question || asking}
-            size="sm"
-            type="submit"
-            variant="default"
-          >
-            {asking ? "Asking…" : "Ask"}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
+      <AskComposer
+        busy={asking}
+        className="max-w-3xl"
+        label="Ask about the audit trail"
+        maxLength={QUESTION_LIMIT}
+        onChange={setText}
+        placeholder="Ask what Bots did, like “Gmail changes by a routine last week”"
+        primary
+        value={text}
+      />
       {problem ? (
-        <p
-          className="text-destructive text-sm"
-          data-audit-ask-problem
-          role="alert"
-        >
-          {problem}
-        </p>
+        <div className="max-w-3xl" data-audit-ask-problem>
+          <InlineNotice>{problem}</InlineNotice>
+        </div>
       ) : null}
     </form>
   );
@@ -112,20 +81,20 @@ export function AuditAnswerNote({
   edited: boolean;
 }) {
   return (
-    <div className="flex max-w-3xl flex-col gap-1.5 text-sm">
+    <div className="flex max-w-3xl flex-col gap-2 text-sm">
       {answer.answerable === "no" ? (
-        <p
-          className="flex gap-1.5 text-amber-700 dark:text-amber-500"
-          data-audit-unanswered
-        >
-          <IconInfoCircle className="mt-0.5 size-4 shrink-0" />
-          <span>The trail can't answer this. {answer.unanswered}</span>
-        </p>
+        <div data-audit-unanswered>
+          <InlineNotice tone="warning">
+            The trail can't answer this. {answer.unanswered}
+          </InlineNotice>
+        </div>
       ) : (
         <>
           {answer.reading ? (
             <p
-              className={edited ? "flex gap-1.5 opacity-60" : "flex gap-1.5"}
+              className={
+                edited ? "flex gap-2 px-3.5 opacity-60" : "flex gap-2 px-3.5"
+              }
               data-audit-reading
             >
               <IconFilter className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -136,16 +105,14 @@ export function AuditAnswerNote({
             </p>
           ) : null}
           {answer.answerable === "partly" && answer.unanswered ? (
-            <p
-              className="flex gap-1.5 text-amber-700 dark:text-amber-500"
-              data-audit-unanswered
-            >
-              <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>The rows answer part of this. {answer.unanswered}</span>
-            </p>
+            <div data-audit-unanswered>
+              <InlineNotice tone="warning">
+                The rows answer part of this. {answer.unanswered}
+              </InlineNotice>
+            </div>
           ) : null}
           {edited ? (
-            <p className="text-muted-foreground">
+            <p className="px-3.5 text-muted-foreground">
               You've changed the filters since. The reading above is for the
               filters as answered.
             </p>

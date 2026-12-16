@@ -15,7 +15,7 @@ import { ControlsSection } from "./controls-section";
 export function SkillSharingSection() {
   return (
     <ControlsSection
-      description="Each person's recordings teach Skills in their own Learning space, and those Skills reach the Bots that person uses. A shared Skill puts its person's recorded and narrated text in front of everybody's Bots."
+      description="A skill learned from a person's recordings reaches the Bots that person uses. Sharing one puts its recorded and narrated text in front of everybody's Bots."
       title="Sharing"
     >
       {({ data, setSetting, saving }) => (
@@ -29,7 +29,7 @@ export function SkillSharingSection() {
               <ItemDescription className="line-clamp-none">
                 {data.settings.skillSharing
                   ? "People may open their skills to every Bot on the Skills page."
-                  : "Off. Each person's Skills reach only the Bots they use, even Skills they opened before."}
+                  : "Off. Each person's skills reach only the Bots they use, even skills they opened before."}
               </ItemDescription>
             </ItemContent>
             <ItemActions>

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PageShell } from "@/components/layout/page-shell";
-import { SkillFields } from "@/components/skills/skill-fields";
+import { SkillPageForm } from "@/components/manage/skill-page-form";
 import { Button } from "@/components/ui/button";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
@@ -34,18 +34,16 @@ export function NewSkillPage() {
       }
       title="New skill"
     >
-      <SkillFields
-        sections={{
-          flush: true,
-          cancel: (
-            <Button
-              render={(props) => <Link {...props} {...paths.skills()} />}
-              variant="outline"
-            >
-              Cancel
-            </Button>
-          ),
-        }}
+      <SkillPageForm
+        bar
+        cancel={
+          <Button
+            render={(props) => <Link {...props} {...paths.skills()} />}
+            variant="ghost"
+          >
+            Cancel
+          </Button>
+        }
         defaultValues={emptySkillForm}
         error={saveSkill.error}
         onSubmit={async (values) => {

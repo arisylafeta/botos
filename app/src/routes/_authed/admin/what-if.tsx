@@ -3,26 +3,20 @@ import {
   missingFrom,
   type WhatIfAction,
 } from "@openbot/shared/what-if";
-import { IconSparkles } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { AskComposer } from "@/components/audit/ask-composer";
 import {
   PageCard,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { Loading, ShimmerBar } from "@/components/liquid";
+import { InlineNotice, PrimaryAction } from "@/components/manage/liquid-parts";
 import { ActionChips } from "@/components/what-if/action-chips";
 import { WhatIfResultView } from "@/components/what-if/what-if-result";
-import { isComposing } from "@/lib/composing";
 import {
   askWhatIf,
   checkWhatIf,
@@ -107,9 +101,10 @@ function WhatIfPage() {
     }
   };
 
+  // Why Check can't run yet. Until the Bots and apps arrive it can't either, and bars say so.
   const missing = vocabulary.data
     ? missingFrom(action, vocabulary.data)
-    : "Loading this OpenBot's Bots and apps.";
+    : "Not loaded yet.";
 
   const check = async () => {
     if (missing || checking) return;
@@ -137,48 +132,22 @@ function WhatIfPage() {
           void ask();
         }}
       >
-        <InputGroup>
-          <InputGroupAddon>
-            <IconSparkles />
-          </InputGroupAddon>
-          <InputGroupInput
-            aria-label="Ask what would happen"
-            maxLength={QUESTION_LIMIT}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              // A composing IME's Enter picks a word. It doesn't ask.
-              if (event.key === "Enter" && isComposing(event))
-                event.preventDefault();
-            }}
-            placeholder="Could the Sales Bot send email from Gmail when a routine runs it?"
-            value={text}
-          />
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              disabled={!question || asking}
-              size="sm"
-              type="submit"
-              variant="default"
-            >
-              {asking ? "Reading…" : "Ask"}
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
+        <AskComposer
+          busy={asking}
+          label="Ask what would happen"
+          maxLength={QUESTION_LIMIT}
+          onChange={setText}
+          placeholder="Could the Sales Bot send email from Gmail when a routine runs it?"
+          value={text}
+        />
         {askProblem ? (
-          <p
-            className="text-destructive text-sm"
-            data-what-if-problem
-            role="alert"
-          >
-            {askProblem}
-          </p>
+          <div data-what-if-problem>
+            <InlineNotice>{askProblem}</InlineNotice>
+          </div>
         ) : unclear ? (
-          <p
-            className="text-amber-700 text-sm dark:text-amber-500"
-            data-what-if-unclear
-          >
-            {unclear}
-          </p>
+          <div data-what-if-unclear>
+            <InlineNotice tone="warning">{unclear}</InlineNotice>
+          </div>
         ) : null}
       </form>
 
@@ -190,43 +159,62 @@ function WhatIfPage() {
         }
         title="The action"
       >
-        <PageCard
-          className="mt-4"
-          footer={
-            <Button
-              disabled={Boolean(missing) || checking}
-              onClick={() => void check()}
-              type="button"
-            >
-              {checking ? "Checking…" : "Check"}
-            </Button>
-          }
-        >
-          {vocabulary.isError ? (
-            <p className="text-destructive text-sm" role="alert">
-              Couldn't load this OpenBot's Bots and apps. Reload the page.
-            </p>
-          ) : (
-            <ActionChips
-              action={action}
-              onChange={setAction}
-              vocabulary={vocabulary.data}
-            />
-          )}
-          {missing && vocabulary.data ? (
-            <p
-              className="mt-3 text-muted-foreground text-sm"
-              data-what-if-missing
-            >
-              {missing}
-            </p>
-          ) : null}
-          {checkProblem ? (
-            <p className="mt-3 text-destructive text-sm" role="alert">
-              {checkProblem}
-            </p>
-          ) : null}
-        </PageCard>
+        {vocabulary.isError ? (
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => vocabulary.refetch()}
+            retrying={vocabulary.isRefetching}
+            title="Couldn't load this OpenBot's Bots and apps"
+          >
+            Check that OpenBot is running, then try again.
+          </InlineNotice>
+        ) : (
+          <PageCard
+            className="mt-3"
+            footer={
+              <>
+                {/* Beside the button it explains: what is still missing before Check can run. */}
+                {missing && vocabulary.data ? (
+                  <p
+                    className="mr-auto self-center text-muted-foreground text-sm"
+                    data-what-if-missing
+                  >
+                    {missing}
+                  </p>
+                ) : null}
+                <PrimaryAction
+                  aria-busy={checking}
+                  disabled={Boolean(missing) || checking}
+                  onClick={() => void check()}
+                  type="button"
+                >
+                  Check
+                </PrimaryAction>
+              </>
+            }
+          >
+            {vocabulary.data ? (
+              <ActionChips
+                action={action}
+                onChange={setAction}
+                vocabulary={vocabulary.data}
+              />
+            ) : (
+              // The chips' own shape: six 32px pills, wrapping as they will.
+              <Loading
+                className="flex flex-wrap gap-2"
+                label="Loading this OpenBot's Bots and apps"
+              >
+                {[104, 132, 196, 124, 108, 112].map((width) => (
+                  <ShimmerBar h={32} key={width} round w={width} />
+                ))}
+              </Loading>
+            )}
+          </PageCard>
+        )}
+        {checkProblem ? (
+          <InlineNotice className="mt-3">{checkProblem}</InlineNotice>
+        ) : null}
       </PageSection>
 
       {checked ? (

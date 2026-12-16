@@ -1,15 +1,27 @@
-import { IconShieldLock } from "@tabler/icons-react";
+import { IconListCheck, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { GuidanceBacktestField } from "@/components/approvals/guidance-backtest";
+import {
+  COMPOSER_TEXTAREA,
+  ComposerField,
+} from "@/components/boundaries/describe-rule";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage, YourOwnApprovals } from "@/components/edition/for-a-team";
 import {
   PageCard,
+  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import {
+  InlineNotice,
+  PrimaryAction,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,6 +37,14 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 import {
   backtestReviewerGuidance,
@@ -40,6 +60,7 @@ import {
   guidanceBacktestPreviewQueryOptions,
   reviewerGuidanceQueryOptions,
 } from "@/lib/reviewer-guidance/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 export const Route = createFileRoute("/_authed/admin/approvals_/guidance")({
@@ -99,10 +120,28 @@ function ReviewerGuidancePage() {
       description="Tell the reviewer what your organization needs a person for, or what is routine. It reads your guidance with every action it checks. Nothing changes until you save."
       title="Guidance for auto-review"
     >
-      {saved.isPending ? null : saved.error ? (
-        <p className="text-destructive text-sm" role="alert">
+      {saved.isPending ? (
+        // The card the form will be: a label, the box and the buttons, so nothing moves when it lands.
+        <Loading
+          className={cn(surface.card, "flex flex-col gap-3 p-4 md:p-5")}
+          label="Loading the guidance"
+        >
+          <ShimmerText w={96} />
+          <ShimmerText w="70%" />
+          <ShimmerBar h={120} radius={8} />
+          <div className="mt-3 flex justify-end gap-2">
+            <ShimmerBar h={40} round w={84} />
+            <ShimmerBar h={40} round w={132} />
+          </div>
+        </Loading>
+      ) : saved.error ? (
+        <InlineNotice
+          onRetry={() => void saved.refetch()}
+          retrying={saved.isRefetching}
+          title="Couldn't load the guidance"
+        >
           {saved.error.message}
-        </p>
+        </InlineNotice>
       ) : (
         <form
           noValidate
@@ -120,9 +159,13 @@ function ReviewerGuidancePage() {
                 >
                   Cancel
                 </Button>
-                <Button disabled={!ready || save.isPending} type="submit">
+                <PrimaryAction
+                  disabled={!ready || save.isPending}
+                  size="md"
+                  type="submit"
+                >
                   {save.isPending ? "Saving…" : "Save guidance"}
-                </Button>
+                </PrimaryAction>
               </>
             }
           >
@@ -133,41 +176,43 @@ function ReviewerGuidancePage() {
                   Write it the way you'd brief a colleague. A second reading
                   that sees only your words says what they change.
                 </FieldDescription>
-                <Textarea
-                  id="reviewer-guidance"
-                  maxLength={GUIDANCE_LIMIT}
-                  onChange={(event) => setDraft(event.target.value)}
-                  placeholder="Anything that emails someone outside the company needs a person"
-                  rows={4}
-                  value={draft ?? saved.data ?? ""}
-                />
-                <p className="flex gap-1.5 text-muted-foreground text-sm">
-                  <IconShieldLock className="mt-0.5 size-4 shrink-0" />
-                  <span>
-                    Built-in safety always comes first. Deleting, sending,
-                    sharing, posting, paying and changing account settings ask
-                    first. Members can allow each once, for a conversation, or
-                    always, unless you set it to ask every time. Changing a
-                    password on a website is always left to the person. Guidance
-                    can't change that.
-                  </span>
-                </p>
-                <div>
-                  <Button
-                    disabled={!text || check.isPending}
-                    onClick={runCheck}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {check.isPending ? "Checking…" : "Check guidance"}
-                  </Button>
-                </div>
+                <ComposerField
+                  action={
+                    <Button
+                      aria-busy={check.isPending}
+                      disabled={!text || check.isPending}
+                      onClick={runCheck}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      <IconListCheck />
+                      {check.isPending ? "Checking…" : "Check guidance"}
+                    </Button>
+                  }
+                  hint="Check it before you save"
+                >
+                  <Textarea
+                    className={cn(COMPOSER_TEXTAREA, "min-h-28")}
+                    id="reviewer-guidance"
+                    maxLength={GUIDANCE_LIMIT}
+                    onChange={(event) => setDraft(event.target.value)}
+                    placeholder="Anything that emails someone outside the company needs a person"
+                    rows={4}
+                    value={draft ?? saved.data ?? ""}
+                  />
+                </ComposerField>
                 {check.error ? (
-                  <p className="text-destructive text-sm" role="alert">
-                    {check.error.message}
-                  </p>
+                  <InsetNotice>{check.error.message}</InsetNotice>
                 ) : null}
+                <InsetNotice tone="info">
+                  Built-in safety always comes first. Deleting, sending,
+                  sharing, posting, paying and changing account settings ask
+                  first. Members can allow each once, for a conversation, or
+                  always, unless you set it to ask every time. Changing a
+                  password on a website is always left to the person. Guidance
+                  can't change that.
+                </InsetNotice>
               </Field>
               {checked ? (
                 <ReadingStatus
@@ -193,28 +238,40 @@ function ReviewerGuidancePage() {
               ) : null}
             </FieldGroup>
             {save.error ? (
-              <p className="mt-5 text-destructive text-sm" role="alert">
-                {save.error.message}
-              </p>
+              <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
             ) : null}
           </PageCard>
         </form>
       )}
       {saved.data ? (
-        <PageSection
-          description="The reviewer goes back to its own instructions from the next action it checks."
-          title="Remove"
-        >
-          <Button
-            className="mt-4"
-            onClick={() => {
-              remove.reset();
-              setRemoving(true);
-            }}
-            variant="destructive"
-          >
-            Remove guidance
-          </Button>
+        // No heading: the row names itself, and the gap above sets it apart from the form.
+        <PageSection>
+          <PageRows>
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <IconTrash />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>Remove the guidance</ItemTitle>
+                <ItemDescription className="line-clamp-none">
+                  The reviewer goes back to its own instructions from the next
+                  action it checks.
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions className="max-sm:basis-full max-sm:pl-11">
+                <Button
+                  onClick={() => {
+                    remove.reset();
+                    setRemoving(true);
+                  }}
+                  size="sm"
+                  variant="destructive"
+                >
+                  Remove guidance
+                </Button>
+              </ItemActions>
+            </Item>
+          </PageRows>
         </PageSection>
       ) : null}
       <Dialog onOpenChange={setRemoving} open={removing}>
@@ -227,15 +284,13 @@ function ReviewerGuidancePage() {
             </DialogDescription>
           </DialogHeader>
           {remove.error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {remove.error.message}
-            </p>
+            <InsetNotice>{remove.error.message}</InsetNotice>
           ) : null}
           <DialogFooter>
             <Button
               onClick={() => setRemoving(false)}
               size="sm"
-              variant="ghost"
+              variant="outline"
             >
               Cancel
             </Button>

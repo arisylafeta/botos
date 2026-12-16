@@ -8,6 +8,8 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { SkillFiles } from "@/components/learning/skill-files";
+import { Loading, ShimmerText } from "@/components/liquid";
+import { InlineNotice, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,7 +34,7 @@ function EvidenceList({ evidence }: { evidence: LearningEvidence[] | null }) {
     <ul className="grid gap-3">
       {evidence.map((entry) => (
         <li
-          className="grid gap-1.5 rounded-md bg-muted p-3 text-sm"
+          className={`${surface.inset} grid gap-1.5 p-3 text-sm`}
           key={`${entry.kind}:${entry.id}`}
         >
           {entry.kind === "conversation" ? (
@@ -118,10 +120,20 @@ export function ProposalDialog<TKey extends QueryKey>({
           )}
         </DialogHeader>
         <DialogBody className="mt-4 gap-5 overflow-y-auto">
-          {detail.isPending ? null : detail.error ? (
-            <p role="alert" className="text-destructive text-sm">
+          {detail.isPending ? (
+            <Loading className="grid gap-2" label="Loading this skill">
+              <ShimmerText w="30%" />
+              <ShimmerText w="90%" />
+              <ShimmerText w="75%" />
+              <ShimmerText w="82%" />
+            </Loading>
+          ) : detail.error ? (
+            <InlineNotice
+              onRetry={() => void detail.refetch()}
+              retrying={detail.isRefetching}
+            >
               {detail.error.message}
-            </p>
+            </InlineNotice>
           ) : (
             <>
               <section className="grid gap-1.5">
@@ -149,11 +161,7 @@ export function ProposalDialog<TKey extends QueryKey>({
               )}
             </>
           )}
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error.message}
-            </p>
-          )}
+          {error && <InlineNotice>{error.message}</InlineNotice>}
         </DialogBody>
         <DialogFooter className="mt-4">
           {onDecide && status === "pending_review" ? (

@@ -1,4 +1,5 @@
 import { Streamdown } from "streamdown";
+import { surface } from "@/components/manage/liquid-parts";
 import { readableSkillBody } from "@/lib/learning/display";
 import { markdownComponents } from "@/lib/markdown";
 
@@ -33,15 +34,17 @@ export function SkillFiles({
           <h3 className="font-medium text-sm">Other files</h3>
           {others.map((file) =>
             file.text === null ? (
-              <div className="rounded-md border p-3 text-sm" key={file.path}>
+              <div className={`${surface.inset} p-3 text-sm`} key={file.path}>
                 {file.path}
               </div>
             ) : (
               <details
-                className="rounded-md border p-3 text-sm"
+                className={`${surface.inset} p-3 text-sm`}
                 key={file.path}
               >
-                <summary className="cursor-pointer">{file.path}</summary>
+                <summary className="cursor-pointer font-medium">
+                  {file.path}
+                </summary>
                 <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs">
                   {file.text}
                 </pre>

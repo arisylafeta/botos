@@ -1,9 +1,4 @@
-import {
-  IconBellRinging,
-  IconChevronRight,
-  IconGauge,
-  IconRadar,
-} from "@tabler/icons-react";
+import { IconChevronRight, IconGauge, IconRadar } from "@tabler/icons-react";
 import {
   keepPreviousData,
   type UseQueryResult,
@@ -14,12 +9,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ForATeam, useEdition } from "@/components/edition/for-a-team";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { Loading, SegmentedTabs, ShimmerText } from "@/components/liquid";
+import {
+  InlineNotice,
+  StatTile,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -39,15 +42,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -74,6 +68,12 @@ const PERIODS: Record<Days, string> = {
   7: "Last 7 days",
   30: "Last 30 days",
 };
+
+/** The same windows as the tabs name them: the heading above already says they are about the past. */
+const PERIOD_TABS = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+] as const;
 
 /** Why check-ins were skipped, in the order the page lists them. */
 const SKIPPED_BECAUSE: Record<CheckInSkipReason, string> = {
@@ -139,10 +139,20 @@ export function CheckInsPage() {
         <PageSection title="Check-ins">
           <ForATeam />
         </PageSection>
-      ) : overview.isPending ? null : overview.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load check-in settings. Reload the page.
-        </p>
+      ) : overview.isPending ? (
+        <PageSection title="Check-ins">
+          <LoadingRows label="Loading check-in settings" rows={2} />
+        </PageSection>
+      ) : overview.error ? (
+        <PageSection title="Check-ins">
+          <InlineNotice
+            className="mt-4"
+            onRetry={() => void overview.refetch()}
+            retrying={overview.isRefetching}
+          >
+            Couldn't load check-in settings.
+          </InlineNotice>
+        </PageSection>
       ) : (
         <CheckInSettings data={overview.data} />
       )}
@@ -236,9 +246,7 @@ function CheckInSettings({ data }: { data: EnterpriseOverview }) {
         </Item>
       </PageRows>
       {failure ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {failure.message}
-        </p>
+        <InlineNotice className="mt-4">{failure.message}</InlineNotice>
       ) : null}
       <DailyLimitDialog
         initial={data.settings.proactiveDailyRuns}
@@ -270,51 +278,32 @@ function Activity({
 
   return (
     <PageSection
-      action={
-        <Select
-          onValueChange={(value) => onDays(Number(value) === 30 ? 30 : 7)}
-          value={String(days)}
-        >
-          <SelectTrigger aria-label="Period" size="sm">
-            <SelectValue>{PERIODS[days]}</SelectValue>
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectGroup>
-              <SelectItem value="7">{PERIODS[7]}</SelectItem>
-              <SelectItem value="30">{PERIODS[30]}</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      }
       description="Acceptance is how many items people started, out of the ones they started or hid."
       title="How check-ins went"
     >
-      {metrics.isPending ? null : metrics.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load check-in activity. Reload the page.
-        </p>
+      {/* Under the heading, at the start of the numbers it changes, not floated beside the title. */}
+      <div className="mt-4 flex flex-row">
+        <SegmentedTabs
+          aria-label="Period"
+          onValueChange={(value) => onDays(value === "30" ? 30 : 7)}
+          options={PERIOD_TABS}
+          size="md"
+          value={String(days) as "7" | "30"}
+        />
+      </div>
+      {metrics.isPending ? (
+        <ActivityLoading />
+      ) : metrics.error ? (
+        <InlineNotice
+          className="mt-4"
+          onRetry={() => void metrics.refetch()}
+          retrying={metrics.isRefetching}
+        >
+          Couldn't load check-in activity.
+        </InlineNotice>
       ) : (
-        <>
-          <PageRows>
-            <Item size="sm">
-              <ItemMedia variant="icon">
-                <IconBellRinging />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Pings sent</ItemTitle>
-                <ItemDescription>
-                  {metrics.data.pings.itemsPerPing === null
-                    ? "Each one folds a person's waiting items from every Bot into one message."
-                    : `${metrics.data.pings.itemsPerPing.toFixed(1)} items in each, on average`}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <span className="text-sm tabular-nums">
-                  {number(metrics.data.pings.sent)}
-                </span>
-              </ItemActions>
-            </Item>
-          </PageRows>
+        <div className={surface.fadeIn}>
+          <Totals metrics={metrics.data} />
           {metrics.data.bots.length === 0 ? (
             <PageEmpty icon={IconRadar} title="No check-ins yet">
               A Bot starts checking in once somebody talks to it.
@@ -329,7 +318,7 @@ function Activity({
               ))}
             </PageRows>
           )}
-        </>
+        </div>
       )}
       {bot ? (
         <BotDialog
@@ -339,6 +328,73 @@ function Activity({
         />
       ) : null}
     </PageSection>
+  );
+}
+
+/**
+ * The window's totals across every Bot, as numbers to read at a glance. They used to be one row in
+ * a card, which looked like a setting somebody could change.
+ */
+function Totals({ metrics }: { metrics: CheckInMetrics }) {
+  const sum = (count: (bot: BotCheckInMetrics) => number) =>
+    metrics.bots.reduce((total, bot) => total + count(bot), 0);
+  const started = sum((bot) => bot.items.started);
+  const answered = started + sum((bot) => bot.items.hidden);
+  return (
+    <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <StatTile
+        hint={
+          metrics.pings.itemsPerPing === null
+            ? "One message for a person's waiting items"
+            : `${metrics.pings.itemsPerPing.toFixed(1)} items in each, on average`
+        }
+        label="Pings sent"
+        value={number(metrics.pings.sent)}
+      />
+      <StatTile
+        hint={`${number(sum((bot) => bot.runs.raised))} raised something`}
+        label="Check-ins"
+        value={number(sum(ran))}
+      />
+      <StatTile
+        hint={`${number(sum((bot) => bot.items.open))} still open`}
+        label="Items raised"
+        value={number(sum((bot) => bot.items.raised))}
+      />
+      <StatTile
+        hint={
+          answered === 0
+            ? "No answers yet"
+            : `${number(started)} of ${number(answered)} started`
+        }
+        label="Acceptance"
+        // Nothing answered yet is not 0%.
+        value={answered === 0 ? "–" : percent(started / answered)}
+      />
+    </dl>
+  );
+}
+
+/** The tiles and the first rows as bars of the same size, so nothing moves when the numbers land. */
+function ActivityLoading() {
+  return (
+    <>
+      <Loading label="Loading check-in activity">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {["a", "b", "c", "d"].map((key) => (
+            <div
+              className={`${surface.card} flex flex-col gap-1 p-4`}
+              key={key}
+            >
+              <ShimmerText h={20} lineHeight={30} w={48} />
+              <ShimmerText w="70%" />
+              <ShimmerText h={10} lineHeight={16} w="90%" />
+            </div>
+          ))}
+        </div>
+      </Loading>
+      <LoadingRows label="Loading each Bot's check-ins" media="avatar" />
+    </>
   );
 }
 
@@ -406,7 +462,7 @@ function BotDialog({
           </div>
         </DialogHeader>
         <DialogBody className="mt-4 gap-6 overflow-y-auto">
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-2">
             <Stat
               label="Acceptance"
               value={
@@ -455,9 +511,11 @@ function BotDialog({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <p className="truncate text-muted-foreground text-xs">{label}</p>
-      <p className="mt-0.5 font-semibold text-xl tabular-nums">{value}</p>
+    <div className={`${surface.inset} min-w-0 px-3 py-2.5`}>
+      <p className="font-semibold text-xl tabular-nums leading-tight">
+        {value}
+      </p>
+      <p className="mt-0.5 truncate text-muted-foreground text-xs">{label}</p>
     </div>
   );
 }
@@ -522,19 +580,25 @@ function DailyLimitDialog({
         <DialogHeader>
           <DialogTitle>Daily limit</DialogTitle>
         </DialogHeader>
-        <DialogBody className="mt-4 gap-2">
-          <Label htmlFor="check-in-daily-limit">
-            Check-ins a day per Bot, for each person
-          </Label>
-          <Input
-            id="check-in-daily-limit"
-            inputMode="numeric"
-            onChange={(event) => setValue(event.target.value)}
-            value={value}
-          />
-          <p className="text-muted-foreground text-xs">
-            24 is once an hour. Skipped check-ins don't count.
-          </p>
+        <DialogBody className="mt-4">
+          <Field data-invalid={!valid}>
+            <FieldLabel htmlFor="check-in-daily-limit">
+              Check-ins a day per Bot, for each person
+            </FieldLabel>
+            <Input
+              aria-invalid={!valid}
+              className="tabular-nums"
+              id="check-in-daily-limit"
+              inputMode="numeric"
+              onChange={(event) => setValue(event.target.value)}
+              value={value}
+            />
+            <FieldDescription>
+              {valid
+                ? "24 is once an hour. Skipped check-ins don't count."
+                : "Enter a whole number from 1 to 1440."}
+            </FieldDescription>
+          </Field>
         </DialogBody>
         <DialogFooter className="mt-4">
           <Button onClick={onClose} size="sm" type="button" variant="outline">

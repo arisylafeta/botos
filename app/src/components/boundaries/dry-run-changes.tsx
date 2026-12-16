@@ -7,6 +7,7 @@ import {
   WhatCell,
   whenText,
 } from "@/components/audit/audit-cells";
+import { InsetRows } from "@/components/boundaries/inset";
 import { PageRows } from "@/components/layout/page-shell";
 import {
   Item,
@@ -59,10 +60,12 @@ export function DryRunChanges({
   changes,
   total,
   verdict,
+  surface,
 }: {
   changes: DryRunChange[];
   total: number;
   verdict: string;
+  surface?: "card" | "inset";
 }) {
   if (changes.length === 0) return null;
   return (
@@ -76,6 +79,7 @@ export function DryRunChanges({
             : { icon: <IconDeviceDesktop />, label: "Computer action" },
         verdict,
       }))}
+      surface={surface}
       total={total}
     />
   );
@@ -102,15 +106,22 @@ export type ReplayRow = {
 export function ReplayRows({
   rows,
   total,
+  surface = "inset",
 }: {
   rows: ReplayRow[];
   /** The count over everything scanned, said under the rows when the list is capped below it. */
   total: number;
+  /**
+   * What the rows sit on. They are nearly always inside a form's card, where they are an inset
+   * group; a page that lists them directly under a section heading asks for the card.
+   */
+  surface?: "card" | "inset";
 }) {
   const nameFor = useBotNames();
+  const Rows = surface === "card" ? PageRows : InsetRows;
   return (
     <>
-      <PageRows>
+      <Rows>
         {rows.map((row, index) => (
           <div key={row.id}>
             <Item size="sm">
@@ -146,7 +157,7 @@ export function ReplayRows({
               <ItemActions className="self-start">
                 <span
                   className={cn(
-                    "font-medium text-sm",
+                    "whitespace-nowrap font-medium text-xs leading-5",
                     row.verdictClassName ?? "text-destructive",
                   )}
                 >
@@ -157,7 +168,7 @@ export function ReplayRows({
             {index !== rows.length - 1 && <Separator />}
           </div>
         ))}
-      </PageRows>
+      </Rows>
       {total > rows.length ? (
         <p className="mt-2 text-muted-foreground text-xs">
           Showing the first {rows.length} of {total}.

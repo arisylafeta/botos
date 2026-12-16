@@ -1,6 +1,8 @@
-import { IconKey, IconPlus } from "@tabler/icons-react";
+import { IconKey, IconPlug, IconPlus, IconSparkles } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -8,6 +10,11 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import {
+  InlineNotice,
+  PrimaryAction,
+  StatusPill,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -23,6 +30,12 @@ import { credentialListQueryOptions } from "@/lib/credentials/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import { queryClient } from "@/query-client";
 
+/** What a provider is called, where the stored name is the id a model key is filed under. */
+const PROVIDER_NAMES: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+};
+
 /**
  * Admin's keys and tokens for this deployment. The personal edition shows the same list as the
  * Vault's Keys section (`components/vault/vault-page.tsx`).
@@ -31,31 +44,43 @@ export function CredentialsPage() {
   const paths = useManagePaths();
   // A key, as the personal edition's Vault and its Add key page call it, wherever this page shows.
   const noun = paths.edition === "personal" ? "key" : "credential";
+  // The list's own read, shared by its key: only to know whether the list is empty.
+  const credentials = useQuery(credentialListQueryOptions());
+  // Its own screen, `credentials_.new.tsx`, which says why the form is not on this page.
+  const add = (
+    <PrimaryAction asChild>
+      <Link {...paths.newCredential()}>
+        <IconPlus aria-hidden="true" className="size-4" />
+        Add {noun}
+      </Link>
+    </PrimaryAction>
+  );
   return (
     <PageShell
-      action={
-        // Its own screen, `credentials_.new.tsx`, which says why the form is not on this page.
-        <Button
-          render={(props) => <Link {...props} {...paths.newCredential()} />}
-          size="sm"
-          variant="ghost"
-        >
-          <IconPlus />
-          Add {noun}
-        </Button>
-      }
+      // The page's one primary action. An empty list offers it in the empty state instead.
+      action={credentials.data?.length === 0 ? undefined : add}
       description="Manage this deployment’s keys and tokens. Saved secrets cannot be viewed again."
       title={paths.credentialsLabel}
     >
       <PageSection title={`Saved ${noun}s`}>
-        <CredentialsList />
+        <CredentialsList emptyAction={add} />
       </PageSection>
     </PageShell>
   );
 }
 
-/** The saved keys and tokens, each with Revoke, or an empty state that offers to add one. */
-export function CredentialsList() {
+/**
+ * The saved keys and tokens, each with Revoke, or an empty state that offers to add one.
+ *
+ * `emptyAction` is the button the empty state offers. A page whose header would hold the same
+ * button passes its primary action here and drops it from the header; without it the empty state
+ * draws a plain Add button, for a page that has a primary action of its own.
+ */
+export function CredentialsList({
+  emptyAction,
+}: {
+  emptyAction?: ReactNode;
+} = {}) {
   const paths = useManagePaths();
   const personal = paths.edition === "personal";
   const noun = personal ? "key" : "credential";
@@ -64,25 +89,33 @@ export function CredentialsList() {
     revokeCredentialMutationOptions(queryClient),
   );
 
-  if (credentials.isPending) return null;
+  if (credentials.isPending)
+    return <LoadingRows label={`Loading ${noun}s`} rows={3} />;
   if (credentials.error)
     return (
-      <p className="mt-4 text-destructive text-sm" role="alert">
-        Couldn't load {noun}s. Reload the page.
-      </p>
+      <InlineNotice
+        className="mt-3"
+        onRetry={() => void credentials.refetch()}
+        retrying={credentials.isRefetching}
+        title={`Couldn't load ${noun}s`}
+      >
+        Check your connection, then try again.
+      </InlineNotice>
     );
   if (credentials.data.length === 0)
     return (
       <PageEmpty
         action={
-          <Button
-            render={(props) => <Link {...props} {...paths.newCredential()} />}
-            size="sm"
-            variant="outline"
-          >
-            <IconPlus />
-            Add {noun}
-          </Button>
+          emptyAction ?? (
+            <Button
+              render={(props) => <Link {...props} {...paths.newCredential()} />}
+              size="sm"
+              variant="secondary"
+            >
+              <IconPlus />
+              Add {noun}
+            </Button>
+          )
         }
         icon={IconKey}
         title={`No ${noun}s yet`}
@@ -93,36 +126,54 @@ export function CredentialsList() {
       </PageEmpty>
     );
   return (
-    <PageRows>
-      {credentials.data.map((credential, index) => (
-        <StaggerItem index={index} key={credential.id}>
-          <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconKey />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{credential.provider}</ItemTitle>
-              <ItemDescription>
-                {credential.kind} · {credential.keyId} ·{" "}
-                {credential.revokedAt ? "revoked" : "active"}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Button
-                disabled={
-                  Boolean(credential.revokedAt) || revokeCredential.isPending
-                }
-                onClick={() => revokeCredential.mutate(credential.id)}
-                size="sm"
-                variant="outline"
-              >
-                Revoke
-              </Button>
-            </ItemActions>
-          </Item>
-          {index !== credentials.data.length - 1 && <Separator />}
-        </StaggerItem>
-      ))}
-    </PageRows>
+    <>
+      {revokeCredential.error ? (
+        <InlineNotice className="mt-3">
+          Couldn't revoke the {noun}. Try again.
+        </InlineNotice>
+      ) : null}
+      <PageRows>
+        {credentials.data.map((credential, index) => (
+          <StaggerItem index={index} key={credential.id}>
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                {credential.kind === "model" ? <IconSparkles /> : <IconPlug />}
+              </ItemMedia>
+              <ItemContent className="min-w-0">
+                <ItemTitle>
+                  {PROVIDER_NAMES[credential.provider] ?? credential.provider}
+                </ItemTitle>
+                <ItemDescription>
+                  {credential.kind === "model" ? "Model key" : "Connector key"}{" "}
+                  · {credential.keyId}
+                </ItemDescription>
+              </ItemContent>
+              {/* On a phone the status and Revoke take a line of their own under the name. */}
+              <ItemActions className="max-sm:basis-full max-sm:justify-between max-sm:pl-11">
+                <StatusPill
+                  dot={!credential.revokedAt}
+                  tone={credential.revokedAt ? "neutral" : "success"}
+                >
+                  {credential.revokedAt ? "Revoked" : "Active"}
+                </StatusPill>
+                {/* A revoked key stays listed and has nothing left to do, so it offers nothing. */}
+                {credential.revokedAt ? null : (
+                  <Button
+                    aria-label={`Revoke ${PROVIDER_NAMES[credential.provider] ?? credential.provider} ${credential.keyId}`}
+                    disabled={revokeCredential.isPending}
+                    onClick={() => revokeCredential.mutate(credential.id)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Revoke
+                  </Button>
+                )}
+              </ItemActions>
+            </Item>
+            {index !== credentials.data.length - 1 && <Separator />}
+          </StaggerItem>
+        ))}
+      </PageRows>
+    </>
   );
 }

@@ -1,11 +1,17 @@
 import {
+  IconBan,
   IconChevronRight,
+  IconCircleCheck,
+  IconFlask,
   IconListSearch,
   IconPlus,
   IconShieldX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ReadFailure } from "@/components/boundaries/inset";
+import { ruleIcon } from "@/components/boundaries/rule-icon";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -13,7 +19,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { Button } from "@/components/ui/button";
+import { InlineNotice, PrimaryAction } from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
@@ -27,6 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { ruleLabel } from "@/lib/boundaries/rules";
 import { saveActionPolicyMutationOptions } from "@/lib/computers/mutations";
 import { actionPolicyQueryOptions } from "@/lib/computers/queries";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/admin/boundaries")({
   component: BoundariesPage,
@@ -50,26 +57,32 @@ function BoundariesPage() {
   /* What the server stored wins once a save lands: it normalises what it keeps. */
   const policy = savePolicy.data ?? stored.data ?? null;
 
+  /* The page's one primary action: in the header over a list, in the empty state when there is none. */
   const addRule = (
-    <Button
-      render={(props) => <Link {...props} to="/admin/boundaries/new" />}
-      size="sm"
-      variant="ghost"
-    >
-      <IconPlus />
-      Add rule
-    </Button>
+    <PrimaryAction asChild>
+      <Link to="/admin/boundaries/new">
+        <IconPlus aria-hidden="true" className="size-4" />
+        Add rule
+      </Link>
+    </PrimaryAction>
   );
 
   if (!policy) {
     return (
       <PageShell description={DESCRIPTION} title="Boundaries">
-        {/* Nothing until the policy is known: a rule list that guesses is worse than a blank. */}
+        {/* The rows' shape until the policy is known: a rule list that guesses is worse than a wait. */}
         {stored.error ? (
-          <p className="text-destructive text-sm" role="alert">
+          <ReadFailure
+            onRetry={() => void stored.refetch()}
+            retrying={stored.isRefetching}
+          >
             {stored.error.message}
-          </p>
-        ) : null}
+          </ReadFailure>
+        ) : (
+          <PageSection title="Bots may never">
+            <LoadingRows label="Loading rules" rows={3} />
+          </PageSection>
+        )}
       </PageShell>
     );
   }
@@ -79,31 +92,21 @@ function BoundariesPage() {
     policy.allow.length === 1 && policy.allow[0] === "true";
 
   return (
-    <PageShell action={addRule} description={DESCRIPTION} title="Boundaries">
+    <PageShell
+      action={policy.deny.length === 0 ? undefined : addRule}
+      description={DESCRIPTION}
+      title="Boundaries"
+    >
       <PageSection title="Bots may never">
         {policy.deny.length === 0 ? (
-          <PageEmpty
-            action={
-              <Button
-                render={(props) => (
-                  <Link {...props} to="/admin/boundaries/new" />
-                )}
-                size="sm"
-                variant="outline"
-              >
-                <IconPlus />
-                Add rule
-              </Button>
-            }
-            icon={IconShieldX}
-            title="No rules yet"
-          >
+          <PageEmpty action={addRule} icon={IconShieldX} title="No rules yet">
             Bots can do anything their own permissions allow.
           </PageEmpty>
         ) : (
           <PageRows>
             {policy.deny.map((rule, index) => {
               const label = ruleLabel(policy, rule);
+              const RuleIcon = ruleIcon(rule);
               return (
                 <StaggerItem index={index} key={rule}>
                   <Item
@@ -117,7 +120,7 @@ function BoundariesPage() {
                     size="sm"
                   >
                     <ItemMedia variant="icon">
-                      <IconShieldX />
+                      <RuleIcon />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle>{label.name}</ItemTitle>
@@ -143,9 +146,12 @@ function BoundariesPage() {
       <PageSection title="How rules apply">
         <PageRows>
           <Item size="sm">
+            <ItemMedia variant="icon">
+              <IconFlask />
+            </ItemMedia>
             <ItemContent>
               <ItemTitle>Trial mode</ItemTitle>
-              <ItemDescription>
+              <ItemDescription className="line-clamp-none">
                 {trial
                   ? "On. A matching action goes ahead and is recorded in Activity, so you can see what a rule catches before it stops anything."
                   : "Off. A matching action is stopped, and the Bot is told which rule stopped it."}
@@ -189,10 +195,16 @@ function BoundariesPage() {
            * in configuration needs to see that here rather than wonder why every action is refused.
            */}
           <Item size="sm">
+            <ItemMedia variant="icon">
+              {policy.allow.length === 0 ? <IconBan /> : <IconCircleCheck />}
+            </ItemMedia>
             <ItemContent className="min-w-0">
               <ItemTitle>Everything else</ItemTitle>
               <ItemDescription
-                className={allowsEverythingElse ? undefined : "font-mono"}
+                className={cn(
+                  "line-clamp-none",
+                  allowsEverythingElse ? undefined : "font-mono",
+                )}
               >
                 {allowsEverythingElse
                   ? "Allowed. A Bot can do anything no rule above stops, within its own permissions."
@@ -204,9 +216,9 @@ function BoundariesPage() {
           </Item>
         </PageRows>
         {savePolicy.error ? (
-          <p className="mt-3 text-destructive text-sm" role="alert">
+          <InlineNotice className="mt-3">
             {savePolicy.error.message}
-          </p>
+          </InlineNotice>
         ) : null}
       </PageSection>
     </PageShell>
