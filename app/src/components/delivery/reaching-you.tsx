@@ -9,7 +9,6 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
 import {
-  ALERT_CONFIRM,
   BotEmpty,
   BotRows,
   InlineError,
@@ -342,7 +341,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         }}
         open={disconnecting !== null}
       >
-        <GlassDialogContent>
+        <GlassDialogContent tint={0.76}>
           <GlassDialogTitle>
             Disconnect {disconnecting ? destinationName(disconnecting) : ""}?
           </GlassDialogTitle>
@@ -363,7 +362,6 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 if (disconnecting) await remove.mutateAsync(disconnecting.id);
               }}
               disabled={remove.isPending}
-              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Disconnecting…" : "Disconnect"}

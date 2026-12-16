@@ -113,6 +113,8 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (C) `ui/select` trigger at 32px inside a row — with the select re-skin, in progress.
 - [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling); the integrator may want to pin it.
 
+- [ ] (C) **URGENT, app-wide** `app/index.html` — the kit's hoisted `<GlassStyles />` style starts with `@layer components{…}` and React 19 prepends it to `<head>`, so `components` becomes the lowest cascade layer and every `.liquid-*` / `.glass-pane` rule loses to Tailwind's preflight whenever kit glass is on the page (`.liquid-field` gets `border:0; border-radius:0`, cards and panes lose their hairline). Fix verified in a probe: `<style data-precedence="layer-order">@layer properties, theme, base, components, utilities;</style>` first in `<head>` (the `data-precedence` makes React insert after it). Details in `/root/liquid-ui-work/requests-to-A.md` — 2026-12-16
+
 ## Requests between areas (non-A)
 
 Format: `- [ ] (<from> → <to>) <file> — <what and why>`.

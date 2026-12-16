@@ -8,19 +8,12 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
+import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
 import { BotRows, InlineError, RowsShimmer } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { SegmentedTabs } from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -31,13 +24,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { countLabel } from "@/lib/agents/bot-summaries";
 import type { AgentProfile } from "@/lib/agents/queries";
@@ -256,10 +242,10 @@ function audienceSummary(current: TeamBot | undefined): string {
   return parts.length ? parts.join(", ") : "Specific people or groups";
 }
 
-const AUDIENCES = {
-  team: "The whole team",
-  people: "Specific people or groups",
-} as const;
+const AUDIENCES = [
+  { label: "The whole team", value: "team" },
+  { label: "People or groups", value: "people" },
+] as const;
 
 /**
  * Who a Bot is published to: the whole team, or named people and groups. Mounted only while open,
@@ -282,111 +268,59 @@ function PublishDialog({
   const [emails, setEmails] = useState((current?.people ?? []).join(", "));
   const [groups, setGroups] = useState((current?.groups ?? []).join(", "));
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {current ? "Who it is published to" : "Publish"}
-          </DialogTitle>
-          <DialogDescription>
-            Publishing doesn't change its visibility. You can unpublish at any
-            time.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="mt-4 overflow-y-auto">
-          {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
-              direct child of DialogContent and keeps scrolling. */}
-          <form
-            id={formId}
-            onSubmit={(event) => {
-              event.preventDefault();
-              publish.mutate(
-                {
-                  botId,
-                  audience,
-                  emails: audience === "people" ? list(emails) : [],
-                  groups: audience === "people" ? list(groups) : [],
-                },
-                { onSuccess: onClose },
-              );
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-audience`}>
-                  Published to
-                </FieldLabel>
-                <Select
-                  items={AUDIENCES}
-                  onValueChange={(value) => {
-                    if (value === "team" || value === "people") {
-                      setAudience(value);
-                    }
-                  }}
-                  value={audience}
-                >
-                  <SelectTrigger className="w-full" id={`${formId}-audience`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(AUDIENCES) as (keyof typeof AUDIENCES)[]).map(
-                      (value) => (
-                        <SelectItem key={value} value={value}>
-                          {AUDIENCES[value]}
-                        </SelectItem>
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {audience === "people" ? (
-                <>
-                  <Field>
-                    <FieldLabel htmlFor={`${formId}-people`}>
-                      People, by email
-                    </FieldLabel>
-                    <Input
-                      id={`${formId}-people`}
-                      onChange={(event) => setEmails(event.target.value)}
-                      placeholder="Comma separated"
-                      value={emails}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`${formId}-groups`}>Groups</FieldLabel>
-                    <Input
-                      id={`${formId}-groups`}
-                      onChange={(event) => setGroups(event.target.value)}
-                      placeholder="Comma separated"
-                      value={groups}
-                    />
-                  </Field>
-                </>
-              ) : null}
-              <SharedAppNotice botId={botId} reason="publish" />
-            </FieldGroup>
-          </form>
-          {publish.error ? (
-            <p className="mt-4 text-destructive text-sm" role="alert">
-              {publish.error.message}
-            </p>
-          ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
-            Cancel
-          </Button>
-          <Button
-            disabled={publish.isPending}
-            form={formId}
-            size="sm"
-            type="submit"
-          >
-            {current ? "Update" : "Publish to team"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <GlassFormDialog
+      description="Publishing doesn't change its visibility. You can unpublish at any time."
+      error={publish.error?.message}
+      onClose={onClose}
+      onSubmit={() =>
+        publish.mutateAsync({
+          botId,
+          audience,
+          emails: audience === "people" ? list(emails) : [],
+          groups: audience === "people" ? list(groups) : [],
+        })
+      }
+      pending={publish.isPending}
+      pendingLabel="Publishing…"
+      submitLabel={current ? "Update" : "Publish"}
+      title={current ? "Who It Is Published To" : "Publish Bot"}
+    >
+      {/* Two answers, so both are on show: a list that opens would hide one behind a press. */}
+      <SegmentedTabs
+        aria-label="Published to"
+        className="w-full"
+        onValueChange={setAudience}
+        options={AUDIENCES}
+        value={audience}
+      />
+      {audience === "people" ? (
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor={`${formId}-people`}>
+              People, by email
+            </FieldLabel>
+            <Input
+              className="h-10"
+              id={`${formId}-people`}
+              onChange={(event) => setEmails(event.target.value)}
+              placeholder="Comma separated"
+              value={emails}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${formId}-groups`}>Groups</FieldLabel>
+            <Input
+              className="h-10"
+              id={`${formId}-groups`}
+              onChange={(event) => setGroups(event.target.value)}
+              placeholder="Comma separated"
+              value={groups}
+            />
+          </Field>
+        </FieldGroup>
+      ) : null}
+      <SharedAppNotice botId={botId} reason="publish" />
+    </GlassFormDialog>
   );
 }
 
@@ -460,52 +394,28 @@ function AssignDialog({ bot, onClose }: { bot: TeamBot; onClose: () => void }) {
   const assign = useMutation(assignTeamBotMutationOptions(queryClient));
   const [group, setGroup] = useState("");
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Assign {bot.name} to a group</DialogTitle>
-          <DialogDescription>
-            It's pinned at the top of every member's Bots list.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="mt-4">
-          <form
-            id={formId}
-            onSubmit={(event) => {
-              event.preventDefault();
-              assign.mutate({ botId: bot.id, group }, { onSuccess: onClose });
-            }}
-          >
-            <Field>
-              <FieldLabel htmlFor={`${formId}-group`}>Group, or *</FieldLabel>
-              <Input
-                id={`${formId}-group`}
-                onChange={(event) => setGroup(event.target.value)}
-                placeholder="* for the whole team"
-                value={group}
-              />
-            </Field>
-          </form>
-          {assign.error ? (
-            <p className="mt-4 text-destructive text-sm" role="alert">
-              {assign.error.message}
-            </p>
-          ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
-            Cancel
-          </Button>
-          <Button
-            disabled={!group.trim() || assign.isPending}
-            form={formId}
-            size="sm"
-            type="submit"
-          >
-            Assign
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <GlassFormDialog
+      description="It's pinned at the top of every member's Bots list."
+      disabled={!group.trim()}
+      error={assign.error?.message}
+      onClose={onClose}
+      onSubmit={() => assign.mutateAsync({ botId: bot.id, group })}
+      pending={assign.isPending}
+      pendingLabel="Assigning…"
+      submitLabel="Assign"
+      title={`Assign ${bot.name} to a Group`}
+    >
+      <Field>
+        <FieldLabel htmlFor={`${formId}-group`}>Group, or *</FieldLabel>
+        <Input
+          autoFocus
+          className="h-10"
+          id={`${formId}-group`}
+          onChange={(event) => setGroup(event.target.value)}
+          placeholder="* for the whole team"
+          value={group}
+        />
+      </Field>
+    </GlassFormDialog>
   );
 }

@@ -13,18 +13,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
 import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
+import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
 import { BotRows } from "@/components/bots/liquid";
 import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
 import { PageSection } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -64,7 +56,6 @@ import {
   agentCapabilitiesQueryOptions,
 } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
-import { isComposing } from "@/lib/composing";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { myCapabilitiesQueryOptions } from "@/lib/enterprise/queries";
 import { cn } from "@/lib/utils";
@@ -425,9 +416,9 @@ function sharedSummary(isPublic: boolean): string {
 }
 
 /**
- * One text field in a dialog, validated against the same limits the server enforces. Enter saves a
- * single-line field — but not the Enter that confirms a composed character, which would save the
- * value before the person finished typing it.
+ * One text field in a glass pane, validated against the same limits the server enforces. Enter
+ * saves a single-line field through the form's own submit, which a browser does not fire for the
+ * Enter that confirms a composed character.
  */
 function EditTextDialog({
   label,
@@ -447,85 +438,59 @@ function EditTextDialog({
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Throws to keep the pane open; resolving lets it sink away and then calls `onClose`.
   const submit = async () => {
     const parsed = schema.safeParse(draft);
     if (!parsed.success) {
-      setError(
-        parsed.error.issues[0]?.message ?? "Check this field and try again.",
-      );
-      return;
+      const message =
+        parsed.error.issues[0]?.message ?? "Check this field and try again.";
+      setError(message);
+      throw new Error(message);
     }
+    setError(null);
     setSaving(true);
     try {
       await onSave(parsed.data);
-      onClose();
     } catch (failure) {
       setError(
         failure instanceof Error
           ? failure.message
           : "Couldn't save. Try again.",
       );
+      throw failure;
     } finally {
       setSaving(false);
     }
   };
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{label}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="mt-4 grid gap-2">
-          {multiline ? (
-            <Textarea
-              aria-label={label}
-              autoFocus
-              onChange={(event) => setDraft(event.target.value)}
-              rows={5}
-              value={draft}
-            />
-          ) : (
-            <Input
-              aria-label={label}
-              autoFocus
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !isComposing(event)) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-              value={draft}
-            />
-          )}
-          {error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button
-            className="rounded-full"
-            disabled={saving}
-            onClick={onClose}
-            size="sm"
-            variant="ghost"
-          >
-            Cancel
-          </Button>
-          <Button
-            aria-busy={saving}
-            className="rounded-full"
-            disabled={saving}
-            onClick={() => void submit()}
-            size="sm"
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <GlassFormDialog
+      error={error}
+      onClose={onClose}
+      onSubmit={submit}
+      pending={saving}
+      pendingLabel="Saving…"
+      submitLabel="Save"
+      title={label}
+    >
+      {multiline ? (
+        <Textarea
+          aria-label={label}
+          autoFocus
+          className="max-h-[40dvh]"
+          onChange={(event) => setDraft(event.target.value)}
+          rows={5}
+          value={draft}
+        />
+      ) : (
+        <Input
+          aria-label={label}
+          autoFocus
+          className="h-10"
+          onChange={(event) => setDraft(event.target.value)}
+          value={draft}
+        />
+      )}
+    </GlassFormDialog>
   );
 }
 

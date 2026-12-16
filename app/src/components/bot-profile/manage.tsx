@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ALERT_CONFIRM, BotRows, InlineError } from "@/components/bots/liquid";
+import { BotRows, InlineError } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
 import {
@@ -96,7 +96,7 @@ function ResetDialog({
   const nothing = plan.data !== undefined && lines.length === 0;
   return (
     <GlassDialog alert onOpenChange={onOpenChange} open={open}>
-      <GlassDialogContent>
+      <GlassDialogContent tint={0.76}>
         <GlassDialogTitle>Reset {agent.name}?</GlassDialogTitle>
         <GlassDialogDescription>
           {personal
@@ -162,7 +162,6 @@ function ResetDialog({
               });
             }}
             disabled={!plan.data || nothing || reset.isPending}
-            className={ALERT_CONFIRM}
             variant="solid"
           >
             {reset.isPending ? "Resetting…" : "Delete and Reset"}
@@ -335,7 +334,7 @@ export function ManageSection({
       </BotRows>
       <ResetDialog agent={agent} onOpenChange={setResetOpen} open={resetOpen} />
       <GlassDialog alert onOpenChange={setDeleteOpen} open={deleteOpen}>
-        <GlassDialogContent>
+        <GlassDialogContent tint={0.76}>
           <GlassDialogTitle>Delete {agent.name}?</GlassDialogTitle>
           <GlassDialogDescription>
             {personal
@@ -355,7 +354,6 @@ export function ManageSection({
                 onDeleted();
               }}
               disabled={remove.isPending}
-              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}

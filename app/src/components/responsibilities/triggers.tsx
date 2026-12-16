@@ -11,7 +11,6 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
 import {
-  ALERT_CONFIRM,
   BotEmpty,
   BotRows,
   InlineError,
@@ -469,7 +468,7 @@ function TriggerRow({
         )}
       </ItemFooter>
       <GlassDialog alert onOpenChange={setConfirmRemove} open={confirmRemove}>
-        <GlassDialogContent>
+        <GlassDialogContent tint={0.76}>
           <GlassDialogTitle>
             Remove this {KIND_LABEL[trigger.kind]} trigger?
           </GlassDialogTitle>
@@ -491,7 +490,6 @@ function TriggerRow({
                 await remove.mutateAsync(trigger);
               }}
               disabled={remove.isPending}
-              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Removing…" : "Remove"}

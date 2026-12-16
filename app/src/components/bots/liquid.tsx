@@ -1,11 +1,14 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
 import type * as React from "react";
 import { useEffect, useState } from "react";
 import { PageRows } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
-import { GlassButton } from "@/components/liquid-glass";
-import { Button } from "@/components/ui/button";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  Loading,
+  Notice,
+  PrimaryButton,
+  type PrimaryButtonProps,
+  Pill as SharedPill,
+  ShimmerBar,
+} from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 /*
@@ -29,13 +32,6 @@ export const LIQUID_FOCUS =
   "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
 
 /**
- * The confirming answer of a kit alert (`GlassDialogClose variant="solid"`), on OpenBot's own
- * `--primary` rather than the kit's fixed blue: the app has one accent, and it is not that one.
- */
-export const ALERT_CONFIRM =
-  "bg-primary! text-primary-foreground! hover:brightness-100! hover:opacity-90";
-
-/**
  * A card of rows: the foundation's `PageRows` (a 14px card, 10px rows 4px inside it, inset
  * hairlines), with a row drawn as a `<button>` reading from the left like the links beside it.
  */
@@ -47,7 +43,16 @@ export function BotRows({
   className?: string;
 }) {
   return (
-    <PageRows className={cn("[&_button[data-slot=item]]:text-left", className)}>
+    <PageRows
+      className={cn(
+        "[&_button[data-slot=item]]:text-left",
+        // A row that goes somewhere gives a little under the finger (PLAN §1.7); a wide row needs
+        // far less than a button's 3% to read as pressed.
+        "[&_a[data-slot=item]]:active:scale-[0.992] [&_button[data-slot=item]]:active:scale-[0.992]",
+        "motion-reduce:[&_[data-slot=item]]:scale-100!",
+        className,
+      )}
+    >
       {children}
     </PageRows>
   );
@@ -68,66 +73,48 @@ export function BotCard({
 
 type PillTone = "neutral" | "primary" | "success" | "warning" | "destructive";
 
-const PILL_TONE: Record<PillTone, string> = {
-  neutral:
-    "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
-  primary: "bg-primary text-primary-foreground",
-  success:
-    "bg-[color-mix(in_oklch,var(--success)_14%,transparent)] text-success",
-  warning:
-    "bg-[color-mix(in_oklch,var(--warning)_14%,transparent)] text-warning",
-  destructive:
-    "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-destructive",
-};
+const SHARED_TONE = {
+  neutral: "neutral",
+  primary: "solid",
+  success: "success",
+  warning: "warning",
+  destructive: "danger",
+} as const;
 
-/** A count or a short status, on tokens: "16 tools", "Paused", "Admin needed". */
+/** A count or a short status: "16 tools", "Paused", "Admin needed". The shared pill, in this area's words. */
 export function Pill({
-  children,
-  className,
   tone = "neutral",
   ...props
-}: React.ComponentProps<"span"> & { tone?: PillTone }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 font-medium text-xs tabular-nums leading-none",
-        PILL_TONE[tone],
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </span>
-  );
+}: React.ComponentProps<"span"> & {
+  tone?: PillTone;
+  /** A 6px dot before the words: a status, not a count. */
+  dot?: boolean;
+}) {
+  return <SharedPill tone={SHARED_TONE[tone]} {...props} />;
 }
 
 /**
- * The page's one bold action: tinted glass on `--primary`. At most one per view. Pass a router
- * `Link` as the child with `asChild` to keep its navigation.
+ * The page's one bold action: the shared tinted glass button on `--primary`, at the 32px a page
+ * header takes unless told otherwise. At most one per view. Pass a router `Link` as the child with
+ * `asChild` to keep its navigation.
  */
 export function PrimaryAction({
   className,
   size = "sm",
   ...props
-}: React.ComponentProps<typeof GlassButton>) {
-  const theme = useGlassTheme();
+}: PrimaryButtonProps) {
   return (
-    <GlassButton
-      key={theme}
-      material="tinted"
+    <PrimaryButton
+      className={cn("shrink-0 font-medium", className)}
       size={size}
-      className={cn(
-        "shrink-0 bg-primary font-medium text-primary-foreground",
-        className,
-      )}
       {...props}
     />
   );
 }
 
 /**
- * Something failed to load: one card, the sentence, and a way to try again. Replaces bare red
- * text, the pink alert box and errors drawn as empty states.
+ * Something failed: the shared notice, in the place the rows would be, with a way to try again
+ * when it was a load. Replaces bare red text, the pink alert box and errors drawn as empty states.
  */
 export function InlineError({
   children,
@@ -142,33 +129,15 @@ export function InlineError({
   retrying?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        LIQUID_CARD,
-        "mt-3 flex items-center gap-3 px-4 py-3",
-        className,
-      )}
-      role="alert"
+    <Notice
+      className={cn("mt-3 items-center", className)}
+      onRetry={onRetry}
+      retrying={retrying}
+      retryLabel="Try again"
+      tone="error"
     >
-      <IconAlertTriangle
-        aria-hidden
-        className="size-4 shrink-0 text-destructive"
-        stroke={1.75}
-      />
-      <p className="min-w-0 flex-1 text-pretty text-sm">{children}</p>
-      {onRetry ? (
-        <Button
-          aria-busy={retrying}
-          className="shrink-0 rounded-full"
-          disabled={retrying}
-          onClick={onRetry}
-          size="sm"
-          variant="secondary"
-        >
-          Try again
-        </Button>
-      ) : null}
-    </div>
+      {children}
+    </Notice>
   );
 }
 

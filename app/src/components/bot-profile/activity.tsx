@@ -18,6 +18,7 @@ import {
   BotEmpty,
   BotRows,
   InlineError,
+  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
@@ -48,7 +49,6 @@ import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { proactiveSettingsQueryOptions } from "@/lib/proactive";
 import { relativeTime } from "@/lib/relative-time";
 import { routinesQueryOptions } from "@/lib/routines/queries";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 const ICONS: Record<ActivityKind, typeof IconBell> = {
@@ -68,6 +68,15 @@ const KIND_LABEL: Record<ActivityKind, string> = {
   question: "Question",
   follow_up: "Follow-up",
 };
+
+/** Statuses that ended badly, so their pill is red. */
+const FAILED = new Set(["failed", "error", "denied", "cancelled", "timed_out"]);
+
+/** "timed_out" as "Timed out": the ledger's word, said as a label. */
+function statusLabel(status: string): string {
+  const words = status.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 /** Where an item opens: its conversation when it has one, otherwise the screen that owns its kind. */
 function linkFor(item: ActivityItem, agentId: string) {
@@ -95,7 +104,7 @@ function ActivityRow({
 }: {
   agentId: string;
   item: ActivityItem;
-  /** Under way now: a pulsing dot on its icon, amber when it is waiting on the person. */
+  /** Under way now: its status pill carries a dot, amber when it is waiting on the person. */
   live?: boolean;
 }) {
   const stop = useMutation(stopHandoffMutationOptions(queryClient));
@@ -109,7 +118,7 @@ function ActivityRow({
       disabled={stop.isPending}
       onClick={() => stop.mutate({ agentId, id: item.id })}
       size="sm"
-      variant="outline"
+      variant="secondary"
     >
       {stop.isPending ? "Stopping…" : "Stop"}
     </Button>
@@ -119,34 +128,48 @@ function ActivityRow({
       disabled={cancel.isPending}
       onClick={() => cancel.mutate({ agentId, id: item.id })}
       size="sm"
-      variant="outline"
+      variant="secondary"
     >
       {cancel.isPending ? "Cancelling…" : "Cancel"}
     </Button>
   ) : null;
   const content = (
     <>
-      <ItemMedia className="relative" variant="icon">
+      <ItemMedia variant="icon">
         <Icon />
-        {live ? (
-          <span
-            aria-hidden="true"
-            className={cn(
-              "absolute -top-0.5 -right-0.5 size-2 animate-pulse rounded-full ring-2 ring-card motion-reduce:animate-none",
-              item.needsYou ? "bg-warning" : "bg-success",
-            )}
-          />
-        ) : null}
       </ItemMedia>
-      {/* One line, cut with an ellipsis; the whole title shows on hover. */}
+      {/*
+       * The title, whole on two lines before it is cut (and whole on hover), then one quiet line
+       * under it that leads with where the work stands, as a pill, so a list of rows can be read
+       * down its second line alone.
+       */}
       <ItemContent className="min-w-0">
-        <ItemTitle className="block w-auto truncate" title={item.title}>
+        <ItemTitle
+          className="line-clamp-2 block w-auto text-pretty"
+          title={item.title}
+        >
           {item.title}
         </ItemTitle>
-        <ItemDescription className="tabular-nums">
-          {KIND_LABEL[item.kind]} · {item.needsYou ? "needs you" : item.status}
-          {when ? ` · ${when}` : ""}
-          {item.detail ? ` · ${item.detail}` : ""}
+        <ItemDescription className="line-clamp-none flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+          <Pill
+            dot={live}
+            tone={
+              item.needsYou
+                ? "warning"
+                : live
+                  ? "success"
+                  : FAILED.has(item.status)
+                    ? "destructive"
+                    : "neutral"
+            }
+          >
+            {item.needsYou ? "Needs you" : statusLabel(item.status)}
+          </Pill>
+          <span>
+            {KIND_LABEL[item.kind]}
+            {when ? ` · ${when}` : ""}
+            {item.detail ? ` · ${item.detail}` : ""}
+          </span>
         </ItemDescription>
       </ItemContent>
     </>

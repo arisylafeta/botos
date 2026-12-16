@@ -15,7 +15,6 @@ import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
 import {
-  ALERT_CONFIRM,
   BotCard,
   BotEmpty,
   BotRows,
@@ -545,7 +544,7 @@ export function GoalPage({
         onOpenChange={setConfirmingDelete}
         open={confirmingDelete}
       >
-        <GlassDialogContent>
+        <GlassDialogContent tint={0.76}>
           <GlassDialogTitle>Delete “{goal.title}”?</GlassDialogTitle>
           <GlassDialogDescription>
             {deleteWords(routines)} You can't undo this.
@@ -566,7 +565,6 @@ export function GoalPage({
                 void navigate({ ...back, replace: true });
               }}
               disabled={remove.isPending}
-              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}

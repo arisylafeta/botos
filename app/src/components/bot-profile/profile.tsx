@@ -13,6 +13,7 @@ import {
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
+import { GlassCard } from "@/components/liquid-glass";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import type { AgentProfile } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import {
@@ -48,6 +50,7 @@ import {
   requestNotificationPermission,
   useNotificationPermission,
 } from "@/lib/notifications/permission";
+import { orbPalette } from "@/lib/orb-palette";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { BotActivityGlance, BotActivityRow } from "./activity";
@@ -83,34 +86,7 @@ export function BotProfile({
 
   return (
     <>
-      <BotCard className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
-          <div className="min-w-0">
-            {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
-            {agent.title && (
-              <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
-                {shownSubtitle(agent.title)}
-              </p>
-            )}
-            <p className="mt-0.5 line-clamp-2 text-pretty text-muted-foreground text-sm leading-relaxed">
-              {agent.roleDescription}
-            </p>
-          </div>
-        </div>
-        {/* The page's one bold action: talking to the Bot is what most visits are for. */}
-        <PrimaryAction
-          asChild
-          className="max-sm:w-full"
-          icon={<IconMessage />}
-          iconPosition="start"
-          size="md"
-        >
-          <Link search={{ agent: agent.id }} to="/channel/new">
-            Message
-          </Link>
-        </PrimaryAction>
-      </BotCard>
+      <BotHero agent={agent} />
       <BotPausedBanner agentId={agent.id} />
 
       {/* Its questions and approvals, its tasks, and what its check-ins found, in one card. */}
@@ -244,6 +220,66 @@ export function BotProfile({
   );
 }
 
+/**
+ * Who this Bot is, on the one real pane of glass on the page: its orb, what it is for, and the
+ * page's one bold action. The glass has something to bend because the Bot's own colours are washed
+ * behind it, so each Bot's page opens in its own light. The washes stay inside the card's own
+ * outline (outside it they read as a glowing border) and are gradients, not blurs.
+ */
+function BotHero({ agent }: { agent: AgentProfile }) {
+  const theme = useGlassTheme();
+  const colors = orbPalette(agent.avatarSeed);
+  return (
+    <div className="relative isolate">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[22px] opacity-80 dark:opacity-50"
+        style={{
+          background: [
+            `radial-gradient(42% 120% at 8% 50%, color-mix(in oklch, ${colors.c2} 46%, transparent), transparent 72%)`,
+            `radial-gradient(38% 110% at 46% 0%, color-mix(in oklch, ${colors.c4} 34%, transparent), transparent 70%)`,
+            `radial-gradient(44% 120% at 94% 70%, color-mix(in oklch, ${colors.c1} 38%, transparent), transparent 72%)`,
+          ].join(", "),
+        }}
+      />
+      <GlassCard
+        // A canvas reads the theme when it mounts.
+        key={theme}
+        blur={6}
+        className="flex flex-col gap-4 rounded-[22px] p-4 sm:flex-row sm:items-center sm:p-5"
+        tint={theme === "dark" ? 0.5 : 0.62}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
+          <div className="min-w-0">
+            {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
+            {agent.title && (
+              <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
+                {shownSubtitle(agent.title)}
+              </p>
+            )}
+            <p className="mt-0.5 line-clamp-2 text-pretty text-foreground/70 text-sm leading-relaxed">
+              {agent.roleDescription}
+            </p>
+          </div>
+        </div>
+        {/* The page's one bold action: talking to the Bot is what most visits are for. */}
+        <PrimaryAction
+          asChild
+          className="max-sm:w-full"
+          icon={<IconMessage />}
+          iconPosition="start"
+          size="md"
+        >
+          <Link search={{ agent: agent.id }} to="/channel/new">
+            Message
+          </Link>
+        </PrimaryAction>
+      </GlassCard>
+    </div>
+  );
+}
+
 /** The profile before the Bot has loaded: the hero's box and the first card, at their sizes. */
 export function BotProfileShimmer() {
   const shown = useDelayed();
@@ -256,7 +292,7 @@ export function BotProfileShimmer() {
           shown ? "opacity-100" : "opacity-0",
         )}
       >
-        <BotCard className="flex items-center gap-4">
+        <BotCard className="flex items-center gap-4 rounded-[22px]">
           <ShimmerBar h={56} round w={56} />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <ShimmerBar h={14} w={168} />
