@@ -22,6 +22,11 @@ const bubbleVariants = cva(
       variant: {
         default:
           "*:data-[slot=bubble-content]:bg-primary *:data-[slot=bubble-content]:text-primary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary/80",
+        /*
+         * A person's own message: glass tinted with the accent, lit from above, with the corner
+         * nearest the sender squared off (B's spec). The fill is in liquid.css, by `data-variant`.
+         */
+        mine: "*:data-[slot=bubble-content]:rounded-card *:data-[slot=bubble-content]:rounded-br-xs *:data-[slot=bubble-content]:text-foreground",
         secondary:
           "*:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
         muted:

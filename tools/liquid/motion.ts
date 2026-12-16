@@ -640,6 +640,221 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 500);
     },
   },
+  // ── The liquid lab (/liquid-lab.html): every shared primitive, on one page ───────────────────
+  {
+    name: "lab-button-press",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: hover and press the tinted-glass, clear-glass and kit primary buttons.",
+    run: async (page) => {
+      for (const id of ["lab-default", "lab-primary", "lab-dialog"]) {
+        const b = page.locator(`[data-testid="${id}"]`);
+        await b.scrollIntoViewIfNeeded();
+        await b.hover();
+        await settle(page, 250);
+        if (id !== "lab-dialog") {
+          await page.mouse.down();
+          await settle(page, 160);
+          await page.mouse.up();
+          await settle(page, 250);
+        }
+      }
+    },
+  },
+  {
+    name: "lab-card-sheen",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: sweep the pointer across an interactive glass card (sheen follows), press it.",
+    run: async (page) => {
+      const card = page.locator('[data-testid="lab-card"]');
+      const box = await card.boundingBox();
+      if (!box) throw skip("no card");
+      for (let i = 0; i <= 20; i++) {
+        await page.mouse.move(
+          box.x + (box.width * i) / 20,
+          box.y + box.height * (0.3 + 0.02 * i),
+        );
+        await page.waitForTimeout(24);
+      }
+      await page.mouse.down();
+      await settle(page, 160);
+      await page.mouse.up();
+      await page.mouse.move(box.x - 40, box.y - 40);
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-dialog",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/dialog grows out of its button over the blurred scrim, then closes with Escape.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-dialog"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 800);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "lab-confirm",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: useConfirm() (kit GlassDialog) opens from its button and is cancelled.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-confirm"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 1000);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "lab-menu-popover",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: dropdown menu opens, pointer runs down its items, closes; popover opens and closes.",
+    run: async (page) => {
+      const m = page.locator('[data-testid="lab-menu"]');
+      await m.scrollIntoViewIfNeeded();
+      await m.click();
+      await settle(page, 350);
+      const items = page.getByRole("menuitem");
+      for (let i = 0; i < 3; i++) {
+        await items.nth(i).hover();
+        await settle(page, 120);
+      }
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+      await page.locator('[data-testid="lab-popover"]').click();
+      await settle(page, 450);
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-tabs",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/tabs lens travels across four tabs and back; the kit's SegmentedTabs lens too.",
+    run: async (page) => {
+      const list = page.locator('[data-testid="lab-tabs"]');
+      await list.scrollIntoViewIfNeeded();
+      for (const name of ["Skills", "Activity log", "Setup", "Memory"]) {
+        await list.getByRole("tab", { name }).click();
+        await settle(page, 480);
+      }
+      for (const name of ["Shared with me", "Mine", "All"]) {
+        await page
+          .getByText(name, { exact: true })
+          .first()
+          .click()
+          .catch(() => {});
+        await settle(page, 520);
+      }
+    },
+  },
+  {
+    name: "lab-switch-checkbox",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/switch toggled four times (knob swell and travel), ui/checkbox twice.",
+    run: async (page) => {
+      const sw = page.locator('[data-testid="lab-switch"]');
+      await sw.scrollIntoViewIfNeeded();
+      for (let i = 0; i < 4; i++) {
+        await sw.click();
+        await settle(page, 380);
+      }
+      const cb = page.getByRole("checkbox", { name: "Agree" });
+      for (let i = 0; i < 2; i++) {
+        await cb.click();
+        await settle(page, 260);
+      }
+    },
+  },
+  {
+    name: "lab-glass-controls",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: the kit's canvas switch toggled and its slider dragged (lens while held).",
+    run: async (page) => {
+      const sw = page.locator('[data-slot="glass-switch"] [role="switch"]');
+      await sw.scrollIntoViewIfNeeded();
+      for (let i = 0; i < 3; i++) {
+        await sw.click();
+        await settle(page, 500);
+      }
+      const slider = page.locator('[data-slot="glass-slider"]');
+      const box = await slider.boundingBox();
+      if (!box) throw skip("no slider");
+      const y = box.y + box.height - 12;
+      await page.mouse.move(box.x + box.width * 0.4, y);
+      await page.mouse.down();
+      for (let i = 0; i <= 16; i++) {
+        await page.mouse.move(box.x + box.width * (0.4 + 0.03 * i), y);
+        await page.waitForTimeout(24);
+      }
+      await page.mouse.up();
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "lab-toast",
+    route: "/liquid-lab.html",
+    description: "Lab: a toast rises, a second stacks on it.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-toast"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 700);
+      await b.click();
+      await settle(page, 1200);
+    },
+  },
+  {
+    name: "lab-scroll",
+    route: "/liquid-lab.html",
+    description: "Lab: wheel down the whole page of glass surfaces and back.",
+    run: async (page) => {
+      await page.mouse.move(800, 450);
+      for (let i = 0; i < 24; i++) {
+        await page.mouse.wheel(0, 90);
+        await page.waitForTimeout(24);
+      }
+      await settle(page, 300);
+      for (let i = 0; i < 24; i++) {
+        await page.mouse.wheel(0, -90);
+        await page.waitForTimeout(24);
+      }
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-row-menu-mobile",
+    route: "/liquid-lab.html",
+    description:
+      "Lab, phone: a row's actions folded into one menu; open it, close it, toggle the labelled switch.",
+    viewport: "mobile",
+    run: async (page) => {
+      const menu = page.locator('[data-slot="row-actions"]').first();
+      await menu.scrollIntoViewIfNeeded();
+      await menu.click();
+      await settle(page, 500);
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+      const sw = page
+        .locator('[data-slot="switch-field"] [role="switch"]')
+        .first();
+      await sw.click();
+      await settle(page, 400);
+      await sw.click();
+      await settle(page, 400);
+    },
+  },
 ];
 
 // Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).

@@ -5,6 +5,56 @@ import type * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/*
+ * Where the last press or key landed, so a dialog can grow out of whatever opened it. Base UI's
+ * dialog has no anchor (a menu item, a row, a keyboard shortcut and code can all open one), so
+ * this is the one thing every opener has in common. One passive capture listener for the app.
+ */
+let origin: { x: number; y: number; at: number } | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      origin = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement) || el === document.body) return;
+      const box = el.getBoundingClientRect();
+      origin = {
+        x: box.left + box.width / 2,
+        y: box.top + box.height / 2,
+        at: event.timeStamp,
+      };
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/** Writes the offset from the popup's centre to its opener, read by `.liquid-dialog`. */
+function growFrom(popup: HTMLElement | null) {
+  if (!popup) return;
+  const recent = origin && performance.now() - origin.at < 1200 ? origin : null;
+  if (!recent) {
+    popup.style.setProperty("--grow-x", "0px");
+    popup.style.setProperty("--grow-y", "10px");
+    popup.style.setProperty("--grow-scale", "0.94");
+    return;
+  }
+  // Measured without the entering transform, which is what `offset*` give.
+  const box = popup.getBoundingClientRect();
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  popup.style.setProperty("--grow-x", `${Math.round(recent.x - cx)}px`);
+  popup.style.setProperty("--grow-y", `${Math.round(recent.y - cy)}px`);
+  popup.style.setProperty("--grow-scale", "0.3");
+}
+
 /**
  * A centred modal, for a form that is short enough to finish in one sitting.
  *
@@ -40,7 +90,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "liquid-scrim fixed inset-0 z-50 transition-opacity duration-base ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-starting-style:opacity-0",
+        "liquid-scrim fixed inset-0 z-50 transition-opacity duration-slow ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-starting-style:opacity-0",
         className,
       )}
       {...props}
@@ -79,10 +129,16 @@ function DialogContent({
            * laptop must not push its own submit button off the bottom of the screen, which is exactly
            * where somebody looks for it.
            */
-          "liquid-float -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float p-6 text-sm transition-[opacity,scale] duration-slow ease-out data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-exit data-ending-style:ease-in data-starting-style:scale-[0.96] data-starting-style:opacity-0 motion-reduce:scale-100! motion-reduce:duration-[120ms] max-sm:p-5",
+          "liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5",
           className,
         )}
         {...props}
+        ref={(node) => {
+          growFrom(node);
+          const { ref } = props;
+          if (typeof ref === "function") ref(node);
+          else if (ref) ref.current = node;
+        }}
       >
         {children}
         {showCloseButton && (

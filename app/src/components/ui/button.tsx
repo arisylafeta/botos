@@ -9,12 +9,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-primary/85",
+        default: "liquid-button-primary text-primary-foreground",
         outline:
           "border-hairline bg-transparent hover:bg-surface-hover aria-expanded:bg-surface-hover",
-        secondary:
-          "border-hairline bg-(--glass-card-fill) text-secondary-foreground shadow-glass-1 hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_6%)] aria-expanded:bg-[color-mix(in_oklch,var(--card),var(--foreground)_6%)]",
+        secondary: "liquid-button-glass text-secondary-foreground",
         ghost:
           "hover:bg-surface-hover active:bg-surface-pressed aria-expanded:bg-surface-hover",
         destructive:
