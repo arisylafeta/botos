@@ -472,7 +472,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent ref={scrollRoot} className="scroll-fade-b">
+      <SidebarContent
+        // The list dissolves into the navigation under it instead of being cut by it.
+        className="[mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
+        ref={scrollRoot}
+      >
         <SidebarMenu>
           <SidebarGroup className="gap-px">
             <SidebarMenuItem>

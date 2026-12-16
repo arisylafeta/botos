@@ -83,7 +83,7 @@
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
   --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
-  --glass-scrim: color-mix(in oklch, var(--glass-shade) 32%, transparent);
+  --glass-scrim: color-mix(in oklch, var(--glass-shade) 24%, transparent);
   --glass-blur-scrim: 10px;
 
   /* Interaction fills: hover, press, selected. */
@@ -126,7 +126,7 @@
   --wash-a: var(--ring);
   --wash-b: oklch(from var(--ring) calc(l + 0.08) c calc(h + 58));
   --wash-c: oklch(from var(--ring) calc(l + 0.1) calc(c * 0.9) calc(h - 62));
-  --wash-d: oklch(from var(--ring) calc(l + 0.12) calc(c * 0.7) calc(h + 150));
+  --wash-d: oklch(from var(--ring) calc(l + 0.1) calc(c * 0.8) calc(h + 24));
   --glass-frame-gradient:
     radial-gradient(
       ellipse 70% 60% at 0% 0% in oklab,
@@ -188,7 +188,7 @@
   --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
   --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
   --wash-c: oklch(from var(--ring) calc(l - 0.1) calc(c * 0.9) calc(h - 62));
-  --wash-d: oklch(from var(--ring) calc(l - 0.14) calc(c * 0.7) calc(h + 150));
+  --wash-d: oklch(from var(--ring) calc(l - 0.16) calc(c * 0.8) calc(h + 24));
   --glass-frame-gradient:
     radial-gradient(
       ellipse 70% 60% at 0% 0% in oklab,
@@ -533,8 +533,8 @@
    */
   .liquid-scrim {
     background: var(--glass-scrim);
-    backdrop-filter: blur(var(--glass-blur-scrim)) saturate(140%);
-    -webkit-backdrop-filter: blur(var(--glass-blur-scrim)) saturate(140%);
+    backdrop-filter: blur(var(--glass-blur-scrim));
+    -webkit-backdrop-filter: blur(var(--glass-blur-scrim));
   }
 
   /*

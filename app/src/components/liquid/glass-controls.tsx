@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   Checkbox as KitCheckbox,
   type CheckboxProps as KitCheckboxProps,
@@ -23,6 +23,29 @@ import { cn } from "@/lib/utils";
  * The kit's controls show their own `label`. Pass `aria-label` instead to name one whose words
  * are already on screen: it is written onto the control the kit draws.
  */
+
+/**
+ * The app's accent (`--glass-accent`) as the plain `rgb()` the kit's canvas takes. The token is a
+ * `color-mix` in oklch, which a canvas shader cannot read, so one pixel is painted with it and
+ * read back. Recomputed per theme; a skin changes it with the theme key.
+ */
+function useAccent(theme: string): string | undefined {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token changes with the theme.
+  return useMemo(() => {
+    if (typeof document === "undefined") return undefined;
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return undefined;
+    const probe = document.createElement("span");
+    probe.style.color = "var(--glass-accent)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    return `rgb(${r}, ${g}, ${b})`;
+  }, [theme]);
+}
 
 function useAriaLabel(label: string | undefined, role: string) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -51,6 +74,7 @@ export function GlassSwitch({
   ...rest
 }: GlassSwitchProps) {
   const theme = useGlassTheme();
+  const accent = useAccent(theme);
   const ref = useAriaLabel(ariaLabel, "switch");
   return (
     <span
@@ -59,6 +83,7 @@ export function GlassSwitch({
       ref={ref}
     >
       <KitSwitch
+        color={accent}
         key={theme}
         label={label}
         onChange={onCheckedChange}
@@ -85,6 +110,7 @@ export function GlassCheckbox({
   ...rest
 }: GlassCheckboxProps) {
   const theme = useGlassTheme();
+  const accent = useAccent(theme);
   const ref = useAriaLabel(ariaLabel, "checkbox");
   return (
     <span
@@ -93,6 +119,7 @@ export function GlassCheckbox({
       ref={ref}
     >
       <KitCheckbox
+        color={accent}
         key={theme}
         label={label}
         onChange={onCheckedChange}
@@ -116,9 +143,12 @@ export function GlassSlider({
   ...rest
 }: GlassSliderProps) {
   const theme = useGlassTheme();
+  const accent = useAccent(theme);
   return (
-    <span className={cn("inline-flex", className)} data-slot="glass-slider">
+    // A block: the kit's slider fills the width it is given.
+    <span className={cn("block w-56", className)} data-slot="glass-slider">
       <KitRangeSlider
+        color={accent}
         key={theme}
         onChange={onValueChange}
         theme={theme}

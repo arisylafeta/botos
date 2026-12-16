@@ -72,8 +72,11 @@ export function useConfirm(): UseConfirm {
         setQuestion((payload as ConfirmOptions | undefined) ?? null)
       }
     >
-      {/* Over a page of rows and small text, so a little more of the pane's own tone than the kit's 0.6. */}
-      <GlassDialogContent tint={0.76}>
+      {/*
+       * Over a page of rows and small text: more of the pane's own tone and a deeper frost than
+       * the kit's 0.6 / 10px, and a darker dim, so nothing behind can be read through it.
+       */}
+      <GlassDialogContent blur={22} dim={0.42} tint={0.84}>
         <GlassDialogTitle>{question?.title}</GlassDialogTitle>
         {question?.description ? (
           <GlassDialogDescription>
@@ -86,6 +89,12 @@ export function useConfirm(): UseConfirm {
           </GlassDialogClose>
           <GlassDialogClose
             value="confirm"
+            // The app's own primary, not the kit's blue.
+            className={
+              question?.tone === "destructive"
+                ? undefined
+                : "bg-primary! text-primary-foreground! hover:bg-primary/85!"
+            }
             variant={question?.tone === "destructive" ? "destructive" : "solid"}
           >
             {question?.confirmLabel}

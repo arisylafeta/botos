@@ -19,7 +19,12 @@ export interface ListRowProps {
   status?: ReactNode;
   /** The second line: who, when, how many. One line, quieter and smaller than the title. */
   meta?: ReactNode;
-  /** The end of the row: `RowActions`, a `SwitchField`, a chevron. */
+  /**
+   * The row's one setting: a `SwitchField`, a small `Select`. On a desktop it sits before the
+   * actions. On a phone it drops to a line of its own under the text, so the title keeps its width.
+   */
+  control?: ReactNode;
+  /** The end of the row: `RowActions`, a chevron. */
   actions?: ReactNode;
   /** Makes the whole row a link or a button. */
   render?: ReactElement;
@@ -43,6 +48,7 @@ export function ListRow({
   title,
   status,
   meta,
+  control,
   actions,
   render,
   variant = "plain",
@@ -50,7 +56,7 @@ export function ListRow({
 }: ListRowProps) {
   return (
     <Item
-      className={cn("flex-nowrap", className)}
+      className={cn(control ? "md:flex-nowrap" : "flex-nowrap", className)}
       data-slot="list-row"
       render={render}
       size="sm"
@@ -64,7 +70,7 @@ export function ListRow({
           {media}
         </ItemMedia>
       ) : null}
-      <ItemContent className="min-w-0">
+      <ItemContent className="min-w-0 basis-0">
         <div className="flex min-w-0 items-center gap-2">
           <ItemTitle
             className="block min-w-0 truncate"
@@ -75,11 +81,26 @@ export function ListRow({
           {status ? <span className="flex shrink-0">{status}</span> : null}
         </div>
         {meta ? (
-          <ItemDescription className="line-clamp-1 max-sm:text-xs">
+          <ItemDescription className="line-clamp-1 max-md:line-clamp-2 max-sm:text-xs">
             {meta}
           </ItemDescription>
         ) : null}
       </ItemContent>
+      {control ? (
+        /*
+         * `order-last` and a full line below 768px, indented to the text's left edge (the 32px
+         * mark and its 12px gap); inline, before the actions, above it.
+         */
+        <div
+          className={cn(
+            "flex shrink-0 items-center max-md:order-last max-md:basis-full",
+            media ? "max-md:pl-11" : null,
+          )}
+          data-slot="list-row-control"
+        >
+          {control}
+        </div>
+      ) : null}
       {actions ? (
         <ItemActions className="shrink-0">{actions}</ItemActions>
       ) : null}

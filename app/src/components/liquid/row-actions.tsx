@@ -168,19 +168,19 @@ export function SwitchField({
   const id = useId();
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-2", className)}
+      className={cn("inline-flex shrink-0 items-center gap-2.5", className)}
       data-slot="switch-field"
     >
+      <Switch aria-labelledby={id} {...rest} />
       <span
         className={cn(
-          "select-none text-muted-foreground text-xs",
+          "select-none text-muted-foreground text-xs max-md:text-sm",
           show === "mobile" && "md:sr-only",
         )}
         id={id}
       >
         {label}
       </span>
-      <Switch aria-labelledby={id} {...rest} />
     </span>
   );
 }

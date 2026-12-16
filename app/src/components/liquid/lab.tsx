@@ -398,6 +398,7 @@ function Lab() {
               />
               <GlassCheckbox aria-label="Glass checkbox" checked />
               <GlassSlider
+                className="w-64"
                 label="Volume"
                 onValueChange={setVolume}
                 value={volume}
@@ -412,25 +413,25 @@ function Lab() {
                   {index > 0 ? <Separator /> : null}
                   <ListRow
                     actions={
-                      <>
-                        <SwitchField
-                          checked={active[index] ?? false}
-                          label="Active"
-                          onCheckedChange={(next) =>
-                            setActive((was) =>
-                              was.map((value, at) =>
-                                at === index ? next : value,
-                              ),
-                            )
-                          }
-                        />
-                        <RowActions label={`Actions for ${person.name}`}>
-                          <RowAction icon={IconPencil}>Edit</RowAction>
-                          <RowAction icon={IconTrash} tone="destructive">
-                            Remove
-                          </RowAction>
-                        </RowActions>
-                      </>
+                      <RowActions label={`Actions for ${person.name}`}>
+                        <RowAction icon={IconPencil}>Edit</RowAction>
+                        <RowAction icon={IconTrash} tone="destructive">
+                          Remove
+                        </RowAction>
+                      </RowActions>
+                    }
+                    control={
+                      <SwitchField
+                        checked={active[index] ?? false}
+                        label="Active"
+                        onCheckedChange={(next) =>
+                          setActive((was) =>
+                            was.map((value, at) =>
+                              at === index ? next : value,
+                            ),
+                          )
+                        }
+                      />
                     }
                     media={
                       <span className="liquid-inset flex size-8 items-center justify-center rounded-full font-medium text-muted-foreground text-xs">
@@ -463,7 +464,7 @@ function Lab() {
                 media={<IconRobot />}
                 mediaVariant="icon"
                 meta="A row that is its own card and a link."
-                render={<a href="#rows">row</a>}
+                render={<a href="#rows" />}
                 title="Atlas"
                 variant="card"
               />
