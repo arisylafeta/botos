@@ -18,6 +18,13 @@ function resolveColour(value: string): string | undefined {
   return colour || undefined;
 }
 
+/** The app's one accent (`--ring`) as a literal colour for a kit canvas control, per theme. */
+export function useGlassAccent(): string | undefined {
+  const theme = useGlassTheme();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the token's value changes with the theme.
+  return useMemo(() => resolveColour("var(--ring)"), [theme]);
+}
+
 export interface GlassSwitchProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -49,8 +56,7 @@ export function GlassSwitch({
   className,
 }: GlassSwitchProps) {
   const theme = useGlassTheme();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the token's value changes with the theme.
-  const accent = useMemo(() => resolveColour("var(--ring)"), [theme]);
+  const accent = useGlassAccent();
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: the kit's switch inside is the control; the label gives it its name.
     <label

@@ -11,9 +11,10 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import { Checkbox as KitCheckbox } from "@/components/liquid-glass/controls/Checkbox";
+import { useGlassAccent } from "@/components/settings/glass-switch";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -24,6 +25,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import {
   cancelSignInMutationOptions,
   confirmSavedLoginMutationOptions,
@@ -84,6 +86,8 @@ export function SignInForm({
   const [code, setCode] = useState("");
   const [save, setSave] = useState(false);
   const id = useId();
+  const theme = useGlassTheme();
+  const accent = useGlassAccent();
   /*
    * Sections are spaced by the stack they stand in (`gap-8`), in the dialog and in the page's pane
    * alike, so none carries a top margin of its own.
@@ -353,40 +357,56 @@ export function SignInForm({
             />
           </label>
           {data.passwordManager ? (
-            <label
-              className="flex min-h-9 w-fit items-center gap-2.5 text-sm"
-              htmlFor={`${id}-save`}
-            >
-              <Checkbox
-                id={`${id}-save`}
+            <div className="flex min-h-9 items-center">
+              <KitCheckbox
                 checked={save}
-                onCheckedChange={(checked) => setSave(checked === true)}
+                color={accent}
+                key={theme}
+                label="Save to Vault"
+                onChange={setSave}
+                theme={theme}
               />
-              Save to Vault
-            </label>
+            </div>
           ) : null}
           {failure ? <InlineNotice>{failure.message}</InlineNotice> : null}
-          <div className="mt-1 flex flex-wrap justify-end gap-2">
+          {/*
+           * On its own page the one thing to do is a full-width button, with the two ways out
+           * side by side under it. In a conversation's dialog the three stay a compact row.
+           */}
+          <div
+            className={
+              standalone
+                ? "mt-2 grid grid-cols-2 gap-2"
+                : "mt-1 flex flex-wrap justify-end gap-2"
+            }
+          >
             <Button
-              size="sm"
+              className={standalone ? "order-2" : undefined}
+              size={standalone ? "default" : "sm"}
               type="button"
-              variant="ghost"
+              variant={standalone ? "secondary" : "ghost"}
               disabled={busy}
               onClick={() => cancel.mutate(requestId)}
             >
               Decline
             </Button>
             <Button
-              size="sm"
+              className={standalone ? "order-3" : undefined}
+              size={standalone ? "default" : "sm"}
               type="button"
-              variant="outline"
+              variant={standalone ? "secondary" : "outline"}
               disabled={busy}
               onClick={() => takeOver.mutate(requestId)}
             >
               <IconPointer />
-              Take over to sign in
+              {standalone ? "Take over" : "Take over to sign in"}
             </Button>
-            <Button size="sm" type="submit" disabled={busy || !password}>
+            <Button
+              className={standalone ? "order-1 col-span-2" : undefined}
+              size={standalone ? "lg" : "sm"}
+              type="submit"
+              disabled={busy || !password}
+            >
               <IconLock />
               {submit.isPending ? "Signing in…" : "Sign in"}
             </Button>

@@ -11,7 +11,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | not started | — | — | — |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
-| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
+| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | review round 2 | 2 | — | green · green · — |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
 
 ## A — Foundation & shell
@@ -75,13 +75,17 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Settings layout + pages | not started | |
-| Sign-in, sign-in request, desktop return | not started | |
-| Onboarding | not started | |
-| Route error / not-found / forbidden / offline (components/states) | not started | |
+| Settings layout + pages | review round 2 | General, Notifications, Vault, Computer, Setup, gallery on liquid rows; kit glass switches (`settings/glass-switch.tsx`), kit `GlassTabs` for every two-way choice, kit glass dialogs for Name and Standing instructions (`settings/glass-form-dialog.tsx`), `useConfirm()` for deletes. Approvals' body is B's (`components/approvals/settings`) |
+| Sign-in, sign-in request, desktop return | review round 2 | One auth shell (`auth/auth-shell.tsx`): pane on the backdrop, kit glass buttons and email field; glass checkbox on the sign-in request |
+| Onboarding | review round 2 | Welcome, then the name when it is not known. The "OpenBot for Business / Book a demo" step is removed (QA directive 2) |
+| Route error / not-found / forbidden / offline (components/states) | review round 2 | Wired by A through `layout/system-states.ts` |
+
+Notes:
+- `tools/liquid/motion.ts`: appended `e-theme-tabs`, `e-glass-switch`, `e-instructions-dialog`, `e-settings-nav`, `e-recorder-accordion`, `e-sign-in`, `e-onboarding-steps` (append-only).
+- `components/states/layer-order.ts` is deleted now that `index.html` pins the layer order.
 
 Open issues:
--
+- `components/onboarding/booking-calendar.tsx` is still imported by A's `edition/team-features-dialog.tsx` (request filed); E deletes it once that import goes.
 
 ## F — Workspace capabilities + mobile QA
 
@@ -117,6 +121,7 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (E) `ui/switch` — QA directive 1 asks for the kit's glass switch. E wrapped it accessibly in `components/settings/glass-switch.tsx` (`GlassSwitch`: a `<label>` with an sr-only name around kit `controls/Switch`, `--ring` resolved to a literal colour for the canvas, keyed on the theme; props `checked`, `onCheckedChange`, `aria-label`, `disabled`, `size`). It is on E's settings, notifications and onboarding rows. Please take it as `ui/switch` (or `components/liquid`) so every area gets it; E then deletes its copy. — 2026-12-16
 - [ ] (E) `skins/skin-picker.tsx` (General → Appearance → Skin) — still the stock `ui/select` trigger beside two glass segmented controls; a kit `GlassSelect` (three plain options) or the re-skinned select at 32px would match the row. — 2026-12-16
 - [ ] (E) `components/liquid/confirm.tsx` — QA directive 3: the page behind `useConfirm()` stays fully legible (kit dim 0.3, no frost). E's `components/settings/glass-form-dialog.tsx` uses `dim={0.42} tint={0.84} blur={18}` plus a `backdrop-blur-[6px]` layer marked `data-glass-skip` while open; the same three props and layer in `confirm.tsx` would make every confirm match. — 2026-12-16
+- [ ] (E) `components/edition/team-features-dialog.tsx` — QA directive 2: it still embeds the sales booking calendar (`components/onboarding/booking-calendar.tsx`) and "Book a call". Onboarding no longer uses it; once the dialog drops it, delete `onboarding/booking-calendar.tsx` and its test (E will, on the next merge). — 2026-12-16
 
 ## Requests between areas (non-A)
 

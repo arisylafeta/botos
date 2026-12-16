@@ -188,10 +188,11 @@ export function UpdateRoutingSection() {
                       {KIND_LABEL[kind].description}
                     </ItemDescription>
                   </ItemContent>
-                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-11">
+                  {/* On a phone, a short list: the channel's name, its switch at the row's end. */}
+                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-11 max-sm:flex-col max-sm:items-stretch max-sm:gap-y-2.5">
                     {shown.map((transport) => (
                       <div
-                        className="flex items-center gap-2 text-sm"
+                        className="flex items-center gap-2 text-sm max-sm:flex-row-reverse max-sm:justify-between"
                         key={transport.id}
                       >
                         <GlassSwitch

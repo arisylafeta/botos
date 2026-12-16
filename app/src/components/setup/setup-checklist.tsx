@@ -127,23 +127,36 @@ export function SetupChecklist({
         </InlineNotice>
       ) : (
         <>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              {/* The count and its meter are the admin's: a member is told who sees to it, and counts nothing. */}
-              {checklist.data.audience === "member" ? null : (
-                <Progress rows={checklist.data.rows} />
-              )}
+          {/*
+           * The count and its meter are the admin's, with Check again on their line; the sentence
+           * takes the full width under them. A member is told who sees to it, and counts nothing.
+           */}
+          {checklist.data.audience === "member" ? (
+            <div className="flex items-center justify-between gap-4">
+              <p
+                className="min-w-0 flex-1 text-pretty text-muted-foreground text-sm leading-relaxed"
+                role="status"
+              >
+                {memberSummaryOf(checklist.data.rows)}
+              </p>
+              {checkAgain}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <Progress rows={checklist.data.rows} />
+                </div>
+                {checkAgain}
+              </div>
               <p
                 className="text-pretty text-muted-foreground text-sm leading-relaxed"
                 role="status"
               >
-                {checklist.data.audience === "member"
-                  ? memberSummaryOf(checklist.data.rows)
-                  : summaryOf(checklist.data.rows)}
+                {summaryOf(checklist.data.rows)}
               </p>
             </div>
-            {checkAgain}
-          </div>
+          )}
           <PageRows className="mt-0">
             <ul aria-label="Setup" className="flex flex-col">
               {checklist.data.rows.map((row, at) => (
