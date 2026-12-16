@@ -13,7 +13,7 @@ import {
 import { queryClient } from "@/query-client";
 
 /**
- * A slim bar saying a newer OpenBot Desktop is out, with Update and restart, until this person
+ * A small pill at the top of the panel saying a newer OpenBot Desktop is out, with Update and restart, until this person
  * closes it. It says how ready the new version is: downloading in the background while this one
  * keeps running, then ready to install in a few minutes. Update and restart works at any point.
  *
@@ -39,7 +39,7 @@ export function UpdateBanner() {
   return (
     <aside
       aria-label="OpenBot update"
-      className="flex shrink-0 flex-col border-b border-border bg-muted/60 px-4 py-1.5 text-sm"
+      className="liquid-card z-10 mx-3 mt-3 flex w-fit max-w-[calc(100%-1.5rem)] shrink-0 flex-col self-start rounded-[18px] py-1 pr-1 pl-3.5 text-sm"
     >
       {/* One line, as tall as its buttons, in every state, so the page under it never moves as
           the new version downloads and gets ready. A sentence too long for a narrow window is cut
@@ -49,14 +49,16 @@ export function UpdateBanner() {
           {said}
         </p>
         {busy ? (
-          <p className="shrink-0 text-muted-foreground" role="status">
+          <p
+            className="shrink-0 pr-2.5 text-muted-foreground tabular-nums"
+            role="status"
+          >
             {describe(progress)}
           </p>
         ) : (
-          <span className="flex shrink-0 items-center gap-2">
+          <span className="flex shrink-0 items-center gap-0.5 pl-1">
             <Button
-              // Foreground, not the link variant's primary, which is a mid grey on the dark bar.
-              className="px-0 text-foreground underline"
+              className="h-7 px-1.5 font-medium"
               onClick={() => install.mutate()}
               size="sm"
               variant="link"
@@ -65,9 +67,10 @@ export function UpdateBanner() {
             </Button>
             <Button
               aria-label="Dismiss"
+              className="size-7 text-muted-foreground hover:text-foreground"
               disabled={dismiss.isPending}
               onClick={() => dismiss.mutate(version)}
-              size="icon-xs"
+              size="icon-sm"
               variant="ghost"
             >
               <IconX />
@@ -76,7 +79,7 @@ export function UpdateBanner() {
         )}
       </div>
       {install.error && !busy ? (
-        <p className="text-destructive" role="alert">
+        <p className="pr-2.5 pb-1 text-destructive text-xs" role="alert">
           Couldn't install the update: {reason(install.error)}
         </p>
       ) : null}

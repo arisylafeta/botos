@@ -9,7 +9,7 @@ import {
 } from "@/lib/settings/message-list";
 
 /**
- * A slim bar offering help self-hosting OpenBot, until this person closes it.
+ * A small pill at the top of the panel offering help self-hosting OpenBot, until this person closes it.
  *
  * Hidden until both answers are in, so it never flashes on and then off: the deployment has to say
  * the banner is on (a fork running OpenBot for its own people turns it off), and this person's
@@ -29,24 +29,26 @@ export function SelfHostBanner() {
   return (
     <aside
       aria-label="Self-host OpenBot"
-      className="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-border bg-muted/60 px-4 py-1.5 text-sm"
+      className="liquid-card z-10 mx-3 mt-3 flex min-h-9 w-fit max-w-[calc(100%-1.5rem)] shrink-0 items-center gap-1 self-start rounded-full py-0.5 pr-1 pl-3.5 text-sm"
     >
       {/*
        * Packed from the left rather than pushing Dismiss to the far right: on localhost CopilotKit's
        * dev inspector floats over the top-right corner, which is where somebody trying OpenBot first
        * sees this, and a Dismiss under it cannot be clicked.
        *
-       * Wraps rather than truncates, so a phone reads the whole sentence. The link and Dismiss stay
-       * together and drop to the next line as one, which keeps Dismiss on the left there too.
+       * One line on every screen: the sentence is cut short with an ellipsis before the pill would
+       * wrap, the whole of it is the pill's title, and the link and Dismiss never shrink.
        */}
-      <p className="text-foreground">
+      <p
+        className="min-w-0 truncate text-foreground"
+        title="Self-host OpenBot for your organization."
+      >
         Self-host OpenBot for your organization.
       </p>
-      <span className="flex items-center gap-2">
+      <span className="flex shrink-0 items-center gap-0.5 pl-1">
         {/* Opens the OpenBot for Business dialog, where the calendar is, in the app. */}
         <Button
-          // Foreground, not the link variant's primary, which is a mid grey on the dark bar.
-          className="px-0 text-foreground underline"
+          className="h-7 px-1.5 font-medium"
           onClick={openTeamFeatures}
           size="sm"
           variant="link"
@@ -55,8 +57,9 @@ export function SelfHostBanner() {
         </Button>
         <Button
           aria-label="Dismiss"
+          className="size-7 text-muted-foreground hover:text-foreground"
           onClick={() => dismiss.mutate()}
-          size="icon-xs"
+          size="icon-sm"
           variant="ghost"
         >
           <IconX />
