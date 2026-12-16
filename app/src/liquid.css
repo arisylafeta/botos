@@ -1,12 +1,91 @@
 /*
- * Liquid UI utilities: frosted panes, glass shimmers and an ambient backdrop. They come from
- * ReBattery's Command Center (Ari's own) and are written here on OpenBot's shadcn tokens, so they
- * follow `.dark` and every skin. They are opt-in: nothing here touches a screen until a component
- * uses a class or variable from this file. The WebGL glass itself is in components/liquid-glass.
- * See docs/liquid-ui/README.md.
+ * Liquid UI: the tokens and surface classes every screen is built from. They come from ReBattery's
+ * Command Center (Ari's own) and are written here on OpenBot's shadcn tokens, so they follow `.dark`
+ * and every skin. The WebGL glass itself is in components/liquid-glass.
+ * See docs/liquid-ui/PLAN.md §1 for which layer takes which class, and docs/liquid-ui/README.md.
+ *
+ * Five layers, back to front:
+ *   L0 `.glass-backdrop`  the window: calm washes, never scrolls
+ *   L1 `.liquid-chrome`   sidebar and mobile bars: transparent over L0, no blur of its own
+ *   L2 `.glass-pane`      the page's content panel and drawers (blur)
+ *   L3 `.liquid-card`     groups of rows, cards, composer (no blur); inner groups are `.liquid-inset`
+ *   L4 `.liquid-float`    menus, popovers, dialogs, sheets (blur); `.liquid-tooltip`; `.liquid-bar`
  */
 
 :root {
+  /* Radius scale. Derived from --radius (10px) so a skin that changes it scales the whole set. */
+  --radius-xs: calc(var(--radius) * 0.6); /* 6: badges, kbd, tiny chips */
+  --radius-sm: calc(var(--radius) * 0.8); /* 8: menu items, thumbnails */
+  --radius-md: var(--radius); /* 10: rows, inputs */
+  --radius-lg: calc(var(--radius) * 1.2); /* 12: inset cards inside a pane */
+  --radius-xl: calc(
+    var(--radius) *
+    1.4
+  ); /* 14: panes, cards, composer, tables, menus */
+  --radius-2xl: calc(
+    var(--radius) *
+    1.6
+  ); /* 16: outer card that holds inner cards */
+  --radius-panel: calc(
+    var(--radius) *
+    1.8
+  ); /* 18: the content panel on desktop */
+  --radius-float: calc(
+    var(--radius) *
+    2.2
+  ); /* 22: dialogs, sheets, command menu */
+
+  /* Glass edges and depth. */
+  --glass-hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --glass-shadow-1: 0 1px 2px rgb(15 23 42 / 0.04);
+  --glass-shadow-2: 0 8px 28px rgb(15 23 42 / 0.07);
+  --glass-shadow-3: 0 18px 48px rgb(15 23 42 / 0.14);
+  --glass-blur-pane: 24px;
+  --glass-blur-float: 32px;
+  --glass-blur-bar: 20px;
+
+  /* How much of each surface's own colour shows; the rest is what lies behind it. */
+  --glass-pane-fill: color-mix(in oklch, var(--background) 82%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--card) 88%, transparent);
+  --glass-float-fill: color-mix(in oklch, var(--popover) 78%, transparent);
+  --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
+  --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
+  --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
+  --glass-scrim: rgb(15 23 42 / 0.18);
+
+  /* Interaction fills: hover, press, selected. */
+  --surface-hover: color-mix(in oklch, var(--foreground) 4%, transparent);
+  --surface-pressed: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --surface-selected: var(--sidebar-accent);
+
+  /* One focus ring everywhere. */
+  --focus-ring: color-mix(in oklch, var(--ring) 45%, transparent);
+
+  /* Status. */
+  --warning: color-mix(in oklch, var(--destructive) 55%, orange);
+
+  /* Motion. */
+  --dur-instant: 90ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+  --dur-exit: 160ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0,
+    0.29 7%,
+    0.73 16%,
+    0.97 25%,
+    1.06 32%,
+    1.04 41%,
+    1,
+    0.99 62%,
+    1
+  );
+
   /* An ambient backdrop of soft washes for glass to bend. Opt in with `.glass-backdrop`. */
   --glass-frame-gradient:
     radial-gradient(
@@ -24,72 +103,367 @@
       color-mix(in oklch, var(--muted-foreground) 14%, transparent),
       transparent 70%
     ),
-    var(--background);
+    var(--sidebar);
 }
 
-.glass-backdrop {
-  background: var(--glass-frame-gradient);
+.dark {
+  --glass-hairline: rgb(255 255 255 / 0.07);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --glass-shadow-1: 0 1px 2px rgb(0 0 0 / 0.2);
+  --glass-shadow-2: 0 12px 36px rgb(0 0 0 / 0.28);
+  --glass-shadow-3: 0 24px 60px rgb(0 0 0 / 0.45);
+  --glass-pane-fill: color-mix(in oklch, var(--background) 76%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--card) 70%, transparent);
+  --glass-float-fill: color-mix(in oklch, var(--popover) 80%, transparent);
+  --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --glass-scrim: rgb(0 0 0 / 0.42);
+  --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --glass-frame-gradient:
+    radial-gradient(
+      ellipse 60% 45% at 12% 0%,
+      color-mix(in oklch, var(--ring) 20%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse 50% 45% at 88% 8%,
+      color-mix(in oklch, var(--ring) 12%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse 55% 40% at 50% 100%,
+      color-mix(in oklch, var(--muted-foreground) 9%, transparent),
+      transparent 70%
+    ),
+    var(--sidebar);
 }
 
-/* A frosted pane: blurred, translucent, a hairline border and a highlight along its top edge. */
-.glass-pane {
-  background: color-mix(in oklch, var(--card) 80%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-color: color-mix(in oklch, var(--foreground) 9%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 8px 28px rgba(15, 23, 42, 0.07);
-}
-
-.dark .glass-pane {
-  background: color-mix(in oklch, var(--card) 72%, transparent);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 12px 36px rgba(0, 0, 0, 0.28);
-}
-
-/* A loading bar with light running across it. */
-.glass-shimmer-bar {
-  background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
-  background-image: linear-gradient(
-    105deg,
-    transparent 18%,
-    rgba(255, 255, 255, 0.85) 50%,
-    transparent 82%
+/* Tailwind names for the tokens: `rounded-panel`, `duration-fast`, `ease-spring`, `text-warning`… */
+@theme inline {
+  --radius-xs: calc(var(--radius) * 0.6);
+  --radius-row: var(--radius);
+  --radius-card: calc(var(--radius) * 1.4);
+  --radius-pane: calc(var(--radius) * 1.4);
+  --radius-panel: calc(var(--radius) * 1.8);
+  --radius-float: calc(var(--radius) * 2.2);
+  --color-warning: var(--warning);
+  --color-hairline: var(--glass-hairline);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-pressed: var(--surface-pressed);
+  --color-surface-selected: var(--surface-selected);
+  --color-inset: var(--glass-inset-fill);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0,
+    0.29 7%,
+    0.73 16%,
+    0.97 25%,
+    1.06 32%,
+    1.04 41%,
+    1,
+    0.99 62%,
+    1
   );
-  background-size: 220% 100%;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  animation: glass-shimmer 1.55s ease-in-out infinite;
+  --shadow-glass-1: var(--glass-highlight), var(--glass-shadow-1);
+  --shadow-glass-2: var(--glass-highlight), var(--glass-shadow-2);
+  --shadow-glass-3: var(--glass-highlight), var(--glass-shadow-3);
 }
 
-.dark .glass-shimmer-bar {
-  background-image: linear-gradient(
-    105deg,
-    transparent 18%,
-    rgba(255, 255, 255, 0.11) 48%,
-    rgba(255, 255, 255, 0.04) 56%,
-    transparent 82%
-  );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+@utility duration-instant {
+  transition-duration: var(--dur-instant);
+}
+@utility duration-fast {
+  transition-duration: var(--dur-fast);
+}
+@utility duration-base {
+  transition-duration: var(--dur-base);
+}
+@utility duration-slow {
+  transition-duration: var(--dur-slow);
+}
+@utility duration-exit {
+  transition-duration: var(--dur-exit);
 }
 
-@keyframes glass-shimmer {
-  from {
-    background-position: 165% 0;
+/*
+ * Everything below is in Tailwind's `components` layer, so a utility on the same element still wins:
+ * `liquid-card border-0`, `glass-pane max-md:rounded-none` and `liquid-field bg-transparent` all do
+ * what they say. Unlayered, these classes would outrank every utility whatever its specificity.
+ */
+@layer components {
+  /* ── L0: the window ──────────────────────────────────────────────────────────────────────────── */
+
+  .glass-backdrop {
+    background: var(--glass-frame-gradient);
+    background-attachment: fixed;
   }
-  to {
-    background-position: -65% 0;
-  }
-}
 
-@media (prefers-reduced-motion: reduce) {
+  /* ── L1: chrome ──────────────────────────────────────────────────────────────────────────────── */
+
+  /* Sidebar and mobile bars over the backdrop. The backdrop is already soft, so no blur here. */
+  .liquid-chrome {
+    background: var(--glass-chrome-fill);
+  }
+
+  /* ── L2: the content panel and drawers ───────────────────────────────────────────────────────── */
+
+  /* A frosted pane: blurred, translucent, a hairline border and a highlight along its top edge. */
+  .glass-pane {
+    background: var(--glass-pane-fill);
+    backdrop-filter: blur(var(--glass-blur-pane)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-pane)) saturate(180%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+  }
+
+  .dark .glass-pane {
+    backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
+  }
+
+  /* ── L3: cards ───────────────────────────────────────────────────────────────────────────────── */
+
+  /* A card on the panel: translucent, hairline, top highlight. No blur, so it is cheap to repeat. */
+  .liquid-card {
+    background: var(--glass-card-fill);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+
+  /* A group inside a card. Never a second card: a quiet tonal fill and no border. */
+  .liquid-inset {
+    background: var(--glass-inset-fill);
+  }
+
+  /* A hairline between rows of one card that stops 12px short of both edges. */
+  .liquid-divider-inset {
+    height: 1px;
+    margin-inline: 12px;
+    border: 0;
+    background: var(--glass-hairline);
+  }
+
+  /* A text field: tonal fill, hairline, the shared focus ring. */
+  .liquid-field {
+    background: var(--glass-field-fill);
+    border: 1px solid var(--glass-hairline);
+    border-radius: var(--radius-md);
+    outline: none;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
+    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  }
+  .liquid-field:focus-visible,
+  .liquid-field:has(:focus-visible) {
+    background: color-mix(in oklch, var(--card) 60%, transparent);
+    border-color: color-mix(in oklch, var(--ring) 70%, transparent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .liquid-field[aria-invalid="true"],
+  .liquid-field:has([aria-invalid="true"]) {
+    border-color: color-mix(in oklch, var(--destructive) 70%, transparent);
+  }
+  .liquid-field[aria-invalid="true"]:focus-visible,
+  .liquid-field:has([aria-invalid="true"]:focus-visible) {
+    box-shadow: 0 0 0 3px
+      color-mix(in oklch, var(--destructive) 25%, transparent);
+  }
+
+  /* ── L4: floats ──────────────────────────────────────────────────────────────────────────────── */
+
+  /* Menus, popovers, dialogs, sheets and the command menu when they are not the kit's own glass. */
+  .liquid-float {
+    background: var(--glass-float-fill);
+    backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+    color: var(--popover-foreground);
+  }
+
+  /* The dimmed page behind a dialog or sheet. No blur: the float above it already has one. */
+  .liquid-scrim {
+    background: var(--glass-scrim);
+  }
+
+  /* A tooltip: a small capsule that takes the popover's colour, not an inverted black one. */
+  .liquid-tooltip {
+    background: color-mix(in oklch, var(--popover) 85%, transparent);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    color: var(--popover-foreground);
+  }
+
+  /* A sticky header or the mobile tab bar over a scroller. */
+  .liquid-bar {
+    background: color-mix(in oklch, var(--background) 72%, transparent);
+    backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
+  }
+
+  /* ── Focus, press, enter ─────────────────────────────────────────────────────────────────────── */
+
+  .liquid-focus {
+    outline: none;
+  }
+  .liquid-focus:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  /* Press feedback for things that navigate or act. Never on text fields. */
+  .liquid-press {
+    transition: transform var(--dur-instant) var(--ease-out);
+  }
+  .liquid-press:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  /* A page arriving in the panel: a short fade and a 4px rise. No exit, so routes swap at once. */
+  .liquid-enter {
+    animation: liquid-enter var(--dur-base) var(--ease-out) both;
+  }
+  @keyframes liquid-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  /* Content replacing its shimmer. */
+  .liquid-fade-in {
+    animation: liquid-fade-in var(--dur-base) var(--ease-out) both;
+  }
+  @keyframes liquid-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* A float (menu, popover, select list) growing out of its anchor. */
+  .liquid-pop {
+    transform-origin: var(--transform-origin, center);
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
+  }
+  .liquid-pop[data-starting-style],
+  .liquid-pop[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  .liquid-pop[data-ending-style] {
+    transition-duration: var(--dur-exit);
+    transition-timing-function: var(--ease-in);
+  }
+
+  /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
+
+  /* A loading bar with light running across it. */
   .glass-shimmer-bar {
-    animation: none;
-    background-image: none;
+    background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+    background-image: linear-gradient(
+      105deg,
+      transparent 18%,
+      rgb(255 255 255 / 0.85) 50%,
+      transparent 82%
+    );
+    background-size: 220% 100%;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75);
+    animation: glass-shimmer 1.55s ease-in-out infinite;
+  }
+
+  .dark .glass-shimmer-bar {
+    background-image: linear-gradient(
+      105deg,
+      transparent 18%,
+      rgb(255 255 255 / 0.11) 48%,
+      rgb(255 255 255 / 0.04) 56%,
+      transparent 82%
+    );
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  @keyframes glass-shimmer {
+    from {
+      background-position: 165% 0;
+    }
+    to {
+      background-position: -65% 0;
+    }
+  }
+
+  /* Words that are still working: light runs through the text itself. */
+  .liquid-shimmer-text {
+    background-image: linear-gradient(
+      105deg,
+      var(--muted-foreground) 35%,
+      var(--foreground) 50%,
+      var(--muted-foreground) 65%
+    );
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: glass-shimmer 1.8s linear infinite;
+  }
+
+  /* ── Reduced motion ──────────────────────────────────────────────────────────────────────────── */
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-shimmer-bar {
+      animation: none;
+      background-image: none;
+    }
+    .liquid-shimmer-text {
+      animation: none;
+      background-image: none;
+      color: var(--muted-foreground);
+    }
+    .liquid-enter {
+      animation-name: liquid-fade-in;
+      animation-duration: 120ms;
+    }
+    .liquid-fade-in {
+      animation-duration: 120ms;
+    }
+    .liquid-press,
+    .liquid-press:active {
+      transition: none;
+      transform: none;
+    }
+    .liquid-pop {
+      transition-duration: 120ms;
+    }
+    .liquid-pop[data-starting-style],
+    .liquid-pop[data-ending-style] {
+      transform: none;
+    }
+  }
+
+  /* Without backdrop-filter a blurred surface would be see-through text on text: make it opaque. */
+  @supports not (
+      (backdrop-filter: blur(1px)) or
+      (-webkit-backdrop-filter: blur(1px))
+    ) {
+    .glass-pane {
+      background: var(--background);
+    }
+    .liquid-float,
+    .liquid-tooltip {
+      background: var(--popover);
+    }
+    .liquid-bar {
+      background: var(--background);
+    }
   }
 }

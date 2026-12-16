@@ -478,6 +478,7 @@ export function OpenDotsFrame({ children }: { children: ReactNode }) {
               data-opendots-chrome
               showCloseButton={false}
               side="left"
+              variant="default"
             >
               <SheetTitle className="sr-only">Navigation</SheetTitle>
               <OpenDotsSidebar
