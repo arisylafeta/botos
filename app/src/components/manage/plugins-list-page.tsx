@@ -270,23 +270,19 @@ export function PluginsListPage({
                                 >
                                   {failure ?? server.summary}
                                 </ItemDescription>
-                                {/* On a phone the standing sits under the text, so it never squeezes it. */}
-                                <div className="mt-1.5 flex flex-row flex-wrap items-center gap-2 sm:hidden">
-                                  <PendingRequests count={requests} />
-                                  <Standing
-                                    failed={failure != null}
-                                    summary={summary}
-                                  />
-                                </div>
                               </ItemContent>
+                              {/*
+                               * One element, so the row says its standing once. On a phone it wraps
+                               * to a line of its own under the text, so it never squeezes it.
+                               */}
+                              <div className="flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:pl-11">
+                                <PendingRequests count={requests} />
+                                <Standing
+                                  failed={failure != null}
+                                  summary={summary}
+                                />
+                              </div>
                               <ItemActions>
-                                <div className="hidden flex-row items-center gap-2 sm:flex">
-                                  <PendingRequests count={requests} />
-                                  <Standing
-                                    failed={failure != null}
-                                    summary={summary}
-                                  />
-                                </div>
                                 <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                               </ItemActions>
                             </Item>

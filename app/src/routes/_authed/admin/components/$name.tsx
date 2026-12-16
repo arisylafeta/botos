@@ -190,9 +190,12 @@ const PREVIEW_CARD = "liquid-card rounded-[16px] p-1";
 /**
  * The stage a preview is drawn on: the app's own ambient wash, so it follows the theme and the skin.
  * The preview's own notice is written for a pale artwork, so its colour is set back to a token here.
+ *
+ * A component with nothing to draw here says so in one line, and a one-line notice does not need a
+ * stage half the screen tall: it gets a shallow one.
  */
 const PREVIEW_STAGE =
-  "glass-backdrop relative aspect-[2/1] overflow-hidden rounded-[12px] [&_.text-slate-700]:text-muted-foreground";
+  "glass-backdrop relative aspect-[2/1] overflow-hidden rounded-[12px] has-[.text-slate-700]:aspect-[4/1] max-sm:has-[.text-slate-700]:aspect-[3/1] [&_.text-slate-700]:text-muted-foreground [&_.text-slate-700]:text-sm";
 
 /** Which sub-dialog is open, if any. */
 type Sheet = "description" | "grants" | "functions" | null;
