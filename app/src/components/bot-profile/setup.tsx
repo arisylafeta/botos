@@ -65,6 +65,7 @@ import {
 } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { isComposing } from "@/lib/composing";
+import { cn } from "@/lib/utils";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { myCapabilitiesQueryOptions } from "@/lib/enterprise/queries";
 import { queryClient } from "@/query-client";
@@ -97,6 +98,17 @@ const TEXT_FIELDS: {
     multiline: true,
   },
 ];
+
+/** A row's current answer, across from its label: muted, right-aligned, two lines at most. */
+const ROW_VALUE =
+  "line-clamp-2 min-w-0 flex-1 text-pretty break-words text-right text-muted-foreground text-sm";
+
+/**
+ * A choice made in the row itself, drawn as the row's value: the word and a selector mark, with no
+ * box of its own, so it sits level with the rows that open a dialog.
+ */
+const QUIET_TRIGGER =
+  "h-8 w-auto gap-1 rounded-full border-transparent bg-transparent pr-2 pl-3 text-muted-foreground shadow-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground max-sm:h-10 dark:bg-transparent dark:hover:bg-foreground/[0.07]";
 
 const TEXT_SCHEMAS: Record<TextField, ZodType<string>> = {
   name: agentFormSchema.shape.name,
@@ -141,7 +153,7 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
     <>
       <PageSection title="Identity">
         <BotRows>
-          {fields.map(({ field, label, icon: Icon }, index) => (
+          {fields.map(({ field, label, icon: Icon, multiline }, index) => (
             <Fragment key={field}>
               {index > 0 ? <Separator /> : null}
               <Item
@@ -155,13 +167,29 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
                 <ItemMedia variant="icon">
                   <Icon />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{label}</ItemTitle>
-                  <ItemDescription>{shown(field)}</ItemDescription>
-                </ItemContent>
+                {multiline ? (
+                  // A paragraph reads under its label, two lines of it; the dialog holds the rest.
+                  <ItemContent>
+                    <ItemTitle>{label}</ItemTitle>
+                    <ItemDescription className="text-pretty">
+                      {shown(field)}
+                    </ItemDescription>
+                  </ItemContent>
+                ) : (
+                  // A few words sit across from their label, so the row is one line at any width.
+                  <>
+                    <ItemContent className="flex-none">
+                      <ItemTitle>{label}</ItemTitle>
+                    </ItemContent>
+                    <span className={ROW_VALUE}>{shown(field)}</span>
+                  </>
+                )}
                 {agent.canManage ? (
                   <ItemActions>
-                    <IconChevronRight className="size-4 text-muted-foreground" />
+                    <IconChevronRight
+                      aria-hidden
+                      className="size-4 text-muted-foreground"
+                    />
                   </ItemActions>
                 ) : null}
               </Item>
@@ -240,7 +268,9 @@ function VisibilityRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle>Visibility</ItemTitle>
-        <ItemDescription>
+        <ItemDescription
+          className={error ? "text-destructive" : "text-pretty"}
+        >
           {error ??
             (agent.visibility === "private"
               ? agent.isolationActive
@@ -275,10 +305,10 @@ function VisibilityRow({
             }}
             value={agent.visibility}
           >
-            <SelectTrigger className="w-28">
+            <SelectTrigger aria-label="Visibility" className={QUIET_TRIGGER}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent align="end" alignItemWithTrigger={false}>
               <SelectItem value="private">Private</SelectItem>
               <SelectItem value="public">Public</SelectItem>
             </SelectContent>
@@ -348,7 +378,12 @@ function IsolatedRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle id={`isolated-${agent.id}`}>Isolated</ItemTitle>
-        <ItemDescription className="line-clamp-none">
+        <ItemDescription
+          className={cn(
+            "line-clamp-none text-pretty",
+            error && "text-destructive",
+          )}
+        >
           {error ?? summary}
         </ItemDescription>
       </ItemContent>
@@ -473,14 +508,21 @@ function EditTextDialog({
         </DialogBody>
         <DialogFooter className="mt-4">
           <Button
+            className="rounded-full"
             disabled={saving}
             onClick={onClose}
             size="sm"
-            variant="outline"
+            variant="ghost"
           >
             Cancel
           </Button>
-          <Button disabled={saving} onClick={() => void submit()} size="sm">
+          <Button
+            aria-busy={saving}
+            className="rounded-full"
+            disabled={saving}
+            onClick={() => void submit()}
+            size="sm"
+          >
             {saving ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>
@@ -506,7 +548,9 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
             <ItemTitle>{builtIn ? "Built in" : "Agent URL"}</ItemTitle>
             <ItemDescription
               className={
-                builtIn ? undefined : "line-clamp-none break-all font-mono"
+                builtIn
+                  ? "text-pretty"
+                  : "line-clamp-none break-all font-mono"
               }
             >
               {builtIn

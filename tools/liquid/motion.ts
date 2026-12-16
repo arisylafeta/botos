@@ -394,6 +394,206 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 300);
     },
   },
+  // ── Area C (Bots) ─────────────────────────────────────────────────────────────────────────────
+  // Run with --route /bots/<agentId> where a scenario's default route names no Bot of your own.
+  // Each waits in setup() for the page's rows, so a slow machine measures the interaction only.
+  {
+    name: "c-roster-hover-press",
+    route: "/bots",
+    description:
+      "Bots list: hover down the roster rows, then press one (fill, press feedback, route change).",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const rows = page.locator('main a[data-slot="item"][href^="/bots/"]');
+      const n = Math.min(await rows.count(), 6);
+      if (!n) throw skip("no roster rows on /bots");
+      for (let i = 0; i < n; i++) {
+        await rows.nth(i).hover();
+        await settle(page, 120);
+      }
+      const box = await rows.first().boundingBox();
+      if (!box) throw skip("row has no box");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await settle(page, 160);
+      await page.mouse.up();
+      await settle(page, 900);
+    },
+  },
+  {
+    name: "c-new-bot-sheet",
+    route: "/bots",
+    description:
+      "Bots list: open the New Bot sheet from the header action, then close it.",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const open = await first(page, "New Bot action", (p) =>
+        p.locator("main").getByRole("link", { name: /new bot/i }),
+      );
+      await open.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 2500 })
+        .catch(() => {
+          throw skip("New Bot opened nothing");
+        });
+      await settle(page, 700);
+      await page.keyboard.press("Escape");
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "c-profile-switch",
+    route: "/bots/general-assistant",
+    description:
+      "Bot profile: flip the Active switch off and back on (also shows the paused notice).",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const s = await first(page, "Active switch", (p) =>
+        p.locator("main").getByRole("switch", { name: /active/i }),
+      );
+      await s.click();
+      await settle(page, 700);
+      await s.click();
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "c-profile-notify-select",
+    route: "/bots/general-assistant",
+    description:
+      "Bot profile: open the Notifications select, move through it, close.",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const t = await first(page, "Notifications select", (p) =>
+        p.locator("main").getByRole("combobox", { name: /notifications/i }),
+      );
+      await t.click();
+      await settle(page, 500);
+      await page.keyboard.press("ArrowDown");
+      await settle(page, 150);
+      await page.keyboard.press("ArrowDown");
+      await settle(page, 150);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "c-reset-dialog",
+    route: "/bots/general-assistant",
+    description:
+      "Bot profile: open the Reset alert (kit glass dialog) and cancel it.",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const row = await first(page, "Reset row", (p) =>
+        p
+          .locator('main button[data-slot="item"]')
+          .filter({ hasText: /^Reset/ }),
+      );
+      await row.scrollIntoViewIfNeeded();
+      await row.click();
+      await page
+        .getByRole("alertdialog")
+        .first()
+        .waitFor({ timeout: 2500 })
+        .catch(() => {
+          throw skip("Reset opened nothing");
+        });
+      await settle(page, 900);
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: /cancel/i })
+        .click();
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "c-profile-to-tab",
+    route: "/bots/general-assistant",
+    description:
+      "Bot profile: open the Setup tab from its settings row and come back.",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const row = await first(page, "Setup row", (p) =>
+        p.locator('main a[data-slot="item"][href$="/setup"]'),
+      );
+      await row.scrollIntoViewIfNeeded();
+      await row.click();
+      await settle(page, 900);
+      await page.goBack();
+      await settle(page, 900);
+    },
+  },
+  {
+    name: "c-profile-scroll",
+    route: "/bots/general-assistant",
+    description:
+      "Bot profile: scroll the page down and up with mouse wheel steps.",
+    setup: async (page) => {
+      await page
+        .locator('main [data-slot="item"]')
+        .first()
+        .waitFor({ timeout: 30000 })
+        .catch(() => {});
+      await settle(page, 800);
+    },
+    run: async (page) => {
+      const vp = page.viewportSize();
+      await page.mouse.move(vp.width * 0.6, vp.height / 2);
+      for (let i = 0; i < 14; i++) {
+        await page.mouse.wheel(0, 140);
+        await page.waitForTimeout(50);
+      }
+      for (let i = 0; i < 14; i++) {
+        await page.mouse.wheel(0, -140);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+    },
+  },
 ];
 
 // Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).

@@ -2,7 +2,13 @@ import { IconArrowsExchange, IconBolt, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import {
+  BotEmpty,
+  BotRows,
+  InlineError,
+  Pill,
+  RowsShimmer,
+} from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import {
   Item,
@@ -36,6 +42,8 @@ import { queryClient } from "@/query-client";
  * which is exactly the row kind a Switch means everywhere else in this app. A whole page section of
  * its own, and nothing at all when there is nothing to say to somebody who cannot change it.
  */
+const TITLE = "Bots it can ask";
+
 export function HandoffPanel({ agentId }: { agentId: string }) {
   const handoff = useQuery(agentHandoffQueryOptions(agentId));
   const agents = useQuery(agentListQueryOptions());
@@ -49,7 +57,29 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
   const hiddenAgents = useQuery(agentListQueryOptions(true));
   const setGrant = useMutation(setHandoffGrantMutationOptions(queryClient));
 
-  if (handoff.isPending || !handoff.data) return null;
+  /*
+   * The section keeps its place while it loads and when it fails, with the heading it will have, so
+   * the page below it does not jump and a failure is not a silent gap.
+   */
+  if (handoff.isPending) {
+    return (
+      <PageSection title={TITLE}>
+        <RowsShimmer label="Loading the Bots it can ask" media="avatar" />
+      </PageSection>
+    );
+  }
+  if (!handoff.data) {
+    return (
+      <PageSection title={TITLE}>
+        <InlineError
+          onRetry={() => void handoff.refetch()}
+          retrying={handoff.isFetching}
+        >
+          Couldn't load the Bots this one can ask.
+        </InlineError>
+      </PageSection>
+    );
+  }
   const { enabled, canGrant, reachable, grantable } = handoff.data;
 
   // A Bot may not be granted itself, and the server refuses it, so it is not offered here either.
@@ -69,24 +99,24 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
       action={
         /* The current answer at a glance, so the list below is detail rather than homework. */
         grantable && total > 0 ? (
-          <span className="text-muted-foreground text-sm tabular-nums">
+          <Pill>
             {granted} of {total}
-          </span>
+          </Pill>
         ) : null
       }
       description="Choose which Bots this Bot can ask for help. Their answers appear in the same conversation under their own names. This does not change who can ask this Bot for help."
-      title="Bots it can ask"
+      title={TITLE}
     >
       {/* Facts about the deployment rather than rows to act on, so said as sentences. */}
       {enabled ? null : (
-        <BotEmpty icon={IconArrowsExchange} title="Handoffs are off">
+        <BotEmpty compact icon={IconArrowsExchange} title="Handoffs are off.">
           An admin turned off handing work between Bots. These settings are
           kept, and they apply again once it's back on.
         </BotEmpty>
       )}
 
       {grantable ? null : (
-        <BotEmpty icon={IconLock} title="Can't hand off work">
+        <BotEmpty compact icon={IconLock} title="Can't hand off work.">
           This Bot can't hand work to other Bots. Other Bots can still hand work
           to it.
         </BotEmpty>
@@ -99,7 +129,7 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
       ) : null}
 
       {grantable && total === 0 ? (
-        <BotEmpty icon={IconBolt} title="No other Bots yet">
+        <BotEmpty compact icon={IconBolt} title="No other Bots yet.">
           When there are more, you can let this Bot ask them here.
         </BotEmpty>
       ) : null}
@@ -150,9 +180,10 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
       ) : null}
 
       {canGrant ? null : (
-        <BotEmpty icon={IconLock} title="Set by an admin">
+        <p className="mt-3 flex items-center gap-2 px-1 text-muted-foreground text-xs">
+          <IconLock aria-hidden className="size-4 shrink-0" stroke={1.75} />
           An admin decides which Bots this one can ask.
-        </BotEmpty>
+        </p>
       )}
     </PageSection>
   );

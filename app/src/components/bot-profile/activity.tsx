@@ -13,15 +13,22 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment } from "react";
-import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { Fragment, useState } from "react";
+import {
+  BotEmpty,
+  BotRows,
+  InlineError,
+  RowsShimmer,
+} from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { SegmentedTabs } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemFooter,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -98,6 +105,7 @@ function ActivityRow({
   const when = relativeTime(item.at);
   const control = item.stoppable ? (
     <Button
+      className="rounded-full"
       disabled={stop.isPending}
       onClick={() => stop.mutate({ agentId, id: item.id })}
       size="sm"
@@ -107,6 +115,7 @@ function ActivityRow({
     </Button>
   ) : item.cancellable ? (
     <Button
+      className="rounded-full"
       disabled={cancel.isPending}
       onClick={() => cancel.mutate({ agentId, id: item.id })}
       size="sm"
@@ -123,8 +132,10 @@ function ActivityRow({
           <span
             aria-hidden="true"
             className={cn(
-              "absolute -top-0.5 -right-0.5 size-2 animate-pulse rounded-full ring-2 ring-card",
-              item.needsYou ? "bg-amber-500" : "bg-emerald-500",
+              "absolute -top-0.5 -right-0.5 size-2 animate-pulse rounded-full ring-2 ring-card motion-reduce:animate-none",
+              item.needsYou
+                ? "bg-[var(--warning,var(--destructive))]"
+                : "bg-success",
             )}
           />
         ) : null}
@@ -134,7 +145,7 @@ function ActivityRow({
         <ItemTitle className="block w-auto truncate" title={item.title}>
           {item.title}
         </ItemTitle>
-        <ItemDescription>
+        <ItemDescription className="tabular-nums">
           {KIND_LABEL[item.kind]} · {item.needsYou ? "needs you" : item.status}
           {when ? ` · ${when}` : ""}
           {item.detail ? ` · ${item.detail}` : ""}
@@ -146,57 +157,40 @@ function ActivityRow({
    * A row with a Stop or Cancel keeps the row itself unlinked, so the button is not nested inside a
    * link; the conversation is still one click away through the title's own link.
    */
-  if (control)
+  if (control) {
+    const actions = (
+      <>
+        {link ? (
+          <Button
+            className="rounded-full"
+            render={link}
+            size="sm"
+            variant="ghost"
+          >
+            Open
+          </Button>
+        ) : null}
+        {control}
+      </>
+    );
     return (
       <Item size="sm">
         {content}
-        <ItemActions>
-          {link ? (
-            <Button render={link} size="sm" variant="ghost">
-              Open
-            </Button>
-          ) : null}
-          {control}
-        </ItemActions>
+        {/* Beside the title there is room on a wide screen; on a phone the buttons take their own
+            line under it, so the title keeps the row's width. */}
+        <ItemActions className="max-sm:hidden">{actions}</ItemActions>
+        <ItemFooter className="justify-end pl-11 sm:hidden">
+          {actions}
+        </ItemFooter>
       </Item>
     );
+  }
   return link ? (
     <Item render={link} size="sm">
       {content}
     </Item>
   ) : (
     <Item size="sm">{content}</Item>
-  );
-}
-
-function ActivitySection({
-  agentId,
-  empty,
-  items,
-  live = false,
-  title,
-}: {
-  agentId: string;
-  empty: string;
-  items: ActivityItem[];
-  live?: boolean;
-  title: string;
-}) {
-  return (
-    <PageSection title={title}>
-      {items.length === 0 ? (
-        <BotEmpty icon={IconHistory}>{empty}</BotEmpty>
-      ) : (
-        <BotRows>
-          {items.map((item, index) => (
-            <Fragment key={item.id}>
-              {index > 0 ? <Separator /> : null}
-              <ActivityRow agentId={agentId} item={item} live={live} />
-            </Fragment>
-          ))}
-        </BotRows>
-      )}
-    </PageSection>
   );
 }
 
@@ -291,7 +285,7 @@ function AllActivityItem({
       ) : null}
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
-        <ItemDescription>
+        <ItemDescription className="tabular-nums">
           {activity
             ? activitySummary(activity)
             : "Couldn't load this Bot's activity."}
@@ -378,77 +372,139 @@ export function routinesSummary(
  * follow-ups, queued runs, delegated tasks), each with its Cancel, and ends on a row to the Bot's
  * Routines for the rest.
  */
+type ActivityTab = "inProgress" | "scheduled" | "completed";
+
+const TAB_EMPTY: Record<ActivityTab, string> = {
+  inProgress: "Nothing is running or waiting on you.",
+  scheduled: "",
+  completed: "No tasks, routines or goals have finished yet.",
+};
+
 export function BotActivitySections({ agentId }: { agentId: string }) {
   const activity = useQuery(botActivityQueryOptions(agentId));
   // What the Routines page reads, to count its rows as it draws them (`routinesSummary`).
   const routines = useQuery(routinesQueryOptions());
   const checkIns = useQuery(proactiveSettingsQueryOptions());
-  if (activity.isPending) return null;
+  // The list the person chose. Until they choose, the first one with something in it.
+  const [picked, setPicked] = useState<ActivityTab | null>(null);
+  if (activity.isPending)
+    return (
+      <>
+        {/* The tabs' 40px, then the list. */}
+        <div aria-hidden className="h-10" />
+        <RowsShimmer label="Loading this Bot's activity" rows={3} />
+      </>
+    );
   if (activity.error)
     return (
-      <PageSection title="Activity">
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load this Bot's activity. Reload the page.
-        </p>
-      </PageSection>
+      <InlineError
+        onRetry={() => void activity.refetch()}
+        retrying={activity.isFetching}
+      >
+        Couldn't load this Bot's activity.
+      </InlineError>
     );
+  const lists: Record<ActivityTab, ActivityItem[]> = {
+    inProgress: activity.data.inProgress,
+    // The Bot's routines are counted on their own row, below.
+    scheduled: activity.data.scheduled.filter((item) => !isRoutine(item)),
+    completed: activity.data.completed,
+  };
+  const tab =
+    picked ??
+    (["inProgress", "scheduled", "completed"] as const).find(
+      (key) => lists[key].length > 0,
+    ) ??
+    "inProgress";
+  const items = lists[tab];
   return (
     <>
-      <ActivitySection
-        agentId={agentId}
-        empty="Nothing is running or waiting on you."
-        items={activity.data.inProgress}
-        live
-        title="In progress"
-      />
-      <PageSection title="Scheduled">
-        <BotRows>
-          {activity.data.scheduled
-            .filter((item) => !isRoutine(item))
-            .map((item) => (
+      {/*
+       * Three lists of the same kind of row are one list with three views: one is on screen at a
+       * time, so two empty ones are two counts rather than two boxes saying "nothing".
+       */}
+      <section>
+        <SegmentedTabs
+          aria-label="Activity"
+          className="max-w-full"
+          onValueChange={setPicked}
+          options={[
+            {
+              value: "inProgress",
+              label: "In progress",
+              count: lists.inProgress.length,
+            },
+            {
+              value: "scheduled",
+              label: "Scheduled",
+              count: lists.scheduled.length,
+            },
+            {
+              value: "completed",
+              label: "Completed",
+              count: lists.completed.length,
+            },
+          ]}
+          size="md"
+          value={tab}
+        />
+        {items.length === 0 && tab !== "scheduled" ? (
+          <BotEmpty compact icon={IconHistory}>
+            {TAB_EMPTY[tab]}
+          </BotEmpty>
+        ) : (
+          <BotRows>
+            {items.map((item, index) => (
               <Fragment key={item.id}>
-                <ActivityRow agentId={agentId} item={item} />
-                <Separator />
+                {index > 0 ? <Separator /> : null}
+                <ActivityRow
+                  agentId={agentId}
+                  item={item}
+                  live={tab === "inProgress"}
+                />
               </Fragment>
             ))}
-          {/*
-           * The Bot's routines have one page, its Routines. This row goes there instead of listing
-           * them a second time.
-           */}
-          <Item
-            render={<Link params={{ agentId }} to="/bots/$agentId/routines" />}
-            size="sm"
-          >
-            <ItemMedia variant="icon">
-              <IconClock />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>Routines</ItemTitle>
-              <ItemDescription>
-                {routinesSummary(activity.data, {
-                  goalRoutineIds: new Set(
-                    (routines.data?.routines ?? [])
-                      .filter((routine) => routine.goalId)
-                      .map((routine) => routine.id),
-                  ),
-                  checkIns: (checkIns.data ?? []).filter(
-                    (checkIn) => checkIn.agentId === agentId && checkIn.enabled,
-                  ).length,
-                })}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <IconChevronRight className="size-4 text-muted-foreground" />
-            </ItemActions>
-          </Item>
-        </BotRows>
-      </PageSection>
-      <ActivitySection
-        agentId={agentId}
-        empty="No tasks, routines or goals have finished yet."
-        items={activity.data.completed}
-        title="Completed"
-      />
+            {tab === "scheduled" ? (
+              <>
+                {items.length > 0 ? <Separator /> : null}
+                {/*
+                 * The Bot's routines have one page, its Routines. This row goes there instead of
+                 * listing them a second time.
+                 */}
+                <Item
+                  render={
+                    <Link params={{ agentId }} to="/bots/$agentId/routines" />
+                  }
+                  size="sm"
+                >
+                  <ItemMedia variant="icon">
+                    <IconClock />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>Routines</ItemTitle>
+                    <ItemDescription className="tabular-nums">
+                      {routinesSummary(activity.data, {
+                        goalRoutineIds: new Set(
+                          (routines.data?.routines ?? [])
+                            .filter((routine) => routine.goalId)
+                            .map((routine) => routine.id),
+                        ),
+                        checkIns: (checkIns.data ?? []).filter(
+                          (checkIn) =>
+                            checkIn.agentId === agentId && checkIn.enabled,
+                        ).length,
+                      })}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <IconChevronRight className="size-4 text-muted-foreground" />
+                  </ItemActions>
+                </Item>
+              </>
+            ) : null}
+          </BotRows>
+        )}
+      </section>
       <BotActionsSection agentId={agentId} />
     </>
   );
