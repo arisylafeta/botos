@@ -14,6 +14,7 @@ import {
 } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageSection, PageShell } from "@/components/layout/page-shell";
+import { ShimmerBar } from "@/components/liquid";
 import { buttonVariants } from "@/components/ui/button";
 import { openBrowserMutationOptions } from "@/lib/browser/mutations";
 import { browserStateQueryOptions } from "@/lib/browser/queries";
@@ -134,6 +135,14 @@ function ReadingBrowser() {
   if (!shown) return null;
   return (
     <PageShell title={TITLE}>
+      {/* The stage's place, kept while it is read, so the list under it doesn't jump down when it draws. */}
+      <div
+        aria-hidden="true"
+        className="liquid-inset flex min-h-[26rem] flex-col justify-end gap-2 rounded-card p-4 md:p-6"
+      >
+        <ShimmerBar className="h-4 w-48" />
+        <ShimmerBar className="h-3 w-4/5 max-w-md" />
+      </div>
       <PageSection title="Your recordings">
         <LoadingRows label="Loading Teach a Bot" rows={2} />
       </PageSection>

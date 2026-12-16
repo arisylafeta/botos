@@ -1,8 +1,12 @@
 import type { BrowserApiState } from "@openbot/shared/openbot-browser";
-import { IconArrowLeft, IconPlayerRecordFilled } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconPlayerRecordFilled,
+} from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import {
   InlineNotice,
   PrimaryAction,
@@ -267,24 +271,58 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
   );
 }
 
-/** Where the person is among the three steps. Decorative: each step's heading says what it is. */
+const STEP_NAMES: Record<Step, string> = { 1: "Learn", 2: "Name", 3: "Record" };
+
+/**
+ * Where the person is among the three steps: a numbered mark per step, joined by a line, with the step they are on
+ * named and the ones behind it ticked. Decorative: each step's heading says what it is.
+ */
 function StepDots({ step }: { step: Step }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute top-5 left-1/2 flex -translate-x-1/2 items-center gap-1.5"
+      className="absolute top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-2"
+      data-slot="teach-stepper"
     >
-      {/* Every dot is the same 20px box and only its fill scales, so the row never reflows as the step changes. */}
       {([1, 2, 3] as const).map((each) => (
-        <span
-          key={each}
-          className={cn(
-            "h-1.5 w-5 origin-center rounded-full transition-[transform,background-color] duration-base ease-out motion-reduce:transition-none",
-            each === step
-              ? "scale-x-100 bg-foreground"
-              : "scale-x-[0.3] bg-muted-foreground/40",
-          )}
-        />
+        <Fragment key={each}>
+          {each > 1 ? (
+            <span
+              className={cn(
+                "h-px w-5 rounded-full transition-colors duration-base ease-out",
+                each <= step ? "bg-foreground/50" : "bg-hairline",
+              )}
+            />
+          ) : null}
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "flex size-5 items-center justify-center rounded-full font-medium text-xs tabular-nums leading-none transition-colors duration-base ease-out",
+                each === step
+                  ? "bg-foreground text-background"
+                  : each < step
+                    ? "bg-[color-mix(in_oklch,var(--foreground)_14%,transparent)] text-foreground"
+                    : "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
+              )}
+            >
+              {each < step ? (
+                <IconCheck className="size-3" stroke={2.5} />
+              ) : (
+                each
+              )}
+            </span>
+            <span
+              className={cn(
+                "font-medium text-xs",
+                each === step
+                  ? "text-foreground"
+                  : "text-muted-foreground max-sm:hidden",
+              )}
+            >
+              {STEP_NAMES[each]}
+            </span>
+          </span>
+        </Fragment>
       ))}
     </div>
   );

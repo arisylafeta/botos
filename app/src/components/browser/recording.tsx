@@ -447,13 +447,19 @@ export function RecordingRow({
         <ItemMedia variant="icon">
           <RecordingMark live={recording.phase === "recording"} />
         </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{recording.recordingTitle}</ItemTitle>
+        {/* Never narrower than 10rem: on a phone the buttons take the next line rather than the title's room. */}
+        <ItemContent className="min-w-0 basis-40">
+          <ItemTitle
+            className="block w-full truncate"
+            title={recording.recordingTitle}
+          >
+            {recording.recordingTitle}
+          </ItemTitle>
           <ItemDescription role="timer" className="tabular-nums">
             {progressLine(recording)}
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
+        <ItemActions className="ml-auto">
           {whileRecording}
           <Button
             size="sm"

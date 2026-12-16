@@ -124,7 +124,8 @@ export function YourRecordings({
                       <ItemMedia variant="icon">
                         <IconVideo />
                       </ItemMedia>
-                      <ItemContent>
+                      {/* Never narrower than 12rem: a long pill takes the next line on a phone rather than the title's room. */}
+                      <ItemContent className="min-w-0 basis-48">
                         <ItemTitle
                           className="block w-full truncate"
                           title={row.title ?? undefined}
@@ -136,7 +137,7 @@ export function YourRecordings({
                         </ItemDescription>
                       </ItemContent>
                       {ended ? (
-                        <ItemActions>
+                        <ItemActions className="ml-auto">
                           <StatusPill
                             dot={row.ended === "sending"}
                             tone={
