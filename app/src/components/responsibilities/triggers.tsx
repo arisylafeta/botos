@@ -20,8 +20,8 @@ import {
   Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
-import { RowActions } from "@/components/bots/row-actions";
 import { PageSection } from "@/components/layout/page-shell";
+import { RowAction, RowActions } from "@/components/liquid";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -330,17 +330,17 @@ function TriggerRow({
       </ItemContent>
       <ItemActions>
         <RowActions
-          actions={[
-            {
-              label: "Remove",
-              onSelect: () => {
-                remove.reset();
-                setConfirmRemove(true);
-              },
-            },
-          ]}
           label={`Actions for this ${KIND_LABEL[trigger.kind]} trigger`}
-        />
+        >
+          <RowAction
+            onSelect={() => {
+              remove.reset();
+              setConfirmRemove(true);
+            }}
+          >
+            Remove
+          </RowAction>
+        </RowActions>
         <GlassSwitch
           aria-label={`Run on this ${KIND_LABEL[trigger.kind]} trigger`}
           checked={trigger.enabled}

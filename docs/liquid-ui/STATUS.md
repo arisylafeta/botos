@@ -9,7 +9,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 |---|---|---|---|---|---|---|---|
 | A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | review round 2 | 2 | — | green · green · — |
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | not started | — | — | — |
-| C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
+| C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | review round 3 | 3 | round 3 | green · green · see round 3 |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
@@ -60,12 +60,18 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Bots list, team bots, agents | not started | |
-| Bot profile + tabs | not started | |
-| Responsibilities, reachability | not started | |
+| Bots list, team bots, agents | review round 3 | Roster is a grid of glass tiles (`BotTile`: translucent fill, the orb's colours washed in, pointer light, press). One tinted glass action (New Bot). Tile shimmer, inline error with retry, one quiet empty state. `/agents` and `/team-bots` are redirects |
+| New Bot sheet, proposed Bot card, custom agent CTA | review round 3 | Fields on `.liquid-field`, choice cards and app rows on insets, one tinted action |
+| Bot profile + tabs | review round 3 | Hero on a kit `GlassCard` over the Bot's own colours. Setup, Skills, Apps, Sharing, Reaching you, Activity on the area's glass (`components/bots/liquid.tsx`). Kit glass: activity tabs and publish audience (`SegmentedTabs`), every short dialog and alert (`GlassPane` over `GlassDialog`: 44% dim, blurred page, grows from its opener), Notifications and Visibility (`GlassChoice` over `GlassMenu`), on/off settings (`GlassSwitch` over `controls/Switch`), row actions on phones (`RowActions` over `GlassDropdownMenu`) |
+| Goal page, triggers | review round 3 | Same parts; long forms (Add trigger, Connect a phone) stay on `ui/dialog` |
+| Responsibilities, reachability | done | Redirects only |
+
+Local wrappers over the kit, in `components/bots/` (candidates for `components/liquid` if A wants them): `glass-pane.tsx`, `glass-form-dialog.tsx`, `glass-switch.tsx`, `glass-choice.tsx`, `row-actions.tsx`.
 
 Open issues:
--
+- Routines, Memory, Approvals and Computer tabs draw other areas' components (`components/routines`, `memory`, `approvals`, `manage`); see "Requests between areas".
+- `ui/checkbox` stays CSS in the New Bot form (the kit's takes no `id`; A's note).
+- `tools/liquid/motion.ts`: area C scenarios appended (`c-*`), append-only.
 
 ## D — Admin
 

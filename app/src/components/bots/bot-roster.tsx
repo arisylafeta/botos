@@ -14,9 +14,7 @@ import {
   LIQUID_CARD,
   LIQUID_FOCUS,
   Pill,
-  Sheen,
   useDelayed,
-  useSheen,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
@@ -182,8 +180,8 @@ function RosterRows({
  * everything from it that waits on the person, its check-in items and tasks included, so a Bot
  * whose items are listed under Needs you still says so wherever it sits.
  *
- * The glass is CSS (a roster can be long, and the kit's canvas glass is for a few controls): a
- * translucent fill under a bright rim, a light that follows the pointer, and a press that gives.
+ * The glass is the foundation's card as a link (a roster can be long, and the kit's canvas glass
+ * is for a few controls): lit from above, a light that follows the pointer, a press that gives.
  */
 function BotTile({
   agent,
@@ -194,24 +192,21 @@ function BotTile({
 }) {
   const summary = state ? attentionSummary(state) : "";
   const waiting = state ? waitingOnYou(state) : 0;
-  const sheen = useSheen<HTMLAnchorElement>();
   return (
     <Link
       className={cn(
         LIQUID_CARD,
         LIQUID_FOCUS,
-        "group/sheen relative isolate flex h-full min-h-32 flex-col overflow-hidden p-4 transition-[scale] duration-fast ease-out active:scale-[0.975] active:duration-instant motion-reduce:scale-100!",
+        "group/tile flex h-full min-h-32 flex-col overflow-hidden p-4",
       )}
       params={{ agentId: agent.id }}
       to="/bots/$agentId"
-      {...sheen}
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/sheen:opacity-100 dark:opacity-60"
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/tile:opacity-100 dark:opacity-60"
         style={auraStyle(orbPalette(agent.avatarSeed))}
       />
-      <Sheen className="-z-10" />
       <span className="flex items-start justify-between gap-2">
         <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
         <span className="flex min-h-5 items-center gap-1.5">

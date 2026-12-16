@@ -1,37 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Switch as KitSwitch } from "@/components/liquid-glass/controls/Switch";
+import { GlassSwitch as KitSwitch } from "@/components/liquid";
 import { Switch as PlainSwitch } from "@/components/ui/switch";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
-
-/** `--ring` (the app's one accent) as the `rgb()` the kit's canvas takes, per theme and skin. */
-function useAccent(theme: string): string | undefined {
-  const [accent, setAccent] = useState<string>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the theme is what changes the token's value.
-  useEffect(() => {
-    const probe = document.createElement("canvas");
-    probe.width = probe.height = 1;
-    const context = probe.getContext("2d", { willReadFrequently: true });
-    if (!context) return;
-    const token = getComputedStyle(document.documentElement)
-      .getPropertyValue("--ring")
-      .trim();
-    if (!token) return;
-    context.fillStyle = token;
-    context.fillRect(0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    setAccent(`rgb(${r}, ${g}, ${b})`);
-  }, [theme]);
-  return accent;
-}
 
 /**
  * An on/off setting that takes effect at once, on the kit's glass switch: the knob swells into a
  * clear lens as it crosses the track, and can be dragged or flicked.
  *
- * A thin wrapper for what the kit's control leaves out, so it can stand where `ui/switch` stood:
- * - a name for assistive technology (`aria-label`), since a row's title is its visible label;
- * - the app's accent on the track instead of the kit's blue, redrawn with the theme;
+ * The foundation's `GlassSwitch` (name, accent, theme) with what a setting saved on the server
+ * needs, so it can stand where `ui/switch` stood:
+ * - `aria-labelledby`, for a row whose title is its visible label;
  * - `pending`: the change is being saved, so further presses wait, without greying the control;
  * - it falls back to what is true: if a change was refused, the knob returns.
  *
@@ -78,20 +56,17 @@ function CanvasSwitch({
   pending = false,
   size = "md",
 }: GlassSwitchProps) {
-  const theme = useGlassTheme();
-  const accent = useAccent(theme);
   const host = useRef<HTMLSpanElement>(null);
   const asked = useRef(checked);
   const [redraw, setRedraw] = useState(0);
 
-  // The kit's control has no name of its own without its visible label.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a redraw mounts a new control to name.
+  // Named by another element (a row's title): written onto the control the kit draws.
   useEffect(() => {
-    const control = host.current?.querySelector('[role="switch"]');
-    if (ariaLabel) control?.setAttribute("aria-label", ariaLabel);
-    if (ariaLabelledby)
-      control?.setAttribute("aria-labelledby", ariaLabelledby);
-  }, [ariaLabel, ariaLabelledby, redraw, theme, accent]);
+    if (!ariaLabelledby) return;
+    host.current
+      ?.querySelector('[role="switch"]')
+      ?.setAttribute("aria-labelledby", ariaLabelledby);
+  });
 
   // Once a save has settled, the knob shows what is true, also when the change was refused.
   useEffect(() => {
@@ -114,18 +89,16 @@ function CanvasSwitch({
       ref={host}
     >
       <KitSwitch
+        aria-label={ariaLabel}
         checked={checked}
-        color={accent}
         disabled={disabled}
-        // A canvas reads its colours when it mounts.
-        key={`${theme}:${accent ?? ""}:${redraw}`}
-        label=""
-        onChange={(next) => {
+        // A new control when a refused change has to be shown as it is.
+        key={redraw}
+        onCheckedChange={(next) => {
           asked.current = next;
           onCheckedChange(next);
         }}
         size={size}
-        theme={theme}
       />
     </span>
   );

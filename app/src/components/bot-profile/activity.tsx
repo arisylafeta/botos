@@ -21,9 +21,8 @@ import {
   Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
-import { type RowAction, RowActions } from "@/components/bots/row-actions";
 import { PageSection } from "@/components/layout/page-shell";
-import { SegmentedTabs } from "@/components/liquid";
+import { RowAction, RowActions, SegmentedTabs } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -111,21 +110,21 @@ function ActivityRow({
   const Icon = ICONS[item.kind];
   const link = linkFor(item, agentId);
   const when = relativeTime(item.at);
-  const control: RowAction | null = item.stoppable
-    ? {
-        label: "Stop",
-        onSelect: () => stop.mutate({ agentId, id: item.id }),
-        pending: stop.isPending,
-        pendingLabel: "Stopping…",
-      }
-    : item.cancellable
-      ? {
-          label: "Cancel",
-          onSelect: () => cancel.mutate({ agentId, id: item.id }),
-          pending: cancel.isPending,
-          pendingLabel: "Cancelling…",
-        }
-      : null;
+  const control = item.stoppable ? (
+    <RowAction
+      disabled={stop.isPending}
+      onSelect={() => stop.mutate({ agentId, id: item.id })}
+    >
+      {stop.isPending ? "Stopping…" : "Stop"}
+    </RowAction>
+  ) : item.cancellable ? (
+    <RowAction
+      disabled={cancel.isPending}
+      onSelect={() => cancel.mutate({ agentId, id: item.id })}
+    >
+      {cancel.isPending ? "Cancelling…" : "Cancel"}
+    </RowAction>
+  ) : null;
   const content = (
     <>
       <ItemMedia variant="icon">
@@ -178,10 +177,10 @@ function ActivityRow({
         {/* One group at the row's end; on a phone it folds into a single "more" button, so the
             title keeps the row's width and nothing wraps under it. */}
         <ItemActions>
-          <RowActions
-            actions={[...(link ? [{ label: "Open", link }] : []), control]}
-            label={`Actions for ${item.title}`}
-          />
+          <RowActions label={`Actions for ${item.title}`}>
+            {link ? <RowAction render={link}>Open</RowAction> : null}
+            {control}
+          </RowActions>
         </ItemActions>
       </Item>
     );

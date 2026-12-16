@@ -28,19 +28,11 @@ export const LIQUID_INSET = "liquid-inset";
 export const LIQUID_FOCUS =
   "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
 
-/**
- * The area's glass for a card: more of the page's own light comes through than the foundation's
- * card lets (so it reads as frosted, not as white paper), under a bright rim. No blur: it sits on
- * the panel, which is already soft. One string, so the whole area changes in one place.
- */
-export const GLASS_SURFACE =
-  "border-[color-mix(in_oklch,var(--card)_70%,transparent)] bg-[color-mix(in_oklch,var(--card)_56%,transparent)] shadow-[var(--glass-highlight),0_0_0_1px_var(--glass-hairline),var(--glass-shadow-1)] dark:border-transparent dark:bg-[color-mix(in_oklch,var(--card)_58%,transparent)]";
-
-/** L3 card in that glass: a hairline rim and a top highlight. Never blurred, never nested. */
-export const LIQUID_CARD = `liquid-card rounded-card ${GLASS_SURFACE}`;
+/** L3 card: the foundation's lit glass card. Never blurred, never nested. */
+export const LIQUID_CARD = "liquid-card rounded-card";
 
 /**
- * How a row answers the pointer inside that glass: it lights up as a brighter lens of its own
+ * How a row answers the pointer inside a glass card: it lights up as a brighter lens of its own
  * (fill, top highlight, a hair of shadow) and gives a little under the finger. Fill and scale
  * only move; the shadow is simply there or not (PLAN §1.7).
  */
@@ -56,7 +48,7 @@ const GLASS_ROW = [
 
 /**
  * A card of rows: the foundation's `PageRows` (a 14px card, 10px rows 4px inside it, inset
- * hairlines) in the area's glass, with a row drawn as a `<button>` reading from the left like the
+ * hairlines), with a row drawn as a `<button>` reading from the left like the
  * links beside it.
  */
 export function BotRows({
@@ -69,7 +61,6 @@ export function BotRows({
   return (
     <PageRows
       className={cn(
-        GLASS_SURFACE,
         GLASS_ROW,
         "[&_button[data-slot=item]]:text-left",
         className,
@@ -77,43 +68,6 @@ export function BotRows({
     >
       {children}
     </PageRows>
-  );
-}
-
-/**
- * Follows the pointer with a soft light, as glass catches one. Spread the handlers on the surface
- * (give it `group/sheen relative`) and put a `<Sheen />` inside it. Writes two custom properties
- * straight onto the element, so moving the pointer renders nothing in React.
- */
-export function useSheen<T extends HTMLElement>() {
-  return {
-    onPointerMove: (event: React.PointerEvent<T>) => {
-      if (event.pointerType === "touch") return;
-      const box = event.currentTarget.getBoundingClientRect();
-      event.currentTarget.style.setProperty(
-        "--sheen-x",
-        `${event.clientX - box.left}px`,
-      );
-      event.currentTarget.style.setProperty(
-        "--sheen-y",
-        `${event.clientY - box.top}px`,
-      );
-    },
-  };
-}
-
-/** The light itself: only its opacity moves. */
-export function Sheen({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-base ease-out group-hover/sheen:opacity-100 group-active/sheen:opacity-60",
-        "bg-[radial-gradient(220px_circle_at_var(--sheen-x,50%)_var(--sheen-y,0%),color-mix(in_oklch,var(--card)_95%,transparent),transparent_70%)]",
-        "dark:bg-[radial-gradient(220px_circle_at_var(--sheen-x,50%)_var(--sheen-y,0%),rgb(255_255_255/0.10),transparent_70%)]",
-        className,
-      )}
-    />
   );
 }
 
