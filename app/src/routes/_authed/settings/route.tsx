@@ -1,10 +1,18 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { SettingsSidebar } from "@/components/settings/settings-sidebar";
+import { NotFound, RouteError } from "@/components/states";
 import { SidebarInset } from "@/components/ui/sidebar";
 
 export const Route = createFileRoute("/_authed/settings")({
   component: RouteComponent,
+  /*
+   * A settings address that doesn't exist says so inside the panel, with the sidebar still there
+   * to pick a real one from. A page that threw is caught here too, as the last net under the
+   * router's own boundary.
+   */
+  notFoundComponent: () => <NotFound layout="embedded" />,
+  errorComponent: RouteError,
 });
 
 function RouteComponent() {

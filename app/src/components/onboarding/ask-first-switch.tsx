@@ -1,18 +1,11 @@
 import { IconHandStop } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import {
   ASK_FIRST_DESCRIPTION,
   ASK_FIRST_TITLE,
 } from "@/components/approvals/ask-first-copy";
-import { Switch } from "@/components/ui/switch";
+import { GlassSwitch } from "@/components/settings/glass-switch";
+import { InlineNotice } from "@/components/states";
 import {
   approvalInboxOptions,
   approvalPreferencesMutationOptions,
@@ -39,33 +32,39 @@ export function AskFirstSwitch() {
     : (inbox.data?.enabled ?? false);
   return (
     <div className="flex w-full flex-col gap-2 text-left">
-      <Item size="sm" variant="outline">
-        <ItemMedia variant="icon">
-          <IconHandStop />
-        </ItemMedia>
-        <ItemContent>
-          <ItemTitle>{ASK_FIRST_TITLE}</ItemTitle>
-          <ItemDescription className="line-clamp-none">
+      {/* One card, one row: what the switch is, what it adds, and the switch. */}
+      <div
+        className="liquid-card flex items-center gap-3 rounded-card border p-3"
+        data-slot="item"
+      >
+        <span
+          aria-hidden
+          className="liquid-inset grid size-8 shrink-0 place-items-center self-start rounded-[8px] text-muted-foreground"
+        >
+          <IconHandStop className="size-4" stroke={1.75} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-sm font-medium">{ASK_FIRST_TITLE}</p>
+          <p className="text-sm leading-snug text-pretty text-muted-foreground sm:text-xs sm:leading-normal">
             {ASK_FIRST_DESCRIPTION}
-          </ItemDescription>
-        </ItemContent>
-        <ItemActions>
-          <Switch
-            aria-label={ASK_FIRST_TITLE}
-            checked={checked}
-            disabled={inbox.isPending || preferences.isPending}
-            onCheckedChange={(enabled) => preferences.mutate({ enabled })}
-          />
-        </ItemActions>
-      </Item>
+          </p>
+        </div>
+        <GlassSwitch
+          aria-label={ASK_FIRST_TITLE}
+          checked={checked}
+          className="mx-1"
+          disabled={inbox.isPending || preferences.isPending}
+          onCheckedChange={(enabled) => preferences.mutate({ enabled })}
+        />
+      </div>
       {preferences.error ? (
-        <p className="text-sm text-destructive" role="alert">
+        <InlineNotice>
           Couldn't change it. Try again, or change it later in Settings.
-        </p>
+        </InlineNotice>
       ) : inbox.error ? (
-        <p className="text-sm text-muted-foreground" role="status">
+        <InlineNotice tone="info">
           Couldn't load this setting. You can change it later in Settings.
-        </p>
+        </InlineNotice>
       ) : null}
     </div>
   );

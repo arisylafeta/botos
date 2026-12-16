@@ -145,12 +145,13 @@ test("the step's words and its picture sit in their own panes, words first", () 
       intro.compareDocumentPosition(demo) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   // The desktop's two columns: the words on the left, with the buttons at the bottom of their
-  // pane, and the picture filling the right, held in view, with its border on the words' side.
+  // pane, and the picture filling the right, held in view. No rule between them: the words sit
+  // on their own pane and the picture on the backdrop.
   expect(intro?.className).toContain("lg:col-start-1");
   expect(demo?.className).toContain("lg:col-start-2");
   expect(demo?.className).toContain("lg:sticky");
-  expect(demo?.className).toContain("lg:border-l");
-  expect(demo?.className).not.toContain("lg:border-r");
+  expect(demo?.className).not.toContain("border-l");
+  expect(demo?.className).not.toContain("border-r");
   const footer = view.container.querySelector("footer");
   expect(footer?.className).toContain("lg:col-start-1");
   expect(footer?.className).toContain("lg:row-start-4");
@@ -346,7 +347,7 @@ test("a done primary reads green with a check", () => {
   expect(footerButtons(view)).toHaveLength(1);
   expect(done?.textContent).toBe("Notifications on");
   expect(done?.hasAttribute("data-done")).toBe(true);
-  expect(done?.className).toContain("bg-emerald-500/10");
+  expect(done?.className).toContain("bg-success");
 });
 
 test("an optional step keeps Not now's place when it goes, so the primary doesn't move", () => {

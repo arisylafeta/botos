@@ -5,7 +5,6 @@ import { cleanup, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ComputerDemo } from "@/components/onboarding/demos/computer-demo";
 import { IntroReel } from "@/components/onboarding/demos/intro-reel";
-import { SelfHostDemo } from "@/components/onboarding/demos/self-host-demo";
 import { TeamDemo } from "@/components/onboarding/demos/team-demo";
 import { WelcomeDemo } from "@/components/onboarding/demos/welcome-demo";
 import { agentKeys } from "@/lib/agents/queries";
@@ -37,7 +36,6 @@ const PICTURES: Array<[string, () => ReactNode]> = [
   ["The Welcome", () => <WelcomeDemo />],
   ["The Bot computer", () => <ComputerDemo />],
   ["The team", () => <TeamDemo />],
-  ["Book a demo's fallback", () => <SelfHostDemo />],
 ];
 
 for (const [name, picture] of PICTURES) {

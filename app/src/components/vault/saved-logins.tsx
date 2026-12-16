@@ -1,6 +1,9 @@
 import { IconKey, IconLockOff, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageEmpty, PageRows } from "@/components/layout/page-shell";
+import { useConfirm } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -11,9 +14,22 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { ClientError } from "@/lib/client";
 import { deleteSavedLoginMutationOptions } from "@/lib/passwords/mutations";
 import { savedLoginsQueryOptions } from "@/lib/passwords/queries";
 import { queryClient } from "@/query-client";
+
+/** A day, short: "Dec 12", with the year only when it is not this one. */
+const DAY = {
+  format(date: Date) {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    }).format(date);
+  },
+};
 
 /**
  * The logins you saved from a private sign-in form, as the Vault's Logins section.
@@ -24,12 +40,27 @@ import { queryClient } from "@/query-client";
 export function SavedLogins() {
   const logins = useQuery(savedLoginsQueryOptions());
   const remove = useMutation(deleteSavedLoginMutationOptions(queryClient));
+  // A deleted login cannot be brought back (the password was never shown), so it is asked first.
+  const { confirm, dialog } = useConfirm();
   return (
     <>
-      {logins.isPending ? null : logins.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load your saved logins. Reload the page.
-        </p>
+      {dialog}
+      {logins.isPending ? (
+        <LoadingRows label="Loading your saved logins" rows={2} />
+      ) : logins.error instanceof ClientError && logins.error.status === 404 ? (
+        // No Bot computer, so no sign-in form and nowhere a login is saved: nothing to retry.
+        <PageEmpty icon={IconKey} title="No saved logins yet">
+          Logins are saved when you sign a Bot in on its computer. This OpenBot
+          has no Bot computer yet.
+        </PageEmpty>
+      ) : logins.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void logins.refetch()}
+          retrying={logins.isRefetching}
+        >
+          Couldn't load your saved logins.
+        </InlineNotice>
       ) : !logins.data.passwordManager ? (
         <PageEmpty icon={IconLockOff} title="Saved logins are off">
           An admin turned them off. Your logins are kept but won't be offered.
@@ -49,20 +80,29 @@ export function SavedLogins() {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{login.origin}</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="tabular-nums">
                     {login.username}
                     {login.lastUsedAt
-                      ? ` · last used ${new Date(login.lastUsedAt).toLocaleDateString()}`
+                      ? ` · last used ${DAY.format(new Date(login.lastUsedAt))}`
                       : " · never used"}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button
                     aria-label={`Delete login for ${login.origin}`}
-                    size="sm"
+                    className="text-muted-foreground hover:text-destructive"
+                    size="icon-sm"
                     variant="ghost"
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(login.id)}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: `Delete the login for ${login.origin}?`,
+                        description: `${login.username} is removed from your Vault. You can save it again the next time you sign a Bot in.`,
+                        confirmLabel: "Delete login",
+                        tone: "destructive",
+                      });
+                      if (yes) remove.mutate(login.id);
+                    }}
                   >
                     <IconTrash />
                   </Button>
@@ -73,9 +113,7 @@ export function SavedLogins() {
         </PageRows>
       )}
       {remove.error ? (
-        <p className="mt-2 text-destructive text-sm" role="alert">
-          {remove.error.message}
-        </p>
+        <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
       ) : null}
     </>
   );

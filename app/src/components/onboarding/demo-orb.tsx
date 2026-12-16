@@ -1,5 +1,5 @@
-import type { AIState } from "@/components/agents/orb/ai-core";
 import AgentOrb from "@/components/agents/orb/agent-orb";
+import type { AIState } from "@/components/agents/orb/ai-core";
 import { orbPalette } from "@/lib/orb-palette";
 
 /**

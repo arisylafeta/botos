@@ -49,7 +49,7 @@ export function VaultPage() {
             <Button
               render={(props) => <Link {...props} {...paths.newCredential()} />}
               size="sm"
-              variant="ghost"
+              variant="secondary"
             >
               <IconPlus />
               Add key

@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { buttonVariants } from "@/components/ui/button";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { GlassButton } from "@/components/liquid-glass";
+import { useThemeKey } from "@/components/states";
 import { desktopShell } from "@/lib/desktop/shell";
 import { confirmBrokeredConnectionMutationOptions } from "@/lib/plugins/mutations";
 
@@ -60,18 +62,24 @@ export function DesktopReturn({
     confirm(app, { onSettled: handBack });
   }, [app, confirm, navigate, openDesktop]);
 
+  const theme = useThemeKey();
   return (
-    <main className="grid min-h-svh place-items-center bg-background p-6 text-foreground">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-        <h1 className="text-xl font-semibold">Back to OpenBot</h1>
-        <p className="text-sm text-muted-foreground">
-          OpenBot opens on its own. You can close this tab.
-        </p>
-        {/* An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link. */}
-        <a className={buttonVariants()} href={DESKTOP_LINK}>
-          Open OpenBot
-        </a>
+    <AuthShell
+      description="OpenBot opens on its own. You can close this tab."
+      title="Back to OpenBot"
+    >
+      <div className="flex justify-center">
+        {/* An anchor inside the glass: this is a link, and `asChild` keeps it one. */}
+        <GlassButton
+          asChild
+          className="bg-primary text-primary-foreground"
+          key={theme}
+          material="tinted"
+          size="lg"
+        >
+          <a href={DESKTOP_LINK}>Open OpenBot</a>
+        </GlassButton>
       </div>
-    </main>
+    </AuthShell>
   );
 }

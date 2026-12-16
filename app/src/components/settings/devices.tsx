@@ -1,11 +1,11 @@
 import { IconDeviceMobile, IconDevices, IconSend } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { Pill, type PillTone, useConfirm } from "@/components/liquid";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -65,26 +65,62 @@ const STATE: Record<Delivery["state"], string> = {
   opted_out: "Not sent",
 };
 
+const STATE_TONE: Record<Delivery["state"], PillTone> = {
+  queued: "neutral",
+  running: "neutral",
+  accepted: "neutral",
+  sent: "neutral",
+  delivered: "success",
+  failed: "danger",
+  unknown: "warning",
+  opted_out: "neutral",
+};
+
+/** A day and a time, short: "Dec 16, 9:12 AM" in the reader's own locale. */
+const WHEN = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 /** The phones that receive push notifications for every one of the person's Bots. */
 export function NativeDevices() {
   const reach = useQuery(deliveryQueryOptions());
   const remove = useMutation(removePushDeviceMutationOptions(queryClient));
-  const error = reach.error ?? remove.error;
+  const { confirm, dialog } = useConfirm();
   return (
     <PageSection
-      description="Sign in to the OpenBot app on your phone and turn on notifications to add it here."
+      // With nothing listed the row below says this itself.
+      description={
+        reach.data?.devices.length
+          ? "Sign in to the OpenBot app on another phone and turn on notifications to add it."
+          : undefined
+      }
       title="Your devices"
     >
-      {error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
+      {reach.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void reach.refetch()}
+          retrying={reach.isRefetching}
+        >
+          Couldn't load your devices.
+        </InlineNotice>
       ) : null}
-      {reach.isPending || !reach.data ? null : reach.data.devices.length ===
-        0 ? (
-        <PageEmpty icon={IconDevices} title="No devices yet">
-          Phones and computers you sign in on show up here.
-        </PageEmpty>
+      {remove.error ? (
+        <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
+      ) : null}
+      {dialog}
+      {reach.isPending ? (
+        <LoadingRows label="Loading your devices" rows={1} />
+      ) : !reach.data ? null : reach.data.devices.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconDevices} title="No devices yet">
+            Sign in to the OpenBot app on your phone and turn on notifications
+            to add it here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {reach.data.devices.map((device, index) => (
@@ -100,9 +136,18 @@ export function NativeDevices() {
                 <ItemActions>
                   <Button
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(device.id)}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: `Remove this ${PLATFORM[device.platform]} device?`,
+                        description:
+                          "It stops receiving notifications. Turn them on again in the OpenBot app to add it back.",
+                        confirmLabel: "Remove device",
+                        tone: "destructive",
+                      });
+                      if (yes) remove.mutate(device.id);
+                    }}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     Remove
                   </Button>
@@ -121,16 +166,15 @@ export function RecentDeliveries() {
   const reach = useQuery(deliveryQueryOptions());
   return (
     <PageSection title="Recent deliveries">
-      {reach.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {reach.error.message}
-        </p>
-      ) : null}
-      {reach.isPending || !reach.data ? null : reach.data.deliveries.length ===
-        0 ? (
-        <PageEmpty icon={IconSend} title="No deliveries yet">
-          Notifications sent to your devices show up here.
-        </PageEmpty>
+      {/* The devices section above already says the read failed, with the way to retry it. */}
+      {reach.isPending ? (
+        <LoadingRows label="Loading recent deliveries" rows={1} />
+      ) : !reach.data ? null : reach.data.deliveries.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconSend} title="No deliveries yet">
+            Updates sent to your phone, Slack or Teams show up here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {reach.data.deliveries.map((delivery, index) => (
@@ -143,15 +187,26 @@ export function RecentDeliveries() {
                 <ItemContent>
                   <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
                   <ItemDescription>
-                    {CHANNEL[delivery.transport]} · {STATE[delivery.state]} ·{" "}
-                    {new Date(delivery.createdAt).toLocaleString()}
+                    {CHANNEL[delivery.transport]} ·{" "}
+                    <time
+                      className="tabular-nums"
+                      dateTime={delivery.createdAt}
+                    >
+                      {WHEN.format(new Date(delivery.createdAt))}
+                    </time>
                   </ItemDescription>
+                  {/* Why it failed, in the row's own quiet voice: the pill already says that it did. */}
                   {delivery.error ? (
-                    <ItemDescription className="line-clamp-none text-destructive">
+                    <ItemDescription className="line-clamp-none">
                       {delivery.error}
                     </ItemDescription>
                   ) : null}
                 </ItemContent>
+                <ItemActions className="self-start pt-1">
+                  <Pill dot tone={STATE_TONE[delivery.state]}>
+                    {STATE[delivery.state]}
+                  </Pill>
+                </ItemActions>
               </Item>
             </Fragment>
           ))}

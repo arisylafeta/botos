@@ -38,13 +38,11 @@ export type OnboardingStep = {
    * name step's. The form's own submit handler decides what happens.
    */
   primaryForm?: string;
-  /** The primary reads as done, green with a check. */
+  /** The primary reads as done, in the success colour with a check. */
   primaryDone?: boolean;
   /** The primary is waiting on something, such as the browser's permission prompt. */
   primaryPending?: boolean;
   primaryDisabled?: boolean;
-  /** No primary: the second button is the only way on, such as Not now before a booking. */
-  primaryHidden?: boolean;
   /** A way past it, beside the primary. Moves on when it has no action of its own. */
   secondary?: { label: string; onClick?: (next: () => void) => void };
   /**
@@ -59,33 +57,33 @@ export type OnboardingStep = {
 };
 
 /**
- * A step crossfades with a short travel toward the way the journey is going: the chrome around it
- * stays still, so only the content moves, and never by more than 24 px.
+ * A step crossfades: the new one rises 6 px into place as it fades in, and the old one only fades,
+ * a little faster. The chrome around it stays still, so only the content moves, and only its
+ * opacity and transform. With reduced motion the rise goes and the fade stays.
  */
+const ENTER = { duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const;
+const EXIT = { duration: 0.16, ease: [0.4, 0, 1, 1] } as const;
 const variants = {
-  initial: (direction: number) => ({ x: 24 * direction, opacity: 0 }),
-  active: { x: 0, opacity: 1 },
-  exit: (direction: number) => ({ x: -24 * direction, opacity: 0 }),
+  initial: { y: 6, opacity: 0 },
+  active: { y: 0, opacity: 1, transition: ENTER },
+  exit: { opacity: 0, transition: EXIT },
 };
 
 /** A pane that crossfades as the step changes, keyed on the step so the old one can leave. */
 function Pane({
   stepId,
-  direction,
   children,
   attribute,
 }: {
   stepId: string | undefined;
-  direction: number;
   children: ReactNode;
   attribute: "data-step" | "data-step-demo";
 }) {
   return (
-    <AnimatePresence custom={direction} initial={false} mode="popLayout">
+    <AnimatePresence initial={false} mode="popLayout">
       <motion.div
         animate="active"
         className="w-full min-w-0"
-        custom={direction}
         exit="exit"
         initial="initial"
         key={stepId}
@@ -101,9 +99,10 @@ function Pane({
 /**
  * The steps, moved through one at a time inside {@link OnboardingFrame}.
  *
- * WHERE SOMEBODY IS, BY ID. The list grows after it first draws: Book a demo joins once the server
- * says this is somebody trying OpenBot alone, and that answer can arrive while they are on Welcome. Held as an index, their place would slide; held as an id, the step they are on stays
- * the step they are on, and only the list around it changes.
+ * WHERE SOMEBODY IS, BY ID. The list can change after it first draws, when an answer that decides
+ * whether a step belongs arrives while somebody is already on another. Held as an index, their
+ * place would slide; held as an id, the step they are on stays the step they are on, and only the
+ * list around it changes.
  *
  * WHO HOLDS THE ID. The route does, through `stepId` and `onMove`, because the step lives in the
  * address (`?step=`) so that a reload, browser Back and a consent's return all land on the right
@@ -143,8 +142,8 @@ export function OnboardingWizard({
   const step = steps[index];
 
   /*
-   * The furthest step reached, by id, so a step joining the list (the self-hosting one, once the
-   * server answers) does not shift it. Every step up to it can be picked from the list.
+   * The furthest step reached, by id, so a step joining the list after it first draws does not
+   * shift it. Every step up to it can be picked from the list.
    */
   const visited = useRef(new Set<string>());
   if (step) visited.current.add(step.id);
@@ -153,15 +152,6 @@ export function OnboardingWizard({
       visited.current.has(candidate.id) ? Math.max(furthest, at) : furthest,
     index,
   );
-
-  // The way the journey is going, for the motion: toward a later step, or back to an earlier one.
-  const shown = useRef(index);
-  const way = useRef(1);
-  if (index !== shown.current) {
-    way.current = index > shown.current ? 1 : -1;
-    shown.current = index;
-  }
-  const direction = way.current;
 
   const go = (to: number) => {
     const target = steps[to];
@@ -209,19 +199,12 @@ export function OnboardingWizard({
   }, [stepId]);
 
   return (
-    <MotionConfig
-      reducedMotion="user"
-      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <MotionConfig reducedMotion="user" transition={ENTER}>
       <div className="contents" ref={container}>
         <OnboardingFrame
           demo={
             step?.demo ? (
-              <Pane
-                attribute="data-step-demo"
-                direction={direction}
-                stepId={step.id}
-              >
+              <Pane attribute="data-step-demo" stepId={step.id}>
                 {step.demo()}
               </Pane>
             ) : null
@@ -230,7 +213,7 @@ export function OnboardingWizard({
           footnote={step?.footnote}
           index={index}
           intro={
-            <Pane attribute="data-step" direction={direction} stepId={step?.id}>
+            <Pane attribute="data-step" stepId={step?.id}>
               <StepTitle.Provider value={step?.title}>
                 {step?.intro()}
               </StepTitle.Provider>
@@ -248,23 +231,18 @@ export function OnboardingWizard({
           onPick={(at) => {
             if (at <= reachedAt) go(at);
           }}
-          primary={
-            step?.primaryHidden
-              ? undefined
-              : {
-                  label: step?.primaryLabel ?? "Continue",
-                  disabled:
-                    step?.primaryDisabled === true ||
-                    step?.primaryPending === true,
-                  done: step?.primaryDone === true,
-                  pending: step?.primaryPending === true,
-                  form: step?.primaryForm,
-                  onClick: () => {
-                    if (step?.onPrimary) return step.onPrimary(next);
-                    next();
-                  },
-                }
-          }
+          primary={{
+            label: step?.primaryLabel ?? "Continue",
+            disabled:
+              step?.primaryDisabled === true || step?.primaryPending === true,
+            done: step?.primaryDone === true,
+            pending: step?.primaryPending === true,
+            form: step?.primaryForm,
+            onClick: () => {
+              if (step?.onPrimary) return step.onPrimary(next);
+              next();
+            },
+          }}
           reached={reachedAt}
           reserveSecondary={step?.optional === true}
           secondary={

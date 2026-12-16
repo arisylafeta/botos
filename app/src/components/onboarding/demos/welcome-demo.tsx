@@ -53,7 +53,7 @@ export function WelcomeDemo() {
   return (
     <DemoStage
       beats={3}
-      className="flex min-w-0 flex-col items-center gap-8 px-5 pt-12 pb-8 sm:px-8"
+      className="flex min-h-80 min-w-0 flex-col items-center justify-center gap-6 px-5 py-6 sm:min-h-88 sm:gap-8 sm:px-8 sm:py-8"
       kind="welcome"
       label={`A message box where somebody asks a Bot: ${WELCOME_REQUEST}`}
       rest={0}
@@ -86,10 +86,10 @@ function WelcomeScene({
         still={!playing}
       />
       <div className="w-full max-w-md">
-        <div className="flex min-h-[7.5rem] flex-col justify-between gap-3 rounded-2xl bg-card/80 p-3 shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="liquid-inset flex min-h-28 flex-col justify-between gap-3 rounded-card p-3">
           <p
             className={cn(
-              "text-sm min-h-10 px-1 pt-1 text-left transition-opacity duration-300",
+              "text-sm min-h-10 px-1 pt-1 text-left leading-normal transition-colors duration-slow ease-out",
               sent && !reduced ? "text-muted-foreground" : "text-foreground",
             )}
           >
@@ -103,29 +103,29 @@ function WelcomeScene({
           </p>
           <div className="flex items-center justify-between">
             <span className="grid size-8 place-items-center rounded-full text-muted-foreground">
-              <IconPlus className="size-4" />
+              <IconPlus className="size-4" stroke={1.75} />
             </span>
             <div className="flex items-center gap-1.5">
               <span className="grid size-8 place-items-center rounded-full text-muted-foreground">
-                <IconMicrophone className="size-4" />
+                <IconMicrophone className="size-4" stroke={1.75} />
               </span>
               {/* Muted even when "ready": a drawing of Send, never something to press. */}
               <span
                 className={cn(
-                  "grid size-8 place-items-center rounded-full transition-colors duration-300",
+                  "grid size-8 place-items-center rounded-full transition-colors duration-slow ease-out",
                   typed.length > 0 || sent
                     ? "bg-foreground/70 text-background"
-                    : "bg-muted text-muted-foreground",
+                    : "bg-foreground/8 text-muted-foreground",
                 )}
               >
-                <IconArrowUp className="size-4" />
+                <IconArrowUp className="size-4" stroke={1.75} />
               </span>
             </div>
           </div>
         </div>
         <p
           className={cn(
-            "text-xs mt-3 flex h-4 items-center justify-center gap-1.5 transition-opacity duration-300",
+            "text-xs mt-3 flex h-4 items-center justify-center gap-1.5 font-medium transition-opacity duration-slow ease-out",
             sent ? "opacity-100" : "opacity-0",
           )}
         >
@@ -133,15 +133,11 @@ function WelcomeScene({
             aria-hidden
             className={cn(
               "size-1.5 rounded-full",
-              beat === 2 ? "bg-emerald-500" : "bg-blue-500",
+              beat === 2 ? "bg-success" : "bg-ring",
             )}
           />
           <span
-            className={
-              beat === 2
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-blue-600 dark:text-blue-400"
-            }
+            className={beat === 2 ? "text-success" : "text-muted-foreground"}
           >
             {beat === 2 ? "Found three places" : "Working on it"}
           </span>

@@ -11,7 +11,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | done | round 4 | round 4 (before/after/reduced, numbers in `reviews/B-round-4.md`) | typecheck green · biome green (area files) · build green · 80 targeted tests pass |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | done | 4 | round 4 | green · green · green |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | done (review round 4) | 4 | round 3–4 (33 runs; light, dark, 390px, reduced motion) | green · green · green |
-| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
+| E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | done | 4 | round 4 | green · green · green |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
 
 ## A — Foundation & shell
@@ -112,13 +112,20 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Settings layout + pages | not started | |
-| Sign-in, sign-in request, desktop return | not started | |
-| Onboarding | not started | |
-| Route error / not-found / forbidden / offline (components/states) | not started | |
+| Settings layout + pages | done (round 4) | General, Notifications, Vault, Computer, Setup, gallery on liquid rows; kit glass switches (`settings/glass-switch.tsx`), kit `GlassTabs` for two-way choices, `useConfirm()` for deletes. Name and Standing instructions are forms on `ui/dialog`. Approvals' body is B's (`components/approvals/settings`) |
+| Sign-in, sign-in request, desktop return | done (round 4) | One auth shell (`auth/auth-shell.tsx`). Sign in: one glass control beside the company form, email on a `.liquid-field` capsule |
+| Onboarding | done (round 4) | Welcome, then the name when it is not known. The "OpenBot for Business / Book a demo" step is removed (QA directive 2) |
+| Route error / not-found / forbidden / offline (components/states) | done (round 4) | Wired by A through `layout/system-states.ts` |
+
+Notes:
+- **Typing and kit glass do not mix** (measured, `reviews/E-round-3.md` and `E-round-4.md`): a field inside a kit `GlassDialog` pane stalls on every keystroke under software rendering. E keeps forms on `ui/dialog` and the kit for what is pressed.
+- `tools/liquid/motion.ts`: appended `e-theme-tabs`, `e-glass-switch`, `e-glass-button`, `e-name-dialog`, `e-instructions-dialog`, `e-settings-nav`, `e-recorder-accordion`, `e-sign-in`, `e-onboarding-steps` (append-only). A scenario that skips under `--frames` can leave the process hanging; run with `timeout`.
+- Final screenshots and clips: `docs/screenshots/after/E/`.
 
 Open issues:
--
+- Kit glass controls miss the fps and long-task targets under software GL (sign in 7.5 fps, onboarding 12, segmented tabs 30 with a 2.1 s long task). To be re-measured on a real GPU.
+- `components/onboarding/booking-calendar.tsx` is still imported by A's `edition/team-features-dialog.tsx` (request filed); E deletes it once that import goes.
+- Sign-in card rises ~10px when the email message appears.
 
 ## F — Workspace capabilities + mobile QA
 
@@ -182,6 +189,16 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (D) `components/layout/page-parts.tsx` — `PageEmpty` directly under a row of stat tiles (Routines admin, "No check-ins yet") is the heaviest block on the page; a lighter fill or the `inline` variant's weight at full size would sit better — 2026-12-16
 - [ ] (D, **dark-mode defect, every area**) `components/liquid/segmented-tabs.tsx` — in the dark theme with motion on, the travelling lens is a solid white pill and the selected label vanishes into it until the lens settles (not visible in reduced-motion screenshots). The kit takes the lens colour from the highlight's computed background and drops its alpha (`glass-lens.tsx`: `color = [c[0], c[1], c[2]]`); `highlightClassName="bg-(--glass-card-fill)"` is the foreground at 5.5% in dark, so near-white. Give the highlight an opaque colour in dark, e.g. `dark:bg-[color-mix(in_oklch,var(--background),var(--foreground)_9%)]`. D works around it with `ViewTabs` in `components/manage/liquid-parts.tsx` (frames before/after in `reviews/D-round-4.md`) — 2026-12-16
 - [ ] (D, FYI) `components/liquid/segmented-tabs.tsx` — the kit's lens measured 15–30 fps median with 24–32 long tasks (up to 197ms) on Automatic learning's four tabs at 1440px in software GL on the loaded box, and 59.9 fps with reduced motion. Worth one check on a real GPU; numbers in `reviews/D-round-3.md` — 2026-12-16
+- [ ] (C) `components/liquid` — `Notice`, `Pill`, `PrimaryButton` done (`7edd7033`, exported from the index in the next commit); `useConfirm()` and `LoadingRows` on `ShimmerBar` in progress.
+- [ ] (C) `ui/select` trigger at 32px inside a row — with the select re-skin, in progress.
+- [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling); the integrator may want to pin it.
+- [ ] (E, **breaks fields and cards app-wide**) `app/index.html` — cascade layer order. The kit hoists `<style href="liquid-glass" precedence>` to the top of `<head>` when its first component mounts, and that sheet starts with `@layer components{…}`. A layer ranks by where its name first appears, so on any page with a kit component `components` drops below Tailwind's `base`: Preflight's `border:0 solid` and transparent input background then beat `.liquid-field`, `.liquid-card`, `.glass-pane` (onboarding's name field had no fill and no border; cards lose their hairline). Fix: first node in `<head>`: `<style data-href="openbot-layer-order" data-precedence="openbot-layer-order">@layer properties, theme, base, components, utilities;</style>` (`data-precedence` makes React insert the kit's sheet after it). Until then E injects exactly that from `components/states/layer-order.ts` (loaded with the router through `system-states.ts`); delete that file when index.html has it. — 2026-12-16
+- [ ] (E) `liquid.css` `--glass-frame-gradient` (dark) — a vertical seam about 72% across the window where two washes meet with a hard edge; visible behind sign-in, onboarding and the panel at 1440px. — 2026-12-16
+- [ ] (E) `ui/switch` — QA directive 1 asks for the kit's glass switch. E wrapped it accessibly in `components/settings/glass-switch.tsx` (`GlassSwitch`: a `<label>` with an sr-only name around kit `controls/Switch`, `--ring` resolved to a literal colour for the canvas, keyed on the theme; props `checked`, `onCheckedChange`, `aria-label`, `disabled`, `size`). It is on E's settings, notifications and onboarding rows. Please take it as `ui/switch` (or `components/liquid`) so every area gets it; E then deletes its copy. — 2026-12-16
+- [ ] (E) `skins/skin-picker.tsx` (General → Appearance → Skin) — still the stock `ui/select` trigger beside two glass segmented controls; a kit `GlassSelect` (three plain options) or the re-skinned select at 32px would match the row. — 2026-12-16
+- [ ] (E) `components/liquid/confirm.tsx` — QA directive 3: the page behind `useConfirm()` stays fully legible (kit dim 0.3, no frost). `GlassDialogContent dim={0.42} tint={0.84} blur={18}` plus a `backdrop-blur-[6px]` layer marked `data-glass-skip` while open reads well (E tried it on a form dialog in round 2, then moved its forms back to `ui/dialog`, see the next row). — 2026-12-16
+- [ ] (E, perf, FYI for every area) kit glass and typing — measured on this server (software GL, load 15–20, `tools/liquid/motion.ts`, no frame capture): a field typed into inside a kit `GlassDialog` pane over a settings page gave 25–28 long tasks up to 2.5 s for 11 keystrokes (`ui/dialog` with the same form: 2 long tasks, 59 ms max, 30 fps). `SegmentedTabs` on General: 20 fps median, 22 long tasks up to 2.4 s for two switches. Sign in with five kit controls: 1.7 fps median while hovering and typing. With reduced motion all of these are 60 fps. E therefore keeps typing out of WebGL panes (forms on `ui/dialog`, sign-in's email field on `.liquid-field`) and keeps the kit for buttons, switches, tabs and confirms. Worth a check on a real GPU before release; if `SegmentedTabs` is slow there too, a CSS capsule fallback like the tab bar's would fix every area at once. — 2026-12-16
+- [ ] (E) `components/edition/team-features-dialog.tsx` — QA directive 2: it still embeds the sales booking calendar (`components/onboarding/booking-calendar.tsx`) and "Book a call". Onboarding no longer uses it; once the dialog drops it, delete `onboarding/booking-calendar.tsx` and its test (E will, on the next merge). — 2026-12-16
 
 ## Requests between areas (non-A)
 
@@ -197,6 +214,7 @@ Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
 - [ ] (D → E) `components/states/forbidden.tsx` — `admin/route.tsx` still redirects a member to `/` silently; after integration D renders `Forbidden` there (needs your component in the tree).
 - [ ] (D → B) `components/approvals/team-settings.tsx` — drawn by `/admin/approvals`: the six identical "Members choose" selects in one card need the row/`SegmentedTabs` treatment from PLAN §4.2; D styles only the page around it.
 - [ ] (D → B) `components/approvals/team-settings.tsx` — at 390px "Commands on members' computers, at most" is squeezed to three lines by its select and its description is cut; let the select drop under the label there. Same for "Sending to other people".
+- [ ] (E → B) `components/approvals/settings.tsx` (drawn on `/settings/approvals`) — the "Team settings … are in Admin → Approvals" sentence floats with no container (make it an info `Notice`); the five-line intro under "Before a Bot acts" reads as legal text (two sentences, rest behind "Read more"); "No rules yet" empty state is followed by a second "Add a rule" row (one action: put it in the empty state); errors as `Notice` with Retry.
 
 ## Mobile QA findings (from F)
 

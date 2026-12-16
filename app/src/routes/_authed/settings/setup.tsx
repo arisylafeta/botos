@@ -1,4 +1,5 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageShell } from "@/components/layout/page-shell";
 import { SetupChecklist } from "@/components/setup/setup-checklist";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
@@ -24,15 +25,26 @@ export const Route = createFileRoute("/_authed/settings/setup")({
     if (!mayOpenSetup(user, capabilities)) throw redirect({ to: "/settings" });
   },
   component: SetupSettingsPage,
+  // The check above waits on two reads; a slow one shows the page's own shape, not an empty panel.
+  pendingComponent: SetupSettingsPending,
+  pendingMs: 150,
 });
+
+const DESCRIPTION =
+  "See what's ready and what still needs setting up. After you change a setting and restart OpenBot, check again here.";
+
+function SetupSettingsPending() {
+  return (
+    <PageShell description={DESCRIPTION} title="Setup">
+      <LoadingRows label="Loading setup" rows={5} />
+    </PageShell>
+  );
+}
 
 function SetupSettingsPage() {
   const navigate = useNavigate();
   return (
-    <PageShell
-      description="See what's ready and what still needs setting up. After you change a setting and restart OpenBot, check again here."
-      title="Setup"
-    >
+    <PageShell description={DESCRIPTION} title="Setup">
       <SetupChecklist openPage={(target) => navigate({ to: target.path })} />
     </PageShell>
   );

@@ -74,10 +74,13 @@ export function IntroReel({ computer = true }: { computer?: boolean }) {
           exit={{ opacity: 0 }}
           initial={{ opacity: 0 }}
           key={scene.id}
-          transition={{ duration: reduced ? 0 : 0.4 }}
+          transition={{
+            duration: reduced ? 0 : 0.22,
+            ease: [0.22, 1, 0.36, 1],
+          }}
         >
           {scene.draw()}
-          <p className="text-sm max-w-sm text-center text-pretty text-muted-foreground">
+          <p className="text-sm min-h-10 max-w-[42ch] text-center leading-normal text-pretty text-muted-foreground">
             {scene.caption}
           </p>
         </motion.div>
@@ -85,10 +88,8 @@ export function IntroReel({ computer = true }: { computer?: boolean }) {
       <div aria-hidden="true" className="flex gap-1.5">
         {scenes.map((candidate) => (
           <span
-            className={`h-1.5 rounded-full transition-all motion-reduce:transition-none ${
-              candidate.id === scene.id
-                ? "w-5 bg-foreground"
-                : "w-1.5 bg-foreground/20"
+            className={`size-1.5 rounded-full transition-colors duration-base ease-out motion-reduce:transition-none ${
+              candidate.id === scene.id ? "bg-foreground" : "bg-foreground/20"
             }`}
             key={candidate.id}
           />
