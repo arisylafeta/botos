@@ -2,12 +2,18 @@ import { IconChevronRight, IconNotes } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
-import {
-  GlassFormDialog,
-  GlassFormDialogButton,
-  GlassFormDialogFooter,
-} from "@/components/settings/glass-form-dialog";
 import { InlineNotice } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Item,
   ItemActions,
@@ -65,14 +71,21 @@ export function StandingInstructionsRow() {
           <IconChevronRight className="size-4 text-muted-foreground" />
         </ItemActions>
       </Item>
-      <GlassFormDialog
-        description={DESCRIPTION}
-        onOpenChange={setOpen}
-        open={open}
-        title="Standing instructions"
-      >
-        <StandingInstructionsEditor />
-      </GlassFormDialog>
+      {/*
+       * The plain float, not the glass pane the Name row opens: this is a box somebody writes a
+       * page in, and a pane drawn in WebGL redraws on every keystroke that changes the count.
+       */}
+      <Dialog onOpenChange={setOpen} open={open}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Standing instructions</DialogTitle>
+            <DialogDescription>{DESCRIPTION}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <StandingInstructionsEditor />
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -123,9 +136,9 @@ function StandingInstructionsEditor() {
         >
           <ShimmerBar className="h-40 rounded-row" />
           <ShimmerText w={120} />
-          <div className="mt-3 flex gap-2.5">
-            <ShimmerBar className="h-12 flex-1 rounded-full" />
-            <ShimmerBar className="h-12 flex-1 rounded-full" />
+          <div className="mt-2 flex justify-end gap-2">
+            <ShimmerBar className="h-9 w-20 rounded-full" />
+            <ShimmerBar className="h-9 w-16 rounded-full" />
           </div>
         </Loading>
       ) : stored.error ? (
@@ -136,7 +149,7 @@ function StandingInstructionsEditor() {
           Couldn't load your instructions.
         </InlineNotice>
       ) : (
-        <div className="flex min-h-0 flex-col gap-2 text-left">
+        <div className="flex min-h-0 flex-col gap-2">
           <Textarea
             aria-label="Standing instructions"
             className="max-h-[40dvh] min-h-40"
@@ -157,7 +170,7 @@ function StandingInstructionsEditor() {
               className={
                 over
                   ? "text-destructive text-xs tabular-nums"
-                  : "text-xs tabular-nums opacity-70"
+                  : "text-muted-foreground text-xs tabular-nums"
               }
             >
               {text.trim().length} of {INSTRUCTIONS_LIMIT} characters
@@ -167,25 +180,23 @@ function StandingInstructionsEditor() {
                 {problem}
               </span>
             ) : saved ? (
-              <span className="text-xs opacity-70" role="status">
+              <span className="text-muted-foreground text-xs" role="status">
                 Saved
               </span>
             ) : null}
           </div>
-          <GlassFormDialogFooter>
-            <GlassFormDialogButton>
+          <DialogFooter className="mt-2">
+            <DialogClose render={<Button variant="ghost" />}>
               {saved ? "Done" : "Cancel"}
-            </GlassFormDialogButton>
-            <GlassFormDialogButton
+            </DialogClose>
+            <Button
               aria-busy={save.isPending || undefined}
               disabled={save.isPending || over || unchanged}
               onClick={submit}
-              type="submit"
-              variant="solid"
             >
-              Save
-            </GlassFormDialogButton>
-          </GlassFormDialogFooter>
+              {save.isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
         </div>
       )}
     </>

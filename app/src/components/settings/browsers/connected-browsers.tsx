@@ -3,11 +3,8 @@ import { IconBrowser } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { QuietRow } from "@/components/settings/quiet-row";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,7 +62,14 @@ export function ConnectedBrowsers({
           Couldn't load your connected browsers.
         </InlineNotice>
       ) : connections.data.connections.length === 0 ? (
-        <PageEmpty icon={IconBrowser}>No browsers connected yet.</PageEmpty>
+        // One quiet row, as Notifications' empty sections are: a second boxed empty state under
+        // the Recorder's own row would make the page read as unfinished.
+        <PageRows>
+          <QuietRow icon={IconBrowser} title="No browsers connected yet">
+            A browser shows up here once you install the OpenBot Recorder in it
+            and connect it.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {connections.data.connections.map((connection, index) => (

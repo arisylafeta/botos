@@ -571,7 +571,7 @@ export const SCENARIOS: Scenario[] = [
     name: "e-instructions-dialog",
     route: "/settings",
     description:
-      "E: open Standing instructions (kit GlassDialog pane), type, close with Escape.",
+      "E: open Standing instructions (ui/dialog float), type, close with Escape.",
     run: async (page) => {
       const t = await first(page, "Standing instructions row", (p) =>
         p
@@ -582,13 +582,37 @@ export const SCENARIOS: Scenario[] = [
       await page
         .getByRole("dialog")
         .first()
-        .waitFor({ timeout: 2500 })
+        .waitFor({ timeout: 8000 })
         .catch(() => {
           throw skip("no dialog opened");
         });
       await settle(page, 700);
       await page.keyboard.type("Short and plain.", { delay: 20 });
       await settle(page, 200);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "e-name-dialog",
+    route: "/settings",
+    description:
+      "E: open Name (kit GlassDialog pane), type into its field, close with Escape.",
+    run: async (page) => {
+      const t = await first(page, "Name row", (p) =>
+        p.locator("main").getByRole("button", { name: /^name/i }),
+      );
+      await t.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 8000 })
+        .catch(() => {
+          throw skip("no dialog opened");
+        });
+      await settle(page, 700);
+      await page.keyboard.type(" Jordan Lee", { delay: 20 });
+      await settle(page, 300);
       await page.keyboard.press("Escape");
       await settle(page, 600);
     },

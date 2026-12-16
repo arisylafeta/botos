@@ -467,7 +467,7 @@ test("Disconnect sends the DELETE and the row disappears", async () => {
       body: undefined,
     }),
   );
-  await view.findByText("No browsers connected yet.");
+  await view.findByText("No browsers connected yet");
   expect(view.queryByText("Chrome on Mac")).toBeNull();
   expect(view.queryByRole("dialog")).toBeNull();
 });

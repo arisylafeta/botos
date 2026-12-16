@@ -14,9 +14,22 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { ClientError } from "@/lib/client";
 import { deleteSavedLoginMutationOptions } from "@/lib/passwords/mutations";
 import { savedLoginsQueryOptions } from "@/lib/passwords/queries";
 import { queryClient } from "@/query-client";
+
+/** A day, short: "Dec 12", with the year only when it is not this one. */
+const DAY = {
+  format(date: Date) {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    }).format(date);
+  },
+};
 
 /**
  * The logins you saved from a private sign-in form, as the Vault's Logins section.
@@ -34,6 +47,12 @@ export function SavedLogins() {
       {dialog}
       {logins.isPending ? (
         <LoadingRows label="Loading your saved logins" rows={2} />
+      ) : logins.error instanceof ClientError && logins.error.status === 404 ? (
+        // No Bot computer, so no sign-in form and nowhere a login is saved: nothing to retry.
+        <PageEmpty icon={IconKey} title="No saved logins yet">
+          Logins are saved when you sign a Bot in on its computer. This OpenBot
+          has no Bot computer yet.
+        </PageEmpty>
       ) : logins.error ? (
         <InlineNotice
           className="mt-3"
@@ -64,7 +83,7 @@ export function SavedLogins() {
                   <ItemDescription className="tabular-nums">
                     {login.username}
                     {login.lastUsedAt
-                      ? ` · last used ${new Date(login.lastUsedAt).toLocaleDateString()}`
+                      ? ` · last used ${DAY.format(new Date(login.lastUsedAt))}`
                       : " · never used"}
                   </ItemDescription>
                 </ItemContent>

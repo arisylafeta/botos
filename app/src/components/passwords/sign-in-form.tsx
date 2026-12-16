@@ -11,10 +11,9 @@ import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
-import { Checkbox as KitCheckbox } from "@/components/liquid-glass/controls/Checkbox";
-import { useGlassAccent } from "@/components/settings/glass-switch";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -25,7 +24,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import {
   cancelSignInMutationOptions,
   confirmSavedLoginMutationOptions,
@@ -86,8 +84,6 @@ export function SignInForm({
   const [code, setCode] = useState("");
   const [save, setSave] = useState(false);
   const id = useId();
-  const theme = useGlassTheme();
-  const accent = useGlassAccent();
   /*
    * Sections are spaced by the stack they stand in (`gap-8`), in the dialog and in the page's pane
    * alike, so none carries a top margin of its own.
@@ -357,16 +353,17 @@ export function SignInForm({
             />
           </label>
           {data.passwordManager ? (
-            <div className="flex min-h-9 items-center">
-              <KitCheckbox
+            <label
+              className="flex min-h-9 w-fit items-center gap-2.5 text-sm"
+              htmlFor={`${id}-save`}
+            >
+              <Checkbox
+                id={`${id}-save`}
                 checked={save}
-                color={accent}
-                key={theme}
-                label="Save to Vault"
-                onChange={setSave}
-                theme={theme}
+                onCheckedChange={(checked) => setSave(checked === true)}
               />
-            </div>
+              Save to Vault
+            </label>
           ) : null}
           {failure ? <InlineNotice>{failure.message}</InlineNotice> : null}
           {/*
@@ -405,7 +402,8 @@ export function SignInForm({
               className={standalone ? "order-1 col-span-2" : undefined}
               size={standalone ? "lg" : "sm"}
               type="submit"
-              disabled={busy || !password}
+              // Not greyed out for an empty password: the field is required and says so itself.
+              disabled={busy}
             >
               <IconLock />
               {submit.isPending ? "Signing in…" : "Sign in"}

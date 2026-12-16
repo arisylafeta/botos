@@ -235,7 +235,7 @@ function SignScreen() {
                 <span className="h-px flex-1 bg-hairline" />
               </div>
             ) : null}
-            <Field className="relative" name="email">
+            <Field className="flex flex-col gap-2" name="email">
               <FieldLabel className="sr-only">Work email</FieldLabel>
               <GlassInput
                 autoComplete="email"
@@ -251,29 +251,33 @@ function SignScreen() {
                 type="email"
                 value={email}
               />
-              {/* In the flow, between the field and the button: it never sits over either. */}
-              <div className="mt-2 empty:hidden">
-                <GlassInputError match="valueMissing">
+              <GlassButton
+                className="w-full bg-primary text-primary-foreground"
+                // Never greyed out for an empty field: pressing it says what is missing, under the field.
+                disabled={opening !== null}
+                key={theme}
+                material="tinted"
+                size="lg"
+                type="submit"
+              >
+                {opening === "sso"
+                  ? "Opening…"
+                  : "Continue with your company account"}
+              </GlassButton>
+              {/*
+               * The kit's message is a pill that floats over what is below it. Under the button it
+               * has room of its own, so it covers neither the field nor the button's words, and it
+               * stays long enough to read.
+               */}
+              <div className="-mb-4 relative h-7">
+                <GlassInputError hideAfter={6000} match="valueMissing">
                   Enter your work email.
                 </GlassInputError>
-                <GlassInputError match="typeMismatch">
+                <GlassInputError hideAfter={6000} match="typeMismatch">
                   Enter a valid email address.
                 </GlassInputError>
               </div>
             </Field>
-            <GlassButton
-              className="w-full bg-primary text-primary-foreground"
-              // Never greyed out for an empty field: pressing it says what is missing, under the field.
-              disabled={opening !== null}
-              key={theme}
-              material="tinted"
-              size="lg"
-              type="submit"
-            >
-              {opening === "sso"
-                ? "Opening…"
-                : "Continue with your company account"}
-            </GlassButton>
           </motion.form>
         ) : null}
         {/* The administrators' audited break-glass while SSO is required; everybody else is refused. */}
