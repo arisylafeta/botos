@@ -15,7 +15,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { GoalPage } from "@/components/responsibilities/goal-page";
 import {
   type ResponsibilityRecord,
@@ -264,19 +270,20 @@ test("switching an off schedule on asks the server to switch it on", async () =>
   );
 });
 
-test("deleting a schedule takes a second press", async () => {
+test("deleting a schedule asks first", async () => {
   const view = open([routine()]);
   await triggersLoaded();
   fireEvent.click(
     view.getByRole("button", { name: "Delete the schedule Weekdays at 09:00" }),
   );
-  // The first press only asks.
+  // The press only asks, in a glass alert whose answer says what agreeing does.
   expect(sent).toEqual([]);
-  const confirm = await view.findByRole("button", {
-    name: "Confirm deleting the schedule Weekdays at 09:00",
-  });
-  expect(confirm.textContent).toContain("Delete for good");
-  fireEvent.click(confirm);
+  const confirm = within(
+    await within(document.body).findByRole("alertdialog", {
+      name: 'Delete "Weekdays at 09:00"?',
+    }),
+  );
+  fireEvent.click(confirm.getByRole("button", { name: "Delete Schedule" }));
   await waitFor(() =>
     expect(sent).toStrictEqual([
       { method: "DELETE", url: "/api/routines/routine-1", body: undefined },

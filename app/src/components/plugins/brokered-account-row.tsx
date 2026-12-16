@@ -1,6 +1,18 @@
 import { IconArrowUpRight, IconUser } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type * as React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  DelayedShimmer,
+  FieldError,
+  HEAD_ROW,
+  PrimaryAction,
+  type RowAction,
+  RowActionButtons,
+  RowActionsMenu,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import { ShimmerBar, type UseConfirm, useConfirm } from "@/components/liquid";
 import { ConnectionFields } from "@/components/plugins/connection-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +56,7 @@ import {
   type PluginsProvider,
 } from "@/lib/plugins/provider-vocabulary";
 import { brokeredAccountsQueryOptions } from "@/lib/plugins/queries";
+import { cn } from "@/lib/utils";
 
 /**
  * One person's own brokered account, on whichever screen is asking.
@@ -973,7 +986,10 @@ function KeyGuideNote({
   title: string;
 }) {
   return (
-    <div className="mb-3 flex flex-col gap-1.5 text-sm" data-testid="key-guide">
+    <div
+      className="mb-4 flex flex-col gap-1.5 text-pretty text-sm leading-relaxed"
+      data-testid="key-guide"
+    >
       <p>
         OpenBot connects to {title} with a key from your {title} account, not a
         sign-in.
@@ -981,7 +997,7 @@ function KeyGuideNote({
       {guide ? <p className="text-muted-foreground">{guide.steps}</p> : null}
       {guide?.url ? (
         <a
-          className="inline-flex items-center gap-1 self-start font-medium underline underline-offset-4"
+          className="liquid-focus inline-flex items-center gap-1 self-start rounded-xs font-medium underline decoration-foreground/30 underline-offset-4 transition-colors duration-fast ease-out hover:decoration-foreground"
           href={guide.url}
           rel="noopener noreferrer"
           target="_blank"
@@ -1000,15 +1016,23 @@ function KeyGuideNote({
  * Said in words beside the button, so a row whose app is on never reads as done by its switch or
  * its title alone. It is what the Bot says about the same app.
  */
-export function NotConnected() {
+export function NotConnected({ className }: { className?: string }) {
   return (
-    <span
-      className="text-muted-foreground text-xs"
-      data-testid="account-not-connected"
-    >
+    <StatusPill className={className} data-testid="account-not-connected">
       Not connected
-    </span>
+    </StatusPill>
   );
+}
+
+/** The question before an account is ended: what it is, and the one word for doing it. */
+function askDisconnect(
+  confirm: UseConfirm["confirm"],
+  what: string,
+): Promise<boolean> {
+  return confirm({
+    title: `Disconnect ${what}?`,
+    confirmLabel: "Disconnect",
+  });
 }
 
 /**
@@ -1025,12 +1049,24 @@ export function BrokeredAccountRow({
   disconnectedDescription,
   disconnectedReassurance,
   heading,
+  media,
   notice,
+  primaryConnect = false,
   provider,
   reader = "admin",
   startConnect = false,
   title,
 }: {
+  /**
+   * The app's mark, at the head of the row, on a screen where this row is the app's own account
+   * and nothing above it shows which app that is.
+   */
+  media?: React.ReactNode;
+  /**
+   * Connect as the view's one primary action (tinted glass). Only on a screen with no other
+   * primary action: the person's own page for the app.
+   */
+  primaryConnect?: boolean;
   /**
    * Open the key form on arrival, once, for an app that takes a key and isn't connected: Browse
    * apps sends somebody here straight after adding one. A sign-in app is started where it was added.
@@ -1174,21 +1210,125 @@ export function BrokeredAccountRow({
       canAddAnother ||
       !several);
 
+  const { confirm, dialog: confirmDialog } = useConfirm();
+
+  /*
+   * WHAT CAN BE DONE TO A CONNECTED ACCOUNT. Buttons on a line of their own under the sentence at
+   * 640px and wider: beside it, with the status, up to three of them squeezed the sentence to a
+   * clamp, and the part about what Disconnect also ends was the part cut away. On a phone the same
+   * actions sit under one "…" at the row's end, where a line of four buttons would wrap into a pile.
+   */
+  const actions: RowAction[] = [];
+  if (connectedActions) {
+    /*
+     * RE-CHECK IS OFFERED ONLY ON A KEY APP, BECAUSE THAT IS THE ONLY KIND A RE-CHECK IS AN ACT ON.
+     * A consent connection is written verified by the confirm, with no probe behind it, and
+     * migration 0038 backfilled every consent row that came before — see
+     * {@link BrokeredAccount.verified} — so a gate that asked only about a check would draw
+     * Re-check on every connected Gmail a deployment already had, where pressing it could only fail.
+     *
+     * AND THE SECOND HALF ASKS WHETHER THERE IS ANYTHING TO CHECK WITH, WHICH IS NOT "HAS A CHECK
+     * PASSED". Gating on `verified` withheld the button in the one state somebody reaches for it
+     * hardest: a key the vendor has just rejected, which they have gone and corrected and now want
+     * tried again. An app with nothing to spend the key on is the only state with nothing to press.
+     *
+     * AND IT ASKS `checkable`, NOT `probe`. This is a question about the app TODAY, and `probe` is
+     * the record of what the last check spent — a fact about the past that no later listing can
+     * move. A key accepted against an app that published nothing records null for good, so a gate
+     * on that record withheld the button for good, even after a Refresh gave the app something to
+     * try. The sentence above still reads the record, because what to SAY is what happened; what
+     * to OFFER is what is possible now.
+     */
+    if (account.kind === "fields" && account.checkable) {
+      actions.push({
+        label: account.rechecking ? "Checking…" : "Re-check",
+        onSelect: account.recheck,
+        disabled: account.rechecking,
+      });
+    }
+    /*
+     * RECONNECT OVER THE ACCOUNT THAT STANDS, where the broker adds a consent to it. This is where
+     * a Bot's card sends somebody whose call the vendor refused, and on Arcade one press asks for
+     * everything the app needs. The arrow says it leaves OpenBot for the vendor's consent page.
+     */
+    if (account.reconnectsInPlace && account.kind === "consent") {
+      actions.push({
+        label: "Reconnect",
+        onSelect: account.connect,
+        disabled: account.connecting,
+        trailing: <IconArrowUpRight />,
+      });
+    }
+    /*
+     * ONE MORE ACCOUNT BESIDE THE ONES CONNECTED, where the app can tell a person's accounts
+     * apart. A key app opens the form; a sign-in app leaves for its page.
+     */
+    if (canAddAnother && account.kind !== "no-auth") {
+      actions.push({
+        label: "Connect another account",
+        onSelect: addAnother,
+        disabled: account.connectingAnother || account.requestingFields,
+        trailing: account.kind === "consent" ? <IconArrowUpRight /> : undefined,
+      });
+    }
+    /* With several accounts each has its own Disconnect, in its row below. */
+    if (!several) {
+      actions.push({
+        label: "Disconnect",
+        onSelect: () => {
+          void askDisconnect(confirm, title).then((agreed) => {
+            if (agreed) account.disconnect();
+          });
+        },
+        disabled: account.disconnecting,
+        destructive: true,
+      });
+    }
+  }
+
+  const startConnecting = () => {
+    /*
+     * A key app goes nowhere: it opens the form below and asks the app what belongs in it. The
+     * question is asked on every open rather than once, because what an app publishes is the
+     * vendor's and may differ from what it published last time.
+     */
+    if (account.kind === "fields") {
+      setAsking(true);
+      account.requestFields();
+      return;
+    }
+    account.connect();
+  };
+  /* The arrow says this leaves OpenBot for the vendor's consent page. It does, for every app but a
+     key app, which opens a form here and leaves for nowhere. */
+  const connectLabel = (
+    <>
+      Connect
+      {account.kind === "fields" ? null : <IconArrowUpRight />}
+    </>
+  );
+
+  /* Body size and never clamped; on a page that leads with the app's mark, the head row's layout. */
+  const sentenceClass = media
+    ? HEAD_ROW.sentence
+    : "line-clamp-none text-pretty text-sm leading-relaxed";
+
   return (
     <>
-      <Item size="sm">
-        <ItemContent>
+      <Item className={media ? HEAD_ROW.item : undefined} size="sm">
+        {media}
+        <ItemContent className={media ? HEAD_ROW.content : "min-w-0"}>
           {/* Not "Connect your account": the row is also the connected state, and a title has to
               read for both. */}
-          <ItemTitle>
+          <ItemTitle className={media ? HEAD_ROW.title : undefined}>
             {several && !heading
               ? "Your accounts"
               : (heading ?? "Your account")}
           </ItemTitle>
           {/* Never clamped. It is the point rather than a hint: where the key is missing it is the
               only place the setting is named, and once connected it says what Disconnect also
-              ends, which was cut off mid-word beside the buttons. */}
-          <ItemDescription className="line-clamp-none">
+              ends, which was cut off mid-word beside the buttons. Body size for the same reason. */}
+          <ItemDescription className={sentenceClass}>
             {several
               ? `You connected ${accounts.length} ${title} accounts. Bots use your default account unless you ask for another.`
               : accountSentence({
@@ -1206,7 +1346,7 @@ export function BrokeredAccountRow({
           {/* A fact about the row itself rather than about the connection, so it holds under
               either of the sentences above and is never clamped away. */}
           {notice ? (
-            <ItemDescription className="line-clamp-none">
+            <ItemDescription className={sentenceClass}>
               {notice}
             </ItemDescription>
           ) : null}
@@ -1220,7 +1360,7 @@ export function BrokeredAccountRow({
          * Still drawn where the key is missing, because then nothing works, this app included.
          */}
         {account.configured && account.kind === "no-auth" ? null : (
-          <ItemActions>
+          <ItemActions className={media ? HEAD_ROW.actions : "self-start"}>
             {!account.configured ? (
               /*
                * A value and nothing to press, which is the layout's read-only row: the deployment
@@ -1228,142 +1368,60 @@ export function BrokeredAccountRow({
                * at it twice. A button that cannot work is worse than no button — it invites the
                * second press that files a record of an act that did not happen.
                */
-              <span className="text-muted-foreground text-xs">Key missing</span>
+              <StatusPill dot tone="warning">
+                Key missing
+              </StatusPill>
             ) : account.connected ? (
               <>
-                {/* Decorative: the word beside it already says which. */}
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-emerald-500"
-                />
                 {/* The same word for both kinds. The line beneath says what it rests on. */}
-                <span className="text-muted-foreground text-xs">Connected</span>
+                <StatusPill dot tone="success">
+                  Connected
+                </StatusPill>
+                <RowActionsMenu actions={actions} label="Account actions" />
               </>
             ) : (
               <>
-                <NotConnected />
-                {/* The arrow says this leaves OpenBot for the vendor's consent page. It does, for
-                 every app but a key app. */}
-                <Button
-                  disabled={account.connecting}
-                  onClick={() => {
-                    /*
-                     * A key app goes nowhere: it opens the form below and asks the app what belongs in
-                     * it. The question is asked on every open rather than once, because what an app
-                     * publishes is the vendor's and may differ from what it published last time.
-                     */
-                    if (account.kind === "fields") {
-                      setAsking(true);
-                      account.requestFields();
-                      return;
-                    }
-                    account.connect();
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Connect
-                  {/* A key app opens a form here and leaves for nowhere, so no arrow. */}
-                  {account.kind === "fields" ? null : <IconArrowUpRight />}
-                </Button>
+                {/* Said by the button beside it on a phone, where the two would crowd the title. */}
+                <NotConnected className="max-sm:sr-only" />
+                {primaryConnect ? (
+                  <PrimaryAction
+                    disabled={account.connecting}
+                    onClick={startConnecting}
+                    size="sm"
+                    type="button"
+                  >
+                    {connectLabel}
+                  </PrimaryAction>
+                ) : (
+                  <Button
+                    disabled={account.connecting}
+                    onClick={startConnecting}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {connectLabel}
+                  </Button>
+                )}
               </>
             )}
           </ItemActions>
         )}
-        {/*
-         * WHAT CAN BE DONE TO A CONNECTED ACCOUNT, ON A LINE OF ITS OWN under the sentence. Beside
-         * it, with the status, up to three buttons squeezed the sentence to a clamp at the default
-         * desktop width, and the part about what Disconnect also ends was the part cut away.
-         */}
-        {connectedActions ? (
-          <ItemFooter className="flex-wrap justify-start">
-            {/*
-             * OFFERED ONLY ON A KEY APP, BECAUSE THAT IS THE ONLY KIND A RE-CHECK IS AN ACT ON.
-             * A consent connection is written verified by the confirm, with no probe behind it,
-             * and migration 0038 backfilled every consent row that came before — see
-             * {@link BrokeredAccount.verified} — so a gate that asked only about a check would
-             * draw Re-check on every connected Gmail a deployment already had, where pressing it
-             * could only fail.
-             *
-             * AND THE SECOND HALF ASKS WHETHER THERE IS ANYTHING TO CHECK WITH, WHICH IS NOT
-             * "HAS A CHECK PASSED". Gating on `verified` withheld the button in the one state
-             * somebody reaches for it hardest: a key the vendor has just rejected, which they
-             * have gone and corrected and now want tried again. An app with nothing to spend
-             * the key on is the only state with nothing to press, because the button could only
-             * ask for the same answer again.
-             *
-             * AND IT ASKS `checkable`, NOT `probe`, WHICH IS THE WHOLE OF THE DIFFERENCE. This
-             * is a question about the app TODAY, and `probe` is the record of what the last
-             * check spent — a fact about the past that no later listing can move. The two
-             * agreed while the probe was derived on every read. Once it became a record they
-             * stopped: a key accepted against an app that published nothing records null for
-             * good, so a gate on that record withheld the button for good, even after a Refresh
-             * gave the app something to try — and pressing this button is the only thing in the
-             * product that could ever write an action into that record, so nothing could ever
-             * end the state from inside it. The sentence above still reads the record, because
-             * what to SAY is what happened; what to OFFER is what is possible now.
-             */}
-            {account.kind === "fields" && account.checkable ? (
-              <Button
-                disabled={account.rechecking}
-                onClick={account.recheck}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {account.rechecking ? "Checking…" : "Re-check"}
-              </Button>
-            ) : null}
-            {/*
-             * RECONNECT OVER THE ACCOUNT THAT STANDS, where the broker adds a consent to it.
-             * This is where a Bot's card sends somebody whose call the vendor refused, and on
-             * Arcade one press asks for everything the app needs. The arrow says it leaves
-             * OpenBot for the vendor's consent page, as Connect's does.
-             */}
-            {account.reconnectsInPlace && account.kind === "consent" ? (
-              <Button
-                disabled={account.connecting}
-                onClick={account.connect}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Reconnect
-                <IconArrowUpRight />
-              </Button>
-            ) : null}
-            {/*
-             * ONE MORE ACCOUNT BESIDE THE ONES CONNECTED, where the app can tell a person's
-             * accounts apart. A key app opens the form; a sign-in app leaves for its page.
-             */}
-            {canAddAnother && account.kind !== "no-auth" ? (
-              <Button
-                disabled={account.connectingAnother || account.requestingFields}
-                onClick={addAnother}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Connect another account
-                {account.kind === "consent" ? <IconArrowUpRight /> : null}
-              </Button>
-            ) : null}
-            {/* With several accounts each has its own Disconnect, in its row below. */}
-            {several ? null : (
-              <Button
-                disabled={account.disconnecting}
-                onClick={account.disconnect}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Disconnect
-              </Button>
+        {actions.length > 0 ? (
+          <ItemFooter
+            className={cn(
+              "justify-start sm:pt-1",
+              actions.length > 1 && "max-sm:hidden",
+              // Under the sentence, not under the mark.
+              media && HEAD_ROW.footer,
+              media && "sm:pl-[3.625rem]",
             )}
+          >
+            <RowActionButtons actions={actions} />
           </ItemFooter>
         ) : null}
       </Item>
+      {confirmDialog}
 
       {/*
        * ONE ROW PER ACCOUNT, where there are several: its name, whether Bots use it by default, and
@@ -1377,7 +1435,11 @@ export function BrokeredAccountRow({
               isDefault={held.isDefault}
               key={held.id}
               label={held.label}
-              onDisconnect={() => account.disconnectAccount(held.id)}
+              onDisconnect={() => {
+                void askDisconnect(confirm, held.label).then((agreed) => {
+                  if (agreed) account.disconnectAccount(held.id);
+                });
+              }}
               onMakeDefault={() => account.makeDefault(held.id)}
             />
           ))
@@ -1416,9 +1478,7 @@ export function BrokeredAccountRow({
             {account.fieldsError ? (
               // `role="alert"` and the destructive colour for the reason the submission refusal
               // has them: this is the server refusing, not the dialog waiting.
-              <p className="text-destructive text-sm" role="alert">
-                {account.fieldsError}
-              </p>
+              <FieldError>{account.fieldsError}</FieldError>
             ) : account.fields ? (
               <>
                 <KeyGuideNote guide={account.guide} title={title} />
@@ -1429,9 +1489,20 @@ export function BrokeredAccountRow({
                 />
               </>
             ) : account.requestingFields ? (
-              <p className="text-muted-foreground text-sm">
-                Checking what the app needs…
-              </p>
+              <>
+                {/* The form's shape while the app says what it asks for; the words are for a reader. */}
+                <p className="sr-only">Checking what the app needs…</p>
+                <DelayedShimmer
+                  label="Checking what the app needs"
+                  role="progressbar"
+                >
+                  <div className="liquid-inset flex flex-col gap-2.5 rounded-row p-3">
+                    <ShimmerBar h={12} w={96} />
+                    <ShimmerBar h={10} w="70%" />
+                    <ShimmerBar h={36} radius={10} w="100%" />
+                  </div>
+                </DelayedShimmer>
+              </>
             ) : (
               /*
                * AND THE LINE FOR A PRESS THAT ANSWERED NOTHING AT ALL, which is what is left once
@@ -1441,7 +1512,7 @@ export function BrokeredAccountRow({
                * That answer also takes any held list away with it, which is why this is reachable
                * on a second open and not only on a first.
                */
-              <p className="text-muted-foreground text-sm">
+              <p className="text-pretty text-muted-foreground text-sm">
                 Couldn't find out what this app needs. Close this and try again.
               </p>
             )}
@@ -1455,9 +1526,9 @@ export function BrokeredAccountRow({
              * form stays up holding what was typed — a key is corrected, not retyped.
              */}
             {account.submissionError ? (
-              <p className="mt-3 text-destructive text-sm" role="alert">
+              <FieldError className="mt-3">
                 {account.submissionError}
-              </p>
+              </FieldError>
             ) : null}
           </DialogBody>
         </DialogContent>
@@ -1482,6 +1553,23 @@ function AccountListRow({
   onDisconnect: () => void;
   onMakeDefault: () => void;
 }) {
+  const actions: RowAction[] = [
+    ...(isDefault
+      ? []
+      : [
+          {
+            label: "Make default",
+            onSelect: onMakeDefault,
+            disabled: changing,
+          },
+        ]),
+    {
+      label: "Disconnect",
+      onSelect: onDisconnect,
+      disabled: changing,
+      destructive: true,
+    },
+  ];
   return (
     <>
       <Separator />
@@ -1489,9 +1577,11 @@ function AccountListRow({
         <ItemMedia variant="icon">
           <IconUser />
         </ItemMedia>
-        <ItemContent>
-          <ItemTitle className="break-all">{label}</ItemTitle>
-          <ItemDescription>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="block w-auto truncate" title={label}>
+            {label}
+          </ItemTitle>
+          <ItemDescription className="line-clamp-none">
             {isDefault
               ? "Default. Bots use this account unless you ask for another."
               : connectedAt
@@ -1500,26 +1590,8 @@ function AccountListRow({
           </ItemDescription>
         </ItemContent>
         <ItemActions>
-          {isDefault ? null : (
-            <Button
-              disabled={changing}
-              onClick={onMakeDefault}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Make default
-            </Button>
-          )}
-          <Button
-            disabled={changing}
-            onClick={onDisconnect}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Disconnect
-          </Button>
+          <RowActionButtons actions={actions} />
+          <RowActionsMenu actions={actions} label={`Actions for ${label}`} />
         </ItemActions>
       </Item>
     </>

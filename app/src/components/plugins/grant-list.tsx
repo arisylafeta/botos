@@ -1,8 +1,15 @@
+import { IconSearch } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import {
+  DelayedShimmer,
+  InlineNotice,
+  SearchField,
+  StatusDot,
+} from "@/components/connections/liquid-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -10,6 +17,7 @@ import {
   ItemDescription,
   ItemTitle,
 } from "@/components/ui/item";
+import { Separator } from "@/components/ui/separator";
 import { consentCopy } from "@/lib/plugins/enablement-notes";
 import {
   authorizeActionMutationOptions,
@@ -74,21 +82,37 @@ export function GrantList({
     },
   });
 
-  if (grants.isPending) return null;
+  if (grants.isPending) {
+    return (
+      <PageSection title="Actions">
+        {/* A `progressbar`, because the page's one `status` is its landing notice. */}
+        <DelayedShimmer label="Loading this app's actions" role="progressbar">
+          <PageRows>
+            {[148, 112, 176].map((width, index) => (
+              <div key={width}>
+                {index > 0 ? <Separator /> : null}
+                <div className="flex min-h-12 flex-col justify-center gap-2 px-3 py-3 max-md:min-h-14">
+                  <ShimmerBar h={12} w={width} />
+                  <ShimmerBar h={10} w={96} />
+                </div>
+              </div>
+            ))}
+          </PageRows>
+        </DelayedShimmer>
+      </PageSection>
+    );
+  }
   if (grants.error) {
     return (
       <PageSection title="Actions">
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't read what this account allows right now.{" "}
-          <Button
-            onClick={() => grants.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Retry
-          </Button>
-        </p>
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void grants.refetch()}
+          retryLabel="Retry"
+          retrying={grants.isFetching}
+        >
+          Couldn't read what this account allows right now.
+        </InlineNotice>
       </PageSection>
     );
   }
@@ -100,18 +124,18 @@ export function GrantList({
       <PageSection title="Actions">
         {/* Not an action: the entry's label is the toolkit's own name, which a person must not
             see in their grant list as if it were one. */}
-        <p data-could-not-read="" role="status" className="text-sm">
+        <InlineNotice
+          className="mt-3"
+          data-could-not-read=""
+          onRetry={() => void grants.refetch()}
+          retryLabel="Retry"
+          retrying={grants.isFetching}
+          role="status"
+          tone="warning"
+        >
           Couldn't read what this account allows right now.
-          {only?.state === "unknown" ? ` ${only.reason}` : null}{" "}
-          <Button
-            onClick={() => grants.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Retry
-          </Button>
-        </p>
+          {only?.state === "unknown" ? ` ${only.reason}` : null}
+        </InlineNotice>
       </PageSection>
     );
   }
@@ -145,84 +169,90 @@ export function GrantList({
       title="Actions"
     >
       {notice ? (
-        <p className="text-destructive text-sm" role="alert">
-          {notice}
-        </p>
+        <InlineNotice className="mt-3 break-words">{notice}</InlineNotice>
       ) : null}
-      <Input
-        aria-label="Search actions"
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search actions"
-        type="search"
+      <SearchField
+        className="mt-3"
+        label="Search actions"
+        onChange={setSearch}
         value={search}
       />
       {groups.map((group) => (
         <div
+          className="mt-5"
           data-grant-group={
             group.kind === "scoped" ? group.scopes.join(", ") : group.kind
           }
           key={group.scopes.join("\u0000") || group.kind}
         >
-          <p className="mb-1 text-muted-foreground text-xs">
+          <p className="px-1 font-medium text-muted-foreground text-xs">
             {group.kind === "whole-app"
               ? "Everything in this app, approved together"
               : group.kind === "none"
                 ? "Asks for no permission of its own"
                 : `Needs ${group.scopes.join(", ")}`}
           </p>
-          <PageRows>
-            {group.grants.map((grant) => (
-              <Item
-                data-action={grant.action}
-                data-landed={grant.action === landedAction ? "" : undefined}
-                data-state={grant.state}
-                key={grant.action}
-                size="sm"
-              >
-                <ItemContent>
-                  <ItemTitle>{grant.action}</ItemTitle>
-                  <ItemDescription className="line-clamp-none">
-                    {describe(grant, canAuthorize)}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  {grant.state === "needs-consent" && canAuthorize ? (
-                    <Button
-                      onClick={() => {
-                        setNotice(null);
-                        setChoosing(grant.action);
-                      }}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Authorize
-                    </Button>
-                  ) : null}
-                  {grant.state === "unknown" ? (
-                    <Button
-                      onClick={() => grants.refetch()}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Retry
-                    </Button>
-                  ) : null}
-                </ItemActions>
-              </Item>
+          <PageRows className="mt-2">
+            {group.grants.map((grant, index) => (
+              <div className="contents" key={grant.action}>
+                {index > 0 ? <Separator /> : null}
+                <Item
+                  // The action somebody has just come back from authorizing is the one row filled in.
+                  className="data-[landed]:bg-surface-selected"
+                  data-action={grant.action}
+                  data-landed={grant.action === landedAction ? "" : undefined}
+                  data-state={grant.state}
+                  size="sm"
+                >
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="block w-auto break-all">
+                      {grant.action}
+                    </ItemTitle>
+                    <ItemDescription className="line-clamp-none flex items-center gap-1.5">
+                      <StatusDot tone={GRANT_TONE[grant.state]} />
+                      {describe(grant, canAuthorize)}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    {grant.state === "needs-consent" && canAuthorize ? (
+                      <Button
+                        onClick={() => {
+                          setNotice(null);
+                          setChoosing(grant.action);
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Authorize
+                      </Button>
+                    ) : null}
+                    {grant.state === "unknown" ? (
+                      <Button
+                        onClick={() => grants.refetch()}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Retry
+                      </Button>
+                    ) : null}
+                  </ItemActions>
+                </Item>
+              </div>
             ))}
           </PageRows>
         </div>
       ))}
       {hidden > 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="mt-3 px-1 text-muted-foreground text-sm">
           {hidden} more {hidden === 1 ? "action" : "actions"} not yet
           authorized. Search to find {hidden === 1 ? "it" : "one"}.
         </p>
       ) : null}
       {term.length > 0 && groups.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
+        <p className="mt-3 flex items-center gap-2 px-1 text-muted-foreground text-sm">
+          <IconSearch aria-hidden="true" className="size-4 shrink-0" />
           No action matches that search.
         </p>
       ) : null}
@@ -259,10 +289,10 @@ function ConsentNotice({
   return (
     <fieldset
       aria-label={`Before you authorize ${action}`}
-      className="m-0 flex min-w-0 flex-col gap-2 rounded-lg border p-3"
+      className="liquid-card liquid-fade-in m-0 mt-3 flex min-w-0 flex-col gap-3 rounded-card p-3 pl-4"
       data-consent-copy=""
     >
-      <p className="text-sm">{sentence}</p>
+      <p className="text-pretty text-sm leading-relaxed">{sentence}</p>
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel} size="sm" type="button" variant="ghost">
           Cancel
@@ -272,7 +302,7 @@ function ConsentNotice({
           onClick={onContinue}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Continue to consent
         </Button>
@@ -280,6 +310,14 @@ function ConsentNotice({
     </fieldset>
   );
 }
+
+/** The dot beside each action's one line, so a long list can be scanned for what is not yet allowed. */
+const GRANT_TONE = {
+  authorized: "success",
+  "needs-consent": "neutral",
+  "needs-operator": "warning",
+  unknown: "warning",
+} as const;
 
 function describe(grant: GrantState, canAuthorize: boolean): string {
   switch (grant.state) {

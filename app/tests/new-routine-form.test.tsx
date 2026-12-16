@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NewRoutinePage } from "@/components/routines/new-routine-page";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
@@ -200,14 +206,22 @@ test("there is no kind to pick", async () => {
   expect(view.queryByRole("radio", { name: "Check-in" })).toBeNull();
 });
 
-/** Opens the Select labelled `label` and picks `option`. */
+/**
+ * Picks `option` in the control labelled `label`: a Select is opened first, and a choice between
+ * tabs (It should, Starts) has its answers on show.
+ */
 async function choose(
   view: ReturnType<typeof draw>,
   user: ReturnType<typeof userEvent.setup>,
   label: string,
   option: string,
 ) {
-  await user.click(await view.findByLabelText(label));
+  const control = await view.findByLabelText(label);
+  if (control.getAttribute("role") === "radiogroup") {
+    await user.click(within(control).getByRole("radio", { name: option }));
+    return;
+  }
+  await user.click(control);
   await user.click(await view.findByRole("option", { name: option }));
 }
 
@@ -443,13 +457,12 @@ test("a stale Only tell you is held until the person chooses", async () => {
   await user.click(view.getByRole("button", { name: "Create routine" }));
   await settleReactWork();
   expect(writes()).toEqual([]);
-  expect(document.activeElement).toBe(does);
-  // Only tell you can't be chosen again.
-  await user.click(does);
-  const tell = await view.findByRole("option", { name: "Only tell you" });
-  expect(tell.getAttribute("aria-disabled")).toBe("true");
+  // It should is a choice between tabs: focus goes to the answer chosen now, its one tab stop.
+  const tell = within(does).getByRole("radio", { name: "Only tell you" });
+  expect(document.activeElement).toBe(tell);
+  expect(tell.getAttribute("aria-checked")).toBe("true");
+  // Pressing Only tell you again changes nothing: it is still held.
   await user.click(tell);
-  await user.keyboard("{Escape}");
   expect(await view.findByText(TELL_OFF)).toBeTruthy();
   await settleReactWork();
   expect(writes()).toEqual([]);
@@ -934,6 +947,8 @@ test("after a partial save, every field is disabled", async () => {
     element.hasAttribute("data-disabled");
   const fields = [
     ...view.getAllByRole("combobox"),
+    // It should and Starts: a choice between tabs, locked as a group.
+    ...view.getAllByRole("radiogroup"),
     ...view.getAllByRole("textbox"),
     view.getByLabelText("Time"),
   ];

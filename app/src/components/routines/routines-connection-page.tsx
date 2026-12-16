@@ -62,7 +62,10 @@ export function RoutinesConnectionPage() {
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <IconChevronRight className="size-4 text-muted-foreground" />
+              <IconChevronRight
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
             </ItemActions>
           </Item>
         </PageRows>

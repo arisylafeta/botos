@@ -802,8 +802,11 @@ test("a refused Connect that names an address shows it whole and lets it wrap", 
   try {
     const view = renderScreen();
     fireEvent.click(await view.findByRole("button", { name: "Connect" }));
-    const notice = await view.findByText(sentence);
-    expect(notice.getAttribute("role")).toBe("alert");
+    // The sentence sits inside the notice, which is the alert and carries the wrapping rule.
+    const notice = (await view.findByText(sentence)).closest(
+      '[role="alert"]',
+    ) as HTMLElement;
+    expect(notice).not.toBeNull();
     expect(notice.className.split(/\s+/)).toContain("break-words");
   } finally {
     window.open = realOpen;

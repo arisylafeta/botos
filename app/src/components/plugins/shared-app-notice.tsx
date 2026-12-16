@@ -1,4 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  FieldError,
+  InlineNotice,
+} from "@/components/connections/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import {
@@ -30,12 +34,12 @@ export function SharedAppNotice({
 
   if (me?.role === "admin") {
     return (
-      <div className="space-y-1 text-sm">
+      <div className="flex flex-col gap-2">
         {apps.map((app) => (
-          <p key={app.serverId}>
+          <InlineNotice key={app.serverId} quiet tone="info">
             Saving also lets everyone who can use this Bot use the shared{" "}
             {app.title} account.
-          </p>
+          </InlineNotice>
         ))}
       </div>
     );
@@ -45,38 +49,38 @@ export function SharedAppNotice({
     (shared.data?.pending ?? []).map((request) => request.serverId),
   );
   return (
-    <div className="space-y-2 text-sm">
+    <div className="flex flex-col gap-2 empty:hidden">
       {apps.map((app) =>
         waiting.has(app.serverId) ? (
-          <p className="text-muted-foreground" key={app.serverId}>
+          <InlineNotice key={app.serverId} quiet tone="info">
             Waiting for an admin to approve the shared {app.title} account.
-          </p>
+          </InlineNotice>
         ) : app.covered ? null : (
-          <div className="flex flex-wrap items-center gap-2" key={app.serverId}>
-            <p className="text-amber-700 dark:text-amber-400">
-              This Bot can't use the shared {app.title} account until an admin
-              approves who can use the Bot.
-            </p>
-            <Button
-              aria-label={`Request approval for ${app.title}`}
-              disabled={ask.isPending}
-              onClick={() =>
-                ask.mutate({ botId, serverId: app.serverId, reason })
-              }
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Request approval
-            </Button>
-          </div>
+          <InlineNotice
+            action={
+              <Button
+                aria-label={`Request approval for ${app.title}`}
+                disabled={ask.isPending}
+                onClick={() =>
+                  ask.mutate({ botId, serverId: app.serverId, reason })
+                }
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Request approval
+              </Button>
+            }
+            key={app.serverId}
+            quiet
+            tone="warning"
+          >
+            This Bot can't use the shared {app.title} account until an admin
+            approves who can use the Bot.
+          </InlineNotice>
         ),
       )}
-      {ask.error ? (
-        <p className="text-destructive" role="alert">
-          {ask.error.message}
-        </p>
-      ) : null}
+      {ask.error ? <FieldError>{ask.error.message}</FieldError> : null}
     </div>
   );
 }

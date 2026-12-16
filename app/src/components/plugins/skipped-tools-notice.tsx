@@ -1,4 +1,5 @@
 import { appToolName } from "@openbot/shared/tool-name";
+import { InlineNotice } from "@/components/connections/liquid-parts";
 
 /**
  * The actions an app's last refresh left out because no model could be offered their names.
@@ -25,22 +26,16 @@ export function SkippedToolsNotice({
         appToolName(serverId, name.replace(/[^A-Za-z0-9_-]+/g, "_")).label,
     );
     return (
-      <p
-        className="mt-4 text-amber-600 text-sm dark:text-amber-500"
-        role="status"
-      >
+      <InlineNotice className="mt-3" role="status" tone="warning">
         {names.length === 1
           ? "Your Bots can't use one action this app lists, because of how it's named: "
           : `Your Bots can't use ${names.length} actions this app lists, because of how they're named: `}
         {words.join(", ")}.
-      </p>
+      </InlineNotice>
     );
   }
   return (
-    <p
-      className="mt-4 text-amber-600 text-sm dark:text-amber-500"
-      role="status"
-    >
+    <InlineNotice className="mt-3" role="status" tone="warning">
       {names.length === 1
         ? "One action this app lists was left out, because a tool name may only use letters, digits, underscores and hyphens: "
         : `${names.length} actions this app lists were left out, because a tool name may only use letters, digits, underscores and hyphens: `}
@@ -51,6 +46,6 @@ export function SkippedToolsNotice({
         </span>
       ))}
       .
-    </p>
+    </InlineNotice>
   );
 }

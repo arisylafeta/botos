@@ -1,8 +1,5 @@
 import {
   IconApps,
-  IconBrandGoogleDrive,
-  IconBrandNotion,
-  IconCheck,
   IconChevronRight,
   IconLock,
   IconPlug,
@@ -17,13 +14,25 @@ import {
 } from "@tanstack/react-router";
 import * as React from "react";
 import {
+  DelayedShimmer,
+  InlineNotice,
+  PRESSABLE_CARD,
+  PrimaryAction,
+  SearchField,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import {
   PageEmpty,
-  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { RowMark } from "@/components/layout/row-mark";
-import { AppInitial, PluginLogo } from "@/components/plugins/plugin-logo";
+import { SegmentedTabs, ShimmerBar } from "@/components/liquid";
+import {
+  AppInitial,
+  catalogueMark,
+  LogoTile,
+  PluginLogo,
+} from "@/components/plugins/plugin-logo";
 import { providerIcon } from "@/components/settings/linked-accounts";
 import {
   linkedNotice,
@@ -31,19 +40,12 @@ import {
 } from "@/components/settings/linked-notice";
 import { Button } from "@/components/ui/button";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
-import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectApp } from "@/lib/connections/connect-app";
 import {
   type ConnectionRow,
@@ -71,6 +73,7 @@ import {
   pluginsProvider,
 } from "@/lib/plugins/queries";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 
 /**
  * The services a Bot reads as you.
@@ -227,22 +230,6 @@ export function authorizationNoticeFor(
   return keyedLookup(PERSONAL_AUTHORIZATION_NOTICES, authorized) ?? team;
 }
 
-/** The same marks the admin connector list uses: these are the same vendors seen from your side. */
-const MARKS: ReadonlyMap<
-  string,
-  React.ComponentType<{ className?: string }>
-> = new Map([
-  ["google-drive", IconBrandGoogleDrive],
-  ["notion", IconBrandNotion],
-]);
-
-/* A Map for the same reason the notices above are one: a lookup answers with what was put in it and
- * nothing a plain object would have inherited, so a catalogue key called `toString` draws the
- * fallback mark rather than handing React `Object.prototype.toString` to render as a component.
- * The read goes through `keyedLookup` so the rule has one home rather than one comment per page;
- * see `app/src/lib/lookup.ts`. A missing key draws the app's initial, in `ConnectionMark`. */
-const markFor = (key: string) => keyedLookup(MARKS, key);
-
 function RouteComponent() {
   const { connected: outcome, authorized, linked } = Route.useSearch();
   /*
@@ -295,6 +282,7 @@ function RouteComponent() {
     });
   }, [outcome, authorized, linked, navigate]);
   const [search, setSearch] = React.useState("");
+  const [show, setShow] = React.useState<ShowFilter>("all");
   const plugins = useQuery(pluginsPageQueryOptions());
   const connections = useQuery(connectionsQueryOptions());
 
@@ -384,9 +372,24 @@ function RouteComponent() {
         links: links.data ?? [],
         providers: providers.data,
       });
-  const matching = rows.filter((row) =>
+  const searched = rows.filter((row) =>
     `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
   );
+  /*
+   * The team edition's one list, narrowed to what is in use or what is still to connect. The
+   * personal edition already answers that with its two sections, so it has no filter. Offered only
+   * where both kinds exist: a filter with an empty side is a control that does nothing.
+   */
+  const inUse = searched.filter(isInUse);
+  const filterable =
+    !personal && rows.some(isInUse) && rows.some((row) => !isInUse(row));
+  const filter = filterable ? show : "all";
+  const matching =
+    filter === "all"
+      ? searched
+      : filter === "connected"
+        ? inUse
+        : searched.filter((row) => !isInUse(row));
   /*
    * The personal edition answers two questions, one section each: what your Bots use, and what you
    * can add. Every app you could add is in the second, the ones that need a key included, and the
@@ -423,14 +426,12 @@ function RouteComponent() {
        * because it takes a name, an address and sometimes a key (the layout skill's Procedure 5).
        */
       action={
-        <Button
-          render={(props) => <Link {...props} to="/connections/new" />}
-          size="sm"
-          variant="outline"
-        >
-          <IconPlus />
-          Add server
-        </Button>
+        <PrimaryAction asChild size="sm">
+          <Link to="/connections/new">
+            <IconPlus aria-hidden="true" className="size-4" />
+            Add server
+          </Link>
+        </PrimaryAction>
       }
       className="@container"
       description={
@@ -445,36 +446,36 @@ function RouteComponent() {
        * came back to now reads "Connected", which is the same news told by the thing it is news
        * about. `?linked=` is different and says both outcomes, through `linkedNotice` below.
        */}
-      {arrival.outcome === "failed" ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't connect that account. Nothing was saved. Try again.
-        </p>
-      ) : null}
-      {notice ? (
-        notice.tone === "error" ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {notice.text}
-          </p>
-        ) : (
-          <p className="mt-4 text-sm text-muted-foreground" role="status">
-            {notice.text}
-          </p>
-        )
-      ) : null}
-      {/*
-       * The brokered per-action verifier's own channel. It lands here rather than on an app's page
-       * because three of its refusals have no app to name, and a notice that sometimes appears one
-       * level in and sometimes here would be a notice people learn to look for in two places.
-       */}
-      {authorizationNotice ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {authorizationNotice}
-        </p>
-      ) : null}
-      {connectApp.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {connectApp.error}
-        </p>
+      {arrival.outcome === "failed" ||
+      notice ||
+      authorizationNotice ||
+      connectApp.error ? (
+        <div className="flex flex-col gap-2">
+          {arrival.outcome === "failed" ? (
+            <InlineNotice>
+              Couldn't connect that account. Nothing was saved. Try again.
+            </InlineNotice>
+          ) : null}
+          {notice ? (
+            notice.tone === "error" ? (
+              <InlineNotice>{notice.text}</InlineNotice>
+            ) : (
+              <InlineNotice tone="success">{notice.text}</InlineNotice>
+            )
+          ) : null}
+          {/*
+           * The brokered per-action verifier's own channel. It lands here rather than on an app's
+           * page because three of its refusals have no app to name, and a notice that sometimes
+           * appears one level in and sometimes here would be a notice people learn to look for in
+           * two places.
+           */}
+          {authorizationNotice ? (
+            <InlineNotice>{authorizationNotice}</InlineNotice>
+          ) : null}
+          {connectApp.error ? (
+            <InlineNotice>{connectApp.error}</InlineNotice>
+          ) : null}
+        </div>
       ) : null}
       {/*
        * The first section has no heading of its own: in the team edition it is the page's one list,
@@ -496,39 +497,40 @@ function RouteComponent() {
            * A failed read is not missing setup, so Retry comes first. Only the team edition has an
            * admin to ask; a personal owner is pointed at Setup, which is theirs.
            */
-          <div className="mt-4 flex flex-col items-start gap-3" role="alert">
-            <p className="text-destructive text-sm">
-              {edition === "team"
-                ? "Couldn't load your connections. Try again, or ask an admin if it keeps happening."
-                : edition === "personal"
-                  ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
-                  : "Couldn't load your connections. Try again."}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                disabled={plugins.isFetching || connections.isFetching}
-                onClick={() => {
-                  if (plugins.error) void plugins.refetch();
-                  if (connections.error) void connections.refetch();
-                }}
-                size="sm"
-                variant="outline"
-              >
-                {plugins.isFetching || connections.isFetching
-                  ? "Retrying…"
-                  : "Retry"}
-              </Button>
-              {edition === "personal" ? (
+          <InlineNotice
+            action={
+              <>
                 <Button
-                  render={<Link to="/settings/setup" />}
+                  disabled={plugins.isFetching || connections.isFetching}
+                  onClick={() => {
+                    if (plugins.error) void plugins.refetch();
+                    if (connections.error) void connections.refetch();
+                  }}
                   size="sm"
-                  variant="ghost"
+                  variant="secondary"
                 >
-                  Open Setup
+                  {plugins.isFetching || connections.isFetching
+                    ? "Retrying…"
+                    : "Retry"}
                 </Button>
-              ) : null}
-            </div>
-          </div>
+                {edition === "personal" ? (
+                  <Button
+                    render={<Link to="/settings/setup" />}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Open Setup
+                  </Button>
+                ) : null}
+              </>
+            }
+          >
+            {edition === "team"
+              ? "Couldn't load your connections. Try again, or ask an admin if it keeps happening."
+              : edition === "personal"
+                ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
+                : "Couldn't load your connections. Try again."}
+          </InlineNotice>
         ) : rows.length === 0 ? (
           <PageEmpty
             action={
@@ -553,31 +555,73 @@ function RouteComponent() {
           </PageEmpty>
         ) : (
           <>
-            <InputGroup className="h-9 border-transparent bg-muted/60 shadow-none dark:bg-muted/60">
-              <InputGroupAddon>
-                <IconSearch aria-hidden="true" className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                aria-label="Search connections"
-                placeholder="Search connections"
+            {/* The search, and beside it the filter, on one line; stacked on a phone. */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <SearchField
+                className="sm:flex-1"
+                label="Search connections"
+                onChange={setSearch}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
               />
-            </InputGroup>
+              {filterable ? (
+                <SegmentedTabs
+                  aria-label="Show"
+                  className="max-sm:w-full"
+                  onValueChange={setShow}
+                  options={[
+                    { value: "all", label: "All", count: searched.length },
+                    {
+                      value: "connected",
+                      label: "Connected",
+                      count: inUse.length,
+                    },
+                    {
+                      value: "available",
+                      label: "Not connected",
+                      count: searched.length - inUse.length,
+                    },
+                  ]}
+                  size="sm"
+                  value={filter}
+                />
+              ) : null}
+            </div>
             {matching.length === 0 ? (
-              <PageEmpty icon={IconSearch} title="No matches">
-                Nothing matches “{search.trim()}”.
-              </PageEmpty>
+              query ? (
+                <PageEmpty icon={IconSearch} title="No matches">
+                  Nothing matches “{search.trim()}”.
+                </PageEmpty>
+              ) : (
+                <PageEmpty
+                  icon={IconPlug}
+                  title={
+                    filter === "connected"
+                      ? "Nothing connected"
+                      : "Nothing left to connect"
+                  }
+                >
+                  {filter === "connected"
+                    ? "Apps you connect show up here."
+                    : "Every app here is already connected."}
+                </PageEmpty>
+              )
             ) : personal ? null : (
               <ConnectionGrid connectApp={connectApp} rows={matching} />
             )}
           </>
         )}
         {links.error || providers.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => {
+              if (links.error) void links.refetch();
+              if (providers.error) void providers.refetch();
+            }}
+            retrying={links.isFetching || providers.isFetching}
+          >
             Couldn't load GitHub and Slack, so they aren't listed. Reload the
             page.
-          </p>
+          </InlineNotice>
         ) : null}
       </PageSection>
       {showingApps && personal && yourApps.length > 0 ? (
@@ -601,25 +645,32 @@ function RouteComponent() {
        * The rest of what a Bot signs in with. Saved logins and keys live in the Vault, under
        * Settings; this row is a way in from beside the apps that use them.
        */}
-      <PageSection>
-        <PageRows>
-          <Item render={<Link to="/settings/vault" />} size="sm">
-            <ItemMedia variant="icon">
-              <IconLock />
-            </ItemMedia>
-            <ItemContent>
+      <PageSection title={personal ? "Logins and keys" : "Saved logins"}>
+        <div className={GRID}>
+          <Item
+            className={cn(TILE, PRESSABLE_CARD, "@min-[36rem]:col-span-2")}
+            render={<Link to="/settings/vault" />}
+            size="sm"
+          >
+            <LogoTile>
+              <IconLock className="size-4" />
+            </LogoTile>
+            <ItemContent className="min-w-0 gap-0.5">
               <ItemTitle>Vault</ItemTitle>
-              <ItemDescription>
+              <ItemDescription className="line-clamp-none">
                 {personal
                   ? "Your saved logins and the keys your apps and models use."
                   : "Website logins you saved when signing a Bot in."}
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              <IconChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
             </ItemActions>
           </Item>
-        </PageRows>
+        </div>
       </PageSection>
     </PageShell>
   );
@@ -641,7 +692,7 @@ function ConnectionGrid({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
+    <div className={GRID}>
       {rows.map((row) => (
         <ConnectionItem
           key={row.key}
@@ -668,24 +719,35 @@ function ConnectionGrid({
  */
 function ConnectionsLoading() {
   return (
-    <div aria-label="Loading your connections" role="status">
-      <div aria-hidden="true">
-        <Skeleton className="h-9 w-full rounded-md bg-muted/60 motion-reduce:animate-none" />
-        <div className="mt-4 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
-          {["a", "b", "c", "d"].map((key) => (
-            <div
-              className="flex min-h-14 items-center gap-3 rounded-lg border border-border bg-card px-3"
-              key={key}
-            >
-              <Skeleton className="size-8 rounded-md motion-reduce:animate-none" />
-              <Skeleton className="h-3.5 w-28 motion-reduce:animate-none" />
+    <DelayedShimmer label="Loading your connections">
+      <div className="liquid-field h-10 md:h-9" />
+      <div className={GRID}>
+        {[112, 84, 136, 96].map((width) => (
+          <div
+            className={cn(TILE, "liquid-card flex items-center")}
+            key={width}
+          >
+            <ShimmerBar h={36} radius={8} w={36} />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <ShimmerBar h={12} w={width} />
+              <ShimmerBar h={10} w="70%" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
-    </div>
+    </DelayedShimmer>
   );
 }
+
+/** The grid every group of tiles sits in: one column, two once the page column is wide enough. */
+const GRID = "mt-3 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2";
+
+/**
+ * One tile's box, shared by the real tiles and their shimmer so nothing moves when the apps
+ * arrive: a 14px card around a 36px mark, 64px tall whatever it holds.
+ */
+const TILE =
+  "@container/tile min-h-16 min-w-0 flex-nowrap gap-3 rounded-card px-3 py-2.5";
 
 /** The broker's directory of more apps, as the last tile of Add an app. */
 function BrowseTile({
@@ -697,21 +759,24 @@ function BrowseTile({
 }) {
   return (
     <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5"
+      className={cn(TILE, PRESSABLE_CARD)}
       data-testid="account-browse"
       render={<Link {...link} />}
       size="sm"
-      variant="outline"
     >
-      <RowMark className="size-9">
+      <LogoTile>
         <IconApps className="size-4" />
-      </RowMark>
+      </LogoTile>
       <ItemContent className="min-w-0 gap-0.5">
         <ItemTitle className="block w-auto truncate">{browse.title}</ItemTitle>
-        <ItemDescription className="line-clamp-1 text-xs">
+        <ItemDescription className="line-clamp-1" title={browse.description}>
           {browse.description}
         </ItemDescription>
       </ItemContent>
+      <IconChevronRight
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
     </Item>
   );
 }
@@ -731,7 +796,7 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className="min-h-14 min-w-0 flex-nowrap gap-3 bg-card px-3 py-1.5 text-left"
+      className={cn(TILE, PRESSABLE_CARD, "text-left")}
       data-testid={`account-${row.key}`}
       render={
         onPress ? (
@@ -741,16 +806,17 @@ function ConnectionItem({
         )
       }
       size="sm"
-      variant="outline"
     >
-      <RowMark className="size-9">
+      <LogoTile>
         <ConnectionMark mark={row.mark} name={row.title} />
-      </RowMark>
+      </LogoTile>
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="block w-auto truncate">{row.title}</ItemTitle>
+        <ItemTitle className="block w-auto truncate" title={row.title}>
+          {row.title}
+        </ItemTitle>
         {row.summary ? (
           <ItemDescription
-            className="line-clamp-1 break-all text-xs"
+            className="line-clamp-1 break-all"
             title={row.summary}
           >
             {row.summary}
@@ -773,10 +839,19 @@ function ConnectionMark({
 }) {
   if (mark.kind === "logo") return <PluginLogo logo={mark.logo} name={name} />;
   const Mark =
-    mark.kind === "provider" ? providerIcon(mark.provider) : markFor(mark.key);
+    mark.kind === "provider"
+      ? providerIcon(mark.provider)
+      : catalogueMark(mark.key);
   if (!Mark) return <AppInitial name={name} />;
   return <Mark className="size-4" />;
 }
+
+/** What the filter over the team edition's list shows. */
+type ShowFilter = "all" | "connected" | "available";
+
+/** In use already, as yourself or as the team's account: nothing on the tile is left to press. */
+const isInUse = (row: ConnectionRow) =>
+  row.state === "connected" || row.state === "team";
 
 /** Where a tile stands, or the word for what pressing it does. */
 const ACTION_LABEL = { connect: "Connect", add: "Add", setup: "Set up" };
@@ -791,20 +866,20 @@ function ConnectionStateLabel({
   const { state } = row;
   if (state === "connected") {
     return (
-      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        <IconCheck
-          aria-hidden="true"
-          className="size-3.5 text-emerald-600 dark:text-emerald-400"
-        />
+      <StatusPill dot tone="success">
         {row.noAccount ? "On" : "Connected"}
-      </span>
+      </StatusPill>
     );
   }
   if (state === "team") {
-    return <span className="text-xs text-muted-foreground">Team account</span>;
+    return <StatusPill>Team account</StatusPill>;
   }
+  /*
+   * What pressing the tile does, as a capsule on the inset fill: it is the tile that is pressed, so
+   * this is a label that looks pressable and darkens with the tile's hover, not a second button.
+   */
   const pill = (
-    <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+    <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-inset px-3 font-medium text-foreground text-xs transition-colors duration-fast ease-out group-hover/item:bg-surface-pressed">
       {pending
         ? row.action === "add"
           ? "Adding…"
@@ -818,12 +893,12 @@ function ConnectionStateLabel({
   if (state === "available" && row.notConnected && !pending) {
     return (
       <span className="flex items-center gap-2">
-        <span
-          className="text-xs text-muted-foreground"
+        <StatusPill
+          className="@max-[22rem]/tile:sr-only"
           data-testid="tile-not-connected"
         >
           Not connected
-        </span>
+        </StatusPill>
         {pill}
       </span>
     );

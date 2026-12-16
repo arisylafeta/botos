@@ -6,8 +6,10 @@ import {
   LiveScreen,
   type LiveScreenHandle,
 } from "@/components/computer/live-screen";
+import { InlineNotice } from "@/components/connections/liquid-parts";
 import { OpenBotLogo } from "@/components/edition/openbot-logo";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import { ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -20,6 +22,7 @@ import {
   clearBrowserMutationOptions,
   navigateBrowserMutationOptions,
 } from "@/lib/browser/mutations";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import {
   AddressBar,
@@ -119,8 +122,11 @@ export function ScreenBrowser({
   /*
    * Laid out as a desktop browser's window, top to bottom: the tabs on the window's frame, the toolbar (back, forward,
    * reload, the address, and Record at its end, where a browser keeps its own actions), what a recording or a request
-   * just did, the page, and, while a recording runs, a status bar that says whether narration is heard. Before Record
-   * the narration switch in Record's popover already says whether it is on, so the bar would only repeat it.
+   * just did, the page, and, while a recording runs, a status line that says whether narration is heard. Before Record
+   * the narration switch in Record's popover already says whether it is on, so the line would only repeat it.
+   *
+   * No rules between them. The frame is one tonal, rounded well (`BrowserDesk`); the tabs and the toolbar sit on it, and
+   * the notices and the page are rounded cards 8px inside it, so every edge between two regions is a curve.
    */
   return (
     <>
@@ -151,11 +157,11 @@ export function ScreenBrowser({
               start={<SidebarToggle />}
             />
             <TabPanel active={active} className="flex flex-col" ids={ids}>
-              <div className="flex flex-wrap items-center gap-x-2 border-border border-b bg-background pr-3">
+              <div className="flex flex-wrap items-center gap-2 p-2">
                 <AddressBar
                   // A new tab, or switching to one, starts the bar again from that tab's own address.
                   key={active?.id ?? "none"}
-                  className="min-w-64 flex-1 border-b-0"
+                  className="min-w-64 flex-1 p-0"
                   address={shownAddress(active)}
                   disabled={!state.open || !active}
                   focus={newTab.focus}
@@ -169,7 +175,7 @@ export function ScreenBrowser({
                     ask: clearing.ask,
                   }}
                 />
-                <div className="ml-auto py-1.5 pl-2">
+                <div className="ml-auto min-w-0">
                   <RecordingBar recording={recording}>
                     <NarrationSwitch
                       narration={narration}
@@ -182,24 +188,24 @@ export function ScreenBrowser({
                   </RecordingBar>
                 </div>
               </div>
-              {recording.stopped ? (
-                <StoppedNotice stopped={recording.stopped} />
-              ) : null}
-              {/* Once it is in the Learning space: what happens to it next, and the way to the skill it becomes. */}
-              {recording.stopped && savedToLearning(recording.stopped) ? (
-                <LearningNextNotice
-                  // A new recording follows its own skill, not the last one's.
-                  key={recording.stopped.recordingId}
-                  stopped={recording.stopped}
-                />
-              ) : null}
-              {failure ? (
-                <p
-                  className="border-b border-border bg-background px-3 py-2 text-destructive text-sm"
-                  role="alert"
-                >
-                  {failure.message}
-                </p>
+              {recording.stopped || failure ? (
+                <div className="flex flex-col gap-2 px-2 pb-2">
+                  {recording.stopped ? (
+                    <StoppedNotice stopped={recording.stopped}>
+                      {/* Once it is in the Learning space: what happens to it next, and the way to the skill it becomes. */}
+                      {savedToLearning(recording.stopped) ? (
+                        <LearningNextNotice
+                          // A new recording follows its own skill, not the last one's.
+                          key={recording.stopped.recordingId}
+                          stopped={recording.stopped}
+                        />
+                      ) : null}
+                    </StoppedNotice>
+                  ) : null}
+                  {failure ? (
+                    <InlineNotice>{failure.message}</InlineNotice>
+                  ) : null}
+                </div>
               ) : null}
               <Screen
                 blank={!shownAddress(active)}
@@ -215,7 +221,7 @@ export function ScreenBrowser({
             {/* While a recording runs; before one only to say there is no microphone, so nobody narrates to nothing. */}
             {recording.phase === "idle" && !narration.noMicrophone ? null : (
               <NarrationNotice
-                className="border-t border-b-0 bg-transparent px-3 py-1.5 text-xs"
+                className="px-4 pt-0 pb-2.5"
                 narration={narration}
                 language={language}
               />
@@ -261,7 +267,7 @@ export function BrowserDesk({
   return (
     <div
       ref={desk}
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-muted/40 p-3 sm:p-5"
+      className="liquid-enter flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-2 pb-3 md:px-6 md:pt-4 md:pb-5"
     >
       {/* As tall as the desk, so what is under the window takes the height left; past it, the desk scrolls. */}
       <div
@@ -272,7 +278,8 @@ export function BrowserDesk({
         {heading ?? <h1 className="sr-only">Browser</h1>}
         <div
           ref={frame}
-          className="flex shrink-0 flex-col overflow-clip rounded-xl border bg-background shadow-sm"
+          // The window: one tonal well. Its 22px corners are the page card's 14px plus the 8px between them.
+          className="liquid-inset flex shrink-0 flex-col rounded-float"
         >
           {browserWindow}
         </div>
@@ -313,50 +320,52 @@ export function OpeningBrowser({
       heading={heading}
       window={
         <>
-          {/* The window's frame and toolbar, empty, at the heights the browser's own have. */}
-          <div className="flex min-w-0 items-end gap-1 border-border border-b bg-sidebar px-2 pt-1.5">
-            <div className="flex shrink-0 items-center self-center pb-1.5">
+          {/* The window's tabs and toolbar, empty, at the heights the browser's own have. */}
+          <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
+            <div className="flex shrink-0 items-center empty:hidden">
               <SidebarToggle />
             </div>
             <div
               aria-hidden="true"
-              className="h-8 w-44 rounded-t-[10px] border border-border border-b-0 bg-background"
-            />
+              className="liquid-card flex h-8 w-52 max-w-full items-center rounded-full px-3"
+            >
+              {problem ? null : <ShimmerBar className="h-2.5 w-24" />}
+            </div>
           </div>
-          <div
-            aria-hidden="true"
-            className="flex items-center border-border border-b px-3 py-1.5"
-          >
-            <div className="h-8 flex-1 rounded-full bg-muted/70" />
+          <div aria-hidden="true" className="flex items-center p-2">
+            <div className="h-8 flex-1 rounded-full bg-surface-hover" />
           </div>
-          <div
-            className="relative w-full bg-background"
-            style={{ aspectRatio: SCREEN_ASPECT_RATIO }}
-          >
-            {problem ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm">
-                <p className="text-destructive" role="alert">
-                  {problem}
-                </p>
-                {onRetry ? (
-                  <Button onClick={onRetry} size="sm" variant="outline">
-                    Try again
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              // Announced politely, but not a status role: the page's own statuses (what a recording held) are those.
-              <div
-                aria-live="polite"
-                className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-muted-foreground text-sm"
-              >
-                <OpenBotLogo
-                  aria-hidden="true"
-                  className="size-12 drop-shadow-[0_8px_24px_rgb(120_100_220/0.35)] motion-safe:animate-pulse"
-                />
-                Opening your browser…
-              </div>
-            )}
+          <div className="px-2 pb-2">
+            <div
+              className="relative w-full overflow-hidden rounded-card border border-hairline bg-background"
+              style={{ aspectRatio: SCREEN_ASPECT_RATIO }}
+            >
+              {problem ? (
+                <ScreenMessage>
+                  <InlineNotice
+                    className="w-full max-w-md text-left"
+                    onRetry={onRetry}
+                    quiet
+                  >
+                    {problem}
+                  </InlineNotice>
+                </ScreenMessage>
+              ) : (
+                // Announced politely, but not a status role: the page's own statuses (what a recording held) are those.
+                <div
+                  aria-live="polite"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-muted-foreground text-sm"
+                >
+                  <OpenBotLogo
+                    aria-hidden="true"
+                    className="size-12 motion-safe:animate-pulse"
+                  />
+                  <span className="liquid-shimmer-text">
+                    Opening your browser…
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </>
       }
@@ -394,54 +403,85 @@ function Screen({
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  // The page sits flush under the toolbar, at the browser's own shape, as wide as the window.
+  // The page is a rounded card 8px inside the window's well, at the browser's own shape.
+  return (
+    <div className="px-2 pb-2">
+      <div
+        className="relative w-full overflow-hidden rounded-card border border-hairline bg-background"
+        style={{ aspectRatio: SCREEN_ASPECT_RATIO }}
+      >
+        {open ? (
+          <LiveScreen
+            computerId={computerId}
+            driving
+            label="Your browser. Click it to type into it, and press Escape to leave it."
+            onProblem={setProblem}
+            ref={screen}
+            retryKey={retryKey}
+          />
+        ) : null}
+        {notAnswering ? (
+          // Not "closed", and nothing to press: opening it again would wait on the same browser. It comes back here
+          // by itself once it answers, since the page asks every second.
+          <ScreenMessage>
+            <InlineNotice className="w-full max-w-md text-left" quiet>
+              {notAnswering}
+            </InlineNotice>
+          </ScreenMessage>
+        ) : !open ? (
+          <ScreenMessage>
+            <span className="text-muted-foreground">
+              Your browser is closed.
+            </span>
+            <Button
+              disabled={reopening}
+              onClick={reopen}
+              size="sm"
+              variant="secondary"
+            >
+              {reopening ? "Opening…" : "Open it again"}
+            </Button>
+          </ScreenMessage>
+        ) : problem ? (
+          // Over the last frame the screen drew, so it is veiled rather than replaced.
+          <ScreenMessage className="bg-background/85">
+            <InlineNotice
+              className="w-full max-w-md text-left"
+              onRetry={() => {
+                setProblem(null);
+                setRetryKey((value) => value + 1);
+              }}
+              quiet
+              role="note"
+              tone="warning"
+            >
+              {problem}
+            </InlineNotice>
+          </ScreenMessage>
+        ) : blank ? (
+          <StartPage onGo={onGo} />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** What the page says in place of a screen, centred in the page's own card. */
+function ScreenMessage({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
-      className="relative w-full overflow-hidden bg-background"
-      style={{ aspectRatio: SCREEN_ASPECT_RATIO }}
+      className={cn(
+        "liquid-fade-in absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm",
+        className,
+      )}
     >
-      {open ? (
-        <LiveScreen
-          computerId={computerId}
-          driving
-          label="Your browser. Click it to type into it, and press Escape to leave it."
-          onProblem={setProblem}
-          ref={screen}
-          retryKey={retryKey}
-        />
-      ) : null}
-      {notAnswering ? (
-        // Not "closed", and nothing to press: opening it again would wait on the same browser. It comes back here
-        // by itself once it answers, since the page asks every second.
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm">
-          <span className="text-destructive" role="alert">
-            {notAnswering}
-          </span>
-        </div>
-      ) : !open ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-muted-foreground text-sm">
-          <span>Your browser is closed.</span>
-          <Button disabled={reopening} onClick={reopen} size="sm">
-            {reopening ? "Opening…" : "Open it again"}
-          </Button>
-        </div>
-      ) : problem ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/85 p-4 text-center text-muted-foreground text-sm">
-          <span>{problem}</span>
-          <Button
-            onClick={() => {
-              setProblem(null);
-              setRetryKey((value) => value + 1);
-            }}
-            size="sm"
-            variant="outline"
-          >
-            Try again
-          </Button>
-        </div>
-      ) : blank ? (
-        <StartPage onGo={onGo} />
-      ) : null}
+      {children}
     </div>
   );
 }
@@ -454,7 +494,7 @@ function StartPage({ onGo }: { onGo: (url: string) => void }) {
   const [typed, setTyped] = useState("");
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-background px-6">
-      <OpenBotLogo className="size-14 drop-shadow-[0_8px_24px_rgb(120_100_220/0.35)]" />
+      <OpenBotLogo className="size-14" />
       <form
         aria-label="Search or go to a site"
         className="w-full max-w-lg"
@@ -466,7 +506,7 @@ function StartPage({ onGo }: { onGo: (url: string) => void }) {
           onGo(url);
         }}
       >
-        <InputGroup className="h-11 rounded-full bg-muted/50 shadow-xs dark:bg-input/40">
+        <InputGroup className="h-11 rounded-full">
           <InputGroupInput
             aria-label="Search or go to a site"
             onChange={(event) => setTyped(event.target.value)}

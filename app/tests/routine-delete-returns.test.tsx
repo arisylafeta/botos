@@ -118,10 +118,13 @@ test("Delete on a routine's page goes back to Routines", async () => {
       name: "Delete the routine scheduled Weekdays at 09:00",
     }),
   );
-  const dialog = await view.findByRole("dialog", {
+  // The question is a glass alert, and its answer says what agreeing does.
+  const dialog = await view.findByRole("alertdialog", {
     name: 'Delete "Weekdays at 09:00"?',
   });
-  await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await user.click(
+    within(dialog).getByRole("button", { name: "Delete Routine" }),
+  );
 
   await waitFor(
     () => expect(router.state.location.pathname).toBe("/routines"),

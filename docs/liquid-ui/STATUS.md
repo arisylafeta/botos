@@ -12,7 +12,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | done | 4 | round 4 | green · green · green |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | done (review round 4) | 4 | round 3–4 (33 runs; light, dark, 390px, reduced motion) | green · green · green |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | done | 4 | round 4 | green · green · green |
-| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
+| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | done (wrapped up, known issues in the F section) | wrap-up shoot, 36 shots | BEFORE baseline only | green · green (F's files) · not run |
 
 ## A — Foundation & shell
 
@@ -131,13 +131,25 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Connections (list, detail, browse, tools) | not started | |
-| Routines (list, new, schedule, goal, check-in) | not started | |
-| Skills, memory, capabilities, browser | not started | |
-| Mobile 390px sweep (all areas) | not started | findings go to the owners' "Requests" below |
+| Connections (list, detail, browse, tools) | done | shared confirm on Disconnect |
+| Routines (list, new, schedule, goal, check-in) | done | goal and check-in page bodies are C's and B's components |
+| Skills, memory, capabilities, browser | done | `/skills/new` and `/skills/:slug` bodies are D's `components/manage`; `/skills/new` is personal-edition only and goes to `/skills` on a team preview |
+| Mobile 390px sweep (all areas) | done (2 sweeps) | sweep 2 is in the wrap-up report for the integrator; it is not copied into the list below |
 
-Open issues:
--
+Notes:
+- The preview needs Bun 1.4.3 on PATH (`/root/scratch/liquid-F/bun143`); on the machine's 1.3.14 the server's database driver fails and every page is blank.
+- F's shared parts are in `components/connections/liquid-parts.tsx` (`InlineNotice`, `FieldError`, `StatusPill`, `StatusDot`, `PrimaryAction`, `DelayedShimmer`), with the same props as D's `components/manage/liquid-parts.tsx` so the integrator can fold them into one.
+
+Open issues (wrap-up, 2026-12-16):
+- Dark-mode gate not completed: contrast ratios were not measured and focus rings were not tabbed through on F's screens.
+- No after-motion measurement; only the BEFORE baseline in `reviews/F-round-1.md`.
+- `/memory` at 390px: each fact is still a ~120px block with "Bots use this" on its own row.
+- `/memory`, `/routines` (Check-ins): nothing is drawn under the heading while the read is pending (no shimmer), seen in the wrap-up shoot. Sweep 2 saw the same on `/connections/:key` and `/routines/goals/:id`; not re-checked.
+- `/routines` at 390px: schedule meta wraps to two lines with a "·" at the line end.
+- `/skills`, `/capabilities`, `/memory` filter tabs are smaller (12px in 36px) than Routines' (14px in 40px); their primary action sits beside a section heading, not in the page header.
+- `/connections/new`: the empty Key field reads as disabled; Cancel is bare text.
+- `/browser`: old phone header and no tab bar (A's shell hides it there); on a preview without `/api/browser` the desktop page stays in shimmer for many seconds before the notice.
+- `/connections/:key/bots/:id` and `/connections/:key/tools/:tool` land on the connection page with no sign the deep link was dropped (sweep 2, not re-checked).
 
 ## Requests to A
 
@@ -199,6 +211,8 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (E) `components/liquid/confirm.tsx` — QA directive 3: the page behind `useConfirm()` stays fully legible (kit dim 0.3, no frost). `GlassDialogContent dim={0.42} tint={0.84} blur={18}` plus a `backdrop-blur-[6px]` layer marked `data-glass-skip` while open reads well (E tried it on a form dialog in round 2, then moved its forms back to `ui/dialog`, see the next row). — 2026-12-16
 - [ ] (E, perf, FYI for every area) kit glass and typing — measured on this server (software GL, load 15–20, `tools/liquid/motion.ts`, no frame capture): a field typed into inside a kit `GlassDialog` pane over a settings page gave 25–28 long tasks up to 2.5 s for 11 keystrokes (`ui/dialog` with the same form: 2 long tasks, 59 ms max, 30 fps). `SegmentedTabs` on General: 20 fps median, 22 long tasks up to 2.4 s for two switches. Sign in with five kit controls: 1.7 fps median while hovering and typing. With reduced motion all of these are 60 fps. E therefore keeps typing out of WebGL panes (forms on `ui/dialog`, sign-in's email field on `.liquid-field`) and keeps the kit for buttons, switches, tabs and confirms. Worth a check on a real GPU before release; if `SegmentedTabs` is slow there too, a CSS capsule fallback like the tab bar's would fix every area at once. — 2026-12-16
 - [ ] (E) `components/edition/team-features-dialog.tsx` — QA directive 2: it still embeds the sales booking calendar (`components/onboarding/booking-calendar.tsx`) and "Book a call". Onboarding no longer uses it; once the dialog drops it, delete `onboarding/booking-calendar.tsx` and its test (E will, on the next merge). — 2026-12-16
+- [ ] (F) `components/liquid` — one shared `InlineNotice` (tone error/warning/info/success, `onRetry`, `action`, `quiet`), `StatusPill`/`StatusDot` and `PrimaryAction` (tinted `GlassButton` on `--primary`, keyed on the theme). C, D, E and F each drew their own with the same props (`components/bots/liquid.tsx`, `components/manage/liquid-parts.tsx`, `components/states/inline-notice.tsx`, `components/connections/liquid-parts.tsx`); F re-exports from yours once it exists — 2026-12-16
+- [ ] (F, confirms E's report, **every F screen is affected**) `app/index.html` — pin the cascade layer order before anything else in `<head>`: `<style>@layer properties, theme, base, components, utilities;</style>`. Every F page mounts a kit control (the header's tinted glass button), the kit then hoists a sheet starting with `@layer components`, and `.liquid-card` hairlines and `.liquid-field` fills and borders disappear (Add server shows three inputs with no box). F verified the one-line pin in the browser: with it the cards and fields draw as designed. F's screenshot tools inject the pin until it lands; F adds no local borders — 2026-12-16
 
 ## Requests between areas (non-A)
 
@@ -220,4 +234,28 @@ Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
 
 Format: `- [ ] (→ <owner>) <route> — <issue> — <screenshot path>`.
 
--
+Sweep 1: every route at 390×844, light and dark, on F's preview (`liquid-ui-F` = A's first foundation commit `9a9d634a` plus F's work, so B–E screens are their BEFORE code on A's primitives). Shots and 8-up contact sheets (`cs-part-NN.png`) are in `/root/liquid-ui-work/screens/mobile-sweep-F/round1/`. An owner who already fixed an item on their branch ticks it; F re-checks each area's own preview in sweep 2.
+
+- [ ] (→ A) every `_app` route — the self-host pill truncates to "Self-host OpenBot for your organi…" at 390px; give it a shorter phone sentence or let it wrap to two lines — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots--mobile--light.png`
+- [ ] (→ A) every route — the sidebar toggle sits alone on its own 48px row above the title (no title, no new chat, no tab bar yet); on Admin and Settings there is no banner so the row is the first thing on screen — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/settings--mobile--light.png`
+- [ ] (→ A) `components/liquid` / `ui/button` — two looks for "the page's primary action" side by side across areas: tinted kit glass with a dark halo (`/skills`, `/routines`, `/connections`, `/bots/:id/routines`) and the flat `ui/button` capsule (`/admin/skills`, `/admin/identity-providers`, `/bots` "New Bot" is a ghost). Please rule which one a page header uses, and tone the tinted glass's outer shadow down in light — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/cs-part-03.png`, `/root/liquid-ui-work/screens/mobile-sweep-F/round1/cs-part-12.png`
+- [ ] (→ B) `/channel/:id`, `/bot` — a straight full-width `border-b` under the conversation header (curved-split rule), and the thread shows a centred spinner while loading, not a shimmer — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bot--mobile--light.png`
+- [ ] (→ B) `/channel/new`, `/group/new` — the Bot picker opens flush against the right window edge (starts at x≈60, 0px right margin) and its `To:` bar has a full-width rule — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/channel__new--mobile--light.png`
+- [ ] (→ B) `/bots`, `/team-bots` "Needs you" card (`components/needs-you`) — the tool name breaks mid-word ("ap@globex.exam / ple") because Deny / Allow / … take the row; move the buttons to a footer row under the text at <640px — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots--mobile--light.png`
+- [ ] (→ C) `/bots/:id/computer` — "Its computer" is a seven-line paragraph with bold verbs and no surface; make it rows (Stop / Reset / Update) or an inset note — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots__general-assistant__computer--mobile--light.png`
+- [ ] (→ C) `/bots/:id/apps` — the row description runs four lines beside a squeezed "16 tools"; clamp to two lines and move the count under the title on phones — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots__general-assistant__apps--mobile--light.png`
+- [ ] (→ C) `/bots/:id/sharing`, `/bots/:id/reach` — a poster-sized empty state carries the page's only fact ("Not published to the team"); one quiet row would do — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots__general-assistant__sharing--mobile--light.png`
+- [ ] (→ C) `/bots/:id/routines` — "New routine" twice (page header and the empty state). F's `RoutinesList` now drops its own button when the page already has one; C keeps the header one — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/bots__general-assistant__routines--mobile--light.png`
+- [ ] (→ D) `/admin/audit` — the View chips run off the right edge with no scroll hint, the table is three squeezed columns clipped at the edge (PLAN §1.2: stacked rows on mobile), and Refresh / Export sit orphaned on their own right-aligned row — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__audit--mobile--light.png`
+- [ ] (→ D) `/admin/playground` — the title sits in the bar row at a larger size than every other page's title, with a full-width rule under the header — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__playground--mobile--light.png`
+- [ ] (→ D) `/admin/learning` — a native checkbox and native `<select>`s (browser chrome) in the middle of liquid fields — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__learning--mobile--light.png`
+- [ ] (→ D) `/admin/people` — each row wraps "Stop computers / Remove / switch" under the name; the switch has no visible label and the three controls have three different weights — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__people--mobile--light.png`
+- [ ] (→ D) `/admin/plugins/composio` — the notice's sentence is squeezed into a ~160px column beside "Try again" (12 lines); stack the button under the text below 640px — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__plugins__composio--mobile--light.png`
+- [ ] (→ D) `/admin/approvals` (and → E `/settings/approvals`) — rows with a select ("Commands on members' computers, at most") squeeze the label to four lines; put the select in the row's footer on phones — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__approvals--mobile--light.png`
+- [ ] (→ D) `/admin/plugins/:key`, tool rows — "changes things" in an orange literal at 11px beside "No Bots"; use a `StatusPill` on `--warning` — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__plugins__acme-crm--mobile--light.png`
+- [ ] (→ D) `/admin/boundaries`, `/admin/approvals/guidance`, `/admin/skills/new` — nothing under the description at capture time (no shimmer while the read is pending) — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__boundaries--mobile--light.png`
+- [ ] (→ D) `/admin/credentials/new` — the empty Secret field reads as disabled (flat grey, no placeholder) — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/admin__credentials__new--mobile--light.png`
+- [ ] (→ E) `/settings/vault`, `/settings/passwords`, `/settings/credentials` — nothing under the description at capture time (no shimmer, no empty state) — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/settings__vault--mobile--light.png`
+- [ ] (→ E) `/settings` Skin and Message list emphasis rows — the select squeezes the description into a truncated two-liner ("looks for you, on every…"); footer placement on phones — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/settings--mobile--light.png`
+- [ ] (→ E) `/settings/browsers`, `/settings/computer` — "What the Recorder collects" is a 14-line paragraph before the rows; split or clamp behind "Read more" — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/settings__browsers--mobile--light.png`
+- [ ] (→ E) `/settings/notifications` — two poster-sized empty states stacked fill two screens; the second ("No devices yet") can be the one-line form — `/root/liquid-ui-work/screens/mobile-sweep-F/round1/settings__notifications--mobile--light.png`

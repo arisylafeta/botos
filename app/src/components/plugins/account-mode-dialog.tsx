@@ -1,8 +1,10 @@
 // app/src/components/plugins/account-mode-dialog.tsx
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FieldError } from "@/components/connections/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -78,35 +80,33 @@ export function AccountModeDialog({
           </DialogDescription>
         </DialogHeader>
         {target === "shared" ? (
-          <div className="mt-4 space-y-3 text-sm">
-            <p>
+          <DialogBody className="mt-4 flex flex-col gap-3 overflow-y-auto text-sm">
+            <p className="text-pretty">
               Everyone using a Bot with this app will act as this one account.
             </p>
             {preview.data?.bots.length ? (
-              <ul className="space-y-1">
+              <ul className="liquid-inset flex flex-col gap-1.5 rounded-[var(--radius-lg)] px-3 py-2.5">
                 {preview.data.bots.map((bot) => (
-                  <li key={bot.botId}>
+                  <li className="text-pretty" key={bot.botId}>
                     <span className="font-medium">
                       {names[bot.botId] ?? bot.botId}
                     </span>
-                    : {describeApproval(bot.exposure)}
+                    <span className="text-muted-foreground">
+                      : {describeApproval(bot.exposure)}
+                    </span>
                   </li>
                 ))}
               </ul>
             ) : null}
-          </div>
+          </DialogBody>
         ) : null}
         {preview.error || change.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <FieldError className="mt-4">
             {(change.error ?? preview.error)?.message}
-          </p>
+          </FieldError>
         ) : null}
         <DialogFooter className="mt-4">
-          <Button
-            onClick={() => onOpenChange(false)}
-            size="sm"
-            variant="outline"
-          >
+          <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
             Cancel
           </Button>
           <Button

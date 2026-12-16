@@ -5,6 +5,7 @@ import {
   IconMicrophoneOff,
 } from "@tabler/icons-react";
 import { useId } from "react";
+import { TONE_TEXT } from "@/components/connections/liquid-parts";
 import {
   Item,
   ItemActions,
@@ -123,7 +124,7 @@ export function NativeNarrationRow({
               {/* Decorative: the word beside it says it is live. */}
               <span
                 aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-emerald-500 motion-safe:animate-pulse"
+                className="size-1.5 shrink-0 rounded-full bg-success motion-safe:animate-pulse"
               />
               {nativeNarrationSentence(voice)}
             </span>
@@ -170,13 +171,16 @@ export function NarrationSwitch({
     >
       {listening ? (
         <span
-          className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400"
+          className={cn(
+            "inline-flex items-center gap-1.5 font-medium",
+            TONE_TEXT.success,
+          )}
           role="status"
         >
           {/* Decorative: the word beside it says it is live. */}
           <span
             aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full bg-emerald-500 motion-safe:animate-pulse"
+            className="size-1.5 shrink-0 rounded-full bg-success motion-safe:animate-pulse"
           />
           Listening
         </span>
@@ -196,7 +200,7 @@ export function NarrationSwitch({
             render={
               <button
                 aria-label="About narration"
-                className="-ml-1 flex size-5 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="liquid-focus -ml-1 flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast ease-out hover:text-foreground"
                 type="button"
               />
             }
@@ -238,15 +242,25 @@ export function NarrationNotice({
 }) {
   const sentence = narrationNoticeSentence(narration, language);
   if (!sentence) return null;
+  const NoticeIcon =
+    narration.supported && narration.on && !narration.noMicrophone
+      ? IconMicrophone
+      : IconMicrophoneOff;
   return (
+    // A quiet line with its own icon, not a docked band: the window's chrome is already the surface it sits on.
     <p
       className={cn(
-        "border-b border-border bg-muted/40 px-3 py-2 text-muted-foreground text-sm",
+        "flex items-start gap-2 px-3 py-1 text-pretty text-muted-foreground text-xs max-sm:text-sm",
         className,
       )}
       role="status"
     >
-      {sentence}
+      <NoticeIcon
+        aria-hidden="true"
+        className="mt-px size-3.5 shrink-0 max-sm:mt-0.5"
+        stroke={1.75}
+      />
+      <span className="min-w-0">{sentence}</span>
     </p>
   );
 }
@@ -320,7 +334,7 @@ export function NarrationRow({
               {/* Decorative: the word beside it says it is live. */}
               <span
                 aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-emerald-500 motion-safe:animate-pulse"
+                className="size-1.5 shrink-0 rounded-full bg-success motion-safe:animate-pulse"
               />
               {sentence}
             </span>

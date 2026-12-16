@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FieldError } from "@/components/connections/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -168,20 +169,22 @@ export function TabStrip({
     act();
   };
   /*
-   * Drawn as a desktop browser's tabs: the strip is the window's frame colour, and the tab that shows is the page's own
-   * colour, open at the bottom into the toolbar beneath it, so the two read as one sheet the tab sits on. The others are
-   * quieter until hovered.
+   * Drawn as capsules on the window's chrome: the tab that shows is a raised card, the others are quiet until hovered.
+   * No rule under the strip. The chrome it sits on (a tonal, rounded group the screen draws) is what sets it apart from
+   * the page.
    */
   return (
-    <div className="flex min-w-0 items-end gap-1 border-border border-b bg-sidebar px-2 pt-1.5">
+    <div
+      className="flex min-w-0 items-center gap-1 px-2 pt-2"
+      data-slot="browser-tabs"
+    >
       {start ? (
-        <div className="flex shrink-0 items-center self-center pb-1.5">
-          {start}
-        </div>
+        <div className="flex shrink-0 items-center empty:hidden">{start}</div>
       ) : null}
+      {/* The padding is room for a tab's focus ring inside the scroller, which would clip it. */}
       <div
         aria-label="Tabs"
-        className="-mb-px flex min-w-0 items-end gap-0.5 overflow-x-auto"
+        className="-m-1 flex min-w-0 items-center gap-1 overflow-x-auto p-1"
         role="tablist"
       >
         {tabs.map((tab, index) => {
@@ -190,21 +193,21 @@ export function TabStrip({
             <div
               key={tab.id}
               className={cn(
-                "group/tab flex h-8 w-52 min-w-24 shrink items-center gap-1 rounded-t-[10px] border border-transparent border-b-0 pl-2.5 transition-colors",
+                "group/tab flex h-8 w-52 min-w-28 shrink items-center gap-1.5 rounded-full border border-transparent pl-3 transition-colors duration-fast ease-out",
                 tab.active
-                  ? "border-border bg-background text-foreground"
-                  : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+                  ? "liquid-card text-foreground"
+                  : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
               )}
             >
               <IconWorld
                 aria-hidden="true"
-                className="size-3.5 shrink-0 opacity-60"
+                className="size-3.5 shrink-0 text-muted-foreground"
               />
               <button
                 aria-controls={panelId(ids)}
                 aria-keyshortcuts="Delete"
                 aria-selected={tab.active}
-                className="min-w-0 flex-1 truncate rounded-md py-1 pr-1 text-left text-[0.8rem] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="liquid-focus min-w-0 flex-1 truncate rounded-full py-1 pr-1 text-left font-medium text-xs"
                 disabled={disabled}
                 id={tabId(ids, tab.id)}
                 onClick={() => {
@@ -225,7 +228,7 @@ export function TabStrip({
               <Button
                 aria-hidden="true"
                 className={cn(
-                  "mr-1 rounded-full",
+                  "mr-1",
                   // Shown on the tab that shows and the one under the pointer, as a desktop browser does.
                   !tab.active &&
                     "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
@@ -245,7 +248,7 @@ export function TabStrip({
       </div>
       <Button
         aria-label="New tab"
-        className="mb-1 self-center"
+        className="shrink-0"
         disabled={disabled}
         onClick={onNew}
         size="icon-sm"
@@ -322,7 +325,7 @@ export function AddressBar({
   onGo: (url: string) => void;
   onMove: (action: "back" | "forward" | "reload") => void;
   clear?: { disabled: boolean; ask: () => void };
-  /** Where the bar shares its row with other controls, the row draws the border instead. */
+  /** Where the bar shares its row with other controls, the row sets the padding instead. */
   className?: string;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -336,10 +339,7 @@ export function AddressBar({
   return (
     <form
       aria-label="Address bar"
-      className={cn(
-        "flex items-center gap-0.5 border-border border-b bg-background px-2 py-1.5",
-        className,
-      )}
+      className={cn("flex items-center gap-0.5 px-2 py-2", className)}
       onSubmit={(event) => {
         event.preventDefault();
         if (still) return;
@@ -390,8 +390,8 @@ export function AddressBar({
           <IconEraser />
         </Button>
       ) : null}
-      {/* A pill in the window's frame colour, as a desktop browser's address bar is, lit like a field while typed in. */}
-      <InputGroup className="ml-1.5 h-8 min-w-0 flex-1 rounded-full border-transparent bg-muted/70 text-sm shadow-none transition-colors has-[[data-slot=input-group-control]:focus-visible]:bg-background dark:bg-input/40">
+      {/* A capsule, as a desktop browser's address bar is. Its fill and its focus ring are the field's own. */}
+      <InputGroup className="ml-1.5 h-8 min-w-0 flex-1 rounded-full text-sm">
         <InputGroupInput
           aria-label="Address"
           ref={input}
@@ -463,12 +463,8 @@ export function ClearBrowserDialog({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        {...(stacked
-          ? {
-              overlayClassName:
-                "bg-black/20 supports-backdrop-filter:backdrop-blur-sm",
-            }
-          : {})}
+        // The scrim's own colour, said again only so the backdrop exists over another dialog.
+        {...(stacked ? { overlayClassName: "liquid-scrim" } : {})}
       >
         <DialogHeader>
           <DialogTitle>Clear this browser?</DialogTitle>
@@ -479,17 +475,11 @@ export function ClearBrowserDialog({
         </DialogHeader>
         {clear.error ? (
           <DialogBody className="mt-4">
-            <p className="text-destructive text-sm" role="alert">
-              {clear.error.message}
-            </p>
+            <FieldError>{clear.error.message}</FieldError>
           </DialogBody>
         ) : null}
         <DialogFooter className="mt-4">
-          <Button
-            onClick={() => onOpenChange(false)}
-            size="sm"
-            variant="outline"
-          >
+          <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
             Cancel
           </Button>
           <Button

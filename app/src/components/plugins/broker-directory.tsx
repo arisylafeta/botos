@@ -3,29 +3,38 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, type LinkOptions, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import {
+  DelayedShimmer,
+  InlineNotice,
+  SearchField,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { ShimmerBar } from "@/components/liquid";
 import {
   type ConnectInNewTab,
   useConnectInNewTab,
 } from "@/components/plugins/connect-in-new-tab";
-import { AppInitial } from "@/components/plugins/plugin-logo";
+import { LogoTile, PluginLogo } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useManagePaths } from "@/lib/manage-paths";
+import {
+  type DirectoryAppState,
+  directoryAppState,
+  directoryConnect,
+} from "@/lib/plugins/directory-state";
 import {
   consentBreadth,
   coverageWarning,
@@ -42,11 +51,6 @@ import {
   type PluginsProvider,
   providerVocabulary,
 } from "@/lib/plugins/provider-vocabulary";
-import {
-  type DirectoryAppState,
-  directoryAppState,
-  directoryConnect,
-} from "@/lib/plugins/directory-state";
 import {
   type ComposioApp,
   composioAppsQueryOptions,
@@ -74,7 +78,7 @@ import {
  * mistake wearing a conditional.
  */
 /** Placeholder rows while the directory loads: enough to fill the view, not to suggest a count. */
-const LOADING_ROWS = ["a", "b", "c", "d", "e", "f"];
+const LOADING_ROWS = [96, 132, 84, 148, 108, 120];
 
 export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
   // The provider's client, which is the app's own one; a screen mounted under another is refetched there.
@@ -263,15 +267,15 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
         title="Apps"
       >
         {enableError || tabError ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <InlineNotice className="mt-3 break-words">
             {enableError ?? tabError}
-          </p>
+          </InlineNotice>
         ) : null}
 
-        <Input
-          aria-label="Search apps"
-          className="mt-4"
-          onChange={(event) => setSearch(event.target.value)}
+        <SearchField
+          className="mt-3"
+          label="Search apps"
+          onChange={setSearch}
           placeholder="Search by app name"
           value={search}
         />
@@ -282,26 +286,33 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
          * nothing on it. They assert nothing, so no sentence claims anything mid-fetch.
          */}
         {apps.isPending ? (
-          <div aria-busy="true" aria-label="Loading apps" role="status">
-            <PageRows>
-              {LOADING_ROWS.map((key, index) => (
-                <React.Fragment key={key}>
+          <DelayedShimmer label="Loading apps">
+            {/* The count's line, then rows as tall as real ones, so the list arrives in place. */}
+            <div className="mt-3 flex h-4 items-center px-1">
+              <ShimmerBar h={10} w={168} />
+            </div>
+            <PageRows className="mt-2">
+              {LOADING_ROWS.map((width, index) => (
+                <React.Fragment key={width}>
                   {index > 0 ? <Separator /> : null}
-                  <Item size="sm">
-                    <ItemMedia variant="icon">
-                      <Skeleton className="size-full" />
-                    </ItemMedia>
-                    <ItemContent className="gap-1.5">
-                      <Skeleton className="h-3.5 w-32" />
-                      <Skeleton className="h-3 w-64" />
-                    </ItemContent>
-                  </Item>
+                  <div className="flex min-h-16 items-center gap-3 px-3 py-3">
+                    <ShimmerBar h={36} radius={8} w={36} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <ShimmerBar h={12} w={width} />
+                      <ShimmerBar h={10} w="64%" />
+                    </div>
+                    <ShimmerBar h={32} round w={56} />
+                  </div>
                 </React.Fragment>
               ))}
             </PageRows>
-          </div>
+          </DelayedShimmer>
         ) : apps.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => void apps.refetch()}
+            retrying={apps.isFetching}
+          >
             {/*
              * The server's own sentence, as the enable failure above already does. A keyless
              * deployment is refused with one naming the key's environment variable, and that name is
@@ -309,7 +320,7 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
              * stays as the fallback for a failure that arrived carrying no message of its own.
              */}
             {apps.error.message || directoryReadFailure(provider)}
-          </p>
+          </InlineNotice>
         ) : listed.length === 0 ? (
           <PageEmpty
             icon={query ? IconSearch : IconPlug}
@@ -322,7 +333,7 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
         ) : (
           <>
             {/* How many there are, before the list: with no search, this is the whole directory. */}
-            <p className="mt-4 text-muted-foreground text-xs">
+            <p className="mt-3 px-1 text-muted-foreground text-xs tabular-nums">
               {query
                 ? `${listed.length.toLocaleString()} ${listed.length === 1 ? "match" : "matches"}`
                 : `${listed.length.toLocaleString()} apps. Search by name to narrow them.`}
@@ -342,16 +353,21 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
                     <Item data-testid={`directory-${entry.slug}`} size="sm">
                       {/* The vendor's own mark where the broker supplies one, and its initial where it
                         does not, so a list of third parties still has a fixed left edge. */}
-                      <ItemMedia variant={entry.logo ? "image" : "icon"}>
-                        {entry.logo ? (
-                          <img alt="" src={entry.logo} />
-                        ) : (
-                          <AppInitial name={entry.name} />
-                        )}
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{entry.name}</ItemTitle>
-                        <ItemDescription>{entry.description}</ItemDescription>
+                      <LogoTile className="self-start">
+                        <PluginLogo logo={entry.logo} name={entry.name} />
+                      </LogoTile>
+                      <ItemContent className="min-w-0">
+                        {/* The size of the decision, stated before it is made: an app is not one
+                          tool, and "167 actions" is what says so. */}
+                        <ItemTitle className="w-auto flex-wrap gap-x-2 gap-y-0">
+                          <span className="min-w-0 truncate">{entry.name}</span>
+                          <span className="font-normal text-muted-foreground text-xs tabular-nums">
+                            {entry.actionCount} actions
+                          </span>
+                        </ItemTitle>
+                        <ItemDescription className="max-sm:line-clamp-3">
+                          {entry.description}
+                        </ItemDescription>
                         <KeyNeededNote app={entry} />
                         {entry.enabled ? null : <CoverageNote app={entry} />}
                         {entry.enabled ? null : <BreadthNote app={entry} />}
@@ -359,12 +375,8 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
                           <SignInNote name={entry.name} tab={tab} />
                         ) : null}
                       </ItemContent>
-                      <ItemActions>
-                        {/* The size of the decision, stated before it is made: an app is not one
-                          tool, and "167 actions" is what says so. */}
-                        <span className="text-muted-foreground text-xs">
-                          {entry.actionCount} actions
-                        </span>
+                      {/* On the title's line at every width: one press or one word, never a pile. */}
+                      <ItemActions className="shrink-0 self-start">
                         {/*
                          * An app this deployment already has says where it stands rather than
                          * offering Add again. A second Add would ask the server to record an app it
@@ -376,7 +388,7 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
                             disabled={isAdding || (mine && tab.pending)}
                             onClick={() => add(entry)}
                             size="sm"
-                            variant="outline"
+                            variant="secondary"
                           >
                             {isAdding ? "Adding…" : "Add"}
                           </Button>
@@ -486,34 +498,42 @@ function DirectoryRowState({
   opening: boolean;
   waiting: boolean;
 }) {
-  if (state.kind === "loading") return null;
+  // Still being read: the pill's box, so the column's edge does not move when the word arrives.
+  if (state.kind === "loading")
+    return (
+      <span aria-hidden="true" className="flex h-8 items-center">
+        <ShimmerBar h={20} round w={64} />
+      </span>
+    );
   if (state.kind === "added")
-    return <span className="text-muted-foreground text-xs">Added</span>;
+    return (
+      <span className="flex h-8 items-center">
+        <StatusPill>Added</StatusPill>
+      </span>
+    );
   if (state.kind === "connected")
     return (
-      <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-        {/* Decorative: the word beside it already says which. */}
-        <span
-          aria-hidden="true"
-          className="size-1.5 rounded-full bg-emerald-500"
-        />
-        Connected
+      <span className="flex h-8 items-center">
+        <StatusPill dot tone="success">
+          Connected
+        </StatusPill>
       </span>
     );
   return (
     <>
-      <span
-        className="text-muted-foreground text-xs"
+      {/* Said by the button beside it on a phone, where the two would crowd the app's name. */}
+      <StatusPill
+        className="max-sm:sr-only"
         data-testid="directory-not-connected"
       >
         {personal ? "Not connected" : "Added, not connected"}
-      </span>
+      </StatusPill>
       {connectLink ? (
         <Button
           render={<Link {...connectLink} />}
           aria-label={`Connect ${name}`}
           size="sm"
-          variant="outline"
+          variant="secondary"
         >
           Connect
         </Button>
@@ -523,7 +543,7 @@ function DirectoryRowState({
           disabled={opening}
           onClick={onConnect}
           size="sm"
-          variant="outline"
+          variant="secondary"
         >
           {waiting
             ? `Waiting for ${name}…`
@@ -543,7 +563,7 @@ function SignInNote({ name, tab }: { name: string; tab: ConnectInNewTab }) {
       <p className="text-xs" role="status">
         This browser blocked the tab.{" "}
         <a
-          className="underline underline-offset-2"
+          className="liquid-focus rounded-xs underline decoration-foreground/30 underline-offset-2 transition-colors duration-fast ease-out hover:decoration-foreground"
           href={tab.blockedUrl}
           rel="noreferrer"
           target="_blank"
