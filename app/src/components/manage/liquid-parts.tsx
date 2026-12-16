@@ -5,6 +5,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
+import { SegmentedTabs, type SegmentedTabsProps } from "@/components/liquid";
 import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
@@ -289,6 +290,32 @@ export function PrimaryAction({
       key={theme}
       material="tinted"
       size={size}
+      {...props}
+    />
+  );
+}
+
+/**
+ * The foundation's `SegmentedTabs` (the kit's travelling lens), with the lens given an opaque
+ * colour in the dark theme.
+ *
+ * The kit reads the lens's colour from the flat highlight's computed background and keeps only
+ * its red, green and blue (`glass-lens.tsx`: `color = [c[0], c[1], c[2]]`). The foundation's
+ * highlight is `--glass-card-fill`, which in dark is the foreground at 5.5%: with the alpha
+ * dropped that is near-white, so the lens crossed the track as a white pill with its label lost.
+ * The same tone mixed into the background, opaque, travels as the pill that rests there.
+ * Requested of Area A for the wrapper itself; this goes when that lands.
+ */
+export function ViewTabs<T extends string>({
+  className,
+  ...props
+}: SegmentedTabsProps<T>) {
+  return (
+    <SegmentedTabs<T>
+      className={cn(
+        "dark:[&_[data-glass-highlight]]:bg-[color-mix(in_oklch,var(--background),var(--foreground)_9%)]",
+        className,
+      )}
       {...props}
     />
   );

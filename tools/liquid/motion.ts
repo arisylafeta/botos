@@ -489,7 +489,9 @@ export const SCENARIOS: Scenario[] = [
     viewport: "desktop",
     run: async (page) => {
       const t = await first(page, "role select", (p) =>
-        p.locator('main [role="combobox"]:not([disabled]):not([data-disabled])'),
+        p.locator(
+          'main [role="combobox"]:not([disabled]):not([data-disabled])',
+        ),
       );
       await t.click();
       await settle(page, 600);

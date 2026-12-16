@@ -20,8 +20,12 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { SegmentedTabs } from "@/components/liquid";
-import { InlineNotice, PrimaryAction } from "@/components/manage/liquid-parts";
+
+import {
+  InlineNotice,
+  PrimaryAction,
+  ViewTabs,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -237,7 +241,7 @@ function IdentityProvidersPage() {
                 direct child of DialogContent and keeps scrolling. */}
             <form id={formId} onSubmit={submit}>
               <FieldGroup>
-                <SegmentedTabs
+                <ViewTabs
                   aria-label="Protocol"
                   className="self-start"
                   onValueChange={(protocol) => setDraft({ ...draft, protocol })}

@@ -25,8 +25,8 @@ import {
 } from "@/components/audit/audit-filters";
 import { AuditTable } from "@/components/audit/audit-table";
 import { PageEmpty, PageShell } from "@/components/layout/page-shell";
-import { SegmentedTabs } from "@/components/liquid";
-import { InlineNotice } from "@/components/manage/liquid-parts";
+
+import { InlineNotice, ViewTabs } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -306,7 +306,7 @@ export function AuditPage({
     <PageShell
       action={
         recording ? (
-          <SegmentedTabs
+          <ViewTabs
             aria-label="Activity views"
             onValueChange={setPageView}
             options={PAGE_VIEWS}
@@ -460,7 +460,7 @@ export function AuditPage({
                          * choice is a menu.
                          */}
                         <div className="hidden xl:flex">
-                          <SegmentedTabs
+                          <ViewTabs
                             aria-label="View"
                             onValueChange={(next) =>
                               setView(

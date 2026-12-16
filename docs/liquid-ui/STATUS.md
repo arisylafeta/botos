@@ -10,7 +10,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | review round 2 | 2 | — | green · green · — |
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | not started | — | — | — |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
-| D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
+| D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | done (review round 4) | 4 | round 3–4 (33 runs; light, dark, 390px, reduced motion) | green · green · green |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
 
@@ -71,13 +71,21 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Admin layout + nav | not started | |
-| People, permissions, approvals policy, boundaries | not started | |
-| Credentials, computers, providers, identity providers, enterprise | not started | |
-| Plugins, skills, components, learning, proactive, playground, audit, what-if | not started | |
+| Admin layout + nav | done | Sidebar is the foundation's glass rail; Overview is grouped pressable glass cards |
+| People, permissions, approvals policy, boundaries | done | Phone rows are one line with one "…" menu; switches on their title's line; rule and guidance removal ask through `useConfirm()`; "Boundaries need Bot computers" state when the feature is off. The approvals policy card itself is B's `approvals/team-settings` |
+| Credentials, computers, providers, identity providers, enterprise | done | Vault revoke asks first (new confirm); Computers has a designed "Bot computers are off" state and one menu per row on a phone. `/admin/enterprise` redirects to Overview |
+| Plugins, skills, components, learning, proactive, playground, audit, what-if | done | Glass tabs (`ViewTabs` over `SegmentedTabs`) on Learning, Activity views (from 1280px; a select below), Playground, Identity providers; Activity table is one card with pill decisions on a phone; skill pages save from a floating bar |
+
+Area D kit: `components/manage/liquid-parts.tsx` (`surface.*` names for the foundation's classes, `InlineNotice`, `StatusPill`, `StatTile`, `PrimaryAction` with a flat disabled state, `FormActionBar`, `CodeChip`, `Monogram`). After integration `InlineNotice`/`StatusPill` can become re-exports of `@/components/liquid`'s `Notice`/`Pill` (same props).
+
+Shared tooling touched (append-only): `tools/liquid/motion.ts` gained `admin-route-transition`, `admin-row-menu`, `admin-chip-popover`, `admin-dialog`, `admin-tabs`, `admin-select`, `admin-overview-hover`, `admin-form-typing` (between `scroll` and A's block).
 
 Open issues:
--
+- Performance, software GL only: glass tabs at 1440px in light never reached the 45 fps median target (15–30 across four runs); a dialog's first open and a first visit to a route each cost one long task over 100ms in the dev server; p5 is under 30 on tabs and dialogs. CLS is 0 everywhere, and Activity's scroll is 59.9 fps once the box is quiet. Nothing was measured on a GPU. See `reviews/D-round-3.md` and `D-round-4.md`.
+- Still `ui/dialog` and not the kit's alert: Reset/Update computer, Delete skill (tests read `role="dialog"` and the title's slot).
+- Turning an app off deletes every grant and does not ask first (a test expects the write at once). A product decision.
+- The preview has Bot computers off, so Boundaries, the rule page and the Computers fleet were shot in their "feature off" state and, for the loaded state, with canned reads in the browser.
+- No BEFORE motion baseline for Admin (the baseline run was lost with the OOM kill).
 
 ## E — Settings, auth, onboarding, system states
 
@@ -125,9 +133,14 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling).
 - [x] (QA lead 14:50, 15:00, 15:30) — see "What every area gets" above and `reviews/A-round-2.md` for each directive.
 
-- [ ] (D, URGENT, every area) `app/index.html` — **every `.liquid-field` (inputs, textareas, select triggers) loses its fill, hairline and radius on any page that mounts a kit glass control.** The kit's `<GlassStyles>` is a React 19 hoisted `<style precedence="default">` that React inserts at the very start of `<head>`, before the app stylesheet, and it contains `@layer components{…}`. That makes `components` the first declared and so the weakest layer, below `base`, and Tailwind's reset (`input{background:transparent;border:0 solid;border-radius:0}`) outranks every layered `.liquid-*` rule that competes with it. Seen on `/admin/credentials/new` (the Secret field is invisible), Learning, New skill, Activity search. Verified fix (computed style goes from `0px`/transparent to `1px`/4% fill/10px): put this first in `<head>` of `app/index.html`: `<style data-precedence="layer-order" data-href="layer-order">@layer theme, base, components, utilities;</style>`. The `data-precedence` attribute matters: React inserts its hoisted styles after the last node that has one, so the order statement stays first. A plain `<style>` does not work (React prepends before it). D runs its preview with this line applied locally (uncommitted, `skip-worktree`) — 2026-12-16
-- [ ] (D) `components/layout/page-shell.tsx` — the sticky bar's copy of the page title is a second element with the same text (`<span aria-hidden>`), so `getByText("<title>")` now finds two and `tests/arcade-directory-screen.test.tsx` ("Browse apps") and `tests/personal-app-page.test.tsx` ("Not an app") fail on this branch. Either render it only once the heading has scrolled away, or change those two tests to query the heading by role — 2026-12-16
-- [ ] (D) `ui/switch` — dark theme: the on state is a white track with a black thumb, the loudest element on Permissions (16 of them). PLAN §1.2 asks for the kit `Switch` or a quieter on-colour — 2026-12-16
+- [x] (D, every area) `app/index.html` — cascade layer order declared first in `<head>` — fixed by A in `2480710b`; verified on Admin (fields keep fill, hairline and radius beside kit glass).
+- [x] (D) `components/layout/page-shell.tsx` — the title is in the document once — `2480710b`; the two tests pass on D.
+- [x] (D) `ui/switch` — dark on-state — `10b4cd7d`; verified on Permissions.
+- [ ] (D) `components/ui/item.tsx` — `ItemTitle` is `line-clamp-1 flex w-fit`: `display: flex` cancels the clamp, so a long title wraps instead of ending in an ellipsis. D wraps titles in `<span className="truncate">` at its call sites; `min-w-0 max-w-full` plus a truncating child in the primitive would fix every list at once — 2026-12-16
+- [ ] (D) `components/liquid/primary-button.tsx`, `icon-button.tsx` — a disabled tinted glass button is only faded by the kit (`disabled:opacity-40`), keeps its rim and reads as a broken grey control. D's `PrimaryAction` (`components/manage/liquid-parts.tsx`) draws a flat `bg-inset text-muted-foreground` capsule of the same size while disabled; the same in the shared wrappers would cover every area — 2026-12-16
+- [ ] (D) `components/layout/page-parts.tsx` — `PageEmpty` directly under a row of stat tiles (Routines admin, "No check-ins yet") is the heaviest block on the page; a lighter fill or the `inline` variant's weight at full size would sit better — 2026-12-16
+- [ ] (D, **dark-mode defect, every area**) `components/liquid/segmented-tabs.tsx` — in the dark theme with motion on, the travelling lens is a solid white pill and the selected label vanishes into it until the lens settles (not visible in reduced-motion screenshots). The kit takes the lens colour from the highlight's computed background and drops its alpha (`glass-lens.tsx`: `color = [c[0], c[1], c[2]]`); `highlightClassName="bg-(--glass-card-fill)"` is the foreground at 5.5% in dark, so near-white. Give the highlight an opaque colour in dark, e.g. `dark:bg-[color-mix(in_oklch,var(--background),var(--foreground)_9%)]`. D works around it with `ViewTabs` in `components/manage/liquid-parts.tsx` (frames before/after in `reviews/D-round-4.md`) — 2026-12-16
+- [ ] (D, FYI) `components/liquid/segmented-tabs.tsx` — the kit's lens measured 15–30 fps median with 24–32 long tasks (up to 197ms) on Automatic learning's four tabs at 1440px in software GL on the loaded box, and 59.9 fps with reduced motion. Worth one check on a real GPU; numbers in `reviews/D-round-3.md` — 2026-12-16
 
 ## Requests between areas (non-A)
 
@@ -136,6 +149,7 @@ Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
 - [ ] (D → E) `components/states/inline-notice.tsx` — D's `InlineNotice` in `components/manage/liquid-parts.tsx` has the same props and drawing as yours (your branch is not in D's tree). After integration, D's becomes a re-export of yours; please keep `action`, `onRetry`, `retryLabel`, `retrying`, `title`, `tone`, and allow a notice with a `title` and no children.
 - [ ] (D → E) `components/states/forbidden.tsx` — `admin/route.tsx` still redirects a member to `/` silently; after integration D renders `Forbidden` there (needs your component in the tree).
 - [ ] (D → B) `components/approvals/team-settings.tsx` — drawn by `/admin/approvals`: the six identical "Members choose" selects in one card need the row/`SegmentedTabs` treatment from PLAN §4.2; D styles only the page around it.
+- [ ] (D → B) `components/approvals/team-settings.tsx` — at 390px "Commands on members' computers, at most" is squeezed to three lines by its select and its description is cut; let the select drop under the label there. Same for "Sending to other people".
 
 ## Mobile QA findings (from F)
 

@@ -38,12 +38,7 @@ import {
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
 import { QuietRow } from "@/components/learning/quiet-row";
-import {
-  Loading,
-  SegmentedTabs,
-  ShimmerBar,
-  ShimmerText,
-} from "@/components/liquid";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
 import {
   FormActionBar,
   InlineNotice,
@@ -52,6 +47,7 @@ import {
   StatTile,
   StatusPill,
   surface,
+  ViewTabs,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -461,7 +457,7 @@ export function LearningPage() {
         aria-label="Automatic learning"
         className="-mx-4 -my-1 flex flex-row overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0"
       >
-        <SegmentedTabs
+        <ViewTabs
           aria-label="Automatic learning views"
           className="shrink-0 max-sm:hidden"
           onValueChange={setView}
@@ -469,7 +465,7 @@ export function LearningPage() {
           size="md"
           value={view}
         />
-        <SegmentedTabs
+        <ViewTabs
           aria-label="Automatic learning views"
           className="shrink-0 sm:hidden"
           onValueChange={setView}

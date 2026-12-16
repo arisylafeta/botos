@@ -7,7 +7,6 @@ import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import {
   Loading,
   type SegmentedTabOption,
-  SegmentedTabs,
   ShimmerText,
   useConfirm,
 } from "@/components/liquid";
@@ -16,6 +15,7 @@ import {
   PrimaryAction,
   StatusPill,
   surface,
+  ViewTabs,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -306,7 +306,7 @@ function PlaygroundPage() {
       {/* On a phone the two panes are two tabs, so the preview is one tap from the editor and not
           a long scroll below it. */}
       <div className="flex px-4 pt-3 md:px-6 lg:hidden">
-        <SegmentedTabs
+        <ViewTabs
           aria-label="Pane"
           className="w-full"
           onValueChange={setPane}
@@ -353,7 +353,7 @@ function PlaygroundPage() {
            */}
           <div className={cn(CARD, "flex flex-col gap-3 p-4")}>
             <div className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <SegmentedTabs
+              <ViewTabs
                 aria-label="Code"
                 className="max-sm:w-full"
                 onValueChange={setEditor}
