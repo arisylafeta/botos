@@ -43,7 +43,8 @@ export function PrimaryButton({
       className={cn(SIZE[size ?? "md"], className)}
       data-slot="primary-button"
       render={child ? cloneElement(child, { children: undefined }) : undefined}
-      {...rest}
+      // The kit button's native props are a button's own; only its glass knobs were dropped.
+      {...(rest as React.ComponentProps<typeof Button>)}
     >
       {iconPosition === "start" ? icon : null}
       {content}

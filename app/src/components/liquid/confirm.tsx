@@ -50,26 +50,33 @@ type Asked = { options: ConfirmOptions; answer: (agreed: boolean) => void };
  */
 export function useConfirm(): UseConfirm {
   const queue = useRef<Asked[]>([]);
+  // The question on screen, also in a ref so asking never depends on a render having happened.
+  const current = useRef<Asked | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [open, setOpen] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
 
-  const confirm = useCallback((options: ConfirmOptions) => {
-    return new Promise<boolean>((resolve) => {
-      const next: Asked = { options, answer: resolve };
-      setAsked((current) => {
-        if (current) {
-          queue.current.push(next);
-          return current;
-        }
-        setOpen(true);
-        return next;
-      });
-    });
+  const show = useCallback((next: Asked | null) => {
+    current.current = next;
+    setAsked(next);
+    if (next) setOpen(true);
   }, []);
 
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        const next: Asked = { options, answer: resolve };
+        if (current.current) queue.current.push(next);
+        else show(next);
+      }),
+    [show],
+  );
+
+  // Answered once: a button, then the close it causes, must not answer twice.
   const answer = (agreed: boolean) => {
-    asked?.answer(agreed);
+    const question = current.current;
+    if (!question || !open) return;
+    question.answer(agreed);
     setOpen(false);
   };
 
@@ -77,14 +84,12 @@ export function useConfirm(): UseConfirm {
     <AlertDialog.Root
       onOpenChange={(next) => {
         // Escape, or anything else that closes it without a button: the answer is no.
-        if (!next && open) answer(false);
+        if (!next) answer(false);
       }}
       // Once the pane has left, the next question in line is asked.
       onOpenChangeComplete={(next) => {
         if (next) return;
-        const following = queue.current.shift() ?? null;
-        setAsked(following);
-        if (following) setOpen(true);
+        show(queue.current.shift() ?? null);
       }}
       open={open}
     >

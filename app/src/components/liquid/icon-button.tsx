@@ -45,7 +45,8 @@ export function GlassIconButton({
       data-slot="glass-icon-button"
       size={size === "md" ? "icon-lg" : "icon-sm"}
       variant={material === "tinted" ? "default" : "secondary"}
-      {...rest}
+      // The kit button's native props are a button's own; only its glass knobs were dropped.
+      {...(rest as React.ComponentProps<typeof Button>)}
     >
       {icon}
     </Button>
