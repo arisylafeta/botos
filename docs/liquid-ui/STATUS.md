@@ -117,6 +117,7 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (C) `ui/select` trigger at 32px inside a row — with the select re-skin, in progress.
 - [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling); the integrator may want to pin it.
 - [ ] (F) `components/liquid` — one shared `InlineNotice` (tone error/warning/info/success, `onRetry`, `action`, `quiet`), `StatusPill`/`StatusDot` and `PrimaryAction` (tinted `GlassButton` on `--primary`, keyed on the theme). C, D, E and F each drew their own with the same props (`components/bots/liquid.tsx`, `components/manage/liquid-parts.tsx`, `components/states/inline-notice.tsx`, `components/connections/liquid-parts.tsx`); F re-exports from yours once it exists — 2026-12-16
+- [ ] (F, confirms E's report, **every F screen is affected**) `app/index.html` — pin the cascade layer order before anything else in `<head>`: `<style>@layer properties, theme, base, components, utilities;</style>`. Every F page mounts a kit control (the header's tinted glass button), the kit then hoists a sheet starting with `@layer components`, and `.liquid-card` hairlines and `.liquid-field` fills and borders disappear (Add server shows three inputs with no box). F verified the one-line pin in the browser: with it the cards and fields draw as designed. F's screenshot tools inject the pin until it lands; F adds no local borders — 2026-12-16
 
 ## Requests between areas (non-A)
 
