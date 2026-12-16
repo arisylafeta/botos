@@ -3,6 +3,7 @@ import {
   IconChevronRight,
   IconClock,
   IconHistory,
+  IconLoader2,
   IconMessage,
   IconMessageOff,
   IconPlayerPlay,
@@ -11,11 +12,12 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import {
   FieldError,
   InlineNotice,
   type PillTone,
+  PrimaryAction,
   StatusPill,
   TONE_TEXT,
 } from "@/components/connections/liquid-parts";
@@ -26,22 +28,13 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { useConfirm } from "@/components/liquid";
 import { DeleteRow } from "@/components/routines/delete-row";
 import { routinesOf } from "@/components/routines/new-routine-page";
 import {
   RoutineDetailMissing,
   useDeletedHere,
 } from "@/components/routines/routine-detail-missing";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Item,
   ItemActions,
@@ -68,7 +61,7 @@ import {
 } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
-import { lastRunLabel, RUN_SOURCE, RunStatus } from "./routine-runs";
+import { lastRunLabel, RUN_SOURCE, RunPill } from "./routine-runs";
 
 /** The browser's own time zone, for saying a schedule's only where it differs. */
 export function viewerTimeZone(): string {
@@ -133,39 +126,37 @@ function RoutineRuns({ routine }: { routine: RoutineRecord }) {
           {runs.data.map((run, index) => (
             <Fragment key={run.id}>
               {index > 0 ? <Separator /> : null}
-              <Item size="sm">
-                <ItemContent>
-                  <ItemTitle>
-                    <RunStatus status={run.status} />
-                  </ItemTitle>
-                  {/* The dot's width and its gap, so the lines under a status start at its word. */}
-                  <ItemDescription className="pl-3.5 tabular-nums">
-                    {RUN_SOURCE[run.source] ?? "Scheduled"} ·{" "}
+              {/* The row is the way to the conversation it ran in, while there is one. */}
+              <Item
+                render={
+                  routine.channel.gone ? undefined : (
+                    <Link
+                      params={{ channelId: routine.channel.id }}
+                      to="/channel/$channelId"
+                    />
+                  )
+                }
+                size="sm"
+              >
+                <ItemContent className="min-w-0">
+                  <ItemTitle>{RUN_SOURCE[run.source] ?? "Scheduled"}</ItemTitle>
+                  <ItemDescription className="line-clamp-none tabular-nums">
                     {relativeTime(run.startedAt)}
+                    {run.error ? ` · ${run.error}` : null}
                   </ItemDescription>
-                  {run.error ? (
-                    <ItemDescription className="line-clamp-none pl-3.5">
-                      {run.error}
-                    </ItemDescription>
-                  ) : null}
                 </ItemContent>
-                {routine.channel.gone ? null : (
-                  <ItemActions>
-                    <Button
-                      render={(props) => (
-                        <Link
-                          {...props}
-                          params={{ channelId: routine.channel.id }}
-                          to="/channel/$channelId"
-                        />
-                      )}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      Open conversation
-                    </Button>
-                  </ItemActions>
-                )}
+                <ItemActions className="shrink-0 self-start sm:self-center">
+                  <RunPill status={run.status} />
+                  {routine.channel.gone ? null : (
+                    <>
+                      <span className="sr-only">Open conversation</span>
+                      <IconChevronRight
+                        aria-hidden="true"
+                        className="size-4 text-muted-foreground"
+                      />
+                    </>
+                  )}
+                </ItemActions>
               </Item>
             </Fragment>
           ))}
@@ -233,7 +224,8 @@ export function RoutineRoutePage({
 /**
  * Everything about one scheduled routine: switched, run, read back and deleted, each the same write
  * it always was. The switch takes effect when switched, Run now does real work, and Delete, the last
- * row of the actions, asks first, then returns to the list.
+ * row of the actions, asks first in a glass alert, then returns to the list. A delete that is refused
+ * is said under the card, where Delete can be asked again.
  */
 export function RoutinePage({
   routine,
@@ -250,10 +242,10 @@ export function RoutinePage({
   const setEnabled = useMutation(setRoutineEnabledMutationOptions(queryClient));
   const runNow = useMutation(runRoutineNowMutationOptions(queryClient));
   const remove = useMutation(deleteRoutineMutationOptions(queryClient));
-  const [confirming, setConfirming] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const lastRun = lastRunLabel(routine.lastRun);
   const next = nextRunWords(routine);
-  const failure = setEnabled.error ?? runNow.error;
+  const failure = setEnabled.error ?? runNow.error ?? remove.error;
   const does = routineDoes(routine);
   const facts = [
     {
@@ -336,18 +328,30 @@ export function RoutinePage({
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              {/* Clear but second: the switch above is what this page is for. */}
-              <Button
+              {/*
+               * The page's one bold action, in glass. It says it is on its way while the request is
+               * out: the promise keeps the button pending, and the label says so.
+               */}
+              <PrimaryAction
+                aria-busy={runNow.isPending || undefined}
                 aria-label={`Run the routine scheduled ${routine.schedule} now`}
                 disabled={!routine.enabled || runNow.isPending}
-                onClick={() => runNow.mutate(routine.id)}
-                size="sm"
+                onClick={() =>
+                  // The sentence under the card says a failure, from `runNow.error`.
+                  runNow.mutateAsync(routine.id).catch(() => undefined)
+                }
                 type="button"
-                variant="secondary"
               >
-                <IconPlayerPlay aria-hidden="true" />
+                {runNow.isPending ? (
+                  <IconLoader2
+                    aria-hidden="true"
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <IconPlayerPlay aria-hidden="true" />
+                )}
                 {runNow.isPending ? "Starting…" : "Run"}
-              </Button>
+              </PrimaryAction>
             </ItemActions>
           </Item>
           <Separator />
@@ -427,10 +431,23 @@ export function RoutinePage({
           <DeleteRow
             description="It stops for good."
             label={`Delete the routine scheduled ${routine.schedule}`}
-            onClick={() => {
+            onClick={async () => {
               remove.reset();
-              setConfirming(true);
+              // It names the schedule, the words a person reads first on the row.
+              const agreed = await confirm({
+                title: `Delete "${routine.schedule}"?`,
+                description:
+                  "This routine stops for good. You can't undo this.",
+                confirmLabel: "Delete Routine",
+              });
+              if (!agreed) return;
+              remove.mutate(routine.id, {
+                // Usually the route has gone back already, on the list without it. This is
+                // for a list that couldn't be read again.
+                onSuccess: () => navigate({ ...back, replace: true }),
+              });
             }}
+            pending={remove.isPending}
             title="Delete routine"
           />
         </PageRows>
@@ -454,7 +471,8 @@ export function RoutinePage({
                 <ItemActions
                   className={cn(
                     "max-w-[60%] text-right text-sm tabular-nums",
-                    TONE_TEXT[tone],
+                    // A plain fact is the foreground's: only a state worth noticing takes a tone.
+                    tone === "neutral" ? "text-foreground" : TONE_TEXT[tone],
                   )}
                 >
                   {value}
@@ -481,47 +499,7 @@ export function RoutinePage({
 
       <RoutineRuns routine={routine} />
 
-      {/* It names the schedule, the words a person reads first on the row. */}
-      <Dialog onOpenChange={setConfirming} open={confirming}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete "{routine.schedule}"?</DialogTitle>
-            <DialogDescription>
-              This routine stops for good. You can't undo this.
-            </DialogDescription>
-          </DialogHeader>
-          {remove.error ? (
-            <DialogBody className="mt-4">
-              <FieldError>{remove.error.message}</FieldError>
-            </DialogBody>
-          ) : null}
-          <DialogFooter className="mt-4">
-            <Button
-              onClick={() => setConfirming(false)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(routine.id, {
-                  // Usually the route has gone back already, on the list without it. This is
-                  // for a list that couldn't be read again.
-                  onSuccess: () => navigate({ ...back, replace: true }),
-                })
-              }
-              size="sm"
-              type="button"
-              variant="destructive"
-            >
-              {remove.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </PageShell>
   );
 }

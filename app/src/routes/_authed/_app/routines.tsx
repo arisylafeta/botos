@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/layout/page-shell";
+import { CheckInsSwitchSection } from "@/components/routines/check-ins-switch";
 import { NewRoutineButton } from "@/components/routines/new-routine-button";
 import { RoutinesList } from "@/components/routines/routines-list";
-import { CheckInsSection } from "@/components/settings/check-ins";
 
 /**
  * Every Bot's routines on one page: its routines, its goals and its check-ins, as one list. The
@@ -10,7 +10,7 @@ import { CheckInsSection } from "@/components/settings/check-ins";
  * (`bots.$agentId.routines.tsx`). New routine has its own screen at `/routines/new`.
  *
  * Not Admin: a routine is something anybody has, scoped to the signed-in person on every read and
- * write. The switch for every Bot's check-ins at once sits under the list.
+ * write. The switch for every Bot's check-ins at once sits under the list, in a section of its own.
  */
 export const Route = createFileRoute("/_authed/_app/routines")({
   component: RoutinesPage,
@@ -25,7 +25,7 @@ function RoutinesPage() {
     >
       {/* The title row has New routine, so the empty list does not repeat it. */}
       <RoutinesList emptyAction={false} />
-      <CheckInsSection />
+      <CheckInsSwitchSection />
     </PageShell>
   );
 }

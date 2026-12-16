@@ -119,6 +119,24 @@ export function RunStatus({
   );
 }
 
+/** A run's status as a pill at its row's end, its dot pulsing while the run is open. */
+export function RunPill({ status }: { status: RoutineRunRecord["status"] }) {
+  const known = RUN_STATUS[status] ?? RUN_STATUS.skipped;
+  return (
+    <StatusPill
+      className={
+        known.live
+          ? "[&>span]:animate-pulse motion-reduce:[&>span]:animate-none"
+          : undefined
+      }
+      dot
+      tone={known.tone}
+    >
+      {known.text}
+    </StatusPill>
+  );
+}
+
 /** The inset surface a schedule's history sits in, under its row and inside the row's card. */
 const HISTORY = "liquid-inset w-full rounded-[var(--radius-lg)] px-3 py-1.5";
 

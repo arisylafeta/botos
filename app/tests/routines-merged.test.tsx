@@ -574,13 +574,15 @@ test("a schedule's page pauses it, runs it, shows its runs and deletes it", asyn
     }),
   );
   // Delete still asks first.
-  const confirm = await within(document.body).findByRole("dialog", {
+  const confirm = await within(document.body).findByRole("alertdialog", {
     name: 'Delete "Weekdays at 09:00"?',
   });
   expect(writes.map((write) => write.request)).not.toContain(
     "DELETE /api/routines/r1",
   );
-  fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+  fireEvent.click(
+    within(confirm).getByRole("button", { name: "Delete Routine" }),
+  );
   await waitFor(() =>
     expect(writes.map((write) => write.request)).toContain(
       "DELETE /api/routines/r1",
@@ -597,7 +599,7 @@ test("a schedule's page pauses it, runs it, shows its runs and deletes it", asyn
   );
 });
 
-test("a refused delete is said in its confirmation, and Delete can be pressed again", async () => {
+test("a refused delete is said on the page, and Delete can be asked again", async () => {
   serving({ routines: [routine("r1", "expenses")] });
   const served = global.fetch;
   let refuse = true;
@@ -608,23 +610,27 @@ test("a refused delete is said in its confirmation, and Delete can be pressed ag
   }) as typeof fetch;
   const view = draw();
   const details = within(await openSchedule(view));
-  fireEvent.click(
-    details.getByRole("button", {
-      name: "Delete the routine scheduled Weekdays at 09:00",
-    }),
-  );
-  const confirm = within(
-    await within(document.body).findByRole("dialog", {
-      name: 'Delete "Weekdays at 09:00"?',
-    }),
-  );
-  fireEvent.click(confirm.getByRole("button", { name: "Delete" }));
-  expect((await confirm.findByRole("alert")).textContent).toBe(
+  // The question is a glass alert: it closes on its answer, so a refusal is said under the card.
+  const askAndAgree = async () => {
+    fireEvent.click(
+      details.getByRole("button", {
+        name: "Delete the routine scheduled Weekdays at 09:00",
+      }),
+    );
+    const confirm = within(
+      await within(document.body).findByRole("alertdialog", {
+        name: 'Delete "Weekdays at 09:00"?',
+      }),
+    );
+    fireEvent.click(confirm.getByRole("button", { name: "Delete Routine" }));
+  };
+  await askAndAgree();
+  expect((await details.findByRole("alert")).textContent).toBe(
     "Couldn't delete it.",
   );
 
   refuse = false;
-  fireEvent.click(confirm.getByRole("button", { name: "Delete" }));
+  await askAndAgree();
   await waitFor(() =>
     expect(writes.map((write) => write.request)).toContain(
       "DELETE /api/routines/r1",

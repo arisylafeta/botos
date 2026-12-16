@@ -22,6 +22,7 @@ export function DeleteRow({
   description,
   label,
   onClick,
+  pending = false,
 }: {
   title: string;
   /** What deleting takes with it, said before the confirmation asks. */
@@ -29,7 +30,11 @@ export function DeleteRow({
   /** The accessible name, where the title alone doesn't say which one. */
   label?: string;
   onClick: () => void;
+  /** The delete is on its way: the button says so and takes no second press. */
+  pending?: boolean;
 }) {
+  // The title's own verb: Delete, or Remove for a check-in.
+  const verb = title.split(" ", 1)[0] ?? title;
   return (
     <Item size="sm">
       <ItemMedia variant="icon">
@@ -41,14 +46,15 @@ export function DeleteRow({
       </ItemContent>
       <ItemActions>
         <Button
+          aria-busy={pending || undefined}
           aria-label={label ?? title}
+          disabled={pending}
           onClick={onClick}
           size="sm"
           type="button"
           variant="destructive"
         >
-          {/* The title's own verb: Delete, or Remove for a check-in. */}
-          {title.split(" ", 1)[0]}
+          {pending ? `${verb.replace(/e$/, "")}ing…` : verb}
         </Button>
       </ItemActions>
     </Item>
