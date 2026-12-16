@@ -3,6 +3,12 @@ import { IconHelpCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { AuditEvent } from "@/components/audit/audit-cells";
+import { Loading, ShimmerBar } from "@/components/liquid";
+import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { explainAuditEvent, type WhatIfExplained } from "@/lib/what-if/check";
 import { cn } from "@/lib/utils";
+import { explainAuditEvent, type WhatIfExplained } from "@/lib/what-if/check";
 import { OUTCOMES, WhatIfResultView } from "./what-if-result";
 
 /** Whether "Why did this happen?" can answer for a row: one OpenBot's controls decided. */
@@ -84,26 +90,55 @@ export function WhyButton({ event }: { event: AuditEvent }) {
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4 overflow-y-auto">
-            {loading ? null : problem ? (
-              <p className="text-destructive text-sm" role="alert">
-                {problem}
-              </p>
+            {loading ? (
+              // The shape of the answer: what was recorded, the headline, then a card per control.
+              <Loading
+                className="flex flex-col gap-4"
+                label="Loading the answer"
+              >
+                <ShimmerBar h={12} w="70%" />
+                <div className="flex flex-row items-center gap-3">
+                  <ShimmerBar h={36} round w={36} />
+                  <div className="flex flex-1 flex-col gap-2">
+                    <ShimmerBar h={12} w={96} />
+                    <ShimmerBar h={10} w="80%" />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {[0, 1, 2].map((row) => (
+                    <div
+                      className={cn(
+                        surface.inset,
+                        "flex flex-row items-center gap-3 p-3",
+                      )}
+                      key={row}
+                    >
+                      <ShimmerBar h={32} radius={8} w={32} />
+                      <div className="flex flex-1 flex-col gap-2">
+                        <ShimmerBar h={10} w={120} />
+                        <ShimmerBar h={10} w="60%" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Loading>
+            ) : problem ? (
+              <InlineNotice>{problem}</InlineNotice>
             ) : answer ? (
               <div className="flex flex-col gap-4">
                 <div
                   className="flex items-start gap-2 text-sm"
                   data-why-recorded={answer.recorded.outcome}
                 >
-                  <span
-                    className={cn(
-                      "mt-px whitespace-nowrap rounded-full px-2 py-0.5 font-medium text-xs",
+                  <StatusPill
+                    tone={
                       answer.recorded.outcome === "failed"
-                        ? "bg-muted text-muted-foreground"
-                        : OUTCOMES[answer.recorded.outcome].tone,
-                    )}
+                        ? "neutral"
+                        : OUTCOMES[answer.recorded.outcome].pill
+                    }
                   >
                     {RECORDED_WORDS[answer.recorded.outcome]}
-                  </span>
+                  </StatusPill>
                   <span>
                     <span className="font-medium">Then: </span>
                     <span className="text-muted-foreground">
@@ -112,10 +147,10 @@ export function WhyButton({ event }: { event: AuditEvent }) {
                   </span>
                 </div>
                 {differs ? (
-                  <p className="text-amber-700 text-sm dark:text-amber-500">
+                  <InlineNotice tone="warning">
                     Today's settings decide this differently. Something has
                     changed since it happened.
-                  </p>
+                  </InlineNotice>
                 ) : null}
                 <WhatIfResultView inDialog result={answer.result} />
               </div>
@@ -137,7 +172,11 @@ export function WhyButton({ event }: { event: AuditEvent }) {
                 Try a change
               </Button>
             ) : null}
-            <Button onClick={() => setOpen(false)} size="sm">
+            <Button
+              onClick={() => setOpen(false)}
+              size="sm"
+              variant="secondary"
+            >
               Done
             </Button>
           </DialogFooter>

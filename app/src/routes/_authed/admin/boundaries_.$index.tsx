@@ -1,33 +1,54 @@
+import { IconShieldOff, IconTrash } from "@tabler/icons-react";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   DescribeRule,
   type WrittenRule,
 } from "@/components/boundaries/describe-rule";
 import { DryRunChanges } from "@/components/boundaries/dry-run-changes";
+import {
+  BoundariesNotSetUp,
+  boundariesNotSetUp,
+  InsetNotice,
+  ReadFailure,
+} from "@/components/boundaries/inset";
 import { RulePreview } from "@/components/boundaries/rule-preview";
 import { RuleReading } from "@/components/boundaries/rule-reading";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageCard,
+  PageEmpty,
+  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Loading,
+  ShimmerBar,
+  ShimmerText,
+  useConfirm,
+} from "@/components/liquid";
+import {
+  InlineNotice,
+  PrimaryAction,
+  surface,
+} from "@/components/manage/liquid-parts";
+import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ruleLabel,
@@ -40,6 +61,7 @@ import {
   actionPolicyQueryOptions,
   policyDryRunQueryOptions,
 } from "@/lib/computers/queries";
+import { cn } from "@/lib/utils";
 
 /** How long the rule has to rest before it is replayed, as on Add rule. */
 const PREVIEW_DELAY_MS = 400;
@@ -68,20 +90,48 @@ function RulePage() {
   if (!policy) {
     return (
       <PageShell backButton={BACK} title="Rule">
-        {stored.error ? (
-          <p className="text-destructive text-sm" role="alert">
+        {boundariesNotSetUp(stored.error) ? (
+          <BoundariesNotSetUp />
+        ) : stored.error ? (
+          <ReadFailure
+            onRetry={() => void stored.refetch()}
+            retrying={stored.isRefetching}
+          >
             {stored.error.message}
-          </p>
-        ) : null}
+          </ReadFailure>
+        ) : (
+          // The rule's card: the box to describe it in, then the rule itself.
+          <Loading
+            className={cn(surface.card, "flex flex-col gap-3 p-4 md:p-5")}
+            label="Loading the rule"
+          >
+            <ShimmerText w={120} />
+            <ShimmerBar h={96} radius={8} />
+            <ShimmerText w={48} />
+            <ShimmerBar h={96} radius={8} />
+          </Loading>
+        )}
       </PageShell>
     );
   }
   if (rule === undefined) {
     return (
       <PageShell backButton={BACK} title="Rule">
-        <p className="text-muted-foreground text-sm">
-          This rule isn't in place anymore. It may have been removed.
-        </p>
+        <PageEmpty
+          action={
+            <Button
+              render={(props) => <Link {...props} to="/admin/boundaries" />}
+              size="sm"
+              variant="secondary"
+            >
+              See all rules
+            </Button>
+          }
+          icon={IconShieldOff}
+          title="This rule isn't in place anymore"
+        >
+          It may have been removed.
+        </PageEmpty>
       </PageShell>
     );
   }
@@ -93,7 +143,7 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const savePolicy = useMutation(saveActionPolicyMutationOptions(queryClient));
-  const [removing, setRemoving] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const label = ruleLabel(policy, rule);
 
   /*
@@ -103,10 +153,19 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
    */
   const reach = useQuery(policyDryRunQueryOptions(withoutRule(policy, rule)));
 
-  const remove = () =>
+  /* Asked first, in the glass alert: the rule and its name go together and are not kept anywhere. */
+  const remove = async () => {
+    savePolicy.reset();
+    const agreed = await confirm({
+      title: `Remove “${label.name}”?`,
+      description: "Every Bot can do this again from its next action.",
+      confirmLabel: "Remove",
+    });
+    if (!agreed) return;
     savePolicy.mutate(withoutRule(policy, rule), {
       onSuccess: () => void navigate({ to: "/admin/boundaries" }),
     });
+  };
 
   return (
     <PageShell
@@ -115,10 +174,10 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
       title={label.name}
     >
       {policy.mode === "dry-run" ? (
-        <p className="text-amber-600 text-sm dark:text-amber-500">
+        <InlineNotice tone="warning">
           Trial mode is on, so this rule records matching actions without
           stopping them.
-        </p>
+        </InlineNotice>
       ) : null}
 
       <PageSection
@@ -129,18 +188,24 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
       </PageSection>
 
       <PageSection title="Recently stopped">
-        {reach.isPending ? null : reach.error ? (
-          <p className="mt-4 text-muted-foreground text-sm">
+        {reach.isPending ? (
+          <LoadingRows label="Loading recent actions" rows={2} />
+        ) : reach.error ? (
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => void reach.refetch()}
+            retrying={reach.isRefetching}
+          >
             {reach.error.message}
-          </p>
+          </InlineNotice>
         ) : reach.data.scanned === 0 ? (
-          <p className="mt-4 text-muted-foreground text-sm">
+          <p className="mt-1 text-muted-foreground text-sm leading-relaxed">
             No recorded actions yet. What this rule stops will show here once
             Bots have acted.
           </p>
         ) : (
           <>
-            <p className="mt-4 text-muted-foreground text-sm">
+            <p className="mt-1 mb-3 text-muted-foreground text-sm leading-relaxed">
               {reach.data.wouldAllow === 0
                 ? `It stopped none of the last ${reach.data.scanned} recorded actions.`
                 : `It stopped ${reach.data.wouldAllow} of the last ${reach.data.scanned} recorded actions.`}
@@ -149,6 +214,7 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
               changes={reach.data.changes.filter(
                 (change) => change.would === "allowed",
               )}
+              surface="card"
               total={reach.data.wouldAllow}
               verdict="Stopped"
             />
@@ -156,51 +222,40 @@ function RuleDetail({ policy, rule }: { policy: ActionPolicy; rule: string }) {
         )}
       </PageSection>
 
-      <PageSection
-        description="Bots can do this again from their next action."
-        title="Remove"
-      >
-        <Button
-          className="mt-4"
-          onClick={() => setRemoving(true)}
-          variant="destructive"
-        >
-          Remove rule
-        </Button>
+      {/* No heading: the row names itself, and the gap above sets it apart from the rule's own. */}
+      <PageSection>
+        <PageRows>
+          <Item size="sm">
+            <ItemMedia variant="icon">
+              <IconTrash />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>Remove this rule</ItemTitle>
+              <ItemDescription className="line-clamp-none">
+                Bots can do this again from their next action.
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions className="max-sm:basis-full max-sm:pl-11">
+              <Button
+                aria-busy={savePolicy.isPending}
+                disabled={savePolicy.isPending}
+                onClick={() => void remove()}
+                size="sm"
+                variant="destructive"
+              >
+                {savePolicy.isPending ? "Removing…" : "Remove rule"}
+              </Button>
+            </ItemActions>
+          </Item>
+        </PageRows>
+        {savePolicy.error ? (
+          <InlineNotice className="mt-3">
+            {savePolicy.error.message}
+          </InlineNotice>
+        ) : null}
       </PageSection>
 
-      <Dialog onOpenChange={setRemoving} open={removing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove “{label.name}”?</DialogTitle>
-            <DialogDescription>
-              Every Bot can do this again from its next action.
-            </DialogDescription>
-          </DialogHeader>
-          {savePolicy.error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {savePolicy.error.message}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button
-              onClick={() => setRemoving(false)}
-              size="sm"
-              variant="ghost"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={savePolicy.isPending}
-              onClick={remove}
-              size="sm"
-              variant="destructive"
-            >
-              {savePolicy.isPending ? "Removing…" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </PageShell>
   );
 }
@@ -273,7 +328,7 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
 
   return (
     <form
-      className="mt-4"
+      className="mt-3"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -284,12 +339,21 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
         footer={
           changed ? (
             <>
-              <Button onClick={reset} type="button" variant="outline">
+              <Button
+                className="h-10 px-4"
+                onClick={reset}
+                type="button"
+                variant="outline"
+              >
                 Cancel
               </Button>
-              <Button disabled={!ready || savePolicy.isPending} type="submit">
+              <PrimaryAction
+                disabled={!ready || savePolicy.isPending}
+                size="md"
+                type="submit"
+              >
                 {savePolicy.isPending ? "Saving…" : "Save rule"}
-              </Button>
+              </PrimaryAction>
             </>
           ) : undefined
         }
@@ -301,7 +365,7 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
             <Textarea
               autoCapitalize="off"
               autoCorrect="off"
-              className="min-h-20 font-mono text-xs"
+              className="min-h-24 font-mono text-xs leading-relaxed md:text-xs"
               id="rule-expression"
               onChange={(event) => setDraft(event.target.value)}
               spellCheck={false}
@@ -321,9 +385,7 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
 
         {/* A save refused for the reason the preview already gives says nothing twice. */}
         {problem && problem !== preview.error?.message ? (
-          <p className="mt-5 text-destructive text-sm" role="alert">
-            {problem}
-          </p>
+          <InsetNotice className="mt-5">{problem}</InsetNotice>
         ) : null}
       </PageCard>
     </form>

@@ -12,6 +12,7 @@ import { auditTypeWords } from "@openbot/shared/audit-words";
 import { connectorName, humanise } from "@openbot/shared/tool-name";
 import { IconChevronDown, IconCirclePlus, IconX } from "@tabler/icons-react";
 import { type ReactElement, type ReactNode, useState } from "react";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -329,10 +330,17 @@ function FilterOptions({
       ))}
     </DropdownMenuRadioGroup>
   );
-  const loading = (
+  // Still on its way: three bars the size of the menu's items. Arrived with nothing: say so.
+  const loading = vocabulary ? (
     <DropdownMenuLabel className="font-normal text-muted-foreground">
-      {vocabulary ? "Nothing to choose yet" : "Loading…"}
+      Nothing to choose yet
     </DropdownMenuLabel>
+  ) : (
+    <Loading className="flex flex-col gap-3 px-2 py-2" label="Loading choices">
+      <ShimmerBar h={10} w={128} />
+      <ShimmerBar h={10} w={96} />
+      <ShimmerBar h={10} w={112} />
+    </Loading>
   );
 
   switch (filterKey) {
@@ -452,7 +460,7 @@ function Chip({
   const remove = (
     <Button
       aria-label={`Remove ${text}`}
-      className="-ml-1 rounded-l-none text-muted-foreground hover:text-foreground"
+      className="-ml-1.5 text-muted-foreground hover:text-foreground"
       onClick={() => onChange(without(filters, filterKey))}
       size="icon-sm"
       variant="ghost"
@@ -462,7 +470,7 @@ function Chip({
   );
   const trigger = (
     <Button
-      className="rounded-r-none pr-1 font-normal"
+      className="pr-1.5 font-normal hover:bg-transparent aria-expanded:bg-transparent"
       onClick={onOpen}
       size="sm"
       variant="ghost"
@@ -470,7 +478,7 @@ function Chip({
   );
   return (
     <span
-      className="inline-flex items-center rounded-lg bg-secondary text-secondary-foreground"
+      className="inline-flex h-8 max-w-full items-center rounded-full bg-inset text-foreground"
       data-audit-chip={filterKey}
     >
       {filterKey === "from" || filterKey === "to" ? (
@@ -550,7 +558,7 @@ function DateFilter({
             value={value}
           />
           <div>
-            <Button size="sm" type="submit">
+            <Button size="sm" type="submit" variant="secondary">
               Apply
             </Button>
           </div>
@@ -608,16 +616,9 @@ export function AuditFilterChips({
       ))}
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={
-            <Button
-              className="border-dashed"
-              onClick={onOpen}
-              size="sm"
-              variant="outline"
-            />
-          }
+          render={<Button onClick={onOpen} size="sm" variant="outline" />}
         >
-          <IconCirclePlus />
+          <IconCirclePlus className="text-muted-foreground" />
           Add filter
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto min-w-52">

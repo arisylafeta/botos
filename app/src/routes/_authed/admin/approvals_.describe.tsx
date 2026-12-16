@@ -6,9 +6,11 @@ import {
   RulesBacktest,
 } from "@/components/approvals/describe-rules";
 import { DescribeField } from "@/components/boundaries/describe-rule";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage, YourOwnApprovals } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryAction } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { saveTeamRulesMutationOptions } from "@/lib/approval-rules/mutations";
@@ -105,21 +107,26 @@ function DescribeTeamRulesPage() {
           footer={
             <>
               <Button
+                className="h-10 px-4"
                 render={(props) => <Link {...props} to="/admin/approvals" />}
                 variant="outline"
               >
                 Cancel
               </Button>
-              <Button disabled={!ready || save.isPending} type="submit">
+              <PrimaryAction
+                disabled={!ready || save.isPending}
+                size="md"
+                type="submit"
+              >
                 {save.isPending ? "Saving…" : "Save rules"}
-              </Button>
+              </PrimaryAction>
             </>
           }
         >
           <FieldGroup>
             <DescribeField
               action="Write rules"
-              description="Say in a sentence what Bots should do, and your model writes rules from this OpenBot's apps and Bots. A second reading that never sees your words says what the rules do."
+              description="One sentence on what Bots should do. Your model writes the rules, and a second reading that never sees your words says what they do."
               id="team-rules-english"
               label="Describe the rules"
               placeholder="Ask before any Bot sends email from Gmail"
@@ -163,7 +170,7 @@ function DescribeTeamRulesPage() {
             {current &&
             !current.check.ok &&
             current.check.problems.length === 0 ? (
-              <p className="text-destructive text-sm">{current.check.error}</p>
+              <InsetNotice>{current.check.error}</InsetNotice>
             ) : null}
             {rules.length > 0 && settled.length > 0 ? (
               <RulesBacktest
@@ -173,9 +180,7 @@ function DescribeTeamRulesPage() {
             ) : null}
           </FieldGroup>
           {save.error ? (
-            <p className="mt-5 text-destructive text-sm" role="alert">
-              {save.error.message}
-            </p>
+            <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
           ) : null}
         </PageCard>
       </form>

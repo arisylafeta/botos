@@ -1,11 +1,13 @@
 import {
   IconChevronRight,
-  IconKey,
-  IconPlug,
+  IconPlus,
+  IconServer,
+  IconShieldCheck,
   IconWorld,
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { PageRows } from "@/components/layout/page-shell";
+import { StatusPill } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -80,13 +83,21 @@ export function McpAllowlistSection() {
             <PageRows>
               <Item size="sm">
                 <ItemMedia variant="icon">
-                  <IconPlug />
+                  <IconShieldCheck />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Only approved servers</ItemTitle>
-                  <ItemDescription>
+                <ItemContent className="min-w-0">
+                  {/* The count rides the title's line, so it shows on a phone and the switch has the row's end to itself. */}
+                  <div className="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                    <ItemTitle>Only approved servers</ItemTitle>
+                    {mcpAllowlist.enabled ? (
+                      <StatusPill>
+                        {`${mcpAllowlist.servers.length} approved`}
+                      </StatusPill>
+                    ) : null}
+                  </div>
+                  <ItemDescription className="line-clamp-none">
                     {mcpAllowlist.enabled
-                      ? `${mcpAllowlist.servers.length} approved`
+                      ? "On. Bots can only call tools on the servers approved below."
                       : "Off. Bots can use any registered server they have access to."}
                   </ItemDescription>
                 </ItemContent>
@@ -108,11 +119,17 @@ export function McpAllowlistSection() {
                     <Separator />
                     <Item size="sm">
                       <ItemMedia variant="icon">
-                        <IconKey />
+                        <IconServer />
                       </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{server.title}</ItemTitle>
-                        <ItemDescription>{server.url}</ItemDescription>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                          <span className="truncate" title={server.title}>
+                            {server.title}
+                          </span>
+                        </ItemTitle>
+                        <ItemDescription className="break-all">
+                          {server.url}
+                        </ItemDescription>
                       </ItemContent>
                       <ItemActions>
                         <Switch
@@ -148,8 +165,10 @@ export function McpAllowlistSection() {
                     <ItemMedia variant="icon">
                       <IconWorld />
                     </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{new URL(entry).host}</ItemTitle>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="break-all">
+                        {new URL(entry).host}
+                      </ItemTitle>
                       <ItemDescription>
                         Approved address. Not added yet.
                       </ItemDescription>
@@ -183,7 +202,7 @@ export function McpAllowlistSection() {
                 size="sm"
               >
                 <ItemMedia variant="icon">
-                  <IconWorld />
+                  <IconPlus />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Approve a server by its address</ItemTitle>
@@ -212,15 +231,23 @@ export function McpAllowlistSection() {
                   </DialogDescription>
                 </DialogHeader>
                 <DialogBody className="mt-4">
-                  <Input
-                    aria-label="Server address"
-                    autoComplete="off"
-                    onChange={(event) => setAddress(event.target.value)}
-                    placeholder="https://mcp.example.com/mcp"
-                    spellCheck={false}
-                    type="url"
-                    value={address}
-                  />
+                  <Field>
+                    <FieldLabel htmlFor="mcp-allowlist-address">
+                      Server address
+                    </FieldLabel>
+                    <FieldDescription>
+                      The full address, starting with https://.
+                    </FieldDescription>
+                    <Input
+                      autoComplete="off"
+                      id="mcp-allowlist-address"
+                      onChange={(event) => setAddress(event.target.value)}
+                      placeholder="https://mcp.example.com/mcp"
+                      spellCheck={false}
+                      type="url"
+                      value={address}
+                    />
+                  </Field>
                 </DialogBody>
                 <DialogFooter className="mt-4">
                   <Button

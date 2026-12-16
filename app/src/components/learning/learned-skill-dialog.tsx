@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useRef } from "react";
 import { SkillFiles } from "@/components/learning/skill-files";
+import { Loading, ShimmerText } from "@/components/liquid";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -87,12 +89,15 @@ export function LearnedSkillDialog({
   title,
   onClose,
   footer,
+  notice,
 }: {
   source: LearnedSkillSource;
   name: string | null;
   title?: string;
   onClose: () => void;
   footer?: ReactNode;
+  /** Something the caller's own buttons have to say, such as a decision that was refused. */
+  notice?: ReactNode;
 }) {
   const detail = useQuery({
     ...learnedSkillQueryOptions(source, name ?? ""),
@@ -123,9 +128,7 @@ export function LearnedSkillDialog({
         </DialogHeader>
         <DialogBody className="mt-4 gap-5 overflow-y-auto">
           {detail.error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {detail.error.message}
-            </p>
+            <InlineNotice>{detail.error.message}</InlineNotice>
           ) : skill ? (
             <>
               <SkillFiles files={skill.files} />
@@ -133,7 +136,14 @@ export function LearnedSkillDialog({
                 <LearnedFrom recordings={skill.recordings} />
               )}
             </>
+          ) : name !== null ? (
+            <Loading className="grid gap-2" label="Loading this skill">
+              <ShimmerText w="90%" />
+              <ShimmerText w="75%" />
+              <ShimmerText w="82%" />
+            </Loading>
           ) : null}
+          {notice}
         </DialogBody>
         <DialogFooter className="mt-4">
           {footer ?? (

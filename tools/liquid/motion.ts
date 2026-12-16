@@ -940,6 +940,151 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 300);
     },
   },
+  // ── Area D (Admin) ────────────────────────────────────────────────────────────────────────────
+  {
+    name: "admin-route-transition",
+    route: "/admin",
+    description: "Admin sidebar: Overview → People → Permissions → Activity.",
+    viewport: "desktop",
+    run: async (page) => {
+      for (const name of ["People", "Permissions", "Activity"]) {
+        const link = await first(page, `sidebar link ${name}`, (p) =>
+          p
+            .locator('[data-sidebar="sidebar"]')
+            .getByRole("link", { name, exact: true }),
+        );
+        await link.click();
+        await settle(page, 800);
+      }
+    },
+  },
+  {
+    name: "admin-row-menu",
+    route: "/admin/people",
+    description: "People: open a row's More menu, move over its items, close.",
+    run: async (page) => {
+      const t = await first(page, "row menu", (p) =>
+        p.getByRole("button", { name: /^More for / }),
+      );
+      await t.click();
+      const menu = page.getByRole("menu").first();
+      await menu.waitFor({ timeout: 2000 });
+      await settle(page, 400);
+      // Some items are for a phone only: move over the ones that are drawn.
+      const items = menu.locator(
+        '[role="menuitem"]:visible:not([aria-disabled="true"])',
+      );
+      for (let i = 0; i < (await items.count()); i++) {
+        await items.nth(i).hover();
+        await settle(page, 150);
+      }
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "admin-chip-popover",
+    route: "/admin/what-if",
+    description: "What would happen: open the Bot chip's list and close it.",
+    run: async (page) => {
+      const t = await first(page, "Bot chip", (p) =>
+        p.getByRole("button", { name: /^Bot:/ }),
+      );
+      await t.click();
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "admin-dialog",
+    route: "/admin/proactive",
+    description: "Routines: open the Daily limit dialog and close it.",
+    run: async (page) => {
+      const t = await first(page, "Daily limit row", (p) =>
+        p.getByText("Daily limit", { exact: true }),
+      );
+      await t.click();
+      await page.getByRole("dialog").first().waitFor({ timeout: 2000 });
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "admin-tabs",
+    route: "/admin/learning",
+    description:
+      "Automatic learning: the glass tabs' lens travels Review → Published → Recordings → back.",
+    run: async (page) => {
+      const tabs = page.locator('main [role="radio"]:visible');
+      const n = await tabs.count();
+      if (n < 2) throw skip("no visible segmented tabs");
+      for (let i = 1; i < Math.min(n, 4); i++) {
+        await tabs.nth(i).click();
+        await settle(page, 450);
+      }
+      await tabs.nth(0).click();
+      await settle(page, 450);
+    },
+  },
+  {
+    name: "admin-select",
+    route: "/admin/people",
+    description: "People: open a member's role select and close it.",
+    viewport: "desktop",
+    run: async (page) => {
+      const t = await first(page, "role select", (p) =>
+        p.locator(
+          'main [role="combobox"]:not([disabled]):not([data-disabled])',
+        ),
+      );
+      await t.click();
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "admin-overview-hover",
+    route: "/admin",
+    description: "Overview: move down the cards' rows, then press one.",
+    viewport: "desktop",
+    run: async (page) => {
+      const rows = page.locator("main li a");
+      const n = Math.min(await rows.count(), 8);
+      if (n < 2) throw skip("no overview rows");
+      for (let i = 0; i < n; i++) {
+        await rows.nth(i).hover();
+        await settle(page, 120);
+      }
+      const box = await rows.nth(1).boundingBox();
+      if (!box) throw skip("row has no box");
+      await page.mouse.move(box.x + 40, box.y + box.height / 2);
+      await page.mouse.down();
+      await settle(page, 200);
+      await page.mouse.move(box.x - 60, box.y - 60, { steps: 3 });
+      await page.mouse.up();
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "admin-form-typing",
+    route: "/admin/skills/new",
+    description: "New skill: focus each field in turn and type.",
+    run: async (page) => {
+      const title = await first(page, "Title field", (p) =>
+        p.getByLabel("Title"),
+      );
+      await title.click();
+      await page.keyboard.type("Standup notes", { delay: 25 });
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("standup", { delay: 25 });
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("Turns yesterday into an update", { delay: 15 });
+      await settle(page, 400);
+    },
+  },
   // ── Area A (foundation & shell) scenarios, appended ──────────────────────────────────────────
   {
     name: "a-settings-dialog",

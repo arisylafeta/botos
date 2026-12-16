@@ -1,9 +1,18 @@
-import { IconBuildingBank, IconTrash } from "@tabler/icons-react";
+import {
+  IconBuildingBank,
+  IconCertificate,
+  IconDots,
+  IconId,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { SignInSection } from "@/components/admin/controls/sign-in-section";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { TeamPage } from "@/components/edition/for-a-team";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -11,15 +20,34 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+
+import {
+  InlineNotice,
+  PrimaryAction,
+  ViewTabs,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -29,7 +57,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -43,6 +70,11 @@ import { queryClient } from "@/query-client";
 export const Route = createFileRoute("/_authed/admin/identity-providers")({
   component: IdentityProvidersPageInEveryEdition,
 });
+
+const PROTOCOLS = [
+  { value: "saml", label: "SAML" },
+  { value: "oidc", label: "OpenID Connect" },
+] as const;
 
 const EMPTY = {
   protocol: "saml" as "saml" | "oidc",
@@ -100,13 +132,17 @@ function IdentityProvidersPage() {
     });
   }
 
+  /* The page's one primary action: in the header over a list, in the empty state when there is none. */
+  const add = (
+    <PrimaryAction onClick={() => setOpen(true)}>
+      <IconPlus aria-hidden="true" className="size-4" />
+      Add a provider
+    </PrimaryAction>
+  );
+
   return (
     <PageShell
-      action={
-        <Button onClick={() => setOpen(true)} size="lg">
-          Add a provider
-        </Button>
-      }
+      action={providers.data?.length === 0 ? undefined : add}
       description="Configure your company’s SAML or OpenID Connect provider. Email domains determine which provider people use to sign in."
       title="Identity providers"
     >
@@ -115,21 +151,22 @@ function IdentityProvidersPage() {
         title="Registered"
       >
         {failure ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {failure.message}
-          </p>
+          <InlineNotice className="mt-3">{failure.message}</InlineNotice>
         ) : null}
-        {providers.isPending ? null : providers.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load identity providers. Reload the page.
-          </p>
+        {providers.isPending ? (
+          <LoadingRows label="Loading identity providers" rows={2} />
+        ) : providers.error ? (
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => void providers.refetch()}
+            retrying={providers.isRefetching}
+            title="Couldn't load identity providers"
+          >
+            Check your connection, then try again.
+          </InlineNotice>
         ) : providers.data?.length === 0 ? (
           <PageEmpty
-            action={
-              <Button onClick={() => setOpen(true)} size="sm" variant="outline">
-                Add a provider
-              </Button>
-            }
+            action={add}
             icon={IconBuildingBank}
             title="No identity providers yet"
           >
@@ -141,25 +178,45 @@ function IdentityProvidersPage() {
               <StaggerItem index={index} key={provider.providerId}>
                 <Item size="sm">
                   <ItemMedia variant="icon">
-                    <IconBuildingBank />
+                    {provider.protocol === "saml" ? (
+                      <IconCertificate />
+                    ) : (
+                      <IconId />
+                    )}
                   </ItemMedia>
-                  <ItemContent>
+                  <ItemContent className="min-w-0">
                     <ItemTitle>{provider.providerId}</ItemTitle>
                     <ItemDescription>
-                      {provider.protocol.toUpperCase()} · {provider.domain} ·{" "}
-                      {provider.issuer}
+                      {provider.protocol === "saml" ? "SAML" : "OpenID Connect"}{" "}
+                      · {provider.domain} · {provider.issuer}
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Button
-                      disabled={remove.isPending}
-                      onClick={() => remove.mutate(provider.providerId)}
-                      size="sm"
-                      variant="destructive"
-                    >
-                      <IconTrash />
-                      Remove
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            aria-label={`More for ${provider.providerId}`}
+                            size="icon-sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <IconDots />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end" className="w-auto">
+                        <DropdownMenuItem
+                          className="whitespace-nowrap"
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(provider.providerId)}
+                          variant="destructive"
+                        >
+                          <IconTrash />
+                          Remove provider
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </ItemActions>
                 </Item>
                 {index !== (providers.data?.length ?? 0) - 1 && <Separator />}
@@ -174,133 +231,140 @@ function IdentityProvidersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add an identity provider</DialogTitle>
+            <DialogDescription>
+              People at the email domain sign in through it.
+            </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4 space-y-4 overflow-y-auto">
+          {/* Padded so a field's focus ring is not clipped by the scroller's edge. */}
+          <DialogBody className="-mx-1 mt-4 overflow-y-auto px-1 pb-1">
             {/* The submit button is in the footer and reaches this form by id, so DialogBody stays a
                 direct child of DialogContent and keeps scrolling. */}
-            <form className="flex flex-col gap-4" id={formId} onSubmit={submit}>
-              <div className="flex gap-2">
-                {(["saml", "oidc"] as const).map((protocol) => (
-                  <Button
-                    key={protocol}
-                    onClick={() => setDraft({ ...draft, protocol })}
-                    size="sm"
-                    type="button"
-                    variant={
-                      draft.protocol === protocol ? "default" : "outline"
+            <form id={formId} onSubmit={submit}>
+              <FieldGroup>
+                <ViewTabs
+                  aria-label="Protocol"
+                  className="self-start"
+                  onValueChange={(protocol) => setDraft({ ...draft, protocol })}
+                  options={PROTOCOLS}
+                  size="md"
+                  value={draft.protocol}
+                />
+
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="providerId">Name</FieldLabel>
+                    <Input
+                      id="providerId"
+                      onChange={(event) =>
+                        setDraft({ ...draft, providerId: event.target.value })
+                      }
+                      placeholder="acme-okta"
+                      required
+                      value={draft.providerId}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="domain">Email domain</FieldLabel>
+                    <Input
+                      id="domain"
+                      onChange={(event) =>
+                        setDraft({ ...draft, domain: event.target.value })
+                      }
+                      placeholder="acme.com"
+                      required
+                      value={draft.domain}
+                    />
+                  </Field>
+                  {/* Said out loud because it is the field that decides who this applies to. */}
+                  <FieldDescription className="sm:col-span-2 sm:-mt-1">
+                    Anybody with an address at this domain signs in here.
+                    Separate several with commas.
+                  </FieldDescription>
+                </div>
+
+                <Field>
+                  <FieldLabel htmlFor="issuer">Issuer</FieldLabel>
+                  <Input
+                    id="issuer"
+                    onChange={(event) =>
+                      setDraft({ ...draft, issuer: event.target.value })
                     }
-                  >
-                    {protocol.toUpperCase()}
-                  </Button>
-                ))}
-              </div>
+                    placeholder="https://acme.okta.com"
+                    required
+                    type="url"
+                    value={draft.issuer}
+                  />
+                </Field>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="providerId">Name</Label>
-                <Input
-                  id="providerId"
-                  onChange={(event) =>
-                    setDraft({ ...draft, providerId: event.target.value })
-                  }
-                  placeholder="acme-okta"
-                  required
-                  value={draft.providerId}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="domain">Email domain</Label>
-                <Input
-                  id="domain"
-                  onChange={(event) =>
-                    setDraft({ ...draft, domain: event.target.value })
-                  }
-                  placeholder="acme.com"
-                  required
-                  value={draft.domain}
-                />
-                {/* Said out loud because it is the field that decides who this applies to. */}
-                <p className="text-muted-foreground text-xs">
-                  Anybody with an address at this domain signs in here. Separate
-                  several with commas.
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="issuer">Issuer</Label>
-                <Input
-                  id="issuer"
-                  onChange={(event) =>
-                    setDraft({ ...draft, issuer: event.target.value })
-                  }
-                  placeholder="https://acme.okta.com"
-                  required
-                  type="url"
-                  value={draft.issuer}
-                />
-              </div>
-
-              {draft.protocol === "saml" ? (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="entryPoint">Sign-on URL</Label>
-                    <Input
-                      id="entryPoint"
-                      onChange={(event) =>
-                        setDraft({ ...draft, entryPoint: event.target.value })
-                      }
-                      placeholder="https://acme.okta.com/app/.../sso/saml"
-                      required
-                      type="url"
-                      value={draft.entryPoint}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="metadata">Metadata XML</Label>
-                    <Textarea
-                      className="font-mono text-xs"
-                      id="metadata"
-                      onChange={(event) =>
-                        setDraft({ ...draft, metadata: event.target.value })
-                      }
-                      placeholder="<EntityDescriptor …>"
-                      required
-                      rows={6}
-                      value={draft.metadata}
-                    />
-                    <p className="text-muted-foreground text-xs">
-                      The file from your identity team. It includes the signing
-                      certificate.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="clientId">Client ID</Label>
-                    <Input
-                      id="clientId"
-                      onChange={(event) =>
-                        setDraft({ ...draft, clientId: event.target.value })
-                      }
-                      required
-                      value={draft.clientId}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="clientSecret">Client secret</Label>
-                    <Input
-                      id="clientSecret"
-                      onChange={(event) =>
-                        setDraft({ ...draft, clientSecret: event.target.value })
-                      }
-                      required
-                      type="password"
-                      value={draft.clientSecret}
-                    />
-                  </div>
-                </>
-              )}
+                {draft.protocol === "saml" ? (
+                  <>
+                    <Field>
+                      <FieldLabel htmlFor="entryPoint">Sign-on URL</FieldLabel>
+                      <Input
+                        id="entryPoint"
+                        onChange={(event) =>
+                          setDraft({ ...draft, entryPoint: event.target.value })
+                        }
+                        placeholder="https://acme.okta.com/app/.../sso/saml"
+                        required
+                        type="url"
+                        value={draft.entryPoint}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="metadata">Metadata XML</FieldLabel>
+                      <FieldDescription>
+                        The file from your identity team. It includes the
+                        signing certificate.
+                      </FieldDescription>
+                      <Textarea
+                        className="max-h-48 min-h-28 font-mono text-xs leading-relaxed md:text-xs"
+                        id="metadata"
+                        onChange={(event) =>
+                          setDraft({ ...draft, metadata: event.target.value })
+                        }
+                        placeholder="<EntityDescriptor …>"
+                        required
+                        rows={6}
+                        spellCheck={false}
+                        value={draft.metadata}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <>
+                    <Field>
+                      <FieldLabel htmlFor="clientId">Client ID</FieldLabel>
+                      <Input
+                        id="clientId"
+                        onChange={(event) =>
+                          setDraft({ ...draft, clientId: event.target.value })
+                        }
+                        required
+                        value={draft.clientId}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="clientSecret">
+                        Client secret
+                      </FieldLabel>
+                      <Input
+                        autoComplete="off"
+                        id="clientSecret"
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            clientSecret: event.target.value,
+                          })
+                        }
+                        required
+                        type="password"
+                        value={draft.clientSecret}
+                      />
+                    </Field>
+                  </>
+                )}
+              </FieldGroup>
             </form>
             {/*
                 Here as well as on the page behind, because while this is open the page behind it is
@@ -308,9 +372,9 @@ function IdentityProvidersPage() {
                 the dialog sitting there unchanged, which reads as the button not working.
               */}
             {register.error ? (
-              <p className="text-destructive text-sm" role="alert">
+              <InsetNotice className="mt-4">
                 {register.error.message}
-              </p>
+              </InsetNotice>
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
@@ -328,7 +392,7 @@ function IdentityProvidersPage() {
               size="sm"
               type="submit"
             >
-              {register.isPending ? "Adding…" : "Add"}
+              {register.isPending ? "Adding…" : "Add provider"}
             </Button>
           </DialogFooter>
         </DialogContent>

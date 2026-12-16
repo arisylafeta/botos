@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { DryRunChanges } from "@/components/boundaries/dry-run-changes";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import type { DryRunReport } from "@/lib/computers/queries";
 
@@ -20,16 +21,14 @@ export function RulePreview({
     <Field aria-labelledby="rule-preview" aria-live="polite">
       <FieldLabel id="rule-preview">On recent activity</FieldLabel>
       {preview.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {preview.error.message}
-        </p>
+        <InsetNotice>{preview.error.message}</InsetNotice>
       ) : preview.data.scanned === 0 ? (
         <FieldDescription>
           No recorded actions to test against yet. You'll see what this rule
           stops once Bots have acted.
         </FieldDescription>
       ) : (
-        <div>
+        <div className="flex flex-col gap-2">
           <FieldDescription>
             {preview.data.wouldRefuse === 0
               ? `Of the last ${preview.data.scanned} recorded actions, this rule would have stopped none. It may still stop future ones.`

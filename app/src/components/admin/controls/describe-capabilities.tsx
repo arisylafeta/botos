@@ -19,7 +19,8 @@ import {
   type ReplayRow,
   ReplayRows,
 } from "@/components/boundaries/dry-run-changes";
-import { PageRows } from "@/components/layout/page-shell";
+import { InsetNotice, InsetRows } from "@/components/boundaries/inset";
+import { StatusPill } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
@@ -41,7 +42,6 @@ import type {
   CapabilityChange,
   CapabilityChangeProblem,
 } from "@/lib/capability-changes/translate";
-import { cn } from "@/lib/utils";
 
 /** Who a switch is for, as the Permissions page and its overrides name them. */
 function scopeWords(change: CapabilityChange): string {
@@ -50,6 +50,8 @@ function scopeWords(change: CapabilityChange): string {
     return change.scopeId === "admin" ? "Admins" : "Members";
   return `Group: ${change.scopeId}`;
 }
+
+type PillTone = "neutral" | "danger" | "success";
 
 const SCOPE_ICONS = {
   organization: IconBuilding,
@@ -60,14 +62,13 @@ const SCOPE_ICONS = {
 /** What a switch is set to, in the overrides dialog's words: a group grants, the rest turn on or off. */
 function settingWords(change: CapabilityChange): {
   text: string;
-  className: string;
+  tone: PillTone;
 } {
-  if (change.allowed === null)
-    return { text: "Inherit", className: "text-muted-foreground" };
-  if (!change.allowed) return { text: "Off", className: "text-destructive" };
+  if (change.allowed === null) return { text: "Inherit", tone: "neutral" };
+  if (!change.allowed) return { text: "Off", tone: "danger" };
   return {
     text: change.scopeKind === "group" ? "Grant" : "On",
-    className: "text-emerald-600 dark:text-emerald-400",
+    tone: "success",
   };
 }
 
@@ -93,7 +94,7 @@ export function ChangeRows({
       <FieldDescription>
         Each change sets one switch. Remove any you don't want before you save.
       </FieldDescription>
-      <PageRows>
+      <InsetRows>
         {changes.map((change, index) => {
           const row = index + 1;
           const Icon = SCOPE_ICONS[change.scopeKind];
@@ -112,17 +113,13 @@ export function ChangeRows({
                   <ItemTitle>{title}</ItemTitle>
                   <ItemDescription>{scopeWords(change)}</ItemDescription>
                   {wrong.map((problem) => (
-                    <p className="text-destructive text-sm" key={problem.field}>
+                    <p className="text-destructive text-xs" key={problem.field}>
                       {problem.message}
                     </p>
                   ))}
                 </ItemContent>
                 <ItemActions>
-                  <span
-                    className={cn("font-medium text-sm", setting.className)}
-                  >
-                    {setting.text}
-                  </span>
+                  <StatusPill tone={setting.tone}>{setting.text}</StatusPill>
                   <Button
                     aria-label={`Remove change ${row}`}
                     onClick={() => onRemove(index)}
@@ -138,7 +135,7 @@ export function ChangeRows({
             </Fragment>
           );
         })}
-      </PageRows>
+      </InsetRows>
     </Field>
   );
 }
@@ -163,15 +160,12 @@ const loses = (capability: PreviewCapability) =>
 const gains = (capability: PreviewCapability) =>
   !capability.before.allowed && capability.after.allowed;
 
-function verdictOf(person: PreviewPerson): { text: string; className: string } {
+function verdictOf(person: PreviewPerson): { text: string; tone: PillTone } {
   if (person.capabilities.some(loses))
-    return { text: "Loses access", className: "text-destructive" };
+    return { text: "Loses access", tone: "danger" };
   if (person.capabilities.some(gains))
-    return {
-      text: "Gains access",
-      className: "text-emerald-600 dark:text-emerald-400",
-    };
-  return { text: "Keeps access", className: "text-muted-foreground" };
+    return { text: "Gains access", tone: "success" };
+  return { text: "Keeps access", tone: "neutral" };
 }
 
 const plural = (count: number, one: string, many: string) =>
@@ -245,9 +239,7 @@ export function PermissionsPreview({
     return (
       <Field>
         <FieldLabel>Who it changes</FieldLabel>
-        <p className="text-destructive text-sm" role="alert">
-          {preview.error.message}
-        </p>
+        <InsetNotice>{preview.error.message}</InsetNotice>
       </Field>
     );
   const data = preview.data;
@@ -297,12 +289,10 @@ export function PermissionsPreview({
           </FieldDescription>
         </div>
         {data.warning ? (
-          <p className="text-amber-600 text-sm dark:text-amber-500">
-            {data.warning}
-          </p>
+          <InsetNotice tone="warning">{data.warning}</InsetNotice>
         ) : null}
         {data.people.length > 0 ? (
-          <PageRows>
+          <InsetRows>
             {data.people.map((person, index) => {
               const verdict = verdictOf(person);
               return (
@@ -360,18 +350,16 @@ export function PermissionsPreview({
                         })}
                     </ItemContent>
                     <ItemActions className="self-start">
-                      <span
-                        className={cn("font-medium text-sm", verdict.className)}
-                      >
+                      <StatusPill tone={verdict.tone}>
                         {verdict.text}
-                      </span>
+                      </StatusPill>
                     </ItemActions>
                   </Item>
                   {index !== data.people.length - 1 && <Separator />}
                 </Fragment>
               );
             })}
-          </PageRows>
+          </InsetRows>
         ) : null}
         {listed > data.people.length ? (
           <p className="text-muted-foreground text-xs">

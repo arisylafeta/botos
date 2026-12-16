@@ -1,4 +1,6 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { Streamdown } from "streamdown";
+import { surface } from "@/components/manage/liquid-parts";
 import { readableSkillBody } from "@/lib/learning/display";
 import { markdownComponents } from "@/lib/markdown";
 
@@ -33,16 +35,30 @@ export function SkillFiles({
           <h3 className="font-medium text-sm">Other files</h3>
           {others.map((file) =>
             file.text === null ? (
-              <div className="rounded-md border p-3 text-sm" key={file.path}>
+              <div
+                className={`${surface.inset} break-all p-3 pl-9 font-mono text-[0.8125rem]`}
+                key={file.path}
+              >
                 {file.path}
               </div>
             ) : (
               <details
-                className="rounded-md border p-3 text-sm"
+                className={`${surface.inset} group/file text-sm`}
                 key={file.path}
               >
-                <summary className="cursor-pointer">{file.path}</summary>
-                <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-xs">
+                {/* The row is the control: our chevron in place of the browser's triangle. */}
+                <summary
+                  className={`${surface.focus} flex cursor-pointer list-none flex-row items-center gap-2 rounded-[var(--radius-lg)] p-3 font-medium transition-colors duration-fast ease-out active:bg-surface-pressed motion-reduce:transition-none [&::-webkit-details-marker]:hidden [@media(hover:hover)]:hover:bg-surface-hover`}
+                >
+                  <IconChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out group-open/file:rotate-90 motion-reduce:transition-none"
+                  />
+                  <span className="min-w-0 break-all font-mono text-[0.8125rem]">
+                    {file.path}
+                  </span>
+                </summary>
+                <pre className="whitespace-pre-wrap break-words px-3 pb-3 pl-9 font-mono text-xs leading-relaxed">
                   {file.text}
                 </pre>
               </details>

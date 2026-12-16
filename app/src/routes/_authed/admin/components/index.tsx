@@ -1,14 +1,14 @@
+import { IconLayoutGrid } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AdminComponentPreview } from "@/components/component-preview";
-import { PageShell } from "@/components/layout/page-shell";
-import { SettingsItemBackground } from "@/components/settings/background";
+import { PageEmpty, PageShell } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { componentListQueryOptions } from "@/lib/components/queries";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +21,21 @@ export const Route = createFileRoute("/_authed/admin/components/")({
   component: RouteComponent,
 });
 
+/**
+ * The stage a preview is drawn on: the app's own ambient wash, so it follows the theme and the skin.
+ * It replaced a pale multicolour artwork that stayed pale in dark mode. The preview's own notice
+ * ("This one is only drawn in a conversation.") is written for that pale artwork, so its colour is
+ * set back to a token here.
+ */
+const PREVIEW_STAGE =
+  "glass-backdrop relative overflow-hidden rounded-[12px] [&_.text-slate-700]:text-muted-foreground";
+
+/** One tile's shape, for the shimmer and the loaded card alike, so nothing moves when they swap. */
+const TILE = "liquid-card flex flex-col gap-3 rounded-[16px] p-1";
+
+/** The stage inside a tile: an inset with a hairline, so it reads as set into the card in both themes. */
+const TILE_STAGE = "aspect-[16/10] ring-1 ring-hairline ring-inset";
+
 function RouteComponent() {
   const components = useQuery(componentListQueryOptions());
 
@@ -30,66 +45,85 @@ function RouteComponent() {
       title="UI components"
     >
       {/*
-       * Pending, error, empty, rows — in that order. Pending draws nothing rather than a
-       * placeholder, and it has to come first: the empty sentence would otherwise stand there
-       * asserting there are no components for as long as the fetch takes.
+       * Pending, error, empty, rows, in that order. Pending has to come first: the empty sentence
+       * would otherwise stand there asserting there are no components for as long as the fetch takes.
        */}
-      {components.isPending ? null : components.error ? (
-        <p className="mt-12 text-destructive text-sm" role="alert">
-          Couldn't load components. Reload the page.
-        </p>
+      {components.isPending ? (
+        <Loading
+          className="mt-8 grid w-full grid-cols-1 gap-3 md:grid-cols-2"
+          label="Loading components"
+        >
+          {[0, 1, 2, 3].map((tile) => (
+            <div className={TILE} key={tile}>
+              <div className="flex flex-col gap-1.5 px-3 pt-3">
+                <ShimmerText h={12} w="45%" />
+                <div className="flex min-h-8 flex-col">
+                  <ShimmerText h={10} lineHeight={16} w="90%" />
+                  <ShimmerText h={10} lineHeight={16} w="60%" />
+                </div>
+              </div>
+              <ShimmerBar className="aspect-[16/10]" h="auto" radius={12} />
+            </div>
+          ))}
+        </Loading>
+      ) : components.error ? (
+        <InlineNotice
+          className="mt-8"
+          onRetry={() => void components.refetch()}
+          retrying={components.isRefetching}
+          title="Couldn't load components"
+        >
+          Check your connection, then try again.
+        </InlineNotice>
       ) : components.data?.length === 0 ? (
-        <Empty className="mt-12 min-h-[30dvh] border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>No components yet</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              Components your Bots can use will show here.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <PageEmpty icon={IconLayoutGrid} title="No components yet">
+          Components your Bots can use will show here.
+        </PageEmpty>
       ) : (
-        <div className="mt-12 grid w-full grid-cols-1 gap-4 md:grid-cols-2">
+        <div
+          className={cn(
+            surface.fadeIn,
+            "mt-8 grid w-full grid-cols-1 gap-3 md:grid-cols-2",
+          )}
+        >
           {components.data?.map((component) => (
             /*
-             * A real link rather than a button, so a component can be opened in a new tab the way
+             * A real link, not a button, so a component can be opened in a new tab the way
              * anything else addressable can. Its name comes from the title and description below:
              * the preview is `aria-hidden`, so nothing inside it reaches the accessible name.
+             *
+             * The card is 16px with 4px of padding, so the 12px preview inside is concentric with
+             * it and needs no border of its own.
              */
             <Link
-              className="flex aspect-square flex-col overflow-hidden rounded-lg border border-border bg-card text-left outline-none transition-colors hover:border-ring focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className={cn(TILE, surface.pressable, "text-left")}
               data-testid={`component-${component.name}`}
               key={component.name}
               params={{ name: component.name }}
               to="/admin/components/$name"
             >
-              <div className="min-h-28 p-4">
-                <div className="flex flex-row items-center gap-2">
-                  <div
-                    className={cn("inline-block size-1.5 rounded-full", {
-                      "bg-muted-foreground": !component.published,
-                      "bg-success": component.published,
-                    })}
-                  />
-                  <h4 className="line-clamp-1 font-medium text-sm">
+              <div className="flex flex-col gap-1.5 px-3 pt-3">
+                <div className="flex flex-row items-center justify-between gap-2">
+                  <h2
+                    className="truncate font-medium text-sm leading-5"
+                    title={component.title}
+                  >
                     {component.title}
-                  </h4>
+                  </h2>
+                  <StatusPill
+                    dot
+                    tone={component.published ? "success" : "neutral"}
+                  >
+                    {component.published ? "Published" : "Draft"}
+                  </StatusPill>
                 </div>
-                <p className="mt-2 line-clamp-2 text-muted-foreground text-xs">
+                <p className="line-clamp-2 min-h-8 text-pretty text-muted-foreground text-xs leading-4">
                   {component.draftDescription}
                 </p>
               </div>
-              <div className="relative flex-1">
-                {/*
-                 * The artwork is sized explicitly. Left to itself it carries a viewBox and no width
-                 * or height, which resolves to the full width and a height derived from its 3:2
-                 * ratio — taller than this box, and `overflow-hidden` clips at the border rather
-                 * than the padding, so it escaped the inset and met the tile's corners square.
-                 * `slice` crops it to whatever shape it is given instead.
-                 */}
-                <div className="absolute top-0 left-0 h-full w-full p-3">
-                  <SettingsItemBackground className="h-full w-full rounded-md" />
-                </div>
-                <div className="absolute top-0 left-0 z-10 h-full w-full p-3">
+              {/* The preview fits itself to this box, on both axes (see `FittedPreview`). */}
+              <div className={cn(PREVIEW_STAGE, TILE_STAGE)}>
+                <div className="absolute inset-0">
                   <AdminComponentPreview
                     kind={component.kind}
                     name={component.name}

@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authed/admin/audit")({
 });
 
 /**
- * The log, then what else is recorded and where it is exported.
+ * The log, and beside it as a second view what else is recorded and where it is exported.
  *
  * Search is read without `strict`, so the page also renders where it is mounted on a route of
  * another name, as the audit tests do. The route's own `validateSearch` has already checked it.
@@ -30,8 +30,7 @@ function AdminAuditPage() {
       ask
       bot={bot}
       onClearBot={() => navigate({ to: "/admin/audit" })}
-    >
-      <RecordingSection />
-    </AuditPage>
+      recording={<RecordingSection />}
+    />
   );
 }

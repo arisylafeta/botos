@@ -1,16 +1,21 @@
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import {
-  IconAlertTriangle,
   IconBolt,
+  IconClockPause,
   IconDeviceDesktop,
+  IconDots,
+  IconFolder,
+  IconSchool,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   ClearBrowserDialog,
   useClearBrowserData,
 } from "@/components/browser/browser-bar";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -18,6 +23,13 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import {
+  CodeChip,
+  InlineNotice,
+  Monogram,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,10 +40,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -39,6 +58,7 @@ import { useBotNames } from "@/lib/agents/bot-names";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { clearBrowserMutationOptions } from "@/lib/browser/mutations";
+import { ClientError } from "@/lib/client";
 import {
   type HostAccessPendingOperation,
   type HostFolderGrant,
@@ -54,6 +74,22 @@ import {
 } from "@/lib/computers/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import { cn } from "@/lib/utils";
+
+/**
+ * A row's buttons. Beside the text on a wide screen; on a phone they take a line of their own under
+ * it, lined up with the title, so three buttons do not squeeze the row's words into a ribbon.
+ */
+const ROW_ACTIONS = "max-sm:basis-full max-sm:flex-wrap max-sm:pl-11";
+
+/**
+ * The server has no Bot computer at all: its computer routes are mounted only with a provider and
+ * the policy that governs it, so the list answers 404 and always will until the deployment changes.
+ * That is a fact about the setup, not a read that failed, and asking again cannot change it.
+ */
+function isNotSetUp(error: unknown): boolean {
+  return error instanceof ClientError && error.status === 404;
+}
 
 /** One row's identity: the computer, and on a shared computer the Bot's seat on it. */
 function rowId(computer: ComputerProfile): string {
@@ -139,6 +175,8 @@ export function ComputersPage({
   const fleet = useQuery({
     ...computerFleetQueryOptions(),
     enabled: agentId === undefined || admin,
+    // "There are none here" is an answer, so it is not asked twice. Anything else keeps the app's one retry.
+    retry: (failures, error) => !isNotSetUp(error) && failures < 1,
   });
   const hostAccess = useQuery(hostAccessQueryOptions());
   const agents = useQuery(agentListQueryOptions());
@@ -159,12 +197,15 @@ export function ComputersPage({
     ) ?? null;
   const isolation = fleet.data?.isolation ?? null;
   /*
-   * A list that could not be read. A refused stop, reset or update is said beside the buttons
-   * instead, because the top of this page is a long scroll away from them.
+   * A list that could not be read is said once, where the list would be. A refused stop, reset or
+   * update is said beside the buttons, because the top of this page is a long scroll away from them.
    */
-  const problem = fleet.error
-    ? "Couldn't load the computers. Reload the page."
-    : null;
+  const problem = fleet.error !== null;
+  const notSetUp = isNotSetUp(fleet.error);
+  /** Each Bot's avatar seed, for the rows that are a Bot's. A Bot that is gone has none. */
+  const seeds = new Map(
+    (agents.data ?? []).map((agent) => [agent.id, agent.avatarSeed]),
+  );
   const hostProblem = hostAccess.error
     ? hostAccess.error.message
     : requestGrant.error
@@ -249,33 +290,28 @@ export function ComputersPage({
 
   const body = (
     <>
-      {problem ? (
-        <p
-          className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
-          role="alert"
-        >
-          {problem}
-        </p>
-      ) : null}
-
       {personal || agentId ? null : isolation === "shared" ? (
-        <p className="mt-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-          <span className="font-medium">
-            Every person's Bots run on one computer.
-          </span>{" "}
+        <InlineNotice
+          className="mt-4"
+          title="Every person's Bots run on one computer."
+          tone="warning"
+        >
           Each person keeps their own browser profile and folder for each Bot,
           so logins aren't shared. A command one Bot runs can still read
-          another's files. Set <code>COMPUTER_SUPERVISOR_URL</code> to give each
-          person a computer of their own.
-        </p>
+          another's files. Set <CodeChip>COMPUTER_SUPERVISOR_URL</CodeChip> to
+          give each person a computer of their own.
+        </InlineNotice>
       ) : isolation === "per-person" ? (
-        <p className="mt-4 rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground text-sm">
-          Each person has their own computer, and every Bot they use runs on it,
-          public Bots made by other people included. Each Bot keeps its own
-          browser profile and folder there, but a command one Bot runs can reach
-          anything else on that person's computer. An isolated Bot has a
-          computer of its own.
-        </p>
+        <InlineNotice
+          className="mt-4"
+          title="Each person has their own computer."
+          tone="info"
+        >
+          Every Bot they use runs on it, public Bots made by other people
+          included. Each Bot keeps its own browser profile and folder there, but
+          a command one Bot runs can reach anything else on that person's
+          computer. An isolated Bot has a computer of its own.
+        </InlineNotice>
       ) : null}
 
       {/* On one Bot's page, folders only where they exist: inside OpenBot Desktop. */}
@@ -289,6 +325,11 @@ export function ComputersPage({
           }
           loading={hostAccess.isPending || agents.isPending}
           nameFor={nameFor}
+          onRetry={
+            hostAccess.error ? () => void hostAccess.refetch() : undefined
+          }
+          retrying={hostAccess.isRefetching}
+          seeds={seeds}
           onGrant={(botId) => requestGrant.mutate({ botId })}
           onRevoke={(grantId) => revokeGrant.mutate({ grantId })}
           onStop={() => stopHostAccess.mutate()}
@@ -322,19 +363,44 @@ export function ComputersPage({
           }
         >
           {setState.error ? (
-            <p
-              className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
-              role="alert"
-            >
+            <InlineNotice className="mt-3">
               {setState.error.message}
-            </p>
+            </InlineNotice>
           ) : null}
-          {computers === null && problem ? (
-            <PageEmpty
-              icon={IconAlertTriangle}
-              title="Couldn't load the list"
+          {notSetUp ? (
+            /* Not a failure, so no alarm and no Try again: the same answer would come back. */
+            <InlineNotice
+              className="mt-3"
+              title={
+                personal ? "Bot browsers are off" : "Bot computers are off"
+              }
+              tone="info"
+            >
+              {personal
+                ? "OpenBot is running without a computer for your Bots, so there are no browsers to list."
+                : "This deployment runs without a computer for its Bots, so there are none to list. Whoever runs the server can turn them on in its configuration."}
+            </InlineNotice>
+          ) : problem ? (
+            <InlineNotice
+              className="mt-3"
+              onRetry={() => void fleet.refetch()}
+              retrying={fleet.isRefetching}
+              title={
+                personal
+                  ? "Couldn't load the browsers"
+                  : "Couldn't load the computers"
+              }
+            >
+              Check that OpenBot is running, then try again.
+            </InlineNotice>
+          ) : computers === null ? (
+            <LoadingRows
+              label={
+                personal ? "Loading the browsers" : "Loading the computers"
+              }
+              rows={2}
             />
-          ) : computers === null ? null : computers.length === 0 ? (
+          ) : computers.length === 0 ? (
             <PageEmpty
               icon={IconDeviceDesktop}
               title={personal ? "No browsers yet" : "No computers yet"}
@@ -345,74 +411,170 @@ export function ComputersPage({
             </PageEmpty>
           ) : (
             <PageRows>
-              {computers.map((computer, index) => (
-                <StaggerItem index={index} key={rowId(computer)}>
-                  <Item size="sm">
-                    <ItemContent>
-                      <ItemTitle title={computer.computer}>
-                        {titleOf(computer)}
-                      </ItemTitle>
-                      <ItemDescription>
-                        {personal ? null : `${scopeOf(computer)} · `}
-                        {stateOf(computer)}
-                        {personal
-                          ? null
-                          : ` · ${
-                              computer.egress === undefined
-                                ? "Egress not reported"
-                                : computer.egress === null
-                                  ? "Leaves directly"
-                                  : `Leaves through ${computer.egress}`
-                            }`}
-                        {computer.updateAvailable ? " · Update available" : ""}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      {computer.updateAvailable ? (
-                        <Button
-                          disabled={busy === rowId(computer)}
-                          onClick={() => update.ask(computer)}
-                          size="sm"
-                          variant="outline"
-                        >
-                          Update computer
-                        </Button>
-                      ) : null}
-                      <Button
-                        disabled={busy === rowId(computer) || !computer.running}
-                        onClick={() => void run(computer, "stop")}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {busy === rowId(computer) ? "Working…" : "Stop browser"}
-                      </Button>
-                      {personal && isOwnBrowser(computer) ? (
+              {computers.map((computer, index) => {
+                const seed = computer.botId
+                  ? seeds.get(computer.botId)
+                  : undefined;
+                return (
+                  <StaggerItem index={index} key={rowId(computer)}>
+                    <Item size="sm">
+                      {/* A Bot's row carries the Bot's face; a person's own browser and a whole
+                          computer carry a mark for what they are. */}
+                      {isOwnBrowser(computer) ? (
+                        <ItemMedia variant="icon">
+                          <IconSchool />
+                        </ItemMedia>
+                      ) : seed && computer.botId ? (
+                        <ItemMedia>
+                          <AbstractAvatar
+                            name={nameFor(computer.botId)}
+                            seed={seed}
+                            size={32}
+                          />
+                        </ItemMedia>
+                      ) : (
+                        <ItemMedia variant="icon">
+                          <IconDeviceDesktop />
+                        </ItemMedia>
+                      )}
+                      <ItemContent className="min-w-0">
+                        <div className="flex flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                          <ItemTitle
+                            className="max-w-full"
+                            title={computer.computer}
+                          >
+                            <span className="truncate">
+                              {titleOf(computer)}
+                            </span>
+                          </ItemTitle>
+                          <StatusPill
+                            dot
+                            tone={computer.running ? "success" : "neutral"}
+                          >
+                            {computer.running ? "Running" : "Stopped"}
+                          </StatusPill>
+                          {computer.updateAvailable ? (
+                            <StatusPill tone="warning">Older image</StatusPill>
+                          ) : null}
+                        </div>
+                        <ItemDescription className="line-clamp-none">
+                          {personal ? null : `${scopeOf(computer)} · `}
+                          {stateOf(computer)}
+                          {personal
+                            ? null
+                            : ` · ${
+                                computer.egress === undefined
+                                  ? "Egress not reported"
+                                  : computer.egress === null
+                                    ? "Leaves directly"
+                                    : `Leaves through ${computer.egress}`
+                              }`}
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemActions className="max-sm:hidden">
+                        {computer.updateAvailable ? (
+                          <Button
+                            aria-label="Update computer"
+                            disabled={busy === rowId(computer)}
+                            onClick={() => update.ask(computer)}
+                            size="sm"
+                            variant="secondary"
+                          >
+                            Update
+                          </Button>
+                        ) : null}
                         <Button
                           disabled={
-                            busy === rowId(computer) ||
-                            clearOwnBrowser.isPending
+                            busy === rowId(computer) || !computer.running
                           }
-                          onClick={clearing.ask}
+                          onClick={() => void run(computer, "stop")}
                           size="sm"
                           variant="outline"
                         >
-                          Clear browser data
+                          {busy === rowId(computer)
+                            ? "Working…"
+                            : "Stop browser"}
                         </Button>
-                      ) : (
-                        <Button
-                          disabled={busy === rowId(computer)}
-                          onClick={() => reset.ask(computer)}
-                          size="sm"
-                          variant="outline"
-                        >
-                          Reset
-                        </Button>
-                      )}
-                    </ItemActions>
-                  </Item>
-                  {index !== computers.length - 1 && <Separator />}
-                </StaggerItem>
-              ))}
+                        {personal && isOwnBrowser(computer) ? (
+                          <Button
+                            disabled={
+                              busy === rowId(computer) ||
+                              clearOwnBrowser.isPending
+                            }
+                            onClick={clearing.ask}
+                            size="sm"
+                            variant="outline"
+                          >
+                            Clear browser data
+                          </Button>
+                        ) : (
+                          <Button
+                            disabled={busy === rowId(computer)}
+                            onClick={() => reset.ask(computer)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            Reset
+                          </Button>
+                        )}
+                      </ItemActions>
+                      {/*
+                       * On a phone the same actions sit behind one button at the row's end. Three
+                       * buttons there wrapped into two loose lines under every row.
+                       */}
+                      <ItemActions className="self-start sm:hidden">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                aria-label={`More for ${titleOf(computer)}`}
+                                disabled={busy === rowId(computer)}
+                                size="icon-sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <IconDots />
+                              </Button>
+                            }
+                          />
+                          <DropdownMenuContent align="end" className="w-auto">
+                            {computer.updateAvailable ? (
+                              <DropdownMenuItem
+                                onClick={() => update.ask(computer)}
+                              >
+                                Update
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem
+                              disabled={!computer.running}
+                              onClick={() => void run(computer, "stop")}
+                            >
+                              Stop browser
+                            </DropdownMenuItem>
+                            {personal && isOwnBrowser(computer) ? (
+                              <DropdownMenuItem
+                                disabled={clearOwnBrowser.isPending}
+                                onClick={clearing.ask}
+                                variant="destructive"
+                              >
+                                Clear browser data
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                onClick={() => reset.ask(computer)}
+                                variant="destructive"
+                              >
+                                Reset
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </ItemActions>
+                    </Item>
+                    {index !== computers.length - 1 && <Separator />}
+                  </StaggerItem>
+                );
+              })}
             </PageRows>
           )}
         </PageSection>
@@ -449,7 +611,7 @@ export function ComputersPage({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={reset.close} size="sm" variant="ghost">
+            <Button onClick={reset.close} size="sm" variant="outline">
               Cancel
             </Button>
             <Button
@@ -494,7 +656,7 @@ export function ComputersPage({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button onClick={update.close} size="sm" variant="ghost">
+            <Button onClick={update.close} size="sm" variant="outline">
               Cancel
             </Button>
             <Button
@@ -518,32 +680,28 @@ export function ComputersPage({
         </DialogContent>
       </Dialog>
 
-      {agentId && !admin ? null : personal ? (
-        <p className="mt-4 text-muted-foreground text-sm">
-          <strong>Stop browser</strong> closes a browser and keeps its sign-ins.
-          It starts again the next time it's needed. <strong>Reset</strong>{" "}
-          deletes a Bot's browser profile and signs it out of everything.{" "}
-          {computers?.some(isOwnBrowser) ? (
-            <>
-              <strong>Clear browser data</strong> does the same for your OpenBot
-              browser.{" "}
-            </>
-          ) : null}
+      {/* What each button does, once, under the rows that carry them. Nothing to explain when
+          the list is not there. */}
+      {(agentId && !admin) || !computers?.length ? null : personal ? (
+        <p className="mt-3 px-1 text-pretty text-muted-foreground text-xs leading-relaxed">
+          Stop browser closes a browser and keeps its sign-ins. Reset deletes a
+          Bot's browser profile and signs it out of everything.{" "}
+          {computers.some(isOwnBrowser)
+            ? "Clear browser data does the same for your OpenBot browser. "
+            : null}
           Each shows in{" "}
-          <Link className="underline" {...paths.audit()}>
+          <Link className="underline underline-offset-4" {...paths.audit()}>
             {paths.auditLabel}
           </Link>
           .
         </p>
       ) : (
-        <p className="mt-4 text-muted-foreground text-sm">
-          <strong>Stop</strong> closes the computer's browsers and keeps their
-          logins. It starts again the next time a Bot needs it.{" "}
-          <strong>Reset</strong> deletes the profiles and signs every Bot on it
-          out of everything. <strong>Update computer</strong> shows when a
-          computer runs an older image. It moves the computer to the new one and
-          keeps its files and sign-ins. All three show in{" "}
-          <Link className="underline" {...paths.audit()}>
+        <p className="mt-3 px-1 text-pretty text-muted-foreground text-xs leading-relaxed">
+          Stop browser closes a computer's browsers and keeps their logins.
+          Reset deletes the profiles and signs every Bot on it out of
+          everything. Update moves a computer on an older image to the new one
+          and keeps its files and sign-ins. All three show in{" "}
+          <Link className="underline underline-offset-4" {...paths.audit()}>
             {paths.auditLabel}
           </Link>
           .
@@ -575,6 +733,11 @@ type HostFoldersSectionProps = {
   grants: HostFolderGrant[];
   loading: boolean;
   nameFor: (botId: string) => string;
+  /** Reads the folders again, when it is the read that failed. */
+  onRetry?: () => void;
+  retrying: boolean;
+  /** Each Bot's avatar seed. A Bot that is gone has none and gets its initial. */
+  seeds: Map<string, string>;
   onGrant: (botId: string) => void;
   onRevoke: (grantId: string) => void;
   onStop: () => void;
@@ -597,6 +760,9 @@ function HostFoldersSection({
   grants,
   loading,
   nameFor,
+  onRetry,
+  retrying,
+  seeds,
   onGrant,
   onRevoke,
   onStop,
@@ -623,40 +789,70 @@ function HostFoldersSection({
       title="Folders on this computer"
     >
       {problem ? (
-        <p
-          className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
-          role="alert"
-        >
+        <InlineNotice className="mt-3" onRetry={onRetry} retrying={retrying}>
           {problem}
-        </p>
+        </InlineNotice>
       ) : null}
 
       {desktop && !connected && !loading ? (
-        <p className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-          The desktop app is offline. Open it to approve folders or run
-          commands.
-        </p>
+        <InlineNotice
+          className="mt-3"
+          title="The desktop app is offline."
+          tone="warning"
+        >
+          Open it to approve folders or run commands.
+        </InlineNotice>
       ) : null}
 
-      {loading ? null : !desktop ? (
-        <PageEmpty icon={IconDeviceDesktop} title="Needs OpenBot Desktop">
+      {loading ? (
+        <LoadingRows label="Loading folders" media="avatar" rows={2} />
+      ) : !desktop ? (
+        <InlineNotice
+          className="mt-3"
+          title="Needs OpenBot Desktop"
+          tone="info"
+        >
           This OpenBot isn't running in the desktop app. Use OpenBot Desktop to
           let Bots read folders on this computer.
-        </PageEmpty>
+        </InlineNotice>
       ) : botIds.length === 0 ? (
         <PageEmpty icon={IconBolt} title="No Bots yet">
           Create one, then choose its folders.
         </PageEmpty>
       ) : (
         <PageRows>
-          {botIds.map((botId, index) => (
-            <StaggerItem index={index} key={botId}>
-              <Item size="sm">
-                <ItemContent>
-                  <ItemTitle>{nameFor(botId)}</ItemTitle>
-                  <ItemDescription>
-                    {summaryFor(botId, grants, pending)}
-                  </ItemDescription>
+          {botIds.map((botId, index) => {
+            const seed = seeds.get(botId);
+            return (
+              <StaggerItem index={index} key={botId}>
+                <Item size="sm">
+                  <ItemMedia>
+                    {seed ? (
+                      <AbstractAvatar
+                        name={nameFor(botId)}
+                        seed={seed}
+                        size={32}
+                      />
+                    ) : (
+                      <Monogram name={nameFor(botId)} />
+                    )}
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>{nameFor(botId)}</ItemTitle>
+                    <ItemDescription>
+                      {summaryFor(botId, grants, pending)}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions className={ROW_ACTIONS}>
+                    <Button
+                      disabled={!connected || requestingBotId === botId}
+                      onClick={() => onGrant(botId)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {requestingBotId === botId ? "Waiting…" : "Choose folder"}
+                    </Button>
+                  </ItemActions>
                   <FolderGrantList
                     botId={botId}
                     grants={grants}
@@ -665,43 +861,31 @@ function HostFoldersSection({
                     personal={personal}
                     revokingGrantId={revokingGrantId}
                   />
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    disabled={!connected || requestingBotId === botId}
-                    onClick={() => onGrant(botId)}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {requestingBotId === botId ? "Waiting…" : "Choose folder"}
-                  </Button>
-                </ItemActions>
-              </Item>
-              {index !== botIds.length - 1 && <Separator />}
-            </StaggerItem>
-          ))}
+                </Item>
+                {index !== botIds.length - 1 && <Separator />}
+              </StaggerItem>
+            );
+          })}
         </PageRows>
       )}
 
       {desktop ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-muted-foreground text-sm">
-          <p>
+        <div className="mt-3 flex flex-row flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+          <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
             Folders are read-only. When a Bot needs to write, the desktop app
-            asks you first.
-          </p>
-          <div className="flex items-center gap-3">
-            <Button
-              disabled={!connected || stopping}
-              onClick={onStop}
-              size="sm"
-              variant="outline"
-            >
-              {stopping ? "Stopping…" : "Stop folder access"}
-            </Button>
-            <Link className="underline" {...paths.audit()}>
+            asks you first.{" "}
+            <Link className="underline underline-offset-4" {...paths.audit()}>
               Open {paths.auditLabel}
             </Link>
-          </div>
+          </p>
+          <Button
+            disabled={!connected || stopping}
+            onClick={onStop}
+            size="sm"
+            variant="outline"
+          >
+            {stopping ? "Stopping…" : "Stop folder access"}
+          </Button>
         </div>
       ) : null}
     </PageSection>
@@ -731,13 +915,21 @@ function FolderGrantList({
   if (botGrants.length === 0 && botPending.length === 0) return null;
 
   return (
-    <div className="mt-2 flex flex-col gap-2">
+    /* A line of its own under the row, lined up with the Bot's name. */
+    <div className="flex basis-full flex-col gap-1.5 pl-11">
       {botGrants.map((grant) => (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2"
+          className={cn(
+            surface.inset,
+            "flex flex-row items-center gap-2.5 rounded-[8px] py-1.5 pr-1.5 pl-3",
+          )}
           key={grant.id}
         >
-          <div className="min-w-0">
+          <IconFolder
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+          <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-sm">{grant.displayName}</p>
             <p className="text-muted-foreground text-xs">
               {personal
@@ -757,10 +949,19 @@ function FolderGrantList({
       ))}
       {botPending.map((request) => (
         <div
-          className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+          className={cn(
+            surface.inset,
+            "flex flex-row items-start gap-2.5 rounded-[8px] px-3 py-2 text-sm",
+          )}
           key={request.operationId}
         >
-          {pendingSentence(request, personal)}
+          <IconClockPause
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-warning"
+          />
+          <p className="min-w-0 text-pretty">
+            {pendingSentence(request, personal)}
+          </p>
         </div>
       ))}
     </div>

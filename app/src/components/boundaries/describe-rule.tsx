@@ -1,4 +1,7 @@
+import { IconSparkles } from "@tabler/icons-react";
+import type * as React from "react";
 import { useState } from "react";
+import { InsetNotice } from "@/components/boundaries/inset";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,9 +10,44 @@ import {
   type PolicyTranslation,
   translatePolicyRule,
 } from "@/lib/computers/policy-translate";
+import { cn } from "@/lib/utils";
 
 /** What came back for one description, kept beside the words it came from. */
 export type WrittenRule = PolicyTranslation & { text: string };
+
+/**
+ * A text box with its own button inside it, as the chat composer has: the words, then the one thing
+ * to do with them at the box's lower right. The frame takes the field's look and its focus ring, and
+ * the textarea inside it draws none of its own.
+ */
+export function ComposerField({
+  action,
+  children,
+  hint,
+}: {
+  /** The button that acts on the words. */
+  action: React.ReactNode;
+  /** The textarea, drawn with {@link COMPOSER_TEXTAREA}. */
+  children: React.ReactNode;
+  /** A quiet line beside the button: "Enter to write". Hidden on a phone, which has no Enter to mean it. */
+  hint?: React.ReactNode;
+}) {
+  return (
+    <div className="liquid-field flex flex-col" data-slot="composer-field">
+      {children}
+      <div className="flex flex-row items-center justify-between gap-2 px-2 pb-2">
+        <span className="min-w-0 truncate pl-1 text-muted-foreground text-xs max-sm:invisible">
+          {hint}
+        </span>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/** A textarea inside {@link ComposerField}: the frame around it is the field. */
+export const COMPOSER_TEXTAREA =
+  "resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 hover:bg-transparent focus-visible:border-0 focus-visible:bg-transparent focus-visible:shadow-none";
 
 /**
  * A sentence in, and a button that hands it to the deployment's model: the field a boundary and a
@@ -57,39 +95,41 @@ export function DescribeField({
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <FieldDescription>{description}</FieldDescription>
-      <Textarea
-        className="min-h-10"
-        id={id}
-        maxLength={1000}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          // Enter writes the rule. It must never reach the form around it, whose Enter saves.
-          if (event.key !== "Enter" || event.shiftKey || isComposing(event))
-            return;
-          event.preventDefault();
-          event.stopPropagation();
-          void ask();
-        }}
-        placeholder={placeholder}
-        rows={2}
-        value={text}
-      />
-      <div>
-        <Button
-          disabled={!described || writing}
-          onClick={() => void ask()}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          {writing ? "Writing…" : action}
-        </Button>
-      </div>
-      {problem ? (
-        <p className="text-destructive text-sm" role="alert">
-          {problem}
-        </p>
-      ) : null}
+      <ComposerField
+        action={
+          <Button
+            aria-busy={writing}
+            disabled={!described || writing}
+            onClick={() => void ask()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <IconSparkles />
+            {writing ? "Writing…" : action}
+          </Button>
+        }
+        hint="Enter to write, Shift+Enter for a new line"
+      >
+        <Textarea
+          className={cn(COMPOSER_TEXTAREA, "min-h-16")}
+          id={id}
+          maxLength={1000}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter writes the rule. It must never reach the form around it, whose Enter saves.
+            if (event.key !== "Enter" || event.shiftKey || isComposing(event))
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            void ask();
+          }}
+          placeholder={placeholder}
+          rows={2}
+          value={text}
+        />
+      </ComposerField>
+      {problem ? <InsetNotice>{problem}</InsetNotice> : null}
     </Field>
   );
 }

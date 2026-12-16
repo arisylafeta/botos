@@ -1,21 +1,27 @@
 import {
-  IconBrain,
   IconChartBar,
   IconChevronRight,
   IconCloud,
   IconCube,
-  IconKey,
+  IconListCheck,
+  IconMessages,
   IconSearch,
   IconShieldLock,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -49,6 +55,7 @@ import {
   type ModelOption,
   type ModelSource,
 } from "@/lib/models/queries";
+import { cn } from "@/lib/utils";
 import { ControlsSection } from "./controls-section";
 
 /** Who serves the models, by the name an admin knows it by. */
@@ -91,10 +98,17 @@ export function ProviderSection() {
       description="Built-in Bots and the framework picked at setup run on models from this provider."
       title="Connected"
     >
-      {available.isPending ? null : available.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load the provider. Reload the page.
-        </p>
+      {available.isPending ? (
+        <LoadingRows label="Loading the provider" rows={1} />
+      ) : available.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void available.refetch()}
+          retrying={available.isRefetching}
+          title="Couldn't load the provider"
+        >
+          Check that OpenBot is running, then try again.
+        </InlineNotice>
       ) : (
         <ProviderRow listing={available.data} />
       )}
@@ -102,15 +116,24 @@ export function ProviderSection() {
   );
 }
 
+/** "1 model", "3 models". */
+function modelCount(count: number): string {
+  return `${count} ${count === 1 ? "model" : "models"}`;
+}
+
+/**
+ * The provider, as a summary and not a setting: who it is, the model Bots run on, and whether its
+ * models could be read. The pill is the only thing on the right, so nothing here looks pressable.
+ */
 function ProviderRow({ listing }: { listing: AvailableModels }) {
   const { source } = listing;
   const name = SOURCE_NAMES[source] ?? source;
   const vendor = SOURCE_VENDORS[source];
   return (
     <PageRows>
-      <Item size="sm">
+      <Item>
         {vendor && markFor(vendor) ? (
-          <ItemMedia>
+          <ItemMedia className="size-8">
             <HarnessMark id={vendor} name={name} />
           </ItemMedia>
         ) : (
@@ -118,16 +141,77 @@ function ProviderRow({ listing }: { listing: AvailableModels }) {
             <IconCloud />
           </ItemMedia>
         )}
-        <ItemContent>
-          <ItemTitle>{name}</ItemTitle>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="w-full min-w-0">
+            <span className="truncate" title={name}>
+              {name}
+            </span>
+          </ItemTitle>
           <ItemDescription>
             {listing.listed
-              ? `Default ${listing.default} · ${listing.models.length} models listed`
+              ? `Default ${listing.default} · ${modelCount(listing.models.length)} listed`
               : `Default ${listing.default} · couldn't read its models`}
           </ItemDescription>
         </ItemContent>
+        {/* On a phone the status goes under the words, on their left edge, so the name keeps its line. */}
+        <ItemActions className="max-sm:basis-full max-sm:pl-11">
+          <StatusPill dot tone={listing.listed ? "success" : "warning"}>
+            {listing.listed ? "Connected" : "Models not read"}
+          </StatusPill>
+        </ItemActions>
       </Item>
     </PageRows>
+  );
+}
+
+/** How many models the list shows before it offers the rest. */
+const MODELS_SHOWN = 5;
+
+/**
+ * The models a provider lists, one row each: its maker's mark, its name and id, and on the right
+ * what an admin wants to know at a glance, which one is the default.
+ */
+function ListedModels({ listing }: { listing: AvailableModels }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? listing.models : listing.models.slice(0, MODELS_SHOWN);
+  const more = listing.models.length - shown.length;
+  return (
+    <>
+      {shown.map((model) => (
+        <div key={model.id}>
+          <Separator />
+          <Item size="sm">
+            {model.vendor && markFor(model.vendor) ? (
+              <ItemMedia className="size-8">
+                <HarnessMark id={model.vendor} name={model.label} />
+              </ItemMedia>
+            ) : (
+              <ItemMedia variant="icon">
+                <IconCube />
+              </ItemMedia>
+            )}
+            <ItemContent className="min-w-0">
+              <ItemTitle>{model.label}</ItemTitle>
+              <ItemDescription className="break-all font-mono">
+                {model.id}
+              </ItemDescription>
+            </ItemContent>
+            {model.id === listing.default ? (
+              <ItemActions>
+                <StatusPill tone="accent">Default</StatusPill>
+              </ItemActions>
+            ) : null}
+          </Item>
+        </div>
+      ))}
+      {more > 0 ? (
+        <div className="flex px-1 pt-1 pb-0.5">
+          <Button onClick={() => setAll(true)} size="sm" variant="ghost">
+            Show {more} more
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -164,14 +248,19 @@ export function ModelChoiceSection() {
       title="In conversations"
     >
       {overview.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load these settings. Reload the page.
-        </p>
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void overview.refetch()}
+          retrying={overview.isRefetching}
+          title="Couldn't load these settings"
+        >
+          Check that OpenBot is running, then try again.
+        </InlineNotice>
       ) : (
         <PageRows>
           <Item size="sm">
             <ItemMedia variant="icon">
-              <IconBrain />
+              <IconMessages />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>
@@ -183,13 +272,18 @@ export function ModelChoiceSection() {
               </ItemTitle>
               <ItemDescription>
                 {data.exposure === "all"
-                  ? `${data.models.length} models, kept current from your provider.`
+                  ? `${modelCount(data.models.length)}, kept current from your provider.`
                   : allowed === 0
                     ? "People don't see a model picker. Allow models below to offer them."
                     : "People see them in the composer's model picker, with the default."}
               </ItemDescription>
             </ItemContent>
           </Item>
+          {/* One person is offered every model, so the models are listed. A team's are the
+              allowlist's, in the section below. */}
+          {data.exposure === "all" && data.listed ? (
+            <ListedModels listing={data} />
+          ) : null}
         </PageRows>
       )}
     </PageSection>
@@ -248,7 +342,7 @@ export function ModelAllowlistSection() {
                 size="sm"
               >
                 <ItemMedia variant="icon">
-                  <IconKey />
+                  <IconListCheck />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Allowed models</ItemTitle>
@@ -354,7 +448,7 @@ export function AllowedModelsDialog({
         <DialogHeader>
           <DialogTitle>Allowed models</DialogTitle>
         </DialogHeader>
-        <DialogBody className="mt-4 flex flex-col gap-3 overflow-y-auto">
+        <DialogBody className="gap-3">
           <Input
             aria-label="Search models"
             onChange={(event) => setSearch(event.target.value)}
@@ -362,21 +456,24 @@ export function AllowedModelsDialog({
             value={search}
           />
           {available.isPending ? null : available.error ? (
-            <p className="text-destructive text-sm" role="alert">
+            <InlineNotice
+              onRetry={() => void available.refetch()}
+              retrying={available.isRefetching}
+            >
               {available.error.message}
-            </p>
+            </InlineNotice>
           ) : !available.data.listed ? (
-            <p className="text-muted-foreground text-sm">
+            <InlineNotice tone="warning">
               Couldn't read the provider's models, so only the configured one is
               listed. Add others by their full name.
-            </p>
+            </InlineNotice>
           ) : null}
           {rows.length === 0 ? (
             <PageEmpty icon={IconSearch} title="No matches" />
           ) : (
-            <div className="flex flex-col gap-px">
+            <div className={cn(surface.inset, "flex flex-col p-1")}>
               {rows.map((model) => (
-                <Item key={model.name} size="sm" variant="muted">
+                <Item key={model.name} size="sm">
                   {/* The same mark the composer's picker draws, or its plain model icon. */}
                   <ItemMedia>
                     {model.model?.vendor && markFor(model.model.vendor) ? (
@@ -394,7 +491,7 @@ export function AllowedModelsDialog({
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{model.label}</ItemTitle>
-                    <ItemDescription className="text-xs">
+                    <ItemDescription className="break-all text-xs">
                       <span className="font-mono">{model.name}</span>
                       {model.name === defaultName ? " · default" : ""}
                       {model.model?.efforts?.length
@@ -447,8 +544,8 @@ export function AllowedModelsDialog({
             </p>
           ) : null}
         </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
+        <DialogFooter>
+          <Button onClick={onClose} size="sm" type="button" variant="ghost">
             Cancel
           </Button>
           <Button
@@ -483,42 +580,59 @@ export function ModelUsageSection({ team }: { team: boolean }) {
       }
       title="Usage"
     >
-      {usage.isPending ? null : usage.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load model usage. Reload the page.
-        </p>
+      {usage.isPending ? (
+        <LoadingRows label="Loading model usage" rows={2} />
+      ) : usage.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void usage.refetch()}
+          retrying={usage.isRefetching}
+          title="Couldn't load model usage"
+        >
+          Check that OpenBot is running, then try again.
+        </InlineNotice>
       ) : usage.data.summary.length === 0 ? (
         <PageEmpty icon={IconChartBar} title="No recent runs">
           Runs will appear here once a Bot answers.
         </PageEmpty>
       ) : (
         <PageRows>
-          {usage.data.summary.map((row, index) => (
-            <div key={`${row.model}-${row.source}`}>
-              {index > 0 ? <Separator /> : null}
-              <Item size="sm">
-                <ItemMedia variant="icon">
-                  <IconChartBar />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{row.model}</ItemTitle>
-                  <ItemDescription>
-                    {row.runs} {row.runs === 1 ? "run" : "runs"} by {row.people}{" "}
-                    {row.people === 1 ? "person" : "people"}
-                    {row.refused > 0
-                      ? ` · ${row.refused} off the allowlist`
-                      : ""}{" "}
-                    · {row.source}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-sm">
+          {usage.data.summary.map((row, index) => {
+            /* `provider/model`: the provider's mark where one is vendored, as the picker draws. */
+            const vendor = row.model.includes("/")
+              ? row.model.split("/")[0]
+              : undefined;
+            return (
+              <div key={`${row.model}-${row.source}`}>
+                {index > 0 ? <Separator /> : null}
+                <Item size="sm">
+                  {vendor && markFor(vendor) ? (
+                    <ItemMedia className="size-8">
+                      <HarnessMark id={vendor} name={row.model} />
+                    </ItemMedia>
+                  ) : (
+                    <ItemMedia variant="icon">
+                      <IconCube />
+                    </ItemMedia>
+                  )}
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="break-all">{row.model}</ItemTitle>
+                    <ItemDescription>
+                      {row.runs} {row.runs === 1 ? "run" : "runs"} by{" "}
+                      {row.people} {row.people === 1 ? "person" : "people"}
+                      {row.refused > 0
+                        ? ` · ${row.refused} off the allowlist`
+                        : ""}{" "}
+                      · {row.source}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="text-muted-foreground text-xs tabular-nums">
                     {new Date(row.lastUsedAt).toLocaleDateString()}
-                  </span>
-                </ItemActions>
-              </Item>
-            </div>
-          ))}
+                  </ItemActions>
+                </Item>
+              </div>
+            );
+          })}
         </PageRows>
       )}
     </PageSection>

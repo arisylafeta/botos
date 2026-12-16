@@ -7,13 +7,17 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { SkillFields } from "@/components/skills/skill-fields";
+import { Loading, ShimmerBar } from "@/components/liquid";
+import { InlineNotice } from "@/components/manage/liquid-parts";
+import { SkillPageForm } from "@/components/manage/skill-page-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -77,11 +81,18 @@ export function SkillPage({ slug }: { slug: string }) {
     (candidate) => candidate.slug === slug,
   );
 
-  /* Nothing rather than a placeholder, so no sentence asserts anything while the fetch is open. */
+  /* The page's shape in bars, so no sentence asserts anything while the fetch is open. */
   if (plugins.isPending) {
     return (
       <PageShell backButton={back} title="Skill">
-        {null}
+        <PageSection className="mt-0" title="Bots">
+          <LoadingRows label="Loading this skill" media="avatar" />
+        </PageSection>
+        <PageSection title="Details">
+          <Loading className="mt-4" label="Loading the skill's instructions">
+            <ShimmerBar h={320} radius={14} />
+          </Loading>
+        </PageSection>
       </PageShell>
     );
   }
@@ -90,9 +101,12 @@ export function SkillPage({ slug }: { slug: string }) {
   if (!plugins.data) {
     return (
       <PageShell backButton={back} title="Skill">
-        <p className="text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           Couldn't load this skill. Reload the page.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -119,13 +133,8 @@ export function SkillPage({ slug }: { slug: string }) {
       {...(skill.summary ? { description: skill.summary } : {})}
       title={skill.title}
     >
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <PageSection
+        className="mt-0"
         description={
           <>
             Bots with their switch on offer {skill.title} when someone types{" "}
@@ -134,6 +143,8 @@ export function SkillPage({ slug }: { slug: string }) {
         }
         title="Bots"
       >
+        {/* Beside the switches it is about, not above the page. */}
+        {error ? <InlineNotice className="mt-4">{error}</InlineNotice> : null}
         {bots.length === 0 ? (
           <PageEmpty icon={IconBolt} title="No Bots yet">
             Create a Bot to offer this skill.
@@ -145,6 +156,13 @@ export function SkillPage({ slug }: { slug: string }) {
               return (
                 <div key={bot.id}>
                   <Item size="sm">
+                    <ItemMedia>
+                      <AbstractAvatar
+                        name={bot.name}
+                        seed={bot.avatarSeed}
+                        size={28}
+                      />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{bot.name}</ItemTitle>
                       <ItemDescription>
@@ -187,27 +205,34 @@ export function SkillPage({ slug }: { slug: string }) {
         )}
       </PageSection>
 
-      <SkillFields
-        // No Cancel: the Bots above save on their own, and Back is the way out.
-        sections={{}}
-        defaultValues={{
-          slug: skill.slug,
-          title: skill.title,
-          summary: skill.summary ?? "",
-          instructions: skill.instructions,
-          // A skill written before this field existed opens with nothing ticked.
-          tools: skill.tools ?? [],
-        }}
-        error={saveSkill.error}
-        // Remounted after a save, so the form starts again from what the server now holds.
-        key={`${skill.title}\u0000${skill.summary}\u0000${skill.instructions}`}
-        onSubmit={async (values) => {
-          await saveSkill.mutateAsync({ ...values, global: true });
-          toast.add({ title: "Skill saved", type: "success" });
-        }}
-        slugLocked
-        submitLabel="Save changes"
-      />
+      {/* No Cancel: the Bots above save on their own, and Back is the way out. Save arrives with the first change. */}
+      <PageSection
+        description="What the skill is called and what a Bot is told when someone uses it."
+        title="Details"
+      >
+        <div className="mt-4">
+          <SkillPageForm
+            defaultValues={{
+              slug: skill.slug,
+              title: skill.title,
+              summary: skill.summary ?? "",
+              instructions: skill.instructions,
+              // A skill written before this field existed opens with nothing ticked.
+              tools: skill.tools ?? [],
+            }}
+            error={saveSkill.error}
+            // Remounted after a save, so the form starts again from what the server now holds.
+            key={`${skill.title}\u0000${skill.summary}\u0000${skill.instructions}`}
+            onSubmit={async (values) => {
+              await saveSkill.mutateAsync({ ...values, global: true });
+              toast.add({ title: "Skill saved", type: "success" });
+            }}
+            bar="dirty"
+            slugLocked
+            submitLabel="Save changes"
+          />
+        </div>
+      </PageSection>
 
       {/* A row that opens the confirmation, as deleting a Bot is on its own page. */}
       <PageSection title="Manage">
@@ -216,11 +241,11 @@ export function SkillPage({ slug }: { slug: string }) {
             render={<button onClick={() => setRemoving(true)} type="button" />}
             size="sm"
           >
-            <ItemMedia variant="icon">
+            <ItemMedia className="text-destructive" variant="icon">
               <IconTrash />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>Delete</ItemTitle>
+              <ItemTitle className="text-destructive">Delete</ItemTitle>
               <ItemDescription>
                 People can't run it any more, and no Bot offers it. You can't
                 undo this.
@@ -243,15 +268,15 @@ export function SkillPage({ slug }: { slug: string }) {
             </DialogDescription>
           </DialogHeader>
           {removeSkill.error ? (
-            <p className="text-destructive text-sm" role="alert">
+            <InlineNotice className="mt-4">
               {removeSkill.error.message}
-            </p>
+            </InlineNotice>
           ) : null}
           <DialogFooter>
             <Button
               onClick={() => setRemoving(false)}
               size="sm"
-              variant="ghost"
+              variant="outline"
             >
               Cancel
             </Button>
