@@ -306,7 +306,7 @@ const ROW =
 
 /** Under 640px a row is a grid: the mark, what happened, and the time; the Bot and decision under. */
 const ROW_STACKED =
-  "max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-x-2.5 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3";
+  "max-sm:grid max-sm:h-auto max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-x-2.5 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3";
 
 const SHIMMER_ROWS = [
   { what: 132, on: 88, decision: 168 },

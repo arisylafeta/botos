@@ -38,6 +38,7 @@ export function NewSkillPage() {
         bar
         cancel={
           <Button
+            className="h-10 px-4"
             render={(props) => <Link {...props} {...paths.skills()} />}
             variant="ghost"
           >

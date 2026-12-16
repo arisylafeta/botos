@@ -107,6 +107,7 @@ function DescribeTeamRulesPage() {
           footer={
             <>
               <Button
+                className="h-10 px-4"
                 render={(props) => <Link {...props} to="/admin/approvals" />}
                 variant="outline"
               >

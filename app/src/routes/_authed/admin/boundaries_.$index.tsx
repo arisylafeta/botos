@@ -348,7 +348,12 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
         footer={
           changed ? (
             <>
-              <Button onClick={reset} type="button" variant="outline">
+              <Button
+                className="h-10 px-4"
+                onClick={reset}
+                type="button"
+                variant="outline"
+              >
                 Cancel
               </Button>
               <PrimaryAction

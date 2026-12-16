@@ -304,6 +304,7 @@ function NewRulePage() {
               footer={
                 <>
                   <Button
+                    className="h-10 px-4"
                     render={(props) => (
                       <Link {...props} to="/admin/boundaries" />
                     )}

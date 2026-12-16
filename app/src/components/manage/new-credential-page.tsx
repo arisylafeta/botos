@@ -150,6 +150,7 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
         footer={
           <>
             <Button
+              className="h-10 px-4"
               render={(props) => <Link {...props} {...paths.credentials()} />}
               variant="outline"
             >
