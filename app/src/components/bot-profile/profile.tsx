@@ -3,6 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { GlassChoice } from "@/components/bots/glass-choice";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotCard,
   BotRows,
@@ -26,15 +28,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
 import type { AgentProfile } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
@@ -125,13 +119,13 @@ export function BotProfile({
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Switch
+                <GlassSwitch
                   aria-label="Active"
                   checked={!lifecycle.data.paused}
-                  disabled={pause.isPending}
                   onCheckedChange={(active) =>
                     pause.mutate({ agentId: agent.id, paused: !active })
                   }
+                  pending={pause.isPending}
                 />
               </ItemActions>
             </Item>
@@ -148,37 +142,15 @@ export function BotProfile({
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Select
+                <GlassChoice
+                  aria-label="Notifications"
                   disabled={notify.isPending}
-                  // The label map, so the closed trigger says "Everything" rather than the raw value.
-                  items={NOTIFY_LABEL}
-                  onValueChange={(next) => {
-                    if (next === lifecycle.data.notify) return;
-                    notify.mutate({
-                      agentId: agent.id,
-                      notify: next as BotNotify,
-                    });
-                  }}
+                  onValueChange={(next) =>
+                    notify.mutate({ agentId: agent.id, notify: next })
+                  }
+                  options={NOTIFY_LABEL}
                   value={lifecycle.data.notify}
-                >
-                  <SelectTrigger aria-label="Notifications">
-                    <SelectValue />
-                  </SelectTrigger>
-                  {/* Below the control and level with its right edge, as wide as the longest label.
-                      Laid over the trigger at its width, "Only when it needs me" was cut off and the
-                      list ran past the card's edge. */}
-                  <SelectContent
-                    align="end"
-                    alignItemWithTrigger={false}
-                    className="w-max min-w-(--anchor-width)"
-                  >
-                    {(Object.keys(NOTIFY_LABEL) as BotNotify[]).map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {NOTIFY_LABEL[value]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </ItemActions>
             </Item>
             {permission === "default" ? (

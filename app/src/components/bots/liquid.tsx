@@ -21,9 +21,6 @@ import { cn } from "@/lib/utils";
  * file, so replacing one with a shared part is one edit.
  */
 
-/** L3 card: translucent `--card`, a hairline and a top highlight. Never blurred, never nested. */
-export const LIQUID_CARD = "liquid-card rounded-card";
-
 /** A group inside a card: a tonal fill with no border. */
 export const LIQUID_INSET = "liquid-inset";
 
@@ -32,8 +29,35 @@ export const LIQUID_FOCUS =
   "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
 
 /**
+ * The area's glass for a card: more of the page's own light comes through than the foundation's
+ * card lets (so it reads as frosted, not as white paper), under a bright rim. No blur: it sits on
+ * the panel, which is already soft. One string, so the whole area changes in one place.
+ */
+export const GLASS_SURFACE =
+  "border-[color-mix(in_oklch,var(--card)_70%,transparent)] bg-[color-mix(in_oklch,var(--card)_56%,transparent)] shadow-[var(--glass-highlight),0_0_0_1px_var(--glass-hairline),var(--glass-shadow-1)] dark:border-transparent dark:bg-[color-mix(in_oklch,var(--card)_58%,transparent)]";
+
+/** L3 card in that glass: a hairline rim and a top highlight. Never blurred, never nested. */
+export const LIQUID_CARD = `liquid-card rounded-card ${GLASS_SURFACE}`;
+
+/**
+ * How a row answers the pointer inside that glass: it lights up as a brighter lens of its own
+ * (fill, top highlight, a hair of shadow) and gives a little under the finger. Fill and scale
+ * only move; the shadow is simply there or not (PLAN §1.7).
+ */
+const GLASS_ROW = [
+  "[&_a[data-slot=item]]:hover:bg-[color-mix(in_oklch,var(--card)_92%,transparent)] [&_button[data-slot=item]]:hover:bg-[color-mix(in_oklch,var(--card)_92%,transparent)]",
+  "[&_a[data-slot=item]]:hover:shadow-[var(--glass-highlight),var(--glass-shadow-1)] [&_button[data-slot=item]]:hover:shadow-[var(--glass-highlight),var(--glass-shadow-1)]",
+  "dark:[&_a[data-slot=item]]:hover:bg-[color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:[&_button[data-slot=item]]:hover:bg-[color-mix(in_oklch,var(--foreground)_8%,transparent)]",
+  "[&_a[data-slot=item]]:active:bg-surface-pressed! [&_button[data-slot=item]]:active:bg-surface-pressed!",
+  // A wide row needs far less than a button's 3% to read as pressed.
+  "[&_a[data-slot=item]]:active:scale-[0.992] [&_button[data-slot=item]]:active:scale-[0.992]",
+  "motion-reduce:[&_[data-slot=item]]:scale-100!",
+].join(" ");
+
+/**
  * A card of rows: the foundation's `PageRows` (a 14px card, 10px rows 4px inside it, inset
- * hairlines), with a row drawn as a `<button>` reading from the left like the links beside it.
+ * hairlines) in the area's glass, with a row drawn as a `<button>` reading from the left like the
+ * links beside it.
  */
 export function BotRows({
   children,
@@ -45,11 +69,9 @@ export function BotRows({
   return (
     <PageRows
       className={cn(
+        GLASS_SURFACE,
+        GLASS_ROW,
         "[&_button[data-slot=item]]:text-left",
-        // A row that goes somewhere gives a little under the finger (PLAN §1.7); a wide row needs
-        // far less than a button's 3% to read as pressed.
-        "[&_a[data-slot=item]]:active:scale-[0.992] [&_button[data-slot=item]]:active:scale-[0.992]",
-        "motion-reduce:[&_[data-slot=item]]:scale-100!",
         className,
       )}
     >
@@ -57,6 +79,68 @@ export function BotRows({
     </PageRows>
   );
 }
+
+/**
+ * Follows the pointer with a soft light, as glass catches one. Spread the handlers on the surface
+ * (give it `group/sheen relative`) and put a `<Sheen />` inside it. Writes two custom properties
+ * straight onto the element, so moving the pointer renders nothing in React.
+ */
+export function useSheen<T extends HTMLElement>() {
+  return {
+    onPointerMove: (event: React.PointerEvent<T>) => {
+      if (event.pointerType === "touch") return;
+      const box = event.currentTarget.getBoundingClientRect();
+      event.currentTarget.style.setProperty(
+        "--sheen-x",
+        `${event.clientX - box.left}px`,
+      );
+      event.currentTarget.style.setProperty(
+        "--sheen-y",
+        `${event.clientY - box.top}px`,
+      );
+    },
+  };
+}
+
+/** The light itself: only its opacity moves. */
+export function Sheen({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-base ease-out group-hover/sheen:opacity-100 group-active/sheen:opacity-60",
+        "bg-[radial-gradient(220px_circle_at_var(--sheen-x,50%)_var(--sheen-y,0%),color-mix(in_oklch,var(--card)_95%,transparent),transparent_70%)]",
+        "dark:bg-[radial-gradient(220px_circle_at_var(--sheen-x,50%)_var(--sheen-y,0%),rgb(255_255_255/0.10),transparent_70%)]",
+        className,
+      )}
+    />
+  );
+}
+
+/**
+ * A Bot's own light, washed into the corner of a glass tile from its orb's palette, so the glass
+ * has a colour to hold. Gradients, not blurs. Returns the `style` for an absolutely placed layer.
+ */
+export function auraStyle(colors: {
+  c1: string;
+  c2: string;
+  c4: string;
+}): React.CSSProperties {
+  return {
+    background: [
+      `radial-gradient(90% 90% at 0% 0%, color-mix(in oklch, ${colors.c2} 30%, transparent), transparent 68%)`,
+      `radial-gradient(70% 80% at 100% 100%, color-mix(in oklch, ${colors.c1} 16%, transparent), transparent 70%)`,
+      `radial-gradient(60% 60% at 70% 0%, color-mix(in oklch, ${colors.c4} 14%, transparent), transparent 70%)`,
+    ].join(", "),
+  };
+}
+
+/**
+ * For the list inside a kit glass menu: a veil of the popover's own colour over the glass, so the
+ * words of the page behind never read through the menu's words. The rim stays clear glass.
+ */
+export const GLASS_MENU_VEIL =
+  "[&>[data-glass-list]]:rounded-[18px] [&>[data-glass-list]]:bg-[color-mix(in_oklch,var(--popover)_58%,transparent)]";
 
 /** A card that holds content rather than rows. */
 export function BotCard({

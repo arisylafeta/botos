@@ -9,7 +9,12 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
 import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
-import { BotRows, InlineError, RowsShimmer } from "@/components/bots/liquid";
+import {
+  BotRows,
+  InlineError,
+  PrimaryAction,
+  RowsShimmer,
+} from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -165,13 +170,10 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
               </ItemContent>
               {canPublish ? (
                 <ItemActions>
-                  <Button
-                    onClick={() => setPublishing(true)}
-                    size="sm"
-                    variant="secondary"
-                  >
+                  {/* The page's one bold action. */}
+                  <PrimaryAction onClick={() => setPublishing(true)}>
                     Publish
-                  </Button>
+                  </PrimaryAction>
                 </ItemActions>
               ) : null}
             </Item>

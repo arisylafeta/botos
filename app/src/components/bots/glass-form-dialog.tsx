@@ -1,9 +1,9 @@
 import type * as React from "react";
 import { useId, useState } from "react";
+import { GlassPane } from "@/components/bots/glass-pane";
 import {
   GlassDialog,
   GlassDialogClose,
-  GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
@@ -67,8 +67,7 @@ export function GlassFormDialog({
       }}
       open={open}
     >
-      {/* Over a page of rows and small text: a little more of the pane's own tone, as `useConfirm`. */}
-      <GlassDialogContent tint={0.76}>
+      <GlassPane>
         <GlassDialogTitle>{title}</GlassDialogTitle>
         {description ? (
           <GlassDialogDescription>{description}</GlassDialogDescription>
@@ -106,7 +105,7 @@ export function GlassFormDialog({
             {pending ? (pendingLabel ?? submitLabel) : submitLabel}
           </GlassDialogClose>
         </GlassDialogFooter>
-      </GlassDialogContent>
+      </GlassPane>
     </GlassDialog>
   );
 }

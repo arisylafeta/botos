@@ -13,7 +13,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
 import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
+import { GlassChoice } from "@/components/bots/glass-choice";
 import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import { BotRows } from "@/components/bots/liquid";
 import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
 import { PageSection } from "@/components/layout/page-shell";
@@ -26,15 +28,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type AgentFormValues,
@@ -93,13 +87,6 @@ const TEXT_FIELDS: {
 /** A row's current answer, across from its label: muted, right-aligned, two lines at most. */
 const ROW_VALUE =
   "line-clamp-2 min-w-0 flex-1 text-pretty break-words text-right text-muted-foreground text-sm";
-
-/**
- * A choice made in the row itself, drawn as the row's value: the word and a selector mark, with no
- * box of its own, so it sits level with the rows that open a dialog.
- */
-const QUIET_TRIGGER =
-  "h-8 w-auto gap-1 rounded-full border-transparent bg-transparent pr-2 pl-3 text-muted-foreground shadow-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground max-sm:h-10 dark:bg-transparent dark:hover:bg-foreground/[0.07]";
 
 const TEXT_SCHEMAS: Record<TextField, ZodType<string>> = {
   name: agentFormSchema.shape.name,
@@ -243,6 +230,11 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
 }
 
 /** Two named choices that write on pick: no draft worth holding, so no dialog. */
+const VISIBILITY_LABEL: Record<AgentProfile["visibility"], string> = {
+  private: "Private",
+  public: "Public",
+};
+
 function VisibilityRow({
   agent,
   onSave,
@@ -272,16 +264,15 @@ function VisibilityRow({
       </ItemContent>
       <ItemActions>
         {agent.canManage ? (
-          <Select
+          <GlassChoice
+            aria-label="Visibility"
             disabled={saving}
-            // The label map, so the closed trigger says "Private" rather than the raw value.
-            items={{ private: "Private", public: "Public" }}
+            options={VISIBILITY_LABEL}
             onValueChange={async (next) => {
-              if (next === agent.visibility) return;
               setError(null);
               setSaving(true);
               try {
-                await onSave(next as AgentProfile["visibility"]);
+                await onSave(next);
               } catch (failure) {
                 setError(
                   failure instanceof Error
@@ -293,15 +284,7 @@ function VisibilityRow({
               }
             }}
             value={agent.visibility}
-          >
-            <SelectTrigger aria-label="Visibility" className={QUIET_TRIGGER}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end" alignItemWithTrigger={false}>
-              <SelectItem value="private">Private</SelectItem>
-              <SelectItem value="public">Public</SelectItem>
-            </SelectContent>
-          </Select>
+          />
         ) : (
           <span className="text-muted-foreground text-sm">
             {agent.visibility === "private" ? "Private" : "Public"}
@@ -378,10 +361,11 @@ function IsolatedRow({
       </ItemContent>
       <ItemActions>
         {agent.canManage && !agent.systemOwned ? (
-          <Switch
+          <GlassSwitch
             aria-labelledby={`isolated-${agent.id}`}
             checked={agent.isolated}
-            disabled={saving || !editable}
+            disabled={!editable}
+            pending={saving}
             onCheckedChange={async (next) => {
               setError(null);
               setSaving(true);

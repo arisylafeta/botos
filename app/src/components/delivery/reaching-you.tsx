@@ -8,6 +8,7 @@ import {
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
+import { GlassPane } from "@/components/bots/glass-pane";
 import {
   BotEmpty,
   BotRows,
@@ -20,7 +21,6 @@ import { PageSection } from "@/components/layout/page-shell";
 import {
   GlassDialog,
   GlassDialogClose,
-  GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
@@ -341,7 +341,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         }}
         open={disconnecting !== null}
       >
-        <GlassDialogContent tint={0.76}>
+        <GlassPane>
           <GlassDialogTitle>
             Disconnect {disconnecting ? destinationName(disconnecting) : ""}?
           </GlassDialogTitle>
@@ -367,7 +367,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
               {remove.isPending ? "Disconnecting…" : "Disconnect"}
             </GlassDialogClose>
           </GlassDialogFooter>
-        </GlassDialogContent>
+        </GlassPane>
       </GlassDialog>
       {connecting && reach.data ? (
         <ConnectDialog

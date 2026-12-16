@@ -21,15 +21,14 @@ import {
   Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
+import { type RowAction, RowActions } from "@/components/bots/row-actions";
 import { PageSection } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
-import { Button } from "@/components/ui/button";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemFooter,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -112,27 +111,21 @@ function ActivityRow({
   const Icon = ICONS[item.kind];
   const link = linkFor(item, agentId);
   const when = relativeTime(item.at);
-  const control = item.stoppable ? (
-    <Button
-      className="rounded-full"
-      disabled={stop.isPending}
-      onClick={() => stop.mutate({ agentId, id: item.id })}
-      size="sm"
-      variant="secondary"
-    >
-      {stop.isPending ? "Stopping…" : "Stop"}
-    </Button>
-  ) : item.cancellable ? (
-    <Button
-      className="rounded-full"
-      disabled={cancel.isPending}
-      onClick={() => cancel.mutate({ agentId, id: item.id })}
-      size="sm"
-      variant="secondary"
-    >
-      {cancel.isPending ? "Cancelling…" : "Cancel"}
-    </Button>
-  ) : null;
+  const control: RowAction | null = item.stoppable
+    ? {
+        label: "Stop",
+        onSelect: () => stop.mutate({ agentId, id: item.id }),
+        pending: stop.isPending,
+        pendingLabel: "Stopping…",
+      }
+    : item.cancellable
+      ? {
+          label: "Cancel",
+          onSelect: () => cancel.mutate({ agentId, id: item.id }),
+          pending: cancel.isPending,
+          pendingLabel: "Cancelling…",
+        }
+      : null;
   const content = (
     <>
       <ItemMedia variant="icon">
@@ -179,30 +172,17 @@ function ActivityRow({
    * link; the conversation is still one click away through the title's own link.
    */
   if (control) {
-    const actions = (
-      <>
-        {link ? (
-          <Button
-            className="rounded-full"
-            render={link}
-            size="sm"
-            variant="ghost"
-          >
-            Open
-          </Button>
-        ) : null}
-        {control}
-      </>
-    );
     return (
-      <Item size="sm">
+      <Item className="flex-nowrap" size="sm">
         {content}
-        {/* Beside the title there is room on a wide screen; on a phone the buttons take their own
-            line under it, so the title keeps the row's width. */}
-        <ItemActions className="max-sm:hidden">{actions}</ItemActions>
-        <ItemFooter className="justify-end pl-11 sm:hidden">
-          {actions}
-        </ItemFooter>
+        {/* One group at the row's end; on a phone it folds into a single "more" button, so the
+            title keeps the row's width and nothing wraps under it. */}
+        <ItemActions>
+          <RowActions
+            actions={[...(link ? [{ label: "Open", link }] : []), control]}
+            label={`Actions for ${item.title}`}
+          />
+        </ItemActions>
       </Item>
     );
   }

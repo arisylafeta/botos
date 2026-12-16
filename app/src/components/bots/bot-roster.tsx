@@ -1,32 +1,28 @@
-import { IconBolt, IconChevronRight } from "@tabler/icons-react";
+import { IconBolt } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   attentionSummary,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
 import {
+  auraStyle,
   BotEmpty,
-  BotRows,
   InlineError,
+  LIQUID_CARD,
+  LIQUID_FOCUS,
   Pill,
-  RowsShimmer,
+  Sheen,
+  useDelayed,
+  useSheen,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { Button } from "@/components/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { groupRoster } from "@/lib/agents/roster";
 import { shownSubtitle } from "@/lib/agents/subtitle";
@@ -35,6 +31,8 @@ import {
   botAttentionQueryOptions,
 } from "@/lib/bot-lifecycle/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { orbPalette } from "@/lib/orb-palette";
+import { cn } from "@/lib/utils";
 
 /**
  * Every Bot the person can reach, in the one place they are listed: what needs the person first,
@@ -59,7 +57,7 @@ export function BotRoster() {
   if (agents.isPending)
     return (
       <PageSection>
-        <RowsShimmer label="Loading your Bots" media="avatar" />
+        <RosterShimmer />
       </PageSection>
     );
   // Only when nothing ever loaded: a failed background refetch keeps the roster it had.
@@ -168,23 +166,26 @@ function RosterRows({
   byId: Map<string, BotAttention>;
 }) {
   return (
-    <BotRows>
-      {agents.map((agent, index) => (
-        <Fragment key={agent.id}>
-          {index > 0 ? <Separator /> : null}
-          <RosterRow agent={agent} state={byId.get(agent.id)} />
-        </Fragment>
+    <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {agents.map((agent) => (
+        <li className="min-w-0" key={agent.id}>
+          <BotTile agent={agent} state={byId.get(agent.id)} />
+        </li>
       ))}
-    </BotRows>
+    </ul>
   );
 }
 
 /**
- * One Bot, opening its page. The count is everything from it that waits on the person, its
- * check-in items and tasks included, so a Bot whose items are listed under Needs you still says so
- * wherever it sits.
+ * One Bot, opening its page: a tile of glass holding the Bot's orb, with the orb's own colours
+ * washed into its corner, so a roster reads as its Bots and not as a table. The count is
+ * everything from it that waits on the person, its check-in items and tasks included, so a Bot
+ * whose items are listed under Needs you still says so wherever it sits.
+ *
+ * The glass is CSS (a roster can be long, and the kit's canvas glass is for a few controls): a
+ * translucent fill under a bright rim, a light that follows the pointer, and a press that gives.
  */
-function RosterRow({
+function BotTile({
   agent,
   state,
 }: {
@@ -193,25 +194,76 @@ function RosterRow({
 }) {
   const summary = state ? attentionSummary(state) : "";
   const waiting = state ? waitingOnYou(state) : 0;
+  const sheen = useSheen<HTMLAnchorElement>();
   return (
-    <Item
-      render={<Link params={{ agentId: agent.id }} to="/bots/$agentId" />}
-      size="sm"
+    <Link
+      className={cn(
+        LIQUID_CARD,
+        LIQUID_FOCUS,
+        "group/sheen relative isolate flex h-full min-h-32 flex-col overflow-hidden p-4 transition-[scale] duration-fast ease-out active:scale-[0.975] active:duration-instant motion-reduce:scale-100!",
+      )}
+      params={{ agentId: agent.id }}
+      to="/bots/$agentId"
+      {...sheen}
     >
-      <ItemMedia>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/sheen:opacity-100 dark:opacity-60"
+        style={auraStyle(orbPalette(agent.avatarSeed))}
+      />
+      <Sheen className="-z-10" />
+      <span className="flex items-start justify-between gap-2">
         <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{agent.name}</ItemTitle>
-        <ItemDescription>
+        <span className="flex min-h-5 items-center gap-1.5">
+          {state?.paused ? <Pill>Paused</Pill> : null}
+          {waiting > 0 ? (
+            <Pill aria-label={`${waiting} waiting on you`} tone="primary">
+              {waiting}
+            </Pill>
+          ) : null}
+        </span>
+      </span>
+      <span className="mt-auto block min-w-0 pt-4">
+        <span
+          className="block truncate font-medium text-sm tracking-[-0.01em]"
+          title={agent.name}
+        >
+          {agent.name}
+        </span>
+        <span className="mt-0.5 line-clamp-2 block min-h-8 text-pretty text-muted-foreground text-xs leading-4 max-sm:text-[0.8125rem]">
           {summary || shownSubtitle(agent.title)}
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        {state?.paused ? <Pill>Paused</Pill> : null}
-        {waiting > 0 ? <Pill tone="primary">{waiting}</Pill> : null}
-        <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-      </ItemActions>
-    </Item>
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** The roster before it has loaded: the same tiles, at their size. */
+function RosterShimmer() {
+  const shown = useDelayed();
+  return (
+    <Loading label="Loading your Bots">
+      <div
+        aria-hidden
+        className={cn(
+          "mt-3 grid grid-cols-2 gap-3 transition-opacity duration-fast sm:grid-cols-3",
+          shown ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, index) => (
+          <div
+            className={cn(LIQUID_CARD, "flex min-h-32 flex-col p-4")}
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
+            key={index}
+          >
+            <ShimmerBar h={32} round w={32} />
+            <div className="mt-auto flex flex-col gap-2 pt-4">
+              <ShimmerBar h={12} w={index % 2 ? 72 : 96} />
+              <ShimmerBar className="max-w-full" h={10} w={132} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Loading>
   );
 }

@@ -2,6 +2,7 @@ import { IconArrowsExchange, IconBolt, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
@@ -19,7 +20,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { handoffRoster } from "@/lib/agents/handoff-roster";
 import { setHandoffGrantMutationOptions } from "@/lib/agents/mutations";
 import {
@@ -158,10 +158,12 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     aria-label={`Let this Bot ask ${candidate.name}`}
                     checked={reachable.includes(candidate.id)}
-                    disabled={!canGrant || setGrant.isPending}
+                    disabled={!canGrant}
+                    pending={setGrant.isPending}
+                    plain={candidates.length > 8}
                     onCheckedChange={(next: boolean) =>
                       setGrant.mutate({
                         agentId,

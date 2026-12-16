@@ -10,6 +10,8 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
+import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
@@ -18,11 +20,11 @@ import {
   Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
+import { RowActions } from "@/components/bots/row-actions";
 import { PageSection } from "@/components/layout/page-shell";
 import {
   GlassDialog,
   GlassDialogClose,
-  GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
@@ -62,7 +64,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import {
   createTriggerMutationOptions,
   type ResponsibilityRecord,
@@ -328,21 +329,22 @@ function TriggerRow({
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <Button
-          className="rounded-full"
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            remove.reset();
-            setConfirmRemove(true);
-          }}
-        >
-          Remove
-        </Button>
-        <Switch
+        <RowActions
+          actions={[
+            {
+              label: "Remove",
+              onSelect: () => {
+                remove.reset();
+                setConfirmRemove(true);
+              },
+            },
+          ]}
+          label={`Actions for this ${KIND_LABEL[trigger.kind]} trigger`}
+        />
+        <GlassSwitch
           aria-label={`Run on this ${KIND_LABEL[trigger.kind]} trigger`}
           checked={trigger.enabled}
-          disabled={toggle.isPending}
+          pending={toggle.isPending}
           onCheckedChange={() =>
             toggle.mutate({ trigger, enabled: !trigger.enabled })
           }
@@ -468,7 +470,7 @@ function TriggerRow({
         )}
       </ItemFooter>
       <GlassDialog alert onOpenChange={setConfirmRemove} open={confirmRemove}>
-        <GlassDialogContent tint={0.76}>
+        <GlassPane>
           <GlassDialogTitle>
             Remove this {KIND_LABEL[trigger.kind]} trigger?
           </GlassDialogTitle>
@@ -495,7 +497,7 @@ function TriggerRow({
               {remove.isPending ? "Removing…" : "Remove"}
             </GlassDialogClose>
           </GlassDialogFooter>
-        </GlassDialogContent>
+        </GlassPane>
       </GlassDialog>
     </Item>
   );

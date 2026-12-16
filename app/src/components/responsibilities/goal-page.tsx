@@ -14,6 +14,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
+import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotCard,
   BotEmpty,
@@ -27,7 +29,6 @@ import { PageSection, PageShell } from "@/components/layout/page-shell";
 import {
   GlassDialog,
   GlassDialogClose,
-  GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
@@ -57,7 +58,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { markdownComponents } from "@/lib/markdown";
 import {
@@ -276,10 +276,10 @@ export function GoalPage({
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     aria-label="Active"
                     checked={goal.status === "active"}
-                    disabled={action.isPending}
+                    pending={action.isPending}
                     onCheckedChange={(active) =>
                       action.mutate({
                         id: goal.id,
@@ -544,7 +544,7 @@ export function GoalPage({
         onOpenChange={setConfirmingDelete}
         open={confirmingDelete}
       >
-        <GlassDialogContent tint={0.76}>
+        <GlassPane>
           <GlassDialogTitle>Delete “{goal.title}”?</GlassDialogTitle>
           <GlassDialogDescription>
             {deleteWords(routines)} You can't undo this.
@@ -570,7 +570,7 @@ export function GoalPage({
               {remove.isPending ? "Deleting…" : "Delete"}
             </GlassDialogClose>
           </GlassDialogFooter>
-        </GlassDialogContent>
+        </GlassPane>
       </GlassDialog>
     </PageShell>
   );

@@ -8,13 +8,14 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import { BotRows, InlineError } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
 import {
   GlassDialog,
   GlassDialogClose,
-  GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
@@ -28,7 +29,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import {
   deleteAgentMutationOptions,
@@ -96,7 +96,7 @@ function ResetDialog({
   const nothing = plan.data !== undefined && lines.length === 0;
   return (
     <GlassDialog alert onOpenChange={onOpenChange} open={open}>
-      <GlassDialogContent tint={0.76}>
+      <GlassPane>
         <GlassDialogTitle>Reset {agent.name}?</GlassDialogTitle>
         <GlassDialogDescription>
           {personal
@@ -167,7 +167,7 @@ function ResetDialog({
             {reset.isPending ? "Resetting…" : "Delete and Reset"}
           </GlassDialogClose>
         </GlassDialogFooter>
-      </GlassDialogContent>
+      </GlassPane>
     </GlassDialog>
   );
 }
@@ -223,13 +223,14 @@ export function ManageSection({
             </ItemDescription>
           </ItemContent>
           <ItemActions>
-            <Switch
+            <GlassSwitch
               aria-label="Pinned"
               checked={agent.pinned || assigned}
-              disabled={assigned || setPinned.isPending}
+              disabled={assigned}
               onCheckedChange={(pinned) =>
                 setPinned.mutate({ agentId: agent.id, pinned })
               }
+              pending={setPinned.isPending}
             />
           </ItemActions>
         </Item>
@@ -249,14 +250,15 @@ export function ManageSection({
             </ItemDescription>
           </ItemContent>
           <ItemActions>
-            <Switch
+            <GlassSwitch
               aria-label="Hidden"
               checked={agent.hidden}
-              disabled={assigned || setHidden.isPending}
+              disabled={assigned}
               onCheckedChange={async (hidden) => {
                 await setHidden.mutateAsync({ agentId: agent.id, hidden });
                 if (hidden) onHidden();
               }}
+              pending={setHidden.isPending}
             />
           </ItemActions>
         </Item>
@@ -334,7 +336,7 @@ export function ManageSection({
       </BotRows>
       <ResetDialog agent={agent} onOpenChange={setResetOpen} open={resetOpen} />
       <GlassDialog alert onOpenChange={setDeleteOpen} open={deleteOpen}>
-        <GlassDialogContent tint={0.76}>
+        <GlassPane>
           <GlassDialogTitle>Delete {agent.name}?</GlassDialogTitle>
           <GlassDialogDescription>
             {personal
@@ -359,7 +361,7 @@ export function ManageSection({
               {remove.isPending ? "Deleting…" : "Delete"}
             </GlassDialogClose>
           </GlassDialogFooter>
-        </GlassDialogContent>
+        </GlassPane>
       </GlassDialog>
     </PageSection>
   );

@@ -8,6 +8,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
@@ -31,7 +32,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import type { AgentProfile } from "@/lib/agents/queries";
 import {
   giveBotAppMutationOptions,
@@ -232,10 +232,12 @@ function YourApps({ agent }: { agent: AgentProfile }) {
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Switch
+                    <GlassSwitch
                       aria-label={`Let ${agent.name} use ${app.displayName}`}
                       checked={granted}
-                      disabled={busy || locked}
+                      disabled={locked}
+                      pending={busy}
+                      plain={rows.length > 8}
                       onCheckedChange={(next) => {
                         give.reset();
                         takeBack.reset();
@@ -325,10 +327,11 @@ function YourSkills({ agentId }: { agentId: string }) {
                   <ItemDescription>{skill.summary}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     aria-label={skill.title}
                     checked={carried.has(skill.slug)}
-                    disabled={grant.isPending}
+                    pending={grant.isPending}
+                    plain={skills.length > 8}
                     onCheckedChange={(granted) =>
                       grant.mutate({
                         agentId,
