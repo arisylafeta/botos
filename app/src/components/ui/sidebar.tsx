@@ -288,7 +288,16 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-sidebar group-data-[variant=inset]:bg-transparent group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          /*
+           * `inset` (every shell here) is a sheet of glass standing 8px inside the window beside
+           * the content panel: the same radius as the panel, so the two read as a pair.
+           */
+          className={cn(
+            "flex size-full flex-col overflow-hidden",
+            variant === "inset"
+              ? "liquid-rail rounded-panel"
+              : "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+          )}
         >
           {children}
         </div>
@@ -498,7 +507,14 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      /*
+       * The navigation's own tray of glass at the foot of the rail, so the list above ends at an
+       * edge instead of running into it. 6px in from the rail's 18px corner, so 12px itself.
+       */
+      className={cn(
+        "liquid-card m-1.5 flex flex-col gap-2 rounded-lg p-1",
+        className,
+      )}
       {...props}
     />
   );
@@ -509,7 +525,14 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      /*
+       * The navigation's own tray of glass at the foot of the rail, so the list above ends at an
+       * edge instead of running into it. 6px in from the rail's 18px corner, so 12px itself.
+       */
+      className={cn(
+        "liquid-card m-1.5 flex flex-col gap-2 rounded-lg p-1",
+        className,
+      )}
       {...props}
     />
   );
