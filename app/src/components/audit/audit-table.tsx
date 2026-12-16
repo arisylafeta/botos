@@ -262,7 +262,7 @@ export function AuditTable({
                             // Room for a Bot's name and "Started by a person" on a line each; a longer
                             // name wraps. Without it the column gave way to Decision's longer lines.
                             cell.column.id === "bot" &&
-                              "min-w-40 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2",
+                              "min-w-40 max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:[&>div:empty]:hidden",
                             // Room for a reason line such as "Stopped by: Bots may not visit social
                             // media sites" on a line or two. Without it the column got what What, whose
                             // longest rows never wrap, left over: about 150px at 1280, and the rule's

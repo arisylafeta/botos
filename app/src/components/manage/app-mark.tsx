@@ -14,12 +14,8 @@ const MARKS: Record<string, React.ComponentType<{ className?: string }>> = {
   notion: IconBrandNotion,
 };
 
-const SIZE = {
-  /** A list row or a small card. */
-  md: { tile: "size-8 rounded-[8px]", glyph: "size-4", image: "size-5" },
-  /** The one app a detail page is about. */
-  lg: { tile: "size-10 rounded-[10px]", glyph: "size-5", image: "size-6" },
-} as const;
+/** A list row or a small card: the 32px tile every row's media sits in. */
+const TILE = { tile: "size-8 rounded-[8px]", glyph: "size-4", image: "size-5" };
 
 /**
  * One app's mark in a tile of a fixed size, so a list of apps has one left edge whatever each app
@@ -33,17 +29,15 @@ export function AppMark({
   id,
   logo,
   name,
-  size = "md",
 }: {
   className?: string;
   /** The catalogue key or server id, which is what a brand glyph is keyed by. */
   id: string;
   logo?: string | null;
   name: string;
-  size?: keyof typeof SIZE;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const dims = SIZE[size];
+  const dims = TILE;
   const Brand = MARKS[id];
   if (Brand) {
     return (
@@ -81,10 +75,5 @@ export function AppMark({
       </span>
     );
   }
-  return (
-    <Monogram
-      className={cn(dims.tile, size === "lg" && "text-base", className)}
-      name={name}
-    />
-  );
+  return <Monogram className={cn(dims.tile, className)} name={name} />;
 }

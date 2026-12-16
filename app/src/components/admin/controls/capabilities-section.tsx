@@ -166,7 +166,7 @@ export function CapabilitiesSection() {
                           </ItemMedia>
                           <ItemContent>
                             <ItemTitle>{capability.title}</ItemTitle>
-                            <ItemDescription>
+                            <ItemDescription className="max-sm:line-clamp-none">
                               {effective
                                 ? capability.description
                                 : "Off for everybody, unless a role or group turns it on."}

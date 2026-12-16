@@ -438,10 +438,14 @@ export function LearningPage() {
       title="Automatic learning"
       description="Learn from finished conversations, review the skills OpenBot proposes, and give published skills to Bots."
     >
-      <nav aria-label="Automatic learning" className="flex flex-row">
+      {/* Four tabs are wider than a phone: the row scrolls sideways inside the page's own gutter. */}
+      <nav
+        aria-label="Automatic learning"
+        className="-mx-4 -my-1 flex flex-row overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0"
+      >
         <SegmentedTabs
           aria-label="Automatic learning views"
-          className="max-w-full"
+          className="shrink-0"
           onValueChange={setView}
           options={VIEWS}
           size="md"

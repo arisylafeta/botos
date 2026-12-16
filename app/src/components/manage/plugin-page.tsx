@@ -25,6 +25,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ASK_FIRST_TITLE } from "@/components/approvals/ask-first-copy";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
@@ -37,7 +38,6 @@ import { AppMark } from "@/components/manage/app-mark";
 import {
   CodeChip,
   InlineNotice,
-  Monogram,
   PrimaryAction,
   StatusPill,
   surface,
@@ -495,6 +495,7 @@ export function PluginPage({
     id: agent.id,
     name: agent.name,
     hidden: agent.hidden,
+    avatarSeed: agent.avatarSeed,
   }));
   /*
    * Every Bot this admin can see, hidden ones included. The mode-switch dialog's dry run can name
@@ -756,7 +757,7 @@ export function PluginPage({
   );
   const mark = (
     <ItemMedia>
-      <AppMark id={key} logo={server?.logo} name={title} size="lg" />
+      <AppMark id={key} logo={server?.logo} name={title} />
     </ItemMedia>
   );
 
@@ -1620,7 +1621,11 @@ export function PluginPage({
                       size="sm"
                     >
                       <ItemMedia>
-                        <Monogram className="rounded-full" name={bot.name} />
+                        <AbstractAvatar
+                          name={bot.name}
+                          seed={bot.avatarSeed}
+                          size={28}
+                        />
                       </ItemMedia>
                       <ItemContent>
                         <ItemTitle>{bot.name}</ItemTitle>

@@ -9,7 +9,6 @@ import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
-import "./liquid-parts.css";
 
 /**
  * The building blocks Admin and the shared management pages draw their own surfaces with: the
@@ -18,6 +17,12 @@ import "./liquid-parts.css";
  *
  * `surface` names the foundation's classes (liquid.css) by what a screen uses them for, so a screen
  * never spells out a layer's recipe and the recipe can change in one place.
+ *
+ * There is deliberately no stylesheet beside this file. One was imported from here, and its
+ * `@layer components` block reached the page before the app's own stylesheet, which made
+ * `components` the first layer declared and so the weakest: Tailwind's reset then outranked
+ * `.liquid-field`, and every text field in the app lost its fill and its border. Everything here is
+ * the foundation's classes and Tailwind utilities.
  */
 export const surface = {
   /** An L3 card: translucent, hairline, top highlight, no blur. 14px. */
@@ -25,9 +30,10 @@ export const surface = {
   /** A group inside a card. Never a second card. 12px unless the call site says otherwise. */
   inset: "liquid-inset rounded-[var(--radius-lg)]",
   /** A card that is itself a link or a button. */
-  pressable: "mg-pressable liquid-focus",
+  pressable:
+    "liquid-focus transition-[background-color,transform] duration-fast ease-out active:scale-[0.985] motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-[color-mix(in_oklch,var(--glass-card-fill),var(--foreground)_4%)]",
   /** A row inside a card with its own rounded hover fill. */
-  row: "mg-row rounded-row",
+  row: "rounded-row transition-colors duration-fast ease-out active:bg-surface-pressed motion-reduce:transition-none [@media(hover:hover)]:hover:bg-surface-hover",
   /** A hairline between rows that stops 12px short of both edges. */
   divider: "liquid-divider-inset",
   /** The shared focus ring, for an element that is not a `ui/` primitive. */
@@ -269,7 +275,7 @@ export function FormActionBar({
       className={cn("sticky bottom-4 z-10 mt-8", className)}
       data-slot="form-action-bar"
     >
-      <div className="mg-action-bar flex flex-row flex-wrap items-center justify-end gap-2 p-2 pl-4">
+      <div className="liquid-float flex flex-row flex-wrap items-center justify-end gap-2 rounded-card p-2 pl-4">
         {status ? (
           <div className="min-w-0 flex-1 basis-40 text-muted-foreground text-sm">
             {status}

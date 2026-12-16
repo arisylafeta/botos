@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
@@ -16,7 +17,6 @@ import {
 } from "@/components/layout/page-shell";
 import {
   InlineNotice,
-  Monogram,
   StatusPill,
   surface,
 } from "@/components/manage/liquid-parts";
@@ -191,6 +191,7 @@ export function PluginToolPage({
     id: agent.id,
     name: agent.name,
     hidden: agent.hidden,
+    avatarSeed: agent.avatarSeed,
   }));
 
   const parameters = parametersOf(tool.inputSchema);
@@ -292,7 +293,11 @@ export function PluginToolPage({
                 <div key={bot.id}>
                   <Item size="sm">
                     <ItemMedia>
-                      <Monogram className="rounded-full" name={bot.name} />
+                      <AbstractAvatar
+                        name={bot.name}
+                        seed={bot.avatarSeed}
+                        size={28}
+                      />
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{bot.name}</ItemTitle>

@@ -22,6 +22,9 @@ export const Route = createFileRoute("/_authed/admin/")({
  * page was six screens of single-row cards on a phone. Here the groups flow down two columns (one on
  * a phone) so the whole map fits a screen, and a group of one page has no heading, exactly as in the
  * sidebar beside it: the page's own name is enough.
+ *
+ * A group's name sits inside its card, as the sidebar's group labels do. Above the card, a column
+ * that began with a named group started lower than the one beside it that began with an unnamed one.
  */
 function RouteComponent() {
   let position = 0;
@@ -30,26 +33,26 @@ function RouteComponent() {
       description="Manage settings that apply to everyone and every Bot in this deployment."
       title="Admin"
     >
-      <div className="gap-x-4 sm:columns-2">
+      <div className="gap-x-3 sm:columns-2">
         {ADMIN_SECTIONS.map((section) => {
           const index = position++;
           const titled = section.items.length > 1;
           return (
             <StaggerItem
-              className="mb-4 break-inside-avoid"
+              className="mb-3 break-inside-avoid"
               index={index}
               key={section.title}
             >
               <section
                 aria-label={section.title}
-                className="flex flex-col gap-2"
+                className={cn(surface.card, "flex flex-col p-1.5")}
               >
                 {titled ? (
-                  <h2 className="px-1 pt-1 font-semibold text-base tracking-[-0.01em]">
+                  <h2 className="px-2.5 pt-2 pb-1 font-medium text-muted-foreground text-xs">
                     {section.title}
                   </h2>
                 ) : null}
-                <ul className={cn(surface.card, "flex flex-col gap-0.5 p-1.5")}>
+                <ul className="flex flex-col gap-0.5">
                   {section.items.map((item) => (
                     <li key={item.title}>
                       <AdminRow entry={item} />
