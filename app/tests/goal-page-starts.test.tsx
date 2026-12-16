@@ -378,14 +378,14 @@ test("Delete, the last row of its actions, asks first, then deletes the goal", a
     "It stops for good, with its schedules and its runs. You can't undo this.",
   );
   expect(sent).toEqual([]);
-  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  fireEvent.click(view.getByRole("button", { name: "Delete Goal" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent).toStrictEqual([
     { method: "DELETE", url: "/api/responsibilities/goal-1", body: undefined },
   ]);
 });
 
-test("a refused delete is said in the confirmation, and the confirmation stays", async () => {
+test("a refused delete is said on the page, under the rows it was asked from", async () => {
   const answered = global.fetch;
   global.fetch = Object.assign(
     async (path: Parameters<typeof fetch>[0], init?: RequestInit) =>
@@ -402,12 +402,19 @@ test("a refused delete is said in the confirmation, and the confirmation stays",
   await view.findByText(
     "It stops for good, with its runs. You can't undo this.",
   );
-  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  fireEvent.click(view.getByRole("button", { name: "Delete Goal" }));
+  // The confirmation is the app's one (`useConfirm`): it closes on the answer, and the refusal is
+  // said where the goal still is, beside the rows its Delete was pressed from.
   expect((await view.findByRole("alert")).textContent).toBe(
     "Couldn't delete the goal. Try again.",
   );
+  await waitFor(() =>
+    expect(
+      view.queryByRole("alertdialog", { name: "Delete “Watch the queue”?" }),
+    ).toBeNull(),
+  );
   expect(
-    view.getByRole("alertdialog", { name: "Delete “Watch the queue”?" }),
+    view.getByRole("button", { name: "Delete the goal Watch the queue" }),
   ).toBeTruthy();
 });
 

@@ -216,7 +216,7 @@ function PeoplePage() {
                        * the address, the provider and the last sign-in. An address is never cut: it
                        * wraps where it has to, and the whole of it is in the tooltip.
                        */}
-                      <ItemTitle className="line-clamp-none w-full min-w-0">
+                      <ItemTitle className="w-full min-w-0">
                         <span
                           className={
                             person.name

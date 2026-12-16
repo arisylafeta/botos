@@ -6,13 +6,17 @@ import {
   DelayedShimmer,
   FieldError,
   HEAD_ROW,
-  PrimaryAction,
   type RowAction,
   RowActionButtons,
   RowActionsMenu,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import { ShimmerBar, type UseConfirm, useConfirm } from "@/components/liquid";
+import {
+  PrimaryButton,
+  ShimmerBar,
+  type UseConfirm,
+  useConfirm,
+} from "@/components/liquid";
 import { ConnectionFields } from "@/components/plugins/connection-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -1384,14 +1388,14 @@ export function BrokeredAccountRow({
                 {/* Said by the button beside it on a phone, where the two would crowd the title. */}
                 <NotConnected className="max-sm:sr-only" />
                 {primaryConnect ? (
-                  <PrimaryAction
+                  <PrimaryButton
                     disabled={account.connecting}
                     onClick={startConnecting}
                     size="sm"
                     type="button"
                   >
                     {connectLabel}
-                  </PrimaryAction>
+                  </PrimaryButton>
                 ) : (
                   <Button
                     disabled={account.connecting}

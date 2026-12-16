@@ -140,11 +140,9 @@ function ActivityRow({
        * down its second line alone.
        */}
       <ItemContent className="min-w-0">
-        <ItemTitle
-          className="line-clamp-2 block w-auto text-pretty"
-          title={item.title}
-        >
-          {item.title}
+        {/* Its own span: `ItemTitle` cuts a bare string to one line, and a title gets two. */}
+        <ItemTitle className="w-auto" title={item.title}>
+          <span className="line-clamp-2 min-w-0 text-pretty">{item.title}</span>
         </ItemTitle>
         <ItemDescription className="line-clamp-none flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
           <Pill

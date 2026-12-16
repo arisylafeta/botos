@@ -17,7 +17,6 @@ import {
   FieldError,
   InlineNotice,
   type PillTone,
-  PrimaryAction,
   StatusPill,
   TONE_TEXT,
 } from "@/components/connections/liquid-parts";
@@ -28,7 +27,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { useConfirm } from "@/components/liquid";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
 import { DeleteRow } from "@/components/routines/delete-row";
 import { routinesOf } from "@/components/routines/new-routine-page";
 import {
@@ -332,10 +331,11 @@ export function RoutinePage({
                * The page's one bold action, in glass. It says it is on its way while the request is
                * out: the promise keeps the button pending, and the label says so.
                */}
-              <PrimaryAction
+              <PrimaryButton
                 aria-busy={runNow.isPending || undefined}
                 aria-label={`Run the routine scheduled ${routine.schedule} now`}
                 disabled={!routine.enabled || runNow.isPending}
+                size="sm"
                 onClick={() =>
                   // The sentence under the card says a failure, from `runNow.error`.
                   runNow.mutateAsync(routine.id).catch(() => undefined)
@@ -351,7 +351,7 @@ export function RoutinePage({
                   <IconPlayerPlay aria-hidden="true" />
                 )}
                 {runNow.isPending ? "Starting…" : "Run"}
-              </PrimaryAction>
+              </PrimaryButton>
             </ItemActions>
           </Item>
           <Separator />

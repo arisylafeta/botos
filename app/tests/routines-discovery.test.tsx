@@ -10,8 +10,8 @@ import {
 import { cleanup, render, within } from "@testing-library/react";
 import type * as React from "react";
 import { RoutineComposerButton } from "@/components/routines/new-routine-button";
-import { RoutinesConnectionPage } from "@/components/routines/routines-connection-page";
 import { RoutineRoutePage } from "@/components/routines/routine-page";
+import { RoutinesConnectionPage } from "@/components/routines/routines-connection-page";
 import { RoutinesList } from "@/components/routines/routines-list";
 import { cronFrom, scheduleSentence } from "@/lib/routines/form";
 import type { RoutineRecord, RoutinesPage } from "@/lib/routines/queries";
@@ -118,16 +118,25 @@ async function newRoutineHref(view: ReturnType<typeof draw>) {
   ).getAttribute("href");
 }
 
-test("an empty Routines page offers New routine, and a Bot's own page starts it for that Bot", async () => {
+test("an empty embedded list offers New routine, and one Bot's list starts it for that Bot", async () => {
   const empty = { routines: [], sweep: SWEEP };
-  const page = draw(<RoutinesList />, empty);
+  const page = draw(<RoutinesList embedded />, empty);
   expect(await newRoutineHref(page)).toBe("/routines/new");
   cleanup();
   queryClient.clear();
 
-  const botPage = draw(<RoutinesList agentId="lead-desk" />, empty);
+  const botPage = draw(<RoutinesList agentId="lead-desk" emptyAction />, empty);
   expect(await botPage.findByText("No routines for this Bot yet")).toBeTruthy();
   expect(await newRoutineHref(botPage)).toBe("/routines/new?agentId=lead-desk");
+});
+
+test("a page's own list leaves New routine to the page's header, not its empty state too", async () => {
+  const view = draw(<RoutinesList agentId="lead-desk" />, {
+    routines: [],
+    sweep: SWEEP,
+  });
+  expect(await view.findByText("No routines for this Bot yet")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "New routine" })).toBeNull();
 });
 
 test("the Routines page says which Bot each routine belongs to", async () => {

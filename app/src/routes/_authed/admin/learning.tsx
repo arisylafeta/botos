@@ -1153,9 +1153,9 @@ function AnalysisRuns({ agentId }: { agentId?: string }) {
                   <IconHistory />
                 </ItemMedia>
                 <ItemContent>
+                  {/* One string: `ItemTitle` sets each text child in a span of its own. */}
                   <ItemTitle>
-                    {RUN_STATUS[run.status]} ·{" "}
-                    {run.trigger === "manual" ? "Manual" : "Automatic"}
+                    {`${RUN_STATUS[run.status]} · ${run.trigger === "manual" ? "Manual" : "Automatic"}`}
                   </ItemTitle>
                   {[runTimes(run), runCounts(run)]
                     .filter((line) => line !== null)

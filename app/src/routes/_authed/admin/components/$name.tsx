@@ -63,7 +63,10 @@ import {
   type DataFunctionSummary,
   dataFunctionsQueryOptions,
 } from "@/lib/components/queries";
-import { RENDERABLE_NAMES } from "@/lib/copilot/gallery-registry";
+import {
+  galleryComponent,
+  RENDERABLE_NAMES,
+} from "@/lib/copilot/gallery-registry";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
@@ -321,12 +324,26 @@ function ComponentDetail({
       }
       title={component.title}
     >
-      {/* The render at the top of the page, on a stage of its own. */}
-      <div className={cn(PREVIEW_STAGE, surface.fadeIn)}>
-        <div className="absolute inset-0">
-          <AdminComponentPreview kind={component.kind} name={component.name} />
+      {/*
+       * The render at the top of the page, on a stage of its own. A built-in component with no
+       * sample has nothing to put on that stage, so it gets one line instead of an empty tile.
+       */}
+      {component.kind !== "sandboxed" &&
+      galleryComponent(component.name) &&
+      !galleryComponent(component.name)?.preview ? (
+        <InlineNotice tone="info">
+          This one is only drawn in a conversation, so there's no preview.
+        </InlineNotice>
+      ) : (
+        <div className={cn(PREVIEW_STAGE, surface.fadeIn)}>
+          <div className="absolute inset-0">
+            <AdminComponentPreview
+              kind={component.kind}
+              name={component.name}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <PageSection
         description="Describe this component and choose which Bots can display it."

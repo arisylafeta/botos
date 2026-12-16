@@ -22,11 +22,12 @@ export const Route = createFileRoute("/_authed/_app/memory")({
 function MemoryPage() {
   return (
     <PageShell
+      action={<RememberFact />}
       className="@container"
       description="Manage what your Bots remember about you. Facts you add are shared with all Bots; learned facts stay with the Bot that learned them."
       title="Memory"
     >
-      <MemoryList action={<RememberFact />} />
+      <MemoryList />
     </PageShell>
   );
 }

@@ -53,7 +53,7 @@ function RouteComponent() {
               ) : (
                 <section aria-label={section.title}>
                   {/* One column on a phone, so the name is the section's heading, over its card. */}
-                  <h2 className="mt-3 mb-2 px-1 font-semibold text-base tracking-[-0.01em] sm:hidden">
+                  <h2 className="mt-6 mb-2.5 font-semibold text-base tracking-[-0.01em] sm:hidden">
                     {section.title}
                   </h2>
                   <div className={cn(surface.card, "flex flex-col p-1.5")}>

@@ -162,7 +162,7 @@ function RosterRows({
   byId: Map<string, BotAttention>;
 }) {
   return (
-    <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
       {agents.map((agent) => (
         <li className="min-w-0" key={agent.id}>
           <BotTile agent={agent} state={byId.get(agent.id)} />
@@ -195,7 +195,8 @@ function BotTile({
       className={cn(
         LIQUID_CARD,
         LIQUID_FOCUS,
-        "group/tile flex h-full min-h-32 flex-col overflow-hidden p-4",
+        // A row on a phone (orb, words, count), so a screen holds the roster; a tile from `sm` up.
+        "group/tile grid h-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 overflow-hidden px-3 py-2.5 sm:min-h-32 sm:grid-rows-[auto_1fr] sm:items-start sm:p-4",
       )}
       params={{ agentId: agent.id }}
       to="/bots/$agentId"
@@ -205,25 +206,25 @@ function BotTile({
         className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/tile:opacity-100 dark:opacity-60"
         style={auraStyle(orbPalette(agent.avatarSeed))}
       />
-      <span className="flex items-start justify-between gap-2">
+      <span className="col-start-1 row-start-1 flex">
         <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
-        <span className="flex min-h-5 items-center gap-1.5">
-          {state?.paused ? <Pill>Paused</Pill> : null}
-          {waiting > 0 ? (
-            <Pill aria-label={`${waiting} waiting on you`} tone="solid">
-              {waiting}
-            </Pill>
-          ) : null}
-        </span>
       </span>
-      <span className="mt-auto block min-w-0 pt-4">
+      <span className="col-start-3 row-start-1 flex min-h-5 items-center gap-1.5 justify-self-end">
+        {state?.paused ? <Pill>Paused</Pill> : null}
+        {waiting > 0 ? (
+          <Pill aria-label={`${waiting} waiting on you`} tone="solid">
+            {waiting}
+          </Pill>
+        ) : null}
+      </span>
+      <span className="col-start-2 row-start-1 block min-w-0 sm:col-span-3 sm:col-start-1 sm:row-start-2 sm:self-end sm:pt-4">
         <span
           className="block truncate font-medium text-sm tracking-[-0.01em]"
           title={agent.name}
         >
           {agent.name}
         </span>
-        <span className="mt-0.5 line-clamp-2 block min-h-8 text-pretty text-muted-foreground text-xs leading-4 max-sm:text-[0.8125rem]">
+        <span className="mt-0.5 block truncate text-muted-foreground text-xs leading-4 max-sm:text-[0.8125rem] sm:line-clamp-2 sm:min-h-8 sm:whitespace-normal sm:text-pretty">
           {summary || shownSubtitle(agent.title)}
         </span>
       </span>
@@ -239,18 +240,21 @@ function RosterShimmer() {
       <div
         aria-hidden
         className={cn(
-          "mt-3 grid grid-cols-2 gap-3 transition-opacity duration-fast sm:grid-cols-3",
+          "mt-3 grid grid-cols-1 gap-2 transition-opacity duration-fast sm:grid-cols-3 sm:gap-3",
           shown ? "opacity-100" : "opacity-0",
         )}
       >
         {Array.from({ length: 6 }, (_, index) => (
           <div
-            className={cn(LIQUID_CARD, "flex min-h-32 flex-col p-4")}
+            className={cn(
+              LIQUID_CARD,
+              "flex items-center gap-3 px-3 py-2.5 sm:min-h-32 sm:flex-col sm:items-start sm:gap-0 sm:p-4",
+            )}
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
             key={index}
           >
             <ShimmerBar h={32} round w={32} />
-            <div className="mt-auto flex flex-col gap-2 pt-4">
+            <div className="flex flex-col gap-2 sm:mt-auto sm:pt-4">
               <ShimmerBar h={12} w={index % 2 ? 72 : 96} />
               <ShimmerBar className="max-w-full" h={10} w={132} />
             </div>

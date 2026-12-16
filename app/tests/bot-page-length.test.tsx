@@ -310,13 +310,16 @@ test("a long title is cut after two lines with an ellipsis, and the whole of it 
   });
 
   const title = await view.findByText(long);
-  expect(title.getAttribute("data-slot")).toBe("item-title");
-  expect(title.getAttribute("title")).toBe(long);
+  const row = title.closest("[data-slot=item-title]");
+  expect(row?.getAttribute("title")).toBe(long);
   // Two lines before it is cut, where it used to be one; never more, and never one cut mid-word.
+  // (`ItemTitle` wraps a bare string in a one-line `truncate`, so the words have their own span.)
   expect(title.className.split(" ")).toContain("line-clamp-2");
   expect(title.className.split(" ")).not.toContain("line-clamp-1");
+  expect(title.className.split(" ")).not.toContain("truncate");
   // The row's content may shrink below its text, or the ellipsis never shows.
-  expect(title.parentElement?.className).toContain("min-w-0");
+  expect(title.className).toContain("min-w-0");
+  expect(row?.className).toContain("min-w-0");
 });
 
 test("a goal's activity row says Goal and opens the Bot's routines", async () => {

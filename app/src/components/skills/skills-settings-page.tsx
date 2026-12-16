@@ -11,7 +11,6 @@ import { useState } from "react";
 import { TEACH_A_BOT } from "@/components/browser/browser-nav-item";
 import {
   InlineNotice,
-  PrimaryAction,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import { DetailPanel } from "@/components/layout/detail-panel";
@@ -22,7 +21,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { SegmentedTabs, useConfirm } from "@/components/liquid";
+import { PrimaryButton, SegmentedTabs, useConfirm } from "@/components/liquid";
 import { LearningReview } from "@/components/settings/learning-review";
 import { LearningSharing } from "@/components/settings/learning-sharing";
 import { Button } from "@/components/ui/button";
@@ -250,19 +249,21 @@ export function SkillsSettingsPage({
         New skill
       </Button>
     ) : (
-      <PrimaryAction asChild>
+      <PrimaryButton
+        asChild
+        className="shrink-0 font-medium"
+        icon={<IconPlus aria-hidden="true" />}
+        iconPosition="start"
+        size="sm"
+      >
         {personal ? (
-          <Link {...paths.newSkill()}>
-            <IconPlus aria-hidden="true" className="size-4" />
-            New skill
-          </Link>
+          <Link {...paths.newSkill()}>New skill</Link>
         ) : (
           <Link search={{ new: true }} to="/skills">
-            <IconPlus aria-hidden="true" className="size-4" />
             New skill
           </Link>
         )}
-      </PrimaryAction>
+      </PrimaryButton>
     );
 
   /*
@@ -310,16 +311,12 @@ export function SkillsSettingsPage({
       ) : null}
 
       {nothingYet && !(loaded && !writtenKnown) ? (
-        <PageSection action={newSkill} title="Your skills">
+        <PageSection title="Your skills">
           <LoadingRows label="Loading your skills" rows={2} />
         </PageSection>
       ) : null}
       {shows("yours") ? (
-        <LearningSharing
-          action={newSkill}
-          written={written}
-          writtenKnown={writtenKnown}
-        />
+        <LearningSharing written={written} writtenKnown={writtenKnown} />
       ) : null}
 
       {/*
@@ -392,6 +389,7 @@ export function SkillsSettingsPage({
       open={showCreate || showEdit}
     >
       <PageShell
+        action={newSkill}
         className="@container"
         description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what OpenBot proposes."
         title="Skills"
@@ -402,7 +400,6 @@ export function SkillsSettingsPage({
             className="self-start"
             onValueChange={setView}
             options={views}
-            size="sm"
             value={shownView}
           />
         ) : null}

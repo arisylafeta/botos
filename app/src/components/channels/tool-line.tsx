@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -71,7 +72,7 @@ export function ToolLine({
 
   const text = (
     <span
-      className={`inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-sm ${tone}`}
+      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm ${tone}`}
     >
       {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
       {/*
@@ -114,14 +115,18 @@ export function ToolLine({
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
        * of this component's React state.
        */}
-      <summary className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-baseline gap-1.5 rounded-[8px] px-1.5 py-0.5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
-        <span
-          aria-hidden
-          className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
-        >
-          ▸
-        </span>
+      {/*
+       * A chip, the same card glass as the tool cards: the kinds, the words, and a chevron after them
+       * that turns as it opens, all on one centre line (QA B-notes-1725 #4: a loose 10px triangle
+       * before an icon stack sat off the text's line). 32px tall, 44px of hit area on a phone.
+       */}
+      <summary className="flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border border-hairline bg-(--glass-card-fill) py-1 pr-2.5 pl-1.5 shadow-glass-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11 [&::-webkit-details-marker]:hidden">
         {text}
+        <IconChevronRight
+          aria-hidden
+          className="tool-line-chevron size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
+          stroke={2}
+        />
       </summary>
       {/*
        * Headings are cut down to the size of the surrounding text. A tool result is markdown a

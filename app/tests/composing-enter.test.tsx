@@ -85,7 +85,11 @@ beforeEach(() => {
       const method = init?.method ?? "GET";
       const body =
         typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
-      if (method !== "GET") writes.push({ request: `${method} ${path}`, body });
+      // The new-rule screen replays a settled rule over history through a POST that saves
+      // nothing (`policy-dry-run`, 400ms after typing stops); it is a read, not a write.
+      if (method !== "GET" && path !== "/api/computers/policy-dry-run") {
+        writes.push({ request: `${method} ${path}`, body });
+      }
       const json = (value: unknown) => Response.json(value);
       if (path === "/api/computers/policy") {
         return json({ policy: method === "PUT" ? body : POLICY });

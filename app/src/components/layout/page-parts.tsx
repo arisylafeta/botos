@@ -282,7 +282,7 @@ export function PageCard({
 /**
  * What a section says when it has nothing to list, drawn as shadcn's empty state.
  *
- * A dashed box where the rows would be, so the section keeps its shape: the icon says what kind of
+ * A sunken pane where the rows would be, so the section keeps its shape: the icon says what kind of
  * thing would be here, the title says that there is none, the description says how one arrives, and
  * `action` is the button that adds the first one when the page has one to offer.
  *
@@ -302,6 +302,8 @@ export function PageEmpty({
   /**
    * One quiet line, for a section that is empty inside a card or between other rows, where a
    * whole empty state would shout. The title (if any) leads the sentence; the action sits at its end.
+   * No pane, no pattern: under other cards (a row of stat tiles, say) put it in `PageRows`, so it
+   * is one more card of the same kind rather than a second, heavier surface.
    */
   inline?: boolean;
   title?: string;

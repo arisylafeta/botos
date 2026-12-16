@@ -198,7 +198,10 @@ export function GlassSlider({
       >
         <Slider.Control className="group/slider flex h-8 w-full cursor-pointer touch-none select-none items-center">
           <Slider.Track
-            className={cn("liquid-track relative w-full rounded-full", parts.track)}
+            className={cn(
+              "liquid-track relative w-full rounded-full",
+              parts.track,
+            )}
           >
             <Slider.Indicator className="rounded-full bg-accent-glass shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]" />
             <Slider.Thumb

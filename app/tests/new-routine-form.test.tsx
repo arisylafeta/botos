@@ -1022,12 +1022,22 @@ const NO_MORE_THAN_2000 = "Keep it to 2000 characters or fewer.";
  * Replaces the text of a field, as a person who pastes it does: one input, not one per character.
  * The rules here are about how long an answer is, not how it was typed, and typing 2000 characters
  * one key at a time re-renders the form 2000 times (seconds alone, far past the timeout under load).
+ *
+ * The key let go at the end is what makes React read the paste. `react-dom/client` decides ONCE,
+ * when it is first evaluated, whether the page has `input` events, and this file (like most) imports
+ * it before its `beforeAll` registers happy-dom. Without a DOM it settles on its fallback for old
+ * browsers, which compares a field's value on `keydown`/`keyup` only, so a paste (no key) never
+ * reaches `onChange` and the form still holds the old answer. With `input` events it reads the paste
+ * itself and the key changes nothing. Either way the field holds `value`, with one render.
  */
 async function setValue(element: HTMLElement, value: string) {
   const user = typist();
   await user.click(element);
   await user.keyboard("{Control>}a{/Control}{Delete}");
-  if (value) await user.paste(value);
+  if (value) {
+    await user.paste(value);
+    await user.keyboard("{Shift}");
+  }
 }
 
 /** Empties the Time input, which `user.clear` leaves alone: select it all and delete. */

@@ -1,6 +1,6 @@
 import { IconClock, IconPlus } from "@tabler/icons-react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { PrimaryAction } from "@/components/connections/liquid-parts";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -25,7 +25,7 @@ export function NewRoutineButton({
   // A list drawn with no router around it, as a skin's own tests draw it, has nowhere to link to.
   if (!useRouter({ warn: false })) return null;
   return (
-    <PrimaryAction asChild>
+    <PrimaryButton asChild className="shrink-0 font-medium" size="sm">
       {/* A link that reads as a button, as it did when `Button` drew it. */}
       <Link
         role="button"
@@ -35,7 +35,7 @@ export function NewRoutineButton({
         <IconPlus aria-hidden="true" />
         New routine
       </Link>
-    </PrimaryAction>
+    </PrimaryButton>
   );
 }
 

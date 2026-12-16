@@ -1,9 +1,7 @@
 import { useForm } from "@tanstack/react-form";
-import {
-  FieldError as FormError,
-  PrimaryAction,
-} from "@/components/connections/liquid-parts";
+import { FieldError as FormError } from "@/components/connections/liquid-parts";
 import { PageCard, PageSection } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { SkillTools } from "@/components/skills/skill-tools";
 import { Button } from "@/components/ui/button";
 import {
@@ -221,9 +219,13 @@ export function SkillFields({
     <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
       {([canSubmit, isSubmitting]) => (
         // The form's one bold action. Base UI's Button defaults to type="button", so it is said.
-        <PrimaryAction disabled={!canSubmit || isSubmitting} type="submit">
+        <PrimaryButton
+          disabled={!canSubmit || isSubmitting}
+          size="sm"
+          type="submit"
+        >
           {isSubmitting ? "Saving…" : submitLabel}
-        </PrimaryAction>
+        </PrimaryButton>
       )}
     </form.Subscribe>
   );

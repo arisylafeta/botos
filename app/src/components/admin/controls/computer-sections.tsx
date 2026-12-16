@@ -224,7 +224,7 @@ export function NetworkSection() {
                       <IconUsersGroup />
                     </ItemMedia>
                     <ItemContent>
-                      <ItemTitle>Group: {policy.scopeId}</ItemTitle>
+                      <ItemTitle>{`Group: ${policy.scopeId}`}</ItemTitle>
                       <ItemDescription>
                         {summarizePolicy(policy)}
                       </ItemDescription>

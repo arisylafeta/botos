@@ -153,9 +153,7 @@ export function SegmentedTabs<T extends string>({
             {option.icon}
             <span className="truncate">{option.label}</span>
             {hasCount ? (
-              <span className="text-xs tabular-nums">
-                {option.count}
-              </span>
+              <span className="text-xs tabular-nums">{option.count}</span>
             ) : null}
           </button>
         );

@@ -115,6 +115,11 @@ export function BrowserPage() {
   // Branched on the data rather than the error: a poll that fails after the page has opened keeps the browser on
   // screen, where tearing it down would open it all over again.
   if (state.data === undefined) {
+    // A server with no browser endpoint at all (it answers 404) has no browser to offer: said as
+    // the same note a server that turned it off gives, with nothing to try again.
+    if (state.error instanceof ClientError && state.error.status === 404) {
+      return <NoBrowser />;
+    }
     return (
       <PageShell description={DESCRIPTION} title={TITLE}>
         <InlineNotice
@@ -129,18 +134,22 @@ export function BrowserPage() {
   }
   if (!state.data.available) {
     // Why, where the server can say: its Bots share one computer, say, which is no place for a browser of the person's.
-    return (
-      <PageShell description={DESCRIPTION} title={TITLE}>
-        {/* A fact about this deployment, not a list with nothing in it: said as a note. */}
-        <InlineNotice tone="info">
-          {state.data.note ??
-            "OpenBot isn't set up to run a browser for you. Ask an admin."}
-        </InlineNotice>
-        <YourRecordings action={<LearnedLink />} />
-      </PageShell>
-    );
+    return <NoBrowser note={state.data.note} />;
   }
   return <OpenedBrowser state={state.data} />;
+}
+
+/** This deployment runs no browser for the person, and says why where the server can. */
+function NoBrowser({ note }: { note?: string | null }) {
+  return (
+    <PageShell description={DESCRIPTION} title={TITLE}>
+      {/* A fact about this deployment, not a list with nothing in it: said as a note. */}
+      <InlineNotice tone="info">
+        {note ?? "OpenBot isn't set up to run a browser for you. Ask an admin."}
+      </InlineNotice>
+      <YourRecordings action={<LearnedLink />} />
+    </PageShell>
+  );
 }
 
 /** The server said no (a 4xx): asking again will get the same answer. */

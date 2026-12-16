@@ -95,8 +95,11 @@
   --surface-pressed: color-mix(in oklch, var(--foreground) 7%, transparent);
   --surface-selected: var(--sidebar-accent);
 
-  /* One focus ring everywhere. */
-  --focus-ring: color-mix(in oklch, var(--ring) 45%, transparent);
+  /*
+   * One focus ring everywhere. Opaque and taken down towards black in light, so it reaches 3:1
+   * against white, the glass panes and the lavender selection (a 45% tint measured 1.5:1).
+   */
+  --focus-ring: color-mix(in oklch, var(--ring) 88%, black);
 
   /* Status. */
   --warning: color-mix(in oklch, var(--destructive) 55%, orange);
@@ -202,8 +205,8 @@
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
   --glass-scrim: rgb(0 0 0 / 0.5);
-  /* Brighter on dark surfaces, where 45% of the accent sinks into the glass. */
-  --focus-ring: color-mix(in oklch, var(--ring) 70%, transparent);
+  /* The accent itself on dark surfaces: any see-through tint sinks into the glass (70% measured 3.1:1). */
+  --focus-ring: var(--ring);
   --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
   --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
   --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
@@ -452,8 +455,8 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.28),
       inset 0 -1px 0 rgb(0 0 0 / 0.18),
-      0 1px 2px color-mix(in oklch, var(--primary) 30%, transparent),
-      0 6px 14px -4px color-mix(in oklch, var(--primary) 34%, transparent);
+      /* One soft drop below, no tight outer ring: in light a dark ring read as a second border. */
+      0 6px 14px -6px color-mix(in oklch, var(--primary) 30%, transparent);
   }
   .liquid-button-primary:hover {
     background:
@@ -486,14 +489,21 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       ),
       color-mix(in oklch, var(--primary) 82%, var(--ring));
   }
-  /* A primary button that cannot be pressed: a flat, quiet capsule, not faded glass. */
+  /*
+   * A glass button that cannot be pressed (primary, clear glass, `GlassIconButton`): a flat, quiet
+   * capsule with no rim, no sheen and no shadow, not faded glass with a halo.
+   */
   .liquid-button-primary:disabled,
   .liquid-button-primary[aria-disabled="true"],
   .dark .liquid-button-primary:disabled,
-  .dark .liquid-button-primary[aria-disabled="true"] {
+  .dark .liquid-button-primary[aria-disabled="true"],
+  .liquid-button-glass:disabled,
+  .liquid-button-glass[aria-disabled="true"] {
     background: color-mix(in oklch, var(--foreground) 8%, transparent);
+    border-color: transparent;
     box-shadow: none;
     color: var(--muted-foreground);
+    opacity: 1;
   }
   /* The confirming answer of a destructive question: the same tinted glass, in red. */
   .liquid-button-danger,
@@ -614,10 +624,14 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     background: var(--glass-hairline);
   }
 
-  /* A text field: tonal fill, hairline, the shared focus ring. */
+  /*
+   * A text field: tonal fill, hairline, the shared focus ring. In light the rest fill is a pale,
+   * nearly white well with a firmer edge: a grey tonal fill made an empty field without a
+   * placeholder read as a disabled one.
+   */
   .liquid-field {
-    background: var(--glass-field-fill);
-    border: 1px solid var(--glass-hairline);
+    background: color-mix(in oklch, var(--card) 70%, transparent);
+    border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
     border-radius: var(--radius-md);
     outline: none;
     transition:
@@ -625,8 +639,17 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
   }
+  .dark .liquid-field {
+    background: var(--glass-field-fill);
+    border-color: rgb(255 255 255 / 0.12);
+  }
   .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
-    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    background: var(--card);
+    border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+  }
+  .dark .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
+    background: color-mix(in oklch, var(--foreground) 9%, transparent);
+    border-color: rgb(255 255 255 / 0.18);
   }
   .liquid-field:focus-visible,
   .liquid-field:has(:focus-visible) {

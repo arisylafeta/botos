@@ -8,8 +8,8 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import type * as React from "react";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+import { useEffect, useState } from "react";
+import { PrimaryButton, type PrimaryButtonProps } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -265,50 +265,20 @@ export function StatusDot({
   );
 }
 
-function watchRootClass(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributeFilter: ["class"],
-    attributes: true,
-  });
-  return () => observer.disconnect();
-}
-
 /**
- * Light or dark, read from `class="dark"` on `<html>`, which is what the kit itself reads. Not
- * `useGlassTheme`: that needs `ThemeProvider` above it and throws without one, and a shared part is
- * also drawn where there is none (a list rendered on its own, as its tests render it).
- */
-function useRootTheme(): "light" | "dark" {
-  return useSyncExternalStore(
-    watchRootClass,
-    () =>
-      document.documentElement.classList.contains("dark") ? "dark" : "light",
-    () => "light",
-  );
-}
-
-/**
- * The one primary action of a view, in tinted glass on `--primary`: a page header's New button, a
- * form's Save. One per view; everything beside it is a plain button.
- *
- * `asChild` puts the glass on a router `<Link>`. Keyed on the theme so the canvas redraws when it
- * switches.
+ * The one primary action of a view: `PrimaryButton` (CSS glass on `--primary`) at the 32px size the
+ * page headers use. It used to wrap the kit's canvas `GlassButton`; anything pressed is CSS glass
+ * now, so this only keeps the old name and size for the screens that still import it from here.
+ * New code imports `PrimaryButton` from `@/components/liquid`.
  */
 export function PrimaryAction({
   className,
   size = "sm",
   ...props
-}: GlassButtonProps) {
-  const theme = useRootTheme();
+}: PrimaryButtonProps) {
   return (
-    <GlassButton
-      className={cn(
-        "shrink-0 bg-primary font-medium text-primary-foreground",
-        className,
-      )}
-      key={theme}
-      material="tinted"
+    <PrimaryButton
+      className={cn("shrink-0 font-medium", className)}
       size={size}
       {...props}
     />

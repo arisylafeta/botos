@@ -1,4 +1,6 @@
 import { ShimmerText } from "@/components/liquid";
+import { useOptionalSidebar } from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
 import { LoadingRows } from "./loading-rows";
 import { PageColumn } from "./page-parts";
 
@@ -10,14 +12,20 @@ import { PageColumn } from "./page-parts";
  * opens on an empty pane.
  *
  * A route that loads inside the shell gets it inside the panel; one that loads before the shell
- * exists (the sign-in gate) gets it on the window's backdrop, which reads the same.
+ * exists (the sign-in gate on a cold load) gets it on the window's own backdrop, the washes every
+ * shell sits on, so the first frame is never a bare grey page.
  *
  * One status for the whole screen, from `LoadingRows`; the bars are hidden from a screen reader.
  */
 export function RoutePending() {
+  // A sidebar provider is what every shell (app, Admin, Settings) wraps its panel in.
+  const inShell = useOptionalSidebar() !== null;
   return (
     <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col",
+        !inShell && "glass-backdrop h-svh overflow-hidden text-foreground",
+      )}
       data-slot="route-pending"
     >
       <PageColumn bar={false}>

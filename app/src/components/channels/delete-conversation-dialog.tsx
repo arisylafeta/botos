@@ -1,14 +1,8 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import { growFrom } from "@/components/ui/dialog";
 import { deleteChannelMutationOptions } from "@/lib/channels/mutations";
 import { openingOf } from "@/lib/voice/cut";
 
@@ -67,41 +61,73 @@ export function DeleteConversationDialog({
   }, [open, reset]);
 
   /*
-   * The kit's Close part runs this before it closes: the pane stays up and the answer shows it is
-   * working while the promise is out, closes when it resolves, and stays open when it rejects. So
-   * a refused delete throws here, and the reason (on the mutation) is drawn in the pane.
+   * The pane stays up while the delete is out (the answer says it is working), closes when it lands,
+   * and stays open with the reason when it is refused.
    */
   const confirm = async () => {
-    if (leave) await leave();
-    await deleteChannel.mutateAsync(channelId);
+    try {
+      if (leave) await leave();
+      await deleteChannel.mutateAsync(channelId);
+      onOpenChange(false);
+    } catch {
+      // The reason is on the mutation, drawn in the pane.
+    }
   };
-  const theme = useGlassTheme();
+  const cancel = useRef<HTMLButtonElement>(null);
 
   return (
-    // The kit's glass pane, laid out as an alert: Cancel first, the answer that does it last. The
-    // person pressed Delete to get here, so the answer is the main action, not a red one.
-    <GlassDialog
-      key={theme}
-      onOpenChange={(next) => onOpenChange(next)}
+    /*
+     * The app's one confirm design (the same as `useConfirm()` in components/liquid, which cannot
+     * keep the pane up while the delete is out): the blurred scrim, the pane growing out of what
+     * was pressed, Cancel first and focused, and the answer that removes it for good in red.
+     */
+    <AlertDialog.Root
+      onOpenChange={(next) => {
+        if (!deleteChannel.isPending) onOpenChange(next);
+      }}
       open={open}
     >
-      <GlassDialogContent dim={0.32} tint={0.8}>
-        <GlassDialogTitle>{deleteConversationQuestion(title)}</GlassDialogTitle>
-        <GlassDialogDescription>
-          It disappears for everyone in the conversation.
-        </GlassDialogDescription>
-        {deleteChannel.error ? (
-          <p className="mt-2 text-destructive text-sm" role="alert">
-            {deleteChannel.error.message}
-          </p>
-        ) : null}
-        <GlassDialogFooter>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose action={confirm} variant="solid">
-            {deleteChannel.isPending ? "Deleting…" : "Delete"}
-          </GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="liquid-scrim fixed inset-0 z-50" />
+        <AlertDialog.Popup
+          className="liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5"
+          data-slot="confirm"
+          initialFocus={cancel}
+          ref={growFrom}
+        >
+          <div className="flex flex-col gap-1.5">
+            <AlertDialog.Title className="text-balance font-semibold text-foreground text-lg leading-snug tracking-[-0.01em]">
+              {deleteConversationQuestion(title)}
+            </AlertDialog.Title>
+            <AlertDialog.Description className="text-pretty text-muted-foreground text-sm leading-relaxed">
+              It disappears for everyone in the conversation.
+            </AlertDialog.Description>
+            {deleteChannel.error ? (
+              <p className="mt-1 text-destructive text-sm" role="alert">
+                {deleteChannel.error.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-row items-center justify-end gap-2 max-sm:*:flex-1">
+            <Button
+              disabled={deleteChannel.isPending}
+              onClick={() => onOpenChange(false)}
+              ref={cancel}
+              variant="outline"
+            >
+              Cancel
+            </Button>
+            <Button
+              className="liquid-button-danger text-white"
+              data-tone="destructive"
+              disabled={deleteChannel.isPending}
+              onClick={confirm}
+            >
+              {deleteChannel.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

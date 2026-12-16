@@ -13,7 +13,6 @@ import {
   DelayedShimmer,
   HEAD_ROW,
   InlineNotice,
-  PrimaryAction,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
@@ -22,7 +21,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { ShimmerBar } from "@/components/liquid";
+import { PrimaryButton, ShimmerBar } from "@/components/liquid";
 import { PluginPage } from "@/components/manage/plugin-page";
 import {
   BrokeredAccountRow,
@@ -760,7 +759,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                    * The arrow says this leaves OpenBot. It does: the next thing on screen is the
                    * vendor's own consent page, and a control that navigates away should look like one.
                    */}
-                  <PrimaryAction
+                  <PrimaryButton
                     disabled={!enabled || connect.isPending}
                     onClick={() => {
                       setNotice(null);
@@ -771,7 +770,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                   >
                     Connect
                     <IconArrowUpRight />
-                  </PrimaryAction>
+                  </PrimaryButton>
                 </>
               )}
             </ItemActions>

@@ -1,8 +1,13 @@
-import { CopilotChat } from "@copilotkit/react-core/v2";
-import { IconPlus, IconRobot } from "@tabler/icons-react";
+import {
+  CopilotChat,
+  CopilotChatMessageView,
+  type CopilotChatMessageViewProps,
+} from "@copilotkit/react-core/v2";
+import { IconArrowUpRight, IconPlus, IconRobot } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
+import { BotOrb } from "@/components/agents/bot-orb";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import {
@@ -15,6 +20,7 @@ import { TelemetryAssistantMessage } from "@/components/channels/telemetry-assis
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -108,6 +114,89 @@ function BotScreenState({ children }: { children: ReactNode }) {
   );
 }
 
+/** While the Bots load: the header band and the welcome's outline in glass shimmers, not a blank. */
+function BotScreenLoading() {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ConversationHeader>
+        <ShimmerBar h={24} round w={24} />
+        <ShimmerBar h={12} w={140} />
+      </ConversationHeader>
+      <Loading className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-3 px-4">
+        <ShimmerBar h={64} round w={64} />
+        <ShimmerBar h={20} w={180} />
+        <ShimmerBar h={12} w={260} />
+      </Loading>
+    </div>
+  );
+}
+
+/** What to ask a Bot that works in a browser, offered before the first message. */
+const STARTER_PROMPTS = [
+  "Open news.ycombinator.com and list the five top stories",
+  "Find the opening hours of the nearest public library",
+  "Compare the pricing pages of Notion and Coda",
+];
+
+/**
+ * Puts a starter prompt in the packaged chat's box and focuses it, ready to send or change. The box
+ * is the package's own controlled textarea, so the text goes in the way typing does: through the
+ * element's value setter and an input event, which React reads as a change.
+ */
+function fillComposer(from: HTMLElement, text: string) {
+  const box = from
+    .closest('[data-slot="bot-chat"]')
+    ?.querySelector<HTMLTextAreaElement>(
+      '[data-testid="copilot-chat-textarea"]',
+    );
+  if (!box) return;
+  Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  )?.set?.call(box, text);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
+}
+
+/**
+ * The Bot's screen before anything is said: its orb, its name, what it does, and three things to
+ * ask, in the reading column above the composer. The packaged chat's own welcome never shows here
+ * (a chat given its thread skips it), and an empty transcript was a blank canvas.
+ */
+function BotWelcome({ agentId, name }: { agentId: string; name: string }) {
+  return (
+    <div className="mx-auto flex min-h-[min(60vh,28rem)] w-full max-w-3xl flex-col items-center justify-center gap-5 px-4 py-8 text-center">
+      <BotOrb name={name} seed={agentId} size={64} />
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-balance font-semibold text-2xl tracking-[-0.018em]">
+          What should {name} do?
+        </h2>
+        <p className="text-pretty text-muted-foreground">
+          It opens pages in its own browser while you watch, and tells you
+          what it found.
+        </p>
+      </div>
+      <ul aria-label="Things to ask" className="flex w-full flex-col gap-2">
+        {STARTER_PROMPTS.map((prompt) => (
+          <li key={prompt}>
+            <button
+              className="liquid-card liquid-card-interactive liquid-press group/prompt flex min-h-11 w-full items-center gap-3 rounded-card px-4 py-2.5 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+              onClick={(event) => fillComposer(event.currentTarget, prompt)}
+              type="button"
+            >
+              <span className="min-w-0 flex-1">{prompt}</span>
+              <IconArrowUpRight
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground transition-colors group-hover/prompt:text-foreground"
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function RouteComponent() {
   const search = Route.useSearch();
   const agent = search.agent === "" ? undefined : search.agent;
@@ -139,7 +228,8 @@ function RouteComponent() {
     listedBot ?? (detail?.status === "found" ? detail.bot : undefined);
   const known = bot !== undefined;
 
-  if (isPending || (shouldLoadExplicitBot && isDetailPending)) return null;
+  if (isPending || (shouldLoadExplicitBot && isDetailPending))
+    return <BotScreenLoading />;
   if (isError && agents === undefined) {
     return (
       <BotScreenState>
@@ -224,6 +314,24 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
     });
   // A command in the chat clicked opens the Computer on its terminal.
   useOpenComputerOnRequest(agentId, () => showComputer(true));
+  /*
+   * The transcript, or the welcome while there is nothing in it. Made once per Bot (this component
+   * is keyed on it), so the packaged chat never sees a new component and remounts its list.
+   */
+  const messageView = useMemo(
+    () =>
+      function BotMessages(props: CopilotChatMessageViewProps) {
+        if (!props.messages?.length && !props.isRunning)
+          return <BotWelcome agentId={agentId} name={name} />;
+        return (
+          <CopilotChatMessageView
+            {...props}
+            assistantMessage={TelemetryAssistantMessage}
+          />
+        );
+      },
+    [agentId, name],
+  );
 
   return (
     <DetailPanel
@@ -311,8 +419,14 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
           {threadId ? (
             <CopilotChat
               agentId={agentId}
-              messageView={{ assistantMessage: TelemetryAssistantMessage }}
+              /*
+               * The box focused on arrival, named for the Bot, and without the package's "AI can
+               * make mistakes" line, which sat under it in another face.
+               */
+              input={{ autoFocus: true, showDisclaimer: false }}
               key={`${agentId}:${threadId}`}
+              labels={{ chatInputPlaceholder: `Message ${name}` }}
+              messageView={messageView}
               threadId={threadId}
             />
           ) : null}

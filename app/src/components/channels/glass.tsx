@@ -1,25 +1,20 @@
 import type { ComponentProps, ReactNode } from "react";
-import { GlassLayer, GlassSwap } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SKIN, useSkinId } from "@/skins/store";
 
 /**
- * The conversation screens' one piece of kit glass that the kit's own `GlassButton` cannot be.
+ * The composer's round action (send, stop, call): 32px of tinted CSS glass (`.liquid-button-primary`,
+ * the same glass as every primary button in the app).
  *
- * `GlassAction` puts the kit's `GlassLayer` (its documented building block, used as installed) on
- * a `<button>` of ours, the way `GlassButton` does on its own: the composer's send and stop buttons
- * are named by `data-slot` for the skins and the tests, and `GlassButton` renders through a button
- * primitive that writes its own `data-slot` over ours.
- */
-
-/**
- * The composer's round action (send, stop, call) in the kit's tinted glass, 32px.
+ * CSS, not the kit's WebGL glass: this button is pressed and swaps its icon on every turn, and the
+ * kit's canvas redrew on each key press anywhere on the page (must-close 14). Disabled is the flat,
+ * quiet capsule every primary button uses when it cannot be pressed, never faded glass, so an empty
+ * draft reads as "nothing to send" at a glance.
  *
- * A real `<button>` that keeps every attribute it is given. The icon is swapped through the kit's
- * `GlassSwap`, so one button that changes job blurs the old icon out and the new one in. Under a
- * skin other than the default the glass stays off and the button keeps its CSS look, because the
- * skins paint this button themselves (`[data-slot="composer-send"]`).
+ * A real `<button>` that keeps every attribute it is given (the skins and tests name it by
+ * `data-slot`). The icon is keyed by the button's job (`aria-label`), so one button that changes
+ * job fades and scales the new icon in. Under a skin other than the default the glass stays off and
+ * the skin paints the button itself (`[data-slot="composer-send"]`).
  */
 export function GlassAction({
   icon,
@@ -30,26 +25,25 @@ export function GlassAction({
   icon: ReactNode;
   "aria-label": string;
 }) {
-  const theme = useGlassTheme();
   const skinned = useSkinId() !== DEFAULT_SKIN;
   return (
     <button
       className={cn(
-        "inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full bg-primary text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:cursor-not-allowed disabled:opacity-40 [&_svg]:shrink-0",
+        "inline-flex size-8 shrink-0 cursor-pointer select-none items-center justify-center rounded-full text-primary-foreground outline-none transition-[background,box-shadow,color] duration-200 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:cursor-not-allowed [&_svg]:shrink-0",
+        skinned
+          ? "bg-primary disabled:opacity-40"
+          : "liquid-button-primary liquid-press disabled:text-muted-foreground",
         className,
       )}
-      data-glass-host=""
       type={type}
       {...props}
     >
-      {/* The glass layer must be the host's first child. It reads its colours when it mounts. */}
-      <GlassLayer
-        disabled={skinned}
-        key={theme}
-        material="tinted"
-        pull={false}
-      />
-      <GlassSwap>{icon}</GlassSwap>
+      <span
+        className="fade-in-0 zoom-in-50 flex animate-in items-center justify-center duration-200 motion-reduce:animate-none"
+        key={props["aria-label"]}
+      >
+        {icon}
+      </span>
     </button>
   );
 }

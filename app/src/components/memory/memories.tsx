@@ -11,7 +11,6 @@ import { Fragment, type ReactNode, useId, useState } from "react";
 import {
   FieldError,
   InlineNotice,
-  PrimaryAction,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
@@ -21,6 +20,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import {
+  PrimaryButton,
   SegmentedTabs,
   type UseConfirm,
   useConfirm,
@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -75,9 +76,11 @@ export function RememberFact() {
   const remember = useMutation(createMemoryMutationOptions(queryClient));
   return (
     <>
-      <PrimaryAction
-        icon={<IconPlus aria-hidden="true" className="size-4" />}
+      <PrimaryButton
+        className="shrink-0 font-medium"
+        icon={<IconPlus aria-hidden="true" />}
         iconPosition="start"
+        size="sm"
         onClick={() => {
           // Opening starts clean: no draft or failure left from an earlier attempt.
           setContent("");
@@ -86,7 +89,7 @@ export function RememberFact() {
         }}
       >
         Remember a fact
-      </PrimaryAction>
+      </PrimaryButton>
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>
           <DialogHeader>
@@ -128,9 +131,7 @@ export function RememberFact() {
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button onClick={() => setOpen(false)} size="sm" variant="ghost">
-              Cancel
-            </Button>
+            <DialogCancel size="sm" />
             <Button
               disabled={remember.isPending || !content.trim()}
               form={formId}
@@ -202,7 +203,6 @@ export function MemoryList({
                 count: all.filter(VIEW_FILTER.off).length,
               },
             ]}
-            size="sm"
             value={view}
           />
           <PageRows>
@@ -303,17 +303,17 @@ function MemoryRow({
       : IconUser;
   const failure = editing ? null : (save.error ?? forget.error);
   return (
-    <Item size="sm">
-      <ItemContent className="min-w-0 gap-1">
+    <Item className="flex-nowrap" size="sm">
+      <ItemContent className="min-w-0 basis-0 gap-1">
         {/* The fact is the row. Two lines of it; the rest is in Edit. */}
-        <ItemTitle
-          className="line-clamp-2 block w-full whitespace-pre-wrap break-words"
-          title={memory.content}
-        >
-          {memory.content}
+        <ItemTitle className="w-full" title={memory.content}>
+          {/* In a span of its own: `ItemTitle` cuts bare text to one line, and a fact gets two. */}
+          <span className="line-clamp-2 min-w-0 whitespace-pre-wrap break-words">
+            {memory.content}
+          </span>
         </ItemTitle>
         <p
-          className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums max-sm:text-sm"
+          className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums"
           title={meta}
         >
           <SourceIcon
@@ -323,35 +323,36 @@ function MemoryRow({
           />
           <span className="min-w-0 truncate">{meta}</span>
         </p>
-        {failure ? <FieldError>{failure.message}</FieldError> : null}
-      </ItemContent>
-      {/* On a phone the cluster is the row's last line: the switch with its words, then the rest. */}
-      <ItemActions className="gap-2 max-sm:basis-full max-sm:justify-end">
-        {heldByIntelligence ? null : (
-          // Binary and immediate: Bots stop or start using it when switched.
-          <div className="flex items-center gap-2 text-muted-foreground text-sm max-sm:mr-auto max-sm:min-h-11 sm:order-2">
-            <Switch
-              aria-label={`Use this memory: ${clip(memory.content)}`}
-              checked={memory.enabled}
-              disabled={save.isPending}
-              onCheckedChange={(enabled) => update({ enabled })}
-            />
-            <span aria-hidden="true" className="sm:hidden">
-              Bots use this
-            </span>
-          </div>
-        )}
         {unreviewed ? (
-          <StatusPill className="sm:order-1" tone="warning">
+          <StatusPill className="mt-1 self-start sm:hidden" tone="warning">
             Needs review
           </StatusPill>
         ) : null}
+        {failure ? <FieldError>{failure.message}</FieldError> : null}
+      </ItemContent>
+      {/* On the title's line at every width: the switch, then the menu. The switch is named for a
+          screen reader by the fact it turns on and off. */}
+      <ItemActions className="shrink-0 gap-1.5 self-start">
+        {unreviewed ? (
+          <StatusPill className="max-sm:hidden" tone="warning">
+            Needs review
+          </StatusPill>
+        ) : null}
+        {heldByIntelligence ? null : (
+          // Binary and immediate: Bots stop or start using it when switched.
+          <Switch
+            aria-label={`Use this memory: ${clip(memory.content)}`}
+            checked={memory.enabled}
+            disabled={save.isPending}
+            onCheckedChange={(enabled) => update({ enabled })}
+          />
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
                 aria-label={`More for this memory: ${clip(memory.content)}`}
-                className="max-sm:size-11 sm:order-3"
+                className="max-sm:-my-1.5 max-sm:size-11"
                 size="icon-sm"
                 variant="ghost"
               >
@@ -473,9 +474,7 @@ function EditMemoryDialog({
           {error ? <FieldError>{error}</FieldError> : null}
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" variant="ghost">
-            Cancel
-          </Button>
+          <DialogCancel size="sm" />
           <Button
             disabled={saving || !content.trim()}
             onClick={() => onSave(content)}

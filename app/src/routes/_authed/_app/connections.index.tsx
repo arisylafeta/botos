@@ -17,7 +17,6 @@ import {
   DelayedShimmer,
   InlineNotice,
   PRESSABLE_CARD,
-  PrimaryAction,
   SearchField,
   StatusPill,
 } from "@/components/connections/liquid-parts";
@@ -26,7 +25,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { SegmentedTabs, ShimmerBar } from "@/components/liquid";
+import { PrimaryButton, SegmentedTabs, ShimmerBar } from "@/components/liquid";
 import {
   AppInitial,
   catalogueMark,
@@ -426,12 +425,12 @@ function RouteComponent() {
        * because it takes a name, an address and sometimes a key (the layout skill's Procedure 5).
        */
       action={
-        <PrimaryAction asChild size="sm">
+        <PrimaryButton asChild size="sm">
           <Link to="/connections/new">
             <IconPlus aria-hidden="true" className="size-4" />
             Add server
           </Link>
-        </PrimaryAction>
+        </PrimaryButton>
       }
       className="@container"
       description={

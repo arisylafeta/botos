@@ -272,6 +272,17 @@ beforeAll(() => {
         return NativeResponse.json({ botId: bot, state: "ready" });
       if (url.pathname === "/api/agents")
         return NativeResponse.json({ agents: [] });
+      /*
+       * The person's own Bot, and what the deployment allows them. Every run reads both before it is
+       * sent (`factsFor` in lib/copilot/bot-offer.ts); answered 404 they are refetched behind every
+       * step, each waiting out the query's one retry, and a three-step turn ran past the test's time.
+       */
+      if (url.pathname === `/api/agents/${bot}`)
+        return NativeResponse.json({
+          agent: { id: bot, visibility: "private", canManage: true },
+        });
+      if (url.pathname === "/api/admin/enterprise/me")
+        return NativeResponse.json({ capabilities: {}, enforced: false });
       if (url.pathname === `/api/plugins/for/${bot}`)
         return NativeResponse.json({ skills: [], tools: [] });
       if (url.pathname === "/api/voice/sessions")

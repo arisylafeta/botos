@@ -134,7 +134,7 @@ const MAX_HEIGHT_PX = 220;
  * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
  * behind it; Home lays a wash of colour under the box and frosts it there.
  */
-const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-card";
+const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-panel";
 
 /** The quiet controls in the box's bottom row: muted until pointed at. */
 const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";
@@ -1542,10 +1542,10 @@ export function Composer({
     draft.isEmpty && draft.attachments.length === 0 ? voiceCall : undefined;
   /*
    * ONE BUTTON, THREE JOBS. Stop, call and send are the same round button in the same place, so it
-   * is one element whose icon changes: the kit blurs the old icon out and the new one in, and the
-   * glass does not blink between a turn starting and the stop square appearing. It is the box's one
-   * tinted piece of glass (the primary colour); everything beside it is quiet. `GlassAction` rather
-   * than the kit's `GlassButton`, so the button keeps the `data-slot` the skins and tests name.
+   * is one element whose icon changes: the new icon fades in, and the glass does not blink between
+   * a turn starting and the stop square appearing. It is the box's one tinted piece of glass (the
+   * primary colour, CSS glass); everything beside it is quiet. `GlassAction` keeps the `data-slot`
+   * the skins and tests name.
    */
   const actionClassName = cn(CONTROL_HIT, compact ? "self-end" : null);
   const primaryAction = canStop ? (

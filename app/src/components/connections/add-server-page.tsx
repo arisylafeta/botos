@@ -5,9 +5,9 @@ import { useState } from "react";
 import {
   InlineNotice,
   FieldError as NoticeLine,
-  PrimaryAction,
 } from "@/components/connections/liquid-parts";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -151,9 +151,9 @@ export function AddServerPage() {
           footer={
             <>
               <Button
+                className="h-10 px-4"
                 render={(props) => <Link {...props} to="/connections" />}
-                size="sm"
-                variant="ghost"
+                variant="outline"
               >
                 Cancel
               </Button>
@@ -161,9 +161,9 @@ export function AddServerPage() {
                 selector={(state) => [state.canSubmit, state.isSubmitting]}
               >
                 {([canSubmit, isSubmitting]) => (
-                  <PrimaryAction
+                  <PrimaryButton
                     disabled={!canSubmit || isSubmitting || busy || !!signingIn}
-                    size="sm"
+                    size="md"
                     type="submit"
                   >
                     {signingIn
@@ -171,7 +171,7 @@ export function AddServerPage() {
                       : isSubmitting || add.isPending
                         ? "Adding…"
                         : "Add server"}
-                  </PrimaryAction>
+                  </PrimaryButton>
                 )}
               </form.Subscribe>
             </>
@@ -266,6 +266,7 @@ export function AddServerPage() {
                       onChange={(event) =>
                         field.handleChange(event.target.value)
                       }
+                      placeholder="Paste the key or token"
                       type="password"
                       value={field.state.value}
                     />

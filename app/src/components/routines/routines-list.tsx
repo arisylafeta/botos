@@ -20,7 +20,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
-import { SegmentedTabs } from "@/components/liquid";
+import { Notice, SegmentedTabs } from "@/components/liquid";
 import { KIND_LABEL } from "@/components/responsibilities/triggers";
 import {
   checkInStatus,
@@ -110,6 +110,8 @@ function ListRow({
   title: string;
 }) {
   const more = detail?.filter(Boolean) ?? [];
+  // The line's parts (who, when, whether it acts) were joined with " · "; each is drawn on its own.
+  const parts = line.split(" · ").filter(Boolean);
   return (
     <Item render={render} size="sm">
       <ItemMedia variant="icon">
@@ -126,17 +128,31 @@ function ListRow({
           <span className="sr-only">{kind}</span>
         </ItemTitle>
         <ItemDescription
-          className="break-words sm:line-clamp-1"
+          className="line-clamp-none overflow-hidden"
           title={[line, ...more].filter(Boolean).join(" · ")}
         >
-          <span>{line}</span>
-          {/* Room for it on a wide row only: on a phone the line is who and when. */}
-          {more.map((part) => (
-            <span className="max-sm:hidden" key={part}>
-              <span aria-hidden="true">{line ? " · " : ""}</span>
-              <span>{part}</span>
-            </span>
-          ))}
+          {/*
+           * Each part keeps its words together and brings its own "·" in front. The row is pulled
+           * 0.75rem left under a clip, so a part that wraps to the start of a line loses its dot and
+           * no line ends on one. On a phone the parts wrap (who and when); on a wide row they stay on
+           * one line and the instruction gives way with an ellipsis.
+           */}
+          {/* Read as the one sentence it is; the parts below are only its drawing. */}
+          <span className="sr-only">{line}</span>
+          <span className="-ml-3 flex flex-wrap sm:flex-nowrap">
+            {[...parts, ...more].map((part, index) => (
+              <span
+                aria-hidden={index < parts.length || undefined}
+                className={cn(
+                  "min-w-0 max-w-full truncate before:inline-block before:w-3 before:text-center before:content-['·']",
+                  index < parts.length ? "sm:shrink-0" : "max-sm:hidden",
+                )}
+                key={part}
+              >
+                {part}
+              </span>
+            ))}
+          </span>
         </ItemDescription>
       </ItemContent>
       {status ? (
@@ -420,7 +436,7 @@ const EMPTY_BODY =
 export function RoutinesList({
   agentId,
   embedded = false,
-  emptyAction = true,
+  emptyAction = embedded,
 }: {
   /** Show only this Bot's. Absent shows all of the person's, each with its Bot. */
   agentId?: string;
@@ -428,7 +444,9 @@ export function RoutinesList({
   embedded?: boolean;
   /**
    * Whether the empty state offers New routine. Off where the page's own title row already has
-   * it: a view has one primary action, not the same one twice.
+   * it: a view has one primary action, not the same one twice. A page (Routines, a Bot's Routines)
+   * has it in its header, so by default only an embedded list, which has no header of its own,
+   * offers it.
    */
   emptyAction?: boolean;
 } = {}) {
@@ -495,9 +513,8 @@ export function RoutinesList({
     <PageSection className={embedded ? "mt-0 md:mt-0" : undefined}>
       {/* A fact about OpenBot rather than a row to act on, so said as a notice above the rows. */}
       {noWorker ? (
-        <InlineNotice
+        <Notice
           className="mt-3"
-          role="alert"
           title="Routines aren't running."
           tone="warning"
         >
@@ -505,7 +522,7 @@ export function RoutinesList({
             sweep?.lastSweptAt ? relativeTime(sweep.lastSweptAt) : null,
             edition,
           )}
-        </InlineNotice>
+        </Notice>
       ) : null}
 
       {/* One read failing leaves the other two listed, and says which part is missing. */}

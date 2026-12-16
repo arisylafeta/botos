@@ -1054,7 +1054,8 @@ export function NewRoutinePage({
         {/*
          * The page's buttons, in a bar of their own under the last card: what Create will make, said
          * back in a line, and the two ways out. A bar rather than two buttons loose under the form.
-         * Nothing sticks.
+         * Nothing sticks. Cancel and Create are the pair every New form ends with (Add server, Add
+         * credential): an outlined Cancel and the primary, both 40px.
          */}
         <div className="liquid-card mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-card p-2 pl-4">
           <form.Subscribe selector={(state) => state.values}>
@@ -1084,7 +1085,7 @@ export function NewRoutinePage({
                     {...after(savedFor)}
                   />
                 )}
-                size="sm"
+                className="h-10 px-4"
                 variant="secondary"
               >
                 Go to Routines
@@ -1093,14 +1094,14 @@ export function NewRoutinePage({
               <>
                 {createFromPlan.isPending ? (
                   // Not a link while the writes are on their way: leaving now would hide what they answer.
-                  <Button disabled size="sm" variant="ghost">
+                  <Button className="h-10 px-4" disabled variant="outline">
                     Cancel
                   </Button>
                 ) : (
                   <Button
+                    className="h-10 px-4"
                     render={(props) => <Link {...props} {...back} />}
-                    size="sm"
-                    variant="ghost"
+                    variant="outline"
                   >
                     Cancel
                   </Button>

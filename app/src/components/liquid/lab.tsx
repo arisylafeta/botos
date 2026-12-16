@@ -113,11 +113,23 @@ const KIT = new Set(
   ).split(","),
 );
 
+/** The slider keeps its own value, so a drag re-renders the slider and not the whole lab. */
+function LabSlider() {
+  const [volume, setVolume] = useState(40);
+  return (
+    <GlassSlider
+      className="w-64"
+      label="Volume"
+      onValueChange={setVolume}
+      value={volume}
+    />
+  );
+}
+
 function Lab() {
   const { dark, setDark } = useTheme();
   const [view, setView] = useState<"all" | "mine" | "shared">("all");
   const [on, setOn] = useState(true);
-  const [volume, setVolume] = useState(40);
   const [active, setActive] = useState([true, false, true]);
   const { confirm, dialog } = useConfirm();
 
@@ -417,12 +429,7 @@ function Lab() {
                   onCheckedChange={setOn}
                 />
                 <GlassCheckbox aria-label="Glass checkbox" checked />
-                <GlassSlider
-                  className="w-64"
-                  label="Volume"
-                  onValueChange={setVolume}
-                  value={volume}
-                />
+                <LabSlider />
               </div>
             ) : null}
           </PageSection>

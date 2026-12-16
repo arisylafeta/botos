@@ -832,7 +832,7 @@ export function PluginPage({
             <Item size="sm">
               {mark}
               <ItemContent>
-                <ItemTitle>Add {title}</ItemTitle>
+                <ItemTitle>{`Add ${title}`}</ItemTitle>
                 <ItemDescription className="line-clamp-none">
                   Connect it to give your Bots its tools. Bots can read with it
                   right away, and ask you before they change anything.
