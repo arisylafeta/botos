@@ -89,10 +89,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
-      className={cn(
-        "liquid-scrim fixed inset-0 z-50 transition-opacity duration-slow ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-starting-style:opacity-0",
-        className,
-      )}
+      className={cn("liquid-scrim fixed inset-0 z-50", className)}
       {...props}
     />
   );

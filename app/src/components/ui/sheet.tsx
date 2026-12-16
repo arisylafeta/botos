@@ -24,10 +24,7 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   return (
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
-      className={cn(
-        "liquid-scrim fixed inset-0 z-50 transition-opacity duration-base ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-starting-style:opacity-0",
-        className,
-      )}
+      className={cn("liquid-scrim fixed inset-0 z-50", className)}
       {...props}
     />
   );

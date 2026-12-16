@@ -84,6 +84,8 @@ const LAB_SCENARIOS: Scenario[] = [
     run: async (page) => {
       for (const id of ["lab-default", "lab-primary", "lab-dialog"]) {
         const b = page.locator(`[data-testid="${id}"]`);
+        // The kit's button is not on the `?kit=none` page.
+        if ((await b.count()) === 0) continue;
         await b.scrollIntoViewIfNeeded();
         await b.hover();
         await settle(page, 250);
@@ -182,13 +184,18 @@ const LAB_SCENARIOS: Scenario[] = [
         await list.getByRole("tab", { name }).click();
         await settle(page, 480);
       }
-      for (const name of ["Shared with me", "Mine", "All"]) {
-        await page
-          .getByText(name, { exact: true })
-          .first()
-          .click()
-          .catch(() => {});
-        await settle(page, 520);
+      // The kit's segmented tabs, when they are on the page.
+      if (
+        (await page.getByText("Shared with me", { exact: true }).count()) > 0
+      ) {
+        for (const name of ["Shared with me", "Mine", "All"]) {
+          await page
+            .getByText(name, { exact: true })
+            .first()
+            .click({ timeout: 2000 })
+            .catch(() => {});
+          await settle(page, 520);
+        }
       }
     },
   },

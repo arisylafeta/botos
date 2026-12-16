@@ -78,7 +78,7 @@ export function useConfirm(): UseConfirm {
        * Over a page of rows and small text: more of the pane's own tone and a deeper frost than
        * the kit's 0.6 / 10px, and a darker dim, so nothing behind can be read through it.
        */}
-      <GlassDialogContent blur={22} dim={0.42} tint={0.84}>
+      <GlassDialogContent blur={26} dim={0.42} tint={0.9}>
         <GlassDialogTitle>{question?.title}</GlassDialogTitle>
         {question?.description ? (
           <GlassDialogDescription>

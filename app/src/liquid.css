@@ -54,6 +54,10 @@
   --glass-shadow-3:
     0 2px 6px color-mix(in oklch, var(--glass-shade) 8%, transparent),
     0 24px 56px -8px color-mix(in oklch, var(--glass-shade) 26%, transparent);
+  /* The window's own two sheets (rail and panel): close to the backdrop, so a short shadow. */
+  --glass-shadow-flat:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
+    0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
   --glass-blur-pane: 24px;
   --glass-blur-float: 32px;
   --glass-blur-bar: 20px;
@@ -106,6 +110,18 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* A slower-starting spring for things that travel a long way (a dialog from its opener). */
+  --ease-spring-soft: linear(
+    0,
+    0.1 8%,
+    0.38 18%,
+    0.7 30%,
+    0.91 42%,
+    1.02 55%,
+    1.03 66%,
+    1.01 80%,
+    1
+  );
   --ease-spring: linear(
     0,
     0.29 7%,
@@ -162,6 +178,8 @@
     0 1px 2px rgb(0 0 0 / 0.2), 0 16px 40px -8px rgb(0 0 0 / 0.36);
   --glass-shadow-3:
     0 2px 6px rgb(0 0 0 / 0.3), 0 28px 64px -8px rgb(0 0 0 / 0.55);
+  --glass-shadow-flat:
+    0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
   --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
   --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
   --glass-card-surface: linear-gradient(
@@ -264,6 +282,18 @@
 }
 
 /*
+ * Inside an app shell the document itself never scrolls: the shell is exactly the window and the
+ * panes scroll inside it. Saying so on <html> is what lets Base UI skip its scroll lock when a
+ * dialog, menu or select opens (it leaves a page that cannot scroll alone). That lock writes
+ * `style` on <html>, and the glass kit re-reads every one of its elements whenever <html>'s style
+ * changes (it is how it notices a theme switch): measured, one kit button on the page turned a
+ * dialog opening into 11 long tasks of up to 180ms. With this, opening a float touches no glass.
+ */
+html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
+  overflow: hidden;
+}
+
+/*
  * Everything below is in Tailwind's `components` layer, so a utility on the same element still wins:
  * `liquid-card border-0`, `glass-pane max-md:rounded-none` and `liquid-field bg-transparent` all do
  * what they say. Unlayered, these classes would outrank every utility whatever its specificity.
@@ -290,7 +320,7 @@
   .liquid-rail {
     background: var(--glass-rail-fill);
     border: 1px solid var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-flat);
   }
 
   /* ── L2: the content panel and drawers ───────────────────────────────────────────────────────── */
@@ -319,7 +349,8 @@
   .liquid-pane {
     background: var(--glass-pane-fill);
     border: 1px solid var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    /* A tight shadow: a wide one on a surface this size is repainted whenever the sidebar moves. */
+    box-shadow: var(--glass-highlight), var(--glass-shadow-flat);
   }
 
   /* ── L3: cards ───────────────────────────────────────────────────────────────────────────────── */
@@ -551,11 +582,30 @@
   /*
    * The page behind a dialog or sheet: dimmed and blurred, so nothing behind can be read through
    * the float and the float is the only thing in focus.
+   *
+   * The blur and the dim are two layers on purpose. The blur is on the element and never
+   * animates: a window-sized `backdrop-filter` whose opacity changes is filtered again on every
+   * frame (measured: the dialog's entrance fell to 7fps on the software renderer), while one that
+   * only appears is filtered once. The dim is the `::before`, and that is what fades in.
    */
   .liquid-scrim {
-    background: var(--glass-scrim);
     backdrop-filter: blur(var(--glass-blur-scrim));
     -webkit-backdrop-filter: blur(var(--glass-blur-scrim));
+    /* Opacity only moves on the way out, so the element is still held until its exit ends. */
+    transition: opacity var(--dur-exit) var(--ease-in);
+  }
+  .liquid-scrim::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--glass-scrim);
+    transition: opacity var(--dur-slow) var(--ease-out);
+  }
+  .liquid-scrim[data-starting-style]::before {
+    opacity: 0;
+  }
+  .liquid-scrim[data-ending-style] {
+    opacity: 0;
   }
 
   /*
@@ -647,9 +697,11 @@
    * `transform` only, so the centring (`translate`) on the same element is left alone.
    */
   .liquid-dialog {
+    /* Its own layer while it moves: the 56px shadow is painted once, then only transformed. */
+    will-change: transform, opacity;
     transition:
       opacity var(--dur-base) var(--ease-out),
-      transform 420ms var(--ease-spring);
+      transform 520ms var(--ease-spring-soft);
   }
   .liquid-dialog[data-starting-style] {
     opacity: 0;
@@ -670,22 +722,35 @@
 
   /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
 
-  /* A loading bar with light running across it. */
+  /*
+   * A loading bar with light running across it. The light is a second layer moved with
+   * `transform`, so it runs on the compositor: animating `background-position` instead repaints
+   * every bar on every frame, which showed up as long tasks while a page of them scrolled.
+   */
   .glass-shimmer-bar {
+    position: relative;
+    overflow: hidden;
     background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75);
+  }
+  .glass-shimmer-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
     background-image: linear-gradient(
       105deg,
       transparent 18%,
       rgb(255 255 255 / 0.85) 50%,
       transparent 82%
     );
-    background-size: 220% 100%;
-    background-repeat: no-repeat;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75);
-    animation: glass-shimmer 1.55s ease-in-out infinite;
+    transform: translateX(-100%);
+    animation: glass-shimmer-sweep 1.55s ease-in-out infinite;
   }
 
   .dark .glass-shimmer-bar {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  .dark .glass-shimmer-bar::after {
     background-image: linear-gradient(
       105deg,
       transparent 18%,
@@ -693,9 +758,15 @@
       rgb(255 255 255 / 0.04) 56%,
       transparent 82%
     );
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
   }
 
+  @keyframes glass-shimmer-sweep {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  /* The text shimmer still moves its own background (it is clipped to the glyphs). */
   @keyframes glass-shimmer {
     from {
       background-position: 165% 0;
@@ -723,9 +794,9 @@
   /* ── Reduced motion ──────────────────────────────────────────────────────────────────────────── */
 
   @media (prefers-reduced-motion: reduce) {
-    .glass-shimmer-bar {
+    .glass-shimmer-bar::after {
       animation: none;
-      background-image: none;
+      display: none;
     }
     .liquid-shimmer-text {
       animation: none;
@@ -781,7 +852,7 @@
     .liquid-tooltip {
       background: var(--popover);
     }
-    .liquid-scrim {
+    .liquid-scrim::before {
       background: color-mix(in oklch, var(--glass-shade) 55%, transparent);
     }
     .liquid-bar {

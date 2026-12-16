@@ -441,6 +441,8 @@ export function OpenDotsFrame({ children }: { children: ReactNode }) {
   return (
     <div
       className="flex h-svh overflow-hidden bg-background text-foreground"
+      // The document never scrolls inside a frame (liquid.css keys <html> off this).
+      data-app-frame=""
       data-opendots-frame
     >
       <Rail

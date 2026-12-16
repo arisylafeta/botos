@@ -134,6 +134,8 @@ export function OpenFuseFrame({ children }: { children: ReactNode }) {
     <FuseContext.Provider value={{ bot, userId, openSheet: setSheet }}>
       <div
         className="openfuse-frame flex h-svh flex-col overflow-hidden bg-background text-foreground"
+        // The document never scrolls inside a frame (liquid.css keys <html> off this).
+        data-app-frame=""
         data-openfuse-tab={tab ?? "none"}
       >
         <UpdateBanner />

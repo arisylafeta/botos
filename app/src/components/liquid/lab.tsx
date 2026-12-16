@@ -121,7 +121,10 @@ function Lab() {
   const { confirm, dialog } = useConfirm();
 
   return (
-    <div className="glass-backdrop flex h-svh gap-2 overflow-hidden p-2 max-md:p-0">
+    <div
+      className="glass-backdrop flex h-svh gap-2 overflow-hidden p-2 max-md:p-0"
+      data-app-frame=""
+    >
       <aside className="liquid-rail hidden w-56 shrink-0 flex-col gap-1 rounded-panel p-3 md:flex">
         <p className="px-2 py-1.5 font-semibold text-base">Liquid lab</p>
         {["Surfaces", "Buttons", "Tabs", "Controls", "Rows", "Fields"].map(

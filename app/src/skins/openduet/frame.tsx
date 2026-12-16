@@ -55,6 +55,8 @@ export function OpenDuetFrame({ children }: { children: ReactNode }) {
     // OpenBot Desktop on macOS, so the title bar's strip reaches both edges (`data-desktop-drag`).
     <div
       className="flex h-svh flex-col overflow-hidden bg-openduet-surface text-openduet-ink"
+      // The document never scrolls inside a frame (liquid.css keys <html> off this).
+      data-app-frame=""
       data-desktop-drag=""
       data-openduet-frame=""
     >
