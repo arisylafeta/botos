@@ -65,9 +65,9 @@ import {
 } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { isComposing } from "@/lib/composing";
-import { cn } from "@/lib/utils";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { myCapabilitiesQueryOptions } from "@/lib/enterprise/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 type TextField = "name" | "title" | "roleDescription" | "instructions";
@@ -268,9 +268,7 @@ function VisibilityRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle>Visibility</ItemTitle>
-        <ItemDescription
-          className={error ? "text-destructive" : "text-pretty"}
-        >
+        <ItemDescription className={error ? "text-destructive" : "text-pretty"}>
           {error ??
             (agent.visibility === "private"
               ? agent.isolationActive
@@ -548,9 +546,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
             <ItemTitle>{builtIn ? "Built in" : "Agent URL"}</ItemTitle>
             <ItemDescription
               className={
-                builtIn
-                  ? "text-pretty"
-                  : "line-clamp-none break-all font-mono"
+                builtIn ? "text-pretty" : "line-clamp-none break-all font-mono"
               }
             >
               {builtIn

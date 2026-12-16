@@ -11,31 +11,33 @@ import { cn } from "@/lib/utils";
 /*
  * The Bots area's liquid building blocks (docs/liquid-ui/PLAN.md, §1).
  *
- * LOCAL STAND-INS. The shared layers (`.liquid-card`, `.liquid-inset`, the restyled `PageRows`,
- * `Item`, `PageEmpty`, the inline error notice) belong to the foundation area. Until they land,
- * these draw the same thing from tokens, each carrying the shared class name beside its own
- * utilities so the shared rule takes over without a change here. Every Bots screen goes through
- * this file, so removing a stand-in is one edit.
+ * The surfaces themselves are the foundation's (`liquid.css`: `.liquid-card`, `.liquid-inset`, the
+ * restyled `PageRows` and `Item`). What is here is what the Bots screens share on top of them and
+ * the foundation does not offer yet: a quiet empty state, an inline error with a retry, a status
+ * pill, the one tinted action and a layout-matched shimmer. Every Bots screen goes through this
+ * file, so replacing one with a shared part is one edit.
  */
 
 /** L3 card: translucent `--card`, a hairline and a top highlight. Never blurred, never nested. */
-export const LIQUID_CARD = cn(
-  "liquid-card rounded-[14px] border border-[color-mix(in_oklch,var(--foreground)_8%,transparent)] bg-card/90",
-  "shadow-[inset_0_1px_0_rgb(255_255_255/0.9),0_1px_2px_rgb(15_23_42/0.04)]",
-  "dark:border-white/[0.07] dark:bg-card/70 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]",
-);
+export const LIQUID_CARD = "liquid-card rounded-card";
 
 /** A group inside a card: a tonal fill with no border. */
-export const LIQUID_INSET =
-  "liquid-inset bg-foreground/[0.035] dark:bg-foreground/[0.05]";
+export const LIQUID_INSET = "liquid-inset";
 
 /** The one focus ring (PLAN §1.8). */
 export const LIQUID_FOCUS =
-  "outline-none focus-visible:ring-[3px] focus-visible:ring-[color-mix(in_oklch,var(--ring)_45%,transparent)]";
+  "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
 
 /**
- * A card of rows: `PageRows` drawn as an L3 card. Rows are 10px pills inside the card's 6px
- * padding (14 − 6 ≈ 8–10, concentric), fill on hover and on press, and their dividers stay inset.
+ * The confirming answer of a kit alert (`GlassDialogClose variant="solid"`), on OpenBot's own
+ * `--primary` rather than the kit's fixed blue: the app has one accent, and it is not that one.
+ */
+export const ALERT_CONFIRM =
+  "bg-primary! text-primary-foreground! hover:brightness-100! hover:opacity-90";
+
+/**
+ * A card of rows: the foundation's `PageRows` (a 14px card, 10px rows 4px inside it, inset
+ * hairlines), with a row drawn as a `<button>` reading from the left like the links beside it.
  */
 export function BotRows({
   children,
@@ -45,24 +47,7 @@ export function BotRows({
   className?: string;
 }) {
   return (
-    <PageRows
-      className={cn(
-        LIQUID_CARD,
-        "p-1.5 dark:border-white/[0.07]",
-        "[&_[data-slot=item]]:rounded-[10px] [&_[data-slot=item]]:px-3 [&_[data-slot=item]]:py-3",
-        "[&_[data-slot=item]]:transition-colors [&_[data-slot=item]]:duration-150",
-        "[&_a[data-slot=item]:hover]:bg-foreground/[0.04] [&_button[data-slot=item]:hover]:bg-foreground/[0.04]",
-        "[&_a[data-slot=item]:active]:bg-foreground/[0.07] [&_button[data-slot=item]:active]:bg-foreground/[0.07]",
-        "dark:[&_a[data-slot=item]:hover]:bg-foreground/[0.06] dark:[&_button[data-slot=item]:hover]:bg-foreground/[0.06]",
-        "[&_button[data-slot=item]]:text-left",
-        // The 32px icon tile: an inset, not a bordered box.
-        "[&_[data-slot=item-media][data-variant=icon]]:rounded-[8px] [&_[data-slot=item-media][data-variant=icon]]:bg-foreground/[0.045] [&_[data-slot=item-media][data-variant=icon]]:ring-0",
-        "dark:[&_[data-slot=item-media][data-variant=icon]]:bg-foreground/[0.07]",
-        // Dividers stop 12px short of both edges and never touch a hovered row's fill.
-        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-3 [&_[data-slot=separator][data-orientation=horizontal]]:bg-[color-mix(in_oklch,var(--foreground)_7%,transparent)]",
-        className,
-      )}
-    >
+    <PageRows className={cn("[&_button[data-slot=item]]:text-left", className)}>
       {children}
     </PageRows>
   );
@@ -85,12 +70,12 @@ type PillTone = "neutral" | "primary" | "success" | "warning" | "destructive";
 
 const PILL_TONE: Record<PillTone, string> = {
   neutral:
-    "bg-foreground/[0.06] text-muted-foreground dark:bg-foreground/[0.09]",
+    "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
   primary: "bg-primary text-primary-foreground",
   success:
     "bg-[color-mix(in_oklch,var(--success)_14%,transparent)] text-success",
   warning:
-    "bg-[color-mix(in_oklch,var(--warning,var(--destructive))_14%,transparent)] text-[var(--warning,var(--destructive))]",
+    "bg-[color-mix(in_oklch,var(--warning)_14%,transparent)] text-warning",
   destructive:
     "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-destructive",
 };
@@ -160,7 +145,7 @@ export function InlineError({
     <div
       className={cn(
         LIQUID_CARD,
-        "mt-4 flex items-center gap-3 px-4 py-3",
+        "mt-3 flex items-center gap-3 px-4 py-3",
         className,
       )}
       role="alert"
@@ -212,7 +197,7 @@ export function BotEmpty({
       <div
         className={cn(
           LIQUID_INSET,
-          "mt-4 flex min-h-14 items-center gap-3 rounded-[12px] px-4 py-3",
+          "mt-3 flex min-h-14 items-center gap-3 rounded-card px-4 py-3",
           className,
         )}
       >
@@ -238,7 +223,7 @@ export function BotEmpty({
     <div
       className={cn(
         LIQUID_CARD,
-        "mt-4 flex flex-col items-center px-6 py-10 text-center",
+        "mt-3 flex flex-col items-center px-6 py-10 text-center",
         className,
       )}
     >
@@ -301,13 +286,13 @@ export function RowsShimmer({
         aria-hidden
         className={cn(
           LIQUID_CARD,
-          "mt-4 flex flex-col p-1.5 transition-opacity duration-150",
+          "mt-3 flex flex-col p-1 transition-opacity duration-fast",
           shown ? "opacity-100" : "opacity-0",
         )}
       >
         {Array.from({ length: rows }, (_, index) => (
           <div
-            className="flex h-[62px] items-center gap-3 px-3"
+            className="flex h-[62px] items-center gap-3 px-3 max-md:h-[66px]"
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
             key={index}
           >

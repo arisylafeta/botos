@@ -15,6 +15,7 @@ import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
 import {
+  ALERT_CONFIRM,
   BotCard,
   BotEmpty,
   BotRows,
@@ -378,9 +379,7 @@ export function GoalPage({
           />
         </BotRows>
         {action.error ? (
-          <p className="mt-3 text-destructive text-sm" role="alert">
-            {action.error.message}
-          </p>
+          <InlineError>{action.error.message}</InlineError>
         ) : null}
       </PageSection>
 
@@ -567,6 +566,7 @@ export function GoalPage({
                 void navigate({ ...back, replace: true });
               }}
               disabled={remove.isPending}
+              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}

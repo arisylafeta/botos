@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { BotEmpty, BotRows } from "@/components/bots/liquid";
+import { BotRows, InlineError, RowsShimmer } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
@@ -69,24 +69,32 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
   const unpublish = useMutation(unpublishTeamBotMutationOptions(queryClient));
   const [copied, setCopied] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  if (data.isPending) return null;
+  if (data.isPending) {
+    return (
+      <PageSection title="Published">
+        <RowsShimmer label="Loading who can use this Bot" rows={1} />
+      </PageSection>
+    );
+  }
   if (data.error) {
     return (
-      <p className="mt-6 text-destructive text-sm" role="alert">
-        {data.error.message}
-      </p>
+      <InlineError
+        onRetry={() => void data.refetch()}
+        retrying={data.isFetching}
+      >
+        Couldn't load who this Bot is published to.
+      </InlineError>
     );
   }
   const published = data.data.teamBots.find((bot) => bot.id === agent.id);
   const publishable = data.data.publishable.some((bot) => bot.id === agent.id);
+  const canPublish = agent.mine && (published !== undefined || publishable);
 
   return (
     <>
       <PageSection title="Published">
         {unpublish.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            {unpublish.error.message}
-          </p>
+          <InlineError>{unpublish.error.message}</InlineError>
         ) : null}
         {published ? (
           <BotRows>
@@ -112,7 +120,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                     disabled={unpublish.isPending}
                     onClick={() => unpublish.mutate(agent.id)}
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                   >
                     Unpublish
                   </Button>
@@ -138,7 +146,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                       .then(() => setCopied(true))
                   }
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {copied ? "Copied" : "Copy link"}
                 </Button>
@@ -146,26 +154,54 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
             </Item>
           </BotRows>
         ) : (
-          <BotEmpty
-            icon={IconShare}
-            title={
-              agent.visibility === "public"
-                ? "Not published to the team"
-                : "Not published"
-            }
-          >
-            {agent.visibility === "public"
-              ? "It's public, so everyone on OpenBot can already use it."
-              : agent.mine
-                ? "Only you can use it."
-                : null}
-          </BotEmpty>
+          /*
+           * One row that says where it stands and holds the one thing to do about it. It used to be
+           * an empty-state poster above a second card whose only row opened the same dialog.
+           */
+          <BotRows>
+            <Item size="sm">
+              <ItemMedia variant="icon">
+                <IconShare />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>
+                  {agent.visibility === "public"
+                    ? "Not published to the team"
+                    : "Not published"}
+                </ItemTitle>
+                <ItemDescription>
+                  {agent.visibility === "public"
+                    ? "It's public, so everyone on OpenBot can already use it."
+                    : agent.mine
+                      ? "Only you can use it."
+                      : "Its owner hasn't published it."}
+                </ItemDescription>
+              </ItemContent>
+              {canPublish ? (
+                <ItemActions>
+                  <Button
+                    onClick={() => setPublishing(true)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Publish
+                  </Button>
+                </ItemActions>
+              ) : null}
+            </Item>
+          </BotRows>
         )}
+        {canPublish && !published ? (
+          <p className="mt-3 text-pretty text-muted-foreground text-sm leading-relaxed">
+            Publishing doesn't change its visibility. You can unpublish at any
+            time.
+          </p>
+        ) : null}
       </PageSection>
-      {agent.mine && (published || publishable) ? (
+      {canPublish && published ? (
         <PageSection
           description="Publishing doesn't change its visibility. You can unpublish at any time."
-          title={published ? "Who it is published to" : "Publish"}
+          title="Who it is published to"
         >
           {/* More than one value — an audience, then people and groups — so a summary row and a
               dialog rather than a form on the page. */}
@@ -188,14 +224,14 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
               </ItemActions>
             </Item>
           </BotRows>
-          {publishing ? (
-            <PublishDialog
-              botId={agent.id}
-              current={published}
-              onClose={() => setPublishing(false)}
-            />
-          ) : null}
         </PageSection>
+      ) : null}
+      {publishing ? (
+        <PublishDialog
+          botId={agent.id}
+          current={published}
+          onClose={() => setPublishing(false)}
+        />
       ) : null}
       {me?.role === "admin" && published ? (
         <PageSection
@@ -364,14 +400,7 @@ function Assignments({ bot }: { bot: TeamBot }) {
   const assigned = bot.assignments ?? [];
   return (
     <>
-      {remove.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {remove.error.message}
-        </p>
-      ) : null}
-      {assigned.length === 0 ? (
-        <BotEmpty icon={IconUsersGroup} title="Not assigned to any group" />
-      ) : null}
+      {remove.error ? <InlineError>{remove.error.message}</InlineError> : null}
       <BotRows>
         {assigned.map((name) => (
           <Fragment key={name}>
@@ -390,7 +419,7 @@ function Assignments({ bot }: { bot: TeamBot }) {
                     remove.mutate({ botId: bot.id, group: name, remove: true })
                   }
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
                 >
                   Remove
                 </Button>
@@ -408,6 +437,10 @@ function Assignments({ bot }: { bot: TeamBot }) {
           </ItemMedia>
           <ItemContent>
             <ItemTitle>Assign to a group</ItemTitle>
+            {/* The empty state, said in the row that fixes it rather than in a box above it. */}
+            {assigned.length === 0 ? (
+              <ItemDescription>Not assigned to any group yet.</ItemDescription>
+            ) : null}
           </ItemContent>
           <ItemActions>
             <IconChevronRight className="size-4 text-muted-foreground" />

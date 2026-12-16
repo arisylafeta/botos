@@ -123,9 +123,7 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
       )}
 
       {setGrant.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {setGrant.error.message}
-        </p>
+        <InlineError>{setGrant.error.message}</InlineError>
       ) : null}
 
       {grantable && total === 0 ? (

@@ -11,6 +11,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
 import {
+  ALERT_CONFIRM,
   BotEmpty,
   BotRows,
   InlineError,
@@ -372,7 +373,7 @@ function TriggerRow({
               <CopyButton value={trigger.address} label="Copy address" />
             </div>
           ) : (
-            <p className="text-[var(--warning,var(--destructive))] text-xs">
+            <p className="text-warning text-xs">
               Email isn't set up on OpenBot yet, so this address can't receive
               mail. An admin has to turn it on.
             </p>
@@ -490,6 +491,7 @@ function TriggerRow({
                 await remove.mutateAsync(trigger);
               }}
               disabled={remove.isPending}
+              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Removing…" : "Remove"}

@@ -133,9 +133,7 @@ function ActivityRow({
             aria-hidden="true"
             className={cn(
               "absolute -top-0.5 -right-0.5 size-2 animate-pulse rounded-full ring-2 ring-card motion-reduce:animate-none",
-              item.needsYou
-                ? "bg-[var(--warning,var(--destructive))]"
-                : "bg-success",
+              item.needsYou ? "bg-warning" : "bg-success",
             )}
           />
         ) : null}
@@ -256,7 +254,6 @@ export function BotActivityRow({ agentId }: { agentId: string }) {
         activity={activity.data}
         agentId={agentId}
         title="Activity"
-        withIcon
       />
     </>
   );
@@ -266,23 +263,20 @@ function AllActivityItem({
   activity,
   agentId,
   title = "All activity",
-  withIcon = false,
 }: {
   activity: BotActivity | undefined;
   agentId: string;
   title?: string;
-  withIcon?: boolean;
 }) {
   return (
     <Item
       render={<Link params={{ agentId }} to="/bots/$agentId/activity" />}
       size="sm"
     >
-      {withIcon ? (
-        <ItemMedia variant="icon">
-          <IconHistory />
-        </ItemMedia>
-      ) : null}
+      {/* Always its tile: without one its text started 44px left of every row above it. */}
+      <ItemMedia variant="icon">
+        <IconHistory />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription className="tabular-nums">

@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { BotRows, InlineError } from "@/components/bots/liquid";
+import { ALERT_CONFIRM, BotRows, InlineError } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
 import {
@@ -162,6 +162,7 @@ function ResetDialog({
               });
             }}
             disabled={!plan.data || nothing || reset.isPending}
+            className={ALERT_CONFIRM}
             variant="solid"
           >
             {reset.isPending ? "Resetting…" : "Delete and Reset"}
@@ -354,6 +355,7 @@ export function ManageSection({
                 onDeleted();
               }}
               disabled={remove.isPending}
+              className={ALERT_CONFIRM}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}
