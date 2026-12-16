@@ -9,13 +9,13 @@ import {
   BotCard,
   BotRows,
   InlineError,
+  LIQUID_CARD,
   PrimaryAction,
   RowsShimmer,
   useDelayed,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar } from "@/components/liquid";
-import { GlassCard } from "@/components/liquid-glass";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -29,7 +29,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import type { AgentProfile } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import {
@@ -193,13 +192,17 @@ export function BotProfile({
 }
 
 /**
- * Who this Bot is, on the one real pane of glass on the page: its orb, what it is for, and the
- * page's one bold action. The glass has something to bend because the Bot's own colours are washed
- * behind it, so each Bot's page opens in its own light. The washes stay inside the card's own
- * outline (outside it they read as a glowing border) and are gradients, not blurs.
+ * Who this Bot is: its orb, what it is for, and the page's one bold action, on a glass card with
+ * the Bot's own colours washed behind it, so each Bot's page opens in its own light. The washes
+ * stay inside the card's own outline (outside it they read as a glowing border) and are
+ * gradients, not blurs.
+ *
+ * The card is the foundation's CSS glass, not the kit's `GlassCard`. Measured (round 3): a canvas
+ * pane this size takes the page's picture again whenever the page under it changes, and flipping
+ * Active cost long tasks of 430 to 800ms on the software renderer against 66 to 210ms without it.
+ * The glass you touch on this page (Message, the switches, Notifications) is still the kit's.
  */
 function BotHero({ agent }: { agent: AgentProfile }) {
-  const theme = useGlassTheme();
   const colors = orbPalette(agent.avatarSeed);
   return (
     <div className="relative isolate">
@@ -214,12 +217,11 @@ function BotHero({ agent }: { agent: AgentProfile }) {
           ].join(", "),
         }}
       />
-      <GlassCard
-        // A canvas reads the theme when it mounts.
-        key={theme}
-        blur={6}
-        className="flex flex-col gap-4 rounded-[22px] p-4 sm:flex-row sm:items-center sm:p-5"
-        tint={theme === "dark" ? 0.5 : 0.62}
+      <div
+        className={cn(
+          LIQUID_CARD,
+          "liquid-sheen flex flex-col gap-4 rounded-[22px] p-4 sm:flex-row sm:items-center sm:p-5",
+        )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
@@ -247,7 +249,7 @@ function BotHero({ agent }: { agent: AgentProfile }) {
             Message
           </Link>
         </PrimaryAction>
-      </GlassCard>
+      </div>
     </div>
   );
 }

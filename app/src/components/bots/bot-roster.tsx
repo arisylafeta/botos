@@ -83,8 +83,7 @@ export function BotRoster() {
       {/*
        * AVAILABLE BOTS FIRST, AND ONLY SECTIONS WITH BOTS IN THEM. An empty Yours used to sit above
        * the assistant OpenBot includes, so the first thing a new person read was "No Bots yet" over
-       * a Bot they could talk to. The way to make one is a sentence after them instead, beside the
-       * page's own New Bot.
+       * a Bot they could talk to. The way to make one is the page's own New Bot, in its header.
        */}
       {pinned.length ? (
         <PageSection title="Pinned">

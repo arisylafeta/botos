@@ -10,7 +10,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
@@ -492,6 +492,7 @@ function TriggerRow({
                 await remove.mutateAsync(trigger);
               }}
               disabled={remove.isPending}
+              className={PANE_SOLID}
               variant="solid"
             >
               {remove.isPending ? "Removing…" : "Remove"}

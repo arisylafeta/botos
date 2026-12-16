@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import { GlassSwitch } from "@/components/bots/glass-switch";
 import { BotRows, InlineError } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
@@ -162,6 +162,7 @@ function ResetDialog({
               });
             }}
             disabled={!plan.data || nothing || reset.isPending}
+            className={PANE_SOLID}
             variant="solid"
           >
             {reset.isPending ? "Resetting…" : "Delete and Reset"}
@@ -356,6 +357,7 @@ export function ManageSection({
                 onDeleted();
               }}
               disabled={remove.isPending}
+              className={PANE_SOLID}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}

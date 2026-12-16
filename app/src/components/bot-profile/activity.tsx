@@ -406,12 +406,21 @@ export function BotActivitySections({ agentId }: { agentId: string }) {
     scheduled: activity.data.scheduled.filter((item) => !isRoutine(item)),
     completed: activity.data.completed,
   };
+  // A Bot whose only lined-up work is its routines opens on Scheduled, where the row to them is,
+  // rather than on an empty In progress.
+  const hasRoutines =
+    activity.data.scheduled.some(isRoutine) ||
+    (activity.data.onDemand ?? []).some(isRoutine);
   const tab =
     picked ??
-    (["inProgress", "scheduled", "completed"] as const).find(
+    (["inProgress", "scheduled"] as const).find(
       (key) => lists[key].length > 0,
     ) ??
-    "inProgress";
+    (hasRoutines
+      ? "scheduled"
+      : lists.completed.length
+        ? "completed"
+        : "inProgress");
   const items = lists[tab];
   return (
     <>

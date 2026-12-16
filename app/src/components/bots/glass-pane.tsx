@@ -22,6 +22,14 @@ if (typeof document !== "undefined") {
   );
 }
 
+/**
+ * For the pane's confirming answer (`<GlassDialogClose variant="solid" className={PANE_SOLID}>`):
+ * the app's own primary instead of the kit's blue, as the foundation's `useConfirm` does. White on
+ * the kit's blue measures 3.2:1 to 3.5:1 at 15px; `--primary` clears AA in both themes.
+ */
+export const PANE_SOLID =
+  "bg-primary! text-primary-foreground! hover:bg-primary/85!";
+
 /** How recent a press must be to count as what opened the pane. */
 const PRESS_WINDOW_MS = 1200;
 

@@ -8,7 +8,7 @@ import {
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
-import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import {
   BotEmpty,
   BotRows,
@@ -362,6 +362,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                 if (disconnecting) await remove.mutateAsync(disconnecting.id);
               }}
               disabled={remove.isPending}
+              className={PANE_SOLID}
               variant="solid"
             >
               {remove.isPending ? "Disconnecting…" : "Disconnect"}

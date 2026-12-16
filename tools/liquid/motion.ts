@@ -550,14 +550,14 @@ export const SCENARIOS: Scenario[] = [
       "Bot activity: travel the glass tabs' lens across In progress, Scheduled and Completed, and back.",
     setup: async (page) => {
       await page
-        .getByRole("tablist")
+        .locator('main [role="radiogroup"], main [role="tablist"]')
         .first()
         .waitFor({ timeout: 30000 })
         .catch(() => {});
       await settle(page, 800);
     },
     run: async (page) => {
-      const tabs = page.locator("main").getByRole("tab");
+      const tabs = page.locator('main [role="radio"], main [role="tab"]');
       const n = await tabs.count();
       if (n < 2) throw skip("no tabs on the activity page");
       for (let i = 1; i < n; i++) {
@@ -591,7 +591,7 @@ export const SCENARIOS: Scenario[] = [
         throw skip("Publish opened nothing");
       });
       await settle(page, 900);
-      const tabs = dialog.getByRole("tab");
+      const tabs = dialog.locator('[role="radio"], [role="tab"]');
       if ((await tabs.count()) > 1) {
         await tabs.nth(1).click();
         await settle(page, 600);

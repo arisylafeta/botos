@@ -14,7 +14,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
-import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotCard,
@@ -565,6 +565,7 @@ export function GoalPage({
                 void navigate({ ...back, replace: true });
               }}
               disabled={remove.isPending}
+              className={PANE_SOLID}
               variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}

@@ -128,7 +128,19 @@ export function Pill({
   /** A 6px dot before the words: a status, not a count. */
   dot?: boolean;
 }) {
-  return <SharedPill tone={SHARED_TONE[tone]} {...props} />;
+  return (
+    <SharedPill
+      tone={SHARED_TONE[tone]}
+      {...props}
+      className={cn(
+        // The warning hue alone measures 3.1:1 on its own 12% fill in light; mixed towards the
+        // text colour it clears AA and still reads as amber.
+        tone === "warning" &&
+          "text-[color-mix(in_oklch,var(--warning)_62%,var(--foreground))]",
+        props.className,
+      )}
+    />
+  );
 }
 
 /**

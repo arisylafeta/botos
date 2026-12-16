@@ -1,6 +1,6 @@
 import type * as React from "react";
 import { useId, useState } from "react";
-import { GlassPane } from "@/components/bots/glass-pane";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -100,6 +100,7 @@ export function GlassFormDialog({
             disabled={disabled || pending}
             form={formId}
             type="submit"
+            className={PANE_SOLID}
             variant="solid"
           >
             {pending ? (pendingLabel ?? submitLabel) : submitLabel}
