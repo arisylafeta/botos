@@ -12,7 +12,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
-| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
+| F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | in progress | round 1 (baseline) | BEFORE baseline recorded | — |
 
 ## A — Foundation & shell
 
@@ -78,10 +78,14 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Connections (list, detail, browse, tools) | not started | |
-| Routines (list, new, schedule, goal, check-in) | not started | |
-| Skills, memory, capabilities, browser | not started | |
-| Mobile 390px sweep (all areas) | not started | findings go to the owners' "Requests" below |
+| Connections (list, detail, browse, tools) | in progress | |
+| Routines (list, new, schedule, goal, check-in) | in progress | goal and check-in page bodies are C's and B's components |
+| Skills, memory, capabilities, browser | in progress | `/skills/new` and `/skills/:slug` bodies are D's `components/manage` |
+| Mobile 390px sweep (all areas) | in progress | findings go to the owners' "Requests" below |
+
+Notes:
+- The preview needs Bun 1.4.3 on PATH (`/root/scratch/liquid-F/bun143`); on the machine's 1.3.14 the server's database driver fails and every page is blank.
+- F's shared parts are in `components/connections/liquid-parts.tsx` (`InlineNotice`, `FieldError`, `StatusPill`, `StatusDot`, `PrimaryAction`, `DelayedShimmer`), with the same props as D's `components/manage/liquid-parts.tsx` so the integrator can fold them into one.
 
 Open issues:
 -
@@ -90,7 +94,7 @@ Open issues:
 
 Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it and notes the commit.
 
--
+- [ ] (F) `components/liquid` — one shared `InlineNotice` (tone error/warning/info/success, `onRetry`, `action`, `quiet`), `StatusPill`/`StatusDot` and `PrimaryAction` (tinted `GlassButton` on `--primary`, keyed on the theme). C, D, E and F each drew their own with the same props (`components/bots/liquid.tsx`, `components/manage/liquid-parts.tsx`, `components/states/inline-notice.tsx`, `components/connections/liquid-parts.tsx`); F re-exports from yours once it exists — 2026-12-16
 
 ## Requests between areas (non-A)
 
