@@ -1,4 +1,6 @@
 import {
+  IconCircleCheck,
+  IconCircleX,
   IconKey,
   IconLock,
   IconPointer,
@@ -8,6 +10,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -51,8 +55,11 @@ import { queryClient } from "@/query-client";
 export function SignInForm({
   requestId,
   inDialog = false,
+  standalone = false,
 }: {
   requestId: string;
+  /** Drawn in the page's own frosted pane (`AuthShell`), which already names the site and the reason. */
+  standalone?: boolean;
   /** Drawn in the chat's sign-in dialog rather than on the page of its own. */
   inDialog?: boolean;
 }) {
@@ -78,17 +85,17 @@ export function SignInForm({
   const [save, setSave] = useState(false);
   const id = useId();
   /*
-   * In a dialog the sections stack in its body's own 16px rhythm. The 48px a page puts above each
-   * section, to keep unrelated decisions apart, left the dialog mostly empty space above each heading.
+   * Sections are spaced by the stack they stand in (`gap-8`), in the dialog and in the page's pane
+   * alike, so none carries a top margin of its own.
    */
-  const section = inDialog ? "mt-0" : undefined;
+  const section = inDialog || standalone ? "mt-0" : undefined;
 
-  if (request.isPending) return null;
+  if (request.isPending) return <SignInFormShimmer />;
   if (request.error)
     return (
-      <p className="text-destructive text-sm" role="alert">
+      <InlineNotice onRetry={() => void request.refetch()}>
         {request.error.message}
-      </p>
+      </InlineNotice>
     );
   const data = request.data;
   const busy =
@@ -108,14 +115,32 @@ export function SignInForm({
 
   if (FINAL_SIGN_IN.includes(data.status))
     return (
-      <PageSection
-        className={section}
-        title={data.status === "signed_in" ? "Signed in" : "Closed"}
+      <div
+        className="liquid-inset flex items-center gap-3 rounded-[var(--radius-lg)] p-4"
+        data-status={data.status}
       >
-        <p className="text-muted-foreground text-sm">
-          {data.outcome ?? "This sign-in has ended."}
-        </p>
-      </PageSection>
+        {data.status === "signed_in" ? (
+          <IconCircleCheck
+            aria-hidden="true"
+            className="size-5 shrink-0 text-success"
+            stroke={1.75}
+          />
+        ) : (
+          <IconCircleX
+            aria-hidden="true"
+            className="size-5 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+        )}
+        <div className="min-w-0">
+          <h2 className="font-medium text-sm">
+            {data.status === "signed_in" ? "Signed in" : "Closed"}
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            {data.outcome ?? "This sign-in has ended."}
+          </p>
+        </div>
+      </div>
     );
 
   if (data.status === "code_required")
@@ -139,11 +164,15 @@ export function SignInForm({
             );
           }}
         >
-          <label className="flex flex-col gap-1 text-sm" htmlFor={`${id}-code`}>
+          <label
+            className="flex flex-col gap-1.5 font-medium text-sm"
+            htmlFor={`${id}-code`}
+          >
             Verification code
             <Input
               id={`${id}-code`}
               autoComplete="one-time-code"
+              className="font-normal tabular-nums tracking-[0.2em]"
               inputMode="numeric"
               name="code"
               required
@@ -153,11 +182,9 @@ export function SignInForm({
             />
           </label>
           {failure || data.outcome ? (
-            <p className="text-destructive text-sm" role="alert">
-              {failure?.message ?? data.outcome}
-            </p>
+            <InlineNotice>{failure?.message ?? data.outcome}</InlineNotice>
           ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="mt-1 flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
               type="button"
@@ -220,20 +247,16 @@ export function SignInForm({
           </Button>
         </div>
         {failure ? (
-          <p className="mt-2 text-destructive text-sm" role="alert">
-            {failure.message}
-          </p>
+          <InlineNotice className="mt-3">{failure.message}</InlineNotice>
         ) : null}
       </PageSection>
     );
 
   return (
-    <>
-      {data.outcome ? (
-        <p className="text-destructive text-sm" role="alert">
-          {data.outcome}
-        </p>
-      ) : null}
+    <div
+      className={inDialog || standalone ? "flex flex-col gap-8" : "contents"}
+    >
+      {data.outcome ? <InlineNotice>{data.outcome}</InlineNotice> : null}
       {data.savedLogins.length > 0 ? (
         <PageSection
           className={section}
@@ -300,26 +323,28 @@ export function SignInForm({
           }}
         >
           <label
-            className="flex flex-col gap-1 text-sm"
+            className="flex flex-col gap-1.5 font-medium text-sm"
             htmlFor={`${id}-username`}
           >
             Username or email
             <Input
               id={`${id}-username`}
               autoComplete="username"
+              className="font-normal"
               name="username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
           </label>
           <label
-            className="flex flex-col gap-1 text-sm"
+            className="flex flex-col gap-1.5 font-medium text-sm"
             htmlFor={`${id}-password`}
           >
             Password
             <Input
               id={`${id}-password`}
               autoComplete="current-password"
+              className="font-normal"
               name="password"
               type="password"
               required
@@ -329,7 +354,7 @@ export function SignInForm({
           </label>
           {data.passwordManager ? (
             <label
-              className="flex items-center gap-2 text-sm"
+              className="flex min-h-9 w-fit items-center gap-2.5 text-sm"
               htmlFor={`${id}-save`}
             >
               <Checkbox
@@ -340,12 +365,8 @@ export function SignInForm({
               Save to Vault
             </label>
           ) : null}
-          {failure ? (
-            <p className="text-destructive text-sm" role="alert">
-              {failure.message}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap justify-end gap-2">
+          {failure ? <InlineNotice>{failure.message}</InlineNotice> : null}
+          <div className="mt-1 flex flex-wrap justify-end gap-2">
             <Button
               size="sm"
               type="button"
@@ -372,6 +393,22 @@ export function SignInForm({
           </div>
         </form>
       </PageSection>
-    </>
+    </div>
+  );
+}
+
+/** The form's own shape while the request loads: a heading, two fields, the row of buttons. */
+function SignInFormShimmer() {
+  return (
+    <Loading className="flex flex-col gap-3" label="Loading the sign-in">
+      <ShimmerText h={14} w="38%" />
+      <ShimmerText w="82%" />
+      <ShimmerBar className="mt-2" h={36} radius={10} />
+      <ShimmerBar h={36} radius={10} />
+      <div className="mt-1 flex justify-end gap-2">
+        <ShimmerBar h={32} round w={72} />
+        <ShimmerBar h={32} round w={96} />
+      </div>
+    </Loading>
   );
 }

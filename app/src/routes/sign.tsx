@@ -1,12 +1,17 @@
+import { IconChevronDown, IconMail } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import AgentOrb from "@/components/agents/orb/agent-orb";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { ProviderLogo } from "@/components/auth/provider-logo";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { GlassButton } from "@/components/liquid-glass";
+import {
+  GlassInput,
+  GlassInputError,
+} from "@/components/liquid-glass/glass-input";
+import { InlineNotice, useThemeKey } from "@/components/states";
 import {
   providerName,
   signInWith,
@@ -21,11 +26,14 @@ import {
   currentUserQueryOptions,
 } from "../lib/auth/queries";
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-
-const ENTRANCE_SECONDS = 0.4;
-const ENTRANCE_STAGGER_SECONDS = 0.08;
-const ENTRANCE_OFFSET = "translateY(12px)";
+/*
+ * The pane rises first (`.liquid-enter`), then what is in it follows, one row after another. Short
+ * and small: the screen is a door, not a show.
+ */
+const ENTRANCE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
+const ENTRANCE_DELAY_SECONDS = 0.08;
+const ENTRANCE_STAGGER_SECONDS = 0.05;
+const ENTRANCE_OFFSET = "translateY(6px)";
 
 export const Route = createFileRoute("/sign")({
   /*
@@ -130,35 +138,29 @@ function SignScreen() {
     }
   }
 
+  const theme = useThemeKey();
   const providerButtons = (
     <div className="flex flex-col gap-2">
       {providers.map((provider) => (
         /*
-         * Every provider gets the same button, and it is the light-themed outline one
-         * rather than the app's filled primary. Google's guidelines require their button be
-         * at least as prominent as any other sign-in option and specify its fill and
-         * stroke, so making one provider the loud one would break that for the others. The
-         * same size and weight throughout is also the honest presentation: a deployment
-         * that configured three has three, and none of them is the recommended one.
+         * Every provider gets the same button, and it is clear glass rather than the app's tinted
+         * primary. Google's guidelines require their button be at least as prominent as any other
+         * sign-in option, so making one provider the loud one would break that for the others. The
+         * same size and weight throughout is also the honest presentation: a deployment that
+         * configured three has three, and none of them is the recommended one.
          */
-        <Button
-          className="h-10 w-full justify-start gap-3 px-3 tracking-tight"
+        <GlassButton
+          className="w-full"
           disabled={opening !== null}
-          key={provider}
+          icon={<ProviderLogo provider={provider} />}
+          key={`${provider}-${theme}`}
           onClick={() => handleSignIn(provider)}
           size="lg"
-          variant="outline"
         >
-          <ProviderLogo provider={provider} />
-          {/* Centred against the button, not against the space left of the mark. */}
-          <span className="flex-1 text-center">
-            {opening === provider
-              ? `Opening ${providerName(provider)}…`
-              : `Continue with ${providerName(provider)}`}
-          </span>
-          {/* Balances the mark so the label sits in the middle of the button. */}
-          <span aria-hidden="true" className="size-[18px]" />
-        </Button>
+          {opening === provider
+            ? `Opening ${providerName(provider)}…`
+            : `Continue with ${providerName(provider)}`}
+        </GlassButton>
       ))}
     </div>
   );
@@ -174,100 +176,118 @@ function SignScreen() {
   };
 
   return (
-    <div className="flex flex-col h-dvh w-full items-center justify-center -mt-12">
+    <AuthShell
+      description={
+        options?.ssoRequired
+          ? "Your organization requires you to sign in with your company account."
+          : undefined
+      }
+      title={`Sign in to ${appConfig.brand.productName}`}
+    >
       <motion.div
         animate="shown"
-        className="flex-1 flex w-full max-w-82 flex-col items-center justify-center p-4"
+        className="flex w-full flex-col"
         initial="hidden"
         variants={{
           hidden: {},
-          shown: { transition: { staggerChildren: ENTRANCE_STAGGER_SECONDS } },
+          shown: {
+            transition: {
+              delayChildren: ENTRANCE_DELAY_SECONDS,
+              staggerChildren: ENTRANCE_STAGGER_SECONDS,
+            },
+          },
         }}
       >
-        <motion.div
-          transition={{ duration: ENTRANCE_SECONDS, ease: EASE_OUT }}
-          variants={{ hidden, shown }}
-          className="flex items-center justify-center"
-        >
-          <AgentOrb size="56px" />
-        </motion.div>
-        <motion.h1
-          className="text-2xl font-medium tracking-tight text-center mt-8"
-          transition={{ duration: ENTRANCE_SECONDS, ease: EASE_OUT }}
-          variants={{ hidden, shown }}
-        >
-          Sign in to {appConfig.brand.productName}
-        </motion.h1>
-        <motion.div
-          className="mt-8 w-full"
-          transition={{ duration: ENTRANCE_SECONDS, ease: EASE_OUT }}
-          variants={{ hidden, shown }}
-        >
-          {options?.ssoRequired ? (
-            <p className="mb-3 text-center text-sm text-muted-foreground">
-              Your organization requires you to sign in with your company
-              account.
-            </p>
-          ) : null}
-          {providers.length > 0 && !options?.ssoRequired ? (
-            providerButtons
-          ) : options?.sso || options?.ssoRequired ? null : (
-            <p className="text-center text-sm text-muted-foreground">
-              Sign-in isn't set up yet. An admin has to set it up first.
-            </p>
-          )}
-          {/*
-           * The way in for a company that runs its own identity provider.
-           *
-           * Below the buttons, because a deployment with both has more people arriving through the
-           * buttons: the registered providers are for the companies whose IdP was added by hand.
-           */}
-          {options?.sso ? (
-            <form className="mt-3" onSubmit={handleDomainSignIn}>
-              {providers.length > 0 ? (
-                <div className="mb-3 flex items-center gap-3">
-                  <Separator className="flex-1" />
-                  <span className="text-muted-foreground text-xs">or</span>
-                  <Separator className="flex-1" />
-                </div>
-              ) : null}
-              <Input
+        {providers.length > 0 && !options?.ssoRequired ? (
+          <motion.div transition={ENTRANCE} variants={{ hidden, shown }}>
+            {providerButtons}
+          </motion.div>
+        ) : options?.sso || options?.ssoRequired ? null : (
+          <InlineNotice tone="info">
+            Sign-in isn't set up yet. An admin has to set it up first.
+          </InlineNotice>
+        )}
+        {/*
+         * The way in for a company that runs its own identity provider.
+         *
+         * Below the buttons, because a deployment with both has more people arriving through the
+         * buttons: the registered providers are for the companies whose IdP was added by hand.
+         */}
+        {options?.sso ? (
+          <motion.form
+            className="flex flex-col gap-2"
+            onSubmit={handleDomainSignIn}
+            transition={ENTRANCE}
+            variants={{ hidden, shown }}
+          >
+            {providers.length > 0 && !options?.ssoRequired ? (
+              // A soft split that stops short of both edges, never a rule across the pane.
+              <div
+                aria-hidden="true"
+                className="my-3 flex items-center gap-3 px-3 text-muted-foreground text-xs"
+              >
+                <span className="h-px flex-1 bg-hairline" />
+                or
+                <span className="h-px flex-1 bg-hairline" />
+              </div>
+            ) : null}
+            <Field className="relative" name="email">
+              <FieldLabel className="sr-only">Work email</FieldLabel>
+              <GlassInput
                 autoComplete="email"
-                onChange={(event) => setEmail(event.target.value)}
+                className="w-full"
+                clearLabel="Clear email"
+                key={theme}
+                onValueChange={setEmail}
                 placeholder="you@company.com"
                 required
+                size="lg"
+                start={<IconMail />}
                 type="email"
                 value={email}
               />
-              <Button
-                className="mt-2 h-10 w-full tracking-tight"
-                disabled={opening !== null || email.trim().length === 0}
-                size="lg"
-                type="submit"
-                variant="outline"
-              >
-                {opening === "sso"
-                  ? "Opening…"
-                  : "Continue with your company account"}
-              </Button>
-            </form>
-          ) : null}
-          {/* The administrators' audited break-glass while SSO is required; everybody else is refused. */}
-          {options?.ssoRequired && providers.length > 0 ? (
-            <details className="mt-4 text-sm">
-              <summary className="cursor-pointer text-center text-muted-foreground">
-                Admin sign-in
-              </summary>
-              <div className="mt-3">{providerButtons}</div>
-            </details>
-          ) : null}
-          {error ? (
-            <p className="mt-3 text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </motion.div>
+              <div className="absolute inset-x-0 top-full z-10 mt-2">
+                <GlassInputError match="valueMissing">
+                  Enter your work email.
+                </GlassInputError>
+                <GlassInputError match="typeMismatch">
+                  Enter a valid email address.
+                </GlassInputError>
+              </div>
+            </Field>
+            <GlassButton
+              className="w-full bg-primary text-primary-foreground"
+              disabled={opening !== null || email.trim().length === 0}
+              key={theme}
+              material="tinted"
+              size="lg"
+              type="submit"
+            >
+              {opening === "sso"
+                ? "Opening…"
+                : "Continue with your company account"}
+            </GlassButton>
+          </motion.form>
+        ) : null}
+        {/* The administrators' audited break-glass while SSO is required; everybody else is refused. */}
+        {options?.ssoRequired && providers.length > 0 ? (
+          <motion.details
+            className="group mt-4 text-sm"
+            transition={ENTRANCE}
+            variants={{ hidden, shown }}
+          >
+            <summary className="liquid-focus mx-auto flex w-fit cursor-pointer list-none items-center gap-1 rounded-full px-3 py-1.5 text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground [&::-webkit-details-marker]:hidden">
+              Admin sign-in
+              <IconChevronDown
+                aria-hidden="true"
+                className="size-3.5 transition-transform duration-base ease-out group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </summary>
+            <div className="mt-3">{providerButtons}</div>
+          </motion.details>
+        ) : null}
+        {error ? <InlineNotice className="mt-4">{error}</InlineNotice> : null}
       </motion.div>
-    </div>
+    </AuthShell>
   );
 }

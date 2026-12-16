@@ -90,7 +90,10 @@ Open issues:
 
 Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it and notes the commit.
 
--
+- [ ] (E) `router.tsx` / `routes/__root.tsx` — wire `RouteError` from `@/components/states` as `defaultErrorComponent`, and `NotFound` as the root `notFoundComponent` in place of the silent `<Navigate to="/">` (keep the redirect for signed-out visitors if you want; `NotFound` draws its own backdrop when no shell is around it). Both pick their layout themselves (`embedded` under `[data-slot="sidebar-inset"]` or any `[data-state-host]`, else full page), so keep one of those attributes on the L2 panel. — 2026-12-16
+- [ ] (E) `hooks/use-glass-theme.ts` — make it work with no `ThemeProvider` above it (fall back to `<html class="dark">`). Sign in, system states above the providers and component tests draw glass without one. Meanwhile E uses its own `components/states/use-theme-key.ts`. — 2026-12-16
+- [ ] (E) `liquid.css` — E builds on these names from PLAN §1 / your draft, please keep them: `.liquid-card`, `.liquid-inset`, `.liquid-field`, `.liquid-enter`, `.liquid-fade-in`, `.liquid-focus`, `.liquid-press`, `rounded-card|row|float|panel`, `bg-hairline`, `bg-inset`, `text-warning`, `bg-surface-hover|pressed|selected`, `duration-instant|fast|base|slow`, `shadow-glass-1..3`. — 2026-12-16
+- [ ] (E) `routes/__root.tsx` — optional: a persistent warning toast while `useOnline()` (from `@/components/states`) is false, cleared when it comes back (PLAN §1.10 offline). — 2026-12-16
 
 ## Requests between areas (non-A)
 
