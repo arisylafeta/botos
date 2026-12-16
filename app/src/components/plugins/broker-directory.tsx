@@ -27,11 +27,6 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useManagePaths } from "@/lib/manage-paths";
 import {
-  type DirectoryAppState,
-  directoryAppState,
-  directoryConnect,
-} from "@/lib/plugins/directory-state";
-import {
   consentBreadth,
   coverageWarning,
   keyNeededLine,
@@ -47,6 +42,11 @@ import {
   type PluginsProvider,
   providerVocabulary,
 } from "@/lib/plugins/provider-vocabulary";
+import {
+  type DirectoryAppState,
+  directoryAppState,
+  directoryConnect,
+} from "@/lib/plugins/directory-state";
 import {
   type ComposioApp,
   composioAppsQueryOptions,

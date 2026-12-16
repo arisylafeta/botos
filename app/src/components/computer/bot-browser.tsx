@@ -1,6 +1,6 @@
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
-import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
 import { IconLock, IconPlayerStop } from "@tabler/icons-react";
+import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import {
@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { useComputerControl } from "@/lib/computers/use-control";
 import {
   botBrowserTabsMutationOptions,
   clearBotBrowserMutationOptions,
@@ -45,7 +46,6 @@ import {
   startBotBrowserRecordingMutationOptions,
   stopBotBrowserRecordingMutationOptions,
 } from "@/lib/bot-browser/mutations";
-import { useComputerControl } from "@/lib/computers/use-control";
 import { queryClient } from "@/query-client";
 
 /*

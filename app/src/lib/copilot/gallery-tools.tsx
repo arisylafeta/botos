@@ -7,8 +7,8 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
-  useContext,
   useEffect,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -46,8 +46,8 @@ import {
   galleryManifest,
 } from "@/lib/copilot/gallery-registry";
 import {
-  COULDNT_CHECK,
   cardState,
+  COULDNT_CHECK,
   createGrantStore,
   type GrantStore,
   grantsFrom,

@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { WaitingForYou } from "@/components/approvals/waiting";
 import { approvalInboxOptions } from "@/lib/approvals";
 import { waitingOnYou } from "./model";
-import { FuseEmpty, FuseSheet, LinkRow } from "./ui";
+import { LinkRow, FuseEmpty, FuseSheet } from "./ui";
 
 /**
  * The bell: what every Bot is waiting on the person for. The list is OpenBot's own `WaitingForYou`,
