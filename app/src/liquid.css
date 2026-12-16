@@ -7,7 +7,9 @@
  * Five layers, back to front:
  *   L0 `.glass-backdrop`  the window: calm washes, never scrolls
  *   L1 `.liquid-chrome`   sidebar and mobile bars: transparent over L0, no blur of its own
- *   L2 `.glass-pane`      the page's content panel and drawers (blur)
+ *   L2 `.liquid-pane`     the page's content panel and in-layout drawers (no blur: only the
+ *                         backdrop is behind them); `.glass-pane` is the blurred one, for a pane
+ *                         that really floats over content
  *   L3 `.liquid-card`     groups of rows, cards, composer (no blur); inner groups are `.liquid-inset`
  *   L4 `.liquid-float`    menus, popovers, dialogs, sheets (blur); `.liquid-tooltip`; `.liquid-bar`
  */
@@ -222,6 +224,19 @@
   .dark .glass-pane {
     backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
     -webkit-backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
+  }
+
+  /*
+   * The same pane without the blur, for a pane with nothing behind it but the backdrop: the app's
+   * content panel and a drawer that takes its own room. The backdrop is already a soft gradient,
+   * so blurring it changes nothing you can see, while a blurred layer the size of the window has
+   * to be recomposed on every frame anything inside it changes. Measured on the software renderer:
+   * a switch toggle inside a blurred panel ran at 10fps, inside this one at 60.
+   */
+  .liquid-pane {
+    background: var(--glass-pane-fill);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
   }
 
   /* ── L3: cards ───────────────────────────────────────────────────────────────────────────────── */
