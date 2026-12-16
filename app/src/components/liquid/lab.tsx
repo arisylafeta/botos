@@ -100,6 +100,18 @@ const PEOPLE = [
   { name: "Grace Hopper", meta: "grace@example.com · Member", status: "" },
 ];
 
+/*
+ * Which of the kit's WebGL elements to mount: `?kit=none`, `?kit=primary`, `?kit=tabs,controls`…
+ * (all by default). The kit pictures the page again when the page changes, so its cost shows up
+ * in everything else on the page; the motion scenarios measure the primitives with and without it.
+ */
+const KIT = new Set(
+  (
+    new URLSearchParams(window.location.search).get("kit") ??
+    "primary,tabs,controls"
+  ).split(","),
+);
+
 function Lab() {
   const { dark, setDark } = useTheme();
   const [view, setView] = useState<"all" | "mine" | "shared">("all");
@@ -194,10 +206,12 @@ function Lab() {
 
           <PageSection id="buttons" title="Buttons">
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <PrimaryButton data-testid="lab-primary">
-                <IconPlus className="size-4" />
-                New Bot
-              </PrimaryButton>
+              {KIT.has("primary") ? (
+                <PrimaryButton data-testid="lab-primary">
+                  <IconPlus className="size-4" />
+                  New Bot
+                </PrimaryButton>
+              ) : null}
               <Button data-testid="lab-default">Save changes</Button>
               <Button variant="secondary">Secondary</Button>
               <Button variant="outline">Outline</Button>
@@ -330,16 +344,18 @@ function Lab() {
 
           <PageSection id="tabs" title="Tabs">
             <div className="mt-3 flex flex-col items-start gap-4">
-              <SegmentedTabs
-                aria-label="Which Bots"
-                onValueChange={setView}
-                options={[
-                  { value: "all", label: "All", count: 12 },
-                  { value: "mine", label: "Mine", count: 4 },
-                  { value: "shared", label: "Shared with me" },
-                ]}
-                value={view}
-              />
+              {KIT.has("tabs") ? (
+                <SegmentedTabs
+                  aria-label="Which Bots"
+                  onValueChange={setView}
+                  options={[
+                    { value: "all", label: "All", count: 12 },
+                    { value: "mine", label: "Mine", count: 4 },
+                    { value: "shared", label: "Shared with me" },
+                  ]}
+                  value={view}
+                />
+              ) : null}
               <Tabs defaultValue="setup">
                 <TabsList data-testid="lab-tabs">
                   <TabsTrigger value="setup">Setup</TabsTrigger>
@@ -390,20 +406,22 @@ function Lab() {
                 title="Include archived"
               />
             </PageRows>
-            <div className="mt-4 flex flex-wrap items-center gap-6">
-              <GlassSwitch
-                aria-label="Glass switch"
-                checked={on}
-                onCheckedChange={setOn}
-              />
-              <GlassCheckbox aria-label="Glass checkbox" checked />
-              <GlassSlider
-                className="w-64"
-                label="Volume"
-                onValueChange={setVolume}
-                value={volume}
-              />
-            </div>
+            {KIT.has("controls") ? (
+              <div className="mt-4 flex flex-wrap items-center gap-6">
+                <GlassSwitch
+                  aria-label="Glass switch"
+                  checked={on}
+                  onCheckedChange={setOn}
+                />
+                <GlassCheckbox aria-label="Glass checkbox" checked />
+                <GlassSlider
+                  className="w-64"
+                  label="Volume"
+                  onValueChange={setVolume}
+                  value={volume}
+                />
+              </div>
+            ) : null}
           </PageSection>
 
           <PageSection id="rows" title="Rows">

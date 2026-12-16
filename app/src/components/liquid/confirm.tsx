@@ -58,13 +58,15 @@ export function useConfirm(): UseConfirm {
   // One asker, and so one controller, for the life of the component.
   const [ask] = useState(() => createConfirm<ConfirmOptions>());
   const [question, setQuestion] = useState<ConfirmOptions | null>(null);
+  const [open, setOpen] = useState(false);
 
   const confirm = useCallback((options: ConfirmOptions) => ask(options), [ask]);
 
-  const dialog = (
+  const alert = (
     <GlassDialog
       alert
       controller={ask.controller}
+      onOpenChange={(next: boolean) => setOpen(next)}
       // A canvas reads the theme when it mounts, so a theme switch redraws the pane.
       key={theme}
       // The question on show is the one being asked now, not the last one queued.
@@ -102,6 +104,24 @@ export function useConfirm(): UseConfirm {
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
+  );
+
+  const dialog = (
+    <>
+      {/*
+       * The page goes out of focus while a question is open, as it does behind `ui/dialog`. The
+       * kit pictures the page for its glass and skips this layer, so the pane still bends the
+       * sharp page, not a blur of it.
+       */}
+      {open ? (
+        <div
+          aria-hidden="true"
+          className="liquid-fade-in pointer-events-none fixed inset-0 z-40 backdrop-blur-[8px]"
+          data-glass-skip=""
+        />
+      ) : null}
+      {alert}
+    </>
   );
 
   return { confirm, dialog };
