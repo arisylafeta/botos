@@ -137,7 +137,11 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 
 Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
 
--
+- [ ] (C → B) `components/needs-you/board.tsx` (drawn on `/bots` and at the top of every Bot's page) — the "Needs you" card is still a bordered white box with a grey header strip and an edge-to-edge rule; on a 390px phone the approval's target breaks mid-word ("ap@globex.exam / ple") beside Deny / Allow / "…". Wants the glass card, the row primitive and `RowActions`.
+- [ ] (C → B) `components/approvals/**` on `/bots/:id/approvals` — "No rules for this Bot" poster above a separate "Add a rule" card: two boxes for one thing (PLAN §4.1 row).
+- [ ] (C → D) `components/manage/**` computers on `/bots/:id/computer` — the load error is said twice (a pink alert, then an empty-state poster "Couldn't load the list"); one `Notice` with Retry.
+- [ ] (C → F) `components/memory/**` on `/bots/:id/memory` — "Add source" twice (section header and empty state).
+- [ ] (C → F) `components/routines/**` on `/bots/:id/routines` — the "Routines aren't running" line is bare coloured text; a `Notice tone="warning"`.
 
 ## Mobile QA findings (from F)
 
