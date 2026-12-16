@@ -1,63 +1,26 @@
 /*
- * Area D's surfaces for Admin and the shared management pages.
- *
- * They read the foundation's tokens (`--glass-hairline`, `--glass-highlight`, `--surface-hover`,
- * the radius and motion tokens in liquid.css) and fall back to the same values while a token is
- * missing, so a screen looks the same before and after the foundation lands it. They sit in the
- * `components` layer, so a Tailwind utility on the same element still wins.
- *
- * No `backdrop-filter` here: these are L3 cards and insets, drawn many times per view.
+ * The few surfaces Admin and the shared management pages need that the foundation (liquid.css) does
+ * not have: a card or row that is itself a link, and the bar a long form's buttons float in. They
+ * read the foundation's tokens and sit in the `components` layer, so a Tailwind utility on the same
+ * element still wins. Cards, insets, dividers and the focus ring are the foundation's own classes
+ * (see `surface` in liquid-parts.tsx).
  */
 
 @layer components {
-  .mg-card {
-    border-radius: var(--radius-xl, 14px);
-    border: 1px solid
-      var(
-        --glass-hairline,
-        color-mix(in oklch, var(--foreground) 8%, transparent)
-      );
-    background: color-mix(in oklch, var(--card) 88%, transparent);
-    box-shadow:
-      var(--glass-highlight, inset 0 1px 0 rgb(255 255 255 / 0.9)),
-      var(--glass-shadow-1, 0 1px 2px rgb(15 23 42 / 0.04));
-  }
-
-  .dark .mg-card {
-    border-color: var(--glass-hairline, rgb(255 255 255 / 0.07));
-    background: color-mix(in oklch, var(--card) 70%, transparent);
-    box-shadow:
-      var(--glass-highlight, inset 0 1px 0 rgb(255 255 255 / 0.06)),
-      var(--glass-shadow-1, 0 1px 2px rgb(0 0 0 / 0.2));
-  }
-
-  /* A group inside a card. Never a card inside a card. */
-  .mg-inset {
-    border-radius: var(--radius-lg, 12px);
-    background: color-mix(in oklch, var(--foreground) 3.5%, transparent);
-  }
-
-  .dark .mg-inset {
-    background: color-mix(in oklch, var(--foreground) 5.5%, transparent);
-  }
-
-  /* A card that is one link or button: fill on hover, a small press, the shared focus ring. */
+  /* A card that is one link or button: fill on hover, a small press. Only colour and transform move. */
   .mg-pressable {
-    outline: none;
     transition:
-      background-color var(--dur-fast, 140ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-      transform var(--dur-instant, 90ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+      background-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-instant) var(--ease-out);
   }
 
   @media (hover: hover) {
     .mg-pressable:hover {
-      background: color-mix(in oklch, var(--card) 88%, var(--foreground) 4%);
-    }
-
-    .dark .mg-pressable:hover {
-      background: color-mix(in oklch, var(--card) 70%, var(--foreground) 7%);
+      background: color-mix(
+        in oklch,
+        var(--glass-card-fill),
+        var(--foreground) 4%
+      );
     }
   }
 
@@ -65,81 +28,40 @@
     transform: scale(0.985);
   }
 
-  .mg-pressable:focus-visible,
-  .mg-focus:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 45%, transparent);
-  }
-
   /* A row inside a card: its own rounded hover fill, no rule under it. */
   .mg-row {
-    border-radius: var(--radius-md, 10px);
-    outline: none;
-    transition: background-color var(--dur-fast, 140ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
 
   @media (hover: hover) {
     .mg-row:hover {
-      background: var(
-        --surface-hover,
-        color-mix(in oklch, var(--foreground) 4%, transparent)
-      );
+      background: var(--surface-hover);
     }
   }
 
   .mg-row:active {
-    background: var(
-      --surface-pressed,
-      color-mix(in oklch, var(--foreground) 7%, transparent)
-    );
+    background: var(--surface-pressed);
   }
 
-  /* A hairline between rows that stops short of both edges. */
-  .mg-divider {
-    height: 1px;
-    margin-inline: 12px;
-    background: var(
-      --glass-hairline,
-      color-mix(in oklch, var(--foreground) 8%, transparent)
-    );
-  }
-
-  /* The bar a long form's buttons float in, pinned to the bottom of the scroller. */
+  /*
+   * The bar a long form's buttons float in, pinned to the bottom of the scroller. The one blurred
+   * surface Area D adds: one per view, and only on a page-sized form.
+   */
   .mg-action-bar {
-    border-radius: var(--radius-xl, 14px);
-    border: 1px solid
-      var(
-        --glass-hairline,
-        color-mix(in oklch, var(--foreground) 8%, transparent)
-      );
-    background: color-mix(in oklch, var(--popover) 80%, transparent);
-    backdrop-filter: blur(var(--glass-blur-bar, 20px)) saturate(160%);
-    -webkit-backdrop-filter: blur(var(--glass-blur-bar, 20px)) saturate(160%);
-    box-shadow:
-      var(--glass-highlight, inset 0 1px 0 rgb(255 255 255 / 0.9)),
-      var(--glass-shadow-2, 0 8px 28px rgb(15 23 42 / 0.07));
+    border-radius: var(--radius-card);
+    border: 1px solid var(--glass-hairline);
+    background: var(--glass-float-fill);
+    backdrop-filter: blur(var(--glass-blur-bar)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-bar)) saturate(160%);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
   }
 
-  .dark .mg-action-bar {
-    border-color: var(--glass-hairline, rgb(255 255 255 / 0.08));
-    box-shadow:
-      var(--glass-highlight, inset 0 1px 0 rgb(255 255 255 / 0.06)),
-      var(--glass-shadow-2, 0 12px 36px rgb(0 0 0 / 0.28));
-  }
-
-  /* Content that arrives after a shimmer: a short fade, nothing moves. */
-  .mg-fade-in {
-    animation: mg-fade-in var(--dur-base, 220ms)
-      var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
-  }
-
-  @keyframes mg-fade-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
+  @supports not (
+      (backdrop-filter: blur(1px)) or
+      (-webkit-backdrop-filter: blur(1px))
+    ) {
+    .mg-action-bar {
+      background: var(--popover);
     }
   }
 
@@ -151,10 +73,6 @@
 
     .mg-pressable:active {
       transform: none;
-    }
-
-    .mg-fade-in {
-      animation-duration: 0.01ms;
     }
   }
 }

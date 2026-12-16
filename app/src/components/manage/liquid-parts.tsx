@@ -1,4 +1,5 @@
 import {
+  type Icon,
   IconAlertTriangle,
   IconInfoCircle,
   IconRefresh,
@@ -15,29 +16,29 @@ import "./liquid-parts.css";
  * things `PageShell`, `PageRows` and `Item` do not cover. One notice, one status pill, one stat
  * tile, one primary action, one form bar, so thirty screens do not grow thirty of each.
  *
- * The class names are in one place so a surface can move to the foundation's own class
- * (`.liquid-card`, `.liquid-inset`) by changing a string here.
+ * `surface` names the foundation's classes (liquid.css) by what a screen uses them for, so a screen
+ * never spells out a layer's recipe and the recipe can change in one place.
  */
 export const surface = {
-  /** An L3 card: translucent, hairline, top highlight, no blur. */
-  card: "mg-card",
-  /** A group inside a card. */
-  inset: "mg-inset",
+  /** An L3 card: translucent, hairline, top highlight, no blur. 14px. */
+  card: "liquid-card rounded-card",
+  /** A group inside a card. Never a second card. 12px unless the call site says otherwise. */
+  inset: "liquid-inset rounded-[var(--radius-lg)]",
   /** A card that is itself a link or a button. */
-  pressable: "mg-pressable",
+  pressable: "mg-pressable liquid-focus",
   /** A row inside a card with its own rounded hover fill. */
-  row: "mg-row",
+  row: "mg-row rounded-row",
   /** A hairline between rows that stops 12px short of both edges. */
-  divider: "mg-divider",
+  divider: "liquid-divider-inset",
   /** The shared focus ring, for an element that is not a `ui/` primitive. */
-  focus: "mg-focus",
+  focus: "liquid-focus",
   /** Content arriving after a shimmer. */
-  fadeIn: "mg-fade-in",
+  fadeIn: "liquid-fade-in",
 } as const;
 
 type Tone = "error" | "warning" | "info";
 
-const NOTICE_ICON: Record<Tone, React.ComponentType<{ className?: string }>> = {
+const NOTICE_ICON: Record<Tone, Icon> = {
   error: IconAlertTriangle,
   warning: IconAlertTriangle,
   info: IconInfoCircle,
@@ -45,8 +46,7 @@ const NOTICE_ICON: Record<Tone, React.ComponentType<{ className?: string }>> = {
 
 const NOTICE_ICON_COLOR: Record<Tone, string> = {
   error: "text-destructive",
-  warning:
-    "text-[var(--warning,color-mix(in_oklch,var(--destructive)_55%,orange))]",
+  warning: "text-warning",
   info: "text-muted-foreground",
 };
 
@@ -55,22 +55,31 @@ const NOTICE_ICON_COLOR: Record<Tone, string> = {
  * up, a caution beside a form. One sentence, an icon, and at most one way forward.
  *
  * A failed read passes `onRetry` (the query's `refetch`), so "Reload the page" is never the only
- * way out. An error is announced (`role="alert"`); the other tones are not.
+ * way out. An error is announced (`role="alert"`); the other tones are a note.
+ *
+ * The same props and the same drawing as `components/states/inline-notice.tsx` (Area E's, for the
+ * whole app), which is not on this branch yet. Once both are in one tree this becomes a re-export
+ * of that one, and no screen changes.
  */
 export function InlineNotice({
   action,
   children,
   className,
   onRetry,
+  retryLabel = "Try again",
   retrying = false,
   title,
   tone = "error",
 }: {
-  /** One control of the notice's own: a link to a setup guide, a button. */
+  /** Instead of Try again, for a notice whose next step is something else. */
   action?: React.ReactNode;
+  /** The sentence: what failed, in the person's terms, and one next step. */
   children?: React.ReactNode;
   className?: string;
+  /** The query's `refetch`. Draws Try again. */
   onRetry?: () => void;
+  retryLabel?: string;
+  /** The retry is in flight. */
   retrying?: boolean;
   title?: string;
   tone?: Tone;
@@ -80,23 +89,24 @@ export function InlineNotice({
     <div
       className={cn(
         surface.card,
-        "flex flex-row items-start gap-3 p-4 text-sm",
+        "flex items-start gap-3 p-3 pl-4 text-sm max-sm:flex-wrap",
         className,
       )}
       data-slot="inline-notice"
       data-tone={tone}
-      role={tone === "error" ? "alert" : undefined}
+      role={tone === "error" ? "alert" : "note"}
     >
       <Icon
         aria-hidden="true"
-        className={cn("mt-0.5 size-4 shrink-0", NOTICE_ICON_COLOR[tone])}
+        className={cn("mt-2 size-4 shrink-0", NOTICE_ICON_COLOR[tone])}
+        stroke={1.75}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {title ? <p className="font-medium leading-snug">{title}</p> : null}
+      <div className="min-w-0 flex-1 py-1.5 leading-relaxed">
+        {title ? <p className="font-medium">{title}</p> : null}
         {children ? (
           <div
             className={cn(
-              "text-pretty leading-relaxed",
+              "text-pretty",
               title ? "text-muted-foreground" : "text-foreground",
             )}
           >
@@ -104,20 +114,24 @@ export function InlineNotice({
           </div>
         ) : null}
       </div>
-      {action}
-      {onRetry ? (
-        <Button
-          aria-busy={retrying}
-          className="shrink-0"
-          disabled={retrying}
-          onClick={onRetry}
-          size="sm"
-          variant="secondary"
-        >
-          <IconRefresh className={retrying ? "animate-spin" : undefined} />
-          Try again
-        </Button>
-      ) : null}
+      {action ??
+        (onRetry ? (
+          <Button
+            aria-busy={retrying || undefined}
+            className="shrink-0 max-sm:ml-7"
+            disabled={retrying}
+            onClick={onRetry}
+            size="sm"
+            variant="secondary"
+          >
+            <IconRefresh
+              className={cn(
+                retrying && "animate-spin motion-reduce:animate-none",
+              )}
+            />
+            {retryLabel}
+          </Button>
+        ) : null)}
     </div>
   );
 }
@@ -130,7 +144,7 @@ const PILL_TONE: Record<PillTone, string> = {
   danger:
     "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-[color-mix(in_oklch,var(--destructive)_85%,var(--foreground))]",
   warning:
-    "bg-[color-mix(in_oklch,var(--warning,color-mix(in_oklch,var(--destructive)_55%,orange))_16%,transparent)] text-[color-mix(in_oklch,var(--warning,color-mix(in_oklch,var(--destructive)_55%,orange))_70%,var(--foreground))]",
+    "bg-[color-mix(in_oklch,var(--warning)_16%,transparent)] text-[color-mix(in_oklch,var(--warning)_70%,var(--foreground))]",
   neutral:
     "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
   accent:
@@ -140,8 +154,7 @@ const PILL_TONE: Record<PillTone, string> = {
 const PILL_DOT: Record<PillTone, string> = {
   success: "bg-success",
   danger: "bg-destructive",
-  warning:
-    "bg-[var(--warning,color-mix(in_oklch,var(--destructive)_55%,orange))]",
+  warning: "bg-warning",
   neutral: "bg-muted-foreground/60",
   accent: "bg-ring",
 };
