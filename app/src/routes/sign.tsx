@@ -1,17 +1,13 @@
 import { IconChevronDown, IconMail } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { ProviderLogo } from "@/components/auth/provider-logo";
 import { GlassButton } from "@/components/liquid-glass";
-import {
-  GlassInput,
-  GlassInputError,
-} from "@/components/liquid-glass/glass-input";
 import { InlineNotice, useThemeKey } from "@/components/states";
+import { Input } from "@/components/ui/input";
 import {
   providerName,
   signInWith,
@@ -90,6 +86,8 @@ function SignScreen() {
   const { data: options } = useQuery(authProvidersQueryOptions());
   const providers = options?.providers ?? [];
   const [email, setEmail] = useState("");
+  const [emailProblem, setEmailProblem] = useState<string | null>(null);
+  const emailId = useId();
 
   /**
    * Sign in through whichever identity provider covers this address.
@@ -235,22 +233,57 @@ function SignScreen() {
                 <span className="h-px flex-1 bg-hairline" />
               </div>
             ) : null}
-            <Field className="flex flex-col gap-2" name="email">
-              <FieldLabel className="sr-only">Work email</FieldLabel>
-              <GlassInput
-                autoComplete="email"
-                className="w-full bg-card text-card-foreground"
-                material="tinted"
-                clearLabel="Clear email"
-                key={theme}
-                onValueChange={setEmail}
-                placeholder="you@company.com"
-                required
-                size="lg"
-                start={<IconMail />}
-                type="email"
-                value={email}
-              />
+            {/*
+             * A plain field, not the kit's glass one: a glass control redraws as it is typed
+             * into, and this is the one place on the page somebody types. The buttons around it
+             * are the glass.
+             */}
+            <div className="flex flex-col gap-2">
+              <label className="sr-only" htmlFor={emailId}>
+                Work email
+              </label>
+              <div className="relative">
+                <IconMail
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground"
+                  stroke={1.75}
+                />
+                <Input
+                  aria-describedby={
+                    emailProblem ? `${emailId}-problem` : undefined
+                  }
+                  aria-invalid={emailProblem ? true : undefined}
+                  autoComplete="email"
+                  className="h-12 rounded-full pr-4 pl-11 text-base md:h-12 md:text-base"
+                  id={emailId}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setEmailProblem(null);
+                  }}
+                  // The browser's own bubble is replaced by a sentence under the field.
+                  onInvalid={(event) => {
+                    event.preventDefault();
+                    setEmailProblem(
+                      event.currentTarget.validity.valueMissing
+                        ? "Enter your work email."
+                        : "Enter a valid email address.",
+                    );
+                  }}
+                  placeholder="you@company.com"
+                  required
+                  type="email"
+                  value={email}
+                />
+              </div>
+              {emailProblem ? (
+                <p
+                  className="liquid-fade-in px-4 text-destructive text-sm"
+                  id={`${emailId}-problem`}
+                  role="alert"
+                >
+                  {emailProblem}
+                </p>
+              ) : null}
               <GlassButton
                 className="w-full bg-primary text-primary-foreground"
                 // Never greyed out for an empty field: pressing it says what is missing, under the field.
@@ -264,20 +297,7 @@ function SignScreen() {
                   ? "Opening…"
                   : "Continue with your company account"}
               </GlassButton>
-              {/*
-               * The kit's message is a pill that floats over what is below it. Under the button it
-               * has room of its own, so it covers neither the field nor the button's words, and it
-               * stays long enough to read.
-               */}
-              <div className="-mb-4 relative h-7">
-                <GlassInputError hideAfter={6000} match="valueMissing">
-                  Enter your work email.
-                </GlassInputError>
-                <GlassInputError hideAfter={6000} match="typeMismatch">
-                  Enter a valid email address.
-                </GlassInputError>
-              </div>
-            </Field>
+            </div>
           </motion.form>
         ) : null}
         {/* The administrators' audited break-glass while SSO is required; everybody else is refused. */}

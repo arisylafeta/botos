@@ -597,7 +597,7 @@ export const SCENARIOS: Scenario[] = [
     name: "e-name-dialog",
     route: "/settings",
     description:
-      "E: open Name (kit GlassDialog pane), type into its field, close with Escape.",
+      "E: open Name (ui/dialog float), type into its field, close with Escape.",
     run: async (page) => {
       const t = await first(page, "Name row", (p) =>
         p.locator("main").getByRole("button", { name: /^name/i }),
