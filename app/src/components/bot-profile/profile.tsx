@@ -1,14 +1,21 @@
-import {
-  IconBell,
-  IconChevronRight,
-  IconMessage,
-  IconPlayerPause,
-} from "@tabler/icons-react";
+import { IconBell, IconMessage, IconPlayerPause } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassChoice } from "@/components/bots/glass-choice";
+import { GlassSwitch } from "@/components/bots/glass-switch";
+import {
+  BotCard,
+  BotRows,
+  InlineError,
+  LIQUID_CARD,
+  PrimaryAction,
+  RowsShimmer,
+  useDelayed,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -21,15 +28,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import type { AgentProfile } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import {
@@ -44,6 +43,8 @@ import {
   requestNotificationPermission,
   useNotificationPermission,
 } from "@/lib/notifications/permission";
+import { orbPalette } from "@/lib/orb-palette";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { BotActivityGlance, BotActivityRow } from "./activity";
 import { BotPausedBanner } from "./pause-banner";
@@ -78,23 +79,8 @@ export function BotProfile({
 
   return (
     <>
-      <div className="mt-6 flex items-center gap-3">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={40} />
-        <div className="min-w-0">
-          {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
-          {agent.title && (
-            <p className="line-clamp-3 text-pretty font-medium">
-              {shownSubtitle(agent.title)}
-            </p>
-          )}
-          <p className="line-clamp-2 text-muted-foreground text-sm">
-            {agent.roleDescription}
-          </p>
-        </div>
-      </div>
-      <div className="mt-4">
-        <BotPausedBanner agentId={agent.id} />
-      </div>
+      <BotHero agent={agent} />
+      <BotPausedBanner agentId={agent.id} />
 
       {/* Its questions and approvals, its tasks, and what its check-ins found, in one card. */}
       <BotNeedsYou agentId={agent.id} />
@@ -106,12 +92,17 @@ export function BotProfile({
         {agent.canManage ? (
           <SharedAppNotice botId={agent.id} reason="publish" />
         ) : null}
-        {lifecycle.isPending ? null : lifecycle.error ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load this Bot's settings. Reload the page.
-          </p>
+        {lifecycle.isPending ? (
+          <RowsShimmer label="Loading this Bot's settings" rows={3} />
+        ) : lifecycle.error ? (
+          <InlineError
+            onRetry={() => void lifecycle.refetch()}
+            retrying={lifecycle.isFetching}
+          >
+            Couldn't load this Bot's settings.
+          </InlineError>
         ) : (
-          <PageRows>
+          <BotRows>
             <Item size="sm">
               <ItemMedia variant="icon">
                 <IconPlayerPause />
@@ -127,13 +118,13 @@ export function BotProfile({
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Switch
+                <GlassSwitch
                   aria-label="Active"
                   checked={!lifecycle.data.paused}
-                  disabled={pause.isPending}
                   onCheckedChange={(active) =>
                     pause.mutate({ agentId: agent.id, paused: !active })
                   }
+                  pending={pause.isPending}
                 />
               </ItemActions>
             </Item>
@@ -150,37 +141,15 @@ export function BotProfile({
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Select
+                <GlassChoice
+                  aria-label="Notifications"
                   disabled={notify.isPending}
-                  // The label map, so the closed trigger says "Everything" rather than the raw value.
-                  items={NOTIFY_LABEL}
-                  onValueChange={(next) => {
-                    if (next === lifecycle.data.notify) return;
-                    notify.mutate({
-                      agentId: agent.id,
-                      notify: next as BotNotify,
-                    });
-                  }}
+                  onValueChange={(next) =>
+                    notify.mutate({ agentId: agent.id, notify: next })
+                  }
+                  options={NOTIFY_LABEL}
                   value={lifecycle.data.notify}
-                >
-                  <SelectTrigger aria-label="Notifications">
-                    <SelectValue />
-                  </SelectTrigger>
-                  {/* Below the control and level with its right edge, as wide as the longest label.
-                      Laid over the trigger at its width, "Only when it needs me" was cut off and the
-                      list ran past the card's edge. */}
-                  <SelectContent
-                    align="end"
-                    alignItemWithTrigger={false}
-                    className="w-max min-w-(--anchor-width)"
-                  >
-                    {(Object.keys(NOTIFY_LABEL) as BotNotify[]).map((value) => (
-                      <SelectItem key={value} value={value}>
-                        {NOTIFY_LABEL[value]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
               </ItemActions>
             </Item>
             {permission === "default" ? (
@@ -209,24 +178,8 @@ export function BotProfile({
                 </Item>
               </>
             ) : null}
-            <Separator />
-            <Item
-              render={<Link to="/channel/new" search={{ agent: agent.id }} />}
-              size="sm"
-            >
-              <ItemMedia variant="icon">
-                <IconMessage />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Message {agent.name}</ItemTitle>
-                <ItemDescription>Start a conversation.</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 text-muted-foreground" />
-              </ItemActions>
-            </Item>
             <BotActivityRow agentId={agent.id} />
-          </PageRows>
+          </BotRows>
         )}
       </PageSection>
 
@@ -235,5 +188,96 @@ export function BotProfile({
       {settings}
       {manage}
     </>
+  );
+}
+
+/**
+ * Who this Bot is: its orb, what it is for, and the page's one bold action, on a glass card with
+ * the Bot's own colours washed behind it, so each Bot's page opens in its own light. The washes
+ * stay inside the card's own outline (outside it they read as a glowing border) and are
+ * gradients, not blurs.
+ *
+ * The card is the foundation's CSS glass, not the kit's `GlassCard`. Measured (round 3): a canvas
+ * pane this size takes the page's picture again whenever the page under it changes, and flipping
+ * Active cost long tasks of 430 to 800ms on the software renderer against 66 to 210ms without it.
+ * The glass you touch on this page (Message, the switches, Notifications) is still the kit's.
+ */
+function BotHero({ agent }: { agent: AgentProfile }) {
+  const colors = orbPalette(agent.avatarSeed);
+  return (
+    <div className="relative isolate">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[22px] opacity-80 dark:opacity-50"
+        style={{
+          background: [
+            `radial-gradient(42% 120% at 8% 50%, color-mix(in oklch, ${colors.c2} 46%, transparent), transparent 72%)`,
+            `radial-gradient(38% 110% at 46% 0%, color-mix(in oklch, ${colors.c4} 34%, transparent), transparent 70%)`,
+            `radial-gradient(44% 120% at 94% 70%, color-mix(in oklch, ${colors.c1} 38%, transparent), transparent 72%)`,
+          ].join(", "),
+        }}
+      />
+      <div
+        className={cn(
+          LIQUID_CARD,
+          "liquid-sheen flex flex-col gap-4 rounded-[22px] p-4 sm:flex-row sm:items-center sm:p-5",
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
+          <div className="min-w-0">
+            {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
+            {agent.title && (
+              <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
+                {shownSubtitle(agent.title)}
+              </p>
+            )}
+            <p className="mt-0.5 line-clamp-2 text-pretty text-foreground/70 text-sm leading-relaxed">
+              {agent.roleDescription}
+            </p>
+          </div>
+        </div>
+        {/* The page's one bold action: talking to the Bot is what most visits are for. */}
+        <PrimaryAction
+          asChild
+          className="max-sm:w-full"
+          icon={<IconMessage />}
+          iconPosition="start"
+          size="md"
+        >
+          <Link search={{ agent: agent.id }} to="/channel/new">
+            Message
+          </Link>
+        </PrimaryAction>
+      </div>
+    </div>
+  );
+}
+
+/** The profile before the Bot has loaded: the hero's box and the first card, at their sizes. */
+export function BotProfileShimmer() {
+  const shown = useDelayed();
+  return (
+    <Loading label="Loading this Bot">
+      <div
+        aria-hidden
+        className={cn(
+          "transition-opacity duration-150",
+          shown ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <BotCard className="flex items-center gap-4 rounded-[22px]">
+          <ShimmerBar h={56} round w={56} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <ShimmerBar h={14} w={168} />
+            <ShimmerBar className="max-w-[70%]" h={11} w={320} />
+          </div>
+        </BotCard>
+        <div className="mt-12">
+          <ShimmerBar h={14} w={72} />
+        </div>
+      </div>
+      <RowsShimmer label="Loading this Bot's settings" rows={3} />
+    </Loading>
   );
 }

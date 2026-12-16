@@ -14,13 +14,25 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
-import { LoadingRows } from "@/components/layout/loading-rows";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
-  PageCard,
-  PageRows,
-  PageSection,
-  PageShell,
-} from "@/components/layout/page-shell";
+  BotCard,
+  BotEmpty,
+  BotRows,
+  InlineError,
+  LIQUID_INSET,
+  Pill,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection, PageShell } from "@/components/layout/page-shell";
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
 import { DeleteRow } from "@/components/routines/delete-row";
 import { GoalSchedules } from "@/components/routines/goal-schedules";
 import { routinesOf } from "@/components/routines/new-routine-page";
@@ -29,15 +41,6 @@ import {
   useDeletedHere,
 } from "@/components/routines/routine-detail-missing";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Field,
   FieldError,
@@ -55,7 +58,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { markdownComponents } from "@/lib/markdown";
 import {
@@ -75,6 +77,7 @@ import {
   type RoutineRecord,
   routinesQueryOptions,
 } from "@/lib/routines/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { KIND_LABEL, Triggers } from "./triggers";
 
@@ -257,7 +260,7 @@ export function GoalPage({
     >
       {/* What can be done to it now. The page title names it, so this first section has no heading. */}
       <PageSection>
-        <PageRows>
+        <BotRows>
           {goal.status !== "completed" ? (
             <>
               <Item size="sm">
@@ -273,10 +276,10 @@ export function GoalPage({
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     aria-label="Active"
                     checked={goal.status === "active"}
-                    disabled={action.isPending}
+                    pending={action.isPending}
                     onCheckedChange={(active) =>
                       action.mutate({
                         id: goal.id,
@@ -373,11 +376,9 @@ export function GoalPage({
             }}
             title="Delete goal"
           />
-        </PageRows>
+        </BotRows>
         {action.error ? (
-          <p className="mt-3 text-destructive text-sm" role="alert">
-            {action.error.message}
-          </p>
+          <InlineError>{action.error.message}</InlineError>
         ) : null}
       </PageSection>
 
@@ -398,35 +399,7 @@ export function GoalPage({
             });
           }}
         >
-          <PageCard
-            className="mt-4"
-            footer={
-              <>
-                <Button
-                  disabled={!changed || edit.isPending}
-                  onClick={() => {
-                    setTitle(goal.title);
-                    setInstruction(goal.instruction);
-                    setSuccessCriteria(goal.successCriteria);
-                    setCriteriaMissing(false);
-                    edit.reset();
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Discard changes
-                </Button>
-                <Button
-                  disabled={!changed || edit.isPending}
-                  size="sm"
-                  type="submit"
-                >
-                  {edit.isPending ? "Saving…" : "Save"}
-                </Button>
-              </>
-            }
-          >
+          <BotCard className="mt-4">
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={`${formId}-title`}>Name</FieldLabel>
@@ -478,28 +451,56 @@ export function GoalPage({
                 {edit.error.message}
               </p>
             ) : null}
-          </PageCard>
+            {/* The form's buttons: the way back first, then Save. */}
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button
+                className="rounded-full"
+                disabled={!changed || edit.isPending}
+                onClick={() => {
+                  setTitle(goal.title);
+                  setInstruction(goal.instruction);
+                  setSuccessCriteria(goal.successCriteria);
+                  setCriteriaMissing(false);
+                  edit.reset();
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Discard changes
+              </Button>
+              <Button
+                className="rounded-full"
+                disabled={!changed || edit.isPending}
+                size="sm"
+                type="submit"
+              >
+                {edit.isPending ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </BotCard>
         </form>
       </PageSection>
 
       {standing.length ? (
         <PageSection title="Where it stands">
-          <PageRows>
-            {standing.map(({ key, label, icon: Icon, text }, index) => (
-              <Fragment key={key}>
-                {index > 0 ? <Separator /> : null}
-                <Item size="sm">
-                  <ItemMedia variant="icon">
-                    <Icon />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>{label}</ItemTitle>
-                    <RunMarkdown>{text}</RunMarkdown>
-                  </ItemContent>
-                </Item>
-              </Fragment>
+          {/* The Bot's own account of it: read, not acted on, so tonal groups rather than rows. */}
+          <div className="mt-4 flex flex-col gap-2">
+            {standing.map(({ key, label, icon: Icon, text }) => (
+              <div
+                className={cn(LIQUID_INSET, "min-w-0 rounded-[12px] p-4")}
+                key={key}
+              >
+                <p className="flex items-center gap-2 font-medium text-muted-foreground text-xs">
+                  <Icon aria-hidden className="size-4 shrink-0" stroke={1.75} />
+                  {label}
+                </p>
+                <div className="mt-2 min-w-0">
+                  <RunMarkdown>{text}</RunMarkdown>
+                </div>
+              </div>
             ))}
-          </PageRows>
+          </div>
         </PageSection>
       ) : null}
 
@@ -511,7 +512,7 @@ export function GoalPage({
 
       {goal.subscriptions.length > 0 ? (
         <PageSection title="Events">
-          <PageRows>
+          <BotRows>
             {goal.subscriptions.map((subscription, index) => (
               <Fragment
                 key={`${subscription.source}:${subscription.eventType}`}
@@ -521,7 +522,7 @@ export function GoalPage({
                   <ItemMedia variant="icon">
                     <IconWebhook />
                   </ItemMedia>
-                  <ItemContent>
+                  <ItemContent className="min-w-0">
                     <ItemTitle>{describeEvent(subscription)}</ItemTitle>
                     {/* The exact identifier under the words: this is where a person checks it. */}
                     <ItemDescription className="line-clamp-none break-all">
@@ -531,55 +532,47 @@ export function GoalPage({
                 </Item>
               </Fragment>
             ))}
-          </PageRows>
+          </BotRows>
         </PageSection>
       ) : null}
 
       <Triggers goal={goal} />
       <Runs channelId={goal.channelId} goalId={goal.id} />
 
-      <Dialog onOpenChange={setConfirmingDelete} open={confirmingDelete}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete "{goal.title}"?</DialogTitle>
-            <DialogDescription>
-              {deleteWords(routines)} You can't undo this.
-            </DialogDescription>
-          </DialogHeader>
+      <GlassDialog
+        alert
+        onOpenChange={setConfirmingDelete}
+        open={confirmingDelete}
+      >
+        <GlassPane>
+          <GlassDialogTitle>Delete “{goal.title}”?</GlassDialogTitle>
+          <GlassDialogDescription>
+            {deleteWords(routines)} You can't undo this.
+          </GlassDialogDescription>
           {remove.error ? (
-            <DialogBody className="mt-4">
-              <p className="text-destructive text-sm" role="alert">
-                {remove.error.message}
-              </p>
-            </DialogBody>
+            <p className="text-destructive text-sm leading-5" role="alert">
+              {remove.error.message}
+            </p>
           ) : null}
-          <DialogFooter className="mt-4">
-            <Button
-              onClick={() => setConfirmingDelete(false)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Cancel
-            </Button>
-            <Button
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            {/* They chose Delete, so the answer that confirms it is the main action. */}
+            <GlassDialogClose
+              action={async () => {
+                await remove.mutateAsync(goal.id);
+                // Usually the route has gone back already, on the list without it. This is
+                // for a list that couldn't be read again.
+                void navigate({ ...back, replace: true });
+              }}
               disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(goal.id, {
-                  // Usually the route has gone back already, on the list without it. This is
-                  // for a list that couldn't be read again.
-                  onSuccess: () => navigate({ ...back, replace: true }),
-                })
-              }
-              size="sm"
-              type="button"
-              variant="destructive"
+              className={PANE_SOLID}
+              variant="solid"
             >
               {remove.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassPane>
+      </GlassDialog>
     </PageShell>
   );
 }
@@ -592,13 +585,14 @@ const RUN_LABEL: Record<string, string> = {
   failed: "Failed",
   skipped: "Skipped",
 };
-function runStatusClass(status: string) {
-  return status === "failed"
-    ? "text-destructive"
-    : status === "succeeded"
-      ? "text-emerald-600 dark:text-emerald-500"
-      : "text-muted-foreground";
-}
+const RUN_TONE: Record<
+  string,
+  "neutral" | "success" | "warning" | "destructive"
+> = {
+  waiting: "warning",
+  succeeded: "success",
+  failed: "destructive",
+};
 
 /**
  * The runs, newest first, polled while the page is open so the one Run now started appears and
@@ -609,24 +603,16 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
   return (
     <PageSection title="Runs">
       {runs.isPending ? (
-        <LoadingRows className="mt-4" label="Loading its runs" rows={2} />
+        <RowsShimmer label="Loading its runs" rows={2} />
       ) : runs.error ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3" role="alert">
-          <p className="text-destructive text-sm">
-            Couldn't load its runs. Try again.
-          </p>
-          <Button
-            disabled={runs.isFetching}
-            onClick={() => runs.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Retry
-          </Button>
-        </div>
+        <InlineError
+          onRetry={() => void runs.refetch()}
+          retrying={runs.isFetching}
+        >
+          Couldn't load its runs.
+        </InlineError>
       ) : runs.data.length ? (
-        <PageRows>
+        <BotRows>
           {runs.data.map((run, index) => (
             <Fragment key={run.id}>
               {index > 0 ? <Separator /> : null}
@@ -634,25 +620,40 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
                 <ItemMedia variant="icon">
                   <IconHistory />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle className={runStatusClass(run.status)}>
-                    {RUN_LABEL[run.status]}
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="tabular-nums">
+                    {new Date(run.createdAt).toLocaleString(undefined, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
                   </ItemTitle>
                   <ItemDescription>
-                    {new Date(run.createdAt).toLocaleString()}
+                    <Pill tone={RUN_TONE[run.status] ?? "neutral"}>
+                      {RUN_LABEL[run.status] ?? run.status}
+                    </Pill>
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Link
-                    className="text-sm underline"
-                    params={{ channelId }}
-                    to="/channel/$channelId"
+                  <Button
+                    aria-label="Open the conversation this ran in"
+                    className="rounded-full"
+                    render={
+                      <Link params={{ channelId }} to="/channel/$channelId" />
+                    }
+                    size="sm"
+                    variant="ghost"
                   >
-                    Open conversation
-                  </Link>
+                    Open
+                  </Button>
                 </ItemActions>
                 {run.waiting || run.error || run.replyText ? (
-                  <ItemFooter className="min-w-0 flex-col items-stretch">
+                  // What the run said, as an inset group under its own line.
+                  <ItemFooter
+                    className={cn(
+                      LIQUID_INSET,
+                      "min-w-0 flex-col items-stretch rounded-[8px] p-3",
+                    )}
+                  >
                     {run.waiting && (
                       <p>
                         Waiting for {run.waiting.kind}. Answer at the top of
@@ -670,9 +671,11 @@ function Runs({ goalId, channelId }: { goalId: string; channelId: string }) {
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       ) : (
-        <p className="mt-4 text-muted-foreground text-sm">No runs yet.</p>
+        <BotEmpty compact icon={IconHistory}>
+          No runs yet.
+        </BotEmpty>
       )}
     </PageSection>
   );

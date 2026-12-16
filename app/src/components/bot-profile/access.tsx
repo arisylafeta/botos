@@ -8,11 +8,15 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
+import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  BotEmpty,
+  BotRows,
+  InlineError,
+  Pill,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
 import {
   AppAccessAction,
   appAccessSentence,
@@ -28,7 +32,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import type { AgentProfile } from "@/lib/agents/queries";
 import {
   giveBotAppMutationOptions,
@@ -148,7 +151,14 @@ function YourApps({ agent }: { agent: AgentProfile }) {
   const takeBack = useMutation(takeBackBotAppMutationOptions(queryClient));
   const error = give.error ?? takeBack.error;
   const busy = give.isPending || takeBack.isPending;
-  if (giveable.isPending || held.isPending) return null;
+  const description = `Turn on an app to let ${agent.name} use it. It always uses the account of whoever is asking.`;
+  if (giveable.isPending || held.isPending) {
+    return (
+      <PageSection description={description} title="Your apps">
+        <RowsShimmer label="Loading your apps" rows={2} />
+      </PageSection>
+    );
+  }
   const states = new Map((held.data ?? []).map((app) => [app.key, app]));
   /*
    * What you could give, and then anything you already gave that no longer is — an account you
@@ -168,38 +178,35 @@ function YourApps({ agent }: { agent: AgentProfile }) {
       .map((app) => ({ ...app, access: app })),
   ];
   return (
-    <PageSection
-      description={`Turn on an app to let ${agent.name} use it. It always uses the account of whoever is asking.`}
-      title="Your apps"
-    >
-      {error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
-      ) : null}
+    <PageSection description={description} title="Your apps">
+      {error ? <InlineError>{error.message}</InlineError> : null}
       {giveable.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load your apps. Reload the page.
-        </p>
+        <InlineError
+          onRetry={() => void giveable.refetch()}
+          retrying={giveable.isFetching}
+        >
+          Couldn't load your apps.
+        </InlineError>
       ) : rows.length === 0 ? (
-        <PageEmpty
+        <BotEmpty
           action={
             <Button
               render={(props) => <Link {...props} to="/connections" />}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               <IconPlug />
               Connections
             </Button>
           }
+          compact
           icon={IconApps}
-          title="No apps to give yet"
+          title="No apps to give yet."
         >
           Connect an app to let your Bots use it.
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {rows.map((app, index) => {
             const granted = app.access?.granted ?? false;
             const locked = granted && !app.access?.givenByOwner;
@@ -225,10 +232,12 @@ function YourApps({ agent }: { agent: AgentProfile }) {
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Switch
+                    <GlassSwitch
                       aria-label={`Let ${agent.name} use ${app.displayName}`}
                       checked={granted}
-                      disabled={busy || locked}
+                      disabled={locked}
+                      pending={busy}
+                      plain={rows.length > 8}
                       onCheckedChange={(next) => {
                         give.reset();
                         takeBack.reset();
@@ -242,7 +251,7 @@ function YourApps({ agent }: { agent: AgentProfile }) {
               </Fragment>
             );
           })}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -272,34 +281,39 @@ function YourSkills({ agentId }: { agentId: string }) {
       description="Turn on a skill to use it with this Bot. Type / in a conversation to run it."
       title="Your skills"
     >
-      {grant.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {grant.error.message}
-        </p>
-      ) : null}
-      {page.isPending || held.isPending ? null : page.error || held.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load your skills. Reload the page.
-        </p>
+      {grant.error ? <InlineError>{grant.error.message}</InlineError> : null}
+      {page.isPending || held.isPending ? (
+        <RowsShimmer label="Loading your skills" rows={3} />
+      ) : page.error || held.error ? (
+        <InlineError
+          onRetry={() => {
+            void page.refetch();
+            void held.refetch();
+          }}
+          retrying={page.isFetching || held.isFetching}
+        >
+          Couldn't load your skills.
+        </InlineError>
       ) : skills.length === 0 ? (
-        <PageEmpty
+        <BotEmpty
           action={
             <Button
               render={(props) => <Link {...props} to="/skills" />}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               <IconPlus />
               Write a skill
             </Button>
           }
+          compact
           icon={IconBox}
-          title="No skills yet"
+          title="No skills yet."
         >
           Skills you write show up here.
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {skills.map((skill, index) => (
             <Fragment key={skill.slug}>
               {index > 0 ? <Separator /> : null}
@@ -313,10 +327,11 @@ function YourSkills({ agentId }: { agentId: string }) {
                   <ItemDescription>{skill.summary}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     aria-label={skill.title}
                     checked={carried.has(skill.slug)}
-                    disabled={grant.isPending}
+                    pending={grant.isPending}
+                    plain={skills.length > 8}
                     onCheckedChange={(granted) =>
                       grant.mutate({
                         agentId,
@@ -330,7 +345,7 @@ function YourSkills({ agentId }: { agentId: string }) {
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -375,17 +390,39 @@ function Granted({
    * Both on the Apps page, so no row is drawn without its state and then redrawn with one a moment
    * later; and the edition, so the personal edition never shows the team edition's empty state first.
    */
+  const title = kind === "apps" ? "Apps it can use" : "Skills it has";
+  const description =
+    kind === "apps"
+      ? "Review the apps this Bot can use, and check which are ready for you. It can't use apps outside this list."
+      : "These are the skills this Bot can use. It can't use skills outside this list.";
   if (
     plugins.isPending ||
     (kind === "apps" && apps.isPending) ||
     capabilities.isPending
-  )
-    return null;
+  ) {
+    return (
+      <PageSection description={description} title={title}>
+        <RowsShimmer
+          label={
+            kind === "apps"
+              ? "Loading this Bot's apps"
+              : "Loading this Bot's skills"
+          }
+          rows={2}
+        />
+      </PageSection>
+    );
+  }
   if (!plugins.data) {
     return (
-      <p className="mt-6 text-destructive text-sm" role="alert">
-        Couldn't load what this Bot can use. Reload the page.
-      </p>
+      <PageSection description={description} title={title}>
+        <InlineError
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isFetching}
+        >
+          Couldn't load what this Bot can use.
+        </InlineError>
+      </PageSection>
     );
   }
   const admin = me?.role === "admin";
@@ -405,43 +442,46 @@ function Granted({
   const skills = kind === "skills" ? plugins.data.skills : [];
   const count = shownStates.length + rest.length + skills.length;
   return (
-    <PageSection
-      description={
-        kind === "apps"
-          ? "Review the apps this Bot can use, and check which are ready for you. It can't use apps outside this list."
-          : "These are the skills this Bot can use. It can't use skills outside this list."
-      }
-      title={kind === "apps" ? "Apps it can use" : "Skills it has"}
-    >
+    <PageSection description={description} title={title}>
       {kind === "apps" && apps.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't check whether each app is ready for you. Reload the page.
-        </p>
+        <InlineError
+          onRetry={() => void apps.refetch()}
+          retrying={apps.isFetching}
+        >
+          Couldn't check whether each app is ready for you.
+        </InlineError>
       ) : null}
       {count === 0 && kind === "skills" ? (
-        <PageEmpty icon={IconBox} title="No skills yet">
+        <BotEmpty compact icon={IconBox} title="No skills yet.">
           {mine
             ? "Turn one on under Your skills, or write one on the Skills page."
             : "The Bot's owner or an admin gives it skills."}
-        </PageEmpty>
+        </BotEmpty>
       ) : count === 0 ? (
-        <PageEmpty icon={IconApps} title="No apps yet">
+        <BotEmpty compact icon={IconApps} title="No apps yet.">
           {/*
            * The personal edition has no Your apps and no admin: every Bot gets every app you
            * connect, so the one way in is Connections.
            */}
           {edition === "personal" ? (
             <>
-              Connect one on <Link to="/connections">Connections</Link>.
+              Connect one on{" "}
+              <Link
+                className="rounded-xs text-foreground underline decoration-foreground/30 underline-offset-4 outline-none transition-colors duration-fast hover:decoration-foreground focus-visible:ring-(--focus-ring) focus-visible:ring-[3px]"
+                to="/connections"
+              >
+                Connections
+              </Link>
+              .
             </>
           ) : mine ? (
             "Turn one on under Your apps, or ask an admin. Until then this Bot can only talk with you."
           ) : (
             "An admin has to add them. Until then this Bot can only talk with you."
           )}
-        </PageEmpty>
+        </BotEmpty>
       ) : (
-        <PageRows>
+        <BotRows>
           {shownStates.map((app, index) => {
             const labels = tools.get(app.key) ?? [];
             return (
@@ -521,12 +561,12 @@ function Granted({
                   <ItemDescription>{skill.summary}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <span className="text-muted-foreground text-sm">Skill</span>
+                  <Pill>Skill</Pill>
                 </ItemActions>
               </Item>
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       )}
     </PageSection>
   );
@@ -539,9 +579,9 @@ function toolList(labels: string[]): string {
 
 function ToolCount({ count }: { count: number }) {
   return (
-    <span className="text-muted-foreground text-sm tabular-nums">
+    <Pill>
       {count} {count === 1 ? "tool" : "tools"}
-    </span>
+    </Pill>
   );
 }
 

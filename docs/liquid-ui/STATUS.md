@@ -9,7 +9,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 |---|---|---|---|---|---|---|---|
 | A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | done | 5 | 5 (light, dark, reduced) | green · green · green |
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | done | round 4 | round 4 (before/after/reduced, numbers in `reviews/B-round-4.md`) | typecheck green · biome green (area files) · build green · 80 targeted tests pass |
-| C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
+| C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | done | 4 | round 4 | green · green · green |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
 | E | Settings, auth, onboarding, system states | `/root/liquid-wt/E` · `liquid-ui-E` | 4415 / 4425 / 4435 | not started | — | — | — |
 | F | Workspace capabilities + mobile QA | `/root/liquid-wt/F` · `liquid-ui-F` | 4416 / 4426 / 4436 | not started | — | — | — |
@@ -72,12 +72,21 @@ Open issues:
 
 | Screen / component | Status | Notes |
 |---|---|---|
-| Bots list, team bots, agents | not started | |
-| Bot profile + tabs | not started | |
-| Responsibilities, reachability | not started | |
+| Bots list, team bots, agents | done | Roster is a grid of glass tiles (`BotTile`: translucent fill, the orb's colours washed in, pointer light, press). One tinted glass action (New Bot). Tile shimmer, inline error with retry, one quiet empty state. `/agents` and `/team-bots` are redirects |
+| New Bot sheet, proposed Bot card, custom agent CTA | done | Fields on `.liquid-field`, choice cards and app rows on insets, one tinted action |
+| Bot profile + tabs | done | Hero is CSS glass over the Bot's own colours (a canvas pane there cost 430–800ms long tasks on every change; round 3). Setup, Skills, Apps, Sharing, Reaching you, Activity on the area's glass (`components/bots/liquid.tsx`). Kit glass: activity tabs and publish audience (`SegmentedTabs`), every short dialog and alert (`GlassPane` over `GlassDialog`: 44% dim, blurred page, grows from its opener), Notifications and Visibility (`GlassChoice` over `GlassMenu`), on/off settings (`GlassSwitch` over `controls/Switch`), row actions on phones (`RowActions` over `GlassDropdownMenu`) |
+| Goal page, triggers | done | Same parts; long forms (Add trigger, Connect a phone) stay on `ui/dialog` |
+| Responsibilities, reachability | done | Redirects only |
+
+Local wrappers over the kit, in `components/bots/` (candidates for `components/liquid` if A wants them): `glass-pane.tsx`, `glass-form-dialog.tsx`, `glass-switch.tsx`, `glass-choice.tsx`, `row-actions.tsx`.
 
 Open issues:
--
+- The kit's canvas animations (switch, menu, dialog) run at 2–3fps on this server's software renderer under load and at 60 with reduced motion; CSS glass holds 30. Needs a look on a real GPU.
+- `SegmentedTabs` unselected labels are 3.9:1 in light without C's `TABS_LEGIBLE` class; in dark the travelling lens briefly covers its label in white. Both are the wrapper's (A).
+- The kit's own focus outline on its switch and menu button is faint on the light panel.
+- Routines, Memory, Approvals and Computer tabs draw other areas' components (`components/routines`, `memory`, `approvals`, `manage`); see "Requests between areas".
+- `ui/checkbox` stays CSS in the New Bot form (the kit's takes no `id`; A's note).
+- `tools/liquid/motion.ts`: area C scenarios appended (`c-*`), append-only.
 
 ## D — Admin
 
@@ -154,11 +163,19 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (B) `components/liquid/icon-button.tsx` — please keep `material="tinted"` + a `bg-*` class working (the composer's send button and the Computer button's needs-you state use it) — 2026-12-16
 - [ ] (B) `tools/liquid/shoot.ts` — fill `/group/$channelId` from a channel with more than one Bot (`agentIds.length > 1`); today it uses the first channel, a one-to-one, and shoots the error state — 2026-12-16
 
+- [ ] (C) **URGENT, app-wide** `app/index.html` — the kit's hoisted `<GlassStyles />` style starts with `@layer components{…}` and React 19 prepends it to `<head>`, so `components` becomes the lowest cascade layer and every `.liquid-*` / `.glass-pane` rule loses to Tailwind's preflight whenever kit glass is on the page (`.liquid-field` gets `border:0; border-radius:0`, cards and panes lose their hairline). Fix verified in a probe: `<style data-precedence="layer-order">@layer properties, theme, base, components, utilities;</style>` first in `<head>` (the `data-precedence` makes React insert after it). Details in `/root/liquid-ui-work/requests-to-A.md` — 2026-12-16
+- [ ] (C) `components/liquid/segmented-tabs.tsx` — unselected labels measure 3.9:1 (light, 13px on the inset track); C passes a class for 74% `--foreground`. In dark the lens (`highlightClassName`) is white enough to hide the label under it while it travels — 2026-12-16
+
 ## Requests between areas (non-A)
 
 Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
 
 - [ ] (B → F) `components/routines/new-routine-button.tsx` `RoutineComposerButton` — 32px (`size="icon-sm"`), `text-muted-foreground hover:text-foreground`, icon `size-4.5` `stroke={1.75}`, to match the composer row it sits in. Area B dresses it from the composer with a wrapper until then.
+- [ ] (C → B) `components/needs-you/board.tsx` (drawn on `/bots` and at the top of every Bot's page) — the "Needs you" card is still a bordered white box with a grey header strip and an edge-to-edge rule; on a 390px phone the approval's target breaks mid-word ("ap@globex.exam / ple") beside Deny / Allow / "…". Wants the glass card, the row primitive and `RowActions`.
+- [ ] (C → B) `components/approvals/**` on `/bots/:id/approvals` — "No rules for this Bot" poster above a separate "Add a rule" card: two boxes for one thing (PLAN §4.1 row).
+- [ ] (C → D) `components/manage/**` computers on `/bots/:id/computer` — the load error is said twice (a pink alert, then an empty-state poster "Couldn't load the list"); one `Notice` with Retry.
+- [ ] (C → F) `components/memory/**` on `/bots/:id/memory` — "Add source" twice (section header and empty state).
+- [ ] (C → F) `components/routines/**` on `/bots/:id/routines` — the "Routines aren't running" line is bare coloured text; a `Notice tone="warning"`.
 
 ## Mobile QA findings (from F)
 

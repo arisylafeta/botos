@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { BotActivitySections } from "@/components/bot-profile/activity";
 import {
@@ -86,10 +86,14 @@ test("says what it lists, and does not claim the Bot has done nothing", async ()
     edition: "personal",
     role: "admin",
   });
-  expect(view.queryByText("Nothing has finished yet.")).toBeNull();
+  // The three lists are one list with three views, so Completed is asked for.
+  fireEvent.click(view.getByRole("radio", { name: "Completed" }));
   expect(
-    view.getByText("No tasks, routines or goals have finished yet."),
+    await view.findByText("No tasks, routines or goals have finished yet."),
   ).toBeTruthy();
+  expect(view.queryByText("Nothing has finished yet.")).toBeNull();
+  // And the way to what it did do is still on the page.
+  expect(view.getByText("Every action this Bot took")).toBeTruthy();
 });
 
 test("in the personal edition, links to Settings › Activity narrowed to this Bot", async () => {

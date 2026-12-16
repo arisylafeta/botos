@@ -13,17 +13,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
 import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
+import { GlassChoice } from "@/components/bots/glass-choice";
+import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
+import { GlassSwitch } from "@/components/bots/glass-switch";
+import { BotRows } from "@/components/bots/liquid";
 import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { PageSection } from "@/components/layout/page-shell";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -33,15 +28,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type AgentFormValues,
@@ -63,9 +50,9 @@ import {
   agentCapabilitiesQueryOptions,
 } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
-import { isComposing } from "@/lib/composing";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { myCapabilitiesQueryOptions } from "@/lib/enterprise/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 type TextField = "name" | "title" | "roleDescription" | "instructions";
@@ -96,6 +83,10 @@ const TEXT_FIELDS: {
     multiline: true,
   },
 ];
+
+/** A row's current answer, across from its label: muted, right-aligned, two lines at most. */
+const ROW_VALUE =
+  "line-clamp-2 min-w-0 flex-1 text-pretty break-words text-right text-muted-foreground text-sm";
 
 const TEXT_SCHEMAS: Record<TextField, ZodType<string>> = {
   name: agentFormSchema.shape.name,
@@ -139,8 +130,8 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
   return (
     <>
       <PageSection title="Identity">
-        <PageRows>
-          {fields.map(({ field, label, icon: Icon }, index) => (
+        <BotRows>
+          {fields.map(({ field, label, icon: Icon, multiline }, index) => (
             <Fragment key={field}>
               {index > 0 ? <Separator /> : null}
               <Item
@@ -154,13 +145,29 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
                 <ItemMedia variant="icon">
                   <Icon />
                 </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{label}</ItemTitle>
-                  <ItemDescription>{shown(field)}</ItemDescription>
-                </ItemContent>
+                {multiline ? (
+                  // A paragraph reads under its label, two lines of it; the dialog holds the rest.
+                  <ItemContent>
+                    <ItemTitle>{label}</ItemTitle>
+                    <ItemDescription className="text-pretty">
+                      {shown(field)}
+                    </ItemDescription>
+                  </ItemContent>
+                ) : (
+                  // A few words sit across from their label, so the row is one line at any width.
+                  <>
+                    <ItemContent className="flex-none">
+                      <ItemTitle>{label}</ItemTitle>
+                    </ItemContent>
+                    <span className={ROW_VALUE}>{shown(field)}</span>
+                  </>
+                )}
                 {agent.canManage ? (
                   <ItemActions>
-                    <IconChevronRight className="size-4 text-muted-foreground" />
+                    <IconChevronRight
+                      aria-hidden
+                      className="size-4 text-muted-foreground"
+                    />
                   </ItemActions>
                 ) : null}
               </Item>
@@ -205,7 +212,7 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
               </Item>
             </>
           ) : null}
-        </PageRows>
+        </BotRows>
       </PageSection>
       <ConnectionSection agent={agent} />
       {open ? (
@@ -223,6 +230,11 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
 }
 
 /** Two named choices that write on pick: no draft worth holding, so no dialog. */
+const VISIBILITY_LABEL: Record<AgentProfile["visibility"], string> = {
+  private: "Private",
+  public: "Public",
+};
+
 function VisibilityRow({
   agent,
   onSave,
@@ -239,7 +251,7 @@ function VisibilityRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle>Visibility</ItemTitle>
-        <ItemDescription>
+        <ItemDescription className={error ? "text-destructive" : "text-pretty"}>
           {error ??
             (agent.visibility === "private"
               ? agent.isolationActive
@@ -252,16 +264,15 @@ function VisibilityRow({
       </ItemContent>
       <ItemActions>
         {agent.canManage ? (
-          <Select
+          <GlassChoice
+            aria-label="Visibility"
             disabled={saving}
-            // The label map, so the closed trigger says "Private" rather than the raw value.
-            items={{ private: "Private", public: "Public" }}
+            options={VISIBILITY_LABEL}
             onValueChange={async (next) => {
-              if (next === agent.visibility) return;
               setError(null);
               setSaving(true);
               try {
-                await onSave(next as AgentProfile["visibility"]);
+                await onSave(next);
               } catch (failure) {
                 setError(
                   failure instanceof Error
@@ -273,15 +284,7 @@ function VisibilityRow({
               }
             }}
             value={agent.visibility}
-          >
-            <SelectTrigger className="w-28">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="private">Private</SelectItem>
-              <SelectItem value="public">Public</SelectItem>
-            </SelectContent>
-          </Select>
+          />
         ) : (
           <span className="text-muted-foreground text-sm">
             {agent.visibility === "private" ? "Private" : "Public"}
@@ -347,16 +350,22 @@ function IsolatedRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle id={`isolated-${agent.id}`}>Isolated</ItemTitle>
-        <ItemDescription className="line-clamp-none">
+        <ItemDescription
+          className={cn(
+            "line-clamp-none text-pretty",
+            error && "text-destructive",
+          )}
+        >
           {error ?? summary}
         </ItemDescription>
       </ItemContent>
       <ItemActions>
         {agent.canManage && !agent.systemOwned ? (
-          <Switch
+          <GlassSwitch
             aria-labelledby={`isolated-${agent.id}`}
             checked={agent.isolated}
-            disabled={saving || !editable}
+            disabled={!editable}
+            pending={saving}
             onCheckedChange={async (next) => {
               setError(null);
               setSaving(true);
@@ -391,9 +400,9 @@ function sharedSummary(isPublic: boolean): string {
 }
 
 /**
- * One text field in a dialog, validated against the same limits the server enforces. Enter saves a
- * single-line field — but not the Enter that confirms a composed character, which would save the
- * value before the person finished typing it.
+ * One text field in a glass pane, validated against the same limits the server enforces. Enter
+ * saves a single-line field through the form's own submit, which a browser does not fire for the
+ * Enter that confirms a composed character.
  */
 function EditTextDialog({
   label,
@@ -413,78 +422,59 @@ function EditTextDialog({
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Throws to keep the pane open; resolving lets it sink away and then calls `onClose`.
   const submit = async () => {
     const parsed = schema.safeParse(draft);
     if (!parsed.success) {
-      setError(
-        parsed.error.issues[0]?.message ?? "Check this field and try again.",
-      );
-      return;
+      const message =
+        parsed.error.issues[0]?.message ?? "Check this field and try again.";
+      setError(message);
+      throw new Error(message);
     }
+    setError(null);
     setSaving(true);
     try {
       await onSave(parsed.data);
-      onClose();
     } catch (failure) {
       setError(
         failure instanceof Error
           ? failure.message
           : "Couldn't save. Try again.",
       );
+      throw failure;
     } finally {
       setSaving(false);
     }
   };
   return (
-    <Dialog onOpenChange={(next) => !next && onClose()} open>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{label}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="mt-4 grid gap-2">
-          {multiline ? (
-            <Textarea
-              aria-label={label}
-              autoFocus
-              onChange={(event) => setDraft(event.target.value)}
-              rows={5}
-              value={draft}
-            />
-          ) : (
-            <Input
-              aria-label={label}
-              autoFocus
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !isComposing(event)) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-              value={draft}
-            />
-          )}
-          {error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </DialogBody>
-        <DialogFooter className="mt-4">
-          <Button
-            disabled={saving}
-            onClick={onClose}
-            size="sm"
-            variant="outline"
-          >
-            Cancel
-          </Button>
-          <Button disabled={saving} onClick={() => void submit()} size="sm">
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <GlassFormDialog
+      error={error}
+      onClose={onClose}
+      onSubmit={submit}
+      pending={saving}
+      pendingLabel="Saving…"
+      submitLabel="Save"
+      title={label}
+    >
+      {multiline ? (
+        <Textarea
+          aria-label={label}
+          autoFocus
+          className="max-h-[40dvh]"
+          onChange={(event) => setDraft(event.target.value)}
+          rows={5}
+          value={draft}
+        />
+      ) : (
+        <Input
+          aria-label={label}
+          autoFocus
+          className="h-10"
+          onChange={(event) => setDraft(event.target.value)}
+          value={draft}
+        />
+      )}
+    </GlassFormDialog>
   );
 }
 
@@ -496,7 +486,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
   const builtIn = !agent.endpoint || agent.builtIn;
   return (
     <PageSection title="Connection">
-      <PageRows>
+      <BotRows>
         <Item size="sm">
           <ItemMedia variant="icon">
             <IconPlugConnected />
@@ -505,7 +495,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
             <ItemTitle>{builtIn ? "Built in" : "Agent URL"}</ItemTitle>
             <ItemDescription
               className={
-                builtIn ? undefined : "line-clamp-none break-all font-mono"
+                builtIn ? "text-pretty" : "line-clamp-none break-all font-mono"
               }
             >
               {builtIn
@@ -514,7 +504,7 @@ function ConnectionSection({ agent }: { agent: AgentProfile }) {
             </ItemDescription>
           </ItemContent>
         </Item>
-      </PageRows>
+      </BotRows>
       {!builtIn && agent.canManage ? (
         <CallbackTokenPanel
           agentId={agent.id}

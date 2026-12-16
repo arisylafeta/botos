@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReachingYou } from "@/components/delivery/reaching-you";
 import { settleReactWork } from "./settle-react-work";
@@ -198,10 +198,14 @@ test("a transport the deployment cannot reach says why instead of opening", asyn
   expect(
     view.queryByRole("button", { name: /^Link Microsoft Teams/ }),
   ).toBeNull();
+  // The row is not a button; it says who can change that, in a pill and in a sentence.
+  const row = view
+    .getByText("Link Microsoft Teams")
+    .closest('[data-slot="item"]') as HTMLElement;
+  expect(row.tagName).not.toBe("BUTTON");
+  expect(within(row).getByText("Admin needed")).toBeTruthy();
   expect(
-    view.getByText(
-      "Not set up yet. An admin has to turn on Slack and Teams first.",
-    ),
+    within(row).getByText("An admin has to turn on Slack and Teams first."),
   ).toBeTruthy();
 });
 

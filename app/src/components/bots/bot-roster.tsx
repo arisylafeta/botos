@@ -1,30 +1,26 @@
-import { IconBolt, IconChevronRight, IconPlus } from "@tabler/icons-react";
+import { IconBolt } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   attentionSummary,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  auraStyle,
+  BotEmpty,
+  InlineError,
+  LIQUID_CARD,
+  LIQUID_FOCUS,
+  Pill,
+  useDelayed,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { Button } from "@/components/ui/button";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { groupRoster } from "@/lib/agents/roster";
 import { shownSubtitle } from "@/lib/agents/subtitle";
@@ -33,6 +29,8 @@ import {
   botAttentionQueryOptions,
 } from "@/lib/bot-lifecycle/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { orbPalette } from "@/lib/orb-palette";
+import { cn } from "@/lib/utils";
 
 /**
  * Every Bot the person can reach, in the one place they are listed: what needs the person first,
@@ -57,32 +55,24 @@ export function BotRoster() {
   if (agents.isPending)
     return (
       <PageSection>
-        <LoadingRows label="Loading your Bots" media="avatar" />
+        <RosterShimmer />
       </PageSection>
     );
   // Only when nothing ever loaded: a failed background refetch keeps the roster it had.
   if (agents.data === undefined) {
     return (
-      <p className="mt-6 text-destructive text-sm" role="alert">
-        Couldn't load your Bots. Reload the page.
-      </p>
+      <InlineError
+        onRetry={() => void agents.refetch()}
+        retrying={agents.isFetching}
+      >
+        Couldn't load your Bots.
+      </InlineError>
     );
   }
   // Every Bot stays in its own section; what it waits on is on the board above, by name.
   const { pinned, yours, shared } = groupRoster(agents.data);
   const available = pinned.length + yours.length + shared.length;
   const hiddenCount = hidden.data?.length ?? 0;
-  const newBot = (
-    <Button
-      render={(props) => <Link {...props} search={{ new: true }} to="/bots" />}
-      size="sm"
-      variant="outline"
-    >
-      <IconPlus />
-      New Bot
-    </Button>
-  );
-
   return (
     <>
       {/*
@@ -93,8 +83,7 @@ export function BotRoster() {
       {/*
        * AVAILABLE BOTS FIRST, AND ONLY SECTIONS WITH BOTS IN THEM. An empty Yours used to sit above
        * the assistant OpenBot includes, so the first thing a new person read was "No Bots yet" over
-       * a Bot they could talk to. The way to make one is a sentence after them instead, beside the
-       * page's own New Bot.
+       * a Bot they could talk to. The way to make one is the page's own New Bot, in its header.
        */}
       {pinned.length ? (
         <PageSection title="Pinned">
@@ -117,28 +106,16 @@ export function BotRoster() {
         // Waits for the hidden list, so it never says "No Bots yet" to someone who hid theirs.
         hidden.isPending ? null : (
           <PageSection>
-            <PageEmpty
-              action={newBot}
+            <BotEmpty
               icon={IconBolt}
               title={hiddenCount ? "No Bots on your list" : "No Bots yet"}
             >
               {hiddenCount
-                ? "The Bots you hid are below. Create a Bot for a specific job."
-                : "Create a Bot for a specific job."}
-            </PageEmpty>
+                ? "The Bots you hid are below. Create one for a specific job with New Bot."
+                : "A Bot does one job for you. Create the first with New Bot."}
+            </BotEmpty>
           </PageSection>
         )
-      ) : yours.length === 0 ? (
-        <p className="mt-12 text-muted-foreground text-sm">
-          Create a Bot for a specific job.{" "}
-          <Link
-            className="font-medium text-foreground underline underline-offset-4"
-            search={{ new: true }}
-            to="/bots"
-          >
-            New Bot
-          </Link>
-        </p>
       ) : null}
       <DoneTasks done={list.done} />
       {hidden.data?.length ? (
@@ -186,57 +163,101 @@ function RosterRows({
   byId: Map<string, BotAttention>;
 }) {
   return (
-    <PageRows>
-      {agents.map((agent, index) => (
-        <Fragment key={agent.id}>
-          {index > 0 ? <Separator /> : null}
-          <RosterRow agent={agent} state={byId.get(agent.id)} />
-        </Fragment>
+    <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {agents.map((agent) => (
+        <li className="min-w-0" key={agent.id}>
+          <BotTile agent={agent} state={byId.get(agent.id)} />
+        </li>
       ))}
-    </PageRows>
+    </ul>
   );
 }
 
 /**
- * One Bot, opening its page. The count is everything from it that waits on the person, its
- * check-in items and tasks included, so a Bot whose items are listed under Needs you still says so
- * wherever it sits.
+ * One Bot, opening its page: a tile of glass holding the Bot's orb, with the orb's own colours
+ * washed into its corner, so a roster reads as its Bots and not as a table. The count is
+ * everything from it that waits on the person, its check-in items and tasks included, so a Bot
+ * whose items are listed under Needs you still says so wherever it sits.
+ *
+ * The glass is the foundation's card as a link (a roster can be long, and the kit's canvas glass
+ * is for a few controls): lit from above, a light that follows the pointer, a press that gives.
  */
-function RosterRow({
+function BotTile({
   agent,
   state,
 }: {
   agent: AgentProfile;
   state: BotAttention | undefined;
 }) {
-  const summary = state
-    ? [state.paused ? "Paused" : "", attentionSummary(state)]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
+  const summary = state ? attentionSummary(state) : "";
   const waiting = state ? waitingOnYou(state) : 0;
   return (
-    <Item
-      render={<Link params={{ agentId: agent.id }} to="/bots/$agentId" />}
-      size="sm"
+    <Link
+      className={cn(
+        LIQUID_CARD,
+        LIQUID_FOCUS,
+        "group/tile flex h-full min-h-32 flex-col overflow-hidden p-4",
+      )}
+      params={{ agentId: agent.id }}
+      to="/bots/$agentId"
     >
-      <ItemMedia>
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={28} />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{agent.name}</ItemTitle>
-        <ItemDescription>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/tile:opacity-100 dark:opacity-60"
+        style={auraStyle(orbPalette(agent.avatarSeed))}
+      />
+      <span className="flex items-start justify-between gap-2">
+        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+        <span className="flex min-h-5 items-center gap-1.5">
+          {state?.paused ? <Pill>Paused</Pill> : null}
+          {waiting > 0 ? (
+            <Pill aria-label={`${waiting} waiting on you`} tone="primary">
+              {waiting}
+            </Pill>
+          ) : null}
+        </span>
+      </span>
+      <span className="mt-auto block min-w-0 pt-4">
+        <span
+          className="block truncate font-medium text-sm tracking-[-0.01em]"
+          title={agent.name}
+        >
+          {agent.name}
+        </span>
+        <span className="mt-0.5 line-clamp-2 block min-h-8 text-pretty text-muted-foreground text-xs leading-4 max-sm:text-[0.8125rem]">
           {summary || shownSubtitle(agent.title)}
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        {waiting > 0 ? (
-          <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium text-primary-foreground tabular-nums">
-            {waiting}
-          </span>
-        ) : null}
-        <IconChevronRight className="size-4 text-muted-foreground" />
-      </ItemActions>
-    </Item>
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** The roster before it has loaded: the same tiles, at their size. */
+function RosterShimmer() {
+  const shown = useDelayed();
+  return (
+    <Loading label="Loading your Bots">
+      <div
+        aria-hidden
+        className={cn(
+          "mt-3 grid grid-cols-2 gap-3 transition-opacity duration-fast sm:grid-cols-3",
+          shown ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {Array.from({ length: 6 }, (_, index) => (
+          <div
+            className={cn(LIQUID_CARD, "flex min-h-32 flex-col p-4")}
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
+            key={index}
+          >
+            <ShimmerBar h={32} round w={32} />
+            <div className="mt-auto flex flex-col gap-2 pt-4">
+              <ShimmerBar h={12} w={index % 2 ? 72 : 96} />
+              <ShimmerBar className="max-w-full" h={10} w={132} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Loading>
   );
 }

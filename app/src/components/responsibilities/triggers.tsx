@@ -10,7 +10,25 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
+import { GlassSwitch } from "@/components/bots/glass-switch";
+import {
+  BotEmpty,
+  BotRows,
+  InlineError,
+  LIQUID_INSET,
+  Pill,
+  RowsShimmer,
+} from "@/components/bots/liquid";
+import { PageSection } from "@/components/layout/page-shell";
+import { RowAction, RowActions } from "@/components/liquid";
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,7 +64,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import {
   createTriggerMutationOptions,
   type ResponsibilityRecord,
@@ -59,6 +76,7 @@ import {
   type TriggerRecord,
   triggersQueryOptions,
 } from "@/lib/responsibilities";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 export const KIND_LABEL: Record<TriggerKind, string> = {
@@ -116,6 +134,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
+      className="shrink-0 rounded-full"
       size="sm"
       type="button"
       variant="outline"
@@ -133,7 +152,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 /** A value somebody copies into another product: a URL, an address, a key. */
 function Copyable({ children }: { children: string }) {
   return (
-    <code className="break-all rounded bg-muted px-2 py-1 text-xs">
+    <code className="min-w-0 break-all rounded-[6px] bg-foreground/[0.06] px-2 py-1 font-mono text-xs dark:bg-foreground/[0.09]">
       {children}
     </code>
   );
@@ -186,6 +205,7 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
     <PageSection
       action={
         <Button
+          className="rounded-full"
           size="sm"
           variant="outline"
           type="button"
@@ -202,19 +222,23 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
           This goal is {goal.status}. Its triggers won't start it.
         </p>
       )}
-      {triggers.error && (
-        <p role="alert" className="mt-4 text-destructive text-sm">
-          {triggers.error.message}
-        </p>
-      )}
-      {triggers.data?.length === 0 && (
-        <p className="mt-4 text-muted-foreground text-sm">
+      {triggers.isPending ? (
+        <RowsShimmer label="Loading its triggers" rows={1} />
+      ) : triggers.error ? (
+        <InlineError
+          onRetry={() => void triggers.refetch()}
+          retrying={triggers.isFetching}
+        >
+          Couldn't load its triggers.
+        </InlineError>
+      ) : triggers.data.length === 0 ? (
+        <BotEmpty compact icon={IconWebhook}>
           No triggers. It runs when you press Run now, or on its schedules and
           events.
-        </p>
-      )}
+        </BotEmpty>
+      ) : null}
       {triggers.data?.length ? (
-        <PageRows>
+        <BotRows>
           {triggers.data.map((trigger, index) => (
             <Fragment key={trigger.id}>
               {index > 0 ? <Separator /> : null}
@@ -229,7 +253,7 @@ export function Triggers({ goal }: { goal: ResponsibilityRecord }) {
               />
             </Fragment>
           ))}
-        </PageRows>
+        </BotRows>
       ) : null}
       {adding ? (
         <NewTriggerDialog
@@ -295,59 +319,50 @@ function TriggerRow({
       <ItemMedia variant="icon">
         <Icon />
       </ItemMedia>
-      <ItemContent>
-        <ItemTitle>{KIND_LABEL[trigger.kind]}</ItemTitle>
+      <ItemContent className="min-w-0">
+        <ItemTitle>
+          {KIND_LABEL[trigger.kind]}
+          {trigger.enabled ? null : <Pill>Paused</Pill>}
+        </ItemTitle>
         <ItemDescription className="line-clamp-none">
           {describeFilter(trigger.config)}
-          {trigger.enabled ? "" : " · Paused"}
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        {confirmRemove ? (
-          <>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(trigger)}
-            >
-              Remove for good
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setConfirmRemove(false)}
-            >
-              Keep
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setConfirmRemove(true)}
-            >
-              Remove
-            </Button>
-            <Switch
-              aria-label={`Run on this ${KIND_LABEL[trigger.kind]} trigger`}
-              checked={trigger.enabled}
-              disabled={toggle.isPending}
-              onCheckedChange={() =>
-                toggle.mutate({ trigger, enabled: !trigger.enabled })
-              }
-            />
-          </>
-        )}
+        <RowActions
+          label={`Actions for this ${KIND_LABEL[trigger.kind]} trigger`}
+        >
+          <RowAction
+            onSelect={() => {
+              remove.reset();
+              setConfirmRemove(true);
+            }}
+          >
+            Remove
+          </RowAction>
+        </RowActions>
+        <GlassSwitch
+          aria-label={`Run on this ${KIND_LABEL[trigger.kind]} trigger`}
+          checked={trigger.enabled}
+          pending={toggle.isPending}
+          onCheckedChange={() =>
+            toggle.mutate({ trigger, enabled: !trigger.enabled })
+          }
+        />
       </ItemActions>
-      <ItemFooter className="flex-col items-stretch">
+      {/* What it takes to wire it up, as one inset group under the row's own line. */}
+      <ItemFooter
+        className={cn(
+          LIQUID_INSET,
+          "min-w-0 flex-col items-stretch gap-3 rounded-[8px] p-3",
+        )}
+      >
         <p className="text-muted-foreground text-xs">
           {KIND_HELP[trigger.kind]}
         </p>
         {url && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs">POST to</span>
+            <span className="font-medium text-xs">POST to</span>
             <Copyable>{url}</Copyable>
             <CopyButton value={url} label="Copy URL" />
           </div>
@@ -359,14 +374,14 @@ function TriggerRow({
               <CopyButton value={trigger.address} label="Copy address" />
             </div>
           ) : (
-            <p className="text-amber-600 text-xs dark:text-amber-500">
+            <p className="text-warning text-xs">
               Email isn't set up on OpenBot yet, so this address can't receive
               mail. An admin has to turn it on.
             </p>
           ))}
         {generated && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs">Key</span>
+            <span className="font-medium text-xs">Key</span>
             {shown ? (
               <>
                 <Copyable>{shown}</Copyable>
@@ -380,6 +395,7 @@ function TriggerRow({
               </>
             ) : (
               <Button
+                className="rounded-full"
                 size="sm"
                 variant="outline"
                 disabled={reveal.isPending}
@@ -391,6 +407,7 @@ function TriggerRow({
               </Button>
             )}
             <Button
+              className="rounded-full"
               size="sm"
               variant="outline"
               disabled={rotate.isPending}
@@ -411,18 +428,15 @@ function TriggerRow({
               rotateSecret();
             }}
           >
-            <span
-              className={
-                trigger.hasSecret
-                  ? "text-xs"
-                  : "text-amber-600 text-xs dark:text-amber-500"
-              }
+            <Pill
+              className="justify-self-start"
+              tone={trigger.hasSecret ? "success" : "warning"}
             >
               {trigger.hasSecret
                 ? "Signing secret saved"
                 : "Waiting for the signing secret"}
-            </span>
-            <div className="flex items-center gap-2">
+            </Pill>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 aria-label="Signing secret"
                 type="password"
@@ -436,21 +450,56 @@ function TriggerRow({
                 onChange={(event) => setPasted(event.target.value)}
                 required
               />
-              <Button size="sm" type="submit" disabled={rotate.isPending}>
+              <Button
+                className="shrink-0 rounded-full max-sm:self-end"
+                size="sm"
+                type="submit"
+                disabled={rotate.isPending}
+              >
                 Save secret
               </Button>
             </div>
           </form>
         )}
-        {(reveal.error || rotate.error || remove.error || toggle.error) && (
+        {(reveal.error || rotate.error || toggle.error) && (
           <p role="alert" className="text-destructive text-xs">
             {reveal.error?.message ??
               rotate.error?.message ??
-              remove.error?.message ??
               toggle.error?.message}
           </p>
         )}
       </ItemFooter>
+      <GlassDialog alert onOpenChange={setConfirmRemove} open={confirmRemove}>
+        <GlassPane>
+          <GlassDialogTitle>
+            Remove this {KIND_LABEL[trigger.kind]} trigger?
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            {url || trigger.address
+              ? "Anything still sending to it stops starting this goal. You can't undo this."
+              : "It stops starting this goal. You can't undo this."}
+          </GlassDialogDescription>
+          {remove.error ? (
+            <p className="text-destructive text-sm leading-5" role="alert">
+              {remove.error.message}
+            </p>
+          ) : null}
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+            {/* They chose Remove, so the answer that confirms it is the main action. */}
+            <GlassDialogClose
+              action={async () => {
+                await remove.mutateAsync(trigger);
+              }}
+              disabled={remove.isPending}
+              className={PANE_SOLID}
+              variant="solid"
+            >
+              {remove.isPending ? "Removing…" : "Remove"}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassPane>
+      </GlassDialog>
     </Item>
   );
 }
@@ -735,10 +784,17 @@ function NewTriggerDialog({
           )}
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" type="button" variant="outline">
+          <Button
+            className="rounded-full"
+            onClick={onClose}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
             Cancel
           </Button>
           <Button
+            className="rounded-full"
             disabled={create.isPending}
             form={`${id}-form`}
             size="sm"
