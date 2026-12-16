@@ -1,15 +1,29 @@
-import { TelemetryAssistantMessage } from "@/components/channels/telemetry-assistant-message";
 import { CopilotChat } from "@copilotkit/react-core/v2";
-import { IconPlus } from "@tabler/icons-react";
+import { IconPlus, IconRobot } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
+import { ChannelAvatar } from "@/components/channels/avatar";
+import {
+  ConversationHeader,
+  ConversationNotice,
+} from "@/components/channels/conversation-header";
+import { InlineNotice } from "@/components/channels/inline-notice";
+import { PACKAGED_CHAT_SKIN } from "@/components/channels/packaged-chat-skin";
+import { TelemetryAssistantMessage } from "@/components/channels/telemetry-assistant-message";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
-import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { defaultAgentId } from "@/lib/agents/default-agent";
 import {
   type AgentProfile,
@@ -17,11 +31,13 @@ import {
   agentListQueryOptions,
 } from "@/lib/agents/queries";
 import { tryClient } from "@/lib/client";
+import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { useActiveBot } from "@/lib/copilot/active-bot";
 import { useBotActivity } from "@/lib/copilot/bot-activity";
 import { useBotThread } from "@/lib/copilot/bot-thread";
 import { useStoppedTurn } from "@/lib/copilot/stopped-turn";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/_app/bot")({
   component: RouteComponent,
@@ -78,6 +94,20 @@ async function loadExplicitBot(agentId: string): Promise<BotDetailLookup> {
   return { bot: body.agent, status: "found" };
 }
 
+/**
+ * The screen when there is no chat to draw: the same header band as the chat, so the sidebar
+ * toggle stays put, and the message in the reading column under it. Fills the panel, not the
+ * window: the panel is inset, and `h-screen` here ran past its rounded frame.
+ */
+function BotScreenState({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ConversationHeader />
+      <div className="mx-auto w-full max-w-3xl px-4 pt-4">{children}</div>
+    </div>
+  );
+}
+
 function RouteComponent() {
   const search = Route.useSearch();
   const agent = search.agent === "" ? undefined : search.agent;
@@ -85,6 +115,8 @@ function RouteComponent() {
     data: agents,
     isError,
     isPending,
+    isFetching,
+    refetch,
   } = useQuery(agentListQueryOptions());
   const agentId = agent ?? defaultAgentId(agents);
   const listedBot = agents?.find((candidate) => candidate.id === agentId);
@@ -95,6 +127,8 @@ function RouteComponent() {
     data: detail,
     isError: isDetailError,
     isPending: isDetailPending,
+    isFetching: isDetailFetching,
+    refetch: refetchDetail,
   } = useQuery({
     enabled: shouldLoadExplicitBot,
     queryKey: agentKeys.botRouteDetail(detailAgentId),
@@ -108,31 +142,49 @@ function RouteComponent() {
   if (isPending || (shouldLoadExplicitBot && isDetailPending)) return null;
   if (isError && agents === undefined) {
     return (
-      <div className="flex h-screen items-center justify-center p-6">
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't load your Bots. Reload the page.
-        </p>
-      </div>
+      <BotScreenState>
+        <InlineNotice onRetry={() => void refetch()} retrying={isFetching}>
+          Couldn't load your Bots.
+        </InlineNotice>
+      </BotScreenState>
     );
   }
   if (shouldLoadExplicitBot && isDetailError) {
     return (
-      <div className="flex h-screen items-center justify-center p-6">
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't load this Bot. Reload the page.
-        </p>
-      </div>
+      <BotScreenState>
+        <InlineNotice
+          onRetry={() => void refetchDetail()}
+          retrying={isDetailFetching}
+        >
+          Couldn't load this Bot.
+        </InlineNotice>
+      </BotScreenState>
     );
   }
   if (!agentId || !known) {
     return (
-      <div className="flex h-screen items-center justify-center p-6">
-        <p className="text-muted-foreground text-sm">
-          {agent
-            ? `There's no Bot called "${agent}".`
-            : "There are no Bots yet."}
-        </p>
-      </div>
+      <BotScreenState>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <IconRobot />
+            </EmptyMedia>
+            <EmptyTitle>
+              {agent ? `There's no Bot called "${agent}"` : "No Bots yet"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {agent
+                ? "It may have been renamed or removed."
+                : "Create one to start a conversation."}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button render={<Link to="/bots" />} size="sm" variant="secondary">
+              See all Bots
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </BotScreenState>
     );
   }
 
@@ -182,51 +234,53 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
       detail={<ComputerViewPanel agentId={agentId} name={name} />}
     >
       <div className="flex h-full min-h-0 flex-col">
-        <SidebarToggleBar />
-        <header className="border-b px-6 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/*
-             * The Bot this screen is actually showing. A name written into the markup is wrong on
-             * every deployment whose package did not happen to use it, which is the same defect the
-             * route default above was fixed for: this screen called whichever Bot you opened
-             * "Browser Bot", including the one named something else two lines of state away.
-             */}
-            <h1 className="text-lg font-semibold">{name}</h1>
-            {/*
-             * Labelled rather than the bare icon button the sidebar uses for its own "start
-             * something new" control: that one opens an empty screen, but this one throws away
-             * whatever conversation is currently on screen, and a click with that consequence
-             * deserves a word, not just a glyph.
-             */}
-            <div className="flex flex-wrap items-start gap-2">
+        <ConversationHeader
+          actions={
+            <>
               <ComputerChatControls
                 computerId={agentId}
                 open={watch === true}
                 onOpenChange={showComputer}
               />
-              <Button onClick={startNew} size="sm" variant="ghost">
-                <IconPlus />
+              {/*
+               * Labelled rather than the bare icon button the sidebar uses for its own "start
+               * something new" control: that one opens an empty screen, but this one throws away
+               * whatever conversation is currently on screen, and a click with that consequence
+               * deserves a word, not just a glyph.
+               */}
+              <Button onClick={startNew} size="sm" variant="secondary">
+                <IconPlus data-icon="inline-start" />
                 New chat
               </Button>
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground">
+            </>
+          }
+        >
+          <ChannelAvatar participantIds={[agentId]} size={24} />
+          {/*
+           * The Bot this screen is actually showing. A name written into the markup is wrong on
+           * every deployment whose package did not happen to use it, which is the same defect the
+           * route default above was fixed for: this screen called whichever Bot you opened
+           * "Browser Bot", including the one named something else two lines of state away.
+           */}
+          <h1 className="min-w-0 truncate font-medium text-sm tracking-[-0.01em]">
+            {name}
+          </h1>
+          <span className="hidden min-w-0 truncate text-muted-foreground text-sm lg:inline">
             Ask it to open a page and watch it work.
-          </p>
-        </header>
+          </span>
+        </ConversationHeader>
         {/*
-         * Both banners render as plain siblings in this fixed order, never one nested inside the
+         * Both notices render as plain siblings in this fixed order, never one nested inside the
          * other, so either can appear alone or both together without the layout jumping around
          * depending on which conditions are true.
          */}
         {history === "unavailable" ? (
-          <p
-            className="border-b bg-destructive/10 px-6 py-2 text-destructive text-sm"
+          <ConversationNotice
             data-testid="bot-chat-history-unavailable"
             role="alert"
           >
             Couldn't load earlier messages. The Bot is answering without them.
-          </p>
+          </ConversationNotice>
         ) : null}
         {/*
          * Under the header rather than at the end of the transcript, which is where the missing answer
@@ -237,15 +291,14 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
          * transcript has been scrolled to, and that it survives the next release of the chat.
          */}
         {stopped ? (
-          <p
-            className="border-b bg-destructive/10 px-6 py-2 text-destructive text-sm"
-            data-testid="bot-chat-stopped"
-            role="alert"
-          >
+          <ConversationNotice data-testid="bot-chat-stopped" role="alert">
             {stopped}
-          </p>
+          </ConversationNotice>
         ) : null}
-        <div className="min-h-0 flex-1">
+        <div
+          className={cn("min-h-0 flex-1", PACKAGED_CHAT_SKIN)}
+          data-slot="bot-chat"
+        >
           {/*
            * Keyed on the thread as well as the agent. Switching agents was already handled by
            * `agentId`, but `startNew` changes only the thread while the agent stays put, and the

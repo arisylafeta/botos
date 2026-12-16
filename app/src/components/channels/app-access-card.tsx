@@ -98,12 +98,12 @@ function LiveAppAccessCard({
     return <ConnectAppCard {...prompt} place={place} />;
   return (
     <div
-      className="my-2 flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-border p-4"
+      className="liquid-card my-2 flex w-full max-w-2xl flex-col gap-3 rounded-card p-4"
       data-app-access={prompt.serverId}
       data-state={access?.state}
     >
       <div className="flex items-start gap-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border">
+        <div className="liquid-inset flex size-8 shrink-0 items-center justify-center rounded-[8px]">
           <PluginLogo logo={access?.logo} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">

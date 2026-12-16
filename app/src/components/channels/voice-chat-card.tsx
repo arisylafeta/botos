@@ -17,9 +17,9 @@ export function VoiceChatCard({ call }: { call: VoiceChatEntry }) {
       "0",
     )}:${(call.durationSeconds % 60).toString().padStart(2, "0")}`;
   return (
-    <div className="rounded-xl bg-muted/60 px-3 py-2 text-sm">
+    <div className="liquid-card rounded-card px-3 py-2 text-sm">
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-sm text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xs text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
           <IconWaveform className="size-3.5" />
           <span className="flex-1 font-medium">Voice chat</span>
           {saving && (
@@ -31,7 +31,7 @@ export function VoiceChatCard({ call }: { call: VoiceChatEntry }) {
           <span className="tabular-nums text-muted-foreground">{duration}</span>
           <IconChevronDown className="size-3.5 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
         </summary>
-        <div className="mt-3 max-h-72 space-y-3 overflow-y-auto border-t border-border pt-3">
+        <div className="liquid-inset mt-2 max-h-72 space-y-3 overflow-y-auto rounded-[8px] p-3">
           {call.transcript.map((entry) => (
             <div key={entry.id}>
               <p className="mb-0.5 text-xs font-medium text-muted-foreground">

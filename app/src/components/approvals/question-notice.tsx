@@ -178,7 +178,7 @@ function QuestionParts({
             <QuestionnaireChoices className="gap-1.5">
               {part.options.map((option) => (
                 <QuestionnaireChoice
-                  className="min-h-9 bg-card py-2 hover:bg-card data-checked:bg-card dark:bg-card"
+                  className="min-h-9 rounded-row! border-hairline bg-inset py-2 transition-colors duration-fast ease-out hover:bg-surface-hover data-checked:border-hairline data-checked:bg-surface-selected! dark:bg-inset dark:data-checked:bg-surface-selected!"
                   key={option}
                   value={option}
                 >
@@ -189,7 +189,7 @@ function QuestionParts({
           ) : null}
           <QuestionnaireInput
             aria-label={`${part.header}, in your own words`}
-            className="min-h-9 bg-card dark:bg-card"
+            className="min-h-9 rounded-row! border-hairline bg-inset dark:bg-inset"
             placeholder={
               part.options ? "Or answer in your own words" : "Your answer"
             }
@@ -248,7 +248,7 @@ export function QuestionNotice({
       className="flex gap-2.5 px-3 pt-2.5 pb-2"
     >
       <BotOrb name={botName} seed={avatarSeed} size={20} />
-      <div className="flex max-h-80 min-w-0 flex-1 flex-col gap-1 overflow-y-auto">
+      <div className="-m-1 flex max-h-80 min-w-0 flex-1 flex-col gap-1 overflow-y-auto p-1">
         <p className="text-muted-foreground text-xs">
           <span className="font-medium text-foreground">{botName}</span> is
           waiting on your answer
@@ -277,7 +277,7 @@ export function QuestionNotice({
         title="Dismiss without answering"
         variant="ghost"
       >
-        <IconX />
+        <IconX stroke={1.75} />
       </Button>
     </section>
   );

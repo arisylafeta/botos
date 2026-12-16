@@ -1,21 +1,23 @@
+import type { Message } from "@ag-ui/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import type { Message } from "@ag-ui/core";
 import { useLayoutEffect, useState } from "react";
 import { ChannelAvatar } from "@/components/channels/avatar";
+import {
+  ConversationHeader,
+  ConversationTitle,
+} from "@/components/channels/conversation-header";
 import {
   ConversationIntro,
   ConversationIntroPlaceholder,
 } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { seedMessage } from "@/components/channels/transcript-messages";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
 import {
   readPendingStart,
   startedChannelFor,
 } from "@/lib/channels/pending-start";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/_app/start/$startId")({
   component: RouteComponent,
@@ -84,25 +86,16 @@ function RouteComponent() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div
-        className="min-h-12 border-b border-border sticky top-0 flex flex-row flex-wrap items-center justify-between px-3 py-2 gap-2"
-        data-slot="conversation-header"
-      >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <SidebarToggle />
-          {agentId ? (
-            <ChannelAvatar participantIds={[agentId]} size={22} />
-          ) : null}
-          <span
-            className={cn(
-              "min-w-0 text-sm tracking-tight truncate",
-              agentId ? null : "text-muted-foreground",
-            )}
-          >
-            {agentId ? (bot?.name ?? "") : "Picking a Bot"}
-          </span>
-        </div>
-      </div>
+      <ConversationHeader>
+        {agentId ? (
+          <ChannelAvatar participantIds={[agentId]} size={24} />
+        ) : null}
+        <ConversationTitle
+          className={agentId ? undefined : "font-normal text-muted-foreground"}
+        >
+          {agentId ? (bot?.name ?? "") : "Picking a Bot"}
+        </ConversationTitle>
+      </ConversationHeader>
       <ConversationView
         busy
         disabled

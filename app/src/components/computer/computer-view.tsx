@@ -1,9 +1,15 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
-import { IconLock, IconWorld, IconX } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconLock,
+  IconWorld,
+  IconX,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFittedWidth } from "@/components/browser/fitted-window";
+import { Button } from "@/components/ui/button";
 import {
   botBrowserKeys,
   botBrowserStateQueryOptions,
@@ -19,6 +25,7 @@ import {
   type Screenshot,
 } from "@/lib/computers/screen";
 import { useComputerControl } from "@/lib/computers/use-control";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { ChannelAvatar } from "../channels/avatar";
 import { BotBrowserBar, BotRecordPanel } from "./bot-browser";
@@ -272,7 +279,7 @@ function BrowserWindow({
       {/* Clipped rather than hidden: a hidden overflow would let this shrink below the screen's own floor. */}
       <div
         ref={frame}
-        className="flex w-full min-w-0 flex-col overflow-clip rounded-xl border border-border"
+        className="flex w-full min-w-0 flex-col overflow-clip rounded-row border border-hairline"
         style={width === undefined ? undefined : { width }}
       >
         <BotBrowserBar botId={botId} state={bar} onNavigated={onNavigated}>
@@ -406,6 +413,7 @@ export function ComputerView({
     control,
     busy: changingControl,
     change: changeControl,
+    problem: controlProblem,
     refresh: refreshControl,
     someoneElse,
   } = useComputerControl(computerId, !settled);
@@ -715,7 +723,7 @@ export function ComputerView({
       src={`data:image/png;base64,${drawn.base64}`}
       alt="What the Bot is looking at"
       // Keep unexpected screenshot dimensions inside the reserved frame.
-      className="absolute inset-0 h-full w-full object-contain opacity-100 transition-opacity duration-300 starting:opacity-0"
+      className="absolute inset-0 h-full w-full object-contain opacity-100 transition-opacity duration-slow ease-out starting:opacity-0"
     />
   ) : null;
 
@@ -745,7 +753,7 @@ export function ComputerView({
           where the card is wide in the conversation. */}
       <figure
         ref={previewRef}
-        className="@container overflow-hidden rounded-2xl border bg-background"
+        className="@container liquid-card overflow-hidden rounded-card"
       >
         {/*
           The card read as a browser window: where it is, as an address bar says it (the site in ink, the rest of the
@@ -753,7 +761,7 @@ export function ComputerView({
           it is now rather than of a turn that is over. With no page open, whose browser it is.
         */}
         {address || name ? (
-          <figcaption className="flex h-8 items-center gap-2 border-b bg-sidebar px-3 text-xs">
+          <figcaption className="flex h-8 items-center gap-2 px-3 text-xs">
             {address ? (
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 {address.secure ? (
@@ -781,7 +789,7 @@ export function ComputerView({
             {showScreen && !settled ? (
               <span
                 aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-indigo-500 motion-safe:animate-pulse"
+                className="size-1.5 shrink-0 rounded-full bg-ring motion-safe:animate-pulse"
               />
             ) : null}
           </figcaption>
@@ -804,7 +812,7 @@ export function ComputerView({
              * the states where they most want it. With nothing to draw the full-size view shows these
              * same words, and the wheel below them.
              */
-            className="relative block w-full cursor-pointer bg-muted"
+            className="relative block w-full cursor-pointer bg-muted outline-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring) focus-visible:after:ring-inset"
             style={frameStyle}
             aria-label="Open the Bot's screen full size"
           >
@@ -812,7 +820,7 @@ export function ComputerView({
 
             {/* Whose hands are on it, said on the picture itself. Whose computer it is, the frame above says. */}
             {wheelHere ? (
-              <span className="absolute right-2 bottom-2 rounded-full border bg-popover px-2.5 py-1 font-medium text-popover-foreground text-xs shadow-sm">
+              <span className="absolute right-2 bottom-2 rounded-full border border-hairline bg-popover px-2.5 py-1 font-medium text-popover-foreground text-xs shadow-glass-1">
                 You have control
               </span>
             ) : null}
@@ -831,7 +839,7 @@ export function ComputerView({
           {!settled && !(driving && !control?.transitioning) ? (
             // Solid, not frosted: a blur over a screen that keeps changing is redrawn with every frame of it.
             <div
-              className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 rounded-xl border bg-popover py-1.5 pr-1.5 pl-3 text-popover-foreground shadow-lg"
+              className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 rounded-row border border-hairline bg-popover py-1.5 pr-1.5 pl-3 text-popover-foreground shadow-glass-2"
               data-slot="control-strip"
             >
               <span className="flex min-w-0 items-center gap-2 text-xs @sm:text-sm">
@@ -840,20 +848,34 @@ export function ComputerView({
                     <ChannelAvatar participantIds={[computerId]} size={18} />
                   </span>
                 ) : null}
-                <span className="min-w-0 truncate">
-                  {!control
-                    ? "Checking who has control…"
-                    : control.transitioning
-                      ? "Finishing the current action…"
-                      : someoneElse
-                        ? "Someone else has control."
-                        : // Who holds the wheel, which is always true; whether it is acting right now, the page shows.
-                          `${name ?? "The Bot"} has control`}
+                {/* One line either way: what went wrong with the wheel takes the place of who has
+                    it, in full on hover, instead of a second line that covered the screen. */}
+                <span
+                  className={cn(
+                    "min-w-0",
+                    controlProblem
+                      ? "line-clamp-2 text-destructive text-xs"
+                      : "truncate",
+                  )}
+                  role={controlProblem ? "alert" : undefined}
+                  title={controlProblem ?? undefined}
+                >
+                  {controlProblem
+                    ? controlProblem
+                    : !control
+                      ? "Checking who has control…"
+                      : control.transitioning
+                        ? "Finishing the current action…"
+                        : someoneElse
+                          ? "Someone else has control."
+                          : // Who holds the wheel, which is always true; whether it is acting right now, the page shows.
+                            `${name ?? "The Bot"} has control`}
                 </span>
               </span>
               <ComputerControlButton
                 computerId={computerId}
                 onTakeControl={openExpanded}
+                problemElsewhere
                 prominent
               />
             </div>
@@ -862,7 +884,7 @@ export function ComputerView({
 
         {/* The request reason appears above the always-available ownership controls. */}
         {!driving && !settled && control?.requested ? (
-          <div className="flex items-start justify-between gap-3 border-t bg-amber-500/10 px-3 py-2 text-sm">
+          <div className="m-3 flex items-start justify-between gap-3 rounded-row border border-hairline bg-warning/10 px-3 py-2 text-sm">
             <span>
               <strong className="font-medium">The Bot needs you.</strong>{" "}
               {reason}
@@ -874,7 +896,7 @@ export function ComputerView({
           <div className="px-3 pb-2 text-sm">
             <button
               type="button"
-              className="underline"
+              className="rounded-xs underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
               disabled={changingControl}
               onClick={() => void changeControl?.("cancel")}
             >
@@ -910,7 +932,7 @@ export function ComputerView({
         */}
         {control?.secretWanted ? (
           <form
-            className="border-t bg-muted/40 px-3 py-2 text-sm"
+            className="liquid-inset m-3 rounded-row p-3 text-sm"
             onSubmit={async (event) => {
               event.preventDefault();
               if (!secret || sendingSecret) return;
@@ -928,7 +950,7 @@ export function ComputerView({
               <span className="font-medium">The Bot needs </span>
               <span>{control.secretWanted}</span>
             </label>
-            <div className="mt-1.5 flex gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <input
                 id="openbot-secret"
                 type="password"
@@ -938,15 +960,16 @@ export function ComputerView({
                 autoCorrect="off"
                 spellCheck={false}
                 placeholder="Never shown to the Bot"
-                className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1 text-sm"
+                className="liquid-field h-9 min-w-0 flex-1 px-3 text-sm"
               />
-              <button
+              <Button
                 type="submit"
                 disabled={!secret || sendingSecret}
-                className="shrink-0 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                className="shrink-0"
+                size="sm"
               >
                 {sendingSecret ? "Sending…" : "Send to the page"}
-              </button>
+              </Button>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               This goes straight to the page. It isn't shown in the
@@ -965,7 +988,7 @@ export function ComputerView({
           quietly waiting on them.
         */}
         {!settled && driving && !control?.transitioning ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-amber-500/10 px-3 py-2">
+          <div className="m-3 flex flex-wrap items-center justify-between gap-2 rounded-row border border-hairline bg-warning/10 px-3 py-2">
             <span className="text-sm">
               <strong className="font-medium">You have control.</strong> The Bot
               waits until you hand it back. Open the screen to click and type.
@@ -1029,7 +1052,7 @@ export function ComputerView({
                 past it and the view scrolls, so Record is always reachable.
               */}
             <div
-              className={`relative m-auto flex w-full min-w-0 shrink-0 flex-col rounded-2xl bg-background shadow-2xl ring-1 ring-black/5 dark:ring-white/10 ${settled ? "p-3 sm:max-w-[70vw] sm:p-4" : "min-h-[calc(100svh-1rem)] gap-4 p-3 sm:min-h-[calc(100svh-2rem)] lg:h-[calc(100svh-2rem)] lg:flex-row"}`}
+              className={`relative m-auto flex w-full min-w-0 shrink-0 flex-col rounded-float border border-hairline bg-background shadow-glass-3 ${settled ? "p-3 sm:max-w-[70vw] sm:p-4" : "min-h-[calc(100svh-1rem)] gap-4 p-3 sm:min-h-[calc(100svh-2rem)] lg:h-[calc(100svh-2rem)] lg:flex-row"}`}
             >
               {/*
                   The way back to the conversation. A live view fills the window, so the backdrop
@@ -1048,9 +1071,9 @@ export function ComputerView({
                   onClick={() => setExpanded(false)}
                   aria-label="Close the Bot's screen"
                   title="Close (Esc)"
-                  className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="rounded-full p-1.5 text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed max-md:p-3"
                 >
-                  <IconX className="size-5" aria-hidden />
+                  <IconX className="size-5" aria-hidden stroke={1.75} />
                 </button>
               </div>
               <BrowserWindow
@@ -1066,7 +1089,7 @@ export function ComputerView({
                   wheel below is the reason this view opens at all in that state.
                 */}
                 <div
-                  className={`relative min-h-0 ${settled ? "max-h-[75vh] overflow-auto rounded-xl bg-muted" : "w-full overflow-hidden"} ${showLiveScreen ? "bg-black" : settled ? "" : "bg-background"}`}
+                  className={`relative min-h-0 ${settled ? "max-h-[75vh] overflow-auto rounded-row bg-muted" : "w-full overflow-hidden"} ${showLiveScreen ? "bg-black" : settled ? "" : "bg-background"}`}
                 >
                   {settled && drawn ? (
                     /*
@@ -1105,7 +1128,7 @@ export function ComputerView({
                       {reconnecting && !streamProblem ? (
                         <span
                           role="status"
-                          className="absolute top-2 left-2 rounded-full bg-black/60 px-2.5 py-1 font-medium text-white text-xs backdrop-blur-sm"
+                          className="absolute top-2 left-2 rounded-full bg-black/70 px-2.5 py-1 font-medium text-white text-xs"
                         >
                           Reconnecting…
                         </span>
@@ -1121,7 +1144,7 @@ export function ComputerView({
                           <span>{streamProblem}</span>
                           <button
                             type="button"
-                            className="underline"
+                            className="rounded-xs underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
                             onClick={() => {
                               setStreamProblem(null);
                               setRetryKey((value) => value + 1);
@@ -1202,9 +1225,16 @@ export function ComputerView({
                 {settled ? null : botBrowser.data ? (
                   <BotRecordPanel botId={computerId} state={botBrowser.data} />
                 ) : botBrowser.error ? (
-                  <p className="text-destructive text-sm" role="alert">
-                    Couldn't load the Bot's browser. Close this and open it
-                    again.
+                  <p className="flex items-start gap-2 text-sm" role="alert">
+                    <IconAlertTriangle
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-destructive"
+                      stroke={1.75}
+                    />
+                    <span>
+                      Couldn't load the Bot's browser. Close this and open it
+                      again.
+                    </span>
                   </p>
                 ) : null}
               </WheelColumn>

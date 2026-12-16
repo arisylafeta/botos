@@ -50,7 +50,7 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
           The strictest matching rule wins. An "ask" rule beats an "allow" rule.
           Rules for every Bot are in{" "}
           <Link
-            className="underline underline-offset-4"
+            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             to="/settings/approvals"
           >
             Settings → Approvals

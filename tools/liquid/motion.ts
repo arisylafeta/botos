@@ -6,7 +6,7 @@
  *
  *   bun tools/liquid/motion.ts --base http://127.0.0.1:4411 --scenario <name|all> --out /tmp/motion \
  *     [--route /path] [--viewport desktop|mobile] [--theme light|dark] [--reduced-motion] \
- *     [--frames] [--trace] [--fps-frames 12] [--list]
+ *     [--frames] [--trace] [--fps-frames 12] [--list] [--scenarios-file path.ts]
  *   bun tools/liquid/motion.ts --compare a/metrics.json b/metrics.json   (or two --out dirs)
  *
  * Per scenario, in <out>/<scenario>/:
@@ -961,6 +961,15 @@ function loadMetrics(p: string): Record<string, unknown>[] {
 
 // ── main ───────────────────────────────────────────────────────────────────────────────────────
 const { flags, positional } = parseArgs(process.argv.slice(2));
+
+// An area's own scenarios, kept in a file of its own so areas do not all append to the list above:
+//   --scenarios-file tools/liquid/scenarios-chat.ts   (default export: Scenario[])
+if (flags["scenarios-file"]) {
+  const extra = await import(
+    new URL(String(flags["scenarios-file"]), `file://${process.cwd()}/`).href
+  );
+  SCENARIOS.push(...(extra.default as Scenario[]));
+}
 
 if (flags.list) {
   for (const s of SCENARIOS)

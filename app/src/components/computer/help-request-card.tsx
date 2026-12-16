@@ -139,16 +139,16 @@ export function HelpRequestCard({
     <Item
       size="sm"
       variant="outline"
-      // Framed in both themes, as every card in a conversation is: a row's outline drops its border in dark.
-      className="my-2 w-full max-w-2xl rounded-xl dark:border-border"
+      // A card, as every card in a conversation is: the outline variant draws it.
+      className="my-2 w-full max-w-2xl rounded-card"
       data-help-request={toolCallId}
       role={silent ? "status" : undefined}
     >
       <ItemMedia variant="icon">
         {ended.done ? (
-          <IconCircleCheck className="text-emerald-600 dark:text-emerald-400" />
+          <IconCircleCheck className="text-success" />
         ) : (
-          <IconAlertTriangle className="text-amber-600 dark:text-amber-400" />
+          <IconAlertTriangle className="text-warning" />
         )}
       </ItemMedia>
       <ItemContent>

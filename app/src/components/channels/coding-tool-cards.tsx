@@ -11,8 +11,8 @@ import {
 } from "@tabler/icons-react";
 import { structuredPatch } from "diff";
 import { type ReactNode, useState } from "react";
-import { byPosition } from "@/components/gallery/positions";
 import { Badge, GalleryFrame } from "@/components/gallery/frame";
+import { byPosition } from "@/components/gallery/positions";
 import { Button } from "@/components/ui/button";
 import type { Look } from "@/lib/copilot/coding-calls";
 import { asText, flaggedFailure } from "@/lib/plugins/tool-result";
@@ -105,9 +105,9 @@ function CodingFrame({
   return (
     <section
       aria-label={label}
-      className="my-1.5 flex w-full min-w-0 flex-col gap-2 rounded-xl border border-border bg-sidebar p-2"
+      className="liquid-card my-1.5 flex w-full min-w-0 flex-col gap-1.5 rounded-card p-1.5"
     >
-      <header className="flex h-8 min-w-0 items-center gap-2 px-1 text-xs">
+      <header className="flex h-8 min-w-0 items-center gap-2 px-1.5 text-xs">
         <span aria-hidden className="shrink-0 text-muted-foreground">
           {icon}
         </span>
@@ -115,7 +115,7 @@ function CodingFrame({
         {aside}
       </header>
       {children ? (
-        <div className="min-w-0 overflow-hidden rounded-md border border-border bg-background">
+        <div className="liquid-inset min-w-0 overflow-hidden rounded-[8px]">
           {children}
         </div>
       ) : null}
@@ -134,7 +134,7 @@ function OutcomeStatus({
 }) {
   if (outcome.state === "running")
     return (
-      <span className="tool-line-running shrink-0 text-xs text-muted-foreground">
+      <span className="tool-line-running shrink-0 text-muted-foreground text-xs">
         {running}
       </span>
     );
@@ -146,7 +146,7 @@ function OutcomeStatus({
     );
   if (outcome.state === "failed")
     return (
-      <span className="shrink-0 text-xs text-amber-600 dark:text-amber-500">
+      <span className="shrink-0 text-xs text-warning">
         {outcome.exitCode === undefined
           ? "Didn't work"
           : `Exit code ${outcome.exitCode}`}
@@ -250,15 +250,15 @@ function diffRows(before: string, after: string): DiffRow[] {
 }
 
 const ROW_TONES = {
-  add: "bg-emerald-500/10 dark:bg-emerald-500/15",
-  del: "bg-red-500/10 dark:bg-red-500/15",
+  add: "bg-success/12",
+  del: "bg-destructive/12",
   same: "text-muted-foreground",
   gap: "text-muted-foreground",
 } as const;
 
 const MARK_TONES = {
-  add: "text-emerald-700 dark:text-emerald-400",
-  del: "text-red-700 dark:text-red-400",
+  add: "text-success",
+  del: "text-destructive",
 } as const;
 
 const DIFF_ROWS = 12;
@@ -414,12 +414,12 @@ export function TodoCard({ todos }: { todos: readonly Todo[] }) {
               <span
                 aria-hidden
                 className={cn(
-                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[5px] border text-[10px]",
+                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-xs border text-xs leading-none",
                   status === "completed"
-                    ? "border-transparent bg-emerald-500 text-white"
+                    ? "border-transparent bg-success text-background"
                     : status === "in_progress"
                       ? "border-foreground/60"
-                      : "border-border",
+                      : "border-foreground/25",
                 )}
               >
                 {status === "completed" ? (

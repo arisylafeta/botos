@@ -263,7 +263,8 @@ function conversationRoutes(path: string) {
 }
 
 test.each([
-  ["a conversation with one Bot", "/channel/c-1", "Channel"],
+  // The name while the conversation loads, in the glossary's word for it.
+  ["a conversation with one Bot", "/channel/c-1", "Conversation"],
   ["a group conversation", "/group/g-1", "Group"],
   ["a new conversation", "/channel/new", "To:"],
 ])("%s has its conversation header", async (_name, path, heading) => {

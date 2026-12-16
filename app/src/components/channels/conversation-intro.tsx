@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { BotOrb } from "@/components/agents/bot-orb";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ShimmerBar } from "@/components/liquid";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 
@@ -53,12 +53,14 @@ export function ConversationIntro({
         />
       </div>
       <div className="min-w-0">
-        <h1 className="font-bold text-3xl tracking-tight">{agent.name}</h1>
+        <h1 className="font-semibold text-2xl leading-8 tracking-[-0.018em]">
+          {agent.name}
+        </h1>
         {/* Two lines at most: a role can run to a paragraph, and the intro introduces, it doesn't brief.
             The whole role is on the Bot's page and in the detail pane. */}
         {about ? (
           <p
-            className="mt-1 line-clamp-2 max-w-[60ch] text-muted-foreground"
+            className="mt-1 line-clamp-2 max-w-[60ch] text-muted-foreground leading-6"
             title={about}
           >
             {about}
@@ -66,7 +68,7 @@ export function ConversationIntro({
         ) : null}
         {personal ? null : (
           <div className="mt-3 flex flex-wrap gap-2">
-            <span className="inline-flex h-6.5 items-center rounded-lg bg-muted px-2.5 font-semibold text-[13px] text-muted-foreground">
+            <span className="liquid-inset inline-flex h-6 items-center rounded-full px-2.5 font-medium text-muted-foreground text-xs">
               {agent.visibility === "public" ? "Public" : "Private"}
             </span>
           </div>
@@ -96,20 +98,20 @@ export function ConversationIntroPlaceholder() {
     >
       <div className="relative isolate grid shrink-0 place-items-center">
         <div className="orb-pattern" />
-        <Skeleton className="size-24 rounded-full" />
+        <ShimmerBar h={96} round w={96} />
       </div>
       <div className="min-w-0 flex-1">
         {/* The heading's line, then two lines of role, as `line-clamp-2` allows. */}
-        <div className="flex h-9 items-center">
-          <Skeleton className="h-7 w-48" />
+        <div className="flex h-8 items-center">
+          <ShimmerBar h={22} w={192} />
         </div>
         <div className="mt-1 flex h-12 max-w-[60ch] flex-col justify-around">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-2/3" />
+          <ShimmerBar h={12} />
+          <ShimmerBar h={12} w="66%" />
         </div>
         {personal ? null : (
           <div className="mt-3 flex">
-            <Skeleton className="h-6.5 w-16 rounded-lg" />
+            <ShimmerBar h={24} round w={64} />
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * One line for one thing a Bot did.
@@ -65,14 +66,12 @@ export function ToolLine({
   const tone = refused
     ? "text-destructive"
     : failed
-      ? "text-amber-600 dark:text-amber-500"
+      ? "text-warning"
       : "text-muted-foreground";
 
   const text = (
     <span
-      className={`inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-sm ${tone} ${
-        running ? "tool-line-running" : ""
-      }`}
+      className={`inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-sm ${tone}`}
     >
       {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
       {/*
@@ -83,9 +82,13 @@ export function ToolLine({
        * few words never shrinks at all, and only a long one is left free to wrap.
        */}
       <span
-        className={
-          label.length <= SHORT_LABEL ? "shrink-0 whitespace-nowrap" : "min-w-0"
-        }
+        className={cn(
+          label.length <= SHORT_LABEL
+            ? "shrink-0 whitespace-nowrap"
+            : "min-w-0",
+          // The words shimmer while the step runs; the icon beside them keeps its own colour.
+          running && "tool-line-running",
+        )}
       >
         {refused
           ? `Blocked: ${attempted ?? label}`
@@ -98,9 +101,7 @@ export function ToolLine({
                 : label}
       </span>
       {detail ? (
-        <span className="min-w-0 shrink-[100] truncate opacity-70">
-          {detail}
-        </span>
+        <span className="min-w-0 shrink-[100] truncate">{detail}</span>
       ) : null}
     </span>
   );
@@ -113,10 +114,10 @@ export function ToolLine({
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
        * of this component's React state.
        */}
-      <summary className="flex cursor-pointer list-none items-baseline gap-1.5">
+      <summary className="-mx-1.5 flex w-fit max-w-full cursor-pointer list-none items-baseline gap-1.5 rounded-[8px] px-1.5 py-0.5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden
-          className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform"
+          className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
         >
           ▸
         </span>
@@ -127,7 +128,7 @@ export function ToolLine({
        * server wrote for a model, so its `#` is a section marker rather than a page title.
        */}
       <div
-        className={`mt-2 border-l pl-3 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
+        className={`liquid-inset mt-2 rounded-[8px] px-3 py-2 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
       >
         {children}
       </div>

@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { deleteChannelMutationOptions } from "@/lib/channels/mutations";
 import { openingOf } from "@/lib/voice/cut";
 
@@ -66,47 +66,42 @@ export function DeleteConversationDialog({
     if (open) reset();
   }, [open, reset]);
 
+  /*
+   * The kit's Close part runs this before it closes: the pane stays up and the answer shows it is
+   * working while the promise is out, closes when it resolves, and stays open when it rejects. So
+   * a refused delete throws here, and the reason (on the mutation) is drawn in the pane.
+   */
   const confirm = async () => {
     if (leave) await leave();
-    try {
-      await deleteChannel.mutateAsync(channelId);
-    } catch {
-      // The error is on the mutation and rendered below; leaving it open says "not done".
-      return;
-    }
-    onOpenChange(false);
+    await deleteChannel.mutateAsync(channelId);
   };
+  const theme = useGlassTheme();
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{deleteConversationQuestion(title)}</DialogTitle>
-          <DialogDescription>
-            It disappears for everyone in the conversation.
-          </DialogDescription>
-        </DialogHeader>
+    // The kit's glass pane, laid out as an alert: Cancel first, the answer that does it last. The
+    // person pressed Delete to get here, so the answer is the main action, not a red one.
+    <GlassDialog
+      key={theme}
+      onOpenChange={(next) => onOpenChange(next)}
+      open={open}
+    >
+      <GlassDialogContent dim={0.32} tint={0.8}>
+        <GlassDialogTitle>{deleteConversationQuestion(title)}</GlassDialogTitle>
+        <GlassDialogDescription>
+          It disappears for everyone in the conversation.
+        </GlassDialogDescription>
         {deleteChannel.error ? (
-          <p className="text-destructive text-sm">
+          <p className="mt-2 text-destructive text-sm" role="alert">
             {deleteChannel.error.message}
           </p>
         ) : null}
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
-            Cancel
-          </Button>
-          <Button
-            disabled={deleteChannel.isPending}
-            onClick={() => {
-              void confirm();
-            }}
-            size="sm"
-            variant="destructive"
-          >
+        <GlassDialogFooter>
+          <GlassDialogClose>Cancel</GlassDialogClose>
+          <GlassDialogClose action={confirm} variant="solid">
             {deleteChannel.isPending ? "Deleting…" : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }

@@ -125,14 +125,14 @@ export function SuggestionRow({
         <span key="when">{relativeTime(suggestion.createdAt)}</span>,
         suggestion.sourceLink ? (
           <a
-            className="inline-flex items-center gap-0.5 hover:text-foreground"
+            className="inline-flex items-center gap-0.5 rounded-xs transition-colors duration-fast ease-out hover:text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             href={suggestion.sourceLink}
             key="open"
             rel="noreferrer"
             target="_blank"
           >
             {site ? `Open ${site}` : "Open"}
-            <IconArrowUpRight aria-hidden className="size-3" />
+            <IconArrowUpRight aria-hidden className="size-3" stroke={1.75} />
           </a>
         ) : null,
         error ? (

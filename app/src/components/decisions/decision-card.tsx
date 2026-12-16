@@ -3,10 +3,11 @@ import { type RegisterableHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Badge, type Tone } from "@/components/gallery/frame";
-import { Button } from "@/components/ui/button";
+import { PrimaryButton } from "@/components/liquid";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNewestDecision } from "./newest-decision";
+import "@/components/channels/chat-liquid.css";
 
 /** One answer a person can give. */
 export type DecisionOption = {
@@ -135,14 +136,19 @@ export function DecisionCard({
   return (
     <figure
       ref={card}
-      className="my-2 w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-card dark:border-transparent"
+      // Glass while it waits on the person (the thing on the screen to reach for), a plain card
+      // once it is answered and has become part of the record.
+      className={cn(
+        "my-2 w-full max-w-2xl overflow-hidden rounded-card",
+        waiting ? "chat-glass chat-glass-inline" : "liquid-card",
+      )}
       data-slot="decision-card"
     >
-      <figcaption className="flex items-start gap-4 px-4 pt-3 pb-2">
+      <figcaption className="flex items-start gap-4 px-4 pt-4 pb-2">
         <div className="min-w-0 flex-1">
           <p className="font-medium text-sm">{title}</p>
           {caption ? (
-            <p className="mt-0.5 text-muted-foreground text-xs">{caption}</p>
+            <p className="mt-0.5 text-muted-foreground text-sm">{caption}</p>
           ) : null}
         </div>
         {/* Swapped in place, so the badge's change of word is the only thing that moves. */}
@@ -184,15 +190,15 @@ export function DecisionCard({
             {/* A fieldset is as wide as its longest word unless told otherwise, which clipped a long link. */}
             <fieldset
               aria-label={title}
-              className="min-w-0 border-border border-t"
+              className="flex min-w-0 flex-col gap-0.5 px-1.5"
             >
               {options.map((option, index) => (
                 <label
                   className={cn(
-                    "flex w-full cursor-pointer items-start gap-3 border-border border-b px-4 py-2.5 transition-colors duration-150 has-[:focus-visible]:bg-foreground/5",
+                    "flex w-full cursor-pointer items-start gap-3 rounded-row px-2.5 py-2.5 transition-colors duration-fast ease-out has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-(--focus-ring)",
                     picked === option.value
-                      ? "bg-primary/[0.06]"
-                      : "hover:bg-foreground/[0.03]",
+                      ? "bg-surface-selected"
+                      : "hover:bg-surface-hover active:bg-surface-pressed",
                   )}
                   key={option.value}
                 >
@@ -217,7 +223,7 @@ export function DecisionCard({
                     </span>
                     {option.description ? (
                       <span
-                        className="mt-0.5 block break-words text-muted-foreground text-xs"
+                        className="mt-0.5 block break-words text-muted-foreground text-xs max-sm:text-sm"
                         id={`${id}-${index}`}
                       >
                         {option.description}
@@ -230,8 +236,8 @@ export function DecisionCard({
               {other ? (
                 <div
                   className={cn(
-                    "flex w-full items-center gap-3 border-border border-b px-4 py-2.5 transition-colors duration-150",
-                    picked === OTHER && "bg-primary/[0.06]",
+                    "flex w-full items-center gap-3 rounded-row px-2.5 py-2.5 transition-colors duration-fast ease-out has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-(--focus-ring)",
+                    picked === OTHER && "bg-surface-selected",
                   )}
                 >
                   <input
@@ -270,14 +276,16 @@ export function DecisionCard({
                 {error}
               </p>
             ) : null}
-            <div className="flex justify-end px-4 py-2.5">
-              <Button disabled={!canSend} onClick={send}>
+            <div className="flex flex-wrap justify-end gap-2 px-4 pt-2 pb-4">
+              {/* The card's one answer, in the kit's tinted glass: its words change with the row
+                  picked, and the glass blurs one label out and the next in. */}
+              <PrimaryButton disabled={!canSend} onClick={send} pull={false}>
                 {submitting
                   ? "Sending…"
                   : picked === OTHER
                     ? "Send"
                     : (pickedOption?.label ?? "Send")}
-              </Button>
+              </PrimaryButton>
             </div>
           </motion.div>
         ) : null}
@@ -292,16 +300,20 @@ export function DecisionCard({
             style={{ overflow: "hidden" }}
             transition={{ ...fold, delay: reduceMotion ? 0 : 0.06 }}
           >
-            <p className="flex min-w-0 items-center gap-2 border-border border-t px-4 py-2.5 text-sm">
+            <p className="flex min-w-0 items-center gap-2 px-4 pt-1 pb-4 text-sm">
               <IconCheck
                 aria-hidden
-                className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                className="size-4 shrink-0 text-success"
+                stroke={1.75}
               />
               <span className="font-medium">
                 {answer.choice ?? answer.label}
               </span>
               {answer.note ? (
-                <span className="min-w-0 truncate text-muted-foreground">
+                <span
+                  className="min-w-0 truncate text-muted-foreground"
+                  title={answer.note}
+                >
                   “{answer.note}”
                 </span>
               ) : null}
@@ -319,10 +331,17 @@ function Dot({ on }: { on: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "mt-0.5 size-3.5 shrink-0 rounded-full border transition-[border-width,border-color] duration-150",
-        on ? "border-[4.5px] border-primary" : "border-foreground/25",
+        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border transition-colors duration-fast ease-out",
+        on ? "border-primary bg-primary" : "border-foreground/25",
       )}
-    />
+    >
+      <span
+        className={cn(
+          "size-1.5 rounded-full bg-primary-foreground transition-opacity duration-fast ease-out",
+          on ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </span>
   );
 }
 
@@ -332,7 +351,7 @@ function Key({ index }: { index: number }) {
   return (
     <kbd
       aria-hidden
-      className="ml-auto shrink-0 px-1 font-mono text-muted-foreground text-xs leading-5"
+      className="liquid-inset ml-auto shrink-0 rounded-xs px-1.5 font-mono text-muted-foreground text-xs leading-5"
     >
       {index + 1}
     </kbd>

@@ -1,3 +1,4 @@
+import { IconCheck } from "@tabler/icons-react";
 import { z } from "zod";
 import type { GalleryComponent } from "@/lib/copilot/gallery-registry";
 import { Badge, FigureLink, GalleryFrame, type Tone } from "./frame";
@@ -44,11 +45,13 @@ export function RecordCard({
       caption={subtitle}
       title={title}
     >
-      <dl className="grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         {byPosition(fields).map(({ item: field, key }) => (
           // Keyed by position: a label is still being typed while the card draws.
           <div className="contents" key={key}>
-            <dt className="truncate text-muted-foreground">{field.label}</dt>
+            <dt className="truncate text-muted-foreground" title={field.label}>
+              {field.label}
+            </dt>
             {/* Field values wrap because truncation can hide the reported data. */}
             <dd className="min-w-0 break-words">
               <GalleryMarkdown>{field.value}</GalleryMarkdown>
@@ -105,7 +108,7 @@ export function MetricsCard({
             <p className="truncate text-xs text-muted-foreground">
               {metric.label}
             </p>
-            <p className="mt-0.5 text-xl font-semibold tabular-nums">
+            <p className="mt-0.5 break-words text-xl font-semibold tabular-nums">
               {metric.value}
             </p>
             {metric.change ? (
@@ -167,13 +170,13 @@ export function ChecklistCard({
           <li className="flex items-start gap-2.5 text-sm" key={key}>
             <span
               aria-hidden="true"
-              className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[5px] border text-[10px] ${
+              className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-xs border ${
                 item.done
-                  ? "border-transparent bg-emerald-500 text-white"
+                  ? "border-transparent bg-success text-background"
                   : "border-border"
               }`}
             >
-              {item.done ? "✓" : ""}
+              {item.done ? <IconCheck className="size-3" stroke={2.5} /> : null}
             </span>
             {/*
              * Done is the tick and a muted line, never a line through it. A strike reads as deleted,
