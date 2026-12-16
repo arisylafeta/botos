@@ -1,4 +1,4 @@
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconLayoutDashboard } from "@tabler/icons-react";
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import type * as React from "react";
 import { ADMIN_SECTIONS } from "@/components/admin/admin-sections";
@@ -16,6 +16,12 @@ import {
 
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 const adminLinkOptions = { to: "/admin" } satisfies LinkOptions;
+
+/** The page you are on: the selected fill, a heavier name and its mark at full strength. */
+const ACTIVE = {
+  className:
+    "bg-[var(--surface-selected,var(--sidebar-accent))] font-medium text-sidebar-accent-foreground [&_svg]:text-foreground",
+};
 
 /**
  * Admin's rail: Overview, then the same groups, in the same order, as the overview page. Both draw
@@ -42,7 +48,10 @@ export function AdminSidebar({
             <SidebarMenuButton
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
-                  <IconArrowLeft className="mr-2 h-4 w-4" />
+                  <IconArrowLeft
+                    className="mr-2 text-muted-foreground"
+                    stroke={1.75}
+                  />
                   Back to app
                 </Link>
               )}
@@ -50,8 +59,8 @@ export function AdminSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
+      <SidebarContent className="gap-0 pb-2">
+        <SidebarGroup className="py-1">
           <SidebarMenu>
             <SidebarMenuItem>
               {/*
@@ -63,9 +72,13 @@ export function AdminSidebar({
                   <Link
                     {...adminLinkOptions}
                     activeOptions={{ exact: true }}
-                    activeProps={{ className: "bg-foreground/5" }}
+                    activeProps={ACTIVE}
                     {...props}
                   >
+                    <IconLayoutDashboard
+                      className="mr-2 text-muted-foreground"
+                      stroke={1.75}
+                    />
                     Overview
                   </Link>
                 )}
@@ -74,19 +87,32 @@ export function AdminSidebar({
           </SidebarMenu>
         </SidebarGroup>
         {ADMIN_SECTIONS.map((group) => (
-          <SidebarGroup key={group.title}>
-            <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
-            <SidebarMenu className="gap-px">
+          <SidebarGroup
+            /*
+             * A group of one page is that page: a heading above it would say its name twice
+             * (Routines, then Routines). It sits as a row of its own at the same rhythm, so the
+             * headings left are the ones that gather something.
+             */
+            className={group.items.length > 1 ? "pt-3 pb-1" : "py-1"}
+            key={group.title}
+          >
+            {group.items.length > 1 ? (
+              <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
+            ) : null}
+            <SidebarMenu className="gap-0.5">
               {group.items.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     render={(props) => (
                       <Link
                         {...item.linkOptions}
-                        activeProps={{ className: "bg-foreground/5" }}
+                        activeProps={ACTIVE}
                         {...props}
                       >
-                        <item.icon className="mr-2 h-4 w-4" />
+                        <item.icon
+                          className="mr-2 text-muted-foreground"
+                          stroke={1.75}
+                        />
                         {item.title}
                       </Link>
                     )}

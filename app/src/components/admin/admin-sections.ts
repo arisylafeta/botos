@@ -1,4 +1,5 @@
 import {
+  type Icon,
   IconBrain,
   IconBuildingBank,
   IconBulb,
@@ -10,7 +11,6 @@ import {
   IconZoomQuestion,
 } from "@tabler/icons-react";
 import type { LinkOptions } from "@tanstack/react-router";
-import type * as React from "react";
 import { managePaths } from "@/lib/manage-paths";
 import { primitive, VAULT } from "@/lib/primitives";
 
@@ -18,7 +18,7 @@ export type AdminEntry = {
   title: string;
   /** What the Admin overview says the page is for. The sidebar shows the title alone. */
   description: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: Icon;
   linkOptions: LinkOptions;
 };
 
@@ -41,7 +41,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: primitive("routines").label,
         description:
-          "Turn check-ins on or off, limit them, and see how often people start what Bots raise.",
+          "Turn check-ins on or off, set their limits, and see how people respond.",
         icon: primitive("routines").icon,
         linkOptions: { to: "/admin/proactive" },
       },
@@ -59,7 +59,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: "Automatic learning",
         description:
-          "Learn from finished conversations, review the skills it proposes, and choose whether people may share theirs.",
+          "Review and publish the skills OpenBot proposes from finished conversations.",
         icon: IconBulb,
         linkOptions: { to: "/admin/learning" },
       },
@@ -70,15 +70,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     items: [
       {
         title: team.pluginsLabel,
-        description:
-          "Connect services, choose which Bots can use them, and approve MCP servers.",
+        description: "Connect services and choose which Bots can use them.",
         icon: primitive("apps").icon,
         linkOptions: team.plugins(),
       },
       {
         title: "UI components",
-        description:
-          "Manage custom components that Bots can display in conversations.",
+        description: "Manage the components Bots display in conversations.",
         icon: IconLayoutGrid,
         linkOptions: { to: "/admin/components" },
       },
@@ -96,7 +94,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: "Computers",
         description:
-          "Manage the computers that run Bot tools, when idle ones stop, and where they can connect.",
+          "Manage the computers that run Bot tools and where they can connect.",
         icon: primitive("computer").icon,
         linkOptions: team.computers(),
       },
@@ -120,8 +118,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         /* Which of the two above, or Permissions, decides an action: they are what it asks about. */
         title: "What would happen",
-        description:
-          "Ask what OpenBot would do if a Bot took an action, and see which control decides.",
+        description: "Ask what OpenBot would do if a Bot took an action.",
         icon: IconZoomQuestion,
         linkOptions: { to: "/admin/what-if" },
       },
@@ -133,7 +130,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: team.auditLabel,
         description:
-          "Review actions taken in OpenBot and who took them, and record Bots' commands.",
+          "Review what Bots and people did, and record Bots' commands.",
         icon: primitive("activity").icon,
         linkOptions: team.audit(),
       },
@@ -162,21 +159,20 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: "Permissions",
         description:
-          "Choose what people may do with Bots, for everybody and per role or group.",
+          "Choose what people may do with Bots, for everyone or per group.",
         icon: IconLockAccess,
         linkOptions: { to: "/admin/permissions" },
       },
       {
         title: "Identity providers",
-        description:
-          "Configure your company’s sign-in provider for each email domain, and require SSO.",
+        description: "Set up your company’s sign-in provider and require SSO.",
         icon: IconBuildingBank,
         linkOptions: { to: "/admin/identity-providers" },
       },
       {
         title: "Providers",
         description:
-          "See which provider serves your Bots' models, and choose which models they may use.",
+          "See which provider serves your Bots and choose their models.",
         icon: IconBrain,
         linkOptions: { to: "/admin/providers" },
       },
