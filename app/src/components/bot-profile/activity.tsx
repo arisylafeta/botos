@@ -20,6 +20,7 @@ import {
   InlineError,
   Pill,
   RowsShimmer,
+  TABS_LEGIBLE,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { RowAction, RowActions, SegmentedTabs } from "@/components/liquid";
@@ -47,6 +48,7 @@ import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { proactiveSettingsQueryOptions } from "@/lib/proactive";
 import { relativeTime } from "@/lib/relative-time";
 import { routinesQueryOptions } from "@/lib/routines/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 const ICONS: Record<ActivityKind, typeof IconBell> = {
@@ -431,7 +433,7 @@ export function BotActivitySections({ agentId }: { agentId: string }) {
       <section>
         <SegmentedTabs
           aria-label="Activity"
-          className="max-w-full"
+          className={cn("max-w-full", TABS_LEGIBLE)}
           onValueChange={setPicked}
           options={[
             {

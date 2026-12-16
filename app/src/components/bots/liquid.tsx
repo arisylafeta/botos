@@ -96,6 +96,13 @@ export function auraStyle(colors: {
 export const GLASS_MENU_VEIL =
   "[&>[data-glass-list]]:rounded-[18px] [&>[data-glass-list]]:bg-[color-mix(in_oklch,var(--popover)_58%,transparent)]";
 
+/**
+ * For `SegmentedTabs`: the labels of the views that are not chosen, dark enough to read on the
+ * track. The kit's grey measures 3.9:1 there in light at 13px; this clears AA in both themes.
+ */
+export const TABS_LEGIBLE =
+  "[&_[role=radio][aria-checked=false]]:text-[color-mix(in_oklch,var(--foreground)_74%,transparent)]!";
+
 /** A card that holds content rather than rows. */
 export function BotCard({
   children,

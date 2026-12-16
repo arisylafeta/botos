@@ -14,6 +14,7 @@ import {
   InlineError,
   PrimaryAction,
   RowsShimmer,
+  TABS_LEGIBLE,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
@@ -41,6 +42,7 @@ import {
   teamBotsQueryOptions,
   unpublishTeamBotMutationOptions,
 } from "@/lib/team-bots";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 const list = (value: string) =>
@@ -290,7 +292,7 @@ function PublishDialog({
       {/* Two answers, so both are on show: a list that opens would hide one behind a press. */}
       <SegmentedTabs
         aria-label="Published to"
-        className="w-full"
+        className={cn("w-full", TABS_LEGIBLE)}
         onValueChange={setAudience}
         options={AUDIENCES}
         value={audience}
