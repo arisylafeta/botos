@@ -1,0 +1,729 @@
+#!/usr/bin/env bun
+// biome-ignore-all lint/suspicious/noExplicitAny: preview-only dev tooling around Playwright and untyped API JSON
+// biome-ignore-all lint/style/noNonNullAssertion: preview-only dev tooling
+/**
+ * Record and measure UI motion in OpenBot: video + extracted frames + FPS / long tasks / CLS.
+ *
+ *   bun tools/liquid/motion.ts --base http://127.0.0.1:4411 --scenario <name|all> --out /tmp/motion \
+ *     [--route /path] [--viewport desktop|mobile] [--theme light|dark] [--reduced-motion] \
+ *     [--frames] [--trace] [--fps-frames 12] [--list]
+ *   bun tools/liquid/motion.ts --compare a/metrics.json b/metrics.json   (or two --out dirs)
+ *
+ * Per scenario, in <out>/<scenario>/:
+ *   video.webm        whole context recording (viewport size)
+ *   frames/*.png      N evenly spaced frames from the interaction window (ffmpeg), or with --frames
+ *                     a screenshot every ~33ms during run() instead (true frame sequence, slower).
+ *   metrics.json      {scenario, route, viewport, theme, reducedMotion, status, fps:{median,p5,min,frames},
+ *                      longTasks:{count,maxMs}, cls, durationMs, consoleErrors}
+ *   trace.zip         with --trace (open with `bunx playwright show-trace trace.zip`)
+ *
+ * Measurement covers only run(): window.__liquidMotion.start() before, stop() after.
+ * Headless chromium renders with software GL, so absolute FPS is lower than on a real GPU;
+ * compare runs against each other (before/after), not against 60.
+ *
+ * ── Adding a scenario ──────────────────────────────────────────────────────────────────────────
+ * Append to SCENARIOS: { name, route, description, viewport?: "mobile", setup?(page), run(page) }.
+ * setup() runs before measurement (navigate, open things); run() is the measured interaction.
+ * Throw skip("reason") when a locator is missing — the scenario is reported "skipped", not failed.
+ * Use role/aria locators; `first(page, what, ...candidates)` returns the first visible candidate.
+ */
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import {
+  CHROME,
+  chromium,
+  ensureSignedIn,
+  firstVisible,
+  parseArgs,
+  VIEWPORTS,
+  waitForApp,
+} from "./lib.ts";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Page = any;
+class Skip extends Error {}
+const skip = (reason: string) => new Skip(reason);
+
+async function first(
+  page: Page,
+  what: string,
+  ...cands: ((p: Page) => Page)[]
+) {
+  const loc = await firstVisible(page, cands);
+  if (loc) return loc;
+  throw skip(`no ${what} on ${new URL(page.url()).pathname}`);
+}
+const settle = (page: Page, ms = 350) => page.waitForTimeout(ms);
+const mod = process.platform === "darwin" ? "Meta" : "Control";
+
+export type Scenario = {
+  name: string;
+  route: string;
+  description: string;
+  viewport?: "desktop" | "mobile";
+  setup?: (page: Page) => Promise<void>;
+  run: (page: Page) => Promise<void>;
+};
+
+export const SCENARIOS: Scenario[] = [
+  {
+    name: "button-hover-press",
+    route: "/settings",
+    description: "Hover, press and release the first button in main.",
+    run: async (page) => {
+      const b = await first(page, "button", (p) =>
+        p.locator("main button:visible"),
+      );
+      const box = await b.boundingBox();
+      if (!box) throw skip("button has no box");
+      await page.mouse.move(box.x - 40, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+        steps: 8,
+      });
+      await settle(page, 300);
+      await page.mouse.down();
+      await settle(page, 200);
+      await page.mouse.move(box.x + box.width + 60, box.y + box.height / 2, {
+        steps: 4,
+      }); // release off-target: no click
+      await page.mouse.up();
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "tab-switch",
+    route: "/admin/audit",
+    description: "Click through the first tablist / radio group tabs.",
+    run: async (page) => {
+      const tabs = page.getByRole("tab");
+      let n = await tabs.count();
+      let list = tabs;
+      for (const alt of [
+        'main [role="radio"]',
+        "main [aria-pressed]",
+        "main [aria-selected]",
+      ]) {
+        if (n >= 2) break;
+        list = page.locator(alt);
+        n = await list.count();
+      }
+      if (n < 2) throw skip("no tabs or segmented control");
+      for (let i = 1; i < Math.min(n, 4); i++) {
+        await list.nth(i).click();
+        await settle(page, 400);
+      }
+      await list.nth(0).click();
+      await settle(page, 400);
+    },
+  },
+  {
+    name: "menu-open-close",
+    route: "/",
+    description:
+      "Open and close a dropdown menu (sidebar account menu, else any menu trigger).",
+    viewport: "desktop",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "menu trigger",
+        (p) => p.locator('[data-sidebar="footer"] [aria-haspopup="menu"]'),
+        (p) => p.locator('[aria-haspopup="menu"]:visible'),
+      );
+      await t.click();
+      await page.getByRole("menu").first().waitFor({ timeout: 1500 });
+      await settle(page, 500);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "popover-open-close",
+    route: "/admin/audit",
+    description:
+      "Open and close a popover (aria-haspopup=dialog trigger that is not a modal).",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "popover trigger",
+        (p) => p.locator('main [aria-haspopup="dialog"]:visible'),
+        (p) => p.locator("main [aria-expanded]:visible"),
+      );
+      await t.click();
+      await settle(page, 500);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "dialog-open-close",
+    route: "/settings",
+    description: "Open a settings row dialog and close it with Escape.",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "dialog trigger",
+        (p) => p.locator('main [aria-haspopup="dialog"]:visible'),
+        (p) =>
+          p
+            .locator("main")
+            .getByRole("button", { name: /change|edit|add|set|choose/i }),
+      );
+      await t.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 2000 })
+        .catch(() => {
+          throw skip("no dialog opened");
+        });
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "select-open",
+    route: "/admin/proactive",
+    description: "Open a select/combobox, move through options, close.",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "select",
+        (p) => p.locator("main").getByRole("combobox"),
+        (p) => p.locator('main [aria-haspopup="listbox"]:visible'),
+      );
+      await t.click();
+      await settle(page, 500);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await settle(page, 200);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "toast",
+    route: "/settings",
+    description:
+      "Click something that toasts (a Copy button); skipped when nothing safe toasts.",
+    run: async (page) => {
+      const t = await first(page, "safe toast trigger (Copy button)", (p) =>
+        p.locator("main").getByRole("button", { name: /^copy/i }),
+      );
+      await t.click();
+      await page
+        .locator(
+          "[data-sonner-toast], [data-sonner-toaster] li, [role=status]:visible",
+        )
+        .first()
+        .waitFor({ timeout: 1500 })
+        .catch(() => {
+          throw skip("click did not toast");
+        });
+      await settle(page, 1500);
+    },
+  },
+  {
+    name: "route-transition",
+    route: "/settings",
+    description:
+      "Navigate between two pages with in-app links (sidebar / settings nav).",
+    viewport: "desktop",
+    run: async (page) => {
+      const nav = (re: RegExp) =>
+        first(
+          page,
+          `link ${re}`,
+          (p) =>
+            p
+              .locator('[data-sidebar="sidebar"]')
+              .getByRole("link", { name: re }),
+          (p) => p.getByRole("navigation").getByRole("link", { name: re }),
+          (p) => p.getByRole("link", { name: re }),
+        );
+      await (await nav(/notifications|memory|bots/i)).click();
+      await settle(page, 900);
+      await page.goBack();
+      await settle(page, 900);
+    },
+  },
+  {
+    name: "switch-toggle",
+    route: "/settings",
+    description:
+      "Toggle a switch on and back off (Dark theme switch on /settings).",
+    run: async (page) => {
+      const s = await first(page, "switch", (p) =>
+        p.locator("main").getByRole("switch"),
+      );
+      await s.click();
+      await settle(page, 600);
+      await s.click();
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "slider-drag",
+    route: "/settings",
+    description: "Drag the first slider thumb across and back.",
+    run: async (page) => {
+      const s = await first(page, "slider", (p) =>
+        p.locator("main").getByRole("slider"),
+      );
+      const box = await s.boundingBox();
+      if (!box) throw skip("slider has no box");
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 160, y, { steps: 20 });
+      await page.mouse.move(box.x - 160, y, { steps: 20 });
+      await page.mouse.up();
+      await settle(page, 400);
+    },
+  },
+  {
+    name: "command-menu",
+    route: "/",
+    description: "Open the command menu with Mod+K, type, close.",
+    run: async (page) => {
+      await page.keyboard.press(`${mod}+K`);
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 1500 })
+        .catch(() => {
+          throw skip("Mod+K opened nothing");
+        });
+      await settle(page, 400);
+      await page.keyboard.type("set", { delay: 60 });
+      await settle(page, 400);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "sidebar-collapse",
+    route: "/",
+    description: "Collapse and re-expand the desktop sidebar.",
+    viewport: "desktop",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "sidebar toggle",
+        (p) =>
+          p.getByRole("button", {
+            name: /hide sidebar|show sidebar|toggle sidebar|collapse/i,
+          }),
+        (p) => p.locator('[data-sidebar="trigger"], [data-sidebar="rail"]'),
+      );
+      await t.click();
+      await settle(page, 700);
+      await t.click().catch(async () => page.keyboard.press(`${mod}+B`));
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "mobile-nav",
+    route: "/",
+    description: "Open and close the mobile sidebar sheet.",
+    viewport: "mobile",
+    run: async (page) => {
+      const t = await first(
+        page,
+        "mobile nav trigger",
+        (p) =>
+          p.getByRole("button", {
+            name: /show sidebar|toggle sidebar|open menu|menu/i,
+          }),
+        (p) => p.locator('[data-sidebar="trigger"]'),
+      );
+      await t.click();
+      await settle(page, 700);
+      await page.keyboard.press("Escape");
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "chat-streaming",
+    route: "/",
+    description:
+      "Type in the composer and send. Preview has no model, so this captures typing, send and the " +
+      "pending state only (no real streaming). Creates a channel in the preview database.",
+    run: async (page) => {
+      const box = await first(
+        page,
+        "composer",
+        (p) => p.getByRole("textbox", { name: /message|ask|write|type/i }),
+        (p) => p.locator("main textarea"),
+        (p) => p.locator("main [contenteditable=true]"),
+      );
+      await box.click();
+      await page.keyboard.type("What changed in the quarterly numbers?", {
+        delay: 25,
+      });
+      await settle(page, 300);
+      await page.keyboard.press("Enter");
+      await settle(page, 2500);
+    },
+  },
+  {
+    name: "scroll",
+    route: "/settings",
+    description: "Scroll a long page down and up with mouse wheel steps.",
+    run: async (page) => {
+      const vp = page.viewportSize();
+      await page.mouse.move(vp.width / 2, vp.height / 2);
+      for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(0, 180);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+      for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(0, -180);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+    },
+  },
+];
+
+// Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).
+function instrumentation() {
+  const w = window as unknown as Record<string, unknown>;
+  const s = {
+    on: false,
+    deltas: [] as number[],
+    last: 0,
+    lt: [] as number[],
+    cls: 0,
+    t0: 0,
+    t1: 0,
+  };
+  const loop = (t: number) => {
+    if (s.on) {
+      if (s.last) s.deltas.push(t - s.last);
+      s.last = t;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  try {
+    new PerformanceObserver((l) => {
+      if (s.on) for (const e of l.getEntries()) s.lt.push(e.duration);
+    }).observe({ type: "longtask", buffered: false });
+  } catch {}
+  try {
+    new PerformanceObserver((l) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if (s.on)
+        for (const e of l.getEntries() as any[])
+          if (!e.hadRecentInput) s.cls += e.value;
+    }).observe({ type: "layout-shift", buffered: false });
+  } catch {}
+  w.__liquidMotion = {
+    start() {
+      Object.assign(s, {
+        on: true,
+        deltas: [],
+        last: 0,
+        lt: [],
+        cls: 0,
+        t0: performance.now(),
+      });
+    },
+    stop() {
+      s.on = false;
+      s.t1 = performance.now();
+      return {
+        deltas: s.deltas,
+        longTasks: s.lt,
+        cls: s.cls,
+        durationMs: s.t1 - s.t0,
+      };
+    },
+  };
+}
+
+function summarise(raw: {
+  deltas: number[];
+  longTasks: number[];
+  cls: number;
+  durationMs: number;
+}) {
+  const fps = raw.deltas
+    .filter((d) => d > 0)
+    .map((d) => 1000 / d)
+    .sort((a, b) => a - b);
+  const q = (p: number) =>
+    fps.length ? fps[Math.min(fps.length - 1, Math.floor(p * fps.length))] : 0;
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  return {
+    fps: {
+      median: r1(q(0.5)),
+      p5: r1(q(0.05)),
+      min: r1(fps[0] ?? 0),
+      frames: fps.length,
+    },
+    longTasks: {
+      count: raw.longTasks.length,
+      maxMs: Math.round(Math.max(0, ...raw.longTasks)),
+    },
+    cls: Math.round(raw.cls * 10000) / 10000,
+    durationMs: Math.round(raw.durationMs),
+  };
+}
+
+function extractFrames(
+  video: string,
+  dir: string,
+  n: number,
+  fromSec: number,
+  toSec: number,
+) {
+  mkdirSync(dir, { recursive: true });
+  const span = Math.max(0.1, toSec - fromSec);
+  for (let i = 0; i < n; i++) {
+    const t = fromSec + (span * i) / Math.max(1, n - 1);
+    try {
+      execFileSync(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          "-y",
+          "-ss",
+          t.toFixed(3),
+          "-i",
+          video,
+          "-frames:v",
+          "1",
+          join(dir, `${String(i).padStart(3, "0")}-${t.toFixed(2)}s.png`),
+        ],
+        { stdio: "ignore" },
+      );
+    } catch {}
+  }
+}
+
+function table(rows: Record<string, unknown>[]) {
+  const line = (r: Record<string, unknown>) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const m = r as any;
+    return [
+      String(m.scenario).padEnd(20),
+      String(m.status ?? "")
+        .slice(0, 34)
+        .padEnd(34),
+      String(m.fps?.median ?? "").padStart(6),
+      String(m.fps?.p5 ?? "").padStart(6),
+      String(m.longTasks?.count ?? "").padStart(4),
+      String(m.longTasks?.maxMs ?? "").padStart(6),
+      String(m.cls ?? "").padStart(7),
+      String(m.durationMs ?? "").padStart(6),
+      String(m.consoleErrors ?? "").padStart(4),
+    ].join(" ");
+  };
+  console.log(
+    [
+      "scenario".padEnd(20),
+      "status".padEnd(34),
+      "fps50".padStart(6),
+      "fps5".padStart(6),
+      "LT".padStart(4),
+      "LTmax".padStart(6),
+      "CLS".padStart(7),
+      "ms".padStart(6),
+      "err".padStart(4),
+    ].join(" "),
+  );
+  for (const r of rows) console.log(line(r));
+}
+
+function loadMetrics(p: string): Record<string, unknown>[] {
+  if (p.endsWith(".json")) {
+    const j = JSON.parse(readFileSync(p, "utf8"));
+    return Array.isArray(j) ? j : [j];
+  }
+  const sum = join(p, "_summary.json");
+  if (existsSync(sum)) return JSON.parse(readFileSync(sum, "utf8"));
+  return readdirSync(p)
+    .filter((d) => existsSync(join(p, d, "metrics.json")))
+    .map((d) => JSON.parse(readFileSync(join(p, d, "metrics.json"), "utf8")));
+}
+
+// ── main ───────────────────────────────────────────────────────────────────────────────────────
+const { flags, positional } = parseArgs(process.argv.slice(2));
+
+if (flags.list) {
+  for (const s of SCENARIOS)
+    console.log(
+      `${s.name.padEnd(20)} ${s.route.padEnd(16)} ${s.viewport ?? "any".padEnd(7)} ${s.description}`,
+    );
+  process.exit(0);
+}
+if (flags.compare) {
+  const [a, b] = [String(flags.compare), positional[0]];
+  if (!b) throw new Error("--compare A B");
+  console.log(`A = ${a}`);
+  table(loadMetrics(a));
+  console.log(`\nB = ${b}`);
+  table(loadMetrics(b));
+  process.exit(0);
+}
+
+const BASE = String(flags.base ?? "http://127.0.0.1:4310").replace(/\/$/, "");
+const OUT = String(flags.out ?? "/tmp/liquid-motion");
+const want = String(flags.scenario ?? "all");
+const reduced = !!flags["reduced-motion"];
+const theme = String(flags.theme ?? "light");
+const nFrames = Number(flags["fps-frames"] ?? 12);
+const list =
+  want === "all"
+    ? SCENARIOS
+    : SCENARIOS.filter((s) => want.split(",").includes(s.name));
+if (!list.length) throw new Error(`unknown scenario "${want}" — try --list`);
+
+const t0 = Date.now();
+await ensureSignedIn(BASE);
+const browser = await chromium.launch({ executablePath: CHROME });
+const results: Record<string, unknown>[] = [];
+
+for (const sc of list) {
+  const vpName = String(flags.viewport ?? sc.viewport ?? "desktop");
+  const size = VIEWPORTS[vpName];
+  const route = String(flags.route ?? sc.route);
+  const dir = join(OUT, sc.name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const metrics: Record<string, unknown> = {
+    scenario: sc.name,
+    route,
+    viewport: vpName,
+    theme,
+    reducedMotion: reduced,
+  };
+  const ctx = await browser.newContext({
+    viewport: size,
+    deviceScaleFactor: 1,
+    colorScheme: theme,
+    reducedMotion: reduced ? "reduce" : "no-preference",
+    hasTouch: vpName === "mobile",
+    recordVideo: { dir, size },
+  });
+  await ctx.addInitScript((t: string) => {
+    try {
+      localStorage.setItem("openbot-theme", t);
+    } catch {}
+  }, theme);
+  await ctx.addInitScript(instrumentation);
+  if (flags.trace)
+    await ctx.tracing.start({ screenshots: true, snapshots: true });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on(
+    "console",
+    (m: Page) =>
+      m.type() === "error" &&
+      errors.push(`${m.text()} ${m.location()?.url ?? ""}`.trim()),
+  );
+  page.on("pageerror", (e: Error) => errors.push(`pageerror: ${e.message}`));
+  const pageStart = Date.now();
+  let winFrom = 0;
+  let winTo = 0;
+  try {
+    await page.goto(BASE + route, { waitUntil: "load", timeout: 30000 });
+    await waitForApp(page);
+    await page.waitForTimeout(800);
+    if (sc.setup) await sc.setup(page);
+    let stopFrames = () => {};
+    const shots: Promise<void>[] = [];
+    if (flags.frames) {
+      // Frame-sequence mode: screenshot as fast as possible (~33ms target) during run().
+      mkdirSync(join(dir, "frames"), { recursive: true });
+      let on = true;
+      let i = 0;
+      stopFrames = () => {
+        on = false;
+      };
+      shots.push(
+        (async () => {
+          while (on) {
+            const t = Date.now();
+            await page
+              .screenshot({
+                path: join(
+                  dir,
+                  "frames",
+                  `${String(i++).padStart(4, "0")}.png`,
+                ),
+              })
+              .catch(() => {});
+            await new Promise((r) =>
+              setTimeout(r, Math.max(0, 33 - (Date.now() - t))),
+            );
+          }
+        })(),
+      );
+    }
+    winFrom = (Date.now() - pageStart) / 1000;
+    await page.evaluate(() =>
+      (
+        window as unknown as { __liquidMotion: { start(): void } }
+      ).__liquidMotion.start(),
+    );
+    await sc.run(page);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const raw = await page.evaluate(() =>
+      (window as any).__liquidMotion.stop(),
+    );
+    winTo = (Date.now() - pageStart) / 1000;
+    stopFrames();
+    await Promise.all(shots);
+    Object.assign(metrics, { status: "ok", ...summarise(raw) });
+  } catch (e) {
+    const msg = String((e as Error).message).split("\n")[0];
+    metrics.status = e instanceof Skip ? `skipped: ${msg}` : `error: ${msg}`;
+  }
+  metrics.finalPath = new URL(page.url()).pathname;
+  metrics.consoleErrors = errors.length;
+  if (errors.length)
+    metrics.consoleErrorSamples = errors
+      .slice(0, 3)
+      .map((s) => s.slice(0, 300));
+  if (flags.trace) await ctx.tracing.stop({ path: join(dir, "trace.zip") });
+  const video = page.video();
+  await ctx.close();
+  const vpath = video ? await video.path().catch(() => null) : null;
+  if (vpath && existsSync(vpath)) {
+    renameSync(vpath, join(dir, "video.webm"));
+    metrics.video = join(dir, "video.webm");
+    // The recording starts with the context, so window offsets line up (±1 frame).
+    if (!flags.frames && metrics.status === "ok")
+      extractFrames(
+        join(dir, "video.webm"),
+        join(dir, "frames"),
+        nFrames,
+        winFrom,
+        winTo,
+      );
+  }
+  writeFileSync(join(dir, "metrics.json"), JSON.stringify(metrics, null, 2));
+  results.push(metrics);
+  console.log(`${sc.name}: ${metrics.status}`);
+}
+
+await browser.close();
+mkdirSync(OUT, { recursive: true });
+writeFileSync(join(OUT, "_summary.json"), JSON.stringify(results, null, 2));
+console.log("");
+table(results);
+console.log(`\nelapsed ${((Date.now() - t0) / 1000).toFixed(1)}s → ${OUT}`);
