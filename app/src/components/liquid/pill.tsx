@@ -1,0 +1,60 @@
+import type { HTMLAttributes, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+export type PillTone =
+  | "neutral"
+  | "accent"
+  | "success"
+  | "warning"
+  | "danger"
+  | "solid";
+
+export interface PillProps extends HTMLAttributes<HTMLSpanElement> {
+  tone?: PillTone;
+  /** A 6px dot before the words, in the tone's colour: a status rather than a count. */
+  dot?: boolean;
+  children?: ReactNode;
+}
+
+const TONE: Record<PillTone, string> = {
+  neutral: "bg-inset text-muted-foreground",
+  accent:
+    "bg-surface-selected text-[color-mix(in_oklch,var(--ring)_70%,var(--foreground))]",
+  success: "bg-success/12 text-success",
+  warning: "bg-warning/12 text-warning",
+  danger: "bg-destructive/10 text-destructive",
+  solid: "bg-primary text-primary-foreground",
+};
+
+/**
+ * A small capsule for a count or a one-word status: "3", "Draft", "On", "Needs you".
+ *
+ * Plain markup on the tokens. The kit's `GlassBadge` is for one decorative word ("New"); anything
+ * that carries information is this.
+ */
+export function Pill({
+  tone = "neutral",
+  dot = false,
+  className,
+  children,
+  ...rest
+}: PillProps) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center gap-1.5 rounded-full px-1.5 font-medium text-xs tabular-nums leading-none",
+        dot && "pr-2",
+        TONE[tone],
+        className,
+      )}
+      data-slot="pill"
+      data-tone={tone}
+      {...rest}
+    >
+      {dot ? (
+        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      ) : null}
+      {children}
+    </span>
+  );
+}

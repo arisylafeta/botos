@@ -5,8 +5,9 @@ import {
 } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
 import { useEffect } from "react";
+import { systemStates } from "@/components/layout/system-states";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/toast";
+import { Toaster, toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDesktopOpenRequests } from "@/lib/desktop/open-requests";
 import type { RouterContext } from "../router-context";
@@ -15,11 +16,12 @@ import "@fontsource-variable/inter/wght.css";
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootComponent,
   /*
-   * An address this build does not know goes home rather than to a dead end. Home sits behind the
-   * auth gate, so the guard decides what that means: /sign for a visitor, /onboarding for somebody
-   * who has not finished it, the app for everyone else.
+   * An address this build does not know says so, with the way home, rather than silently landing
+   * somewhere else. Until the not-found page exists in a build, it goes home as it used to: home
+   * sits behind the auth gate, so the guard decides what that means.
    */
-  notFoundComponent: () => <Navigate replace to="/" />,
+  notFoundComponent:
+    systemStates.NotFound ?? (() => <Navigate replace to="/" />),
 });
 
 /**
@@ -119,8 +121,29 @@ export function useUnclaimedDropGuard() {
   }, []);
 }
 
+const OFFLINE_TOAST = "offline";
+// Constant for the life of the page, so calling it inside the hook below keeps the hook order fixed.
+const useOnline = systemStates.useOnline ?? (() => true);
+
+/** One notice while the connection is down, which stays until it is back and then goes by itself. */
+function useOfflineNotice() {
+  const online = useOnline();
+  useEffect(() => {
+    if (online) return;
+    toast.add({
+      id: OFFLINE_TOAST,
+      title: "You're offline",
+      description: "Some things won't load until the connection is back.",
+      type: "warning",
+      timeout: 0,
+    });
+    return () => toast.close(OFFLINE_TOAST);
+  }, [online]);
+}
+
 function RootComponent() {
   useUnclaimedDropGuard();
+  useOfflineNotice();
   // OpenBot Desktop opens a notice's page here, as a route change. See `lib/desktop/open-requests.ts`.
   useDesktopOpenRequests();
   return (

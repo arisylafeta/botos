@@ -67,8 +67,8 @@ export function PageShell({
     <PageHeader title={title} action={action} description={description} />
   );
 
-  const barRow = bar ? (
-    <div className="flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14">
+  const barContent = bar ? (
+    <>
       {showToggle ? <SidebarToggle /> : null}
       {!backButton ? null : backButton.disabled ? (
         <Button
@@ -91,6 +91,11 @@ export function PageShell({
           {backButton.label}
         </Button>
       )}
+    </>
+  ) : null;
+  const barRow = bar ? (
+    <div className="flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14">
+      {barContent}
     </div>
   ) : null;
 
@@ -118,17 +123,16 @@ export function PageShell({
   }
 
   return (
-    <>
-      {barRow}
-      <PageColumn
-        bar={bar}
-        className={className}
-        width={width === "wide" ? "wide" : "prose"}
-      >
-        {header}
-        {children}
-      </PageColumn>
-    </>
+    <PageColumn
+      bar={bar}
+      barContent={barContent}
+      barTitle={title}
+      className={className}
+      width={width === "wide" ? "wide" : "prose"}
+    >
+      {header}
+      {children}
+    </PageColumn>
   );
 }
 
