@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -29,9 +30,7 @@ export function TeamBotConsents() {
       title="Shared Bots"
     >
       {clear.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {clear.error.message}
-        </p>
+        <InlineNotice className="mt-3">{clear.error.message}</InlineNotice>
       ) : null}
       <PageRows>
         <Item size="sm">
@@ -48,7 +47,7 @@ export function TeamBotConsents() {
               disabled={clear.isPending}
               onClick={() => clear.mutate()}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               Reset
             </Button>

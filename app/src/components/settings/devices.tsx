@@ -1,11 +1,10 @@
 import { IconDeviceMobile, IconDevices, IconSend } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -69,22 +68,37 @@ const STATE: Record<Delivery["state"], string> = {
 export function NativeDevices() {
   const reach = useQuery(deliveryQueryOptions());
   const remove = useMutation(removePushDeviceMutationOptions(queryClient));
-  const error = reach.error ?? remove.error;
   return (
     <PageSection
-      description="Sign in to the OpenBot app on your phone and turn on notifications to add it here."
+      // With nothing listed the row below says this itself.
+      description={
+        reach.data?.devices.length
+          ? "Sign in to the OpenBot app on another phone and turn on notifications to add it."
+          : undefined
+      }
       title="Your devices"
     >
-      {error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
+      {reach.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void reach.refetch()}
+          retrying={reach.isRefetching}
+        >
+          Couldn't load your devices.
+        </InlineNotice>
       ) : null}
-      {reach.isPending || !reach.data ? null : reach.data.devices.length ===
-        0 ? (
-        <PageEmpty icon={IconDevices} title="No devices yet">
-          Phones and computers you sign in on show up here.
-        </PageEmpty>
+      {remove.error ? (
+        <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
+      ) : null}
+      {reach.isPending ? (
+        <LoadingRows label="Loading your devices" rows={1} />
+      ) : !reach.data ? null : reach.data.devices.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconDevices} title="No devices yet">
+            Sign in to the OpenBot app on your phone and turn on notifications
+            to add it here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {reach.data.devices.map((device, index) => (
@@ -102,7 +116,7 @@ export function NativeDevices() {
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(device.id)}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     Remove
                   </Button>
@@ -121,16 +135,15 @@ export function RecentDeliveries() {
   const reach = useQuery(deliveryQueryOptions());
   return (
     <PageSection title="Recent deliveries">
-      {reach.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {reach.error.message}
-        </p>
-      ) : null}
-      {reach.isPending || !reach.data ? null : reach.data.deliveries.length ===
-        0 ? (
-        <PageEmpty icon={IconSend} title="No deliveries yet">
-          Notifications sent to your devices show up here.
-        </PageEmpty>
+      {/* The devices section above already says the read failed, with the way to retry it. */}
+      {reach.isPending ? (
+        <LoadingRows label="Loading recent deliveries" rows={1} />
+      ) : !reach.data ? null : reach.data.deliveries.length === 0 ? (
+        <PageRows>
+          <QuietRow icon={IconSend} title="No deliveries yet">
+            Updates sent to your phone, Slack or Teams show up here.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {reach.data.deliveries.map((delivery, index) => (
@@ -144,7 +157,9 @@ export function RecentDeliveries() {
                   <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
                   <ItemDescription>
                     {CHANNEL[delivery.transport]} · {STATE[delivery.state]} ·{" "}
-                    {new Date(delivery.createdAt).toLocaleString()}
+                    <span className="tabular-nums">
+                      {new Date(delivery.createdAt).toLocaleString()}
+                    </span>
                   </ItemDescription>
                   {delivery.error ? (
                     <ItemDescription className="line-clamp-none text-destructive">

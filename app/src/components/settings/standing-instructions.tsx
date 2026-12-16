@@ -1,6 +1,8 @@
 import { IconChevronRight, IconNotes } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -121,10 +123,21 @@ function StandingInstructionsEditor() {
 
   return (
     <>
-      {stored.isPending ? null : stored.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {stored.error.message}
-        </p>
+      {stored.isPending ? (
+        <Loading className="flex flex-col gap-2" label="Loading your instructions">
+          <ShimmerBar className="h-40 rounded-row" />
+          <div className="flex items-center justify-between">
+            <ShimmerText w={120} />
+            <ShimmerBar className="h-8 w-16 rounded-full" />
+          </div>
+        </Loading>
+      ) : stored.error ? (
+        <InlineNotice
+          onRetry={() => void stored.refetch()}
+          retrying={stored.isRefetching}
+        >
+          Couldn't load your instructions.
+        </InlineNotice>
       ) : (
         <div className="flex flex-col gap-2">
           <Textarea
@@ -142,8 +155,8 @@ function StandingInstructionsEditor() {
             <p
               className={
                 over
-                  ? "text-destructive text-xs"
-                  : "text-muted-foreground text-xs"
+                  ? "text-destructive text-xs tabular-nums"
+                  : "text-muted-foreground text-xs tabular-nums"
               }
             >
               {text.trim().length} of {INSTRUCTIONS_LIMIT} characters

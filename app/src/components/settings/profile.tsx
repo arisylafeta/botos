@@ -1,6 +1,7 @@
 import { IconChevronRight, IconUserCircle } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,13 +55,15 @@ export function ProfileNameForm({
   const save = useSaveProfileName(onSaved);
   return (
     <form
-      className="flex w-full flex-col gap-3"
+      className="flex w-full flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (name.trim() && !save.isPending) save.mutate(name.trim());
       }}
     >
-      <label htmlFor={id}>Name</label>
+      <label className="font-medium text-sm" htmlFor={id}>
+        Name
+      </label>
       <Input
         id={id}
         autoComplete="name"
@@ -73,11 +76,7 @@ export function ProfileNameForm({
           save.reset();
         }}
       />
-      {save.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {save.error.message}
-        </p>
-      )}
+      {save.error && <InlineNotice>{save.error.message}</InlineNotice>}
       {save.isSuccess && (
         <p role="status" className="text-sm text-muted-foreground">
           Your name has been saved.
@@ -85,7 +84,7 @@ export function ProfileNameForm({
       )}
       <Button
         type="submit"
-        className="self-end"
+        className="mt-2 self-end"
         disabled={!name.trim() || save.isPending}
       >
         {save.isPending ? "Saving…" : "Save name"}

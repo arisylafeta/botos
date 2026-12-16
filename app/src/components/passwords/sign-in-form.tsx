@@ -88,7 +88,7 @@ export function SignInForm({
    * Sections are spaced by the stack they stand in (`gap-8`), in the dialog and in the page's pane
    * alike, so none carries a top margin of its own.
    */
-  const section = inDialog || standalone ? "mt-0" : undefined;
+  const section = inDialog || standalone ? "mt-0 md:mt-0" : undefined;
 
   if (request.isPending) return <SignInFormShimmer />;
   if (request.error)
@@ -254,7 +254,7 @@ export function SignInForm({
 
   return (
     <div
-      className={inDialog || standalone ? "flex flex-col gap-8" : "contents"}
+      className={inDialog || standalone ? "flex flex-col gap-6" : "contents"}
     >
       {data.outcome ? <InlineNotice>{data.outcome}</InlineNotice> : null}
       {data.savedLogins.length > 0 ? (

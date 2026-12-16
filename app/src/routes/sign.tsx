@@ -150,7 +150,10 @@ function SignScreen() {
          * configured three has three, and none of them is the recommended one.
          */
         <GlassButton
-          className="w-full"
+          // Tinted with the card's own fill: clear glass over the calm pane has nothing to bend
+          // and reads as a grey slab (a black one in the dark theme).
+          className="w-full bg-card text-card-foreground"
+          material="tinted"
           disabled={opening !== null}
           icon={<ProviderLogo provider={provider} />}
           iconPosition="start"
@@ -236,7 +239,8 @@ function SignScreen() {
               <FieldLabel className="sr-only">Work email</FieldLabel>
               <GlassInput
                 autoComplete="email"
-                className="w-full"
+                className="w-full bg-card text-card-foreground"
+                material="tinted"
                 clearLabel="Clear email"
                 key={theme}
                 onValueChange={setEmail}

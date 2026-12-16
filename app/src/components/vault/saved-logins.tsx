@@ -1,6 +1,8 @@
 import { IconKey, IconLockOff, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageEmpty, PageRows } from "@/components/layout/page-shell";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -26,10 +28,16 @@ export function SavedLogins() {
   const remove = useMutation(deleteSavedLoginMutationOptions(queryClient));
   return (
     <>
-      {logins.isPending ? null : logins.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load your saved logins. Reload the page.
-        </p>
+      {logins.isPending ? (
+        <LoadingRows label="Loading your saved logins" rows={2} />
+      ) : logins.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void logins.refetch()}
+          retrying={logins.isRefetching}
+        >
+          Couldn't load your saved logins.
+        </InlineNotice>
       ) : !logins.data.passwordManager ? (
         <PageEmpty icon={IconLockOff} title="Saved logins are off">
           An admin turned them off. Your logins are kept but won't be offered.
@@ -49,7 +57,7 @@ export function SavedLogins() {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{login.origin}</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="tabular-nums">
                     {login.username}
                     {login.lastUsedAt
                       ? ` · last used ${new Date(login.lastUsedAt).toLocaleDateString()}`
@@ -59,7 +67,8 @@ export function SavedLogins() {
                 <ItemActions>
                   <Button
                     aria-label={`Delete login for ${login.origin}`}
-                    size="sm"
+                    className="text-muted-foreground hover:text-destructive"
+                    size="icon-sm"
                     variant="ghost"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(login.id)}
@@ -73,9 +82,7 @@ export function SavedLogins() {
         </PageRows>
       )}
       {remove.error ? (
-        <p className="mt-2 text-destructive text-sm" role="alert">
-          {remove.error.message}
-        </p>
+        <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
       ) : null}
     </>
   );

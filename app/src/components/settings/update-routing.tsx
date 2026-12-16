@@ -1,11 +1,11 @@
 import { IconRoute } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { IconArrowUpRight } from "@tabler/icons-react";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Item,
@@ -116,24 +116,32 @@ export function UpdateRoutingSection() {
       }
       title="Where updates go"
     >
-      {routing.isPending || reach.isPending ? null : routing.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load where your updates go. Reload the page.
-        </p>
+      {routing.isPending || reach.isPending ? (
+        <LoadingRows label="Loading where updates go" rows={1} />
+      ) : routing.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void routing.refetch()}
+          retrying={routing.isRefetching}
+        >
+          Couldn't load where your updates go.
+        </InlineNotice>
       ) : shown.length === 0 ? (
-        <PageEmpty
+        <PageRows>
+        <QuietRow
           action={
             setsUp && !desktop ? (
               // An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link.
               <a
                 className={cn(
-                  buttonVariants({ size: "sm", variant: "outline" }),
+                  buttonVariants({ size: "sm", variant: "secondary" }),
                 )}
                 href={CHANNEL_SETUP_DOCS}
                 rel="noopener noreferrer"
                 target="_blank"
               >
                 How to set them up
+                <IconArrowUpRight aria-hidden="true" />
               </a>
             ) : undefined
           }
@@ -145,7 +153,8 @@ export function UpdateRoutingSection() {
             : setsUp
               ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
               : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
-        </PageEmpty>
+        </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {(Object.keys(KIND_LABEL) as UpdateKind[]).map((kind, index) => {
@@ -165,7 +174,7 @@ export function UpdateRoutingSection() {
                       {KIND_LABEL[kind].description}
                     </ItemDescription>
                   </ItemContent>
-                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-8">
+                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-11">
                     {shown.map((transport) => (
                       <div
                         className="flex items-center gap-2 text-sm"

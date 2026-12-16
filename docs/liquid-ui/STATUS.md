@@ -112,12 +112,13 @@ Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it a
 - [ ] (C) `components/liquid` — `Notice`, `Pill`, `PrimaryButton` done (`7edd7033`, exported from the index in the next commit); `useConfirm()` and `LoadingRows` on `ShimmerBar` in progress.
 - [ ] (C) `ui/select` trigger at 32px inside a row — with the select re-skin, in progress.
 - [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling); the integrator may want to pin it.
+- [ ] (E, **breaks fields and cards app-wide**) `app/index.html` — cascade layer order. The kit hoists `<style href="liquid-glass" precedence>` to the top of `<head>` when its first component mounts, and that sheet starts with `@layer components{…}`. A layer ranks by where its name first appears, so on any page with a kit component `components` drops below Tailwind's `base`: Preflight's `border:0 solid` and transparent input background then beat `.liquid-field`, `.liquid-card`, `.glass-pane` (onboarding's name field had no fill and no border; cards lose their hairline). Fix: first node in `<head>`: `<style data-href="openbot-layer-order" data-precedence="openbot-layer-order">@layer properties, theme, base, components, utilities;</style>` (`data-precedence` makes React insert the kit's sheet after it). Until then E injects exactly that from `components/states/layer-order.ts` (loaded with the router through `system-states.ts`); delete that file when index.html has it. — 2026-12-16
+- [ ] (E) `liquid.css` `--glass-frame-gradient` (dark) — a vertical seam about 72% across the window where two washes meet with a hard edge; visible behind sign-in, onboarding and the panel at 1440px. — 2026-12-16
 
 ## Requests between areas (non-A)
 
 Format: `- [ ] (<from> → <to>) <file> — <what and why>`.
-
--
+- [ ] (E → B) `components/approvals/settings.tsx` (drawn on `/settings/approvals`) — the "Team settings … are in Admin → Approvals" sentence floats with no container (make it an info `Notice`); the five-line intro under "Before a Bot acts" reads as legal text (two sentences, rest behind "Read more"); "No rules yet" empty state is followed by a second "Add a rule" row (one action: put it in the empty state); errors as `Notice` with Retry.
 
 ## Mobile QA findings (from F)
 
