@@ -1,6 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
-import { SelfHostBanner } from "@/components/layout/self-host-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import {
@@ -40,7 +39,6 @@ function RouteComponent() {
         <AppSidebar />
         <SidebarInset className="min-h-0 overflow-hidden">
           <UpdateBanner />
-          <SelfHostBanner />
           <Outlet />
         </SidebarInset>
         {/* Outside the panel: a blurred panel would become the bar's containing block. */}

@@ -95,13 +95,11 @@ export function PageColumn({
             data-slot="page-bar"
           >
             {barContent}
-            {barTitle ? (
+            {/* Drawn only once the heading is gone, so the page never says its name twice at once. */}
+            {barTitle && scrolled ? (
               <span
                 aria-hidden="true"
-                className={cn(
-                  "min-w-0 flex-1 truncate px-1.5 font-semibold text-sm transition-opacity duration-fast ease-out",
-                  scrolled ? "opacity-100" : "opacity-0",
-                )}
+                className="liquid-fade-in min-w-0 flex-1 truncate px-1.5 font-semibold text-sm"
               >
                 {barTitle}
               </span>
