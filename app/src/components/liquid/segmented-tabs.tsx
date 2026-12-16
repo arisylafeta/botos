@@ -20,13 +20,13 @@ export interface SegmentedTabsProps<T extends string> {
   className?: string;
 }
 
-/** Tabs with the kit's travelling glass lens, an optional count after each label. */
+/** Tabs with the kit's travelling glass lens, an optional count after each label. 40px (`md`) unless told otherwise. */
 export function SegmentedTabs<T extends string>({
   options,
   value,
   onValueChange,
   "aria-label": ariaLabel,
-  size = "sm",
+  size = "md",
   className,
 }: SegmentedTabsProps<T>) {
   const theme = useGlassTheme();
@@ -44,7 +44,7 @@ export function SegmentedTabs<T extends string>({
           label: hasCount ? (
             <span className="inline-flex items-center gap-1.5">
               <span>{option.label}</span>
-              <span className="text-[11px] tabular-nums opacity-60">
+              <span className="text-xs tabular-nums opacity-60">
                 {option.count}
               </span>
             </span>
@@ -64,8 +64,10 @@ export function SegmentedTabs<T extends string>({
       value={value}
       onValueChange={onValueChange}
       options={mappedOptions}
-      highlightClassName="bg-white/90 shadow-[0_1px_3px_rgba(15,23,42,0.12)] dark:bg-white/15 dark:shadow-none"
-      className={cn("bg-black/[0.06] dark:bg-white/[0.08]", className)}
+      // Tokens only, so the track and the lens follow the theme and every skin. Important, because
+      // the kit writes its own track fill on the same element.
+      highlightClassName="bg-(--glass-card-fill) shadow-glass-1"
+      className={cn("bg-inset!", className)}
     />
   );
 }

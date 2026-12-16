@@ -41,6 +41,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** The theme, or `null` where no `ThemeProvider` is above: the sign-in page, a system state, a test. */
+export function useOptionalTheme() {
+  return useContext(ThemeContext);
+}
+
 export function useTheme() {
   const value = useContext(ThemeContext);
 

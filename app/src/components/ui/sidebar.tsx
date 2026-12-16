@@ -471,7 +471,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "glass-pane relative flex w-full flex-1 flex-col max-md:border-0 max-md:shadow-none md:m-2 md:ml-0 md:rounded-panel md:peer-data-[state=collapsed]:ml-2",
+        "glass-pane relative flex w-full flex-1 flex-col max-md:border-0 max-md:shadow-none max-md:[backdrop-filter:none] md:m-2 md:ml-0 md:rounded-panel md:peer-data-[state=collapsed]:ml-2",
         className,
       )}
       {...props}
@@ -564,7 +564,7 @@ function SidebarGroupLabel({
     props: mergeProps<"div">(
       {
         className: cn(
-          "flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-sidebar-foreground/70 ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+          "flex h-8 shrink-0 items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
           className,
         ),
       },

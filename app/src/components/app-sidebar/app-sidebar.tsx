@@ -61,14 +61,13 @@ import {
 import { navigationRender } from "../edition/team-features-dialog";
 import { OpenBotVersion } from "../layout/openbot-version";
 import { Button } from "../ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { Channel } from "./channel";
 import { ChannelPagination } from "./channel-pagination";
 import { useSignOut } from "./use-sign-out";
 
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 
-const userMenuItemClassName = "gap-2 px-2 py-1.5";
+const userMenuItemClassName = "gap-2.5";
 
 function UserAvatar() {
   const { data: currentUser } = useQuery(currentUserQueryOptions());
@@ -81,7 +80,7 @@ function UserAvatar() {
       .join("") ?? currentUser?.email.slice(0, 2).toUpperCase();
 
   return (
-    <div className="size-[28px] shrink-0 bg-muted-foreground/10 text-foreground/70 rounded-full flex items-center justify-center text-xs overflow-hidden">
+    <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-muted-foreground text-xs">
       {initials}
     </div>
   );
@@ -266,21 +265,23 @@ function SearchResults({
 
   if (!settled || results.isPending) {
     return (
-      <p role="status" className="px-2 py-3 text-xs text-muted-foreground">
-        Searching…
+      <p className="px-2.5 py-2 text-xs" role="status">
+        <span className="liquid-shimmer-text">Searching…</span>
       </p>
     );
   }
   if (!results.data) {
     return (
-      <div className="px-2 py-3 text-center">
-        <p role="alert" className="mb-2 text-xs text-muted-foreground">
+      <div className="flex flex-col items-start gap-2 px-2.5 py-2">
+        <p
+          className="text-muted-foreground text-xs leading-relaxed"
+          role="alert"
+        >
           {results.error?.message || "Couldn't search your conversations."}
         </p>
         <Button
-          variant="ghost"
+          variant="secondary"
           size="sm"
-          className="w-full text-xs"
           disabled={results.isFetching}
           onClick={() => void results.refetch()}
         >
@@ -291,15 +292,13 @@ function SearchResults({
   }
   if (results.data.length === 0) {
     return (
-      <div className="py-4">
-        <Empty className="border border-dashed min-h-[40dvh]">
-          <EmptyHeader>
-            <EmptyTitle>No conversations match your search</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              {`No conversation has “${term}” in its name or recent messages.`}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      <div className="px-2.5 py-2">
+        <p className="font-medium text-sm">
+          No conversations match your search
+        </p>
+        <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+          {`No conversation has “${term}” in its name or recent messages.`}
+        </p>
       </div>
     );
   }
@@ -355,17 +354,23 @@ function PrimaryNavItem({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="hover:bg-foreground/5 h-10"
+        className="h-9 gap-2.5 text-sidebar-foreground/85 max-md:h-11"
         render={(props) => (
           <Link
             {...props}
             to={item.to}
-            activeProps={{ className: "bg-foreground/5" }}
+            activeProps={{
+              className:
+                "bg-surface-selected font-medium text-foreground hover:bg-surface-selected [&_[data-nav-icon]]:text-foreground",
+            }}
           />
         )}
         tooltip={tooltip}
       >
-        <div className="size-[28px] flex items-center justify-center">
+        <div
+          className="flex size-7 items-center justify-center text-muted-foreground transition-colors duration-fast group-hover/menu-button:text-foreground [&_svg]:size-5! [&_svg]:stroke-[1.75]"
+          data-nav-icon
+        >
           <item.icon />
         </div>
         <span className="text-sm">{item.label}</span>
@@ -434,23 +439,22 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar variant="inset" {...props}>
-      <SidebarHeader className="h-12 p-2">
+      <SidebarHeader className="h-13 justify-center p-2">
         <SidebarMenu>
           <SidebarMenuItem className="flex flex-row gap-1.5">
             {/* The same hover as every other row in the sidebar, not the menu button's accent tint. */}
             <SidebarMenuButton
-              className="font-semibold text-[14px] tracking-tighter h-full leading-tight hover:bg-foreground/5 hover:text-sidebar-foreground active:bg-foreground/5 active:text-sidebar-foreground"
+              className="h-9 font-semibold text-base leading-tight tracking-[-0.02em]"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
                   <BrandName>{appConfig.brand.productName}</BrandName>
                 </Link>
               )}
             />
-            {/* Square, as tall as the name beside it, with the sidebar's hover rather than `muted`, which
-                is nearly the sidebar's own colour. */}
+            {/* A round 36px button as tall as the name beside it. */}
             <Button
               aria-label="New conversation"
-              className="aspect-square h-full w-auto hover:bg-foreground/5 dark:hover:bg-foreground/5"
+              className="text-muted-foreground hover:text-foreground"
               size="icon"
               variant="ghost"
               render={(props) => (
@@ -458,12 +462,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   {...props}
                   to="/channel/new"
                   activeProps={{
-                    className: "bg-foreground/5",
+                    className: "bg-surface-selected text-foreground",
                   }}
                 />
               )}
             >
-              <IconPlus />
+              <IconPlus className="size-[18px]" stroke={1.75} />
             </Button>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -472,7 +476,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarGroup className="gap-px">
             <SidebarMenuItem>
-              <InputGroup className="bg-background text-sm rounded-lg h-9">
+              <InputGroup className="h-9 bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
                 <InputGroupInput
                   aria-label="Search conversations"
                   aria-describedby={
@@ -495,7 +499,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             {searching ? (
               <p
                 id="conversation-search-scope"
-                className="px-2 pt-1.5 text-xs text-muted-foreground"
+                className="px-2.5 pt-2 text-muted-foreground text-xs"
               >
                 {searchable ? SEARCH_SCOPE : SEARCH_HINT}
               </p>
@@ -518,15 +522,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * holding a typo, a person reads their conversations as gone.
                  */}
                 {channels.data?.length === 0 ? (
-                  <div className="py-4">
-                    <Empty className="border border-dashed min-h-[40dvh]">
-                      <EmptyHeader>
-                        <EmptyTitle>No conversations yet</EmptyTitle>
-                        <EmptyDescription className="text-pretty">
-                          Start a conversation with a Bot and it shows up here.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
+                  /*
+                   * One quiet line where the rows will be, no box: an empty list is not a thing
+                   * that failed, and a tall placeholder pushed the navigation off its place.
+                   */
+                  <div className="px-2.5 py-2">
+                    <p className="font-medium text-sm">No conversations yet</p>
+                    <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                      Start a conversation with a Bot and it shows up here.
+                    </p>
                   </div>
                 ) : null}
                 <AnimatePresence initial={false}>
@@ -551,7 +555,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter>
-        <SidebarMenu className="gap-px">
+        <SidebarMenu className="gap-0.5">
           {navigation
             .filter(isNavigationLink)
             .filter((item) => item.section === "primary")
@@ -570,21 +574,21 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <SidebarMenuButton className="hover:bg-foreground/5 h-10" />
+                  <SidebarMenuButton className="h-11 gap-2.5 max-md:h-12" />
                 }
               >
                 <UserAvatar />
                 {/* The name and the release the server runs, side by side: 80/20 of the row. */}
                 <span className="grid min-w-0 flex-1 grid-cols-[4fr_1fr] items-center gap-2">
-                  <span className="truncate text-sm trackint-tight">
+                  <span className="truncate font-medium text-sm">
                     {currentUser?.name || currentUser?.email}
                   </span>
-                  <OpenBotVersion className="text-right text-[10px] leading-3 text-muted-foreground" />
+                  <OpenBotVersion className="text-right text-muted-foreground text-xs leading-3 tabular-nums" />
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="start"
-                className="p-1.5"
+                className="min-w-56"
                 side="top"
                 sideOffset={8}
               >

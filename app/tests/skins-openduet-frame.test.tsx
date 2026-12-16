@@ -414,12 +414,13 @@ describe("the frame reaches every OpenBot surface", () => {
     const title = document.querySelector('[data-slot="page-title"]');
     expect(title?.getAttributeNames().sort()).toEqual(["class", "data-slot"]);
     /*
-     * The skin hides the page's own bar by its place beside the page-header hook
-     * (`div:has(+ div > div > [data-slot="page-header"])`, which this DOM cannot evaluate): the
-     * div just before the one holding the header's column. It is the bar with the page's back link.
+     * The skin hides the page's own bar by its hook (`[data-slot="page-bar"]`): `PageShell` draws
+     * it at the top of the scroller, just before the column that holds the header. It is the bar
+     * with the page's back link.
      */
     const header = document.querySelector('[data-slot="page-header"]');
-    const bar = header?.parentElement?.parentElement?.previousElementSibling;
+    const bar = header?.parentElement?.previousElementSibling;
+    expect(bar?.getAttribute("data-slot")).toBe("page-bar");
     expect(bar?.tagName).toBe("DIV");
     expect(bar?.querySelector("a")?.textContent).toContain("Home");
     fireEvent.click(back);
