@@ -1,21 +1,18 @@
-import { IconCode, IconTag } from "@tabler/icons-react";
+import { IconCode, IconComponents, IconTag } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ComponentPreview } from "@/components/component-preview";
 import {
+  PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
 import { SettingsItemBackground } from "@/components/settings/background";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import {
   Item,
   ItemActions,
@@ -62,7 +59,7 @@ function FactRow({
       <ItemContent>
         <ItemTitle>{label}</ItemTitle>
       </ItemContent>
-      <ItemActions className="text-muted-foreground text-sm">
+      <ItemActions className="min-w-0 text-muted-foreground text-sm">
         {children}
       </ItemActions>
     </Item>
@@ -73,14 +70,17 @@ function RouteComponent() {
   const { name } = Route.useParams();
   const components = useQuery(componentListQueryOptions());
 
-  if (components.isPending) return null;
+  if (components.isPending) return <DetailLoading />;
 
   if (components.error) {
     return (
       <PageShell backButton={BACK} title="Components gallery">
-        <p className="mt-8 text-destructive text-sm" role="alert">
-          Couldn't load components. Reload the page.
-        </p>
+        <InlineNotice
+          onRetry={() => void components.refetch()}
+          retrying={components.isFetching}
+        >
+          Couldn't load components.
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -100,21 +100,21 @@ function RouteComponent() {
         description="There's no component with that name."
         title="No such component"
       >
-        <Empty className="mt-12 min-h-[30dvh] border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>{name}</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              It may have been removed or unpublished.
-            </EmptyDescription>
-          </EmptyHeader>
-          <Button
-            render={<Link to="/settings/components-gallery" />}
-            size="sm"
-            variant="outline"
-          >
-            Back to the gallery
-          </Button>
-        </Empty>
+        <PageEmpty
+          action={
+            <Button
+              render={<Link to="/settings/components-gallery" />}
+              size="sm"
+              variant="secondary"
+            >
+              Back to the gallery
+            </Button>
+          }
+          icon={IconComponents}
+          title={name}
+        >
+          It may have been removed or unpublished.
+        </PageEmpty>
       </PageShell>
     );
   }
@@ -130,28 +130,72 @@ function RouteComponent() {
       }
       title={component.title}
     >
-      <div className="relative mt-8 aspect-[2/1] overflow-hidden rounded-lg border border-border bg-card">
-        <div className="absolute inset-0">
-          <SettingsItemBackground className="h-full w-full" />
-        </div>
-        <div className="absolute inset-0 z-10">
-          <ComponentPreview kind={component.kind} name={component.name} />
+      {/* The gallery tile, large: a 16px card, 4px of padding, the 12px preview on its wash. */}
+      <div className="liquid-card rounded-2xl p-1">
+        <div className={PREVIEW}>
+          <SettingsItemBackground className="absolute inset-0 h-full w-full" />
+          <div className="absolute inset-0">
+            <ComponentPreview kind={component.kind} name={component.name} />
+          </div>
         </div>
       </div>
 
       <PageSection title="Details">
         <PageRows>
-          <FactRow icon={<IconTag />} label="Kind">
+          <FactRow icon={<IconTag stroke={1.75} />} label="Kind">
             {component.kind}
           </FactRow>
           <Separator />
-          <FactRow icon={<IconCode />} label="Called as">
-            <code className="rounded bg-foreground/5 px-1.5 py-0.5 text-xs">
+          <FactRow icon={<IconCode stroke={1.75} />} label="Called as">
+            <code className="liquid-inset truncate rounded-sm px-1.5 py-0.5 font-mono text-[0.8125rem] text-foreground">
               {component.name}
             </code>
           </FactRow>
         </PageRows>
       </PageSection>
+    </PageShell>
+  );
+}
+
+/**
+ * The preview's box: wide on a desktop, nearer square on a phone where a 2:1 strip would shrink the
+ * component to a thumbnail. The notice a preview can show instead of a drawing was written for pale
+ * artwork, so here it takes the muted text colour, which reads on the wash in both themes.
+ */
+const PREVIEW =
+  "relative aspect-[4/3] overflow-hidden rounded-lg sm:aspect-[2/1] [&_.text-slate-700]:text-muted-foreground";
+
+/** The page's own shape while the list loads: the header's two lines, the preview, the two facts. */
+function DetailLoading() {
+  return (
+    <PageShell backButton={BACK} title="Components gallery">
+      <Loading
+        className="liquid-fade-in [animation-delay:150ms]"
+        label="Loading the component"
+      >
+        <div aria-hidden="true" className="liquid-card rounded-2xl p-1">
+          <ShimmerBar
+            className="aspect-[4/3] sm:aspect-[2/1]"
+            h="auto"
+            radius={12}
+          />
+        </div>
+        <div aria-hidden="true" className="mt-8 md:mt-10">
+          <div className="flex min-h-8 items-center">
+            <ShimmerText w={72} />
+          </div>
+          <PageRows>
+            <div className="flex min-h-12 items-center gap-3 px-3 max-md:min-h-14">
+              <ShimmerBar h={32} radius={8} w={32} />
+              <ShimmerText w="30%" />
+            </div>
+            <div className="flex min-h-12 items-center gap-3 px-3 max-md:min-h-14">
+              <ShimmerBar h={32} radius={8} w={32} />
+              <ShimmerText w="24%" />
+            </div>
+          </PageRows>
+        </div>
+      </Loading>
     </PageShell>
   );
 }

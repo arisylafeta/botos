@@ -1,6 +1,6 @@
-import { DemoOrb } from "@/components/onboarding/demo-orb";
 import { DesktopIllustration } from "@/components/computer/desktop-illustration";
 import { ComputerPlaceholder } from "@/components/computer/placeholder";
+import { DemoOrb } from "@/components/onboarding/demo-orb";
 import { DemoStage } from "../demo-stage";
 
 /**
@@ -15,16 +15,16 @@ export function ComputerDemo() {
   return (
     <DemoStage
       beats={2}
-      className="overflow-hidden p-3"
+      className="flex min-h-80 flex-col justify-center overflow-hidden p-3 sm:min-h-88"
       kind="computer"
       label="A Bot's own browser and folder of files open, and the Bot working on them"
       rest={0}
     >
       {({ beat, playing }) => (
-        <div className="relative aspect-5/3 w-full overflow-hidden rounded-xl border border-border">
+        <div className="relative aspect-5/3 w-full overflow-hidden rounded-lg border border-hairline">
           <ComputerPlaceholder className="absolute inset-0 h-full w-full" />
           <DesktopIllustration still={!playing} />
-          <div className="bg-background/80 backdrop-blur absolute bottom-3 left-3 flex items-center gap-2 rounded-full py-1 pr-3 pl-1 ring-1 ring-border shadow-lg">
+          <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-full bg-popover py-1 pr-3 pl-1 shadow-glass-2 ring-1 ring-hairline">
             <DemoOrb size={28} state="thinking" still={!playing} />
             <span className="text-xs font-medium text-foreground">
               {beat === 0 ? "Reading the page" : "Saving it to a file"}

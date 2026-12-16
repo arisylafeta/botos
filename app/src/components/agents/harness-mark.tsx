@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
@@ -47,11 +48,43 @@ export function HarnessMark({
       aria-hidden="true"
       className={cn(
         MARK_TILE,
-        "rounded-sm dark:bg-white dark:p-0.5",
+        "rounded-[6px] dark:bg-white dark:p-0.5",
         className,
       )}
       data-mark={name}
       src={uri}
     />
+  );
+}
+
+/**
+ * A mark on a 32px plate, for a tile somebody picks: the size of the icon tile beside any other
+ * option, so a list that mixes marks and icons keeps one column.
+ *
+ * The plate is the page's own background in light and white in dark, for the reason given above:
+ * the marks are drawn for a white ground. The mark inside gives up its own white tile, so there is
+ * one plate and not a tile inside a tile. `fallback` is drawn where the brand has no mark.
+ */
+export function MarkPlate({
+  id,
+  name,
+  fallback = null,
+}: {
+  id: string | null;
+  name: string;
+  fallback?: ReactNode;
+}) {
+  if (!markFor(id)) return fallback;
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-8 shrink-0 place-items-center rounded-[8px] bg-background shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:bg-white dark:shadow-none"
+    >
+      <HarnessMark
+        className="rounded-none dark:bg-transparent dark:p-0"
+        id={id}
+        name={name}
+      />
+    </span>
   );
 }

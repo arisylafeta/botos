@@ -39,6 +39,8 @@ import {
 import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
 import { Button } from "../../ui/button";
+import "../chat-liquid.css";
+import { GlassAction } from "../glass";
 import { AttachmentStrip } from "./attachment-strip";
 import {
   attachmentsConfigFor,
@@ -124,11 +126,30 @@ function stagedModality(attachment: Attachment) {
 }
 
 const MAX_HEIGHT_PX = 220;
+
 /**
- * Two `text-sm` lines: the compact composer's message box sits on its own row above the controls,
+ * The box itself, the same in a conversation and on Home: a card floating in the column's own
+ * padding (never docked behind a rule), a little more lift than a list card because it is the one
+ * thing on the screen meant to be reached for, and its edge takes the accent while it has focus.
+ * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
+ * behind it; Home lays a wash of colour under the box and frosts it there.
+ */
+const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-panel";
+
+/** The quiet controls in the box's bottom row: muted until pointed at. */
+const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";
+
+/**
+ * 32px to look at, 44px to touch. Under 768px the control keeps its size and gains an invisible
+ * margin of touch around it, so the row does not grow and a thumb still lands.
+ */
+const CONTROL_HIT =
+  "relative max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']";
+/**
+ * Two `text-base` lines: the compact composer's message box sits on its own row above the controls,
  * so it opens two lines tall and grows from there.
  */
-const COMPACT_MIN_HEIGHT_PX = 38;
+const COMPACT_MIN_HEIGHT_PX = 44;
 const COMPACT_MAX_HEIGHT_PX = 160;
 
 export type ComposerProps = {
@@ -1519,25 +1540,30 @@ export function Composer({
   const sendLabel = parking ? "Queue message" : "Send message";
   const callAction =
     draft.isEmpty && draft.attachments.length === 0 ? voiceCall : undefined;
-  const actionClassName = cn(
-    "rounded-full p-0",
-    compact ? "size-8 self-end" : "size-7",
-  );
+  /*
+   * ONE BUTTON, THREE JOBS. Stop, call and send are the same round button in the same place, so it
+   * is one element whose icon changes: the new icon fades in, and the glass does not blink between
+   * a turn starting and the stop square appearing. It is the box's one tinted piece of glass (the
+   * primary colour, CSS glass); everything beside it is quiet. `GlassAction` keeps the `data-slot`
+   * the skins and tests name.
+   */
+  const actionClassName = cn(CONTROL_HIT, compact ? "self-end" : null);
   const primaryAction = canStop ? (
-    <Button
+    <GlassAction
       aria-label="Stop the Bot"
       className={actionClassName}
       data-slot="composer-stop"
       data-testid="composer-stop"
+      icon={<IconPlayerStopFilled className="size-3.5" />}
       onClick={onStop}
-      size="icon"
-      type="button"
-    >
-      <IconPlayerStopFilled className="size-3" />
-    </Button>
+    />
   ) : callAction ? (
-    <Button
+    <GlassAction
       aria-label={callAction.active ? "Show voice call" : "Start voice call"}
+      className={actionClassName}
+      disabled={disabled || dictation.busy || !callAction.supported}
+      icon={<IconWaveform className="size-4.5" stroke={1.75} />}
+      onClick={callAction.onStart}
       title={
         callAction.supported
           ? callAction.active
@@ -1545,25 +1571,16 @@ export function Composer({
             : "Call this Bot"
           : "Voice calls need a microphone and a secure (HTTPS) connection"
       }
-      className={actionClassName}
-      disabled={disabled || dictation.busy || !callAction.supported}
-      onClick={callAction.onStart}
-      size="icon"
-      type="button"
-    >
-      <IconWaveform className="size-4" />
-    </Button>
+    />
   ) : (
-    <Button
+    <GlassAction
       aria-label={sendLabel}
       className={actionClassName}
       data-slot="composer-send"
       disabled={!canSend}
-      size="icon"
+      icon={<IconArrowUp className="size-4.5" stroke={2} />}
       type="submit"
-    >
-      <IconArrowUp className="size-3.5" />
-    </Button>
+    />
   );
 
   /**
@@ -1674,7 +1691,8 @@ export function Composer({
              * A column: the attachment strip across the top, the message box under it, and the
              * controls row at the bottom.
              */
-            "flex flex-col rounded-2xl border border-border bg-card px-3 py-3",
+            COMPOSER_SURFACE,
+            "flex flex-col px-3 pt-3 pb-2.5",
             className,
           )}
           onSubmit={handleFormSubmit}
@@ -1695,7 +1713,7 @@ export function Composer({
               <PromptArea
                 aria-label="Message"
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
+                  "w-full border-0 bg-transparent p-0 text-base shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
@@ -1711,28 +1729,36 @@ export function Composer({
               />
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1">
+              <div className="-ml-1 flex min-w-0 items-center gap-1">
                 {attachmentsEnabled ? (
                   <Button
                     aria-label="Attach a file"
+                    className={cn(CONTROL_QUIET, CONTROL_HIT)}
                     data-slot="composer-attach"
                     // The button stays, and stays labelled: a conversation that cannot take another
                     // message has not lost the ability to attach, it has lost the message.
                     disabled={disabled}
                     onClick={() => fileInputRef.current?.click()}
-                    size="icon"
+                    size="icon-sm"
                     type="button"
                     variant="ghost"
                   >
-                    <IconPlus className="size-5" />
+                    <IconPlus className="size-4.5" stroke={1.75} />
                   </Button>
                 ) : null}
                 {/* No attachments and nothing else behind a plus, so no plus: a disabled one that
                     explained nothing read as broken. */}
-                {routine ? <RoutineComposerButton {...routine} /> : null}
+                {routine ? (
+                  // Dressed from here to match the row (32px, muted until pointed at, an 18px
+                  // icon): the button is `components/routines`' own and came 36px and full
+                  // strength. Asked of its owner in STATUS.md; this wrapper goes when it lands.
+                  <span className="contents [&_[data-slot=composer-routine]]:size-8 [&_[data-slot=composer-routine]]:text-muted-foreground [&_[data-slot=composer-routine]]:hover:text-foreground [&_svg]:size-4.5!">
+                    <RoutineComposerButton {...routine} />
+                  </span>
+                ) : null}
                 {modelPicker}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-2">
                 <DictationButton
                   dictation={dictation}
                   disabled={disabled || voiceCall?.active === true}
@@ -1768,14 +1794,14 @@ export function Composer({
       <LiveDictationNotice dictation={dictation} />
       <form
         aria-busy={isBusy}
-        className="overflow-hidden rounded-2xl border border-border bg-card"
+        className={cn(COMPOSER_SURFACE, "overflow-hidden")}
         data-slot="composer"
         onSubmit={handleFormSubmit}
       >
         <DictationSurface
           dictation={dictation}
           canSend={canSendRecording}
-          className="p-3"
+          className="px-4 pt-4 pb-3"
         >
           {filePicker}
 
@@ -1790,7 +1816,7 @@ export function Composer({
                 aria-label="Message"
                 autoGrow
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
+                  "w-full border-0 bg-transparent p-0 text-base shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
@@ -1806,24 +1832,25 @@ export function Composer({
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             {attachmentsEnabled ? (
               <Button
                 aria-label="Attach a file"
-                className="size-7 rounded-full p-0"
+                className={cn("-ml-1", CONTROL_QUIET, CONTROL_HIT)}
                 data-slot="composer-attach"
                 disabled={disabled}
                 onClick={() => fileInputRef.current?.click()}
+                size="icon-sm"
                 type="button"
                 variant="ghost"
               >
-                <IconPlus className="size-4" />
+                <IconPlus className="size-4.5" stroke={1.75} />
               </Button>
             ) : (
               <div />
             )}
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {modelPicker}
               <DictationButton
                 dictation={dictation}

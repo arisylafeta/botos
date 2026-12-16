@@ -312,9 +312,7 @@ export function LinkedAccountSection({
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button size="sm" onClick={closeDialog}>
-              Done
-            </Button>
+            <Button onClick={closeDialog}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

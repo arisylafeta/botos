@@ -1,11 +1,18 @@
-import { IconRoute } from "@tabler/icons-react";
+import {
+  IconArrowUpRight,
+  IconBellRinging,
+  IconChecks,
+  IconMessageQuestion,
+  IconProgressCheck,
+  IconRoute,
+} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/liquid";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Item,
@@ -16,7 +23,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { setUpdateRoutingMutationOptions } from "@/lib/bot-lifecycle/mutations";
 import {
@@ -39,20 +45,27 @@ import { queryClient } from "@/query-client";
 export const CHANNEL_SETUP_DOCS =
   "https://github.com/CopilotKit/openbot/blob/main/docs/configuration.md#slack-and-microsoft-teams-opentag-pairing";
 
-const KIND_LABEL: Record<UpdateKind, { title: string; description: string }> = {
+const KIND_LABEL: Record<
+  UpdateKind,
+  { title: string; description: string; icon: typeof IconRoute }
+> = {
   progress: {
+    icon: IconProgressCheck,
     title: "Progress",
     description: "Replies and results from work you weren't watching.",
   },
   decision: {
+    icon: IconChecks,
     title: "Decisions",
     description: "Approvals a Bot needs before it acts.",
   },
   question: {
+    icon: IconMessageQuestion,
     title: "Questions",
     description: "Things a Bot asked you and is waiting on.",
   },
   attention: {
+    icon: IconBellRinging,
     title: "Something needs you",
     description:
       "What your Bots' check-ins found, at most once an hour, every Bot in one message.",
@@ -116,48 +129,58 @@ export function UpdateRoutingSection() {
       }
       title="Where updates go"
     >
-      {routing.isPending || reach.isPending ? null : routing.error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load where your updates go. Reload the page.
-        </p>
-      ) : shown.length === 0 ? (
-        <PageEmpty
-          action={
-            setsUp && !desktop ? (
-              // An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link.
-              <a
-                className={cn(
-                  buttonVariants({ size: "sm", variant: "outline" }),
-                )}
-                href={CHANNEL_SETUP_DOCS}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                How to set them up
-              </a>
-            ) : undefined
-          }
-          icon={IconRoute}
-          title="Updates stay in OpenBot"
+      {routing.isPending || reach.isPending ? (
+        <LoadingRows label="Loading where updates go" rows={1} />
+      ) : routing.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void routing.refetch()}
+          retrying={routing.isRefetching}
         >
-          {desktop
-            ? "Push, Slack, Microsoft Teams and text messages need OpenBot running on a server."
-            : setsUp
-              ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
-              : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
-        </PageEmpty>
+          Couldn't load where your updates go.
+        </InlineNotice>
+      ) : shown.length === 0 ? (
+        <PageRows>
+          <QuietRow
+            action={
+              setsUp && !desktop ? (
+                // An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link.
+                <a
+                  className={cn(
+                    buttonVariants({ size: "sm", variant: "secondary" }),
+                  )}
+                  href={CHANNEL_SETUP_DOCS}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  How to set them up
+                  <IconArrowUpRight aria-hidden="true" />
+                </a>
+              ) : undefined
+            }
+            icon={IconRoute}
+            title="Updates stay in OpenBot"
+          >
+            {desktop
+              ? "Push, Slack, Microsoft Teams and text messages need OpenBot running on a server."
+              : setsUp
+                ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
+                : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {(Object.keys(KIND_LABEL) as UpdateKind[]).map((kind, index) => {
             const current = routing.data[kind];
             const allowed = (transport: UpdateTransport) =>
               current === "all" || current.includes(transport);
+            const KindIcon = KIND_LABEL[kind].icon;
             return (
               <Fragment key={kind}>
                 {index > 0 ? <Separator /> : null}
                 <Item size="sm">
                   <ItemMedia variant="icon">
-                    <IconRoute />
+                    <KindIcon />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{KIND_LABEL[kind].title}</ItemTitle>
@@ -165,13 +188,14 @@ export function UpdateRoutingSection() {
                       {KIND_LABEL[kind].description}
                     </ItemDescription>
                   </ItemContent>
-                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-8">
+                  {/* On a phone, a short list: the channel's name, its switch at the row's end. */}
+                  <ItemFooter className="flex-wrap justify-start gap-x-6 gap-y-3 pl-11 max-sm:flex-col max-sm:items-stretch max-sm:gap-y-2.5">
                     {shown.map((transport) => (
                       <div
-                        className="flex items-center gap-2 text-sm"
+                        className="flex items-center gap-2 text-sm max-sm:flex-row-reverse max-sm:justify-between"
                         key={transport.id}
                       >
-                        <Switch
+                        <GlassSwitch
                           aria-label={`${KIND_LABEL[kind].title} by ${transport.label}`}
                           checked={
                             configured(transport.id) && allowed(transport.id)

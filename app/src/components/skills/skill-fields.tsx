@@ -1,5 +1,7 @@
 import { useForm } from "@tanstack/react-form";
+import { FieldError as FormError } from "@/components/connections/liquid-parts";
 import { PageCard, PageSection } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { SkillTools } from "@/components/skills/skill-tools";
 import { Button } from "@/components/ui/button";
 import {
@@ -216,17 +218,20 @@ export function SkillFields({
   const submit = (
     <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
       {([canSubmit, isSubmitting]) => (
-        <Button disabled={!canSubmit || isSubmitting} type="submit">
+        // The form's one bold action. Base UI's Button defaults to type="button", so it is said.
+        <PrimaryButton
+          disabled={!canSubmit || isSubmitting}
+          size="sm"
+          type="submit"
+        >
           {isSubmitting ? "Saving…" : submitLabel}
-        </Button>
+        </PrimaryButton>
       )}
     </form.Subscribe>
   );
 
   const failure = error ? (
-    <p className="mt-4 text-sm text-destructive" role="alert">
-      {error.message}
-    </p>
+    <FormError className="mt-4">{error.message}</FormError>
   ) : null;
 
   return (
@@ -240,11 +245,11 @@ export function SkillFields({
       {sections ? (
         <>
           <PageSection
-            className={cn(sections.flush && "mt-0")}
+            className={cn(sections.flush && "mt-0 md:mt-0")}
             description="How the skill shows in the / menu, and what people type to run it."
             title="Name"
           >
-            <PageCard className="mt-4">
+            <PageCard className="mt-3">
               <FieldGroup>
                 {titleField}
                 {slugField}
@@ -258,7 +263,7 @@ export function SkillFields({
             title="Instructions"
           >
             {/* The box alone: a card around one text box is a frame around a frame. */}
-            <div className="mt-4">{instructionsField}</div>
+            <div className="mt-3">{instructionsField}</div>
           </PageSection>
 
           <PageSection description={TOOLS_HINT} title="Tools">
@@ -266,7 +271,7 @@ export function SkillFields({
           </PageSection>
 
           {failure}
-          <div className="mt-8 flex justify-end gap-2">
+          <div className="mt-8 flex items-center justify-end gap-2">
             {sections.cancel}
             {submit}
           </div>
@@ -291,9 +296,14 @@ export function SkillFields({
            */}
           {footer ? <div className="mt-6">{footer}</div> : null}
           {failure}
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-6 flex items-center justify-end gap-2">
             {onCancel ? (
-              <Button onClick={onCancel} type="button" variant="outline">
+              <Button
+                onClick={onCancel}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
                 Cancel
               </Button>
             ) : null}

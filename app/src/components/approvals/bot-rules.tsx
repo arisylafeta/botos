@@ -50,7 +50,7 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
           The strictest matching rule wins. An "ask" rule beats an "allow" rule.
           Rules for every Bot are in{" "}
           <Link
-            className="underline underline-offset-4"
+            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             to="/settings/approvals"
           >
             Settings → Approvals
@@ -68,7 +68,7 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
           {error.message}
         </p>
       ) : null}
-      {saved === 0 ? (
+      {saved === 0 && !canAdd ? (
         <PageEmpty icon={IconChecklist} title="No rules for this Bot" />
       ) : null}
       {saved > 0 || canAdd ? (
@@ -105,6 +105,11 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
               {saved > 0 ? <Separator /> : null}
               <RuleForm
                 botField={false}
+                description={
+                  saved === 0
+                    ? "No rules for this Bot yet. Add a tool or app, and what it does before using it."
+                    : undefined
+                }
                 forBot={agentId}
                 label="Add a rule"
                 save={addRule}

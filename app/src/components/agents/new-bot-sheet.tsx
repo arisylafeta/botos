@@ -4,9 +4,11 @@ import {
   WEB_HARNESSES,
 } from "@openbot/shared/harnesses";
 import {
+  IconAlertTriangle,
   IconCheck,
   IconInfoCircle,
   IconLock,
+  IconPlugConnected,
   IconUsers,
 } from "@tabler/icons-react";
 import {
@@ -17,9 +19,14 @@ import {
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { CustomAgentCta } from "@/components/agents/custom-agent-cta";
-import { HarnessMark } from "@/components/agents/harness-mark";
+import { HarnessMark, MarkPlate } from "@/components/agents/harness-mark";
 import AgentOrb from "@/components/agents/orb/agent-orb";
-import { BusinessComputerLink } from "@/components/edition/team-features-dialog";
+import {
+  InlineError,
+  LIQUID_FOCUS,
+  LIQUID_INSET,
+} from "@/components/bots/liquid";
+import { Loading, PrimaryButton, ShimmerBar } from "@/components/liquid";
 import { PluginLogo } from "@/components/plugins/plugin-logo";
 import { RoutinesAppHint } from "@/components/routines/routines-app-hint";
 import { Button } from "@/components/ui/button";
@@ -103,7 +110,12 @@ export function NewBotSheet({
       open={open}
     >
       <SheetContent
-        className="gap-0 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-2xl"
+        className={cn(
+          "gap-0 overflow-hidden data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-2xl",
+          // A float (L4): the 22px radius, a hairline and the float shadow, 8px in from the edges.
+          "data-[variant=inset]:rounded-[22px] border-[color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:border-white/[0.07]",
+          "shadow-[0_18px_48px_rgb(15_23_42/0.14)] dark:shadow-[0_24px_60px_rgb(0_0_0/0.45)]",
+        )}
         showCloseButton={false}
         side="right"
         variant="inset"
@@ -413,7 +425,8 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
         submit();
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pt-8 pb-6">
+      {/* No rule above the footer: the body fades out into it over its own bottom padding. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pt-5 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)] sm:px-6 sm:pt-6">
         <MotionConfig reducedMotion="user">
           {/* Shares its layout id with the orb on the created view, so it travels there. */}
           <div className="flex items-center gap-3">
@@ -423,14 +436,18 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
                 state={busy ? "thinking" : named ? "listening" : "idle"}
               />
             </motion.div>
-            <SheetTitle className="text-2xl font-semibold tracking-tight">
+            <SheetTitle className="font-semibold text-lg tracking-[-0.01em]">
               New Bot
             </SheetTitle>
+            {/* Only on the way through the custom-agent steps: a Bot that runs here is one step. */}
+            {custom || step !== "about" ? (
+              <StepMeter index={STEPS.indexOf(step)} total={STEPS.length} />
+            ) : null}
           </div>
 
           <motion.div
             animate={{ opacity: 1, x: 0 }}
-            className="mt-6"
+            className="mt-5"
             initial={{ opacity: 0, x: 24 * direction }}
             key={step}
             transition={{ duration: 0.2, ease: "easeOut" }}
@@ -468,7 +485,12 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
                   visibility={visibility}
                 />
                 {!builtInAvailable && (
-                  <p className="mt-3 text-sm text-muted-foreground">
+                  <p
+                    className={cn(
+                      LIQUID_INSET,
+                      "mt-5 text-pretty rounded-[12px] px-3 py-2.5 text-muted-foreground text-sm",
+                    )}
+                  >
                     An admin must enable built-in hosting before you can run a
                     Bot here.
                   </p>
@@ -502,55 +524,71 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
         </MotionConfig>
 
         {step === "about" && builtInAvailable ? (
-          <div className="mt-auto pt-10">
+          <div className="mt-auto pt-8">
             <CustomAgentCta disabled={busy} onConnect={toCustom} />
           </div>
         ) : null}
 
         {createAgent.error ? (
-          <p className="mt-6 text-destructive text-sm" role="alert">
-            {createAgent.error.message}
+          <p
+            className="mt-4 flex items-start gap-2 rounded-[10px] bg-[color-mix(in_oklch,var(--destructive)_8%,transparent)] px-3 py-2.5 text-destructive text-sm"
+            role="alert"
+          >
+            <IconAlertTriangle
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0"
+              stroke={1.75}
+            />
+            <span className="min-w-0 text-pretty">
+              {createAgent.error.message}
+            </span>
           </p>
         ) : null}
       </div>
 
-      <SheetFooter className="flex-row flex-wrap items-center justify-between border-t border-border">
+      {/* Cancel or Back, then the sheet's one bold action, together on the right. */}
+      <SheetFooter className="flex-row items-center justify-end gap-2 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
         {step === "about" ? (
           <SheetClose
-            render={<Button className="px-4" size="lg" variant="ghost" />}
+            render={
+              <Button
+                className="h-10 rounded-full px-4 max-sm:h-11 max-sm:flex-1"
+                size="lg"
+                variant="ghost"
+              />
+            }
           >
             Cancel
           </SheetClose>
         ) : (
           <Button
-            className="px-4"
+            className="h-10 rounded-full px-4 max-sm:h-11 max-sm:flex-1"
             disabled={busy}
             onClick={() => go(previous())}
             size="lg"
             type="button"
-            variant="ghost"
+            variant={step === "runtime" ? "secondary" : "ghost"}
           >
             Back
           </Button>
         )}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {step !== "runtime" && (
-            <Button
-              className="px-4"
-              disabled={!canContinue}
-              size="lg"
-              type="submit"
-            >
-              {checking
-                ? "Checking…"
-                : createAgent.isPending
-                  ? "Creating…"
-                  : step === "endpoint" || (step === "about" && !custom)
-                    ? "Create Bot"
-                    : "Continue"}
-            </Button>
-          )}
-        </div>
+        {step !== "runtime" && (
+          <PrimaryButton
+            aria-busy={busy}
+            className="shrink-0 font-medium max-sm:h-11 max-sm:flex-1"
+            disabled={!canContinue}
+            size="md"
+            type="submit"
+          >
+            {checking
+              ? "Checking…"
+              : createAgent.isPending
+                ? "Creating…"
+                : step === "endpoint" || (step === "about" && !custom)
+                  ? "Create Bot"
+                  : "Continue"}
+          </PrimaryButton>
+        )}
       </SheetFooter>
     </form>
   );
@@ -589,7 +627,7 @@ function CreatedView({ name }: { name: string }) {
         </motion.div>
         <motion.span
           animate={{ opacity: 1, scale: 1 }}
-          className="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full bg-emerald-500 text-white ring-3 ring-popover"
+          className="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full bg-success text-background ring-3 ring-popover"
           initial={{ opacity: 0, scale: 0 }}
           transition={{
             delay: 0.45,
@@ -598,7 +636,7 @@ function CreatedView({ name }: { name: string }) {
             duration: 0.5,
           }}
         >
-          <IconCheck aria-hidden className="size-4" stroke={3} />
+          <IconCheck aria-hidden className="size-4" stroke={2.5} />
         </motion.span>
       </div>
       <motion.div
@@ -606,7 +644,7 @@ function CreatedView({ name }: { name: string }) {
         initial={{ opacity: 0, y: 8 }}
         transition={{ delay: 0.3, duration: 0.35, ease: "easeOut" }}
       >
-        <h2 className="break-words font-semibold text-xl tracking-tight">
+        <h2 className="break-words font-semibold text-xl tracking-[-0.018em]">
           {name} is ready
         </h2>
         <p className="mt-1 text-muted-foreground text-sm">Taking you to it…</p>
@@ -693,7 +731,7 @@ function AboutStep({
           <p
             id="new-bot-name-error"
             role="alert"
-            className="text-sm text-destructive"
+            className="text-destructive text-xs"
           >
             {nameError}
           </p>
@@ -714,9 +752,7 @@ function AboutStep({
           value={instructions}
         />
       </Field>
-      {personal ? (
-        <BusinessComputerLink />
-      ) : (
+      {personal ? null : (
         <>
           <FieldSet>
             <FieldLegend variant="label">Who can see it</FieldLegend>
@@ -731,15 +767,23 @@ function AboutStep({
                     onClick={() => onVisibility(option.value)}
                     type="button"
                   >
-                    <Icon className="size-5 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0">
+                    <span aria-hidden className={OPTION_ICON}>
+                      <Icon className="size-4" stroke={1.75} />
+                    </span>
+                    <span className="min-w-0 flex-1">
                       <span className="block font-medium text-sm">
                         {option.title}
                       </span>
-                      <span className="block text-pretty text-muted-foreground text-xs">
+                      <span className="block text-pretty text-muted-foreground text-sm sm:text-xs">
                         {option.description}
                       </span>
                     </span>
+                    {/* Always there, drawn only on the chosen one, so choosing never moves the text. */}
+                    <IconCheck
+                      aria-hidden
+                      className="size-4 shrink-0 opacity-0 transition-opacity duration-150 group-aria-pressed/option:opacity-100 motion-reduce:transition-none"
+                      stroke={2}
+                    />
                   </button>
                 );
               })}
@@ -761,14 +805,13 @@ function AboutStep({
               // The tile holds the label, and beside Routines an example and a link the box's name
               // must not take in, so they sit outside the label.
               <div
-                className={cn(
-                  "flex items-center gap-3 rounded-lg bg-muted/50 pr-3 text-sm",
-                  app.key === ALWAYS_ON_APP && "sm:col-span-2",
-                )}
+                className={cn(APP_TILE, "sm:pr-3", {
+                  "sm:col-span-2": app.key === ALWAYS_ON_APP,
+                })}
                 key={app.key}
               >
                 <label
-                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3"
+                  className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 sm:pr-0"
                   htmlFor={`new-bot-app-${app.key}`}
                 >
                   <Checkbox
@@ -779,11 +822,18 @@ function AboutStep({
                     }
                   />
                   <PluginLogo logo={app.logo} />
-                  <span className="min-w-0 truncate font-medium">
+                  <span
+                    className="min-w-0 truncate font-medium"
+                    title={app.displayName}
+                  >
                     {app.displayName}
                   </span>
                 </label>
-                {app.key === ALWAYS_ON_APP ? <RoutinesAppHint /> : null}
+                {app.key === ALWAYS_ON_APP ? (
+                  <span className={APP_HINT}>
+                    <RoutinesAppHint />
+                  </span>
+                ) : null}
               </div>
             ))}
           </div>
@@ -800,7 +850,6 @@ function AboutStep({
  * choice the server doesn't offer.
  */
 function EveryAppList({ turnedOn }: { turnedOn: UseQueryResult<PluginsPage> }) {
-  if (turnedOn.isPending) return null;
   const servers = turnedOn.data?.servers ?? [];
   return (
     <FieldSet>
@@ -808,25 +857,44 @@ function EveryAppList({ turnedOn }: { turnedOn: UseQueryResult<PluginsPage> }) {
       <FieldDescription>
         Every Bot can use every app you turn on in Connections.
       </FieldDescription>
-      {turnedOn.error ? (
-        <p className="text-destructive text-sm" role="alert">
+      {turnedOn.isPending ? (
+        <Loading label="Loading your apps">
+          <span className="grid gap-2 sm:grid-cols-2">
+            <ShimmerBar h={48} radius={10} />
+            <ShimmerBar h={48} radius={10} />
+          </span>
+        </Loading>
+      ) : turnedOn.error ? (
+        <InlineError
+          className="mt-0"
+          onRetry={() => void turnedOn.refetch()}
+          retrying={turnedOn.isFetching}
+        >
           Couldn't load your apps.
-        </p>
+        </InlineError>
       ) : servers.length > 0 ? (
         <ul aria-label="Apps it can use" className="grid gap-2 sm:grid-cols-2">
           {servers.map((server) => (
             <li
-              className={cn(
-                "flex items-center gap-3 rounded-lg bg-muted/50 p-3 text-sm",
-                server.id === ALWAYS_ON_APP && "sm:col-span-2",
-              )}
+              className={cn(APP_TILE, "sm:pr-3", {
+                "sm:col-span-2": server.id === ALWAYS_ON_APP,
+              })}
               key={server.id}
             >
-              <PluginLogo logo={server.logo} />
-              <span className="min-w-0 truncate font-medium">
-                {server.title}
+              <span className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2.5 sm:pr-0">
+                <PluginLogo logo={server.logo} />
+                <span
+                  className="min-w-0 truncate font-medium"
+                  title={server.title}
+                >
+                  {server.title}
+                </span>
               </span>
-              {server.id === ALWAYS_ON_APP ? <RoutinesAppHint /> : null}
+              {server.id === ALWAYS_ON_APP ? (
+                <span className={APP_HINT}>
+                  <RoutinesAppHint />
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -874,7 +942,12 @@ function IsolatedOption({
   return (
     <FieldSet>
       <FieldLegend variant="label">Its computer</FieldLegend>
-      <div className="flex items-start gap-3 rounded-lg bg-muted/50 p-3">
+      <div
+        className={cn(
+          LIQUID_INSET,
+          "flex items-start gap-3 rounded-[12px] p-3",
+        )}
+      >
         <Checkbox
           aria-describedby="new-bot-isolated-summary"
           checked={checked && reason === null}
@@ -904,7 +977,7 @@ function IsolatedOption({
                     type="button"
                     variant="ghost"
                   >
-                    <IconInfoCircle className="size-3.5" />
+                    <IconInfoCircle className="size-3.5" stroke={1.75} />
                   </Button>
                 }
               />
@@ -914,7 +987,7 @@ function IsolatedOption({
             </Tooltip>
           </div>
           <p
-            className="text-pretty text-muted-foreground text-xs"
+            className="text-pretty text-muted-foreground text-sm sm:text-xs"
             id="new-bot-isolated-summary"
           >
             {reason ?? "A computer of its own, instead of sharing yours."}
@@ -927,10 +1000,60 @@ function IsolatedOption({
 
 /**
  * Filled rather than outlined, so the list reads as a set of things to pick and not as a stack of
- * cards. The border is there but transparent until chosen, so choosing one never shifts the rows.
+ * cards. An inset tile: it fills on hover, gives a little on press, and the chosen one takes the
+ * selection fill, a ring in the accent and a check. The ring is drawn inside the tile, so choosing
+ * one never shifts the rows.
  */
-const OPTION_CLASSES =
-  "flex w-full items-center gap-3 rounded-lg border border-transparent bg-muted/50 p-3 text-left transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+const OPTION_CLASSES = cn(
+  LIQUID_INSET,
+  LIQUID_FOCUS,
+  "group/option flex w-full items-center gap-3 rounded-[12px] p-3 text-left",
+  "transition-[background-color,transform] duration-150 ease-out motion-reduce:transition-none",
+  "hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-foreground/[0.08] motion-reduce:active:scale-100",
+  "dark:hover:bg-foreground/[0.08] dark:active:bg-foreground/[0.1]",
+  "disabled:pointer-events-none disabled:opacity-50",
+  "aria-pressed:bg-sidebar-accent aria-pressed:ring-[1.5px] aria-pressed:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] aria-pressed:ring-inset",
+  "aria-pressed:hover:bg-sidebar-accent dark:aria-pressed:bg-sidebar-accent dark:aria-pressed:hover:bg-sidebar-accent",
+);
+
+/** The 32px tile an option's icon sits in: quiet until its option is the chosen one. */
+const OPTION_ICON =
+  "grid size-8 shrink-0 place-items-center rounded-[8px] bg-foreground/[0.05] text-muted-foreground transition-colors duration-150 group-aria-pressed/option:bg-background/70 group-aria-pressed/option:text-foreground dark:bg-foreground/[0.07] dark:group-aria-pressed/option:bg-foreground/[0.1]";
+
+/**
+ * An app in the list: a 10px inset tile. On a phone a hint beside the name (Routines) drops to its
+ * own line under it, where there is room for the whole of it.
+ */
+const APP_TILE = cn(
+  LIQUID_INSET,
+  "flex min-w-0 flex-col rounded-[10px] text-sm sm:flex-row sm:items-center sm:gap-3",
+);
+const APP_HINT =
+  "flex min-w-0 max-sm:px-3 max-sm:pb-3 sm:ml-auto max-sm:[&>span]:ml-0 max-sm:[&>span]:w-full max-sm:[&>span]:justify-between";
+
+/** Where the person is in the custom-agent steps: "2 of 3", and a dot each. */
+function StepMeter({ index, total }: { index: number; total: number }) {
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground text-xs tabular-nums">
+      <span>
+        <span className="sr-only">Step </span>
+        {index + 1} of {total}
+      </span>
+      <span aria-hidden className="flex items-center gap-1">
+        {Array.from({ length: total }, (_, dot) => (
+          <span
+            className={cn(
+              "h-1.5 rounded-full transition-colors duration-200 motion-reduce:transition-none",
+              dot === index ? "w-4 bg-foreground" : "w-1.5 bg-foreground/15",
+            )}
+            // biome-ignore lint/suspicious/noArrayIndexKey: the dots have no identity but their place.
+            key={dot}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
 
 /**
  * Choose a custom framework and advance immediately to its connection settings.
@@ -943,31 +1066,51 @@ function RuntimeStep({ onChoose }: { onChoose: (runtime: Runtime) => void }) {
   useEffect(() => heading.current?.focus(), []);
 
   return (
-    <div className="flex flex-col gap-2">
-      <h2
-        className="mb-2 break-words font-semibold text-lg tracking-tight outline-none"
-        ref={heading}
-        tabIndex={-1}
-      >
-        Connect a custom agent
-      </h2>
-
-      {CONNECTION_OPTIONS.map((harness) => (
-        <button
-          className={OPTION_CLASSES}
-          key={harness.id}
-          onClick={() => onChoose({ kind: "managed", harness: harness.id })}
-          type="button"
+    <div className="flex flex-col gap-3">
+      <div>
+        <h2
+          className="break-words font-semibold text-base tracking-[-0.01em] outline-none"
+          ref={heading}
+          tabIndex={-1}
         >
-          <HarnessMark id={harness.mark} name={harness.name} />
-          <span className="min-w-0">
-            <span className="block font-medium text-sm">{harness.name}</span>
-            <span className="block text-pretty text-muted-foreground text-xs">
-              {summaryFor(harness)}
+          Connect a custom agent
+        </h2>
+        <p className="mt-1 text-pretty text-muted-foreground text-sm">
+          Pick what your agent is built with.
+        </p>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        {CONNECTION_OPTIONS.map((harness) => (
+          <button
+            className={cn(
+              OPTION_CLASSES,
+              // The one that fits any agent leads the list, across both columns.
+              harness.id === "byo-url" && "sm:col-span-2",
+            )}
+            key={harness.id}
+            onClick={() => onChoose({ kind: "managed", harness: harness.id })}
+            type="button"
+          >
+            {/* Its own mark on a plate, or the plug where the brand has none. */}
+            <MarkPlate
+              fallback={
+                <span aria-hidden className={OPTION_ICON}>
+                  <IconPlugConnected className="size-4" stroke={1.75} />
+                </span>
+              }
+              id={harness.mark}
+              name={harness.name}
+            />
+            <span className="min-w-0">
+              <span className="block font-medium text-sm">{harness.name}</span>
+              <span className="block text-pretty text-muted-foreground text-sm sm:text-xs">
+                {summaryFor(harness)}
+              </span>
             </span>
-          </span>
-        </button>
-      ))}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1005,15 +1148,32 @@ function EndpointStep({
   const chosen = WEB_HARNESSES.find((entry) => entry.id === harness);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-start gap-3">
         {chosen ? (
-          <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-muted/50 py-1 pr-2.5 pl-1.5 text-sm">
-            <HarnessMark id={chosen.mark} name={chosen.name} />
+          <span
+            className={cn(
+              LIQUID_INSET,
+              "inline-flex h-7 items-center gap-2 rounded-full pr-3 pl-2 font-medium text-sm",
+            )}
+          >
+            {chosen.mark ? (
+              <HarnessMark
+                className="size-4"
+                id={chosen.mark}
+                name={chosen.name}
+              />
+            ) : (
+              <IconPlugConnected
+                aria-hidden
+                className="size-4 text-muted-foreground"
+                stroke={1.75}
+              />
+            )}
             {chosen.name}
           </span>
         ) : null}
-        <h2 className="break-words font-semibold text-lg tracking-tight">
+        <h2 className="break-words font-semibold text-base tracking-[-0.01em]">
           Where can it be reached?
         </h2>
       </div>
@@ -1057,8 +1217,16 @@ function EndpointStep({
             value={secret}
           />
           <FieldDescription>
-            Sent as an <code>Authorization</code> header with every request, and
-            stored encrypted.
+            Sent as an{" "}
+            <code
+              className={cn(
+                LIQUID_INSET,
+                "rounded-[6px] px-1 py-0.5 font-mono",
+              )}
+            >
+              Authorization
+            </code>{" "}
+            header with every request, and stored encrypted.
           </FieldDescription>
         </Field>
       </FieldGroup>

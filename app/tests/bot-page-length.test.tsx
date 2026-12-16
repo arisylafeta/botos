@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   activitySummary,
   BotActivityGlance,
@@ -102,11 +108,14 @@ test("a goal that runs only when asked is counted as on demand, never as schedul
   cleanup();
 
   // The Activity page doesn't list them a second time: one row goes to the Bot's Routines.
+  // Scheduled is one of the page's three lists now; the row to Routines closes that list.
   const sections = glance(data, BotActivitySections);
+  fireEvent.click(await sections.findByRole("radio", { name: "Scheduled" }));
   const routines = (await sections.findByText("Routines")).closest("a");
   expect(routines?.getAttribute("href")).toBe("/bots/scout/routines");
   expect(routines?.textContent).toContain("1 scheduled · 1 on demand");
   expect(sections.queryByRole("heading", { name: "On demand" })).toBeNull();
+  expect(sections.queryByRole("radio", { name: /On demand/ })).toBeNull();
   expect(sections.queryByText("Watch OpenBot releases")).toBeNull();
   expect(sections.queryByText("Check releases 1")).toBeNull();
 });
@@ -163,7 +172,10 @@ test("Scheduled keeps the follow-ups and queued runs Routines doesn't list, with
     return fetchActivity(input, init);
   }) as typeof fetch;
 
-  expect(await view.findByRole("heading", { name: "Scheduled" })).toBeTruthy();
+  // The first list with something in it is the one on show, and its tab counts what it lists:
+  // the follow-up and the queued run, not the routine and the goal.
+  const scheduled = await view.findByRole("radio", { name: "Scheduled (2)" });
+  expect(scheduled.getAttribute("aria-checked")).toBe("true");
   const followUpRow = view
     .getByText("Chase the invoice reply")
     .closest("[data-slot=item]") as HTMLElement;
@@ -176,8 +188,12 @@ test("Scheduled keeps the follow-ups and queued runs Routines doesn't list, with
   expect(routines?.textContent).toContain("2 scheduled");
   expect(routines?.textContent).not.toContain("4 scheduled");
 
-  const cancel = followUpRow.querySelector("button") as HTMLButtonElement;
-  expect(cancel.textContent).toBe("Cancel");
+  // Its one action sits at the row's end, with the row's other actions, as a button.
+  const actions = followUpRow.querySelector(
+    "[data-slot=row-actions]",
+  ) as HTMLElement;
+  const cancel = within(actions).getByRole("button", { name: "Cancel" });
+  expect(within(followUpRow).getAllByRole("button")).toEqual([cancel]);
   fireEvent.click(cancel);
   await waitFor(() => expect(cancelled).toEqual(['{"id":"wake-up:42"}']));
 });
@@ -282,7 +298,7 @@ test("with nothing running or scheduled, there is no Activity section, and For y
   expect(section.queryByRole("heading", { name: "Activity" })).toBeNull();
 });
 
-test("a long title is cut to one line with an ellipsis, and the whole of it shows on hover", async () => {
+test("a long title is cut after two lines with an ellipsis, and the whole of it shows on hover", async () => {
   // Seen on the Bot page: "...releases) and post one l", cut mid-word with nothing to say so.
   const long =
     "Check the latest release of CopilotKit/OpenBot on GitHub (https://github.com/CopilotKit/OpenBot/releases) and post one line in this conversation with its version number (tag) and release date.";
@@ -294,11 +310,16 @@ test("a long title is cut to one line with an ellipsis, and the whole of it show
   });
 
   const title = await view.findByText(long);
-  expect(title.getAttribute("data-slot")).toBe("item-title");
-  expect(title.getAttribute("title")).toBe(long);
-  expect(title.className).toContain("truncate");
+  const row = title.closest("[data-slot=item-title]");
+  expect(row?.getAttribute("title")).toBe(long);
+  // Two lines before it is cut, where it used to be one; never more, and never one cut mid-word.
+  // (`ItemTitle` wraps a bare string in a one-line `truncate`, so the words have their own span.)
+  expect(title.className.split(" ")).toContain("line-clamp-2");
+  expect(title.className.split(" ")).not.toContain("line-clamp-1");
+  expect(title.className.split(" ")).not.toContain("truncate");
   // The row's content may shrink below its text, or the ellipsis never shows.
-  expect(title.parentElement?.className).toContain("min-w-0");
+  expect(title.className).toContain("min-w-0");
+  expect(row?.className).toContain("min-w-0");
 });
 
 test("a goal's activity row says Goal and opens the Bot's routines", async () => {
@@ -311,6 +332,11 @@ test("a goal's activity row says Goal and opens the Bot's routines", async () =>
   const title = await view.findByText("Close the month 1");
   const row = title.closest("a");
   expect(row?.getAttribute("href")).toBe("/bots/scout/routines");
-  expect(row?.textContent).toContain("Goal · running");
+  // Where it stands is a pill of its own, and the line beside it leads with what it is.
+  const line = row?.querySelector(
+    "[data-slot=item-description]",
+  ) as HTMLElement;
+  expect(within(line).getByText("Running")).toBeTruthy();
+  expect(line.textContent).toMatch(/^RunningGoal( · |$)/);
   expect(row?.textContent).not.toMatch(/responsibilit/i);
 });

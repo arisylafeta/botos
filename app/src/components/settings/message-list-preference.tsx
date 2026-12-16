@@ -1,8 +1,8 @@
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChannelItemContent } from "@/components/app-sidebar/channel-item-content";
-import { PageRows } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import { SegmentedTabs, ShimmerBar } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import {
   Item,
   ItemActions,
@@ -12,17 +12,19 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   saveUserPreferencesMutationOptions,
   useUserPreferences,
 } from "@/lib/settings/message-list";
 
+const EMPHASIS = [
+  { value: "thread", label: "Title" },
+  { value: "agent", label: "Bot name" },
+] as const;
+
+/**
+ * Which line of a conversation stands out in the sidebar, as rows for General's Appearance card:
+ * the choice, then a sample row drawn the way the sidebar will draw it.
+ */
 export function MessageListPreference() {
   const preferences = useUserPreferences();
   const queryClient = useQueryClient();
@@ -34,72 +36,55 @@ export function MessageListPreference() {
     preferences.data?.messageListEmphasis;
 
   return (
-    <PageRows>
+    <>
       <Item size="sm">
         <ItemMedia variant="icon">
           <IconLayoutSidebar />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Message list emphasis</ItemTitle>
+          <ItemTitle>Conversation list</ItemTitle>
           <ItemDescription>
             Choose which line stands out in the sidebar.
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
-          <Select
-            value={emphasis ?? null}
-            disabled={!preferences.data || save.isPending}
-            onValueChange={(value) => {
-              if (value === "agent" || value === "thread") {
-                save.mutate({ messageListEmphasis: value });
-              }
-            }}
-          >
-            <SelectTrigger aria-label="Message list emphasis">
-              <SelectValue>
-                {emphasis
-                  ? emphasis === "agent"
-                    ? "Bot name"
-                    : "Conversation title"
-                  : "Loading…"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="thread">Conversation title</SelectItem>
-              <SelectItem value="agent">Bot name</SelectItem>
-            </SelectContent>
-          </Select>
+        {/* On a phone the control takes its own line, so the words beside it are never squeezed. */}
+        <ItemActions className="max-sm:basis-full max-sm:pl-11">
+          {emphasis ? (
+            <SegmentedTabs
+              aria-label="Conversation list emphasis"
+              onValueChange={(value) => {
+                if (value !== emphasis && !save.isPending) {
+                  save.mutate({ messageListEmphasis: value });
+                }
+              }}
+              options={EMPHASIS}
+              value={emphasis}
+            />
+          ) : preferences.isError ? null : (
+            <ShimmerBar className="h-8 w-44 rounded-full" />
+          )}
         </ItemActions>
       </Item>
       {preferences.isError ? (
-        <div className="px-3 pb-3">
-          <p role="alert" className="text-sm text-destructive">
-            {preferences.error.message}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void preferences.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
+        <InlineNotice
+          className="mx-2 mb-2"
+          onRetry={() => void preferences.refetch()}
+          retrying={preferences.isRefetching}
+        >
+          Couldn't load this setting.
+        </InlineNotice>
       ) : null}
       {save.isError ? (
-        <p role="alert" className="px-3 pb-3 text-sm text-destructive">
-          {save.error.message}
-        </p>
-      ) : null}
-      {save.isPending ? (
-        <p role="status" className="px-3 text-sm text-muted-foreground">
-          Saving…
-        </p>
+        <InlineNotice className="mx-2 mb-2">{save.error.message}</InlineNotice>
       ) : null}
       {emphasis ? (
-        <div className="flex justify-center px-6 pt-3 pb-6">
+        <div className="flex gap-3 px-3 pb-3">
+          {/* Stands where a row's icon would, so the sample lines up with the words above it. */}
+          <span aria-hidden="true" className="w-8 shrink-0 max-sm:hidden" />
+          {/* A sample row as the sidebar draws it, on the sidebar's own tint. */}
           <figure
-            aria-label="Message list preview"
-            className="flex h-16 w-full max-w-xs items-center rounded-lg border border-border bg-sidebar px-3"
+            aria-label="Conversation list preview"
+            className="flex h-14 w-full items-center rounded-row bg-inset px-3 sm:max-w-xs"
           >
             <ChannelItemContent
               participantIds={["message-list-preview"]}
@@ -111,6 +96,6 @@ export function MessageListPreference() {
           </figure>
         </div>
       ) : null}
-    </PageRows>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useState } from "react";
 import { BotOrb } from "@/components/agents/bot-orb";
@@ -165,16 +165,21 @@ function ReadFailureNotice({
 }) {
   return (
     <div
-      className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5"
+      className="liquid-card flex min-h-12 items-center gap-3 rounded-card px-3 py-2"
       data-needs-you-failure={what}
       role="alert"
     >
-      <p className="text-sm">Couldn't load {what}. Some may be missing here.</p>
+      <span className="liquid-inset grid size-8 shrink-0 place-items-center rounded-[8px] text-destructive">
+        <IconAlertTriangle aria-hidden className="size-4" stroke={1.75} />
+      </span>
+      <p className="min-w-0 flex-1 text-sm leading-relaxed">
+        Couldn't load {what}. Some may be missing here.
+      </p>
       <Button
         disabled={failure.retrying}
         onClick={failure.retry}
         size="sm"
-        variant="outline"
+        variant="secondary"
       >
         {failure.retrying ? "Retrying…" : "Retry"}
       </Button>
@@ -185,7 +190,7 @@ function ReadFailureNotice({
 function Half({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="font-semibold text-muted-foreground text-xs">{title}</h3>
+      <h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
       <div className="flex flex-col gap-3">{children}</div>
     </div>
   );
@@ -208,21 +213,25 @@ function BotGroup({
   const name = bot?.name ?? "Your Bot";
   return (
     <div
-      // The page's own card: white on the off-white page, borderless in the dark, as PageRows is.
-      className="overflow-hidden rounded-lg border border-border bg-card dark:border-transparent"
+      // The page's own card, as PageRows is: a liquid card with its rows 4px inside it.
+      className="liquid-card flex flex-col rounded-card p-1"
       data-needs-you-bot={botId}
     >
-      <div className="flex items-center gap-2.5 border-border border-b bg-muted px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-1">
         <BotOrb name={name} seed={bot?.avatarSeed || botId} size={22} />
-        <span className="font-semibold text-[13px]">{name}</span>
-        <span className="truncate text-muted-foreground text-xs">· {note}</span>
+        <span className="shrink-0 font-medium text-sm">{name}</span>
+        <span className="truncate text-muted-foreground text-xs" title={note}>
+          · {note}
+        </span>
       </div>
       <div className="flex flex-col">
         {children.map((row, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: rows carry their own keys inside.
           <Fragment key={index}>
             {/* Short of each edge, lined up with the rows' text, as PageRows draws them. */}
-            {index > 0 ? <Separator className="mx-4 w-auto" /> : null}
+            {index > 0 ? (
+              <Separator className="mx-3 w-auto bg-hairline" />
+            ) : null}
             {row}
           </Fragment>
         ))}
@@ -260,13 +269,13 @@ function FoundGroup({
   if (folded)
     rows.push(
       <button
-        className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-muted-foreground text-[13px] hover:bg-muted"
+        className="flex min-h-10 w-full items-center justify-between rounded-row px-3 py-2 text-left text-muted-foreground text-sm transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed max-md:min-h-11 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         key="more"
         onClick={() => setExpanded(true)}
         type="button"
       >
         Show {folded} more
-        <IconChevronDown className="size-4" />
+        <IconChevronDown aria-hidden className="size-4" stroke={1.75} />
       </button>,
     );
   return (

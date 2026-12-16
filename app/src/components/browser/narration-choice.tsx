@@ -107,7 +107,7 @@ export function NarrationChoiceDialog({
             say as text, so your Bots learn why you did each step.
           </DialogDescription>
         </DialogHeader>
-        <DialogBody className="mt-4 text-muted-foreground text-sm">
+        <DialogBody className="mt-4 text-pretty text-muted-foreground text-sm leading-relaxed">
           <p>
             Your browser turns your speech into text on your own computer. Your
             voice never leaves it, and no recording of it is kept.
@@ -118,7 +118,7 @@ export function NarrationChoiceDialog({
           </p>
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={() => onAnswer(false)} size="sm" variant="outline">
+          <Button onClick={() => onAnswer(false)} size="sm" variant="ghost">
             Record without narration
           </Button>
           <Button onClick={() => onAnswer(true)} size="sm">

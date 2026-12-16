@@ -1,8 +1,16 @@
 import type { BrowserApiState } from "@openbot/shared/openbot-browser";
-import { IconArrowLeft, IconPlayerRecordFilled } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconPlayerRecordFilled,
+} from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import {
+  InlineNotice,
+  PrimaryAction,
+} from "@/components/connections/liquid-parts";
 import { PageRows } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +41,9 @@ export const INTRODUCED_KEY = "openbot.teach-a-bot.introduced";
 export const OPEN_AND_RECORD = "Open browser and record";
 
 type Step = 1 | 2 | 3;
+
+/** A step's own card on the stage: `PageRows` without its list margin, at the width a name or a recording reads at. */
+const STAGE_CARD = "mt-0 w-full max-w-md";
 
 function introduced(): boolean {
   try {
@@ -90,7 +101,11 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
       <Slide
         title="Do it once, and your Bots learn it"
         description="Do a task in your browser as you always would. The Recorder follows each step, and your Bots learn to do it for you."
-        action={<Button onClick={() => setStep(2)}>Continue</Button>}
+        action={
+          <PrimaryAction onClick={() => setStep(2)} size="md">
+            Continue
+          </PrimaryAction>
+        }
       >
         <RecorderIllustration />
       </Slide>
@@ -102,12 +117,17 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         description="Say what you're about to do. Your Bots use the name to know when to do it."
         onBack={() => setStep(1)}
         action={
-          <Button disabled={!named} form="teach-a-bot-name" type="submit">
+          <PrimaryAction
+            disabled={!named}
+            form="teach-a-bot-name"
+            size="md"
+            type="submit"
+          >
             Continue
-          </Button>
+          </PrimaryAction>
         }
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageRows className={STAGE_CARD}>
           <Item
             size="sm"
             render={
@@ -150,7 +170,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         title="Recording in your browser"
         description="Do the task in your browser. When you're done, press Stop at the top of the tab and save."
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageRows className={STAGE_CARD}>
           <RecordingRow
             recording={recording}
             whileRecording={
@@ -158,7 +178,7 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
                 disabled={show.isPending}
                 onClick={() => show.mutate()}
                 size="sm"
-                variant="outline"
+                variant="ghost"
               >
                 Show browser
               </Button>
@@ -180,14 +200,30 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
         description="Recording starts as your browser opens. When you're done, press Stop at the top of the tab and save."
         onBack={() => setStep(2)}
       >
-        <div className="flex h-40 w-full max-w-md flex-col items-center justify-center gap-3 rounded-xl border border-foreground/20 border-dashed bg-background/50">
-          <Button
+        <div
+          className={cn(
+            STAGE_CARD,
+            "liquid-card flex flex-col items-center gap-4 rounded-card px-4 py-8",
+          )}
+        >
+          <PrimaryAction
             disabled={recording.starting}
+            icon={
+              <IconPlayerRecordFilled
+                aria-hidden="true"
+                className="text-destructive"
+              />
+            }
+            iconPosition="start"
             onClick={() => void recording.record()}
+            size="md"
           >
             {recording.starting ? "Opening…" : OPEN_AND_RECORD}
-          </Button>
-          <span className="max-w-[90%] truncate rounded-full bg-background px-3 py-1 text-muted-foreground text-xs shadow-sm">
+          </PrimaryAction>
+          <span
+            className="max-w-full truncate text-muted-foreground text-xs max-sm:text-sm"
+            title={recording.title.trim()}
+          >
             “{recording.title.trim()}” · Narration{" "}
             {choice.narration === "on" ? "on" : "off"}
           </span>
@@ -206,9 +242,13 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
             ? "Nothing more is sent. Record the task again whenever you're ready."
             : "Record another task, or the same one again, to teach your Bots more."
         }
-        action={<Button onClick={() => setStep(2)}>Record another</Button>}
+        action={
+          <PrimaryAction onClick={() => setStep(2)} size="md">
+            Record another
+          </PrimaryAction>
+        }
       >
-        <PageRows className="mt-0 w-full max-w-md shadow-lg">
+        <PageRows className={STAGE_CARD}>
           <StoppedRow stopped={stopped} />
         </PageRows>
       </Slide>
@@ -216,36 +256,73 @@ export function TeachSteps({ state }: { state: BrowserApiState }) {
   }
 
   return (
-    <section aria-label="Teach a Bot" className="mt-6">
-      <div className="teach-stage relative flex min-h-[26rem] flex-col overflow-hidden rounded-2xl">
+    <section aria-label="Teach a Bot">
+      {/*
+       * The stage: one tonal, rounded well with the step in the middle of it. Each step's own thing (the name's field,
+       * the recording, what came of it) is a card on the well, so nothing here is a card in a card.
+       */}
+      <div className="liquid-inset relative flex min-h-[26rem] flex-col overflow-hidden rounded-card">
         <StepDots step={shown} />
         {body}
       </div>
-      {error ? (
-        <p className="mt-2 text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <InlineNotice className="mt-3">{error}</InlineNotice> : null}
       <NarrationChoiceDialog {...recording.question} />
     </section>
   );
 }
 
-/** Where the person is among the three steps. Decorative: each step's heading says what it is. */
+const STEP_NAMES: Record<Step, string> = { 1: "Learn", 2: "Name", 3: "Record" };
+
+/**
+ * Where the person is among the three steps: a numbered mark per step, joined by a line, with the step they are on
+ * named and the ones behind it ticked. Decorative: each step's heading says what it is.
+ */
 function StepDots({ step }: { step: Step }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute top-4 left-1/2 flex -translate-x-1/2 gap-1.5"
+      className="absolute top-3.5 left-1/2 flex -translate-x-1/2 items-center gap-2"
+      data-slot="teach-stepper"
     >
       {([1, 2, 3] as const).map((each) => (
-        <span
-          key={each}
-          className={cn(
-            "h-1.5 rounded-full transition-all",
-            each === step ? "w-5 bg-foreground" : "w-1.5 bg-foreground/20",
-          )}
-        />
+        <Fragment key={each}>
+          {each > 1 ? (
+            <span
+              className={cn(
+                "h-px w-5 rounded-full transition-colors duration-base ease-out",
+                each <= step ? "bg-foreground/50" : "bg-hairline",
+              )}
+            />
+          ) : null}
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "flex size-5 items-center justify-center rounded-full font-medium text-xs tabular-nums leading-none transition-colors duration-base ease-out",
+                each === step
+                  ? "bg-foreground text-background"
+                  : each < step
+                    ? "bg-[color-mix(in_oklch,var(--foreground)_14%,transparent)] text-foreground"
+                    : "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
+              )}
+            >
+              {each < step ? (
+                <IconCheck className="size-3" stroke={2.5} />
+              ) : (
+                each
+              )}
+            </span>
+            <span
+              className={cn(
+                "font-medium text-xs",
+                each === step
+                  ? "text-foreground"
+                  : "text-muted-foreground max-sm:hidden",
+              )}
+            >
+              {STEP_NAMES[each]}
+            </span>
+          </span>
+        </Fragment>
       ))}
     </div>
   );
@@ -271,17 +348,24 @@ function SavedStep({
       title={heading}
       description={sentence}
       action={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" render={<Link to={YOUR_SKILLS} />}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="ghost" render={<Link to={YOUR_SKILLS} />}>
             See your skills
           </Button>
-          <Button variant={learned ? "outline" : "default"} onClick={another}>
-            Record another
-          </Button>
+          {/* Once the skill is learned, Try it (the row above) is the step's bold action, and this steps back. */}
+          {learned ? (
+            <Button onClick={another} variant="secondary">
+              Record another
+            </Button>
+          ) : (
+            <PrimaryAction onClick={another} size="md">
+              Record another
+            </PrimaryAction>
+          )}
         </div>
       }
     >
-      <PageRows className="mt-0 w-full max-w-md shadow-lg">
+      <PageRows className={STAGE_CARD}>
         <StoppedRow stopped={stopped} />
         {learning.loaded ? (
           <>
@@ -312,7 +396,7 @@ function Slide({
     <>
       {onBack ? (
         <Button
-          className="absolute top-2.5 left-2.5"
+          className="absolute top-2 left-2 z-10"
           onClick={onBack}
           size="sm"
           variant="ghost"
@@ -321,18 +405,28 @@ function Slide({
           Back
         </Button>
       ) : null}
-      <div className="flex flex-1 items-center justify-center px-6 pt-12 pb-4">
+      {/* Keyed by the step's title, so each step fades in as it replaces the last. */}
+      <div
+        className="liquid-fade-in flex flex-1 items-center justify-center px-4 pt-12 pb-4 md:px-6"
+        key={title}
+      >
         {children}
       </div>
       {/* The buttons go under the words once the two can't share a line without squeezing the sentence. */}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-6 pb-6">
-        <div className="min-w-64 flex-1">
-          <h2 className="font-semibold text-lg">{title}</h2>
-          <p className="mt-1 text-pretty text-foreground/75 text-sm">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 px-4 pb-4 md:px-6 md:pb-6">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="font-semibold text-base tracking-[-0.01em]">
+            {title}
+          </h2>
+          <p className="mt-1 max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
             {description}
           </p>
         </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
+        {action ? (
+          <div className="shrink-0 max-sm:w-full [&>*]:max-sm:w-full">
+            {action}
+          </div>
+        ) : null}
       </div>
     </>
   );
@@ -345,37 +439,42 @@ function Slide({
  */
 function RecorderIllustration() {
   return (
-    <div aria-hidden="true" className="relative w-full max-w-sm select-none">
-      <div className="overflow-hidden rounded-xl bg-card shadow-xl">
-        <div className="flex items-center gap-1.5 border-b bg-muted px-3 py-2">
-          <span className="size-2 rounded-full bg-foreground/15" />
-          <span className="size-2 rounded-full bg-foreground/15" />
-          <span className="size-2 rounded-full bg-foreground/15" />
-          <span className="ml-2 flex-1 truncate rounded-md bg-card px-2 py-0.5 text-[10px] text-muted-foreground">
+    <div
+      aria-hidden="true"
+      className="relative w-full max-w-sm select-none max-sm:pb-16"
+    >
+      {/* A browser window in the app's own surfaces: a card, its chrome a tonal strip with no rule under it. */}
+      <div className="liquid-card overflow-hidden rounded-card">
+        <div className="liquid-inset flex items-center gap-1.5 px-3 py-2">
+          <span className="size-2 rounded-full bg-muted-foreground/30" />
+          <span className="size-2 rounded-full bg-muted-foreground/30" />
+          <span className="size-2 rounded-full bg-muted-foreground/30" />
+          <span className="ml-2 flex-1 truncate rounded-full bg-card px-2.5 py-0.5 text-muted-foreground text-xs">
             expenses.example.com/new
           </span>
         </div>
-        <div className="mx-auto flex w-max items-center gap-2 rounded-b-lg border border-t-0 px-2.5 py-1 text-[11px] font-medium">
+        <div className="liquid-inset mx-auto mt-2 flex w-max items-center gap-2 rounded-full py-1 pr-1 pl-2.5 font-medium text-xs">
           <span className="size-1.5 rounded-full bg-destructive motion-safe:animate-pulse" />
           Recording
-          <span className="rounded border px-1.5 text-[10px]">Stop</span>
+          <span className="rounded-full bg-card px-2 py-0.5 text-xs">Stop</span>
         </div>
-        <div className="space-y-1.5 px-4 pt-2 pb-4 text-[11px]">
-          <div className="h-1.5 w-2/5 rounded-full bg-muted" />
-          <div className="flex justify-between rounded-md border px-2 py-1">
+        <div className="space-y-2 px-4 pt-3 pb-4 text-xs">
+          <div className="h-1.5 w-2/5 rounded-full bg-muted-foreground/20" />
+          <div className="liquid-inset flex justify-between rounded-sm px-2.5 py-1.5">
             <span className="text-muted-foreground">Amount</span>
-            <span className="teach-type font-medium">42.50</span>
+            <span className="teach-type font-medium tabular-nums">42.50</span>
           </div>
-          <div className="flex justify-between rounded-md border px-2 py-1">
+          <div className="liquid-inset flex justify-between rounded-sm px-2.5 py-1.5">
             <span className="text-muted-foreground">Category</span>
             <span className="teach-type teach-delay-1 font-medium">Travel</span>
           </div>
-          <span className="inline-block rounded-md bg-foreground px-2.5 py-1 text-background">
+          <span className="inline-block rounded-full bg-primary px-3 py-1 font-medium text-primary-foreground">
             Submit
           </span>
         </div>
       </div>
-      <div className="absolute top-14 -right-6 w-36 space-y-1 rounded-lg bg-card p-2 text-[10px] text-muted-foreground shadow-lg sm:-right-28">
+      {/* The steps the Recorder keeps: beside the window where there is room, under its corner on a phone. */}
+      <div className="liquid-card absolute right-2 bottom-0 w-40 space-y-1.5 rounded-[var(--radius-lg)] bg-card p-2.5 text-muted-foreground text-xs shadow-glass-2 sm:top-14 sm:-right-28 sm:bottom-auto">
         {[
           "Opened expenses",
           "Typed Amount",
@@ -387,7 +486,7 @@ function RecorderIllustration() {
             className="teach-step flex items-center gap-1.5"
             style={{ animationDelay: `${0.4 + index * 0.6}s` }}
           >
-            <span className="size-1 shrink-0 rounded-full bg-primary" />
+            <span className="size-1 shrink-0 rounded-full bg-success" />
             {step}
           </div>
         ))}

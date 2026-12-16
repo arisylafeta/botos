@@ -62,14 +62,15 @@ function StatusBadge({ status }: { status: TerminalBlockStatus }) {
                 ? ["neutral", "Done by you", null]
                 : ["negative", "Didn't run", null];
   return (
-    <span
-      className={cn(
-        "shrink-0",
-        status.state === "running" ? "tool-line-running" : undefined,
-      )}
-    >
+    <span className="shrink-0">
       <Badge tone={tone}>
-        <span className="inline-flex items-center gap-1">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1",
+            // Only ever on words: Running has no icon, and an icon under it would turn transparent.
+            status.state === "running" ? "tool-line-running" : undefined,
+          )}
+        >
           {icon}
           {label}
         </span>
@@ -147,7 +148,7 @@ export function TerminalBlock({
   return (
     <section
       aria-label={typeof label === "string" ? label : "Command"}
-      className="my-1.5 flex w-full min-w-0 flex-col gap-1.5 rounded-xl border border-border bg-sidebar p-1.5 dark:border-white/10"
+      className="my-1.5 flex w-full min-w-0 flex-col gap-1.5 liquid-card rounded-card p-1.5"
     >
       <header className="flex h-7 min-w-0 items-center gap-2 px-1 text-xs">
         <IconTerminal2
@@ -173,12 +174,12 @@ export function TerminalBlock({
         ) : null}
       </header>
       <div
-        className="min-w-0 overflow-hidden rounded-lg ring-1 ring-black/10 dark:ring-white/15"
+        className="min-w-0 overflow-hidden rounded-[8px] ring-1 ring-hairline"
         style={{ background: TERMINAL_BACKGROUND }}
       >
         {openTerminal ? (
           <button
-            className="block w-full cursor-pointer px-3 py-2 text-left font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="block w-full cursor-pointer px-3 py-2 text-left font-mono text-xs leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset"
             onClick={openTerminal}
             style={{ color: TERMINAL_TEXT.foreground }}
             type="button"
@@ -210,7 +211,7 @@ export function TerminalBlock({
               <span />
             )}
             {truncated ? (
-              <span className="px-1.5 text-[11px] text-white/60">
+              <span className="px-1.5 text-white/60 text-xs">
                 Long output. This is the end of it.
               </span>
             ) : null}

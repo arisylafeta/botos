@@ -80,7 +80,9 @@ export function DataTable(props: Record<string, unknown>) {
     return (
       <GalleryFrame title="Table">
         <p className="text-sm text-muted-foreground">
-          Waiting for complete table data…
+          <span className="liquid-shimmer-text">
+            Waiting for complete table data…
+          </span>
         </p>
       </GalleryFrame>
     );
@@ -111,7 +113,7 @@ export function DataTable(props: Record<string, unknown>) {
       }
     >
       <section
-        className="overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-ring"
+        className="liquid-inset overflow-x-auto rounded-[8px] outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         aria-label={`${title} table, scroll for more columns`}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Overflow regions need keyboard focus to scroll in Safari; the region has an accessible name.
         tabIndex={0}
@@ -120,7 +122,7 @@ export function DataTable(props: Record<string, unknown>) {
           <caption className="sr-only">
             {title}. Select a column heading to sort.
           </caption>
-          <thead className="bg-muted/50 text-xs text-muted-foreground">
+          <thead className="text-xs text-muted-foreground">
             <tr>
               {byPosition(columns).map(({ item: column, key }, index) => (
                 <th
@@ -133,11 +135,11 @@ export function DataTable(props: Record<string, unknown>) {
                         : "descending"
                       : undefined
                   }
-                  className="border-b border-border font-medium"
+                  className="border-hairline border-b font-medium"
                 >
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 whitespace-nowrap px-3 py-2.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                    className="flex w-full items-center justify-between gap-3 whitespace-nowrap px-3 py-2.5 text-left transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed max-md:min-h-11 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset"
                     onClick={() =>
                       setSort({
                         column: index,
@@ -147,10 +149,7 @@ export function DataTable(props: Record<string, unknown>) {
                     }
                   >
                     {column}
-                    <span
-                      aria-hidden="true"
-                      className="text-muted-foreground/70"
-                    >
+                    <span aria-hidden="true">
                       {sort?.column === index
                         ? sort.ascending
                           ? "↑"
@@ -162,11 +161,11 @@ export function DataTable(props: Record<string, unknown>) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody>
             {ordered.map((row) => (
               <tr
                 key={row.position}
-                className="even:bg-muted/20 hover:bg-muted/40"
+                className="border-hairline not-last:border-b transition-colors duration-fast ease-out hover:bg-surface-hover"
               >
                 {byPosition(columns).map(({ key }, index) => (
                   <td
@@ -194,7 +193,7 @@ export function DataTable(props: Record<string, unknown>) {
             ))}
             {arriving ? (
               // The row still being written, holding its place rather than the whole table waiting.
-              <tr>
+              <tr className="border-hairline not-last:border-b">
                 <td
                   colSpan={columns.length}
                   className="px-3 py-2.5 text-muted-foreground"

@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { AppsSections, SkillsSections } from "@/components/bot-profile/access";
 import type { AgentProfile } from "@/lib/agents/queries";
 import { settleReactWork } from "./settle-react-work";
@@ -212,8 +218,9 @@ test("switching a skill on grants it to this Bot", async () => {
 test("on a Bot that is not yours there are no skill switches", async () => {
   serving({ held: [] });
   const view = draw({ ...BOT, mine: false, canManage: false });
-  expect(await view.findByText("No apps yet")).toBeTruthy();
-  expect(view.getByText(/^An admin has to add them\./)).toBeTruthy();
+  // One line now: the title and what to do about it, in the same paragraph.
+  const empty = (await view.findByText("No apps yet.")).closest("p");
+  expect(empty?.textContent).toContain("An admin has to add them.");
   expect(view.queryByRole("switch")).toBeNull();
 });
 
@@ -225,10 +232,17 @@ test("your skills failing to load says so, not that you have none", async () => 
       ? new Response(null, { status: 500 })
       : served(input, init)) as unknown as typeof fetch;
   const view = draw(BOT);
+  const notice = await view.findByText("Couldn't load your skills.");
+  // The notice carries its own way out, where it used to say to reload the page.
   expect(
-    await view.findByText("Couldn't load your skills. Reload the page."),
+    within(notice.closest('[role="alert"]') as HTMLElement).getByRole(
+      "button",
+      { name: "Try again" },
+    ),
   ).toBeTruthy();
-  expect(view.queryByText(/No skills yet/)).toBeNull();
+  // Your skills says it failed; it does not say you have written none.
+  expect(view.queryByText("Skills you write show up here.")).toBeNull();
+  expect(view.queryByRole("link", { name: "Write a skill" })).toBeNull();
 });
 
 test("this Bot's own skills failing to load says so, rather than drawing every switch off", async () => {
@@ -239,8 +253,12 @@ test("this Bot's own skills failing to load says so, rather than drawing every s
       ? new Response(null, { status: 500 })
       : served(input, init)) as unknown as typeof fetch;
   const view = draw(BOT);
+  const notice = await view.findByText("Couldn't load your skills.");
   expect(
-    await view.findByText("Couldn't load your skills. Reload the page."),
+    within(notice.closest('[role="alert"]') as HTMLElement).getByRole(
+      "button",
+      { name: "Try again" },
+    ),
   ).toBeTruthy();
   expect(view.queryByRole("switch", { name: "mine-on" })).toBeNull();
 });

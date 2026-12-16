@@ -7,7 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SharingSections } from "@/components/bot-profile/sharing";
 import type { AgentProfile } from "@/lib/agents/queries";
@@ -19,7 +25,11 @@ import { settleReactWork } from "./settle-react-work";
  * groups. Each is offered only to whoever the server lets do it.
  */
 
-beforeAll(() => GlobalRegistrator.register());
+beforeAll(() => {
+  GlobalRegistrator.register();
+  // The kit's dialog waits on its pane's animations to open and close, and happy-dom has none.
+  Element.prototype.getAnimations ??= () => [];
+});
 afterEach(cleanup);
 afterAll(async () => {
   await settleReactWork();
@@ -120,11 +130,19 @@ test("an unpublished Bot of yours offers to publish it", async () => {
   );
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  expect(
-    await view.findByRole("button", { name: "Publish to team" }),
-  ).toBeTruthy();
+  // One row says where it stands and holds the one thing to do about it.
+  expect(await view.findByText("Not published")).toBeTruthy();
+  expect(view.getByText("Only you can use it.")).toBeTruthy();
   expect(view.queryByRole("button", { name: "Unpublish" })).toBeNull();
+  await user.click(view.getByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
+  // The whole team unless told otherwise, and the answer is Publish.
+  expect(
+    within(dialog)
+      .getByRole("radio", { name: "The whole team" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(within(dialog).getByRole("button", { name: "Publish" })).toBeTruthy();
 });
 
 test("publishing to specific people sends them and their groups", async () => {
@@ -137,19 +155,24 @@ test("publishing to specific people sends them and their groups", async () => {
   );
   const view = draw(BOT);
   const user = userEvent.setup({ document });
-  await user.click(await view.findByRole("button", { name: /Audience/ }));
-  await user.click(view.getByRole("combobox", { name: /^Published to/ }));
+  await user.click(await view.findByRole("button", { name: "Publish" }));
+  const dialog = await view.findByRole("dialog", { name: "Publish Bot" });
+  // Both answers are on show; the fields for people and groups come with the second.
+  expect(within(dialog).queryByLabelText("People, by email")).toBeNull();
   await user.click(
-    await view.findByRole("option", { name: "Specific people or groups" }),
+    within(dialog).getByRole("radio", { name: "People or groups" }),
   );
   await user.type(
-    view.getByLabelText("People, by email"),
+    await within(dialog).findByLabelText("People, by email"),
     "a@example.test, b@example.test",
   );
-  await user.type(view.getByLabelText("Groups"), "finance");
+  await user.type(within(dialog).getByLabelText("Groups"), "finance");
   fireEvent.submit(
-    (view.getByRole("button", { name: "Publish to team" }) as HTMLButtonElement)
-      .form as HTMLFormElement,
+    (
+      within(dialog).getByRole("button", {
+        name: "Publish",
+      }) as HTMLButtonElement
+    ).form as HTMLFormElement,
   );
   await waitFor(() =>
     expect(writes).toContainEqual({
@@ -182,7 +205,11 @@ test("an administrator can assign a published Bot to groups but not publish some
     "admin",
   );
   const view = draw({ ...BOT, mine: false });
-  expect(await view.findByText("Not assigned to any group")).toBeTruthy();
+  // The empty state is said in the row that fixes it.
+  expect(
+    (await view.findByRole("button", { name: /Assign to a group/ }))
+      .textContent,
+  ).toContain("Not assigned to any group yet.");
   expect(view.queryByRole("button", { name: /Audience/ })).toBeNull();
   expect(view.queryByRole("button", { name: "Update" })).toBeNull();
   expect(view.queryByRole("button", { name: "Unpublish" })).toBeNull();

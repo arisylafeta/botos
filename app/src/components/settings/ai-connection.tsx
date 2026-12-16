@@ -122,14 +122,10 @@ function AiConnectionRow({ connection }: { connection: DesktopAiConnection }) {
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button onClick={() => setOpen(false)} size="sm" variant="ghost">
+            <Button onClick={() => setOpen(false)} variant="outline">
               Cancel
             </Button>
-            <Button
-              disabled={stopping}
-              onClick={() => change.mutate()}
-              size="sm"
-            >
+            <Button disabled={stopping} onClick={() => change.mutate()}>
               {stopping ? "Stopping OpenBot…" : "Change AI connection"}
             </Button>
           </DialogFooter>

@@ -61,6 +61,13 @@ export const HOST_LABELS: Record<HostCommandPolicy, string> = {
 };
 
 /**
+ * The `ItemActions` class for a row whose control is a select: inline at the end of the row on a
+ * wide screen, and below 640px a line of its own under the text (indented to the text's left edge,
+ * past the 32px icon and its 12px gap), so the title and description keep the row's width.
+ */
+export const SELECT_ACTIONS = "max-sm:basis-full max-sm:pl-11";
+
+/**
  * One value from a fixed set of labelled choices: a rule's behaviour, or how commands on a computer
  * are handled. The keys of `labels` are the values, in the order they are offered.
  */
@@ -199,13 +206,13 @@ export function RuleRow({
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
         {match ? (
-          <ItemDescription className="line-clamp-none break-all">
+          <ItemDescription className="line-clamp-none [overflow-wrap:anywhere]">
             {match}
           </ItemDescription>
         ) : null}
         {locked ? <ItemDescription>Locked</ItemDescription> : null}
       </ItemContent>
-      <ItemActions>
+      <ItemActions className={locked ? undefined : SELECT_ACTIONS}>
         {locked ? (
           <span className="text-muted-foreground text-sm">
             {labels[rule.behaviour]}
@@ -251,8 +258,11 @@ export function RuleForm({
   save,
   botField = true,
   forBot,
+  description = "A tool or app, and what a Bot does before using it.",
 }: {
   label: string;
+  /** The row's second line. Where there are no rules yet it says so, so the row is the whole card. */
+  description?: string;
   /** The write that adds the rule. The dialog closes when it succeeds and shows why when it fails. */
   save: UseMutationResult<unknown, Error, ApprovalRuleInput>;
   /** Off where the rule applies to every Bot, so there is no Bot to name. */
@@ -297,8 +307,8 @@ export function RuleForm({
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{label}</ItemTitle>
-          <ItemDescription>
-            A tool or app, and what a Bot does before using it.
+          <ItemDescription className="line-clamp-none">
+            {description}
           </ItemDescription>
         </ItemContent>
         <ItemActions>

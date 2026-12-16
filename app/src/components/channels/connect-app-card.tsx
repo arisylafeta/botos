@@ -89,7 +89,7 @@ export function ConnectAppCard({
 
   return (
     <div
-      className="my-2 flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-border p-4"
+      className="liquid-card my-2 flex w-full max-w-2xl flex-col gap-3 rounded-card p-4"
       data-connect-app={serverId}
     >
       <div className="flex flex-col gap-1">

@@ -19,7 +19,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import {
   addGroupMemberMutationOptions,
@@ -54,7 +53,7 @@ export function GroupPeopleButton({ channelId }: { channelId: string }) {
   return (
     <>
       <Button
-        className="ml-auto"
+        className="text-muted-foreground hover:text-foreground"
         onClick={() => setOpen(true)}
         size="sm"
         variant="ghost"
@@ -72,14 +71,13 @@ export function GroupPeopleButton({ channelId }: { channelId: string }) {
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="mt-4 grid gap-4 overflow-y-auto">
-            <div className="overflow-hidden rounded-lg">
-              {people.map((person, index) => {
+            <div className="liquid-inset flex flex-col gap-0.5 overflow-hidden rounded-card p-1">
+              {people.map((person) => {
                 const self = person.userId === me?.id;
                 const removable = self ? !person.creator : iCreated;
                 return (
                   <Fragment key={person.userId}>
-                    {index > 0 ? <Separator /> : null}
-                    <Item size="sm" variant="muted">
+                    <Item className="bg-transparent" size="sm">
                       <ItemMedia variant="icon">
                         <IconUser />
                       </ItemMedia>

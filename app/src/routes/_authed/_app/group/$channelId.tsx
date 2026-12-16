@@ -1,10 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
+import {
+  ConversationHeader,
+  ConversationTitle,
+} from "@/components/channels/conversation-header";
 import { GroupChat } from "@/components/channels/group-chat";
 import { GroupPeopleButton } from "@/components/channels/group-people";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import { channelQueryOptions } from "@/lib/channels/queries";
 
@@ -17,22 +20,23 @@ function RouteComponent() {
   const { channelId } = Route.useParams();
   const channel = useQuery(channelQueryOptions(channelId));
   useMarkOpenChannelRead(channelId);
+  /*
+   * A conversation with one Bot opened at a group's address (an old link, a typed URL) is its
+   * one-to-one chat, which `/channel` draws; the group transcript would wait for it forever.
+   * `/channel` sends two or more Bots back here, so only exactly one leaves.
+   */
+  if (channel.data?.agentIds.length === 1) {
+    return <Navigate params={{ channelId }} replace to="/channel/$channelId" />;
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div
-        className="sticky top-0 flex min-h-12 flex-row items-center gap-1.5 border-b border-border px-3 py-2"
-        data-slot="conversation-header"
-      >
-        <SidebarToggle />
+      <ConversationHeader actions={<GroupPeopleButton channelId={channelId} />}>
         <ChannelAvatar
           participantIds={channel.data?.agentIds ?? []}
-          size={22}
+          size={24}
         />
-        <span className="min-w-0 truncate text-sm tracking-tight">
-          {channel.data?.name ?? "Group"}
-        </span>
-        <GroupPeopleButton channelId={channelId} />
-      </div>
+        <ConversationTitle>{channel.data?.name ?? "Group"}</ConversationTitle>
+      </ConversationHeader>
       {(channel.data?.agentIds ?? []).map((agentId) => (
         <BotPausedBanner agentId={agentId} key={agentId} />
       ))}

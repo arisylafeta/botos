@@ -4,6 +4,11 @@ import { IconVideo } from "@tabler/icons-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import React, { type ReactNode } from "react";
 import {
+  InlineNotice,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import {
   PageEmpty,
   PageRows,
   PageSection,
@@ -73,7 +78,15 @@ export function YourRecordings({
   action?: ReactNode;
 }) {
   const recordings = useInfiniteQuery(recordingsQueryOptions({ waiting }));
-  if (recordings.isPending) return null;
+  // On a page of its own the list keeps its place while it loads. Under the browser it draws nothing until there is
+  // something to show: every bit of height there is taken from the page above.
+  if (recordings.isPending) {
+    return variant === "page" ? (
+      <PageSection action={action} title="Your recordings">
+        <LoadingRows label="Loading your recordings" rows={2} />
+      </PageSection>
+    ) : null;
+  }
   const unavailable = recordings.data?.pages.at(-1)?.unavailable;
   const rows = recordings.data?.pages.flatMap((page) => page.recordings) ?? [];
 
@@ -82,59 +95,92 @@ export function YourRecordings({
   const section = (
     <PageSection action={action} title="Your recordings">
       {failure && rows.length === 0 ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {failure.message}
-        </p>
+        // The sentence alone is the alert, so Try again is not read out as part of what went wrong.
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void recordings.refetch()}
+          retrying={recordings.isFetching}
+          role="group"
+        >
+          <span role="alert">{failure.message}</span>
+        </InlineNotice>
       ) : rows.length === 0 && !recordings.hasNextPage && !unavailable ? (
         variant === "pane" ? (
           // One line under the browser, not a box: every bit of height here is taken from the page above.
           <p className="mt-1 text-muted-foreground text-sm">{EMPTY}</p>
         ) : (
-          <PageEmpty>{EMPTY}</PageEmpty>
+          <PageEmpty icon={IconVideo}>{EMPTY}</PageEmpty>
         )
       ) : (
         <>
-          <PageRows>
-            {rows.map((row, index) => {
-              const ended = endedLabel(row);
-              return (
-                <React.Fragment key={row.id}>
-                  {index > 0 ? <Separator /> : null}
-                  <Item size="sm">
-                    <ItemMedia variant="icon">
-                      <IconVideo />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{row.title ?? "Untitled recording"}</ItemTitle>
-                      <ItemDescription>
-                        {new Date(row.recordedAt).toLocaleString()}
-                      </ItemDescription>
-                    </ItemContent>
-                    {ended ? (
-                      <ItemActions>
-                        <span className="text-muted-foreground text-sm">
-                          {ended}
-                        </span>
-                      </ItemActions>
-                    ) : null}
-                  </Item>
-                </React.Fragment>
-              );
-            })}
-          </PageRows>
+          {rows.length > 0 ? (
+            <PageRows className="liquid-fade-in">
+              {rows.map((row, index) => {
+                const ended = endedLabel(row);
+                return (
+                  <React.Fragment key={row.id}>
+                    {index > 0 ? <Separator /> : null}
+                    <Item size="sm">
+                      <ItemMedia variant="icon">
+                        <IconVideo />
+                      </ItemMedia>
+                      {/* Never narrower than 12rem: a long pill takes the next line on a phone rather than the title's room. */}
+                      <ItemContent className="min-w-0 basis-48">
+                        <ItemTitle
+                          className="block w-full truncate"
+                          title={row.title ?? undefined}
+                        >
+                          {row.title ?? "Untitled recording"}
+                        </ItemTitle>
+                        <ItemDescription className="tabular-nums">
+                          {new Date(row.recordedAt).toLocaleString()}
+                        </ItemDescription>
+                      </ItemContent>
+                      {ended ? (
+                        <ItemActions className="ml-auto">
+                          <StatusPill
+                            dot={row.ended === "sending"}
+                            tone={
+                              row.ended === "sending"
+                                ? "accent"
+                                : row.ended === "stopped"
+                                  ? "neutral"
+                                  : "warning"
+                            }
+                          >
+                            {ended}
+                          </StatusPill>
+                        </ItemActions>
+                      ) : null}
+                    </Item>
+                  </React.Fragment>
+                );
+              })}
+            </PageRows>
+          ) : null}
           {unavailable ? (
-            <p className="mt-4 text-muted-foreground text-sm">
+            <InlineNotice
+              className="mt-3"
+              onRetry={
+                unavailable === "unreachable"
+                  ? () => void recordings.refetch()
+                  : undefined
+              }
+              retrying={recordings.isFetching}
+              role="note"
+              tone="warning"
+            >
               {unavailable === "unreachable"
                 ? "Couldn't reach the backend to list your recordings. Try again in a moment."
                 : "The backend isn't available, so your recordings can't be listed."}
-            </p>
+            </InlineNotice>
           ) : null}
           {failure ? (
-            <p className="mt-4 text-destructive text-sm">
+            <InlineNotice className="mt-3" role="note">
               {recordings.isFetchNextPageError
                 ? "Couldn't load more recordings. Try again."
                 : "Couldn't refresh your recordings."}
-            </p>
+            </InlineNotice>
           ) : null}
           {recordings.hasNextPage ? (
             <Button
@@ -142,7 +188,7 @@ export function YourRecordings({
               disabled={recordings.isFetchingNextPage}
               onClick={() => recordings.fetchNextPage()}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               Show more
             </Button>

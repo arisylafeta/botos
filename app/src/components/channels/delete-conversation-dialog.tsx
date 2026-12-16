@@ -1,14 +1,8 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { growFrom } from "@/components/ui/dialog";
 import { deleteChannelMutationOptions } from "@/lib/channels/mutations";
 import { openingOf } from "@/lib/voice/cut";
 
@@ -66,47 +60,74 @@ export function DeleteConversationDialog({
     if (open) reset();
   }, [open, reset]);
 
+  /*
+   * The pane stays up while the delete is out (the answer says it is working), closes when it lands,
+   * and stays open with the reason when it is refused.
+   */
   const confirm = async () => {
-    if (leave) await leave();
     try {
+      if (leave) await leave();
       await deleteChannel.mutateAsync(channelId);
+      onOpenChange(false);
     } catch {
-      // The error is on the mutation and rendered below; leaving it open says "not done".
-      return;
+      // The reason is on the mutation, drawn in the pane.
     }
-    onOpenChange(false);
   };
+  const cancel = useRef<HTMLButtonElement>(null);
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{deleteConversationQuestion(title)}</DialogTitle>
-          <DialogDescription>
-            It disappears for everyone in the conversation.
-          </DialogDescription>
-        </DialogHeader>
-        {deleteChannel.error ? (
-          <p className="text-destructive text-sm">
-            {deleteChannel.error.message}
-          </p>
-        ) : null}
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)} size="sm" variant="ghost">
-            Cancel
-          </Button>
-          <Button
-            disabled={deleteChannel.isPending}
-            onClick={() => {
-              void confirm();
-            }}
-            size="sm"
-            variant="destructive"
-          >
-            {deleteChannel.isPending ? "Deleting…" : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    /*
+     * The app's one confirm design (the same as `useConfirm()` in components/liquid, which cannot
+     * keep the pane up while the delete is out): the blurred scrim, the pane growing out of what
+     * was pressed, Cancel first and focused, and the answer that removes it for good in red.
+     */
+    <AlertDialog.Root
+      onOpenChange={(next) => {
+        if (!deleteChannel.isPending) onOpenChange(next);
+      }}
+      open={open}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="liquid-scrim fixed inset-0 z-50" />
+        <AlertDialog.Popup
+          className="liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5"
+          data-slot="confirm"
+          initialFocus={cancel}
+          ref={growFrom}
+        >
+          <div className="flex flex-col gap-1.5">
+            <AlertDialog.Title className="text-balance font-semibold text-foreground text-lg leading-snug tracking-[-0.01em]">
+              {deleteConversationQuestion(title)}
+            </AlertDialog.Title>
+            <AlertDialog.Description className="text-pretty text-muted-foreground text-sm leading-relaxed">
+              It disappears for everyone in the conversation.
+            </AlertDialog.Description>
+            {deleteChannel.error ? (
+              <p className="mt-1 text-destructive text-sm" role="alert">
+                {deleteChannel.error.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-row items-center justify-end gap-2 max-sm:*:flex-1">
+            <Button
+              disabled={deleteChannel.isPending}
+              onClick={() => onOpenChange(false)}
+              ref={cancel}
+              variant="outline"
+            >
+              Cancel
+            </Button>
+            <Button
+              className="liquid-button-danger text-white"
+              data-tone="destructive"
+              disabled={deleteChannel.isPending}
+              onClick={confirm}
+            >
+              {deleteChannel.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

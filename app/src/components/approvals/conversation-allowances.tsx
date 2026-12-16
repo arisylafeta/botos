@@ -60,14 +60,18 @@ export function ConversationAllowances({ threadId }: { threadId: string }) {
         const action = allowedWords(grant);
         return (
           <div
-            className="flex min-w-0 items-center gap-2 rounded-lg border bg-muted/40 py-1 pr-1 pl-2.5 text-sm"
+            className="liquid-inset flex min-w-0 items-center gap-2 rounded-row py-1 pr-1 pl-2.5 text-sm"
             key={grant.id}
           >
             <IconCircleCheck
               aria-hidden
-              className="size-4 shrink-0 text-muted-foreground"
+              className="size-4 shrink-0 text-success"
+              stroke={1.75}
             />
-            <p className="min-w-0 flex-1 truncate text-muted-foreground">
+            <p
+              className="min-w-0 flex-1 truncate text-muted-foreground"
+              title={`${action} is allowed in this conversation.`}
+            >
               <span className="font-medium text-foreground">{action}</span> is
               allowed in this conversation.
             </p>

@@ -17,10 +17,12 @@ export function NewSkill() {
   const createSkill = useMutation(saveSkillMutationOptions(queryClient));
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 p-8">
-      <header>
-        <h1 className="text-2xl font-semibold">New skill</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+    <div className="liquid-fade-in mx-auto flex w-full max-w-xl flex-col gap-6 p-4 md:p-6">
+      <header className="flex flex-col gap-1.5">
+        <h1 className="font-semibold text-xl leading-tight tracking-[-0.018em]">
+          New skill
+        </h1>
+        <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
           An instruction you start with <code>/</code>. Only you see it, and it
           works on Bots you own.
         </p>

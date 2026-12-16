@@ -1,12 +1,15 @@
 import { IconChevronRight, IconUserCircle } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogBody,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -41,12 +44,18 @@ export function useSaveProfileName(onSaved?: () => void | Promise<void>) {
   });
 }
 
+/**
+ * The name field and Save name. Inside the row's dialog (`inDialog`) the buttons are the dialog's
+ * footer, Cancel then Save name; anywhere else, one plain button.
+ */
 export function ProfileNameForm({
   initialName = "",
   onSaved,
+  inDialog = false,
 }: {
   initialName?: string;
   onSaved?: () => void | Promise<void>;
+  inDialog?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -54,13 +63,15 @@ export function ProfileNameForm({
   const save = useSaveProfileName(onSaved);
   return (
     <form
-      className="flex w-full flex-col gap-3"
+      className="flex w-full flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (name.trim() && !save.isPending) save.mutate(name.trim());
       }}
     >
-      <label htmlFor={id}>Name</label>
+      <label className="font-medium text-sm" htmlFor={id}>
+        Name
+      </label>
       <Input
         id={id}
         autoComplete="name"
@@ -73,23 +84,34 @@ export function ProfileNameForm({
           save.reset();
         }}
       />
-      {save.error && (
-        <p role="alert" className="text-sm text-destructive">
-          {save.error.message}
-        </p>
-      )}
+      {save.error && <InlineNotice>{save.error.message}</InlineNotice>}
       {save.isSuccess && (
         <p role="status" className="text-sm text-muted-foreground">
           Your name has been saved.
         </p>
       )}
-      <Button
-        type="submit"
-        className="self-end"
-        disabled={!name.trim() || save.isPending}
-      >
-        {save.isPending ? "Saving…" : "Save name"}
-      </Button>
+      {inDialog ? (
+        <DialogFooter className="mt-3">
+          <DialogClose render={<Button type="button" variant="outline" />}>
+            Cancel
+          </DialogClose>
+          <Button
+            aria-busy={save.isPending || undefined}
+            disabled={!name.trim() || save.isPending}
+            type="submit"
+          >
+            {save.isPending ? "Saving…" : "Save name"}
+          </Button>
+        </DialogFooter>
+      ) : (
+        <Button
+          className="mt-2 self-end"
+          disabled={!name.trim() || save.isPending}
+          type="submit"
+        >
+          {save.isPending ? "Saving…" : "Save name"}
+        </Button>
+      )}
     </form>
   );
 }
@@ -119,17 +141,23 @@ export function NameRow() {
           <IconChevronRight className="size-4 text-muted-foreground" />
         </ItemActions>
       </Item>
+      {/*
+       * The liquid float, not a pane drawn in WebGL: a glass pane redraws on every keystroke in a
+       * field inside it (measured in docs/liquid-ui/reviews/E-round-3.md). Questions with nothing
+       * to type are the glass ones (`useConfirm`).
+       */}
       <Dialog onOpenChange={setOpen} open={open}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Your name</DialogTitle>
             <DialogDescription>
               Choose the name OpenBot shows for you.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4">
+          <DialogBody>
             {user ? (
               <ProfileNameForm
+                inDialog
                 initialName={name}
                 key={user.id}
                 onSaved={() => setOpen(false)}

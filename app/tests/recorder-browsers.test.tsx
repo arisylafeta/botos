@@ -467,7 +467,7 @@ test("Disconnect sends the DELETE and the row disappears", async () => {
       body: undefined,
     }),
   );
-  await view.findByText("No browsers connected yet.");
+  await view.findByText("No browsers connected yet");
   expect(view.queryByText("Chrome on Mac")).toBeNull();
   expect(view.queryByRole("dialog")).toBeNull();
 });
@@ -688,12 +688,15 @@ test("when the connections cannot be loaded This browser says it cannot tell, an
   connectionsFail = true;
   const view = draw();
   await view.findByText(
-    "Couldn't check whether this browser is connected. Reload the page.",
+    "Couldn't check whether this browser is connected.",
     {},
     { timeout: 4000 },
   );
   expect(view.getByRole("alert")).toBeTruthy();
-  expect(view.queryByRole("button")).toBeNull();
+  // The one thing to press is the way to ask again; nothing offers to connect or install.
+  expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "Retry",
+  ]);
 });
 
 test("a connect request nobody confirms expires after five minutes and stops polling", async () => {

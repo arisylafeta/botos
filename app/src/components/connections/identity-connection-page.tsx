@@ -3,6 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
+  InlineNotice,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
+import {
   PageRows,
   PageSection,
   PageShell,
@@ -21,7 +25,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -76,16 +79,9 @@ export function IdentityConnectionPage({
       title={title}
     >
       {notice ? (
-        <p
-          className={
-            notice.tone === "error"
-              ? "mt-4 text-destructive text-sm"
-              : "mt-4 text-muted-foreground text-sm"
-          }
-          role={notice.tone === "error" ? "alert" : "status"}
-        >
+        <InlineNotice tone={notice.tone === "error" ? "error" : "success"}>
           {notice.text}
-        </p>
+        </InlineNotice>
       ) : null}
       <LinkedAccountSection provider={provider} />
       {provider === "github" ? (
@@ -130,12 +126,19 @@ function GithubTools() {
           </ItemMedia>
           <ItemContent>
             <ItemTitle>GitHub tools</ItemTitle>
-            <ItemDescription>
-              {connected ? "Connected" : "Not connected"}
-            </ItemDescription>
           </ItemContent>
           <ItemActions>
-            <IconChevronRight className="size-4 text-muted-foreground" />
+            {connected ? (
+              <StatusPill dot tone="success">
+                Connected
+              </StatusPill>
+            ) : (
+              <StatusPill>Not connected</StatusPill>
+            )}
+            <IconChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
           </ItemActions>
         </Item>
       </PageRows>

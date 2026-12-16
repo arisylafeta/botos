@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { StatusPill } from "@/components/manage/liquid-parts";
 import { type AuditOutcome, outcomeOf } from "@/lib/audit/outcome";
 import { silenceOf } from "@/lib/audit/silence";
 import { galleryComponent } from "@/lib/copilot/gallery-registry";
@@ -81,13 +82,16 @@ const TIME = new Intl.DateTimeFormat(undefined, {
   hour12: false,
 });
 
-/** The day over the time, so the column is as wide as a date rather than a date and a time. */
+/**
+ * The time over the day, so the column is as wide as a date and not a date and a time. The time
+ * leads because it is what differs from one row to the next; the day is the same down most of a page.
+ */
 export function WhenCell({ event }: { event: AuditEvent }) {
   const at = new Date(event.createdAt);
   return (
     <>
-      <div>{DAY.format(at)}</div>
-      <div>{TIME.format(at)}</div>
+      <div className="text-foreground/80">{TIME.format(at)}</div>
+      <div className="text-xs">{DAY.format(at)}</div>
     </>
   );
 }
@@ -152,10 +156,11 @@ export function WhoCell({
 }) {
   return (
     <>
-      <div>
+      {/* A row with no Bot holds only words for a screen reader: stacked on a phone it takes no gap. */}
+      <div className="max-sm:has-[>.sr-only:only-child]:hidden">
         <BotCell event={event} nameFor={nameFor} />
       </div>
-      <div className="text-xs">
+      <div className="text-xs max-sm:text-[0.8125rem]">
         <StartedByCell
           deployment={deployment}
           event={event}
@@ -938,7 +943,7 @@ export function OnCell({
   return (
     <>
       {!subject ? null : mono ? (
-        <div className="mt-0.5 font-mono text-xs">{breakable(subject)}</div>
+        <PhoneClamp>{breakable(subject)}</PhoneClamp>
       ) : typeof element === "object" && element?.name ? (
         <div className="mt-0.5">
           {element.name}
@@ -974,7 +979,8 @@ export function BotCell({
   return bot ? (
     <span className="text-muted-foreground">{nameFor(bot)}</span>
   ) : (
-    <span className="text-muted-foreground">-</span>
+    // A row about no Bot draws nothing here, and what started it moves up into the line's place.
+    <span className="sr-only">-</span>
   );
 }
 
@@ -996,9 +1002,7 @@ export function StartedByCell({
   return (
     <span
       className={
-        unattended
-          ? "font-medium text-amber-600 dark:text-amber-500"
-          : "text-muted-foreground"
+        unattended ? "font-medium text-warning" : "text-muted-foreground"
       }
     >
       {startedByLine(startedByText(event, nameFor, deployment))}
@@ -1028,17 +1032,29 @@ export function DecisionCell({
   const expression = ruleExpression(event, storedNames);
   return (
     <>
-      <span
-        className={
-          outcome === "refused"
-            ? "font-medium text-destructive"
-            : outcome === "did-not-happen"
-              ? "font-medium text-amber-600 dark:text-amber-500"
-              : "text-muted-foreground"
-        }
-      >
-        {decisionText(event, storedNames)}
-      </span>
+      {/*
+       * A row worth stopping at says so in a pill, the colour of its mark. An allowed row stays
+       * plain text, so a page of them is quiet and the two pills on it are found at a glance.
+       */}
+      {outcome === "allowed" ? (
+        /*
+         * Plain words in the table. On a phone the row is stacked and has no outcome dot, so the
+         * decision is a quiet pill there: the one place a row says how it went.
+         */
+        <StatusPill
+          className="h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-snug sm:min-h-0 sm:rounded-none sm:bg-transparent sm:p-0 sm:font-normal sm:text-sm sm:leading-normal"
+          tone="neutral"
+        >
+          {decisionText(event, storedNames)}
+        </StatusPill>
+      ) : (
+        <StatusPill
+          className="h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-snug"
+          tone={outcome === "refused" ? "danger" : "warning"}
+        >
+          {decisionText(event, storedNames)}
+        </StatusPill>
+      )}
       {decisionDetails(event, storedNames).map((line) => (
         /*
          * A cap on the line, not a width. A fixed 22rem held the Decision column at least that wide,
@@ -1056,7 +1072,7 @@ export function DecisionCell({
 }
 
 const DETAIL_LINE =
-  "mt-0.5 max-w-[22rem] text-muted-foreground text-xs [overflow-wrap:anywhere]";
+  "mt-1 max-w-[22rem] text-muted-foreground text-xs leading-snug [overflow-wrap:anywhere]";
 
 /**
  * The rule's CEL, two lines at most until somebody asks for the rest.
@@ -1105,7 +1121,7 @@ function RuleExpression({ expression }: { expression: string }) {
         <button
           aria-controls={id}
           aria-expanded={open}
-          className="mt-0.5 rounded-sm text-muted-foreground text-xs underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="liquid-focus mt-1 rounded-xs text-muted-foreground text-xs underline decoration-foreground/30 underline-offset-2 hover:text-foreground"
           onClick={() => setOpen((was) => !was)}
           type="button"
         >
@@ -1116,18 +1132,69 @@ function RuleExpression({ expression }: { expression: string }) {
   );
 }
 
-/** The square at the start of each row: what happened, at a glance down the log. */
+/**
+ * An identifier line held to two lines on a phone, with Show all when that hides something.
+ *
+ * A tool list on a "Give a Bot tools" row ran to twelve lines in the phone's one column, and every
+ * row like it was taller than the screen's first view. Wider, the column has room and nothing is cut,
+ * so no control is drawn. Measured on the drawn line, as `RuleExpression` is.
+ */
+function PhoneClamp({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const text = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useLayoutEffect(() => {
+    const element = text.current;
+    if (!element || open) return;
+    const measure = () =>
+      setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+
+  return (
+    <>
+      <div
+        className={cn(
+          "mt-0.5 font-mono text-xs",
+          !open && "max-sm:line-clamp-2",
+        )}
+        id={id}
+        ref={text}
+      >
+        {children}
+      </div>
+      {cut || open ? (
+        <button
+          aria-controls={id}
+          aria-expanded={open}
+          className="liquid-focus mt-1 rounded-xs text-muted-foreground text-xs underline decoration-foreground/30 underline-offset-2 hover:text-foreground sm:hidden"
+          onClick={() => setOpen((was) => !was)}
+          type="button"
+        >
+          {open ? "Show less" : "Show all"}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/** The dot at the start of each row: what happened, at a glance down the log. */
 export const OUTCOME_MARK: Record<AuditOutcome, string> = {
   refused: "bg-destructive",
-  "did-not-happen": "bg-amber-500",
-  allowed: "bg-muted-foreground/20",
+  "did-not-happen": "bg-warning",
+  allowed: "bg-muted-foreground/25",
 };
 
-/** The faint tint on rows worth stopping at. Allowed rows stay plain. */
+/** The faint tint on rows worth stopping at. Allowed rows stay plain, and fill only on hover. */
 export const OUTCOME_ROW: Record<AuditOutcome, string> = {
-  refused: "bg-destructive/5 hover:bg-destructive/10",
-  "did-not-happen": "bg-amber-500/5 hover:bg-amber-500/10",
-  allowed: "",
+  refused: "bg-destructive/[0.04] hover:bg-destructive/[0.07]",
+  "did-not-happen": "bg-warning/[0.05] hover:bg-warning/[0.08]",
+  allowed: "hover:bg-surface-hover",
 };
 
 /**

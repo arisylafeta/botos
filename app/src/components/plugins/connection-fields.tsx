@@ -109,7 +109,7 @@ export function ConnectionFields({
         /* `muted` rather than a card: `--card` and `--popover` are the same colour, so a
            card-coloured row inside a dialog is no row at all. */
         <Item key={field.name} variant="muted">
-          <ItemContent>
+          <ItemContent className="min-w-0 gap-1">
             <ItemTitle>
               <label htmlFor={`${form}-${field.name}`}>{field.label}</label>
             </ItemTitle>
@@ -121,6 +121,7 @@ export function ConnectionFields({
             ) : null}
             <Input
               autoComplete="off"
+              className="mt-1.5"
               id={`${form}-${field.name}`}
               onChange={(event) =>
                 setValues((held) => typed(held, field.name, event.target.value))

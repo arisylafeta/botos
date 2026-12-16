@@ -22,6 +22,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { queryClient } from "@/query-client";
 import { LearningPage, runPollInterval } from "@/routes/_authed/admin/learning";
 
@@ -75,8 +76,10 @@ test("an administrator excludes a Bot and saves without losing the default or pa
     { preconnect: originalFetch.preconnect },
   );
   const view = page();
-  const participation = await view.findByLabelText("bot participation");
-  fireEvent.change(participation, { target: { value: "exclude" } });
+  // A select in the app's own glass, not the browser's: opened and picked from, as a person does.
+  const user = userEvent.setup({ document });
+  await user.click(await view.findByLabelText("bot participation"));
+  await user.click(await view.findByRole("option", { name: "Leave out" }));
   fireEvent.click(view.getByRole("button", { name: "Save Learning settings" }));
   await waitFor(() =>
     expect(saved).toEqual({

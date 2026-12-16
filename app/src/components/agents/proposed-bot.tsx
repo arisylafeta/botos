@@ -1,6 +1,9 @@
+import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { LIQUID_INSET } from "@/components/bots/liquid";
 import { Badge, GalleryFrame } from "@/components/gallery/frame";
+import { Loading, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import type { AgentFormValues } from "@/lib/agents/form";
 import {
@@ -10,6 +13,7 @@ import {
   type ProposedBot,
   wasCreated,
 } from "@/lib/agents/proposal";
+import { cn } from "@/lib/utils";
 
 /**
  * The coworker a Bot has written, put in front of the person before it exists.
@@ -95,7 +99,15 @@ export function ProposedBotCard({
   if (!respond) {
     return (
       <GalleryFrame title={titleFor(args.name, clashes)}>
-        <p className="text-muted-foreground text-sm">Writing the Bot…</p>
+        {/* The shape of what is coming: the three facts, then the instructions' box. */}
+        <Loading label="Writing the Bot">
+          <p className="text-muted-foreground text-sm">Writing the Bot…</p>
+          <span className="mt-3 flex flex-col gap-2">
+            <ShimmerBar h={12} w={180} />
+            <ShimmerBar h={12} w={240} />
+            <ShimmerBar className="mt-1" h={72} radius={8} />
+          </span>
+        </Loading>
       </GalleryFrame>
     );
   }
@@ -142,7 +154,7 @@ export function ProposedBotCard({
       }
       title={titleFor(values.name, clashes)}
     >
-      <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl className="grid grid-cols-[minmax(0,5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
         <dt className="truncate text-muted-foreground">Name</dt>
         <dd className="min-w-0 break-words font-medium">{values.name}</dd>
         <dt className="truncate text-muted-foreground">Job</dt>
@@ -150,7 +162,12 @@ export function ProposedBotCard({
         <dt className="truncate text-muted-foreground">Skills</dt>
         <dd className="min-w-0 break-words">
           {skills.length > 0 ? (
-            <span className="font-mono text-xs">
+            <span
+              className={cn(
+                LIQUID_INSET,
+                "rounded-[6px] box-decoration-clone px-1.5 py-0.5 font-mono text-xs",
+              )}
+            >
               {skills.map((slug) => `/${slug}`).join(", ")}
             </span>
           ) : (
@@ -159,7 +176,7 @@ export function ProposedBotCard({
         </dd>
       </dl>
 
-      <p className="mt-3 text-muted-foreground text-xs">
+      <p className="mt-4 text-muted-foreground text-xs">
         Its instructions. It follows these every time it replies.
       </p>
       {/*
@@ -167,7 +184,12 @@ export function ProposedBotCard({
        * hides the second half of an instruction that will run on somebody's behalf from the one
        * person being asked to agree to it; a scroller keeps every character reachable.
        */}
-      <p className="mt-1 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+      <p
+        className={cn(
+          LIQUID_INSET,
+          "mt-1.5 max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] px-3 py-2.5 text-sm leading-relaxed",
+        )}
+      >
         {values.roleDescription}
       </p>
 
@@ -176,7 +198,7 @@ export function ProposedBotCard({
       </p>
 
       {refusal ? (
-        <p className="mt-3 text-destructive text-sm" role="alert">
+        <p className="mt-3 text-pretty text-destructive text-sm" role="alert">
           {refusal}
         </p>
       ) : null}
@@ -184,13 +206,16 @@ export function ProposedBotCard({
       <div className="mt-4 flex justify-end gap-2">
         <Button
           disabled={Boolean(sending)}
+          className="rounded-full px-3"
           onClick={() => void decline()}
           size="sm"
-          variant="outline"
+          variant="ghost"
         >
           {sending === "decline" ? "…" : "Don't create"}
         </Button>
         <Button
+          aria-busy={sending === "create"}
+          className="rounded-full px-3"
           disabled={Boolean(sending)}
           onClick={() => void make()}
           size="sm"
@@ -225,13 +250,15 @@ function TalkToIt({
   name: string | undefined;
 }) {
   return (
-    <Link
-      className="mt-2 inline-block text-sm underline underline-offset-4"
-      params={{ agentId }}
-      to="/bots/$agentId"
+    <Button
+      className="mt-3 max-w-full rounded-full px-3"
+      render={<Link params={{ agentId }} to="/bots/$agentId" />}
+      size="sm"
+      variant="secondary"
     >
-      Open {name?.trim() || "the Bot"}
-    </Link>
+      <span className="truncate">Open {name?.trim() || "the Bot"}</span>
+      <IconArrowRight aria-hidden className="size-4" stroke={1.75} />
+    </Button>
   );
 }
 

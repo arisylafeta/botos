@@ -15,7 +15,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { GoalPage } from "@/components/responsibilities/goal-page";
 import {
   type ResponsibilityRecord,
@@ -28,6 +34,8 @@ import { settleReactWork } from "./settle-react-work";
 let wasServer = true;
 beforeAll(() => {
   GlobalRegistrator.register();
+  // The kit's dialog waits on its pane's animations to open and close, and happy-dom has none.
+  Element.prototype.getAnimations ??= () => [];
   wasServer = environmentManager.isServer();
   environmentManager.setIsServer(() => false);
 });
@@ -262,19 +270,20 @@ test("switching an off schedule on asks the server to switch it on", async () =>
   );
 });
 
-test("deleting a schedule takes a second press", async () => {
+test("deleting a schedule asks first", async () => {
   const view = open([routine()]);
   await triggersLoaded();
   fireEvent.click(
     view.getByRole("button", { name: "Delete the schedule Weekdays at 09:00" }),
   );
-  // The first press only asks.
+  // The press only asks, in a glass alert whose answer says what agreeing does.
   expect(sent).toEqual([]);
-  const confirm = await view.findByRole("button", {
-    name: "Confirm deleting the schedule Weekdays at 09:00",
-  });
-  expect(confirm.textContent).toContain("Delete for good");
-  fireEvent.click(confirm);
+  const confirm = within(
+    await within(document.body).findByRole("alertdialog", {
+      name: 'Delete "Weekdays at 09:00"?',
+    }),
+  );
+  fireEvent.click(confirm.getByRole("button", { name: "Delete Schedule" }));
   await waitFor(() =>
     expect(sent).toStrictEqual([
       { method: "DELETE", url: "/api/routines/routine-1", body: undefined },
@@ -364,19 +373,19 @@ test("Delete, the last row of its actions, asks first, then deletes the goal", a
     view.getByRole("button", { name: "Delete the goal Watch the queue" }),
   );
   // The first press only asks.
-  await view.findByText('Delete "Watch the queue"?');
+  await view.findByText("Delete “Watch the queue”?");
   await view.findByText(
     "It stops for good, with its schedules and its runs. You can't undo this.",
   );
   expect(sent).toEqual([]);
-  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  fireEvent.click(view.getByRole("button", { name: "Delete Goal" }));
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent).toStrictEqual([
     { method: "DELETE", url: "/api/responsibilities/goal-1", body: undefined },
   ]);
 });
 
-test("a refused delete is said in the confirmation, and the confirmation stays", async () => {
+test("a refused delete is said on the page, under the rows it was asked from", async () => {
   const answered = global.fetch;
   global.fetch = Object.assign(
     async (path: Parameters<typeof fetch>[0], init?: RequestInit) =>
@@ -393,12 +402,19 @@ test("a refused delete is said in the confirmation, and the confirmation stays",
   await view.findByText(
     "It stops for good, with its runs. You can't undo this.",
   );
-  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  fireEvent.click(view.getByRole("button", { name: "Delete Goal" }));
+  // The confirmation is the app's one (`useConfirm`): it closes on the answer, and the refusal is
+  // said where the goal still is, beside the rows its Delete was pressed from.
   expect((await view.findByRole("alert")).textContent).toBe(
     "Couldn't delete the goal. Try again.",
   );
+  await waitFor(() =>
+    expect(
+      view.queryByRole("alertdialog", { name: "Delete “Watch the queue”?" }),
+    ).toBeNull(),
+  );
   expect(
-    view.getByRole("dialog", { name: 'Delete "Watch the queue"?' }),
+    view.getByRole("button", { name: "Delete the goal Watch the queue" }),
   ).toBeTruthy();
 });
 

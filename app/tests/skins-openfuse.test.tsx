@@ -31,7 +31,7 @@ import type { BotActivity, BotAttention } from "@/lib/bot-lifecycle/queries";
 import type { ChannelSummary } from "@/lib/channels/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import type { MemoryRecord } from "@/lib/memory";
-import { isNavigationLink, navigationFor } from "@/lib/navigation";
+import { navigationFor } from "@/lib/navigation";
 import type { PluginsPage } from "@/lib/plugins/queries";
 import type { ProactiveSetting, ProactiveSuggestion } from "@/lib/proactive";
 import type { ResponsibilityRecord } from "@/lib/responsibilities";
@@ -829,7 +829,7 @@ describe("every OpenBot surface stays reachable", () => {
       renderAt("/s/goals");
       const menu = within(await openMenu());
       await menu.findByRole("link", { name: /^Settings$/ });
-      for (const item of navigationFor(role).filter(isNavigationLink)) {
+      for (const item of navigationFor(role)) {
         expect(
           menu
             .getByRole("link", { name: new RegExp(`^${item.label}$`) })
@@ -899,11 +899,13 @@ describe("each tab is OpenBot's own sections for the centre Bot", () => {
     // Labelled, as the card in OpenBot lists what it would send: the URL is the target and the value.
     expect(page().getByText("URL")).toBeTruthy();
     expect(page().getAllByText("https://example.com").length).toBe(2);
-    // OpenBot's activity sections for the Bot.
+    // OpenBot's activity for the Bot: one list at a time, under tabs, opening on In progress.
     expect(await page().findByText("Morning briefing")).toBeTruthy();
-    expect(page().getByText("Draft the launch post")).toBeTruthy();
-    expect(page().getByRole("heading", { name: "In progress" })).toBeTruthy();
-    expect(page().getByRole("heading", { name: "Completed" })).toBeTruthy();
+    const inProgress = page().getByRole("radio", { name: /^In progress/ });
+    expect(inProgress.getAttribute("aria-checked")).toBe("true");
+    expect(page().queryByText("Draft the launch post")).toBeNull();
+    fireEvent.click(page().getByRole("radio", { name: /^Completed/ }));
+    expect(await page().findByText("Draft the launch post")).toBeTruthy();
   });
 
   test("Ideas shows only the centre Bot's suggestions and starts one through OpenBot", async () => {

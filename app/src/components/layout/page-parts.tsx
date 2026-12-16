@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "@/lib/utils";
 import {
   Empty,
@@ -21,7 +21,13 @@ import {
  * that is not, and the children fill what is left, so the table can be the one thing that scrolls.
  * It is not a licence for anything else to be wide. It is no column, so `PageShell` draws it itself.
  */
-export type ShellWidth = "prose" | "full";
+export type ShellWidth = "prose" | "wide" | "full";
+
+/** `prose` is 44rem and `wide` 72rem (docs/liquid-ui/PLAN.md §1.4). */
+const COLUMN_WIDTH: Record<Exclude<ShellWidth, "full">, string> = {
+  prose: "max-w-[44rem]",
+  wide: "max-w-[72rem]",
+};
 
 /**
  * The scroller and the centred `prose` column every configuration screen sits in, without the bar. The
@@ -30,13 +36,31 @@ export type ShellWidth = "prose" | "full";
  */
 export function PageColumn({
   bar,
+  barContent,
+  barTitle,
   children,
   className,
+  width = "prose",
 }: {
   bar: boolean;
+  /** What the bar holds (the sidebar toggle, a Back link). Drawn stuck to the top of the scroller. */
+  barContent?: React.ReactNode;
+  /** The page's title, shown in the bar once the page's own heading has scrolled away. */
+  barTitle?: string;
   children: React.ReactNode;
   className?: string;
+  width?: Exclude<ShellWidth, "full">;
 }) {
+  /*
+   * Whether the heading has left the top of the scroller. One boolean that flips at a threshold,
+   * so scrolling re-renders this twice per trip, not once per frame.
+   */
+  const [scrolled, setScrolled] = React.useState(false);
+  const onScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const past = event.currentTarget.scrollTop > 56;
+    setScrolled((was) => (was === past ? was : past));
+  }, []);
+
   return (
     <>
       {/*
@@ -51,7 +75,37 @@ export function PageColumn({
        * Separate from the centred column below so the scrollbar rides the pane's edge instead of
        * appearing inside the measure with content either side of it.
        */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        data-slot="page-scroller"
+        onScroll={barContent ? onScroll : undefined}
+      >
+        {barContent ? (
+          /*
+           * The bar rides the top of the scroller. At rest it is bare, so the page reads as one
+           * sheet; once the heading has scrolled under it, it frosts over and says the page's name,
+           * as a large title collapses into a navigation bar. No rule under it: the blur is the edge.
+           */
+          <div
+            className={cn(
+              "sticky top-0 z-10 flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14",
+              scrolled && "liquid-bar",
+            )}
+            data-scrolled={scrolled ? "" : undefined}
+            data-slot="page-bar"
+          >
+            {barContent}
+            {/* Drawn only once the heading is gone, so the page never says its name twice at once. */}
+            {barTitle && scrolled ? (
+              <span
+                aria-hidden="true"
+                className="liquid-fade-in min-w-0 flex-1 truncate px-1.5 font-semibold text-sm"
+              >
+                {barTitle}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div
           className={cn(
             /*
@@ -63,11 +117,11 @@ export function PageColumn({
              * under them. These outrank the child's own `mt-*`, which is the point: a first section
              * or notice keeps its usual margin everywhere else and loses it only here.
              */
-            "mx-auto flex w-full flex-col px-4 pb-16",
+            "liquid-enter mx-auto flex w-full flex-col px-4 pb-24 md:px-8 md:pb-12",
             "[&>header+*]:mt-8 [&>header+nav]:mt-6 [&>header+nav+*]:mt-8",
             // Without a bar above it the heading keeps the full original space.
-            bar ? "pt-8" : "pt-12",
-            "max-w-3xl",
+            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-10",
+            COLUMN_WIDTH[width],
             className,
           )}
         >
@@ -92,15 +146,22 @@ export function PageHeader({
     <header className="flex flex-col gap-2" data-slot="page-header">
       <div className="flex flex-row items-center justify-between gap-4">
         <h1
-          className="font-semibold text-2xl tracking-tight"
+          className="min-w-0 text-balance font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl"
           data-slot="page-title"
         >
           {title}
         </h1>
-        {action}
+        {/*
+         * A zero-height box, centred on the title's line: the action (a 32 to 40px button) hangs
+         * on that line without making the row taller than the title, so the title sits at the same
+         * height on every page, with an action or without.
+         */}
+        {action ? (
+          <div className="flex h-0 shrink-0 items-center">{action}</div>
+        ) : null}
       </div>
       {description ? (
-        <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+        <p className="max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
           {description}
         </p>
       ) : null}
@@ -132,14 +193,16 @@ export function PageSection({
   title?: string;
 }) {
   return (
-    <section className={cn("mt-12", className)} id={id}>
+    <section className={cn("mt-8 md:mt-10", className)} id={id}>
       {title ? (
         <div className="flex min-h-8 flex-row items-center justify-between gap-4">
           {/*
            * Close to body size and lighter than the page title, so the sections read as parts of
            * the page rather than as a second row of titles competing with it.
            */}
-          <h2 className="font-semibold text-base">{title}</h2>
+          <h2 className="font-semibold text-base tracking-[-0.01em]">
+            {title}
+          </h2>
           {action}
         </div>
       ) : null}
@@ -169,21 +232,18 @@ export function PageRows({
 }) {
   return (
     /*
-     * The rows are squared off and the card clips them. `Item` carries `rounded-lg` of its own, which
-     * inside a card of divided rows painted a hover as a floating pill: a middle row has no corners,
-     * and the first and last cannot be concentric with the card while sitting a border inside it.
+     * A liquid card (14px) holding rows (10px) 4px inside it, so the corners are concentric and a
+     * row's hover fill is a rounded shape of its own inside the card rather than a clipped band.
      *
-     * Every row is at least 56px, whatever it holds. A title over a description is 65px; a lone
-     * line would be 48px and look stunted beside it, so it is held up to the floor. A description
-     * that wraps to a second line still grows the row rather than being clipped.
+     * Every row is at least 48px (56px on a phone), whatever it holds. A description that wraps to
+     * a second line still grows the row rather than being clipped.
      */
     <div
       className={cn(
-        "mt-4 overflow-hidden rounded-lg border border-border bg-card dark:border-transparent",
-        "[&_[data-slot=item]]:rounded-none [&_[data-slot=item]]:min-h-14",
-        // Dividers stop 16px short of each edge, lined up with the rows' text, as Linear draws them.
+        "liquid-card mt-3 flex flex-col rounded-card p-1",
+        // Dividers stop 12px short of the rows' edges, lined up with their text, and are hairlines.
         // Any depth: a screen may wrap each row and its divider, as Admin does to stagger them in.
-        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-4 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto",
+        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-3 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-hairline",
         className,
       )}
     >
@@ -210,12 +270,7 @@ export function PageCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-border bg-card p-4 dark:border-transparent",
-        className,
-      )}
-    >
+    <div className={cn("liquid-card rounded-card p-4 md:p-5", className)}>
       {children}
       {footer ? (
         <div className="mt-6 flex justify-end gap-2">{footer}</div>
@@ -227,7 +282,7 @@ export function PageCard({
 /**
  * What a section says when it has nothing to list, drawn as shadcn's empty state.
  *
- * A dashed box where the rows would be, so the section keeps its shape: the icon says what kind of
+ * A sunken pane where the rows would be, so the section keeps its shape: the icon says what kind of
  * thing would be here, the title says that there is none, the description says how one arrives, and
  * `action` is the button that adds the first one when the page has one to offer.
  *
@@ -238,16 +293,41 @@ export function PageEmpty({
   action,
   children,
   icon: Icon,
+  inline = false,
   title,
 }: {
   action?: React.ReactNode;
   children?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
+  /**
+   * One quiet line, for a section that is empty inside a card or between other rows, where a
+   * whole empty state would shout. The title (if any) leads the sentence; the action sits at its end.
+   * No pane, no pattern: under other cards (a row of stat tiles, say) put it in `PageRows`, so it
+   * is one more card of the same kind rather than a second, heavier surface.
+   */
+  inline?: boolean;
   title?: string;
 }) {
+  if (inline) {
+    return (
+      <div
+        className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm"
+        data-slot="empty"
+        data-variant="inline"
+      >
+        <p className="min-w-0 flex-1 text-pretty text-muted-foreground leading-relaxed">
+          {title ? (
+            <span className="font-medium text-foreground">{title}. </span>
+          ) : null}
+          {children}
+        </p>
+        {action}
+      </div>
+    );
+  }
   return (
     // `isolate` gives the pattern its own stacking context, so it sits behind the text, not on it.
-    <Empty className="relative isolate mt-4 overflow-hidden rounded-lg border border-border">
+    <Empty className="liquid-inset relative isolate mt-3 overflow-hidden rounded-card">
       {/* The pattern is decoration: see `.empty-pattern` in styles.css and its tokens in theme.css. */}
       <div aria-hidden className="empty-pattern" />
       <EmptyHeader>

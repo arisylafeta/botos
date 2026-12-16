@@ -6,6 +6,7 @@
 @import "@fontsource-variable/inter";
 @import "./theme.css";
 @import "./skins/skins.css";
+@import "./liquid.css";
 
 /*
  * Streamdown draws a Bot's prose, and Tailwind only ships classes it can see used. Its markup lives
@@ -317,38 +318,6 @@
 .bot-orb-live .agent-orb {
   --background: oklch(0.983 0.003 286.4);
   background: var(--background);
-}
-
-/*
- * The field behind the OpenBot for Business orb (components/edition/business-orb.tsx). It drifts
- * up by exactly one tile per loop, so it never jumps. The orb in front is a Bot's live orb, which
- * animates itself.
- */
-.business-orb-field {
-  --business-orb-tile: 288px;
-  background-size: 288px var(--business-orb-tile);
-  opacity: 0.3;
-  filter: blur(3px);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    black 20%,
-    black 80%,
-    transparent
-  );
-  animation: business-orb-drift 18s linear infinite;
-}
-
-@keyframes business-orb-drift {
-  to {
-    background-position: 0 calc(-1 * var(--business-orb-tile));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .business-orb-field {
-    animation: none;
-  }
 }
 
 /*

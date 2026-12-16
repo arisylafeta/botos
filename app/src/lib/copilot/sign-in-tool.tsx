@@ -210,7 +210,7 @@ function SignInCard({
                   Goes to your Bot's browser, not into this conversation.
                 </DialogDescription>
               </DialogHeader>
-              <DialogBody className="mt-4 overflow-y-auto">
+              <DialogBody className="mt-4 gap-6 overflow-y-auto">
                 <SignInForm inDialog requestId={requestId} />
               </DialogBody>
             </DialogContent>

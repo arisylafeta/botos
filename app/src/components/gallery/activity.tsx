@@ -1,4 +1,5 @@
 import { auditEventWords } from "@openbot/shared/audit-words";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useContext, useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,9 @@ export function ActivityReportCard({
     if (!streaming) return <FailedCard reason={UNREADABLE} title={TITLE} />;
     return (
       <GalleryFrame title="Report">
-        <p className="text-sm text-muted-foreground">Choosing a report…</p>
+        <p className="text-sm text-muted-foreground">
+          <span className="liquid-shimmer-text">Choosing a report…</span>
+        </p>
       </GalleryFrame>
     );
   }
@@ -127,7 +130,9 @@ export function ActivityReportCard({
   if (state.status === "reading") {
     return (
       <GalleryFrame caption="Reading from OpenBot" title={title ?? "Report"}>
-        <p className="text-sm text-muted-foreground">Reading…</p>
+        <p className="text-sm text-muted-foreground">
+          <span className="liquid-shimmer-text">Reading…</span>
+        </p>
       </GalleryFrame>
     );
   }
@@ -135,8 +140,17 @@ export function ActivityReportCard({
   if (state.status === "refused") {
     return (
       <GalleryFrame title={title ?? "Report"}>
-        <p className="text-sm text-destructive">Not shown</p>
-        <p className="mt-1 text-sm text-foreground/80">{state.reason}</p>
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <IconAlertTriangle
+            aria-hidden
+            className="size-4 shrink-0 text-destructive"
+            stroke={1.75}
+          />
+          Not shown
+        </p>
+        <p className="mt-1 break-words text-sm text-muted-foreground">
+          {state.reason}
+        </p>
       </GalleryFrame>
     );
   }
@@ -204,12 +218,15 @@ function ActivityChart({
       <ul className="flex flex-col gap-2">
         {rows.map((row, index) => (
           <li className="flex items-center gap-3" key={row.bot}>
-            <span className="w-40 shrink-0 truncate text-xs text-muted-foreground">
+            <span
+              className="w-24 shrink-0 truncate text-xs text-muted-foreground sm:w-40"
+              title={nameFor(row.bot)}
+            >
               {nameFor(row.bot)}
             </span>
-            <span className="h-4 flex-1 overflow-hidden rounded bg-foreground/5">
+            <span className="h-4 flex-1 overflow-hidden rounded-xs bg-inset">
               <span
-                className="block h-full rounded"
+                className="block h-full rounded-xs"
                 style={{
                   backgroundColor: seriesColour(index),
                   // Normalize to the busiest Bot so relative activity stays readable across ranges.
@@ -271,7 +288,7 @@ function RefusalList({
       <ul className="flex flex-col gap-2">
         {rows.map((row) => (
           <li className="text-sm" key={`${row.at}-${row.what}`}>
-            <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2">
               {/* In words, as Activity says it: the trail stores `computer.action_refused`. */}
               <span className="font-medium">{auditEventWords(row.what)}</span>
               {row.bot ? (
@@ -279,12 +296,14 @@ function RefusalList({
                   {nameFor(row.bot)}
                 </span>
               ) : null}
-              <span className="ml-auto text-xs text-muted-foreground">
+              <span className="ml-auto text-xs tabular-nums text-muted-foreground">
                 {new Date(row.at).toLocaleString()}
               </span>
             </div>
             {row.reason ? (
-              <p className="text-xs text-muted-foreground">{row.reason}</p>
+              <p className="break-words text-xs text-muted-foreground">
+                {row.reason}
+              </p>
             ) : null}
           </li>
         ))}

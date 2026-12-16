@@ -182,9 +182,10 @@ test.each([
     );
     if (more) expect(box.textContent).toContain(more);
     expect(view.getByText("For a team")).toBeTruthy();
-    expect(
-      view.getByRole("button", { name: /Meet OpenBot for Business/ }),
-    ).toBeTruthy();
+    // A plain note: no button to press, nothing to buy.
+    const note = box.closest('[data-slot="empty"]');
+    expect(note).toBeTruthy();
+    expect(note?.querySelector("button, [role=button]")).toBeNull();
     // Nothing it would have shown was asked for.
     await settleReactWork();
     expect(asked.filter((path) => path.startsWith("/api/admin"))).toEqual([]);

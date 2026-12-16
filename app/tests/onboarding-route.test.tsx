@@ -30,31 +30,15 @@ import type { RouterContext } from "@/router-context";
 import { Route as OnboardingRoute } from "@/routes/_authed/onboarding";
 import { settleReactWork } from "./settle-react-work";
 
-/** Book a call opens the OpenBot for Business page, with its booking calendar, never CopilotKit's generic one. */
-const OPENBOT_FOR_BUSINESS = "https://open.bot/business";
-/**
- * The calendar Book a demo embeds: the OpenBot for Business event on Calendly, as an inline embed
- * for this page's host, without the event's details or Calendly's cookie banner. No colours here: the test DOM has no canvas
- * to read the app's tokens from.
- */
-const BOOKING_CALENDAR =
-  "https://calendly.com/d/dwfr-k64-8d2/openbot-for-business?embed_domain=localhost%3A3010&embed_type=Inline&hide_event_type_details=1&hide_gdpr_banner=1";
-
 /**
  * Where somebody is in onboarding lives in the address: `?step=<id>`. A reload stays on the step,
  * browser Back walks back one, and every move is saved, so arriving without a step opens the one
- * they were on. There are three steps at most: Welcome, OpenBot for Business for somebody trying OpenBot
- * alone, and the name, which is left out once the name is known. The last step's button is the way
- * out: it completes onboarding, plays its finish and opens the app.
+ * they were on. There are two steps at most: Welcome, and the name, which is left out once the name
+ * is known. The last step's button is the way out: it completes onboarding, plays its finish and
+ * opens the app.
  */
 
-// The booking calendar's frame keeps its address but never fetches it: no test reaches Calendly.
-beforeAll(() =>
-  GlobalRegistrator.register({
-    url: "http://localhost:3010",
-    settings: { navigation: { disableChildFrameNavigation: true } },
-  }),
-);
+beforeAll(() => GlobalRegistrator.register({ url: "http://localhost:3010" }));
 afterAll(async () => {
   await settleReactWork();
   GlobalRegistrator.unregister();
@@ -91,15 +75,11 @@ let saves: number[];
 let completed: boolean;
 let completeFail: boolean;
 let named: string | null;
-let localEvaluation: boolean;
 /** What `GET /api/setup` answers. */
 let checklist: { audience: string; rows: unknown[] };
 /** Ask before making changes, as `GET /api/approvals` says it, and every change asked for. */
 let askFirst: boolean;
 let askFirstChanges: unknown[];
-/** Whether `/api/capabilities` answers, and how many times it was asked. */
-let capabilitiesFail: boolean;
-let capabilitiesAsked: number;
 const defaults = queryClient.getDefaultOptions();
 
 beforeEach(() => {
@@ -115,15 +95,12 @@ beforeEach(() => {
   completed = false;
   completeFail = false;
   named = null;
-  localEvaluation = false;
   checklist = {
     audience: "admin",
     rows: [{ ...NO_COMPUTER, status: "ready", ready: true }],
   };
   askFirst = false;
   askFirstChanges = [];
-  capabilitiesFail = false;
-  capabilitiesAsked = 0;
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
@@ -165,12 +142,6 @@ beforeEach(() => {
         return Response.json({
           onboarding: { step: saved, completedAt: null },
         });
-      }
-      if (path === "/api/capabilities") {
-        capabilitiesAsked += 1;
-        return capabilitiesFail
-          ? Response.json({ error: "down" }, { status: 503 })
-          : Response.json({ localEvaluation });
       }
       if (path.startsWith("/api/agents"))
         return Response.json({ agents: [BOT] });
@@ -266,7 +237,7 @@ const stepNames = (list: HTMLElement) =>
         ?.replace(/^\d/, "")
         .replace(/, (done|not yet available)$/, ""),
     );
-/** A footer button by name, once the deployment's answer has let it be pressed. */
+/** A footer button by name, once it can be pressed. */
 const ready = async (view: ReturnType<typeof render>, name: string) => {
   const button = await view.findByRole("button", { name });
   await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
@@ -283,34 +254,6 @@ const footerButtons = (view: ReturnType<typeof render>) =>
 const reelScenes = (view: ReturnType<typeof render>) =>
   view.container.querySelectorAll("[data-intro-reel] > [aria-hidden] > span")
     .length;
-/** Book a demo's booking calendar. */
-const calendar = (view: ReturnType<typeof render>) => {
-  const found = view.container.querySelector<HTMLIFrameElement>(
-    '[data-booking-calendar] iframe[title="Booking calendar"]',
-  );
-  if (!found) throw new Error("no booking calendar");
-  return found;
-};
-/** Book a demo on OpenBot for Business, which puts the calendar in the step in place of the picture. */
-async function bookDemo(view: ReturnType<typeof render>) {
-  fireEvent.click(await view.findByRole("button", { name: "Book a demo" }));
-  await waitFor(() => calendar(view));
-}
-/** Stands in for `window.open`, and puts it back after. */
-async function withOpen(run: (opened: unknown[][]) => Promise<void>) {
-  const opened: unknown[][] = [];
-  const realOpen = window.open;
-  window.open = ((...args: unknown[]) => {
-    opened.push(args);
-    return null;
-  }) as typeof window.open;
-  try {
-    await run(opened);
-  } finally {
-    window.open = realOpen;
-  }
-}
-
 test("arriving without a step writes the first one into the address, in place", async () => {
   const view = open("/onboarding");
 
@@ -344,43 +287,19 @@ test("Continue adds a step to the address and to history, and saves it", async (
   await waitFor(() => expect(saves).toContain(3));
 });
 
-test("an organization's person has two steps: Welcome, then the name", async () => {
+test("somebody whose name isn't known has two steps: Welcome, then the name", async () => {
   const view = open("/onboarding?step=welcome");
   await heading(view, "Welcome to OpenBot");
-  await waitFor(() => expect(capabilitiesAsked).toBeGreaterThan(0));
 
   expect(stepNames(await openSteps(view))).toEqual([
     "Welcome to OpenBot",
-    "What should we call you?",
-  ]);
-});
-
-test("somebody trying OpenBot alone has three steps: Welcome, Book a demo, then the name", async () => {
-  localEvaluation = true;
-  const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
-  await waitFor(() =>
-    expect(view.getByRole("progressbar").getAttribute("aria-valuemax")).toBe(
-      "3",
-    ),
-  );
-
-  expect(stepNames(await openSteps(view))).toEqual([
-    "Welcome to OpenBot",
-    "OpenBot for Business™",
     "What should we call you?",
   ]);
 });
 
 test("on every step, its name in the list of steps is its heading", async () => {
-  localEvaluation = true;
   const view = open("/onboarding?step=welcome");
   await heading(view, "Welcome to OpenBot");
-  await waitFor(() =>
-    expect(view.getByRole("progressbar").getAttribute("aria-valuemax")).toBe(
-      "3",
-    ),
-  );
 
   const seen: string[] = [];
   for (;;) {
@@ -401,18 +320,10 @@ test("on every step, its name in the list of steps is its heading", async () => 
     );
     if (searchOf(view).step === "name") break;
     const step = searchOf(view).step;
-    fireEvent.click(
-      step === "selfhost"
-        ? view.getByRole("button", { name: "Not now" })
-        : await continueButton(view),
-    );
+    fireEvent.click(await continueButton(view));
     await waitFor(() => expect(searchOf(view).step).not.toBe(step));
   }
-  expect(seen).toEqual([
-    "Welcome to OpenBot",
-    "OpenBot for Business™",
-    "What should we call you?",
-  ]);
+  expect(seen).toEqual(["Welcome to OpenBot", "What should we call you?"]);
 });
 
 test("Welcome asks when Bots should ask, with Extra vigilant beside the words, not in the picture", async () => {
@@ -571,25 +482,31 @@ test("Back on a step opened by reload replaces it with the step before", async (
 });
 
 test("on a desktop, a step already passed can be picked from the list", async () => {
-  localEvaluation = true;
-  const view = open("/onboarding?step=selfhost");
-  await heading(view, "OpenBot for Business");
+  const view = open("/onboarding?step=welcome");
+  await heading(view, "Welcome to OpenBot");
 
-  const list = await openSteps(view);
+  // The name step has not been seen yet, so the list only names it.
+  const ahead = await openSteps(view);
   expect(
-    within(list).queryByRole("button", { name: /What should we call you/ }),
+    within(ahead).queryByRole("button", { name: /What should we call you/ }),
   ).toBe(null);
-  fireEvent.click(within(list).getByRole("button", { name: /Welcome/ }));
+  fireEvent.keyDown(ahead, { key: "Escape" });
+  fireEvent.click(await continueButton(view));
+  await heading(view, "What should we call you?");
+
+  fireEvent.click(
+    within(await openSteps(view)).getByRole("button", { name: /Welcome/ }),
+  );
 
   expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
   expect(searchOf(view).step).toBe("welcome");
-  // It has seen Book a demo, so the list leads back to it.
+  // It has seen the name step, so the list leads back to it.
   fireEvent.click(
     within(await openSteps(view)).getByRole("button", {
-      name: /OpenBot for Business/,
+      name: /What should we call you/,
     }),
   );
-  expect(await heading(view, "OpenBot for Business")).toBeTruthy();
+  expect(await heading(view, "What should we call you?")).toBeTruthy();
 });
 
 test("a reload stays on the step in the address", async () => {
@@ -600,12 +517,11 @@ test("a reload stays on the step in the address", async () => {
 });
 
 test("arriving with no step opens the one the server saved", async () => {
-  localEvaluation = true;
-  saved = 2;
+  saved = 3;
   const view = open("/onboarding");
 
-  expect(await heading(view, "OpenBot for Business")).toBeTruthy();
-  await waitFor(() => expect(searchOf(view).step).toBe("selfhost"));
+  expect(await heading(view, "What should we call you?")).toBeTruthy();
+  await waitFor(() => expect(searchOf(view).step).toBe("name"));
 });
 
 test("a step that isn't one is ignored", async () => {
@@ -667,200 +583,28 @@ test("Get started on the name step saves the name, finishes, plays the orb's fin
   });
 });
 
-test("somebody trying OpenBot alone gets Book a demo before the name, with the booking calendar in the step", async () => {
-  localEvaluation = true;
-  await withOpen(async (opened) => {
-    const view = open("/onboarding?step=welcome");
-    await heading(view, "Welcome to OpenBot");
-    fireEvent.click(await continueButton(view));
-
-    expect(await heading(view, "OpenBot for Business")).toBeTruthy();
-    expect(searchOf(view).step).toBe("selfhost");
-    // What it is comes first: the words and the picture, and no calendar until it is asked for.
-    expect(
-      view.container.querySelector('[data-demo="self-host"]'),
-    ).toBeTruthy();
-    expect(view.container.querySelector("iframe")).toBeNull();
-    expect(footerButtons(view)).toEqual(["Back", "Book a demo", "Not now"]);
-
-    await bookDemo(view);
-    expect(calendar(view).getAttribute("src")).toBe(BOOKING_CALENDAR);
-    expect(view.container.querySelector('[data-demo="self-host"]')).toBeNull();
-
-    // Before a booking there is one way on, and it says it skips: no Continue that reads as booking.
-    expect(footerButtons(view)).toEqual(["Back", "Not now"]);
-    expect(
-      view.container.querySelector("[data-onboarding-primary]"),
-    ).toBeNull();
-    expect(view.queryByRole("button", { name: "Continue" })).toBeNull();
-
-    fireEvent.click(view.getByRole("button", { name: "Not now" }));
-    expect(await heading(view, "What should we call you?")).toBeTruthy();
-    expect(opened).toEqual([]);
-    expect(completed).toBe(false);
-  });
-});
-
-test("when the calendar can't load, Book a demo shows its picture and Book a call opens the business page in a new tab", async () => {
-  localEvaluation = true;
-  await withOpen(async (opened) => {
-    const view = open("/onboarding?step=selfhost");
-    await heading(view, "OpenBot for Business");
-    await bookDemo(view);
-
-    fireEvent.error(calendar(view));
-
-    expect(
-      await view.findByText(
-        "Couldn't load the calendar. Book a call opens it in your browser.",
-      ),
-    ).toBeTruthy();
-    expect(view.container.querySelector("iframe")).toBeNull();
-    expect(
-      view.container.querySelector('[data-demo="self-host"]'),
-    ).toBeTruthy();
-    expect(footerButtons(view)).toEqual(["Back", "Book a call", "Not now"]);
-
-    fireEvent.click(view.getByRole("button", { name: "Book a call" }));
-    expect(opened).toEqual([
-      [OPENBOT_FOR_BUSINESS, "_blank", "noopener,noreferrer"],
-    ]);
-    expect(await heading(view, "What should we call you?")).toBeTruthy();
-  });
-});
-
-test("offline, Book a demo goes straight to Book a call", async () => {
-  localEvaluation = true;
-  // Shadows the prototype's getter for this test only.
-  Object.defineProperty(navigator, "onLine", {
-    configurable: true,
-    get: () => false,
-  });
-  try {
-    const view = open("/onboarding?step=selfhost");
-    await heading(view, "OpenBot for Business");
-    fireEvent.click(await view.findByRole("button", { name: "Book a demo" }));
-
-    expect(await ready(view, "Book a call")).toBeTruthy();
-    expect(view.container.querySelector("iframe")).toBeNull();
-  } finally {
-    Reflect.deleteProperty(navigator, "onLine");
-  }
-});
-
-test("a booking made in the calendar turns Not now into Continue; a message from anywhere else does not", async () => {
-  localEvaluation = true;
-  const view = open("/onboarding?step=selfhost");
-  await heading(view, "OpenBot for Business");
-  await bookDemo(view);
-  const frame = calendar(view);
-  const scheduled = { event: "calendly.event_scheduled", payload: {} };
-
-  act(() => {
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        data: scheduled,
-        origin: "https://example.com",
-        source: frame.contentWindow,
-      }),
-    );
-  });
-  expect(footerButtons(view)).toEqual(["Back", "Not now"]);
-
-  act(() => {
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        data: scheduled,
-        origin: "https://calendly.com",
-        source: frame.contentWindow,
-      }),
-    );
-  });
-  await waitFor(() =>
-    expect(footerButtons(view)).toEqual(["Back", "Continue"]),
-  );
-  // Continue takes Not now's place: no empty place kept under it that would lift it up.
-  expect(
-    view.container.querySelector("[data-onboarding-secondary-slot]"),
-  ).toBeNull();
-
-  fireEvent.click(view.getByRole("button", { name: "Continue" }));
-  expect(await heading(view, "What should we call you?")).toBeTruthy();
-});
-
-test("Not now on Book a demo moves on without opening anything", async () => {
-  localEvaluation = true;
-  await withOpen(async (opened) => {
-    const view = open("/onboarding?step=selfhost");
-    await heading(view, "OpenBot for Business");
-
-    fireEvent.click(view.getByRole("button", { name: "Not now" }));
-
-    expect(await heading(view, "What should we call you?")).toBeTruthy();
-    expect(opened).toEqual([]);
-  });
-});
-
-test("an organization's people never see the self-hosting step", async () => {
-  const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
-
-  fireEvent.click(await continueButton(view));
-
-  expect(await heading(view, "What should we call you?")).toBeTruthy();
-  expect(
-    view.queryByRole("heading", { name: "OpenBot for Business" }),
-  ).toBeNull();
-});
-
-test("the self-hosting step in the address waits for the answer, rather than flashing step 1", async () => {
-  localEvaluation = true;
-  const view = open("/onboarding?step=selfhost");
-
-  expect(await heading(view, "OpenBot for Business")).toBeTruthy();
-  expect(
-    view.queryByRole("heading", { name: "Welcome to OpenBot" }),
-  ).toBeNull();
-});
-
-test("until the deployment answers, Welcome's Continue waits; a failure says so and offers Try again", async () => {
-  capabilitiesFail = true;
-  const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
-
-  expect(
-    (
-      await view.findByText("Couldn't load your setup. Try again to continue.")
-    ).getAttribute("role"),
-  ).toBe("alert");
-  expect(
-    view.getByRole("button", { name: "Continue" }).hasAttribute("disabled"),
-  ).toBe(true);
-
-  capabilitiesFail = false;
-  const asked = capabilitiesAsked;
-  fireEvent.click(view.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(capabilitiesAsked).toBeGreaterThan(asked));
-  fireEvent.click(await continueButton(view));
-  expect(await heading(view, "What should we call you?")).toBeTruthy();
-  expect(
-    view.queryByText("Couldn't load your setup. Try again to continue."),
-  ).toBeNull();
-});
-
+/*
+ * A STEP THAT IS GONE. Onboarding once had a step between these two, `selfhost`, saved as 2. An old
+ * link or a place saved back then names no step now, and opens the first one like any other
+ * address that isn't a step.
+ */
 test.each([
   ["in the address", "/onboarding?step=selfhost", 0],
   ["saved", "/onboarding", 2],
 ])(
-  "a Book a demo step %s for an organization's person opens the name step, and saves that",
+  "a step that no longer exists, %s, opens Welcome, and the way on still works",
   async (_label, path, stored) => {
     saved = stored;
     const view = open(path);
 
-    expect(await heading(view, "What should we call you?")).toBeTruthy();
-    await waitFor(() => expect(searchOf(view).step).toBe("name"));
-    await waitFor(() => expect(saved).toBe(3));
+    expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+    await waitFor(() => expect(searchOf(view).step).toBe("welcome"));
+    await waitFor(() => expect(saved).toBe(1));
     expect(saves).not.toContain(2);
+    expect(stepNames(await openSteps(view))).toEqual([
+      "Welcome to OpenBot",
+      "What should we call you?",
+    ]);
   },
 );
 
@@ -869,7 +613,7 @@ test.each([
  * finishes onboarding in its place.
  */
 
-test("an organization's person whose name is known sees only Welcome, and Get started opens the app", async () => {
+test("somebody whose name is known sees only Welcome, and Get started opens the app", async () => {
   named = "Maya";
   const view = open("/onboarding?step=welcome");
   await heading(view, "Welcome to OpenBot");
@@ -901,65 +645,6 @@ test("a name step in the address, once the name is known, opens the last step th
   ).toBe(null);
 });
 
-test("somebody trying OpenBot alone whose name is known ends on Book a demo, where Not now opens the app", async () => {
-  named = "Maya";
-  localEvaluation = true;
-  await withOpen(async (opened) => {
-    const view = open("/onboarding?step=welcome");
-    await heading(view, "Welcome to OpenBot");
-    await waitFor(() =>
-      expect(view.getByRole("progressbar").getAttribute("aria-valuemax")).toBe(
-        "2",
-      ),
-    );
-    fireEvent.click(await continueButton(view));
-    await heading(view, "OpenBot for Business");
-    expect(footerButtons(view)).toEqual(["Back", "Book a demo", "Not now"]);
-
-    fireEvent.click(view.getByRole("button", { name: "Not now" }));
-
-    await waitFor(() => expect(completed).toBe(true));
-    await waitFor(() => expect(view.getByText("Home")).toBeTruthy(), {
-      timeout: 3000,
-    });
-    expect(opened).toEqual([]);
-  });
-});
-
-test("on the last step, Book a demo opens the calendar and stays, rather than opening the app", async () => {
-  named = "Maya";
-  localEvaluation = true;
-  const view = open("/onboarding?step=selfhost");
-  await heading(view, "OpenBot for Business");
-
-  await bookDemo(view);
-
-  expect(calendar(view).getAttribute("src")).toBe(BOOKING_CALENDAR);
-  expect(completed).toBe(false);
-  expect(footerButtons(view)).toEqual(["Back", "Not now"]);
-});
-
-test("somebody trying OpenBot alone whose name is known, without the calendar, books a call in a new tab, and that opens the app", async () => {
-  named = "Maya";
-  localEvaluation = true;
-  await withOpen(async (opened) => {
-    const view = open("/onboarding?step=selfhost");
-    await heading(view, "OpenBot for Business");
-    await bookDemo(view);
-    fireEvent.error(calendar(view));
-
-    fireEvent.click(await ready(view, "Book a call"));
-
-    expect(opened).toEqual([
-      [OPENBOT_FOR_BUSINESS, "_blank", "noopener,noreferrer"],
-    ]);
-    await waitFor(() => expect(completed).toBe(true));
-    await waitFor(() => expect(view.getByText("Home")).toBeTruthy(), {
-      timeout: 3000,
-    });
-  });
-});
-
 test("a completion that fails on the last step says so, stays, and can be pressed again", async () => {
   named = "Maya";
   completeFail = true;
@@ -968,11 +653,12 @@ test("a completion that fails on the last step says so, stays, and can be presse
 
   fireEvent.click(await ready(view, "Get started"));
 
+  // The notice is the alert; its sentence sits inside it.
   expect(
-    (
-      await view.findByText("Couldn't finish setting up. Try again.")
-    ).getAttribute("role"),
-  ).toBe("alert");
+    (await view.findByText("Couldn't finish setting up. Try again.")).closest(
+      '[role="alert"]',
+    ),
+  ).not.toBeNull();
   expect(completed).toBe(false);
   expect(view.queryByText("Home")).toBeNull();
 

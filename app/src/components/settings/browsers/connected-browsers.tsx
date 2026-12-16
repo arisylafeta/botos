@@ -2,11 +2,10 @@ import type { ListedRecorderConnection } from "@openbot/shared/recorder-api";
 import { IconBrowser } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { QuietRow } from "@/components/settings/quiet-row";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,12 +47,29 @@ export function ConnectedBrowsers({
   );
   return (
     <PageSection title="Connected browsers">
-      {connections.isPending ? null : connections.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't load your connected browsers. Reload the page.
-        </p>
+      {connections.isPending ? (
+        <LoadingRows
+          className="liquid-fade-in [animation-delay:150ms]"
+          label="Loading your connected browsers"
+          rows={2}
+        />
+      ) : connections.error ? (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void connections.refetch()}
+          retrying={connections.isFetching}
+        >
+          Couldn't load your connected browsers.
+        </InlineNotice>
       ) : connections.data.connections.length === 0 ? (
-        <PageEmpty>No browsers connected yet.</PageEmpty>
+        // One quiet row, as Notifications' empty sections are: a second boxed empty state under
+        // the Recorder's own row would make the page read as unfinished.
+        <PageRows>
+          <QuietRow icon={IconBrowser} title="No browsers connected yet">
+            A browser shows up here once you install the OpenBot Recorder in it
+            and connect it.
+          </QuietRow>
+        </PageRows>
       ) : (
         <PageRows>
           {connections.data.connections.map((connection, index) => (
@@ -103,11 +119,11 @@ function ConnectedBrowserRow({
     <>
       <Item size="sm">
         <ItemMedia variant="icon">
-          <IconBrowser />
+          <IconBrowser stroke={1.75} />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{name}</ItemTitle>
-          <ItemDescription>
+          <ItemDescription className="line-clamp-none">
             {connection.via === "openbot-browser"
               ? "Your OpenBot browser, connected "
               : "Connected "}
@@ -126,9 +142,11 @@ function ConnectedBrowserRow({
                 : "never used"}
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
+        {/* On a phone the button takes its own line, under the text and lined up with it. */}
+        <ItemActions className="max-sm:basis-full max-sm:pl-11">
           <Button
             aria-label={`Disconnect ${name}`}
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15"
             size="sm"
             variant="ghost"
             disabled={revoke.isPending}
@@ -153,18 +171,18 @@ function ConnectedBrowserRow({
               stops.
             </p>
             {revoke.error ? (
-              <p className="mt-2 text-destructive" role="alert">
+              <p className="mt-3 text-destructive" role="alert">
                 {revoke.error.message}
               </p>
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+            <Button onClick={() => setAsking(false)} variant="outline">
               Cancel
             </Button>
+            {/* Red, as every destructive answer is (`useConfirm`'s `destructive` tone). */}
             <Button
-              size="sm"
-              variant="destructive"
+              className="liquid-button-danger text-white"
               disabled={revoke.isPending}
               onClick={() =>
                 revoke.mutate(connection.id, {

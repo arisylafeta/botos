@@ -18,6 +18,10 @@ export function sharedSectionSentence(
  * default, and only ever NARROWED here. Named people are offered only when the Bot is published to
  * named people, because that list is what a `people` approval records.
  */
+/** One choice: a row tall enough for a thumb, with the fill a row takes under the pointer. */
+const CHOICE =
+  "-mx-2 flex min-h-9 cursor-pointer items-center gap-2.5 rounded-row px-2 py-1.5 transition-colors duration-fast ease-out hover:bg-surface-hover max-sm:min-h-11";
+
 export function SharedApprovalFields({
   value,
   onChange,
@@ -40,13 +44,14 @@ export function SharedApprovalFields({
       { audience: "team", label: "Everyone" },
     ];
   return (
-    <fieldset className="space-y-2 text-sm">
-      <legend className="font-medium">
+    <fieldset className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0 text-sm">
+      <legend className="mb-1.5 p-0 font-medium">
         Who can use the shared account through this Bot
       </legend>
       {options.map((option) => (
-        <label className="flex items-center gap-2" key={option.audience}>
+        <label className={CHOICE} key={option.audience}>
           <input
+            className="size-4 shrink-0 accent-primary"
             checked={value.audience === option.audience}
             name="shared-audience"
             onChange={() =>
@@ -61,8 +66,9 @@ export function SharedApprovalFields({
           {option.label}
         </label>
       ))}
-      <label className="flex items-center gap-2">
+      <label className={CHOICE}>
         <input
+          className="size-4 shrink-0 accent-primary"
           checked={value.outsideInput}
           onChange={(event) =>
             onChange({ ...value, outsideInput: event.target.checked })

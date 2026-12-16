@@ -1,31 +1,37 @@
 import {
   IconApps,
-  IconBrandGoogleDrive,
-  IconBrandNotion,
   IconChevronRight,
   IconCircleCheck,
   IconPlug,
+  IconSearch,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { RowMark } from "@/components/layout/row-mark";
+import { AppMark } from "@/components/manage/app-mark";
+import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import {
   AccessRequestsSection,
   usePendingRequestCounts,
 } from "@/components/plugins/access-requests";
-import { PluginLogo } from "@/components/plugins/plugin-logo";
+import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -43,6 +49,7 @@ import {
   pluginsProvider,
 } from "@/lib/plugins/queries";
 import { toolsListError } from "@/lib/plugins/tools-error";
+import { cn } from "@/lib/utils";
 
 /**
  * What this deployment can reach, as one list per state.
@@ -61,28 +68,15 @@ import { toolsListError } from "@/lib/plugins/tools-error";
  */
 
 /**
- * A vendor's own mark where Tabler ships one. Everything else draws the server's logo, or its
- * initial: a server an administrator added by URL has no catalogue entry and so no mark of its own,
- * and a column of identical plugs would tell one vendor from another no better than no icon at all.
+ * Where a row stands, at its end. One element at every width: beside the text from a tablet up, and
+ * on a phone the row's last line, under the text and starting where the text starts (32px mark, 12px
+ * gap), pulled up so it reads as that row's own line.
  */
-const MARKS: Record<string, React.ComponentType<{ className?: string }>> = {
-  "google-drive": IconBrandGoogleDrive,
-  notion: IconBrandNotion,
-};
+const ROW_STANDING =
+  "flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11";
 
-function VendorMark({
-  id,
-  logo,
-  name,
-}: {
-  id: string;
-  logo?: string | null;
-  name: string;
-}) {
-  const Brand = MARKS[id];
-  if (Brand) return <Brand className="size-4" />;
-  return <PluginLogo logo={logo} name={name} />;
-}
+/** Above this many apps the page offers a search, since nobody reads a list that long top to bottom. */
+const SEARCH_FROM = 9;
 
 /**
  * What a connected row says on the right.
@@ -159,16 +153,40 @@ export function PluginsListPage({
     (plugins.data?.catalogue ?? []).map((entry) => [entry.key, entry.auth]),
   );
 
+  const servers = plugins.data?.servers ?? [];
+  /*
+   * Over names and the one line under them, on this page only: nothing is asked of the server, so
+   * the same lists are narrowed in place. Offered once the two lists together are long.
+   */
+  const [search, setSearch] = React.useState("");
+  const needle = search.trim().toLowerCase();
+  const matches = (name: string, summary?: string | null) =>
+    !needle ||
+    name.toLowerCase().includes(needle) ||
+    (summary ?? "").toLowerCase().includes(needle);
+  const shownServers = servers.filter((server) =>
+    matches(server.title, server.summary),
+  );
+  const shownExplore = explore.filter((entry) =>
+    matches(entry.title, entry.summary),
+  );
+  const searchable = servers.length + explore.length >= SEARCH_FROM;
+
   return (
     <PageShell
       description="Connect services for your company, then choose which Bots can use each service’s tools."
       title="Apps"
     >
-      {/* Pending, error, empty, rows — pending first, so no sentence asserts anything mid-fetch. */}
-      {plugins.isPending ? null : plugins.error ? (
-        <p className="mt-12 text-destructive text-sm" role="alert">
+      {/* Pending, error, empty, rows. Pending draws the shape of the list and asserts nothing. */}
+      {plugins.isPending ? (
+        <LoadingRows className="mt-8" label="Loading apps" rows={4} />
+      ) : plugins.error ? (
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           Couldn't load apps. Reload the page.
-        </p>
+        </InlineNotice>
       ) : (
         <>
           {/*
@@ -177,120 +195,191 @@ export function PluginsListPage({
            */}
           <AccessRequestsSection />
 
-          <PageSection
-            description="Added for everybody. Open one to set it up and choose which Bots get its tools."
-            title="Connected"
-          >
-            {plugins.data?.servers.length === 0 ? (
-              <PageEmpty icon={IconPlug} title="Nothing connected yet">
-                Pick one from the list below.
-              </PageEmpty>
-            ) : (
-              <PageRows>
-                {plugins.data?.servers.map((server, index) => {
-                  return (
-                    <React.Fragment key={server.id}>
-                      {/*
-                       * A real link with no children. `useRender` merges props, and children passed
-                       * here replace the row's own — the media, content and actions all vanish and
-                       * the row draws empty. Its accessible name comes from the title inside it.
-                       */}
-                      <Item
-                        data-testid={`plugin-${server.id}`}
-                        render={<Link {...paths.plugin(server.id)} />}
-                        size="sm"
-                      >
-                        <RowMark>
-                          <VendorMark
-                            id={server.id}
-                            logo={server.logo}
-                            name={server.title}
-                          />
-                        </RowMark>
-                        <ItemContent>
-                          <ItemTitle>{server.title}</ItemTitle>
-                          {/*
-                           * The vendor's last failure takes the description's place when there is
-                           * one. A server with no tools and no explanation reads as a server that
-                           * offers nothing, which sends somebody looking in the wrong place.
-                           */}
-                          <ItemDescription
-                            className={
-                              server.lastError ? "text-destructive" : undefined
-                            }
-                          >
-                            {toolsListError(server.lastError, {
-                              title: server.title,
-                              personal: false,
-                            }) ?? server.summary}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <PendingRequests
-                            count={requestCounts?.byApp[server.id] ?? 0}
-                          />
-                          <span className="text-muted-foreground text-xs">
-                            {summaryFor(
-                              server,
-                              authByKey.get(server.id),
-                              connected.has(server.id),
-                            )}
-                          </span>
-                          <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                        </ItemActions>
-                      </Item>
-                      {index !== (plugins.data?.servers.length ?? 0) - 1 && (
-                        <Separator />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </PageRows>
-            )}
-          </PageSection>
+          {searchable ? (
+            <div className="relative mt-8">
+              <IconSearch
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                aria-label="Search apps"
+                className="pl-9"
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search apps"
+                type="search"
+                value={search}
+              />
+            </div>
+          ) : null}
 
-          <PageSection
-            description="Reviewed, first-party servers. Open one to add it."
-            title="Explore apps"
-          >
-            {explore.length === 0 ? (
-              <PageEmpty icon={IconCircleCheck} title="All connected">
-                Every app in the catalogue is connected.
-              </PageEmpty>
-            ) : (
-              <PageRows>
-                {explore.map((entry: CatalogueItem, index) => {
-                  return (
-                    <React.Fragment key={entry.key}>
-                      <Item
-                        data-testid={`plugin-${entry.key}`}
-                        render={<Link {...paths.plugin(entry.key)} />}
-                        size="sm"
-                      >
-                        <RowMark>
-                          <VendorMark id={entry.key} name={entry.title} />
-                        </RowMark>
-                        <ItemContent>
-                          <ItemTitle>{entry.title}</ItemTitle>
-                          <ItemDescription>{entry.summary}</ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <PendingRequests
-                            count={requestCounts?.byApp[entry.key] ?? 0}
-                          />
-                          <span className="text-muted-foreground text-xs">
-                            Not added
-                          </span>
-                          <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                        </ItemActions>
-                      </Item>
-                      {index !== explore.length - 1 && <Separator />}
-                    </React.Fragment>
-                  );
-                })}
-              </PageRows>
-            )}
-          </PageSection>
+          {needle && shownServers.length === 0 && shownExplore.length === 0 ? (
+            /* One answer for the whole page, not an empty box under each heading. */
+            <PageEmpty icon={IconSearch} title="No matches">
+              {`No app here matches "${search.trim()}".`}
+            </PageEmpty>
+          ) : (
+            <>
+              {/* The primary list: the card of rows, each with where that app stands. */}
+              {needle && shownServers.length === 0 ? null : (
+                <PageSection
+                  className={searchable ? "mt-8" : undefined}
+                  description="Added for everybody. Open one to set it up and choose which Bots get its tools."
+                  title="Connected"
+                >
+                  {servers.length === 0 ? (
+                    <PageEmpty icon={IconPlug} title="Nothing connected yet">
+                      Pick one from the list below.
+                    </PageEmpty>
+                  ) : (
+                    <PageRows>
+                      {shownServers.map((server, index) => {
+                        const failure = toolsListError(server.lastError, {
+                          title: server.title,
+                          personal: false,
+                        });
+                        const summary = summaryFor(
+                          server,
+                          authByKey.get(server.id),
+                          connected.has(server.id),
+                        );
+                        const requests = requestCounts?.byApp[server.id] ?? 0;
+                        return (
+                          <React.Fragment key={server.id}>
+                            {/*
+                             * A real link with no children. `useRender` merges props, and children
+                             * passed here replace the row's own: the media, content and actions all
+                             * vanish and the row draws empty. Its accessible name comes from the
+                             * title inside it.
+                             */}
+                            <Item
+                              data-testid={`plugin-${server.id}`}
+                              render={<Link {...paths.plugin(server.id)} />}
+                              size="sm"
+                            >
+                              <ItemMedia>
+                                <AppMark
+                                  id={server.id}
+                                  logo={server.logo}
+                                  name={server.title}
+                                />
+                              </ItemMedia>
+                              <ItemContent className="min-w-0">
+                                <ItemTitle className="max-w-full">
+                                  <span
+                                    className="truncate"
+                                    title={server.title}
+                                  >
+                                    {server.title}
+                                  </span>
+                                </ItemTitle>
+                                {/*
+                                 * The vendor's last failure takes the description's place when
+                                 * there is one. A server with no tools and no explanation reads as
+                                 * a server that offers nothing, which sends somebody looking in the
+                                 * wrong place. No line at all for an app with neither, so its name
+                                 * sits level with its mark.
+                                 */}
+                                {(failure ?? server.summary) ? (
+                                  <ItemDescription
+                                    className={
+                                      failure ? "text-destructive" : undefined
+                                    }
+                                  >
+                                    {failure ?? server.summary}
+                                  </ItemDescription>
+                                ) : null}
+                              </ItemContent>
+                              {/*
+                               * One element, so the row says its standing once. On a phone it is
+                               * the row's last line, tucked under the text and lined up with it,
+                               * so it never squeezes the name.
+                               */}
+                              <div
+                                className={cn(
+                                  ROW_STANDING,
+                                  // With no line under the name, the 32px mark sets the first line's height: tuck up past it.
+                                  !(failure ?? server.summary) &&
+                                    "max-sm:-mt-3.5",
+                                )}
+                              >
+                                <PendingRequests count={requests} />
+                                <Standing
+                                  failed={failure != null}
+                                  summary={summary}
+                                />
+                              </div>
+                              <ItemActions>
+                                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                              </ItemActions>
+                            </Item>
+                            {index !== shownServers.length - 1 && <Separator />}
+                          </React.Fragment>
+                        );
+                      })}
+                    </PageRows>
+                  )}
+                </PageSection>
+              )}
+
+              {/*
+               * What else there is, as small cards two across: lighter than the list above, because
+               * none of these is in use yet. No status on them. Every one is "not added", and the
+               * same two words on every card say nothing.
+               */}
+              {needle && shownExplore.length === 0 ? null : (
+                <PageSection
+                  description="Reviewed, first-party servers. Open one to add it."
+                  title="Explore apps"
+                >
+                  {explore.length === 0 ? (
+                    <PageEmpty icon={IconCircleCheck} title="All connected">
+                      Every app in the catalogue is connected.
+                    </PageEmpty>
+                  ) : (
+                    <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {shownExplore.map((entry: CatalogueItem) => {
+                        const requests = requestCounts?.byApp[entry.key] ?? 0;
+                        return (
+                          <li className="flex" key={entry.key}>
+                            <Link
+                              {...paths.plugin(entry.key)}
+                              className={cn(
+                                surface.card,
+                                surface.pressable,
+                                "group/tile flex min-h-16 w-full flex-row items-start gap-3 p-3",
+                              )}
+                              data-testid={`plugin-${entry.key}`}
+                            >
+                              <AppMark id={entry.key} name={entry.title} />
+                              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="flex flex-row items-center gap-2">
+                                  <span
+                                    className="truncate font-medium text-sm leading-snug"
+                                    title={entry.title}
+                                  >
+                                    {entry.title}
+                                  </span>
+                                  <PendingRequests count={requests} />
+                                </span>
+                                <span className="line-clamp-2 text-pretty text-muted-foreground text-sm leading-snug sm:text-xs sm:leading-normal">
+                                  {entry.summary}
+                                </span>
+                              </span>
+                              {/* Says the tile opens, and wakes up with it: quiet until the pointer is on the card. */}
+                              <IconChevronRight
+                                aria-hidden="true"
+                                className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover/tile:translate-x-0.5"
+                              />
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </PageSection>
+              )}
+            </>
+          )}
 
           <PageSection
             description={moreAppsSectionDescription(provider)}
@@ -315,9 +404,9 @@ export function PluginsListPage({
                   render={<Link {...paths.brokerDirectory(provider)} />}
                   size="sm"
                 >
-                  <RowMark>
-                    <IconApps className="size-4" />
-                  </RowMark>
+                  <ItemMedia variant="icon">
+                    <IconApps />
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{moreApps.title}</ItemTitle>
                     <ItemDescription>{moreApps.description}</ItemDescription>
@@ -330,13 +419,18 @@ export function PluginsListPage({
                 /* No chevron and no link: the row goes nowhere, because there is nowhere to go
                    until the key is set. */
                 <Item data-testid="plugin-directory" size="sm">
-                  <RowMark>
-                    <IconApps className="size-4" />
-                  </RowMark>
+                  <ItemMedia variant="icon">
+                    <IconApps />
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{moreApps.title}</ItemTitle>
-                    <ItemDescription>{moreApps.description}</ItemDescription>
+                    <ItemDescription className="line-clamp-none">
+                      {moreApps.description}
+                    </ItemDescription>
                   </ItemContent>
+                  <div className={ROW_STANDING}>
+                    <StatusPill tone="warning">Needs setup</StatusPill>
+                  </div>
                 </Item>
               )}
             </PageRows>
@@ -349,14 +443,35 @@ export function PluginsListPage({
 }
 
 /**
- * "2 requests", beside a row's summary, in the foreground colour so it is the first thing on the
- * row that reads as something to do. Nothing at zero: a count of nothing on every row is noise.
+ * Where a connected app stands, on the right of its row.
+ *
+ * A pill only where the standing is something to act on: the vendor refused the last read, nobody
+ * has connected, or it lists no tools. A count of tools and Bots is the ordinary case and stays
+ * plain text, so the pills on the page are the rows worth opening.
+ */
+function Standing({ failed, summary }: { failed: boolean; summary: string }) {
+  if (failed) return <StatusPill tone="danger">Needs attention</StatusPill>;
+  // About the admin reading, not the deployment: said, without the colour of a fault.
+  if (summary === "Not connected") return <StatusPill>{summary}</StatusPill>;
+  if (summary === "No tools yet") {
+    return <StatusPill tone="warning">{summary}</StatusPill>;
+  }
+  return (
+    <span className="whitespace-nowrap text-muted-foreground text-xs tabular-nums max-sm:text-sm">
+      {summary}
+    </span>
+  );
+}
+
+/**
+ * "2 requests", beside a row's summary, in the accent pill so it is the first thing on the row that
+ * reads as something to do. Nothing at zero: a count of nothing on every row is noise.
  */
 function PendingRequests({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <span className="font-medium text-foreground text-xs tabular-nums">
+    <StatusPill tone="accent">
       {count} {count === 1 ? "request" : "requests"}
-    </span>
+    </StatusPill>
   );
 }

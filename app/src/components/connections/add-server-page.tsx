@@ -2,12 +2,16 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import {
+  InlineNotice,
+  FieldError as NoticeLine,
+} from "@/components/connections/liquid-parts";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -147,6 +151,7 @@ export function AddServerPage() {
           footer={
             <>
               <Button
+                className="h-10 px-4"
                 render={(props) => <Link {...props} to="/connections" />}
                 variant="outline"
               >
@@ -156,8 +161,9 @@ export function AddServerPage() {
                 selector={(state) => [state.canSubmit, state.isSubmitting]}
               >
                 {([canSubmit, isSubmitting]) => (
-                  <Button
+                  <PrimaryButton
                     disabled={!canSubmit || isSubmitting || busy || !!signingIn}
+                    size="md"
                     type="submit"
                   >
                     {signingIn
@@ -165,7 +171,7 @@ export function AddServerPage() {
                       : isSubmitting || add.isPending
                         ? "Adding…"
                         : "Add server"}
-                  </Button>
+                  </PrimaryButton>
                 )}
               </form.Subscribe>
             </>
@@ -195,7 +201,9 @@ export function AddServerPage() {
                       value={field.state.value}
                     />
                     {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
+                      <NoticeLine>
+                        {firstError(field.state.meta.errors)}
+                      </NoticeLine>
                     ) : null}
                   </Field>
                 );
@@ -228,7 +236,9 @@ export function AddServerPage() {
                       value={field.state.value}
                     />
                     {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
+                      <NoticeLine>
+                        {firstError(field.state.meta.errors)}
+                      </NoticeLine>
                     ) : null}
                   </Field>
                 );
@@ -256,6 +266,7 @@ export function AddServerPage() {
                       onChange={(event) =>
                         field.handleChange(event.target.value)
                       }
+                      placeholder="Paste the key or token"
                       type="password"
                       value={field.state.value}
                     />
@@ -274,19 +285,25 @@ export function AddServerPage() {
             />
           ) : null}
           {approve.error ? (
-            <p className="mt-5 text-destructive text-sm" role="alert">
-              {approve.error.message}
-            </p>
+            <NoticeLine className="mt-5">{approve.error.message}</NoticeLine>
           ) : null}
           {signingIn && desktopShell() ? (
-            <p className="mt-5 text-muted-foreground text-sm" role="status">
+            <InlineNotice className="mt-5" quiet role="status" tone="info">
               Finish signing in to {signingIn} in your browser.
-            </p>
+            </InlineNotice>
           ) : null}
         </PageCard>
       </form>
     </PageShell>
   );
+}
+
+/**
+ * A field's one sentence. An empty address fails two rules at once (it is missing, and it is not a
+ * full address); the first is the one to fix, and a list of both read as two problems.
+ */
+function firstError(errors: ReadonlyArray<{ message?: string } | undefined>) {
+  return errors.find((error) => error?.message)?.message ?? null;
 }
 
 /** Why the server wasn't added, and the one step that would let it be, where there is one. */
@@ -306,38 +323,39 @@ function RefusalNotice({
       ? "This server needs a key, and only an admin can add one. Ask an admin to add it."
       : refusal.error;
   return (
-    <div
-      className="mt-5 flex flex-col items-start gap-3"
+    <InlineNotice
+      action={
+        refusal.code === "not-approved" && refusal.canApprove ? (
+          <Button
+            disabled={busy}
+            onClick={onApprove}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Approve and add
+          </Button>
+        ) : refusal.serverId ? (
+          <Button
+            render={(props) => (
+              <Link
+                {...props}
+                params={{ key: refusal.serverId ?? "" }}
+                to="/connections/$key"
+              />
+            )}
+            size="sm"
+            variant="secondary"
+          >
+            Open it
+          </Button>
+        ) : undefined
+      }
+      className="mt-5 break-words"
       data-testid="add-server-refusal"
+      quiet
     >
-      <p className="break-words text-destructive text-sm" role="alert">
-        {sentence}
-      </p>
-      {refusal.code === "not-approved" && refusal.canApprove ? (
-        <Button
-          disabled={busy}
-          onClick={onApprove}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Approve and add
-        </Button>
-      ) : refusal.serverId ? (
-        <Button
-          render={(props) => (
-            <Link
-              {...props}
-              params={{ key: refusal.serverId ?? "" }}
-              to="/connections/$key"
-            />
-          )}
-          size="sm"
-          variant="outline"
-        >
-          Open it
-        </Button>
-      ) : null}
-    </div>
+      {sentence}
+    </InlineNotice>
   );
 }

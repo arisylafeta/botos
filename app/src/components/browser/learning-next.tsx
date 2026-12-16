@@ -4,12 +4,14 @@ import type {
 } from "@openbot/shared/learning";
 import {
   IconAlertTriangle,
+  IconChevronRight,
   IconLoader2,
   IconSparkles,
 } from "@tabler/icons-react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { TONE_TEXT } from "@/components/connections/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -315,7 +317,7 @@ export function LearningNextRow({
     <Button
       onClick={() => void learning.learnNow()}
       size="sm"
-      variant="outline"
+      variant="secondary"
     >
       Learn now
     </Button>
@@ -340,7 +342,11 @@ export function LearningNextRow({
       heading = canReview ? "Ready to review" : "Waiting for an admin";
       sentence = next.skill.description;
       action = canReview ? (
-        <Button size="sm" variant="outline" render={<Link to={YOUR_SKILLS} />}>
+        <Button
+          size="sm"
+          variant="secondary"
+          render={<Link to={YOUR_SKILLS} />}
+        >
           Review
         </Button>
       ) : null;
@@ -403,9 +409,10 @@ export function LearningNextRow({
       <ItemMedia
         variant="icon"
         className={cn(
-          tone === "ok" && "text-emerald-600 dark:text-emerald-400",
-          tone === "warn" && "text-amber-600 dark:text-amber-400",
-          tone === "busy" && "[&_svg]:animate-spin",
+          tone === "ok" && TONE_TEXT.success,
+          tone === "warn" && TONE_TEXT.warning,
+          tone === "busy" &&
+            "[&_svg]:animate-spin motion-reduce:[&_svg]:animate-none",
         )}
       >
         {icon}
@@ -437,21 +444,19 @@ export function LearningNextNotice({ stopped }: { stopped: Stopped }) {
   if (!learning.loaded) return null;
   const { sentence } = learningNextWords(learning, stopped.title);
   return (
-    <div className="border-b border-border bg-background">
-      <p className="px-3 pt-2 text-pretty text-foreground/75 text-sm">
+    // Inside the stopped recording's own card (`StoppedNotice`): a short hairline, then what comes next.
+    <div className="liquid-fade-in">
+      <hr className="liquid-divider-inset" />
+      <p className="pt-2.5 pr-3 pl-10 text-pretty text-muted-foreground text-sm leading-relaxed">
         {sentence}
       </p>
       <LearningNextRow
-        className="px-3 py-2"
         learning={learning}
         title={stopped.title}
         more={
-          <Button
-            size="sm"
-            variant="outline"
-            render={<Link to={YOUR_SKILLS} />}
-          >
+          <Button size="sm" variant="ghost" render={<Link to={YOUR_SKILLS} />}>
             See your skills
+            <IconChevronRight aria-hidden="true" />
           </Button>
         }
       />

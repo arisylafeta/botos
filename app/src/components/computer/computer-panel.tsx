@@ -1,6 +1,11 @@
 import { IconDeviceDesktop, IconTerminal2 } from "@tabler/icons-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { SegmentedTabs } from "@/components/liquid";
 import {
   followedView,
   onComputerViewRequest,
@@ -12,6 +17,23 @@ import { useComputerControl } from "@/lib/computers/use-control";
 import { ActivityLog } from "./activity-log";
 import { ComputerTerminal } from "./computer-terminal";
 import { ComputerView } from "./computer-view";
+
+const VIEWS = [
+  {
+    value: "screen",
+    label: "Screen",
+    icon: <IconDeviceDesktop stroke={1.75} />,
+  },
+  {
+    value: "terminal",
+    label: "Terminal",
+    icon: <IconTerminal2 stroke={1.75} />,
+  },
+] as const satisfies readonly {
+  value: PanelView;
+  label: string;
+  icon: ReactNode;
+}[];
 
 /**
  * The current live computer, separate from screenshots kept in historical tool results.
@@ -68,41 +90,37 @@ export function ComputerViewPanel({
 
   return (
     <section aria-label="Computer sidebar" className="p-4">
-      <Tabs
-        onValueChange={(next) =>
-          setPicked({ agentId, view: next as PanelView })
-        }
-        value={view}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList aria-label="Computer view">
-            <TabsTrigger value="screen">
-              <IconDeviceDesktop data-icon="inline-start" />
-              Screen
-            </TabsTrigger>
-            <TabsTrigger value="terminal">
-              <IconTerminal2 data-icon="inline-start" />
-              Terminal
-            </TabsTrigger>
-          </TabsList>
-          {youHaveIt ? (
-            <span
-              className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-800 text-xs dark:text-amber-300"
-              role="status"
-            >
-              You have control
-            </span>
-          ) : null}
-        </div>
-        <TabsContent keepMounted value="screen">
-          <ComputerView active computerId={agentId} name={name} minWidth={0} />
-        </TabsContent>
-        <TabsContent value="terminal">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* The travelling lens, as everywhere a view switches between a few siblings. */}
+        <SegmentedTabs
+          aria-label="Computer view"
+          onValueChange={(next) => setPicked({ agentId, view: next })}
+          options={VIEWS}
+          value={view}
+        />
+        {youHaveIt ? (
+          <span
+            className="rounded-full bg-warning/12 px-2.5 py-1 font-medium text-warning text-xs"
+            role="status"
+          >
+            You have control
+          </span>
+        ) : null}
+      </div>
+      {/* The screen stays mounted behind the terminal (it stops polling while hidden); the
+          terminal mounts only while it is in front, so a closed one holds no socket. */}
+      <section aria-label="Screen" className="mt-3" hidden={view !== "screen"}>
+        <ComputerView active computerId={agentId} minWidth={0} name={name} />
+      </section>
+      {view === "terminal" ? (
+        <section aria-label="Terminal" className="liquid-fade-in mt-3">
           <ComputerTerminal computerId={agentId} />
-        </TabsContent>
-      </Tabs>
+        </section>
+      ) : null}
       <div className="mt-8">
-        <h3 className="mb-2 font-medium text-sm">Activity</h3>
+        <h3 className="mb-3 font-semibold text-base tracking-[-0.01em]">
+          Activity
+        </h3>
         <ActivityLog computerId={agentId} />
       </div>
     </section>

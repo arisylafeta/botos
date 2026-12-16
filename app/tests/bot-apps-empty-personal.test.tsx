@@ -104,8 +104,9 @@ test("in the personal edition, a Bot with no apps points to Connections, not You
   servePersonal();
   const view = draw();
 
-  const title = await view.findByText("No apps yet");
-  const empty = title.closest("[data-slot='empty']");
+  // The empty state is one line: its title and what to do, in the same paragraph.
+  const title = await view.findByText("No apps yet.");
+  const empty = title.closest("p");
   expect(empty).not.toBeNull();
   const text = empty?.textContent ?? "";
   expect(text).toContain("Connect one on Connections.");

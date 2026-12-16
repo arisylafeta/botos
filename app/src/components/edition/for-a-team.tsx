@@ -2,12 +2,8 @@ import { IconUsersGroup } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
-import { Trademark } from "@/components/edition/brand-name";
-import { OpenBotLogo } from "@/components/edition/openbot-logo";
-import { openTeamFeatures } from "@/components/edition/team-features-dialog";
 import { PageEmpty } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 
 /** The sentence an Admin setting that needs a team shows in the personal edition. */
@@ -28,19 +24,7 @@ export const FOR_A_TEAM = "This applies when OpenBot runs for a team.";
  */
 export function ForATeam({ children }: { children?: ReactNode }) {
   return (
-    <PageEmpty
-      action={
-        <Button onClick={openTeamFeatures} size="sm" variant="outline">
-          <OpenBotLogo />
-          <span>
-            Meet OpenBot for Business
-            <Trademark />
-          </span>
-        </Button>
-      }
-      icon={IconUsersGroup}
-      title="For a team"
-    >
+    <PageEmpty icon={IconUsersGroup} title="For a team">
       {/* A line each, so a short second sentence doesn't wrap into the first. */}
       <span className="block">{FOR_A_TEAM}</span>
       {children ? <span className="block">{children}</span> : null}

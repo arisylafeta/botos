@@ -1,4 +1,6 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * One line for one thing a Bot did.
@@ -65,14 +67,12 @@ export function ToolLine({
   const tone = refused
     ? "text-destructive"
     : failed
-      ? "text-amber-600 dark:text-amber-500"
+      ? "text-warning"
       : "text-muted-foreground";
 
   const text = (
     <span
-      className={`inline-flex min-w-0 max-w-full items-baseline gap-1.5 text-sm ${tone} ${
-        running ? "tool-line-running" : ""
-      }`}
+      className={`inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm ${tone}`}
     >
       {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
       {/*
@@ -83,9 +83,13 @@ export function ToolLine({
        * few words never shrinks at all, and only a long one is left free to wrap.
        */}
       <span
-        className={
-          label.length <= SHORT_LABEL ? "shrink-0 whitespace-nowrap" : "min-w-0"
-        }
+        className={cn(
+          label.length <= SHORT_LABEL
+            ? "shrink-0 whitespace-nowrap"
+            : "min-w-0",
+          // The words shimmer while the step runs; the icon beside them keeps its own colour.
+          running && "tool-line-running",
+        )}
       >
         {refused
           ? `Blocked: ${attempted ?? label}`
@@ -98,9 +102,7 @@ export function ToolLine({
                 : label}
       </span>
       {detail ? (
-        <span className="min-w-0 shrink-[100] truncate opacity-70">
-          {detail}
-        </span>
+        <span className="min-w-0 shrink-[100] truncate">{detail}</span>
       ) : null}
     </span>
   );
@@ -113,21 +115,25 @@ export function ToolLine({
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
        * of this component's React state.
        */}
-      <summary className="flex cursor-pointer list-none items-baseline gap-1.5">
-        <span
-          aria-hidden
-          className="tool-line-chevron shrink-0 text-xs text-muted-foreground transition-transform"
-        >
-          ▸
-        </span>
+      {/*
+       * A chip, the same card glass as the tool cards: the kinds, the words, and a chevron after them
+       * that turns as it opens, all on one centre line (QA B-notes-1725 #4: a loose 10px triangle
+       * before an icon stack sat off the text's line). 32px tall, 44px of hit area on a phone.
+       */}
+      <summary className="flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border border-hairline bg-(--glass-card-fill) py-1 pr-2.5 pl-1.5 shadow-glass-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11 [&::-webkit-details-marker]:hidden">
         {text}
+        <IconChevronRight
+          aria-hidden
+          className="tool-line-chevron size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
+          stroke={2}
+        />
       </summary>
       {/*
        * Headings are cut down to the size of the surrounding text. A tool result is markdown a
        * server wrote for a model, so its `#` is a section marker rather than a page title.
        */}
       <div
-        className={`mt-2 border-l pl-3 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
+        className={`liquid-inset mt-2 rounded-[8px] px-3 py-2 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
       >
         {children}
       </div>

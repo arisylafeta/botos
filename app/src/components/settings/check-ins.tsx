@@ -1,6 +1,7 @@
 import { IconRadar } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -9,7 +10,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { proactiveAllowedQueryOptions } from "@/lib/proactive";
 import {
   saveUserPreferencesMutationOptions,
@@ -62,7 +62,7 @@ export function CheckInsSection() {
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <Switch
+              <GlassSwitch
                 aria-label="Check-ins for all your Bots"
                 checked={on}
                 disabled={byAdmin || save.isPending}

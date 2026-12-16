@@ -7,8 +7,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useState } from "react";
 import { DescribeField } from "@/components/boundaries/describe-rule";
+import { InsetNotice, InsetRows } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
-import { PageCard, PageRows } from "@/components/layout/page-shell";
+import { PageCard } from "@/components/layout/page-shell";
+import { InlineNotice, StatusPill } from "@/components/manage/liquid-parts";
 import { SharedApprovalFields } from "@/components/plugins/shared-approval-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -124,19 +126,19 @@ function ActionRows<T extends ChangedAction>({
   icon,
   note,
   verdict,
-  verdictClassName,
 }: {
   actions: T[];
   icon: React.ReactNode;
   note: (action: T) => string;
-  verdict: string;
-  verdictClassName: string;
+  /** Losing an action is the half worth a second look, so it carries the warning tone. */
+  verdict: "Turns off" | "Turns on";
 }) {
   const [open, setOpen] = useState(false);
   const shown = open ? actions : actions.slice(0, SHOWN);
   return (
     <>
-      <PageRows className="mt-0">
+      {/* Inside the form's card, so the rows sit on the inset surface: a second card here would be a frame in a frame. */}
+      <InsetRows>
         {shown.map((action, index) => (
           <React.Fragment key={action.ref}>
             <Item size="sm">
@@ -144,7 +146,7 @@ function ActionRows<T extends ChangedAction>({
                 {icon}
               </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="font-mono text-xs">
+                <ItemTitle className="break-all font-mono text-[0.8125rem]">
                   {action.name}
                 </ItemTitle>
                 <ItemDescription
@@ -156,15 +158,17 @@ function ActionRows<T extends ChangedAction>({
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <span className={`font-medium text-sm ${verdictClassName}`}>
+                <StatusPill
+                  tone={verdict === "Turns off" ? "warning" : "success"}
+                >
                   {verdict}
-                </span>
+                </StatusPill>
               </ItemActions>
             </Item>
             {index !== shown.length - 1 && <Separator />}
           </React.Fragment>
         ))}
-      </PageRows>
+      </InsetRows>
       {actions.length > SHOWN ? (
         <div>
           <Button
@@ -180,9 +184,6 @@ function ActionRows<T extends ChangedAction>({
     </>
   );
 }
-
-const TURNS_OFF = "text-amber-600 dark:text-amber-500";
-const TURNS_ON = "text-foreground";
 
 /**
  * "Describe what this Bot can do", on one Bot's page for one app.
@@ -315,9 +316,9 @@ export function DescribeGrants({
           }}
         />
         {saved && !written ? (
-          <p className="text-sm" role="status">
+          <InsetNotice role="status" tone="success">
             {saved}
-          </p>
+          </InsetNotice>
         ) : null}
         {written ? (
           <ReadingStatus
@@ -331,9 +332,12 @@ export function DescribeGrants({
           />
         ) : null}
         {checked && preview.error ? (
-          <p className="text-destructive text-sm" role="alert">
+          <InlineNotice
+            onRetry={() => void preview.refetch()}
+            retrying={preview.isRefetching}
+          >
             {preview.error.message}
-          </p>
+          </InlineNotice>
         ) : null}
         {checked && changes ? (
           <Field aria-labelledby="app-grants-changes" aria-live="polite">
@@ -345,7 +349,6 @@ export function DescribeGrants({
                 icon={<IconCircleMinus />}
                 note={kindOf}
                 verdict="Turns off"
-                verdictClassName={TURNS_OFF}
               />
             ) : null}
             {changes.added.length > 0 ? (
@@ -354,7 +357,6 @@ export function DescribeGrants({
                 icon={<IconCirclePlus />}
                 note={kindOf}
                 verdict="Turns on"
-                verdictClassName={TURNS_ON}
               />
             ) : null}
           </Field>
@@ -367,10 +369,9 @@ export function DescribeGrants({
           />
         ) : null}
       </FieldGroup>
-      {save.error ? (
-        <p className="mt-5 text-destructive text-sm" role="alert">
-          {save.error.message}
-        </p>
+      {/* While the consent dialog is open the refusal is said there, once. */}
+      {save.error && !asking ? (
+        <InsetNotice className="mt-5">{save.error.message}</InsetNotice>
       ) : null}
       {/*
        * Stacked over the card, as the switches' own consent dialog is: the shared account is its own
@@ -387,9 +388,7 @@ export function DescribeGrants({
             <SharedApprovalFields onChange={setApproval} value={approval} />
           </DialogBody>
           {save.error ? (
-            <p className="mt-4 text-destructive text-sm" role="alert">
-              {save.error.message}
-            </p>
+            <InlineNotice className="mt-4">{save.error.message}</InlineNotice>
           ) : null}
           <DialogFooter className="mt-4">
             <Button
@@ -458,7 +457,6 @@ function RecentUse({
                 `Called ${plural(action.calls, "time")}, last ${relativeTime(action.lastCalled)}.`
               }
               verdict="Turns off"
-              verdictClassName={TURNS_OFF}
             />
           ) : null}
           {report.refusedGiven.length > 0 ? (
@@ -469,7 +467,6 @@ function RecentUse({
                 `Refused ${plural(action.calls, "time")} because it didn't have it, last ${relativeTime(action.lastCalled)}.`
               }
               verdict="Turns on"
-              verdictClassName={TURNS_ON}
             />
           ) : null}
         </>

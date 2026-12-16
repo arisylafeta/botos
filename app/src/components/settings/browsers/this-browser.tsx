@@ -2,7 +2,10 @@ import { IconBrowser } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { noteStoreTabOpened } from "@/components/browser/browser-nav-item";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { Pill as StatusPill } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Item,
@@ -34,6 +37,12 @@ const ADD_TO: Record<RecorderStore, string> = {
   chrome: "Add to Chrome",
   edge: "Add to Edge",
 };
+
+/**
+ * On a phone the row's button takes a line of its own, under the text and lined up with it (the
+ * 32px mark and its 12px gap), so the sentence beside it keeps the row's whole width.
+ */
+const OWN_LINE_ON_PHONE = "max-sm:basis-full max-sm:pl-11";
 
 /** `since`: when the awaited connect started. `cancelled` and `closed`: the person pressed Cancel on the Recorder's
  * Connect page, or closed it, which the Recorder says as soon as it is asked. */
@@ -172,34 +181,54 @@ export function ThisBrowser({
   return (
     <PageSection title="This browser">
       {connections.error ? (
-        <p className="text-destructive text-sm" role="alert">
-          Couldn't check whether this browser is connected. Reload the page.
-        </p>
-      ) : detected === undefined ? null : (
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void connections.refetch()}
+          retrying={connections.isFetching}
+        >
+          Couldn't check whether this browser is connected.
+        </InlineNotice>
+      ) : detected === undefined ? (
+        // The row it will be, so the sections under it don't move when the Recorder answers.
+        <LoadingRows
+          className="liquid-fade-in [animation-delay:150ms]"
+          label="Checking this browser"
+          rows={1}
+        />
+      ) : (
         <PageRows>
           <Item size="sm">
             <ItemMedia variant="icon">
-              <IconBrowser />
+              <IconBrowser stroke={1.75} />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>OpenBot Recorder</ItemTitle>
-              <ItemDescription>
-                {describe(detected, connected, attempt)}
-              </ItemDescription>
+              {/* Connected is the row's state, said once, as its pill. */}
+              {connected ? null : (
+                <ItemDescription className="line-clamp-none">
+                  {describe(detected, connected, attempt)}
+                </ItemDescription>
+              )}
             </ItemContent>
-            {detected && !connected ? (
+            {connected ? (
               <ItemActions>
+                <StatusPill dot tone="success">
+                  {describe(detected, connected, attempt)}
+                </StatusPill>
+              </ItemActions>
+            ) : detected ? (
+              <ItemActions className={OWN_LINE_ON_PHONE}>
                 <Button
-                  size="sm"
                   disabled={attempt.state === "sending" || awaiting}
                   onClick={() => void connect()}
+                  size="sm"
                 >
                   Connect this browser
                 </Button>
               </ItemActions>
-            ) : detected === null ? (
+            ) : (
               <AddRecorder />
-            ) : null}
+            )}
           </Item>
         </PageRows>
       )}
@@ -217,7 +246,7 @@ function AddRecorder() {
   const here = recorderStorePageHere();
   if (!here) return null;
   return (
-    <ItemActions>
+    <ItemActions className={OWN_LINE_ON_PHONE}>
       {/* An anchor, not Button: Base UI gives a rendered anchor role="button", and this is a link. */}
       <a
         className={buttonVariants({ size: "sm" })}

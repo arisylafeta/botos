@@ -1,6 +1,14 @@
-import { IconBolt, IconPlugOff, IconTool } from "@tabler/icons-react";
+import {
+  IconBolt,
+  IconEye,
+  IconPencil,
+  IconPlugOff,
+  IconTool,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -8,10 +16,16 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
+import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -22,6 +36,34 @@ import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { useManagePaths } from "@/lib/manage-paths";
 import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
 import { pluginsPageQueryOptions } from "@/lib/plugins/queries";
+import { cn } from "@/lib/utils";
+
+/**
+ * A tool's parameters as its schema lists them: name, type, whether it must be given. Null for a
+ * tool that takes none, or whose schema is not an object of properties.
+ */
+function parametersOf(
+  schema: Record<string, unknown> | undefined,
+): { name: string; type: string; required: boolean }[] | null {
+  const properties = schema?.properties;
+  if (!properties || typeof properties !== "object") return null;
+  const required = Array.isArray(schema?.required) ? schema.required : [];
+  const list = Object.entries(properties as Record<string, unknown>).map(
+    ([name, value]) => {
+      const type = (value as { type?: unknown } | null)?.type;
+      return {
+        name,
+        type: Array.isArray(type)
+          ? type.join(" | ")
+          : typeof type === "string"
+            ? type
+            : "any",
+        required: required.includes(name),
+      };
+    },
+  );
+  return list.length > 0 ? list : null;
+}
 
 /**
  * One tool, and which Bots hold it.
@@ -79,9 +121,19 @@ export function PluginToolPage({
     linkProps: paths.plugin(key),
   };
 
-  /* Nothing rather than a placeholder, so no sentence asserts anything while the fetch is open. */
+  /* The page's shape and no sentence, so nothing is asserted while the fetch is open. */
   if (plugins.isPending) {
-    return <PageShell title="Tool">{null}</PageShell>;
+    return (
+      <PageShell backButton={back} title={toolName}>
+        <LoadingRows label="Loading this tool" rows={1} />
+        <LoadingRows
+          className="mt-12"
+          label="Loading its Bots"
+          media="avatar"
+          rows={3}
+        />
+      </PageShell>
+    );
   }
 
   /*
@@ -93,9 +145,12 @@ export function PluginToolPage({
   if (!plugins.data) {
     return (
       <PageShell backButton={back} title={toolName}>
-        <p className="mt-12 text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           Couldn't load plugins. Reload the page.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -136,7 +191,10 @@ export function PluginToolPage({
     id: agent.id,
     name: agent.name,
     hidden: agent.hidden,
+    avatarSeed: agent.avatarSeed,
   }));
+
+  const parameters = parametersOf(tool.inputSchema);
 
   return (
     <PageShell
@@ -145,9 +203,7 @@ export function PluginToolPage({
       title={toolName}
     >
       {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
+        <InlineNotice className="break-words">{error}</InlineNotice>
       ) : null}
 
       <PageSection
@@ -165,26 +221,61 @@ export function PluginToolPage({
            * comes from the vendor's own classification, not from the tool's name.
            */}
           <Item size="sm">
-            <ItemContent>
-              <ItemTitle>Effect</ItemTitle>
-              <ItemDescription>
+            <ItemMedia variant="icon">
+              {tool.effect === "write" ? <IconPencil /> : <IconEye />}
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              {/* The answer rides the label's line, so the sentence under it keeps the row's width on a phone. */}
+              <div className="flex flex-row flex-wrap items-center gap-2">
+                <ItemTitle>Effect</ItemTitle>
+                <StatusPill
+                  tone={tool.effect === "write" ? "warning" : "neutral"}
+                >
+                  {tool.effect === "write" ? "changes things" : "reads"}
+                </StatusPill>
+              </div>
+              <ItemDescription className="line-clamp-none">
                 Set by the connector, not the tool's name. Anything unknown
                 counts as a write.
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
-              <span
-                className={
-                  tool.effect === "write"
-                    ? "text-amber-600 text-xs dark:text-amber-500"
-                    : "text-muted-foreground text-xs"
-                }
-              >
-                {tool.effect === "write" ? "changes things" : "reads"}
-              </span>
-            </ItemActions>
           </Item>
         </PageRows>
+        {/*
+         * What a call to it carries, as the connector declares it: the name a boundary or a grant
+         * is written against, then each parameter. Monospaced and selectable, because these are
+         * copied into rules.
+         */}
+        <dl
+          className={cn(
+            surface.inset,
+            "mt-3 flex flex-col gap-1.5 p-4 font-mono text-[0.8125rem] leading-relaxed",
+          )}
+        >
+          <div className="flex flex-row flex-wrap gap-x-3">
+            <dt className="text-muted-foreground">name</dt>
+            <dd className="min-w-0 select-all break-all">{tool.ref}</dd>
+          </div>
+          {parameters === null ? (
+            <div className="flex flex-row flex-wrap gap-x-3">
+              <dt className="text-muted-foreground">takes</dt>
+              <dd>nothing</dd>
+            </div>
+          ) : (
+            parameters.map((parameter) => (
+              <div
+                className="flex flex-row flex-wrap gap-x-3"
+                key={parameter.name}
+              >
+                <dt className="min-w-0 break-all">{parameter.name}</dt>
+                <dd className="text-muted-foreground">
+                  {parameter.type}
+                  {parameter.required ? ", required" : ""}
+                </dd>
+              </div>
+            ))
+          )}
+        </dl>
       </PageSection>
 
       <PageSection
@@ -202,9 +293,16 @@ export function PluginToolPage({
               return (
                 <div key={bot.id}>
                   <Item size="sm">
+                    <ItemMedia>
+                      <AbstractAvatar
+                        name={bot.name}
+                        seed={bot.avatarSeed}
+                        size={28}
+                      />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{bot.name}</ItemTitle>
-                      <ItemDescription>
+                      <ItemDescription className="line-clamp-none">
                         {bot.hidden ? "Hidden from your roster. " : ""}
                         {held
                           ? canCallBack(bot)
@@ -221,9 +319,7 @@ export function PluginToolPage({
                        */}
                       {alwaysOn ? (
                         // Refused one Bot at a time by the server: Routines is every Bot's.
-                        <span className="text-muted-foreground text-xs">
-                          Always on
-                        </span>
+                        <StatusPill>Always on</StatusPill>
                       ) : (
                         <Switch
                           aria-label={`Let ${bot.name} call ${toolName}`}

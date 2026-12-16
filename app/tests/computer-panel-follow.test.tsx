@@ -98,9 +98,10 @@ function renderWithQueries(ui: React.ReactElement) {
   );
 }
 
+// The two views are the kit's segmented control: a radio group, one item checked.
 const selected = () =>
-  [...document.querySelectorAll('[role="tab"]')]
-    .filter((tab) => tab.getAttribute("aria-selected") === "true")
+  [...document.querySelectorAll('[role="radio"]')]
+    .filter((tab) => tab.getAttribute("aria-checked") === "true")
     .map((tab) => tab.textContent?.trim());
 
 function call(name: string, id: string): Message {
@@ -142,7 +143,7 @@ test("the panel shows the terminal when the Bot runs a command, the screen when 
   await waitFor(() => expect(selected()).toEqual(["Terminal"]));
 
   // The person picks the screen: the Bot's next command does not take it away.
-  const screenTab = [...document.querySelectorAll('[role="tab"]')].find(
+  const screenTab = [...document.querySelectorAll('[role="radio"]')].find(
     (tab) => tab.textContent?.trim() === "Screen",
   ) as HTMLElement;
   act(() => screenTab.click());

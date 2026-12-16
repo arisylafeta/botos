@@ -2,6 +2,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
+import { Children } from "react";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
@@ -34,21 +35,22 @@ function ItemSeparator({
 }
 
 const itemVariants = cva(
-  "group/item flex w-full flex-wrap items-center rounded-lg border dark:border-transparent text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [a]:transition-colors [a]:hover:bg-muted",
+  "group/item flex w-full flex-wrap items-center rounded-row border border-transparent text-sm transition-[background-color,scale] duration-fast ease-out outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50 [a]:hover:bg-surface-hover [a]:active:bg-surface-pressed [a]:active:duration-instant [button]:hover:bg-surface-hover [button]:active:bg-surface-pressed [button]:active:duration-instant",
   {
     variants: {
       variant: {
-        default: "border-transparent",
-        outline: "border-border",
-        muted: "border-transparent bg-muted/50",
+        default: "",
+        outline: "liquid-card",
+        muted: "liquid-inset",
       },
       /*
-       * Linear's settings row: 16px in from every edge and 12px between media, text and actions.
-       * A title over a one-line description comes to 65px, a single line to 48px.
+       * A row: 12px in from every edge and 12px between media, text and actions, at least 48px
+       * tall (56px on a phone, for the thumb). Inside `PageRows` the card adds 4px, so text still
+       * starts 16px from the card's edge.
        */
       size: {
-        default: "gap-3 px-4 py-3.5",
-        sm: "gap-3 px-4 py-3.5",
+        default: "min-h-12 gap-3 px-3 py-3 max-md:min-h-14",
+        sm: "min-h-12 gap-3 px-3 py-3 max-md:min-h-14",
         xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0",
       },
     },
@@ -90,7 +92,7 @@ const itemMediaVariants = cva(
       variant: {
         default: "bg-transparent",
         // A 32px tile behind a 16px glyph, so a column of rows reads as a column of marks.
-        icon: "size-8 rounded-md bg-background text-muted-foreground ring-1 ring-border group-data-[size=xs]/item:size-6 [&_svg:not([class*='size-'])]:size-4",
+        icon: "liquid-inset size-8 rounded-sm text-muted-foreground group-data-[size=xs]/item:size-6 [&_svg:not([class*='size-'])]:size-4",
         image:
           "size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover",
       },
@@ -129,16 +131,31 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
+function ItemTitle({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="item-title"
       className={cn(
-        "line-clamp-1 flex w-fit items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        // `min-w-0 max-w-full`: a long title gives way instead of pushing the row wide. It is a flex
+        // row (an icon or a badge sits beside the words), where `line-clamp` does nothing, so its
+        // words are wrapped in a `truncate` span here and end in an ellipsis on their own.
+        "flex w-fit max-w-full min-w-0 items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
         className,
       )}
       {...props}
-    />
+    >
+      {Children.map(children, (child) =>
+        typeof child === "string" || typeof child === "number" ? (
+          <span className="min-w-0 truncate">{child}</span>
+        ) : (
+          child
+        ),
+      )}
+    </div>
   );
 }
 
@@ -148,7 +165,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="item-description"
       className={cn(
         // A size below the title, so the two lines read as a label and its detail rather than two labels.
-        "line-clamp-2 text-left text-xs font-normal text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "line-clamp-2 text-left text-xs font-normal text-muted-foreground max-sm:text-sm [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}

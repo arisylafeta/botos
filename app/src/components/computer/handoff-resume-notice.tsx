@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { readControl } from "@/lib/computers/control";
 import {
   forgetHandoff,
@@ -104,32 +105,34 @@ export function HandoffResumeNotice({
   if (!pending && !busy && !problem) return null;
   return (
     <div
-      className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-amber-500/10 p-3 text-sm"
+      className="liquid-card mb-3 flex flex-wrap items-center gap-2 rounded-card bg-warning/10 px-3 py-2 text-sm"
       role="status"
     >
-      <span>
+      <span className="min-w-0 flex-1">
         {problem ??
           (busy
             ? "Waiting for this browser handoff to finish."
             : "A browser task is paused in this conversation.")}
       </span>
       {busy ? (
-        <button
+        <Button
           type="button"
-          className="underline"
           onClick={() => controller.current?.abort()}
+          size="sm"
+          variant="secondary"
         >
           Stop waiting
-        </button>
+        </Button>
       ) : (
-        <button
+        <Button
           type="button"
-          className="underline"
           disabled={!pending || agent.isRunning}
           onClick={() => void resume()}
+          size="sm"
+          variant="secondary"
         >
           Resume task
-        </button>
+        </Button>
       )}
     </div>
   );

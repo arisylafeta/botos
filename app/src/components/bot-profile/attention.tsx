@@ -257,8 +257,8 @@ export function BotsNavBadge({ onIcon = false }: { onIcon?: boolean } = {}) {
         className={cn(
           "rounded-full bg-primary font-medium text-primary-foreground tabular-nums",
           onIcon
-            ? "grid h-4 min-w-4 place-items-center px-1 text-[10px] leading-none"
-            : "ml-auto px-1.5 text-[11px]",
+            ? "grid h-4 min-w-4 place-items-center px-1 text-xs leading-none"
+            : "ml-auto grid h-5 min-w-5 place-items-center px-1.5 text-xs leading-none",
         )}
         role="img"
       >

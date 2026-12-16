@@ -18,6 +18,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
+import { GlassSwitch } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -28,7 +29,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { skillTitle } from "@/lib/learning/display";
 import {
@@ -382,7 +382,7 @@ export function LearningSharing({
                                 Asked to share
                               </span>
                             ) : null}
-                            <Switch
+                            <GlassSwitch
                               aria-label={`Open ${skillTitle(skill.name, skill.description)} to everyone`}
                               checked={open}
                               // An open Skill can always be closed; opening one waits for an admin.

@@ -1,0 +1,968 @@
+/*
+ * Liquid UI: the tokens and surface classes every screen is built from. They come from ReBattery's
+ * Command Center (Ari's own) and are written here on OpenBot's shadcn tokens, so they follow `.dark`
+ * and every skin. The WebGL glass itself is in components/liquid-glass.
+ * See docs/liquid-ui/PLAN.md §1 for which layer takes which class, and docs/liquid-ui/README.md.
+ *
+ * Five layers, back to front:
+ *   L0 `.glass-backdrop`  the window: calm washes, never scrolls
+ *   L1 `.liquid-chrome`   sidebar and mobile bars: transparent over L0, no blur of its own
+ *   L2 `.liquid-pane`     the page's content panel and in-layout drawers (no blur: only the
+ *                         backdrop is behind them); `.glass-pane` is the blurred one, for a pane
+ *                         that really floats over content
+ *   L3 `.liquid-card`     groups of rows, cards, composer (no blur); inner groups are `.liquid-inset`
+ *   L4 `.liquid-float`    menus, popovers, dialogs, sheets (blur); `.liquid-tooltip`; `.liquid-bar`
+ */
+
+:root {
+  /* Radius scale. Derived from --radius (10px) so a skin that changes it scales the whole set. */
+  --radius-xs: calc(var(--radius) * 0.6); /* 6: badges, kbd, tiny chips */
+  --radius-sm: calc(var(--radius) * 0.8); /* 8: menu items, thumbnails */
+  --radius-md: var(--radius); /* 10: rows, inputs */
+  --radius-lg: calc(var(--radius) * 1.2); /* 12: inset cards inside a pane */
+  --radius-xl: calc(
+    var(--radius) *
+    1.4
+  ); /* 14: panes, cards, composer, tables, menus */
+  --radius-2xl: calc(
+    var(--radius) *
+    1.6
+  ); /* 16: outer card that holds inner cards */
+  --radius-panel: calc(
+    var(--radius) *
+    1.8
+  ); /* 18: the content panel on desktop */
+  --radius-float: calc(
+    var(--radius) *
+    2.2
+  ); /* 22: dialogs, sheets, command menu */
+
+  /* Glass edges and depth. */
+  --glass-hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
+  /* Edge light: glass catches light along its top edge and, fainter, all the way round. */
+  --glass-highlight:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  /* Shadows carry a little of the accent, as light through tinted glass does. */
+  --glass-shade: color-mix(in oklch, var(--ring) 35%, rgb(15 23 42));
+  --glass-shadow-1:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
+    0 6px 16px -6px color-mix(in oklch, var(--glass-shade) 10%, transparent);
+  --glass-shadow-2:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 5%, transparent),
+    0 12px 36px -8px color-mix(in oklch, var(--glass-shade) 14%, transparent);
+  --glass-shadow-3:
+    0 2px 6px color-mix(in oklch, var(--glass-shade) 8%, transparent),
+    0 24px 56px -8px color-mix(in oklch, var(--glass-shade) 26%, transparent);
+  /* The window's own two sheets (rail and panel): close to the backdrop, so a short shadow. */
+  --glass-shadow-flat:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
+    0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
+  --glass-blur-pane: 24px;
+  --glass-blur-float: 32px;
+  --glass-blur-bar: 20px;
+
+  /* How much of each surface's own colour shows; the rest is what lies behind it. */
+  --glass-pane-fill: color-mix(in oklch, var(--background) 62%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--card) 66%, transparent);
+  /* A card is lit from above: more of its own colour at the top, more of the page at the foot. */
+  --glass-card-surface: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 78%, transparent),
+    color-mix(in oklch, var(--card) 54%, transparent)
+  );
+  --glass-card-surface-hover: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 96%, transparent),
+    color-mix(in oklch, var(--card) 74%, transparent)
+  );
+  --glass-rail-fill: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 46%, transparent),
+    color-mix(in oklch, var(--card) 26%, transparent)
+  );
+  --glass-float-fill: color-mix(in oklch, var(--popover) 74%, transparent);
+  /* The accent, deep enough to carry a white knob or white text. */
+  --glass-accent: color-mix(in oklch, var(--ring) 90%, black);
+  --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
+  --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
+  --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
+  --glass-scrim: color-mix(in oklch, var(--glass-shade) 24%, transparent);
+  --glass-blur-scrim: 10px;
+
+  /* Interaction fills: hover, press, selected. */
+  --surface-hover: color-mix(in oklch, var(--foreground) 4%, transparent);
+  --surface-pressed: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --surface-selected: var(--sidebar-accent);
+
+  /*
+   * One focus ring everywhere. Opaque and taken down towards black in light, so it reaches 3:1
+   * against white, the glass panes and the lavender selection (a 45% tint measured 1.5:1).
+   */
+  --focus-ring: color-mix(in oklch, var(--ring) 88%, black);
+
+  /* Status. */
+  --warning: color-mix(in oklch, var(--destructive) 55%, orange);
+
+  /* Motion. */
+  --dur-instant: 90ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+  --dur-exit: 160ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* A slower-starting spring for things that travel a long way (a dialog from its opener). */
+  --ease-spring-soft: linear(
+    0,
+    0.1 8%,
+    0.38 18%,
+    0.7 30%,
+    0.91 42%,
+    1.02 55%,
+    1.03 66%,
+    1.01 80%,
+    1
+  );
+  --ease-spring: linear(
+    0,
+    0.29 7%,
+    0.73 16%,
+    0.97 25%,
+    1.06 32%,
+    1.04 41%,
+    1,
+    0.99 62%,
+    1
+  );
+
+  /*
+   * The ambient backdrop: fields of colour for glass to sit on and bend. Every hue is the skin's
+   * accent turned round the wheel, so a skin that changes `--ring` re-tints the whole window.
+   * Interpolated in oklab, so a wash fades out without a grey band or a seam where two meet.
+   */
+  --wash-a: var(--ring);
+  --wash-b: oklch(from var(--ring) calc(l + 0.08) c calc(h + 58));
+  --wash-c: oklch(from var(--ring) calc(l + 0.1) calc(c * 0.9) calc(h - 62));
+  --wash-d: oklch(from var(--ring) calc(l + 0.1) calc(c * 0.8) calc(h + 24));
+  --glass-frame-gradient:
+    radial-gradient(
+      ellipse 70% 60% at 0% 0% in oklab,
+      color-mix(in oklab, var(--wash-a) 34%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 100% 0% in oklab,
+      color-mix(in oklab, var(--wash-b) 26%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 65% 60% at 100% 100% in oklab,
+      color-mix(in oklab, var(--wash-c) 26%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 0% 100% in oklab,
+      color-mix(in oklab, var(--wash-d) 20%, transparent),
+      transparent
+    ),
+    var(--sidebar);
+}
+
+.dark {
+  --glass-hairline: rgb(255 255 255 / 0.08);
+  --glass-highlight:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03);
+  --glass-shadow-1:
+    0 1px 2px rgb(0 0 0 / 0.2), 0 8px 20px -8px rgb(0 0 0 / 0.3);
+  --glass-shadow-2:
+    0 1px 2px rgb(0 0 0 / 0.2), 0 16px 40px -8px rgb(0 0 0 / 0.36);
+  --glass-shadow-3:
+    0 2px 6px rgb(0 0 0 / 0.3), 0 28px 64px -8px rgb(0 0 0 / 0.55);
+  --glass-shadow-flat:
+    0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
+  --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+  --glass-card-surface: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 7.5%, transparent),
+    color-mix(in oklch, var(--foreground) 3.5%, transparent)
+  );
+  --glass-card-surface-hover: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 11%, transparent),
+    color-mix(in oklch, var(--foreground) 6%, transparent)
+  );
+  --glass-rail-fill: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 6%, transparent),
+    color-mix(in oklch, var(--foreground) 2.5%, transparent)
+  );
+  --glass-float-fill: color-mix(in oklch, var(--popover) 72%, transparent);
+  --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
+  --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
+  --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --glass-scrim: rgb(0 0 0 / 0.5);
+  /* The accent itself on dark surfaces: any see-through tint sinks into the glass (70% measured 3.1:1). */
+  --focus-ring: var(--ring);
+  --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
+  --wash-c: oklch(from var(--ring) calc(l - 0.1) calc(c * 0.9) calc(h - 62));
+  --wash-d: oklch(from var(--ring) calc(l - 0.16) calc(c * 0.8) calc(h + 24));
+  --glass-frame-gradient:
+    radial-gradient(
+      ellipse 70% 60% at 0% 0% in oklab,
+      color-mix(in oklab, var(--wash-a) 30%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 100% 0% in oklab,
+      color-mix(in oklab, var(--wash-b) 22%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 65% 60% at 100% 100% in oklab,
+      color-mix(in oklab, var(--wash-c) 22%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 0% 100% in oklab,
+      color-mix(in oklab, var(--wash-d) 14%, transparent),
+      transparent
+    ),
+    var(--sidebar);
+}
+
+/* Tailwind names for the tokens: `rounded-panel`, `duration-fast`, `ease-spring`, `text-warning`… */
+@theme inline {
+  --radius-xs: calc(var(--radius) * 0.6);
+  --radius-row: var(--radius);
+  --radius-card: calc(var(--radius) * 1.4);
+  --radius-pane: calc(var(--radius) * 1.4);
+  --radius-panel: calc(var(--radius) * 1.8);
+  --radius-float: calc(var(--radius) * 2.2);
+  --color-warning: var(--warning);
+  --color-hairline: var(--glass-hairline);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-pressed: var(--surface-pressed);
+  --color-surface-selected: var(--surface-selected);
+  --color-inset: var(--glass-inset-fill);
+  --color-accent-glass: var(--glass-accent);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0,
+    0.29 7%,
+    0.73 16%,
+    0.97 25%,
+    1.06 32%,
+    1.04 41%,
+    1,
+    0.99 62%,
+    1
+  );
+  --shadow-glass-1: var(--glass-highlight), var(--glass-shadow-1);
+  --shadow-glass-2: var(--glass-highlight), var(--glass-shadow-2);
+  --shadow-glass-3: var(--glass-highlight), var(--glass-shadow-3);
+}
+
+@utility duration-instant {
+  transition-duration: var(--dur-instant);
+}
+@utility duration-fast {
+  transition-duration: var(--dur-fast);
+}
+@utility duration-base {
+  transition-duration: var(--dur-base);
+}
+@utility duration-slow {
+  transition-duration: var(--dur-slow);
+}
+@utility duration-exit {
+  transition-duration: var(--dur-exit);
+}
+
+/*
+ * Inside an app shell the document itself never scrolls: the shell is exactly the window and the
+ * panes scroll inside it. Saying so on <html> is what lets Base UI skip its scroll lock when a
+ * dialog, menu or select opens (it leaves a page that cannot scroll alone). That lock writes
+ * `style` on <html>, and the glass kit re-reads every one of its elements whenever <html>'s style
+ * changes (it is how it notices a theme switch): measured, one kit button on the page turned a
+ * dialog opening into 11 long tasks of up to 180ms. With this, opening a float touches no glass.
+ */
+html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
+  overflow: hidden;
+}
+
+/*
+ * Everything below is in Tailwind's `components` layer, so a utility on the same element still wins:
+ * `liquid-card border-0`, `glass-pane max-md:rounded-none` and `liquid-field bg-transparent` all do
+ * what they say. Unlayered, these classes would outrank every utility whatever its specificity.
+ */
+@layer components {
+  /* ── L0: the window ──────────────────────────────────────────────────────────────────────────── */
+
+  .glass-backdrop {
+    background: var(--glass-frame-gradient);
+    background-attachment: fixed;
+  }
+
+  /* ── L1: chrome ──────────────────────────────────────────────────────────────────────────────── */
+
+  /* Sidebar and mobile bars over the backdrop. The backdrop is already soft, so no blur here. */
+  .liquid-chrome {
+    background: var(--glass-chrome-fill);
+  }
+
+  /*
+   * The sidebar as a sheet of glass standing in the window: clear enough that the backdrop's
+   * colour comes through it, lit along its edge. No blur, for the same reason as `.liquid-pane`.
+   */
+  .liquid-rail {
+    background: var(--glass-rail-fill);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-flat);
+  }
+
+  /* ── L2: the content panel and drawers ───────────────────────────────────────────────────────── */
+
+  /* A frosted pane: blurred, translucent, a hairline border and a highlight along its top edge. */
+  .glass-pane {
+    background: var(--glass-pane-fill);
+    backdrop-filter: blur(var(--glass-blur-pane)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-pane)) saturate(180%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+  }
+
+  .dark .glass-pane {
+    backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-pane)) saturate(160%);
+  }
+
+  /*
+   * The same pane without the blur, for a pane with nothing behind it but the backdrop: the app's
+   * content panel and a drawer that takes its own room. The backdrop is already a soft gradient,
+   * so blurring it changes nothing you can see, while a blurred layer the size of the window has
+   * to be recomposed on every frame anything inside it changes. Measured on the software renderer:
+   * a switch toggle inside a blurred panel ran at 10fps, inside this one at 60.
+   */
+  .liquid-pane {
+    background: var(--glass-pane-fill);
+    border: 1px solid var(--glass-hairline);
+    /* A tight shadow: a wide one on a surface this size is repainted whenever the sidebar moves. */
+    box-shadow: var(--glass-highlight), var(--glass-shadow-flat);
+  }
+
+  /* ── L3: cards ───────────────────────────────────────────────────────────────────────────────── */
+
+  /* A card on the panel: translucent, hairline, top highlight. No blur, so it is cheap to repeat. */
+  .liquid-card {
+    background: var(--glass-card-surface);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+
+  /*
+   * A card you can press (a link, a button, a tile in a grid): it brightens under the pointer,
+   * a soft light follows the pointer across it (`.liquid-sheen`), and it gives a little on press.
+   */
+  .liquid-card-interactive,
+  :is(a, button).liquid-card {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      scale var(--dur-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .liquid-card-interactive:hover,
+    :is(a, button).liquid-card:hover {
+      background: var(--glass-card-surface-hover);
+      box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    }
+  }
+  :is(a, button).liquid-card:focus-visible,
+  .liquid-card-interactive:focus-visible {
+    outline: none;
+    box-shadow:
+      var(--glass-highlight),
+      var(--glass-shadow-1),
+      0 0 0 3px var(--focus-ring);
+  }
+  .liquid-card-interactive:active,
+  :is(a, button).liquid-card:active {
+    scale: 0.985;
+    transition-duration: var(--dur-instant);
+  }
+
+  /*
+   * Light that follows the pointer over a surface, as a highlight slides over glass. The position
+   * comes from `lib/sheen.ts` (one delegated listener); without it the light sits at the top edge.
+   */
+  .liquid-sheen,
+  :is(a, button).liquid-card {
+    position: relative;
+    isolation: isolate;
+  }
+  .liquid-sheen::after,
+  :is(a, button).liquid-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      140px circle at var(--sheen-x, 50%) var(--sheen-y, 0%),
+      color-mix(in oklch, var(--ring) 16%, rgb(255 255 255 / 0.55)),
+      transparent 70%
+    );
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .dark .liquid-sheen::after,
+  .dark :is(a, button).liquid-card::after {
+    background: radial-gradient(
+      160px circle at var(--sheen-x, 50%) var(--sheen-y, 0%),
+      color-mix(in oklch, var(--ring) 22%, rgb(255 255 255 / 0.08)),
+      transparent 70%
+    );
+  }
+  @media (hover: hover) {
+    .liquid-sheen:hover::after,
+    :is(a, button).liquid-card:hover::after {
+      opacity: 1;
+    }
+  }
+
+  /*
+   * Buttons as glass. The primary is tinted glass: the action's colour with a lit top edge, a
+   * soft sheen over its upper half and a shadow in its own colour. The secondary is clear glass.
+   * (The kit's refractive `GlassButton` is `PrimaryButton` in components/liquid: one per view.)
+   */
+  .liquid-button-primary {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.16),
+        rgb(255 255 255 / 0) 55%
+      ),
+      var(--primary);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 -1px 0 rgb(0 0 0 / 0.18),
+      /* One soft drop below, no tight outer ring: in light a dark ring read as a second border. */
+      0 6px 14px -6px color-mix(in oklch, var(--primary) 30%, transparent);
+  }
+  .liquid-button-primary:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.26),
+        rgb(255 255 255 / 0.04) 60%
+      ),
+      var(--primary);
+  }
+  .dark .liquid-button-primary {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.5),
+        rgb(255 255 255 / 0) 60%
+      ),
+      color-mix(in oklch, var(--primary) 90%, var(--ring));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      inset 0 -1px 0 rgb(0 0 0 / 0.12),
+      0 6px 16px -4px rgb(0 0 0 / 0.5);
+  }
+  .dark .liquid-button-primary:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.7),
+        rgb(255 255 255 / 0) 70%
+      ),
+      color-mix(in oklch, var(--primary) 82%, var(--ring));
+  }
+  /*
+   * A glass button that cannot be pressed (primary, clear glass, `GlassIconButton`): a flat, quiet
+   * capsule with no rim, no sheen and no shadow, not faded glass with a halo.
+   */
+  .liquid-button-primary:disabled,
+  .liquid-button-primary[aria-disabled="true"],
+  .dark .liquid-button-primary:disabled,
+  .dark .liquid-button-primary[aria-disabled="true"],
+  .liquid-button-glass:disabled,
+  .liquid-button-glass[aria-disabled="true"] {
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+  /* The confirming answer of a destructive question: the same tinted glass, in red. */
+  .liquid-button-danger,
+  .dark .liquid-button-danger {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.18),
+        rgb(255 255 255 / 0) 55%
+      ),
+      color-mix(in oklab, var(--destructive) 88%, black);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 -1px 0 rgb(0 0 0 / 0.18),
+      0 6px 14px -4px color-mix(in oklch, var(--destructive) 40%, transparent);
+  }
+  .liquid-button-danger:hover,
+  .dark .liquid-button-danger:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.28),
+        rgb(255 255 255 / 0.04) 60%
+      ),
+      color-mix(in oklab, var(--destructive) 88%, black);
+  }
+  /*
+   * Dark's --destructive is a light red (it is a text colour there): under white words it has to
+   * be taken down much further, or "Delete Bot" reads at ~2.5:1 (measured on the lab's confirm).
+   */
+  .dark .liquid-button-danger,
+  .dark .liquid-button-danger:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.14),
+        rgb(255 255 255 / 0) 55%
+      ),
+      color-mix(in oklch, var(--destructive) 58%, black);
+  }
+  .liquid-button-glass {
+    background: var(--glass-card-surface);
+    border-color: var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+  .liquid-button-glass:hover,
+  .liquid-button-glass[aria-expanded="true"] {
+    background: var(--glass-card-surface-hover);
+  }
+
+  /* A person's own chat bubble (`Bubble variant="mine"`): the accent in glass. */
+  [data-slot="bubble"][data-variant="mine"] > [data-slot="bubble-content"] {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ring) 17%, var(--card)),
+      color-mix(in oklab, var(--ring) 11%, var(--card))
+    );
+    border-color: color-mix(in oklab, var(--ring) 24%, transparent);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+  .dark
+    [data-slot="bubble"][data-variant="mine"]
+    > [data-slot="bubble-content"] {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ring) 32%, var(--card)),
+      color-mix(in oklab, var(--ring) 22%, var(--card))
+    );
+    border-color: rgb(255 255 255 / 0.09);
+  }
+
+  /*
+   * The track a lens travels in (`ui/tabs`, `SegmentedTabs`): a shade deeper than an inset and
+   * pressed in at its top edge, so the lit lens reads against it in the light theme too.
+   */
+  .liquid-track {
+    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  .dark .liquid-track {
+    background: color-mix(in oklch, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  /* The travelling lens of `ui/tabs`: a lit capsule that springs between tabs. */
+  .liquid-tabs-lens {
+    background: var(--glass-card-surface-hover);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+    transition:
+      translate 420ms var(--ease-spring),
+      width 420ms var(--ease-spring),
+      top 420ms var(--ease-spring),
+      height 420ms var(--ease-spring);
+  }
+  /* `SegmentedTabs` moves its lens with `transform` alone (it sets the width in px itself). */
+  .liquid-tabs-lens-x {
+    transition:
+      transform 420ms var(--ease-spring),
+      width 420ms var(--ease-spring);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .liquid-tabs-lens {
+      transition: none;
+    }
+  }
+
+  /* A group inside a card. Never a second card: a quiet tonal fill and no border. */
+  .liquid-inset {
+    background: var(--glass-inset-fill);
+  }
+
+  /* A hairline between rows of one card that stops 12px short of both edges. */
+  .liquid-divider-inset {
+    height: 1px;
+    margin-inline: 12px;
+    border: 0;
+    background: var(--glass-hairline);
+  }
+
+  /*
+   * A text field: tonal fill, hairline, the shared focus ring. In light the rest fill is a pale,
+   * nearly white well with a firmer edge: a grey tonal fill made an empty field without a
+   * placeholder read as a disabled one.
+   */
+  .liquid-field {
+    background: color-mix(in oklch, var(--card) 70%, transparent);
+    border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+    border-radius: var(--radius-md);
+    outline: none;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .dark .liquid-field {
+    background: var(--glass-field-fill);
+    border-color: rgb(255 255 255 / 0.12);
+  }
+  .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
+    background: var(--card);
+    border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+  }
+  .dark .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
+    background: color-mix(in oklch, var(--foreground) 9%, transparent);
+    border-color: rgb(255 255 255 / 0.18);
+  }
+  .liquid-field:focus-visible,
+  .liquid-field:has(:focus-visible) {
+    background: color-mix(in oklch, var(--card) 60%, transparent);
+    border-color: color-mix(in oklch, var(--ring) 70%, transparent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .liquid-field[aria-invalid="true"],
+  .liquid-field:has([aria-invalid="true"]) {
+    border-color: color-mix(in oklch, var(--destructive) 70%, transparent);
+  }
+  .liquid-field[aria-invalid="true"]:focus-visible,
+  .liquid-field:has([aria-invalid="true"]:focus-visible) {
+    box-shadow: 0 0 0 3px
+      color-mix(in oklch, var(--destructive) 25%, transparent);
+  }
+
+  /* ── L4: floats ──────────────────────────────────────────────────────────────────────────────── */
+
+  /* Menus, popovers, dialogs, sheets and the command menu when they are not the kit's own glass. */
+  .liquid-float {
+    background: var(--glass-float-fill);
+    backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+    color: var(--popover-foreground);
+  }
+
+  /*
+   * The page behind a dialog or sheet: dimmed and blurred, so nothing behind can be read through
+   * the float and the float is the only thing in focus.
+   *
+   * The blur and the dim are two layers on purpose. The blur is on the element and never
+   * animates: a window-sized `backdrop-filter` whose opacity changes is filtered again on every
+   * frame (measured: the dialog's entrance fell to 7fps on the software renderer), while one that
+   * only appears is filtered once. The dim is the `::before`, and that is what fades in.
+   */
+  .liquid-scrim {
+    /*
+     * The scrim places itself, so its dim (`::before`, absolutely placed) can never escape to the
+     * nearest positioned ancestor. Utilities still win (`absolute`, `z-50`).
+     */
+    position: fixed;
+    inset: 0;
+    backdrop-filter: blur(var(--glass-blur-scrim));
+    -webkit-backdrop-filter: blur(var(--glass-blur-scrim));
+    /* Opacity only moves on the way out, so the element is still held until its exit ends. */
+    transition: opacity var(--dur-exit) var(--ease-in);
+  }
+  .liquid-scrim::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--glass-scrim);
+    transition: opacity var(--dur-slow) var(--ease-out);
+  }
+  .liquid-scrim[data-starting-style]::before {
+    opacity: 0;
+  }
+  .liquid-scrim[data-ending-style] {
+    opacity: 0;
+  }
+
+  /*
+   * A float over a blurred scrim (a dialog, a sheet). The scrim has already blurred the page, so
+   * the float does not blur it a second time: it is a denser sheet with the same edge.
+   */
+  .liquid-float-solid {
+    background: color-mix(in oklch, var(--popover) 84%, transparent);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+    color: var(--popover-foreground);
+  }
+
+  /* A tooltip: a small capsule that takes the popover's colour, not an inverted black one. */
+  .liquid-tooltip {
+    background: color-mix(in oklch, var(--popover) 85%, transparent);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    color: var(--popover-foreground);
+  }
+
+  /* A sticky header or the mobile tab bar over a scroller. */
+  .liquid-bar {
+    background: color-mix(in oklch, var(--background) 72%, transparent);
+    backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
+  }
+
+  /* ── Focus, press, enter ─────────────────────────────────────────────────────────────────────── */
+
+  .liquid-focus {
+    outline: none;
+  }
+  .liquid-focus:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+
+  /* Press feedback for things that navigate or act. Never on text fields. */
+  .liquid-press {
+    transition: transform var(--dur-instant) var(--ease-out);
+  }
+  .liquid-press:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  /* A page arriving in the panel: a short fade and a 4px rise. No exit, so routes swap at once. */
+  .liquid-enter {
+    animation: liquid-enter var(--dur-base) var(--ease-out) both;
+  }
+  @keyframes liquid-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  /* Content replacing its shimmer. */
+  .liquid-fade-in {
+    animation: liquid-fade-in var(--dur-base) var(--ease-out) both;
+  }
+  @keyframes liquid-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* A float (menu, popover, select list) growing out of its anchor. */
+  .liquid-pop {
+    transform-origin: var(--transform-origin, center);
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
+  }
+  .liquid-pop[data-starting-style],
+  .liquid-pop[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  .liquid-pop[data-ending-style] {
+    transition-duration: var(--dur-exit);
+    transition-timing-function: var(--ease-in);
+  }
+
+  /*
+   * A dialog growing out of whatever opened it: it starts small at the opener (`--grow-x/y` from
+   * `ui/dialog`) and springs to the centre; on the way out it sinks a third of the way back.
+   * `transform` only, so the centring (`translate`) on the same element is left alone.
+   */
+  .liquid-dialog {
+    /* Its own layer while it moves: the 56px shadow is painted once, then only transformed. */
+    will-change: transform, opacity;
+    transition:
+      opacity var(--dur-base) var(--ease-out) 50ms,
+      transform 520ms var(--ease-spring-soft) 50ms;
+  }
+  .liquid-dialog[data-starting-style] {
+    opacity: 0;
+    transform: translate(var(--grow-x, 0px), var(--grow-y, 10px))
+      scale(var(--grow-scale, 0.94));
+  }
+  .liquid-dialog[data-ending-style] {
+    opacity: 0;
+    transform: translate(
+        calc(var(--grow-x, 0px) * 0.3),
+        calc(var(--grow-y, 0px) * 0.3)
+      )
+      scale(0.88);
+    transition:
+      opacity var(--dur-exit) var(--ease-in),
+      transform var(--dur-exit) var(--ease-in);
+  }
+
+  /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
+
+  /*
+   * A loading bar with light running across it. The light is a second layer moved with
+   * `transform`, so it runs on the compositor: animating `background-position` instead repaints
+   * every bar on every frame, which showed up as long tasks while a page of them scrolled.
+   */
+  .glass-shimmer-bar {
+    position: relative;
+    overflow: hidden;
+    background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75);
+  }
+  .glass-shimmer-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+      105deg,
+      transparent 18%,
+      rgb(255 255 255 / 0.85) 50%,
+      transparent 82%
+    );
+    transform: translateX(-100%);
+    animation: glass-shimmer-sweep 1.55s ease-in-out infinite;
+  }
+
+  .dark .glass-shimmer-bar {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  .dark .glass-shimmer-bar::after {
+    background-image: linear-gradient(
+      105deg,
+      transparent 18%,
+      rgb(255 255 255 / 0.11) 48%,
+      rgb(255 255 255 / 0.04) 56%,
+      transparent 82%
+    );
+  }
+
+  @keyframes glass-shimmer-sweep {
+    to {
+      transform: translateX(100%);
+    }
+  }
+
+  /* The text shimmer still moves its own background (it is clipped to the glyphs). */
+  @keyframes glass-shimmer {
+    from {
+      background-position: 165% 0;
+    }
+    to {
+      background-position: -65% 0;
+    }
+  }
+
+  /* Words that are still working: light runs through the text itself. */
+  .liquid-shimmer-text {
+    background-image: linear-gradient(
+      105deg,
+      var(--muted-foreground) 35%,
+      var(--foreground) 50%,
+      var(--muted-foreground) 65%
+    );
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: glass-shimmer 1.8s linear infinite;
+  }
+
+  /* ── Reduced motion ──────────────────────────────────────────────────────────────────────────── */
+
+  @media (prefers-reduced-motion: reduce) {
+    .glass-shimmer-bar::after {
+      animation: none;
+      display: none;
+    }
+    .liquid-shimmer-text {
+      animation: none;
+      background-image: none;
+      color: var(--muted-foreground);
+    }
+    .liquid-enter {
+      animation-name: liquid-fade-in;
+      animation-duration: 120ms;
+    }
+    .liquid-fade-in {
+      animation-duration: 120ms;
+    }
+    .liquid-press,
+    .liquid-press:active {
+      transition: none;
+      transform: none;
+    }
+    .liquid-pop {
+      transition-duration: 120ms;
+    }
+    .liquid-pop[data-starting-style],
+    .liquid-pop[data-ending-style] {
+      transform: none;
+    }
+    .liquid-card-interactive,
+    .liquid-card-interactive:active,
+    :is(a, button).liquid-card:active {
+      scale: 1;
+    }
+    .liquid-dialog {
+      transition: opacity 120ms linear;
+    }
+    .liquid-dialog[data-starting-style],
+    .liquid-dialog[data-ending-style] {
+      transform: none;
+    }
+    .liquid-sheen::after,
+    :is(a, button).liquid-card::after {
+      transition: none;
+    }
+  }
+
+  /* Without backdrop-filter a blurred surface would be see-through text on text: make it opaque. */
+  @supports not (
+      (backdrop-filter: blur(1px)) or
+      (-webkit-backdrop-filter: blur(1px))
+    ) {
+    .glass-pane {
+      background: var(--background);
+    }
+    .liquid-float,
+    .liquid-tooltip {
+      background: var(--popover);
+    }
+    .liquid-scrim::before {
+      background: color-mix(in oklch, var(--glass-shade) 55%, transparent);
+    }
+    .liquid-bar {
+      background: var(--background);
+    }
+  }
+}

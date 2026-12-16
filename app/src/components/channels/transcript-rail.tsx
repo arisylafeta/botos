@@ -42,7 +42,9 @@ export function sameRail(a: RailProps, b: RailProps): boolean {
  *
  * Only where the margin is wide enough to hold it clear of the messages (`@4xl` of the scroller,
  * 896px: the transcript's 768px `max-w-3xl` column, and 64px either side for the marks and a gap
- * after them), and only once there is more than one turn to move between.
+ * after them), and only once there are three turns or more: with two, both are a scroll apart and
+ * two loose dashes in the gutter read as a stray glyph, not a control (QA B-notes-1725 #2). The
+ * marks sit on a quiet inset capsule so the rail reads as one control.
  */
 export const TranscriptRail = memo(function TranscriptRail({
   turns,
@@ -59,7 +61,7 @@ export const TranscriptRail = memo(function TranscriptRail({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  if (turns.length < 2) return null;
+  if (turns.length < 3) return null;
 
   return (
     <nav
@@ -67,7 +69,7 @@ export const TranscriptRail = memo(function TranscriptRail({
       className="pointer-events-none absolute inset-y-0 left-2 z-10 hidden items-center @4xl:flex"
     >
       <ol
-        className="pointer-events-auto flex max-h-[min(60vh,32rem)] flex-col overflow-y-auto py-2 [scrollbar-width:none]"
+        className="pointer-events-auto flex max-h-[min(60vh,32rem)] flex-col overflow-y-auto rounded-full bg-(--glass-inset-fill) py-2 [scrollbar-width:none]"
         ref={listRef}
       >
         {turns.map((turn) => (
@@ -98,7 +100,7 @@ const RailMark = memo(function RailMark({
       <TooltipPrimitive.Trigger
         aria-current={current ? "true" : undefined}
         aria-label={turn.prompt}
-        className="group flex h-3 w-8 cursor-pointer items-center rounded-sm px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex h-3 w-8 cursor-pointer items-center rounded-xs px-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         data-slot="rail-mark"
         data-turn={turn.id}
         delay={0}
@@ -106,10 +108,11 @@ const RailMark = memo(function RailMark({
       >
         <span
           className={cn(
-            "h-0.5 rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none",
+            // The mark grows by scale, not width: nothing is laid out again while it moves.
+            "h-0.5 w-4 origin-left rounded-full transition-[scale,background-color] duration-fast ease-out motion-reduce:transition-none",
             current
-              ? "w-4 bg-foreground"
-              : "w-2.5 bg-muted-foreground/40 group-hover:w-4 group-hover:bg-muted-foreground group-focus-visible:w-4",
+              ? "bg-foreground"
+              : "scale-x-[0.625] bg-foreground/25 group-hover:scale-x-100 group-hover:bg-muted-foreground group-focus-visible:scale-x-100",
           )}
         />
       </TooltipPrimitive.Trigger>
@@ -121,7 +124,7 @@ const RailMark = memo(function RailMark({
           sideOffset={8}
         >
           <TooltipPrimitive.Popup
-            className="w-80 origin-(--transform-origin) rounded-xl border bg-popover p-4 text-popover-foreground shadow-md data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 motion-reduce:animate-none"
+            className="liquid-float liquid-pop w-80 rounded-card p-4"
             data-slot="rail-preview"
           >
             <p className="truncate font-medium text-sm">{turn.prompt}</p>

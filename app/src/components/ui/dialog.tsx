@@ -5,6 +5,56 @@ import type * as React from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+/*
+ * Where the last press or key landed, so a dialog can grow out of whatever opened it. Base UI's
+ * dialog has no anchor (a menu item, a row, a keyboard shortcut and code can all open one), so
+ * this is the one thing every opener has in common. One passive capture listener for the app.
+ */
+let origin: { x: number; y: number; at: number } | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      origin = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement) || el === document.body) return;
+      const box = el.getBoundingClientRect();
+      origin = {
+        x: box.left + box.width / 2,
+        y: box.top + box.height / 2,
+        at: event.timeStamp,
+      };
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/** Writes the offset from the popup's centre to its opener, read by `.liquid-dialog`. */
+function growFrom(popup: HTMLElement | null) {
+  if (!popup) return;
+  const recent = origin && performance.now() - origin.at < 1200 ? origin : null;
+  if (!recent) {
+    popup.style.setProperty("--grow-x", "0px");
+    popup.style.setProperty("--grow-y", "10px");
+    popup.style.setProperty("--grow-scale", "0.94");
+    return;
+  }
+  // Measured without the entering transform, which is what `offset*` give.
+  const box = popup.getBoundingClientRect();
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  popup.style.setProperty("--grow-x", `${Math.round(recent.x - cx)}px`);
+  popup.style.setProperty("--grow-y", `${Math.round(recent.y - cy)}px`);
+  popup.style.setProperty("--grow-scale", "0.3");
+}
+
 /**
  * A centred modal, for a form that is short enough to finish in one sitting.
  *
@@ -28,6 +78,29 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/**
+ * The way out of a form dialog, drawn the one way the app draws it: an outline capsule, placed
+ * first in `DialogFooter`, at the size of the primary beside it (`size` passes through).
+ * `<DialogCancel />` says "Cancel"; give it children for a better word.
+ */
+function DialogCancel({
+  children = "Cancel",
+  size,
+  ...props
+}: Omit<DialogPrimitive.Close.Props, "render"> & {
+  size?: React.ComponentProps<typeof Button>["size"];
+}) {
+  return (
+    <DialogPrimitive.Close
+      data-slot="dialog-cancel"
+      render={<Button size={size} variant="outline" />}
+      {...props}
+    >
+      {children}
+    </DialogPrimitive.Close>
+  );
+}
+
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
@@ -39,10 +112,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
-        className,
-      )}
+      className={cn("liquid-scrim fixed inset-0 z-50", className)}
       {...props}
     />
   );
@@ -79,10 +149,16 @@ function DialogContent({
            * laptop must not push its own submit button off the bottom of the screen, which is exactly
            * where somebody looks for it.
            */
-          "-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-2rem)] max-w-lg flex-col gap-4 rounded-xl border border-border bg-popover p-5 text-sm text-popover-foreground shadow-lg transition duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
+          "liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5",
           className,
         )}
         {...props}
+        ref={(node) => {
+          growFrom(node);
+          const { ref } = props;
+          if (typeof ref === "function") ref(node);
+          else if (ref) ref.current = node;
+        }}
       >
         {children}
         {showCloseButton && (
@@ -91,7 +167,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-3 right-3"
+                className="absolute top-4 right-4 text-muted-foreground"
                 size="icon-sm"
               />
             }
@@ -109,7 +185,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1 pr-8", className)}
+      className={cn("flex flex-col gap-1.5 pr-10", className)}
       {...props}
     />
   );
@@ -154,7 +230,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading font-medium text-base text-foreground",
+        "font-heading font-semibold text-lg text-foreground leading-snug tracking-[-0.01em]",
         className,
       )}
       {...props}
@@ -169,15 +245,20 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-muted-foreground text-sm text-pretty", className)}
+      className={cn(
+        "text-muted-foreground text-sm text-pretty leading-relaxed",
+        className,
+      )}
       {...props}
     />
   );
 }
 
 export {
+  growFrom,
   Dialog,
   DialogBody,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,

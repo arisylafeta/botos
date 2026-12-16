@@ -1,6 +1,7 @@
 import type { Icon } from "@tabler/icons-react";
 import { type MutationKey, useMutationState } from "@tanstack/react-query";
-import { type LinkProps, Navigate } from "@tanstack/react-router";
+import { Link, type LinkProps, Navigate } from "@tanstack/react-router";
+import { InlineNotice } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageEmpty, PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
@@ -77,22 +78,27 @@ export function RoutineDetailMissing({
       {read.isPending ? (
         <LoadingRows label={`Loading this ${words.noun}`} rows={4} />
       ) : read.error ? (
-        <div className="flex flex-wrap items-center gap-3" role="alert">
-          <p className="text-destructive text-sm">
-            Couldn't load this {words.noun}. Try again.
-          </p>
-          <Button
-            disabled={read.isFetching}
-            onClick={() => read.refetch()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Retry
-          </Button>
-        </div>
+        <InlineNotice
+          onRetry={() => read.refetch()}
+          retrying={read.isFetching}
+          retryLabel="Retry"
+        >
+          Couldn't load this {words.noun}. Try again.
+        </InlineNotice>
       ) : (
-        <PageEmpty icon={icon} title={`This ${words.noun} isn't here`}>
+        <PageEmpty
+          action={
+            <Button
+              render={(props) => <Link {...props} {...back} />}
+              size="sm"
+              variant="secondary"
+            >
+              Back to Routines
+            </Button>
+          }
+          icon={icon}
+          title={`This ${words.noun} isn't here`}
+        >
           It may have been deleted, or it belongs to someone else.
         </PageEmpty>
       )}

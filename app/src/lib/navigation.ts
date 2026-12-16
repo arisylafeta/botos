@@ -6,7 +6,6 @@ import {
   IconShieldLock,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { OpenBotLogo } from "@/components/edition/openbot-logo";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import {
   deploymentCapabilitiesQueryOptions,
@@ -30,58 +29,30 @@ import { primitive } from "@/lib/primitives";
  * for every Bot (the computer, approvals, activity) is in Settings, and a Bot's own is on its page
  * (`docs/how-openbot-works.md`).
  */
-export type NavigationItem =
-  | {
-      kind?: undefined;
-      id:
-        | "bots"
-        | "routines"
-        | "memory"
-        | "skills"
-        | "connections"
-        | "admin"
-        | "settings";
-      label: string;
-      to:
-        | "/bots"
-        | "/routines"
-        | "/memory"
-        | "/skills"
-        | "/connections"
-        | "/admin"
-        | "/settings";
-      icon: Icon;
-      section: "primary" | "account";
-      /** Admin routes are guarded on the server; the entry is hidden from people who cannot open them. */
-      adminOnly?: boolean;
-      /** Shown only where OpenBot offers memory (see `offersMemory`). */
-      memoryOnly?: boolean;
-    }
-  | {
-      /**
-       * Not a page: the personal edition's list of team features, opened as a dialog beside Admin.
-       * See `components/edition/team-features-dialog.tsx`, which every frame draws it through.
-       */
-      kind: "dialog";
-      id: "team-features";
-      label: string;
-      icon: Icon;
-      section: "account";
-    };
-
-/** An entry that is a page. All but the team features list are. */
-export type NavigationLink = Extract<NavigationItem, { to: string }>;
-
-export function isNavigationLink(item: NavigationItem): item is NavigationLink {
-  return item.kind !== "dialog";
-}
-
-const TEAM_FEATURES_ITEM: NavigationItem = {
-  kind: "dialog",
-  id: "team-features",
-  label: "OpenBot for Business",
-  icon: OpenBotLogo,
-  section: "account",
+export type NavigationItem = {
+  id:
+    | "bots"
+    | "routines"
+    | "memory"
+    | "skills"
+    | "connections"
+    | "admin"
+    | "settings";
+  label: string;
+  to:
+    | "/bots"
+    | "/routines"
+    | "/memory"
+    | "/skills"
+    | "/connections"
+    | "/admin"
+    | "/settings";
+  icon: Icon;
+  section: "primary" | "account";
+  /** Admin routes are guarded on the server; the entry is hidden from people who cannot open them. */
+  adminOnly?: boolean;
+  /** Shown only where OpenBot offers memory (see `offersMemory`). */
+  memoryOnly?: boolean;
 };
 
 export const NAVIGATION: readonly NavigationItem[] = [
@@ -141,26 +112,15 @@ export const NAVIGATION: readonly NavigationItem[] = [
 /**
  * The destinations this person may open, in order. Admin is in every edition, for an admin: in the
  * personal edition that is the one person, whom single-user mode makes the admin. The personal
- * edition also lists what the team edition adds, right after Admin, and has no Memory (see
- * `offersMemory`).
+ * edition has no Memory (see `offersMemory`).
  */
 export function navigationFor(
   role: string | undefined,
   edition: "team" | "personal" = "team",
 ): readonly NavigationItem[] {
-  const offered = NAVIGATION.filter(
-    (item) =>
-      item.kind === "dialog" || !item.memoryOnly || offersMemory({ edition }),
-  ).filter(
-    (item) => item.kind === "dialog" || !item.adminOnly || role === "admin",
-  );
-  if (edition !== "personal") return offered;
-  const settings = offered.findIndex((item) => item.id === "settings");
-  return [
-    ...offered.slice(0, settings),
-    TEAM_FEATURES_ITEM,
-    ...offered.slice(settings),
-  ];
+  return NAVIGATION.filter(
+    (item) => !item.memoryOnly || offersMemory({ edition }),
+  ).filter((item) => !item.adminOnly || role === "admin");
 }
 
 /**
@@ -171,7 +131,5 @@ export function useNavigationItems(): readonly NavigationItem[] {
   const { data: user } = useQuery(currentUserQueryOptions());
   const { data: capabilities } = useQuery(deploymentCapabilitiesQueryOptions());
   const items = navigationFor(user?.role, capabilities?.edition ?? "team");
-  return capabilities
-    ? items
-    : items.filter((item) => item.kind === "dialog" || !item.memoryOnly);
+  return capabilities ? items : items.filter((item) => !item.memoryOnly);
 }

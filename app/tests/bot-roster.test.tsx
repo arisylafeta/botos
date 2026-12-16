@@ -15,7 +15,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { BotRoster } from "@/components/bots/bot-roster";
 import { type AgentProfile, agentKeys } from "@/lib/agents/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
@@ -121,6 +127,11 @@ function draw() {
   );
 }
 
+const headings = (view: ReturnType<typeof draw>) =>
+  [...view.container.querySelectorAll("h2")].map(
+    (heading) => heading.textContent,
+  );
+
 test("sections read Pinned, Yours, Shared with you, and each Bot appears once", async () => {
   serving(
     [
@@ -152,7 +163,10 @@ test("with every Bot of yours pinned, there is no empty Yours, only the way to m
   expect(await view.findByText("Favourite")).toBeTruthy();
   expect(view.queryByRole("heading", { name: "Yours" })).toBeNull();
   expect(view.queryByText("All pinned")).toBeNull();
-  expect(view.getByText(/^Create a Bot for a specific job\./)).toBeTruthy();
+  // Nor an empty state: the way to make another is the page's own New Bot, above the roster.
+  expect(view.queryByText("No Bots yet")).toBeNull();
+  expect(view.queryByText("No Bots on your list")).toBeNull();
+  expect(headings(view)).toEqual(["Pinned"]);
 });
 
 test("a hidden Bot is under Hidden, folded until asked for, and its row opens its page", async () => {
@@ -184,10 +198,12 @@ test("a roster that never loaded says so, not that you have no Bots", async () =
   global.fetch = (async () =>
     new Response(null, { status: 500 })) as unknown as typeof fetch;
   const view = draw();
-  expect(await view.findByRole("alert")).toBeTruthy();
-  expect(
-    view.queryByText("You don't have any Bots yet. Create one with New Bot."),
-  ).toBeNull();
+  const alert = await view.findByRole("alert");
+  expect(alert.textContent).toContain("Couldn't load your Bots.");
+  // With the way to read it again, where it used to say to reload the page.
+  expect(within(alert).getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(view.queryByText("No Bots yet")).toBeNull();
+  expect(view.queryByText("No Bots on your list")).toBeNull();
 });
 
 test("a failed refetch keeps the roster it already had, not the error", async () => {
@@ -203,9 +219,7 @@ test("a failed refetch keeps the roster it already had, not the error", async ()
     ),
   );
   expect(view.getByText("Mine")).toBeTruthy();
-  expect(
-    view.queryByText("Couldn't load your Bots. Reload the page."),
-  ).toBeNull();
+  expect(view.queryByText("Couldn't load your Bots.")).toBeNull();
 });
 
 test("a Bot with something waiting stays in its own section, with its count", async () => {
@@ -292,20 +306,20 @@ test("while the roster loads it draws rows' shape, and never says there are no B
     return served(input, init);
   }) as typeof fetch;
   const view = draw();
-  expect(
-    await view.findByRole("status", { name: "Loading your Bots" }),
-  ).toBeTruthy();
+  // A status that says what is loading, once, over tiles drawn for nobody to read.
+  const loading = (await view.findByText("Loading your Bots")).closest(
+    '[role="status"]',
+  ) as HTMLElement;
+  expect(loading.getAttribute("aria-busy")).toBe("true");
+  const tiles = loading.querySelector("[aria-hidden]");
+  expect(tiles?.children.length).toBeGreaterThan(0);
   expect(view.queryByText("No Bots yet")).toBeNull();
 
   release();
   expect(await view.findByText("Mine")).toBeTruthy();
-  expect(view.queryByRole("status", { name: "Loading your Bots" })).toBeNull();
+  expect(view.queryByText("Loading your Bots")).toBeNull();
+  expect(view.queryByRole("status")).toBeNull();
 });
-
-const headings = (view: ReturnType<typeof draw>) =>
-  [...view.container.querySelectorAll("h2")].map(
-    (heading) => heading.textContent,
-  );
 
 test("personal, with only the included assistant: the assistant comes first and nothing says No Bots yet", async () => {
   queryClient.setQueryData(deploymentKeys.capabilities(), {
@@ -326,15 +340,10 @@ test("personal, with only the included assistant: the assistant comes first and 
   const assistant = await view.findByText("Personal Assistant");
   expect(headings(view)).toEqual(["Included with OpenBot"]);
   expect(view.queryByText("No Bots yet")).toBeNull();
-  // The way to make one comes after the Bot that is already there.
-  const prompt = view.getByText(/^Create a Bot for a specific job\./);
-  expect(
-    assistant.compareDocumentPosition(prompt) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  expect(view.getByRole("link", { name: "New Bot" }).getAttribute("href")).toBe(
-    "/bots?new=true",
-  );
+  expect(view.queryByText("No Bots on your list")).toBeNull();
+  // The Bot that is already there is the first thing in the roster, and it opens.
+  expect(assistant.closest("a")?.getAttribute("href")).toBe("/bots/assistant");
+  expect(view.container.querySelector("a")).toBe(assistant.closest("a"));
 });
 
 test("owned and included Bots: Yours, then Included with OpenBot, and no creation prompt", async () => {
@@ -356,7 +365,7 @@ test("owned and included Bots: Yours, then Included with OpenBot, and no creatio
   const view = draw();
   await view.findByText("Assistant");
   expect(headings(view)).toEqual(["Yours", "Included with OpenBot"]);
-  expect(view.queryByText(/^Create a Bot for a specific job\./)).toBeNull();
+  expect(view.queryByText("No Bots yet")).toBeNull();
 });
 
 test("a team member with only shared Bots sees them, with no empty Yours above", async () => {
@@ -365,7 +374,7 @@ test("a team member with only shared Bots sees them, with no empty Yours above",
   await view.findByText("Theirs");
   expect(headings(view)).toEqual(["Shared with you"]);
   expect(view.queryByText("No Bots yet")).toBeNull();
-  expect(view.getByText(/^Create a Bot for a specific job\./)).toBeTruthy();
+  expect(view.queryByText("No Bots on your list")).toBeNull();
 });
 
 test("with no Bots anywhere there is one empty state, with New Bot", async () => {
@@ -373,10 +382,12 @@ test("with no Bots anywhere there is one empty state, with New Bot", async () =>
   const view = draw();
   expect(await view.findByText("No Bots yet")).toBeTruthy();
   expect(headings(view)).toEqual([]);
-  expect(view.getAllByText(/Create a Bot for a specific job\./)).toHaveLength(
-    1,
-  );
-  expect(view.getByRole("button", { name: "New Bot" })).toBeTruthy();
+  // It names the page's own New Bot, the one bold action above it, and draws no second one.
+  expect(
+    view.getAllByText(
+      "A Bot does one job for you. Create the first with New Bot.",
+    ),
+  ).toHaveLength(1);
   expect(view.queryByText("Nothing shared yet")).toBeNull();
 });
 

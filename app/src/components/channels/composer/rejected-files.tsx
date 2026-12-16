@@ -66,12 +66,12 @@ export function RejectedFiles({
     <Collapse className="pb-2" open={rejected.length > 0}>
       {rejected.length > 0 ? (
         <div
-          className="flex items-start gap-2 rounded-lg border border-destructive border-dashed p-2"
+          className="liquid-card flex items-start gap-2 rounded-row border-destructive/30 px-3 py-2"
           role="alert"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {rejected.map((file) => (
-              <p className="text-destructive text-sm" key={file.id}>
+              <p className="text-sm" key={file.id}>
                 <span className="font-medium">{file.name}</span>: {file.reason}
               </p>
             ))}
@@ -87,7 +87,7 @@ export function RejectedFiles({
                 ? "Dismiss this refusal"
                 : `Dismiss these ${rejected.length} refusals`
             }
-            className="-m-1 shrink-0 rounded p-1 text-destructive/70 transition-colors hover:text-destructive"
+            className="-m-1 shrink-0 rounded-xs p-1 text-muted-foreground transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             onClick={onDismiss}
             type="button"
           >

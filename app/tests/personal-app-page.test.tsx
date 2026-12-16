@@ -17,7 +17,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type * as React from "react";
 import { PluginBotPage } from "@/components/manage/plugin-bot-page";
@@ -470,6 +470,26 @@ function drawAtConnections(drawn: PluginServer[], pluginKey: string) {
 }
 
 describe("turning an app off from its own page", () => {
+  test("asks first, and Cancel leaves the app on", async () => {
+    const { view } = drawAtConnections([exaServer], "composio-exa");
+    const user = userEvent.setup({ document });
+    const toggle = await view.findByRole("switch", {
+      name: "Turn Exa on or off",
+    });
+    await user.click(toggle);
+    const alert = await within(document.body).findByRole("alertdialog");
+    await user.click(within(alert).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(within(document.body).queryByRole("alertdialog")).toBeNull(),
+    );
+    expect(writes.filter((write) => write.startsWith("DELETE"))).toEqual([]);
+    expect(
+      view
+        .getByRole("switch", { name: "Turn Exa on or off" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
   /*
    * Exa added from Composio's directory has no catalogue entry, so once it was off the page had
    * nothing to draw and said "Not an app. There is no app with that name." Connections lists such an
@@ -481,6 +501,11 @@ describe("turning an app off from its own page", () => {
     await user.click(
       await view.findByRole("switch", { name: "Turn Exa on or off" }),
     );
+    // Turning it off deletes every Bot's access to its tools, so it asks first and writes nothing yet.
+    const alert = await within(document.body).findByRole("alertdialog");
+    expect(alert.textContent).toContain("Turn off Exa?");
+    expect(writes.filter((write) => write.startsWith("DELETE"))).toEqual([]);
+    await user.click(within(alert).getByRole("button", { name: "Turn off" }));
     expect(await view.findByText("The Connections list")).toBeTruthy();
     expect(router.state.location.pathname).toBe("/connections");
     expect(writes.filter((write) => write.startsWith("DELETE"))).toEqual([
@@ -494,6 +519,12 @@ describe("turning an app off from its own page", () => {
     const user = userEvent.setup({ document });
     await user.click(
       await view.findByRole("switch", { name: "Turn Notion on or off" }),
+    );
+    await user.click(
+      within(await within(document.body).findByRole("alertdialog")).getByRole(
+        "button",
+        { name: "Turn off" },
+      ),
     );
     expect(
       await view.findByRole("button", { name: "Connect Notion" }),
@@ -516,6 +547,9 @@ describe("turning an app off from its own page", () => {
     const { view, router } = drawAtConnections([exaServer], "composio-exa");
     const user = userEvent.setup({ document });
     await user.click(await view.findByRole("button", { name: "Disconnect" }));
+    // Disconnect asks first, in the glass alert; its own Disconnect is the answer.
+    const alert = await within(document.body).findByRole("alertdialog");
+    await user.click(within(alert).getByRole("button", { name: "Disconnect" }));
     await waitFor(() =>
       expect(writes.filter((write) => write.startsWith("DELETE"))).toEqual([
         "DELETE /api/plugins/servers/composio-exa/connection",

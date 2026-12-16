@@ -1,19 +1,27 @@
-import { IconChevronRight, IconFileText, IconPlus } from "@tabler/icons-react";
+import { IconBook2, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { PrimaryButton } from "@/components/liquid";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import {
+  InlineNotice,
+  Monogram,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -43,37 +51,36 @@ export function SkillsPage() {
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
 
   const skills = plugins.data?.skills ?? [];
-  const newSkill = (size: "lg" | "sm") => (
-    <Button
-      render={(props) => <Link {...props} {...paths.newSkill()} />}
-      size={size}
-      variant={size === "lg" ? "default" : "outline"}
-    >
-      <IconPlus />
-      New skill
-    </Button>
-  );
-
   return (
     <PageShell
-      action={newSkill("lg")}
+      action={
+        /* The page's one primary action. An empty list points at it and does not draw a second. */
+        <PrimaryButton size="sm" asChild>
+          <Link {...paths.newSkill()}>
+            <IconPlus aria-hidden="true" className="size-4" />
+            New skill
+          </Link>
+        </PrimaryButton>
+      }
       description="Write instructions a Bot follows when someone picks a skill from the / menu. A skill only uses what a Bot can already do, and you choose which Bots offer it."
       title="Skills"
     >
       {/* One section, so no title: the page title already names it. */}
       <PageSection>
         {/* A read that failed says so; `isPending` goes false on it too, and it is not "none". */}
-        {plugins.isPending ? null : !plugins.data ? (
-          <p className="mt-4 text-destructive text-sm" role="alert">
-            Couldn't load skills. Reload the page.
-          </p>
-        ) : skills.length === 0 ? (
-          <PageEmpty
-            action={newSkill("sm")}
-            icon={IconFileText}
-            title="No skills yet"
+        {plugins.isPending ? (
+          <LoadingRows label="Loading skills" rows={4} />
+        ) : !plugins.data ? (
+          <InlineNotice
+            className="mt-4"
+            onRetry={() => void plugins.refetch()}
+            retrying={plugins.isRefetching}
           >
-            Write one, then choose which Bots offer it.
+            Couldn't load skills. Reload the page.
+          </InlineNotice>
+        ) : skills.length === 0 ? (
+          <PageEmpty icon={IconBook2} title="No skills yet">
+            Write one with New skill, then choose which Bots offer it.
           </PageEmpty>
         ) : (
           <PageRows>
@@ -97,20 +104,36 @@ export function SkillsPage() {
                     render={<Link {...paths.skill(skill.slug)} />}
                     size="sm"
                   >
-                    <ItemContent>
-                      <ItemTitle>{skill.title}</ItemTitle>
+                    {/* The skill's initial on a tile: each row gets a mark of its own to scan by. */}
+                    <ItemMedia>
+                      <Monogram name={skill.title} />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="max-w-full">
+                        <span className="truncate" title={skill.title}>
+                          {skill.title}
+                        </span>
+                      </ItemTitle>
                       {/*
                        * The name and what it is for. Not the command: the `/` menu finds a skill by
                        * its name, so the command is the skill's key rather than something to read.
                        */}
                       {skill.summary ? (
-                        <ItemDescription>{skill.summary}</ItemDescription>
+                        <ItemDescription className={surface.phoneWrap}>
+                          {skill.summary}
+                        </ItemDescription>
                       ) : null}
                     </ItemContent>
-                    <ItemActions>
-                      <span className="text-muted-foreground text-xs">
+                    {/*
+                     * How many Bots offer it. Beside the text from a tablet up; on a phone the row's
+                     * last line, under the text, so the pill never takes the name's width.
+                     */}
+                    <div className="flex shrink-0 flex-row items-center max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11">
+                      <StatusPill tone={held > 0 ? "accent" : "neutral"}>
                         {grantSummary(held, bots.length)}
-                      </span>
+                      </StatusPill>
+                    </div>
+                    <ItemActions>
                       <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                     </ItemActions>
                   </Item>

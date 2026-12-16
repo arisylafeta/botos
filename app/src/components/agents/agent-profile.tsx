@@ -2,41 +2,33 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { InlineError, LIQUID_INSET } from "@/components/bots/liquid";
+import { Loading, Pill, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 import { agentQueryOptions } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
+import { cn } from "@/lib/utils";
 
-function Tag({ children }: { children: ReactNode }) {
+/** The panel's own shape while the Bot loads: same boxes, same heights, so nothing moves. */
+function ProfileShimmer() {
   return (
-    <span className="inline-flex items-center rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
-      {children}
-    </span>
-  );
-}
-
-function ProfileSkeleton() {
-  return (
-    <div className="flex w-full flex-col gap-6 p-8">
-      <header className="flex flex-col items-center gap-3">
-        <Skeleton className="size-20 shrink-0 rounded-full" />
-        <div className="flex w-full flex-col items-center gap-1.5">
-          <Skeleton className="h-7 w-44" />
-          <Skeleton className="h-4 w-28" />
+    <Loading label="Loading this Bot">
+      <div className="flex w-full flex-col gap-6 p-6">
+        <div className="flex flex-col items-center gap-3">
+          <ShimmerBar h={72} round w={72} />
+          <div className="flex w-full flex-col items-center gap-2">
+            <ShimmerBar h={20} w={168} />
+            <ShimmerBar h={12} w={112} />
+          </div>
+          <ShimmerBar h={20} round w={64} />
         </div>
-        <div className="flex gap-1.5">
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-5 w-24 rounded-full" />
+        <ShimmerBar h={96} radius={12} />
+        <div className="flex flex-col gap-2">
+          <ShimmerBar h={36} round />
+          <ShimmerBar h={36} round />
         </div>
-      </header>
-      <div className="grid gap-2">
-        <Skeleton className="h-3 w-10" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
       </div>
-      <Skeleton className="h-9 w-full" />
-    </div>
+    </Loading>
   );
 }
 
@@ -53,7 +45,7 @@ export function AgentProfile({
   footer,
 }: {
   agentId: string;
-  /** What the panel offers about the conversation rather than the Bot, below a separator. */
+  /** What the panel offers about the conversation rather than the Bot, set apart below it. */
   footer?: ReactNode;
 }) {
   /** The full dialog, opened over the chat rather than navigating away from it. */
@@ -61,28 +53,34 @@ export function AgentProfile({
   const agent = useQuery(agentQueryOptions(agentId));
 
   if (agent.isPending) {
-    return <ProfileSkeleton />;
+    return <ProfileShimmer />;
   }
   if (agent.error || !agent.data) {
     return (
-      <p className="p-8 text-sm text-destructive" role="alert">
-        Couldn't load this Bot.
-      </p>
+      <div className="w-full p-6">
+        <InlineError
+          className="mt-0"
+          onRetry={() => void agent.refetch()}
+          retrying={agent.isFetching}
+        >
+          Couldn't load this Bot.
+        </InlineError>
+      </div>
     );
   }
 
   const profile = agent.data;
 
   return (
-    <div className="flex w-full flex-col gap-6 p-8">
+    <div className="flex w-full flex-col gap-6 p-6">
       <header className="flex flex-col items-center gap-3 text-center">
         <AbstractAvatar
           name={profile.name}
           seed={profile.avatarSeed}
-          size={80}
+          size={72}
         />
         <div className="flex w-full flex-col items-center gap-0.5">
-          <h1 className="w-full text-balance text-2xl font-semibold leading-tight tracking-tight">
+          <h1 className="w-full text-balance break-words font-semibold text-xl leading-tight tracking-[-0.018em]">
             {profile.name}
           </h1>
           {profile.title && (
@@ -93,23 +91,24 @@ export function AgentProfile({
         </div>
 
         <div className="flex flex-wrap justify-center gap-1.5">
-          <Tag>{profile.visibility === "private" ? "Private" : "Public"}</Tag>
-          {profile.systemOwned ? <Tag>System owned</Tag> : null}
+          <Pill>{profile.visibility === "private" ? "Private" : "Public"}</Pill>
+          {profile.systemOwned ? <Pill>System owned</Pill> : null}
         </div>
       </header>
 
-      <section className="grid gap-2">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      {/* An inset group, with its label inside: the panel is the surface, so no card of its own. */}
+      <section className={cn(LIQUID_INSET, "grid gap-1.5 rounded-[12px] p-4")}>
+        <h2 className="font-medium text-muted-foreground text-xs">
           What it does
         </h2>
-        <p className="text-sm whitespace-pre-wrap text-pretty">
+        <p className="whitespace-pre-wrap text-pretty break-words text-sm leading-relaxed">
           {profile.roleDescription}
         </p>
       </section>
 
       <div className="flex flex-col gap-2">
         <Button
-          className="w-full text-sm!"
+          className="w-full rounded-full text-sm!"
           onClick={() =>
             void navigate({ search: { agent: agentId }, to: "/channel/new" })
           }
@@ -117,20 +116,18 @@ export function AgentProfile({
           New conversation
         </Button>
         <Button
-          className="w-full text-sm!"
+          className="w-full rounded-full text-sm!"
           render={(props) => (
             <Link {...props} params={{ agentId }} to="/bots/$agentId" />
           )}
-          variant="outline"
+          variant="secondary"
         >
           Open {profile.name}
         </Button>
       </div>
       {footer ? (
-        <>
-          <Separator />
-          {footer}
-        </>
+        // Space, not a rule: what follows is about the conversation and stands apart by its gap.
+        <div className="pt-2">{footer}</div>
       ) : null}
     </div>
   );

@@ -92,6 +92,12 @@ function sse(events: unknown[]) {
 beforeAll(() => {
   GlobalRegistrator.register({ url: "http://localhost/" });
   /*
+   * The app's shared query client is a module, so it arrives holding whatever a file run before this
+   * one in the same process left in it (a Bot screen leaves its own reads there, some still in
+   * flight). Every test here starts from an empty client, the first one included.
+   */
+  queryClient.clear();
+  /*
    * The `/` menu opens at the caret: prompt-area measures the caret's range and draws no menu for
    * a range with no box. happy-dom lays nothing out, so every range measures empty; a browser's
    * caret is a line tall. This is that line, and nothing else about layout is assumed.

@@ -10,24 +10,20 @@ import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { ALWAYS_ASKS_SHORT } from "@/components/approvals/ask-first-copy";
 import { AskFirstSwitch } from "@/components/onboarding/ask-first-switch";
-import { BookingCalendar } from "@/components/onboarding/booking-calendar";
 import { IntroReel } from "@/components/onboarding/demos/intro-reel";
-import { SelfHostDemo } from "@/components/onboarding/demos/self-host-demo";
 import { FINISH_MS, useNameStep } from "@/components/onboarding/name-step";
 import { StepIntro } from "@/components/onboarding/onboarding-frame";
 import {
   type OnboardingStep,
   OnboardingWizard,
 } from "@/components/onboarding/onboarding-wizard";
-import { Button } from "@/components/ui/button";
+import { InlineNotice } from "@/components/states";
 import { currentUserQueryOptions, needsOnboarding } from "@/lib/auth/queries";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import {
   advanceOnboardingMutationOptions,
   completeOnboardingMutationOptions,
 } from "@/lib/onboarding/mutations";
-import { BUSINESS_URL } from "@/lib/openbot-for-business";
 import { setupChecklistQueryOptions } from "@/lib/setup/queries";
 import { queryClient } from "@/query-client";
 
@@ -37,13 +33,12 @@ const PRODUCT = appConfig.brand.productName;
  * Every step, by id, with the number the server stores for it.
  *
  * `POST /api/me/onboarding` keeps a step as an integer, so each id has a number of its own. A
- * number per id, never a position in the list: OpenBot for Business joins the list only for somebody trying
- * OpenBot alone, and the name step leaves it for somebody whose name is known, so a position would
- * mean different steps to different people. 0 is the server's "not started".
+ * number per id, never a position in the list: the name step leaves the list for somebody whose
+ * name is known, and a number already stored has to keep meaning the step it was saved for. 0 is
+ * the server's "not started". No step has 2 any more, so a stored 2 reads as "not started" too.
  */
 const STEP_NUMBER = {
   welcome: 1,
-  selfhost: 2,
   name: 3,
 } as const;
 type StepId = keyof typeof STEP_NUMBER;
@@ -86,10 +81,10 @@ export const Route = createFileRoute("/_authed/onboarding")({
 });
 
 /*
- * THREE CLICKS AT MOST INTO THE APP. Welcome, then OpenBot for Business for somebody trying OpenBot alone,
- * then the name. Everything else waits for the app: the setup checklist lives in Settings → Setup,
- * apps are connected from Connections when a Bot needs one, and notifications are offered once the
- * first task has started (`NotifyPrompt`), when what they are for is plain.
+ * TWO CLICKS AT MOST INTO THE APP. Welcome, then the name. Everything else waits for the app: the
+ * setup checklist lives in Settings → Setup, apps are connected from Connections when a Bot needs
+ * one, and notifications are offered once the first task has started (`NotifyPrompt`), when what
+ * they are for is plain.
  */
 
 /**
@@ -119,17 +114,17 @@ function welcomeStep(computer: boolean): OnboardingStep {
           >
             <div className="flex flex-col gap-1">
               <h2
-                className="text-lg font-semibold text-pretty"
+                className="text-base font-semibold tracking-[-0.01em] text-pretty"
                 id="onboarding-permissions"
               >
                 Choose when Bots ask
               </h2>
-              <p className="text-pretty text-muted-foreground">
+              <p className="text-sm leading-relaxed text-pretty text-muted-foreground">
                 {ALWAYS_ASKS_SHORT}
               </p>
             </div>
             <AskFirstSwitch />
-            <p className="text-sm text-pretty text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground lg:text-xs">
               You can change this anytime in Settings.
             </p>
           </section>
@@ -142,83 +137,6 @@ function welcomeStep(computer: boolean): OnboardingStep {
   };
 }
 
-/*
- * OPENBOT FOR BUSINESS IS FOR SOMEBODY TRYING OPENBOT ON THEIR OWN MACHINE, and only they see it (see
- * `localEvaluation` in RouteComponent). None of it is said to an organization's own people, who
- * already have OpenBot.
- *
- * WHAT IT IS COMES BEFORE ASKING FOR A CALL. The step opens on what OpenBot for Business adds, beside
- * the picture of running OpenBot yourself (on this computer, with the agents you already have, for
- * your organization), with Book a demo and Not now. Somebody who has never heard of it has no reason
- * to book anything until they know what they would be booking.
- *
- * BOOK A DEMO OPENS THE CALENDAR IN THE STEP, in the picture's place, to book a demo or a call to
- * scope a proof of concept. Until a call is booked the only way on is Not now: a Continue beside it
- * read as going on with the booking. Once the calendar says a call is booked, Not now becomes
- * Continue, in the same place.
- *
- * A calendar that can't load (offline, blocked, silent) puts the picture back, with Book a call, which
- * opens the OpenBot for Business page in a new tab (on the Desktop, in the person's browser).
- */
-function useBookDemoStep(): OnboardingStep {
-  const [calendar, setCalendar] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
-  const [booked, setBooked] = React.useState(false);
-  const fail = React.useCallback(() => setFailed(true), []);
-  const book = React.useCallback(() => setBooked(true), []);
-  const value: OnboardingStep = {
-    id: "selfhost",
-    title: "OpenBot for Business",
-    intro: () => (
-      <StepIntro>
-        <p>
-          Bring {PRODUCT} to your whole team, on your own servers. Everyone
-          signs in with their work account and shares Bots in Slack and
-          Microsoft Teams. Admins get the controls and audit trail your company
-          needs.
-        </p>
-      </StepIntro>
-    ),
-    demo: () => <SelfHostDemo />,
-    primaryLabel: "Book a demo",
-    onPrimary: () => setCalendar(true),
-    secondary: { label: "Not now" },
-  };
-  if (!calendar) return value;
-  if (failed) {
-    return {
-      ...value,
-      // A new tab, so booking doesn't cost the place in onboarding, and then on to the next step.
-      primaryLabel: "Book a call",
-      onPrimary: (next) => {
-        window.open(BUSINESS_URL, "_blank", "noopener,noreferrer");
-        next();
-      },
-      notice: (
-        <p
-          className="text-sm text-center text-muted-foreground lg:text-left"
-          role="status"
-        >
-          Couldn't load the calendar. Book a call opens it in your browser.
-        </p>
-      ),
-    };
-  }
-  return {
-    ...value,
-    intro: () => (
-      <StepIntro>
-        <p>Pick a time to see a demo or scope a proof of concept with us.</p>
-      </StepIntro>
-    ),
-    demo: () => <BookingCalendar onBooked={book} onFailed={fail} />,
-    primaryLabel: undefined,
-    onPrimary: undefined,
-    primaryHidden: !booked,
-    secondary: booked ? undefined : { label: "Not now" },
-  };
-}
-
 function RouteComponent() {
   const navigate = useNavigate();
   const router = useRouter();
@@ -227,25 +145,6 @@ function RouteComponent() {
   const complete = useMutation(completeOnboardingMutationOptions(queryClient));
   const advance = useMutation(advanceOnboardingMutationOptions(queryClient));
   const me = useQuery(currentUserQueryOptions());
-
-  /*
-   * OpenBot for Business is for somebody evaluating OpenBot locally, never for an organization's people: the
-   * server says single-user mode, which an organization's deployment, always behind sign-in, cannot
-   * be in. Until the answer arrives it is left out, and Welcome's button waits for it, so a slow or
-   * failed request never shows an organization's employees a page about booking a call, and an
-   * evaluator never walks past theirs.
-   *
-   * NOT GATED ON `selfHostBanner` AS WELL. That flag is off for any deployment with a paid
-   * Intelligence entitlement, and the stack `copilotkit local` installs runs on an enterprise
-   * evaluation licence, so every CLI evaluator, the person this step is for, would never see it.
-   */
-  const {
-    data: capabilities,
-    error: capabilitiesError,
-    refetch: retryCapabilities,
-    isFetching: loadingCapabilities,
-    isPending: askingCapabilities,
-  } = useQuery(deploymentCapabilitiesQueryOptions());
 
   /*
    * A NAME ALREADY KNOWN IS NOT ASKED FOR AGAIN. A sign-in that brought a real name leaves the name
@@ -261,25 +160,20 @@ function RouteComponent() {
       Boolean(me.data?.name) &&
       me.data?.name !== me.data?.email,
   );
-  const ids: StepId[] = [
-    "welcome",
-    ...(capabilities?.localEvaluation ? (["selfhost"] as const) : []),
-    ...(nameKnown ? [] : (["name"] as const)),
-  ];
+  const ids: StepId[] = nameKnown ? ["welcome"] : ["welcome", "name"];
 
   /*
    * The step on screen: the address's, else the one the server saved, else the first. A step not in
-   * this person's list (OpenBot for Business for an organization's person, the name step once it is known)
-   * reads as the last one they have, once the answer that decides it is in. Arriving without a step
-   * writes it into the address in place, so the entry the person lands on already names its step.
+   * this person's list (the name step once the name is known) reads as the last one they have.
+   * Arriving without a step writes it into the address in place, so the entry the person lands on
+   * already names its step.
    */
   const reachable = (step: StepId | null | undefined): StepId | undefined => {
     if (!step) return undefined;
-    if (step === "selfhost" && !capabilities) return step;
     return ids.includes(step) ? step : ids[ids.length - 1];
   };
   const saved = reachable(stepForNumber(me.data?.onboarding?.step));
-  const asked = reachable(isStepId(search.step) ? search.step : undefined);
+  const asked = reachable(search.step);
   const current: StepId = asked ?? saved ?? "welcome";
   React.useEffect(() => {
     if (asked !== undefined && asked === search.step) return;
@@ -291,8 +185,6 @@ function RouteComponent() {
   const { mutate: save } = advance;
   React.useEffect(() => {
     if (savedStep === undefined || savedStep === STEP_NUMBER[current]) return;
-    // OpenBot for Business waits for the answer that says whether this person has one.
-    if (current === "selfhost" && !capabilities) return;
     /*
      * A save that fails is tried again on the next move, since the saved step still differs. It is
      * said in the console rather than on the step: the person is where they meant to be, and only a
@@ -302,7 +194,7 @@ function RouteComponent() {
       onError: (error) =>
         console.warn("Your place in onboarding was not saved.", error),
     });
-  }, [current, savedStep, save, capabilities]);
+  }, [current, savedStep, save]);
 
   /*
    * CONTINUE PUSHES, AND BACK RETURNS THROUGH HISTORY WHEN IT CAN. Continue adds an entry carrying
@@ -351,7 +243,6 @@ function RouteComponent() {
   }, [leaving, navigate, reduced]);
 
   const name = useNameStep({ finish, finished });
-  const selfhost = useBookDemoStep();
   /*
    * The checklist says whether there is a Bot computer, and the intro shows one only where there
    * is. Until it answers, the usual case: a computer that is there.
@@ -361,71 +252,29 @@ function RouteComponent() {
     checklist?.rows.find((row) => row.id === "computer")?.status ===
     "needs_setup";
 
-  const capabilitiesFailed =
-    capabilitiesError && !capabilities ? (
-      <div className="flex flex-col items-center gap-1 lg:items-start">
-        <p
-          className="text-sm text-center text-destructive lg:text-left"
-          role="alert"
-        >
-          Couldn't load your setup. Try again to continue.
-        </p>
-        <Button
-          disabled={loadingCapabilities}
-          onClick={() => retryCapabilities()}
-          size="sm"
-          variant="ghost"
-        >
-          Try again
-        </Button>
-      </div>
-    ) : undefined;
   const finishFailed = complete.error ? (
-    <p
-      className="text-sm text-center text-destructive lg:text-left"
-      role="alert"
-    >
+    <InlineNotice className="text-left">
       Couldn't finish setting up. Try again.
-    </p>
+    </InlineNotice>
   ) : undefined;
 
-  const byId: Record<StepId, OnboardingStep> = {
-    welcome: {
-      ...welcomeStep(!computerMissing),
-      primaryDisabled: !capabilities,
-      notice: capabilitiesFailed,
-    },
-    selfhost,
-    name,
-  };
   /*
-   * Without the name step, the last step's buttons finish onboarding where they would have moved
-   * on: Get started on Welcome, and Book a demo, Continue (once booked), Book a call or Not now on
-   * OpenBot for Business.
+   * Without the name step, Welcome is the last step, and its button finishes onboarding where it
+   * would have moved on: Get started in Continue's place.
    */
-  const lastId = ids[ids.length - 1];
-  const steps: OnboardingStep[] = ids.map((id) => {
-    const step = byId[id];
-    if (id !== lastId || id === "name") return step;
-    const out = () => void finish().catch(() => undefined);
-    return {
-      ...step,
-      primaryLabel: finished ? "All set" : (step.primaryLabel ?? "Get started"),
-      primaryDone: finished,
-      primaryPending: complete.isPending,
-      // A step's own primary decides whether it moves on: Book a call does, so it finishes;
-      // Book a demo opens the calendar in the step and stays.
-      onPrimary: step.onPrimary ? () => step.onPrimary?.(out) : out,
-      secondary: step.secondary
-        ? { label: step.secondary.label, onClick: out }
-        : undefined,
-      notice: step.notice ?? finishFailed,
-    };
-  });
-
-  // An OpenBot for Business step in the address waits for the answer that puts it in the list, rather than
-  // drawing Welcome for a moment and then jumping.
-  const waiting = askingCapabilities && current === "selfhost";
+  const welcome = welcomeStep(!computerMissing);
+  const steps: OnboardingStep[] = nameKnown
+    ? [
+        {
+          ...welcome,
+          primaryLabel: finished ? "All set" : "Get started",
+          primaryDone: finished,
+          primaryPending: complete.isPending,
+          onPrimary: () => void finish().catch(() => undefined),
+          notice: finishFailed,
+        },
+      ]
+    : [welcome, name];
 
   return (
     // Outside `_app` on purpose: no sidebar and no chrome until onboarding is done.
@@ -436,15 +285,13 @@ function RouteComponent() {
       animate={{ opacity: leaving ? 0 : 1 }}
       className={`min-h-svh w-full ${leaving ? "pointer-events-none" : ""}`}
       initial={false}
-      transition={{ duration: reduced ? 0 : 0.3, ease: "easeOut" }}
+      transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
     >
-      {waiting ? null : (
-        <OnboardingWizard
-          onMove={(to, way) => move(to, way)}
-          stepId={current}
-          steps={steps}
-        />
-      )}
+      <OnboardingWizard
+        onMove={(to, way) => move(to, way)}
+        stepId={current}
+        steps={steps}
+      />
     </motion.div>
   );
 }

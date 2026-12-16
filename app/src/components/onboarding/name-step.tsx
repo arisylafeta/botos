@@ -3,6 +3,7 @@ import { type CSSProperties, useId, useState } from "react";
 import { ORB_GLOW_REACH } from "@/components/agents/orb/agent-orb";
 import { DemoOrb } from "@/components/onboarding/demo-orb";
 import { useSaveProfileName } from "@/components/settings/profile";
+import { InlineNotice } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { StepIntro } from "./onboarding-frame";
@@ -44,7 +45,7 @@ export function useNameStep({
       <StepIntro
         after={
           <form
-            className="flex w-full flex-col gap-3"
+            className="flex w-full flex-col gap-2"
             id={formId}
             onSubmit={(event) => {
               event.preventDefault();
@@ -52,7 +53,7 @@ export function useNameStep({
                 save.mutate(name.trim());
             }}
           >
-            <label className="text-left" htmlFor={fieldId}>
+            <label className="text-sm text-left font-medium" htmlFor={fieldId}>
               Name
             </label>
             <Input
@@ -64,13 +65,15 @@ export function useNameStep({
                 setDraft(event.target.value);
                 save.reset();
               }}
+              aria-invalid={save.error ? true : undefined}
+              className="h-11 text-base md:h-10 md:text-base"
               required
               value={name}
             />
             {save.error ? (
-              <p className="text-left text-sm text-destructive" role="alert">
+              <InlineNotice className="mt-1 text-left">
                 {save.error.message}
-              </p>
+              </InlineNotice>
             ) : null}
           </form>
         }

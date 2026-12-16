@@ -17,7 +17,7 @@ import {
 } from "@/lib/channels/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
-import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
+import { useNavigationItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { IconMenuShort } from "./icons";
 import { DISC, FOCUS } from "./kit";
@@ -94,9 +94,7 @@ export function TabHeader({
 }) {
   const { data: user } = useQuery(currentUserQueryOptions());
   // Settings, from OpenBot's one navigation list, behind the person's initial.
-  const settings = useNavigationItems()
-    .filter(isNavigationLink)
-    .find((item) => item.id === "settings");
+  const settings = useNavigationItems().find((item) => item.id === "settings");
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
   const canDictate = capabilities.data?.transcription === true;
   const presence = useComposerPresence(main);
@@ -221,13 +219,18 @@ export type PageFacts = {
 /**
  * Read the page's title and its own back link, for the chrome to show in their place. Only read:
  * the page is OpenBot's, rendered by React, and nothing here writes to it. The back link sits in the
- * bar `PageShell` draws above the scroller that holds the page's header.
+ * bar `PageShell` draws at the top of the scroller that holds the page's header.
  */
 export function readPageFacts(root: ParentNode): PageFacts {
   const header = root.querySelector('[data-slot="page-header"]');
   const title =
     root.querySelector('[data-slot="page-title"]')?.textContent?.trim() || null;
-  const bar = header?.parentElement?.parentElement?.previousElementSibling;
+  // `PageShell` marks its bar; it rides the top of the scroller, just before the page's column.
+  const bar =
+    header
+      ?.closest('[data-slot="page-scroller"]')
+      ?.querySelector('[data-slot="page-bar"]') ??
+    root.querySelector('[data-slot="page-bar"]');
   const link = bar?.querySelector<HTMLAnchorElement>("a[href]");
   const href = link?.getAttribute("href");
   return {

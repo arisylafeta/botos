@@ -1,7 +1,10 @@
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconLayoutDashboard } from "@tabler/icons-react";
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import type * as React from "react";
-import { ADMIN_SECTIONS } from "@/components/admin/admin-sections";
+import {
+  ADMIN_SECTIONS,
+  type AdminEntry,
+} from "@/components/admin/admin-sections";
 import {
   Sidebar,
   SidebarContent,
@@ -16,6 +19,48 @@ import {
 
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 const adminLinkOptions = { to: "/admin" } satisfies LinkOptions;
+
+/** The page you are on: the selected fill, a heavier name and its mark at full strength. */
+const ACTIVE = {
+  className:
+    "bg-[var(--surface-selected,var(--sidebar-accent))] font-medium text-sidebar-accent-foreground [&_svg]:text-foreground",
+};
+
+type RailItem = Pick<AdminEntry, "icon" | "linkOptions" | "title"> & {
+  exact?: boolean;
+};
+
+/**
+ * The rail's blocks: each group of several pages under its heading, and every run of one-page
+ * groups (Overview and Routines, Activity and Vault) as one list without a heading. A group of one
+ * page is that page: a heading above it would say its name twice (Routines, then Routines). Drawn
+ * as one list, a run keeps the 2px rhythm of the rows inside a group, where a group per page put
+ * 8px between them and the rail looked unevenly spaced.
+ */
+function adminBlocks(): { title?: string; items: RailItem[] }[] {
+  const overview: RailItem = {
+    exact: true,
+    icon: IconLayoutDashboard,
+    linkOptions: adminLinkOptions,
+    title: "Overview",
+  };
+  const blocks: { title?: string; items: RailItem[] }[] = [
+    { items: [overview] },
+  ];
+  for (const group of ADMIN_SECTIONS) {
+    const last = blocks.at(-1);
+    if (group.items.length > 1) {
+      blocks.push({ title: group.title, items: [...group.items] });
+    } else if (last && !last.title) {
+      last.items.push(...group.items);
+    } else {
+      blocks.push({ items: [...group.items] });
+    }
+  }
+  return blocks;
+}
+
+const ADMIN_RAIL = adminBlocks();
 
 /**
  * Admin's rail: Overview, then the same groups, in the same order, as the overview page. Both draw
@@ -42,7 +87,10 @@ export function AdminSidebar({
             <SidebarMenuButton
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
-                  <IconArrowLeft className="mr-2 h-4 w-4" />
+                  <IconArrowLeft
+                    className="mr-2 text-muted-foreground"
+                    stroke={1.75}
+                  />
                   Back to app
                 </Link>
               )}
@@ -50,43 +98,34 @@ export function AdminSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              {/*
-               * `activeOptions.exact`, because /admin is a prefix of every other route here and
-               * would otherwise light up on all of them.
-               */}
-              <SidebarMenuButton
-                render={(props) => (
-                  <Link
-                    {...adminLinkOptions}
-                    activeOptions={{ exact: true }}
-                    activeProps={{ className: "bg-foreground/5" }}
-                    {...props}
-                  >
-                    Overview
-                  </Link>
-                )}
-              />
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
-        {ADMIN_SECTIONS.map((group) => (
-          <SidebarGroup key={group.title}>
-            <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
-            <SidebarMenu className="gap-px">
-              {group.items.map((item) => (
+      <SidebarContent className="gap-0 pb-2">
+        {ADMIN_RAIL.map((block) => (
+          <SidebarGroup
+            className={block.title ? "pt-3 pb-1" : "py-1"}
+            key={block.items[0]?.title}
+          >
+            {block.title ? (
+              <SidebarGroupLabel>{block.title}</SidebarGroupLabel>
+            ) : null}
+            <SidebarMenu className="gap-0.5">
+              {block.items.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     render={(props) => (
                       <Link
                         {...item.linkOptions}
-                        activeProps={{ className: "bg-foreground/5" }}
+                        /*
+                         * Overview is exact: /admin is a prefix of every other route here and
+                         * would otherwise light up on all of them.
+                         */
+                        activeOptions={item.exact ? { exact: true } : undefined}
+                        activeProps={ACTIVE}
                         {...props}
                       >
-                        <item.icon className="mr-2 h-4 w-4" />
+                        <item.icon
+                          className="mr-2 text-muted-foreground"
+                          stroke={1.75}
+                        />
                         {item.title}
                       </Link>
                     )}

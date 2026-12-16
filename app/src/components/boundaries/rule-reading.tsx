@@ -1,5 +1,6 @@
 import { IconAlertTriangle, IconCircleCheck } from "@tabler/icons-react";
 import type { WrittenRule } from "@/components/boundaries/describe-rule";
+import { surface } from "@/components/manage/liquid-parts";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,40 +42,54 @@ export function ReadingStatus({
   edited: string | null;
 }) {
   return (
-    <div className="flex flex-col gap-2 text-sm" role="status">
-      <div className={cn("flex flex-col gap-2", edited && "opacity-60")}>
+    <div
+      className={cn(surface.inset, "flex flex-col gap-2.5 p-3 text-sm")}
+      role="status"
+    >
+      <div className={cn("flex flex-col gap-2.5", edited && "opacity-60")}>
         {check.ok ? (
-          <p className="flex items-center gap-1.5">
-            <IconCircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <p className="flex items-start gap-2 leading-snug">
+            <IconCircleCheck className="mt-px size-4 shrink-0 text-success" />
             {passed}
           </p>
         ) : (
-          <div className="flex gap-1.5 text-destructive">
-            <IconAlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <div className="flex items-start gap-2 text-destructive leading-snug">
+            <IconAlertTriangle className="mt-px size-4 shrink-0" />
             <p>{[failed, check.error].filter(Boolean).join(" ")}</p>
           </div>
         )}
         {explanation ? (
-          <div>
-            <p className="font-medium">{heading}</p>
+          <div className="pl-6">
+            <p className="font-medium leading-snug">{heading}</p>
             {points && points.length > 0 ? (
-              <ul className="mt-0.5 list-disc space-y-0.5 pl-5 text-muted-foreground">
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
                 {points.map((point) => (
                   <li key={point}>{point}</li>
                 ))}
               </ul>
             ) : null}
-            <p className="mt-0.5 text-muted-foreground">{explanation}</p>
+            <p className="mt-1 text-pretty text-muted-foreground leading-relaxed">
+              {explanation}
+            </p>
           </div>
         ) : null}
-        {warning ? (
-          <p className="text-amber-600 dark:text-amber-500">{warning}</p>
-        ) : null}
+        {warning ? <Caution>{warning}</Caution> : null}
       </div>
-      {edited ? (
-        <p className="text-amber-600 dark:text-amber-500">{edited}</p>
-      ) : null}
+      {edited ? <Caution>{edited}</Caution> : null}
     </div>
+  );
+}
+
+/** A caution inside the reading: the warning mark, then the sentence in the foreground colour. */
+function Caution({ children }: { children: string }) {
+  return (
+    <p className="flex items-start gap-2 text-pretty leading-snug">
+      <IconAlertTriangle
+        aria-hidden="true"
+        className="mt-px size-4 shrink-0 text-warning"
+      />
+      {children}
+    </p>
   );
 }
 

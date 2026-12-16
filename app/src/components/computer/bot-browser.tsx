@@ -1,6 +1,10 @@
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
-import { IconLock, IconPlayerStop } from "@tabler/icons-react";
 import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
+import {
+  IconAlertTriangle,
+  IconLock,
+  IconPlayerStop,
+} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 import {
@@ -37,7 +41,6 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
-import { useComputerControl } from "@/lib/computers/use-control";
 import {
   botBrowserTabsMutationOptions,
   clearBotBrowserMutationOptions,
@@ -46,6 +49,7 @@ import {
   startBotBrowserRecordingMutationOptions,
   stopBotBrowserRecordingMutationOptions,
 } from "@/lib/bot-browser/mutations";
+import { useComputerControl } from "@/lib/computers/use-control";
 import { queryClient } from "@/query-client";
 
 /*
@@ -144,11 +148,13 @@ export function BotBrowserBar({
           />
         ) : null}
         {failure ? (
-          <p
-            className="border-b border-border px-3 py-2 text-destructive text-sm"
-            role="alert"
-          >
-            {failure.message}
+          <p className="flex items-start gap-2 px-3 py-2 text-sm" role="alert">
+            <IconAlertTriangle
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-destructive"
+              stroke={1.75}
+            />
+            <span>{failure.message}</span>
           </p>
         ) : null}
         {children}
@@ -302,7 +308,9 @@ export function BotRecordPanel(props: {
   if (props.state.recordRefused)
     return (
       <section aria-label="Record a task">
-        <h2 className="font-semibold text-sm">Record a task</h2>
+        <h2 className="font-semibold text-base tracking-[-0.01em]">
+          Record a task
+        </h2>
         <PageRows className="mt-3">
           <Item size="sm" role="status">
             <ItemMedia variant="icon">
@@ -350,7 +358,9 @@ function RecordPanel({
   const ended = state.mine ? "The recording ended." : ENDED_WITH_THE_WHEEL;
   return (
     <section aria-label="Record a task">
-      <h2 className="font-semibold text-sm">Record a task</h2>
+      <h2 className="font-semibold text-base tracking-[-0.01em]">
+        Record a task
+      </h2>
       <p className="mt-1 text-pretty text-muted-foreground text-sm">
         Do the task in the Bot's browser while you have control. Only what you
         do is recorded, and it goes to your own Learning space.

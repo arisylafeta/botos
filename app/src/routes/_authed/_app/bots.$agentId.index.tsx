@@ -1,8 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ManageSection } from "@/components/bot-profile/manage";
-import { BotProfile } from "@/components/bot-profile/profile";
+import {
+  BotProfile,
+  BotProfileShimmer,
+} from "@/components/bot-profile/profile";
 import { BotSettingsRows } from "@/components/bot-profile/settings-rows";
+import { InlineError } from "@/components/bots/liquid";
 import { PageShell } from "@/components/layout/page-shell";
 import { agentQueryOptions } from "@/lib/agents/queries";
 
@@ -21,10 +25,15 @@ function BotProfilePage() {
       // No description: the Bot's own role, under its orb just below, says what this page is about.
       title={agent.data?.name ?? "Bot"}
     >
-      {agent.isPending ? null : agent.error ? (
-        <p className="mt-6 text-destructive text-sm" role="alert">
+      {agent.isPending ? (
+        <BotProfileShimmer />
+      ) : agent.error ? (
+        <InlineError
+          onRetry={() => void agent.refetch()}
+          retrying={agent.isFetching}
+        >
           Couldn't open this Bot. It may not be shared with you.
-        </p>
+        </InlineError>
       ) : (
         <BotProfile
           agent={agent.data}

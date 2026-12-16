@@ -1,7 +1,9 @@
 import type * as React from "react";
 
 /**
- * The muted frame every picture in onboarding sits in, the same one the computer illustration has.
+ * The card every picture in onboarding sits in, the same one the computer illustration has: one
+ * soft card over the window's backdrop, and what is drawn in it sits in quiet tonal wells, never in
+ * cards of its own.
  *
  * Without it a picture of a composer or of Bot cards reads as the real thing, and people click it
  * and nothing happens. The frame says "this is an illustration" before anybody tries.
@@ -32,7 +34,7 @@ export function IllustrationFrame({
   return (
     <div aria-label={label} className="w-full max-w-lg" role="img">
       <div
-        className={`pointer-events-none select-none rounded-2xl border border-border bg-muted/60 saturate-75 ${className}`}
+        className={`liquid-card pointer-events-none select-none rounded-float border shadow-glass-2 saturate-75 ${className}`}
         inert
       >
         {children}

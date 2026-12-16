@@ -15,6 +15,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { SegmentedTabs } from "@/components/liquid";
 import { AskTheTrail, AuditAnswerNote } from "@/components/audit/ask-the-trail";
 import type { AuditEvent } from "@/components/audit/audit-cells";
 import {
@@ -25,10 +26,20 @@ import {
 } from "@/components/audit/audit-filters";
 import { AuditTable } from "@/components/audit/audit-table";
 import { PageEmpty, PageShell } from "@/components/layout/page-shell";
+
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { explainable, WhyButton } from "@/components/what-if/why-button";
 import { useBotNames } from "@/lib/agents/bot-names";
+import type { AuditAnswer, AuditFilterLabels } from "@/lib/audit/ask";
 import {
   CALLS_RECORDED_AS_CHANGES,
   COMPUTER_ACTION_EVENT_TYPES,
@@ -38,7 +49,6 @@ import {
   oneRowPerAction,
   REFUSED_EVENT_TYPES,
 } from "@/lib/audit/outcome";
-import type { AuditAnswer, AuditFilterLabels } from "@/lib/audit/ask";
 import {
   auditEventsQueryOptions,
   auditExportUrl,
@@ -85,6 +95,13 @@ const FILTERS = [
     search: "?initiatorKind=routine,handoff,responsibility,memory",
   },
 ] as const;
+
+/** The saved views as the segmented tabs take them: by label, each with its icon. */
+const VIEW_TABS = FILTERS.map((filter) => ({
+  value: filter.label,
+  label: filter.label,
+  icon: <filter.icon />,
+}));
 
 /** A saved view's query with one Bot's rows asked for too, for the table and the export alike. */
 export function withBot(search: string, bot: string | undefined): string {
@@ -139,10 +156,20 @@ const whyFor = (event: AuditEvent) =>
 const ADMIN_DESCRIPTION =
   "Review Bot actions and actions blocked by this deployment’s policy.";
 
+/** The page's two views in Admin: the log, and what else is recorded and where it is exported. */
+const PAGE_VIEWS = [
+  { value: "events", label: "Events" },
+  { value: "recording", label: "Recording" },
+] as const;
+
 /**
- * `children` are sections only the team edition's Admin adds below the page's own (the admin's
- * controls for these). The personal edition's Settings renders this page with none, and with its
- * own `description`, because a page anybody can open does not talk about a deployment.
+ * `recording` is the team edition's Admin view beside the log: the admin's controls for what else is
+ * recorded and where it goes. Given, the page has two views, Events and Recording, switched beside
+ * its title, so those settings are a press away and not under however many rows the log holds.
+ *
+ * `children` are sections drawn below the log, in one scroller with it. The personal edition's
+ * Settings renders this page with neither, and with its own `description`, because a page anybody
+ * can open does not talk about a deployment.
  *
  * `bot` narrows every view to one Bot's rows, asked of the server; `onClearBot` takes it off.
  */
@@ -159,6 +186,7 @@ export function AuditPage({
   children,
   description = ADMIN_DESCRIPTION,
   onClearBot,
+  recording,
 }: {
   /**
    * Admin's Ask and its filter chips: questions in English, and the trail's own filters by app,
@@ -169,8 +197,11 @@ export function AuditPage({
   children?: ReactNode;
   description?: string;
   onClearBot?: () => void;
+  recording?: ReactNode;
 } = {}) {
   const paths = useManagePaths();
+  const [pageView, setPageView] =
+    useState<(typeof PAGE_VIEWS)[number]["value"]>("events");
   const [view, setView] = useState<string>(FILTERS[0].search);
   /*
    * Admin's filters, as chips: asked of the server beside the view, from an answer or added by hand.
@@ -265,206 +296,274 @@ export function AuditPage({
     }
   }
 
+  const filtered = view !== FILTERS[0].search || Object.keys(chips).length > 0;
+
   return (
     /*
      * THE ONE FULL-WIDTH PAGE IN ADMIN, and the one that keeps a table. The page is the window's
-     * height; the title stays put and the rows scroll inside the log. With recording controls
-     * below it, the log is bounded so the page can scroll down to those controls too.
+     * height; the title stays put and the rows scroll inside the log's card. Recording is a view of
+     * its own with its own scroller, so the log always has the whole panel.
      */
-    <PageShell description={description} title={paths.auditLabel} width="full">
-      {/* With admin settings below the log, the page scrolls and the log keeps its own bounded
-          viewport. Without settings, the table fills the panel as before. */}
-      <div className={children ? "min-h-0 flex-1 overflow-y-auto" : "contents"}>
-        <div
-          className={children ? "flex h-[60vh] min-h-80 flex-col" : "contents"}
-        >
-          {/*
-           * Above the table rather than in its toolbar: a question being typed and its answer outlast
-           * anything the table draws again. The answer's chips are the toolbar's, beside the search.
-           */}
-          {ask ? (
-            <div className="flex shrink-0 flex-col gap-2 px-4 pb-3">
-              <AskTheTrail
-                onAnswer={(next) => {
-                  setAnswer(next);
-                  // The answer is the whole question, so it starts from every event. One the trail
-                  // can't give clears the chips too, so no earlier filters stand under it as its rows.
-                  setView(FILTERS[0].search);
-                  setChips(next.filters);
-                }}
-              />
-              {answer ? (
-                <AuditAnswerNote
-                  answer={answer}
-                  edited={
-                    answer.answerable !== "no" &&
-                    !sameFilters(chips, answer.filters)
-                  }
-                />
-              ) : null}
-            </div>
-          ) : null}
-          {events.isPending ? null : events.isError &&
-            !events.isFetchNextPageError ? (
-            <p className="px-4 text-destructive text-sm" role="alert">
-              Couldn't load these events. Reload the page.
-            </p>
-          ) : (
-            <AuditTable
-              deploymentName={paths.deploymentName}
-              events={rows}
-              footer={
-                events.hasNextPage ? (
-                  <div className="flex flex-col items-center gap-2 py-3">
-                    {events.isFetchNextPageError ? (
-                      <p className="text-destructive text-sm" role="alert">
-                        Couldn't load older events. Try again.
-                      </p>
-                    ) : null}
-                    <Button
-                      disabled={events.isFetchingNextPage}
-                      onClick={() => events.fetchNextPage()}
-                      size="sm"
-                      variant="outline"
-                    >
-                      {events.isFetchingNextPage
-                        ? "Loading…"
-                        : "Show older events"}
-                    </Button>
-                  </div>
-                ) : null
-              }
-              moreToLoad={events.hasNextPage}
-              nameFor={nameFor}
-              query={query}
-              storedNames={edition !== "personal"}
-              {...(ask ? { rowAction: whyFor } : {})}
-              toolbar={({ count, filters }) => (
-                <div className="flex shrink-0 flex-col gap-3 border-border border-b px-4 pb-3">
-                  {/*
-                   * The saved views are one control with one answer, so they are drawn as a segmented
-                   * group: the pressed one is filled, the rest sit flat inside the same outline.
-                   */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-muted-foreground text-xs">View</span>
-                    <fieldset
-                      aria-label="View"
-                      className="inline-flex items-center gap-0.5 rounded-lg border border-border p-0.5"
-                    >
-                      {FILTERS.map((filter) => {
-                        const active = view === filter.search;
-                        return (
-                          <Button
-                            aria-pressed={active}
-                            className={cn(
-                              "h-6 px-2 font-normal",
-                              active
-                                ? "bg-muted text-foreground"
-                                : "text-muted-foreground",
-                            )}
-                            key={filter.label}
-                            onClick={() => setView(filter.search)}
-                            size="xs"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <filter.icon />
-                            {filter.label}
-                          </Button>
-                        );
-                      })}
-                    </fieldset>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative w-64">
-                      <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        aria-label="Search events"
-                        className="h-8 pl-8"
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder="Search events…"
-                        type="search"
-                        value={query}
-                      />
-                    </div>
-                    {/* Beside the other filters, on the row that wraps: it narrows what is asked for. */}
-                    {bot && !ask ? (
-                      <Button
-                        aria-label={`Show every Bot, not only ${nameFor(bot)}`}
-                        onClick={onClearBot}
-                        size="sm"
-                        variant="outline"
-                      >
-                        Only {nameFor(bot)}
-                        <IconX />
-                      </Button>
-                    ) : null}
-                    {/*
-                     * Admin's one set of filters: the answer's chips and Add filter, asked of the
-                     * server. Anywhere else, the buttons that narrow the rows already loaded.
-                     */}
-                    {ask ? (
-                      <AuditFilterChips
-                        filters={chips}
-                        labels={answer?.labels ?? NO_LABELS}
-                        nameFor={nameFor}
-                        onChange={setChips}
-                        onOpen={() => setVocabularyWanted(true)}
-                        vocabulary={vocabulary}
-                      />
-                    ) : (
-                      filters
-                    )}
-                    <span
-                      className="ml-1 text-muted-foreground text-xs tabular-nums"
-                      data-audit-count
-                    >
-                      {count}
-                    </span>
-                    <div className="ml-auto flex items-center gap-2">
-                      <Button
-                        onClick={() => events.refetch()}
-                        size="sm"
-                        variant="outline"
-                      >
-                        <IconRefresh />
-                        Refresh
-                      </Button>
-                      <Button
-                        disabled={exporting}
-                        onClick={exportCsv}
-                        size="sm"
-                        variant="outline"
-                      >
-                        <IconDownload />
-                        {exporting ? "Exporting…" : "Export CSV"}
-                      </Button>
-                    </div>
-                  </div>
-                  {exportError ? (
-                    <p className="text-destructive text-sm" role="alert">
-                      {exportError}
-                    </p>
-                  ) : null}
-                  {exportCapped ? (
-                    <p className="text-muted-foreground text-sm" role="status">
-                      The file has the newest {exportCapped.toLocaleString()}{" "}
-                      events, not all of them. Narrow the filter or dates to
-                      export the rest.
-                    </p>
-                  ) : null}
-                  {rows.length === 0 ? (
-                    <PageEmpty icon={IconSearch} title="No matches">
-                      No events match this filter yet.
-                    </PageEmpty>
-                  ) : null}
-                </div>
-              )}
-            />
-          )}
+    <PageShell
+      action={
+        recording ? (
+          <SegmentedTabs
+            aria-label="Activity views"
+            onValueChange={setPageView}
+            options={PAGE_VIEWS}
+            value={pageView}
+          />
+        ) : undefined
+      }
+      description={description}
+      title={paths.auditLabel}
+      width="full"
+    >
+      {recording && pageView === "recording" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-16">
+          <div className="max-w-3xl [&>section:first-child]:mt-0">
+            {recording}
+          </div>
         </div>
-        {children ? <div className="px-4 pb-16">{children}</div> : null}
-      </div>
+      ) : (
+        /* With sections below the log, the page scrolls and the log keeps its own bounded
+           viewport. Without any, the table fills the panel. */
+        <div
+          className={children ? "min-h-0 flex-1 overflow-y-auto" : "contents"}
+        >
+          <div
+            className={
+              children ? "flex h-[60vh] min-h-80 flex-col" : "contents"
+            }
+          >
+            {/*
+             * Above the table, not in its toolbar: a question being typed and its answer outlast
+             * anything the table draws again. The answer's chips are the toolbar's, beside the view.
+             */}
+            {ask ? (
+              <div className="flex shrink-0 flex-col gap-2 px-4 pb-3">
+                <AskTheTrail
+                  onAnswer={(next) => {
+                    setAnswer(next);
+                    // The answer is the whole question, so it starts from every event. One the trail
+                    // can't give clears the chips too, so no earlier filters stand under it as its rows.
+                    setView(FILTERS[0].search);
+                    setChips(next.filters);
+                  }}
+                />
+                {answer ? (
+                  <AuditAnswerNote
+                    answer={answer}
+                    edited={
+                      answer.answerable !== "no" &&
+                      !sameFilters(chips, answer.filters)
+                    }
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            {events.isError && !events.isFetchNextPageError ? (
+              <div className="px-4">
+                <InlineNotice
+                  onRetry={() => events.refetch()}
+                  retrying={events.isRefetching}
+                  title="Couldn't load these events"
+                >
+                  Check that OpenBot is running, then try again.
+                </InlineNotice>
+              </div>
+            ) : (
+              <AuditTable
+                deploymentName={paths.deploymentName}
+                empty={
+                  <PageEmpty icon={IconSearch} title="No matches">
+                    {filtered
+                      ? "No events match this filter yet."
+                      : "Nothing has been recorded yet. What your Bots do shows here."}
+                  </PageEmpty>
+                }
+                events={rows}
+                footer={
+                  events.hasNextPage ? (
+                    <div className="flex flex-col items-center gap-2 px-4 py-3">
+                      {events.isFetchNextPageError ? (
+                        <p className="text-destructive text-sm" role="alert">
+                          Couldn't load older events. Try again.
+                        </p>
+                      ) : null}
+                      <Button
+                        aria-busy={events.isFetchingNextPage}
+                        disabled={events.isFetchingNextPage}
+                        onClick={() => events.fetchNextPage()}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Show older events
+                      </Button>
+                    </div>
+                  ) : null
+                }
+                loading={events.isPending}
+                moreToLoad={events.hasNextPage}
+                nameFor={nameFor}
+                query={query}
+                storedNames={edition !== "personal"}
+                {...(ask ? { rowAction: whyFor } : {})}
+                toolbar={({ count, filters }) => (
+                  <div className="flex shrink-0 flex-col gap-2 px-4 pb-3">
+                    {/*
+                     * Two lines. Finding and taking away: the search, then Refresh and Export at the
+                     * far end. Then what is shown: the view, the filters, and how many rows that is.
+                     */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative min-w-0 flex-1 sm:max-w-72">
+                        <IconSearch className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          aria-label="Search events"
+                          className="h-8 pl-9"
+                          onChange={(event) => setQuery(event.target.value)}
+                          placeholder="Search events…"
+                          type="search"
+                          value={query}
+                        />
+                      </div>
+                      <div className="ml-auto flex items-center gap-2">
+                        <Button
+                          aria-busy={events.isRefetching}
+                          onClick={() => events.refetch()}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <IconRefresh
+                            className={cn(
+                              events.isRefetching &&
+                                "animate-spin motion-reduce:animate-none",
+                            )}
+                          />
+                          <span className="max-sm:sr-only">Refresh</span>
+                        </Button>
+                        <Button
+                          disabled={exporting}
+                          onClick={exportCsv}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <IconDownload />
+                          {/* Named for a screen reader on a phone, where the row has no room for it. */}
+                          <span className="max-sm:sr-only">
+                            {exporting ? "Exporting…" : "Export CSV"}
+                          </span>
+                        </Button>
+                      </div>
+                      <div className="flex basis-full flex-wrap items-center gap-2">
+                        {/*
+                         * The saved views are one control with one answer, so they are the kit's
+                         * segmented tabs, by label: "Everything" asks for no filter, and a tab's value
+                         * can't be empty. Five do not fit a phone or a narrow window, where the same
+                         * choice is a menu.
+                         */}
+                        <div className="hidden xl:flex">
+                          <SegmentedTabs
+                            aria-label="View"
+                            onValueChange={(next) =>
+                              setView(
+                                FILTERS.find((filter) => filter.label === next)
+                                  ?.search ?? FILTERS[0].search,
+                              )
+                            }
+                            options={VIEW_TABS}
+                            size="sm"
+                            value={
+                              FILTERS.find((filter) => filter.search === view)
+                                ?.label ?? FILTERS[0].label
+                            }
+                          />
+                        </div>
+                        <div className="xl:hidden">
+                          {/* By label: "Everything" asks for no filter, and a menu's value can't be empty. */}
+                          <Select
+                            onValueChange={(next) =>
+                              setView(
+                                FILTERS.find((filter) => filter.label === next)
+                                  ?.search ?? FILTERS[0].search,
+                              )
+                            }
+                            value={
+                              FILTERS.find((filter) => filter.search === view)
+                                ?.label ?? FILTERS[0].label
+                            }
+                          >
+                            <SelectTrigger aria-label="View" className="h-8">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {FILTERS.map((filter) => (
+                                <SelectItem
+                                  key={filter.label}
+                                  value={filter.label}
+                                >
+                                  {filter.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        {/* Beside the other filters, on the line that wraps: it narrows what is asked for. */}
+                        {bot && !ask ? (
+                          <Button
+                            aria-label={`Show every Bot, not only ${nameFor(bot)}`}
+                            onClick={onClearBot}
+                            size="sm"
+                            variant="outline"
+                          >
+                            Only {nameFor(bot)}
+                            <IconX />
+                          </Button>
+                        ) : null}
+                        {/*
+                         * Admin's one set of filters: the answer's chips and Add filter, asked of the
+                         * server. Anywhere else, the buttons that narrow the rows already loaded.
+                         */}
+                        {ask ? (
+                          <AuditFilterChips
+                            filters={chips}
+                            labels={answer?.labels ?? NO_LABELS}
+                            nameFor={nameFor}
+                            onChange={setChips}
+                            onOpen={() => setVocabularyWanted(true)}
+                            vocabulary={vocabulary}
+                          />
+                        ) : (
+                          filters
+                        )}
+                        <span
+                          className="ml-auto text-muted-foreground text-xs tabular-nums"
+                          data-audit-count
+                        >
+                          {events.isPending ? null : count}
+                        </span>
+                      </div>
+                    </div>
+                    {exportError ? (
+                      <InlineNotice>{exportError}</InlineNotice>
+                    ) : null}
+                    {exportCapped ? (
+                      <div role="status">
+                        <InlineNotice tone="info">
+                          The file has the newest{" "}
+                          {exportCapped.toLocaleString()} events, not all of
+                          them. Narrow the filter or dates to export the rest.
+                        </InlineNotice>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              />
+            )}
+          </div>
+          {children ? <div className="px-4 pb-16">{children}</div> : null}
+        </div>
+      )}
     </PageShell>
   );
 }

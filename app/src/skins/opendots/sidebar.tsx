@@ -23,7 +23,6 @@ import {
 import { ChannelPagination } from "@/components/app-sidebar/channel-pagination";
 import { DeleteConversationDialog } from "@/components/channels/delete-conversation-dialog";
 import { BrandName } from "@/components/edition/brand-name";
-import { NavigationTarget } from "@/components/edition/team-features-dialog";
 import { OpenBotVersion } from "@/components/layout/openbot-version";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,7 +50,7 @@ import {
   COMMAND_MENU_KEYS,
   openCommandMenu,
 } from "@/components/navigation/command-menu";
-import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
+import { useNavigationItems } from "@/lib/navigation";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
@@ -178,9 +177,7 @@ function BotsSection({
 }) {
   const agents = useQuery(agentListQueryOptions());
   const dots = agents.data ? dotOrder(agents.data) : [];
-  const bots = useNavigationItems()
-    .filter(isNavigationLink)
-    .find((item) => item.id === "bots");
+  const bots = useNavigationItems().find((item) => item.id === "bots");
   return (
     <section aria-label="Bots">
       <NavLabel
@@ -572,17 +569,16 @@ function WorkspaceLinks({
       </button>
       {/* OpenBot's own destinations, from the one list every frame reads. */}
       {navigation.map((item) => (
-        <NavigationTarget
+        <Link
           aria-current={place.section === item.id ? "page" : undefined}
           className={cn(row(item.id), item.section === "primary" && drawerOnly)}
-          item={item}
           key={item.id}
           onClick={onNavigate}
+          to={item.to}
         >
           <item.icon />
-          {/* The label alone, no trademark sign: "OpenBot for Business" only just fits this rail. */}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
-        </NavigationTarget>
+        </Link>
       ))}
       <UserRow />
     </nav>
@@ -621,7 +617,7 @@ function UserRow() {
         <span className="truncate text-[12px] text-(--opendots-muted)">
           {name}
         </span>
-        <OpenBotVersion className="text-[10px] leading-3 text-(--opendots-icon)" />
+        <OpenBotVersion className="text-xs leading-3 text-(--opendots-icon)" />
       </span>
       {signOutOffered ? (
         <IconAction

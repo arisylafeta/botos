@@ -1,13 +1,16 @@
 import {
   IconBolt,
-  IconListDetails,
+  IconEye,
+  IconPencil,
   IconPlugOff,
   IconSearch,
   IconTool,
+  IconTrash,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { useState } from "react";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -15,6 +18,11 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { DescribeGrants } from "@/components/manage/describe-grants";
+import {
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import {
   SharedApprovalFields,
   sharedSectionSentence,
@@ -35,6 +43,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -57,6 +66,7 @@ import {
   sharedUseKeys,
 } from "@/lib/plugins/shared-use";
 import { toolsListError } from "@/lib/plugins/tools-error";
+import { cn } from "@/lib/utils";
 
 /**
  * One Bot and one app: every action the app offers, and which of them this Bot holds.
@@ -196,9 +206,16 @@ export function PluginBotPage({
     }
   };
 
-  /* Nothing rather than a placeholder, so no sentence asserts anything while a fetch is open. */
+  /* The list's shape and no sentence, so nothing is asserted while a fetch is open. */
   if (plugins.isPending || agents.isPending || hiddenAgents.isPending) {
-    return <PageShell title="Bot">{null}</PageShell>;
+    return (
+      <PageShell
+        backButton={{ label: paths.pluginsLabel, linkProps: paths.plugins() }}
+        title="Bot"
+      >
+        <LoadingRows label="Loading this Bot's actions" rows={5} />
+      </PageShell>
+    );
   }
 
   /*
@@ -236,9 +253,12 @@ export function PluginBotPage({
         backButton={{ label: paths.pluginsLabel, linkProps: paths.plugins() }}
         title={paths.pluginsLabel}
       >
-        <p className="mt-12 text-destructive text-sm" role="alert">
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           Couldn't load apps. Reload the page.
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -346,8 +366,20 @@ export function PluginBotPage({
       {tools.map((tool, index) => (
         <React.Fragment key={tool.ref}>
           <Item size="sm">
-            <ItemContent>
-              <ItemTitle className="font-mono text-xs">{tool.name}</ItemTitle>
+            {/* What the row does, as a mark: reads, changes, or destroys. The words stay beside the switch. */}
+            <ItemMedia variant="icon">
+              {tool.destructive ? (
+                <IconTrash />
+              ) : tool.effect === "write" ? (
+                <IconPencil />
+              ) : (
+                <IconEye />
+              )}
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="break-all font-mono text-[0.8125rem]">
+                {tool.name}
+              </ItemTitle>
               <ItemDescription>
                 {tool.description || "This action has no description."}
               </ItemDescription>
@@ -359,14 +391,12 @@ export function PluginBotPage({
                * claim of safety — so an absence stays an absence here rather than becoming a green
                * word that says more than anybody knows.
                *
-               * The destructive colour rather than the amber this app's tool list gives writes: the
+               * The destructive colour rather than the warning this app's tool list gives writes: the
                * heading over these rows already says they change things, and the one thing left to
                * say about this row is that what it changes does not come back.
                */}
               {tool.destructive ? (
-                <span className="text-destructive text-xs">
-                  destroys things
-                </span>
+                <StatusPill tone="danger">destroys things</StatusPill>
               ) : null}
               {/*
                * Binary and immediate, which is what a Switch is for: it takes effect when switched
@@ -376,7 +406,7 @@ export function PluginBotPage({
                */}
               {alwaysOn ? (
                 // Refused one Bot at a time by the server: Routines is every Bot's.
-                <span className="text-muted-foreground text-xs">Always on</span>
+                <StatusPill>Always on</StatusPill>
               ) : (
                 <Switch
                   aria-label={`Let ${botName} call ${tool.name}`}
@@ -431,10 +461,9 @@ export function PluginBotPage({
       description={`Which ${appTitle} actions ${botName} can call. Turning one off applies from the next call.`}
       title={`${botName} and ${appTitle}`}
     >
-      {error ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {error}
-        </p>
+      {/* While the consent dialog is open the refusal is said there, once, not behind it as well. */}
+      {error && pendingGrant === null ? (
+        <InlineNotice className="break-words">{error}</InlineNotice>
       ) : null}
 
       <SkippedToolsNotice names={server.skippedTools ?? []} />
@@ -470,13 +499,20 @@ export function PluginBotPage({
             />
           )}
 
-          <Input
-            aria-label={`Search ${appTitle} actions`}
-            className="mt-6"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by action name"
-            value={search}
-          />
+          <div className="relative mt-8">
+            <IconSearch
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              aria-label={`Search ${appTitle} actions`}
+              className="pl-9"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by action name"
+              type="search"
+              value={search}
+            />
+          </div>
 
           {/*
            * The one bulk action on this screen, and the count comes first: it says what the Bot
@@ -487,8 +523,13 @@ export function PluginBotPage({
            * already in can only be pressed to find that out.
            */}
           {ungranted.length > 0 ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-muted-foreground text-xs">
+            <div
+              className={cn(
+                surface.inset,
+                "mt-3 flex flex-row flex-wrap items-center justify-between gap-2 py-2 pr-2 pl-4",
+              )}
+            >
+              <p className="min-w-0 flex-1 basis-48 text-pretty text-muted-foreground text-sm">
                 {`This Bot would then have ${wouldHold} ${
                   wouldHold === 1 ? "tool" : "tools"
                 } from this app.`}
@@ -498,7 +539,7 @@ export function PluginBotPage({
                 onClick={() => void grantEveryRead(ungranted)}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 {/* The one in flight, not the ones finished: a count starting at zero of forty reads as nothing happening. */}
                 {granting
@@ -508,47 +549,54 @@ export function PluginBotPage({
             </div>
           ) : null}
 
-          <PageSection
-            description={
-              sharedSectionSentence("read", shared) ??
-              "These only read. Boundaries about writes don't apply to them."
-            }
-            title="Reads"
-          >
-            {reads.length === 0 ? (
-              <PageEmpty
-                icon={needle ? IconSearch : IconListDetails}
-                title={needle ? "No matches" : "No read-only actions"}
+          {/*
+           * ONE EMPTY STATE FOR A SEARCH THAT MATCHES NOTHING, in place of a "No matches" box under
+           * each heading. A heading whose list is empty for any other reason says so in one line:
+           * an app with no writes is a fact about the app, not a hole in the page.
+           */}
+          {needle && matching.length === 0 ? (
+            <PageEmpty icon={IconSearch} title="No matches">
+              {`No ${appTitle} action matches "${search.trim()}".`}
+            </PageEmpty>
+          ) : (
+            <>
+              <PageSection
+                description={
+                  sharedSectionSentence("read", shared) ??
+                  "These only read. Boundaries about writes don't apply to them."
+                }
+                title="Reads"
               >
-                {needle
-                  ? `Nothing that only reads matches "${search.trim()}".`
-                  : `${appTitle} has no read-only actions.`}
-              </PageEmpty>
-            ) : (
-              rows(reads)
-            )}
-          </PageSection>
+                {reads.length === 0 ? (
+                  <QuietLine>
+                    {needle
+                      ? `Nothing that only reads matches "${search.trim()}".`
+                      : `${appTitle} has no read-only actions.`}
+                  </QuietLine>
+                ) : (
+                  rows(reads)
+                )}
+              </PageSection>
 
-          <PageSection
-            description={
-              sharedSectionSentence("write", shared) ??
-              "These change something at the vendor. Boundaries about writes apply to them."
-            }
-            title="Changes things"
-          >
-            {writes.length === 0 ? (
-              <PageEmpty
-                icon={needle ? IconSearch : IconListDetails}
-                title={needle ? "No matches" : "No actions that change things"}
+              <PageSection
+                description={
+                  sharedSectionSentence("write", shared) ??
+                  "These change something at the vendor. Boundaries about writes apply to them."
+                }
+                title="Changes things"
               >
-                {needle
-                  ? `Nothing that changes things matches "${search.trim()}".`
-                  : `${appTitle} has no actions that change things.`}
-              </PageEmpty>
-            ) : (
-              rows(writes)
-            )}
-          </PageSection>
+                {writes.length === 0 ? (
+                  <QuietLine>
+                    {needle
+                      ? `Nothing that changes things matches "${search.trim()}".`
+                      : `${appTitle} has no actions that change things.`}
+                  </QuietLine>
+                ) : (
+                  rows(writes)
+                )}
+              </PageSection>
+            </>
+          )}
 
           {/*
            * Stacked over the switch it came from, same pattern as a Bot's delete confirmation in
@@ -576,9 +624,9 @@ export function PluginBotPage({
                * at the form that was refused is where the reason has to be.
                */}
               {error ? (
-                <p className="mt-4 text-destructive text-sm" role="alert">
+                <InlineNotice className="mt-4 break-words">
                   {error}
-                </p>
+                </InlineNotice>
               ) : null}
               <DialogFooter className="mt-4">
                 <Button
@@ -601,5 +649,19 @@ export function PluginBotPage({
         </>
       )}
     </PageShell>
+  );
+}
+
+/** What a section says in place of its rows when it has none: one line, no box of its own. */
+function QuietLine({ children }: { children: React.ReactNode }) {
+  return (
+    <p
+      className={cn(
+        surface.inset,
+        "mt-3 text-pretty px-4 py-3 text-muted-foreground text-sm",
+      )}
+    >
+      {children}
+    </p>
   );
 }

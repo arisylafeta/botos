@@ -234,7 +234,6 @@ test("a member never sees Admin; an admin does; the personal edition has no Memo
   await within(document.body).findByRole("dialog", { name: "Command palette" });
   expect(options("Pages")).not.toContain("Memory");
   expect(options("Pages")).not.toContain("Admin");
-  expect(options("Pages")).not.toContain("OpenBot for Business");
 });
 
 test("typing filters pages and Bots here, and one character asks for one more before searching history", async () => {

@@ -62,16 +62,16 @@ export function ChannelPagination({ query, scrollRoot, searching }: Props) {
   if (!hasNextPage) return null;
 
   return (
-    <div ref={sentinel} className="px-2 py-3 text-center">
+    <div ref={sentinel} className="flex flex-col gap-2 px-1 py-2">
       {isFetchNextPageError ? (
-        <p role="alert" className="mb-2 text-xs text-muted-foreground">
+        <p role="alert" className="px-1.5 text-muted-foreground text-xs">
           Couldn't load older conversations.
         </p>
       ) : null}
       <Button
         variant="ghost"
         size="sm"
-        className="w-full text-xs"
+        className="w-full text-muted-foreground"
         disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}
       >

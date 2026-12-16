@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   type ComponentType,
   type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/channels/queries";
 import { formatHotkey, getHotkey } from "@/lib/hotkeys/hotkeys";
 import { useHotkey } from "@/lib/hotkeys/use-hotkey";
-import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
+import { useNavigationItems } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 /**
@@ -84,16 +85,20 @@ export function useBeforeCommandNavigate(handler: () => void) {
  */
 export function CommandMenuKeys({ className }: { className?: string }) {
   return (
-    <span aria-hidden="true" className={cn("flex gap-0.5", className)}>
+    <span aria-hidden="true" className={cn("flex gap-1", className)}>
       {formatHotkey(getHotkey("command-menu").combo).map((part) => (
-        <kbd
-          className="rounded border border-border bg-muted px-1 font-sans text-[10px] text-muted-foreground leading-4"
-          key={part}
-        >
-          {part}
-        </kbd>
+        <Keycap key={part}>{part}</Keycap>
       ))}
     </span>
+  );
+}
+
+/** One key, as a quiet pill: no border, so a row of them never reads as a row of boxes. */
+function Keycap({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-xs bg-inset px-1.5 font-sans text-muted-foreground text-xs tabular-nums">
+      {children}
+    </kbd>
   );
 }
 
@@ -154,7 +159,7 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
   const searching = isChannelSearchable(trimmed);
   const settledText = useDebounced(trimmed, SEARCH_DEBOUNCE_MS);
 
-  const navigation = useNavigationItems().filter(isNavigationLink);
+  const navigation = useNavigationItems();
   const bots = useQuery(agentListQueryOptions());
   const recent = useInfiniteQuery({
     ...channelListQueryOptions(),
@@ -199,7 +204,7 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
       label: bot.name,
       icon: ({ className }: { className?: string }) => (
         <span className={cn("contents", className)}>
-          <AbstractAvatar name={bot.name} seed={bot.avatarSeed} size={18} />
+          <AbstractAvatar name={bot.name} seed={bot.avatarSeed} size={16} />
         </span>
       ),
       go: go(
@@ -295,9 +300,21 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
     }))
     .filter(({ items }) => items.length > 0);
 
+  // Nothing at all to offer for these words: said once, in the middle, in place of the list.
+  const nothingFound =
+    !results.length &&
+    searching &&
+    !searchSettling &&
+    search.isSuccess &&
+    !conversationResults.length;
+
   return (
     <DialogContent
-      className="top-[12svh] max-h-[76svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+      /*
+       * Near the top, so the list grows downwards from a box that never moves. 12px from the
+       * window's edges on a phone, where the keyboard takes the bottom half.
+       */
+      className="top-3 max-h-[calc(100svh-1.5rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:top-[12svh] sm:max-h-[76svh] sm:max-w-xl max-sm:p-0"
       finalFocus={() => !navigated.current}
       showCloseButton={false}
     >
@@ -306,10 +323,12 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
         Open a page, a Bot or a conversation. Conversations are searched by
         their names and recent messages.
       </DialogDescription>
-      <div className="flex items-center gap-2 border-border border-b px-3">
+      {/* The icon starts where the rows' icons do: 8px of list padding and 12px of row padding. */}
+      <div className="flex h-12 shrink-0 items-center gap-3 px-5">
         <IconSearch
           aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground"
+          className="size-4.5 shrink-0 text-muted-foreground"
+          stroke={1.75}
         />
         <input
           aria-activedescendant={
@@ -320,7 +339,7 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
           aria-expanded="true"
           aria-label="Search pages, Bots and conversations"
           autoComplete="off"
-          className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
+          className="h-12 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Search pages, Bots and conversations"
@@ -330,11 +349,12 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
           value={query}
         />
       </div>
+      <div aria-hidden="true" className="liquid-divider-inset shrink-0" />
       {/* Said once per change, never per row. */}
       <p aria-live="polite" className="sr-only" role="status">
         {status}
       </p>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="max-h-[min(60svh,28rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         <div aria-label="Results" id={`${id}-list`} role="listbox">
           {groups.map(({ group, items }) => (
             // biome-ignore lint/a11y/useSemanticElements: a group of options inside a listbox, as ARIA spells it.
@@ -345,7 +365,7 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
               role="group"
             >
               <div
-                className="px-2 pt-1 pb-1.5 font-medium text-muted-foreground text-xs"
+                className="flex h-8 items-center px-3 font-medium text-muted-foreground text-xs"
                 id={`${id}-${group}`}
                 role="presentation"
               >
@@ -359,9 +379,13 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
                   // biome-ignore lint/a11y/useKeyWithClickEvents: the box's arrows and Enter are the keyboard path.
                   <div
                     aria-selected={isActive}
+                    /*
+                     * One highlight, moved by the arrows and by the pointer alike: there is no
+                     * `hover:` fill, so a resting pointer never lights a second row.
+                     */
                     className={cn(
-                      "flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm",
-                      isActive ? "bg-muted text-foreground" : "text-foreground",
+                      "flex h-10 cursor-pointer select-none items-center gap-3 rounded-row px-3 text-foreground text-sm transition-colors duration-instant ease-out active:bg-surface-pressed max-sm:h-12",
+                      isActive && "bg-surface-hover",
                     )}
                     id={`${id}-${result.id}`}
                     key={result.id}
@@ -386,34 +410,58 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
-        {/* Outside the list: a button is not an option. The pages and Bots stay whatever this says. */}
-        <ConversationsNote
-          failed={searchFailed}
-          hasMore={searching && !searchSettling && search.hasNextPage}
-          loadingMore={search.isFetchingNextPage}
-          none={
-            searching &&
-            !searchSettling &&
-            search.isSuccess &&
-            !conversationResults.length
-          }
-          onLoadMore={() => void search.fetchNextPage()}
-          onRetry={() => void search.refetch()}
-          pending={searchPending && !conversationResults.length}
-          shortQuery={trimmed.length > 0 && !searching}
-        />
+        {nothingFound ? (
+          <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
+            <p className="max-w-full truncate font-medium text-foreground text-sm">
+              No results for “{trimmed}”
+            </p>
+            <p className="text-pretty text-muted-foreground text-sm">
+              Try a page, a Bot's name or a word from a conversation.
+            </p>
+          </div>
+        ) : (
+          /* Outside the list: a button is not an option. The pages and Bots stay whatever this says. */
+          <ConversationsNote
+            failed={searchFailed}
+            hasMore={searching && !searchSettling && search.hasNextPage}
+            loadingMore={search.isFetchingNextPage}
+            none={
+              searching &&
+              !searchSettling &&
+              search.isSuccess &&
+              !conversationResults.length
+            }
+            onLoadMore={() => void search.fetchNextPage()}
+            onRetry={() => void search.refetch()}
+            pending={searchPending && !conversationResults.length}
+            shortQuery={trimmed.length > 0 && !searching}
+          />
+        )}
         {!results.length && !searching && trimmed.length > 1 ? (
-          <p className="px-2 py-6 text-center text-muted-foreground text-sm">
-            No matches.
+          <p className="px-3 py-6 text-center text-muted-foreground text-sm">
+            No results for “{trimmed}”.
           </p>
         ) : null}
       </div>
-      <div className="flex items-center justify-between gap-2 border-border border-t px-3 py-2 text-muted-foreground text-xs">
-        <span>Searches conversation names and recent messages.</span>
-        <span className="hidden gap-1 sm:flex">
-          <kbd className="rounded border bg-muted px-1 font-sans">↑↓</kbd>
-          <kbd className="rounded border bg-muted px-1 font-sans">Enter</kbd>
-          <kbd className="rounded border bg-muted px-1 font-sans">Esc</kbd>
+      {/* Keys mean nothing on a phone, and the list needs the room, so the hints are desktop's. */}
+      <div className="flex h-10 shrink-0 items-center justify-between gap-3 px-5 text-muted-foreground text-xs max-sm:hidden">
+        <span className="min-w-0 truncate">
+          Searches conversation names and recent messages.
+        </span>
+        <span aria-hidden="true" className="flex shrink-0 items-center gap-3">
+          <span className="flex items-center gap-1.5">
+            <Keycap>↑</Keycap>
+            <Keycap>↓</Keycap>
+            Move
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Keycap>↵</Keycap>
+            Open
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Keycap>Esc</Keycap>
+            Close
+          </span>
         </span>
       </div>
     </DialogContent>
@@ -440,7 +488,8 @@ function ConversationsNote({
   onRetry: () => void;
   onLoadMore: () => void;
 }) {
-  const line = "px-2 py-1.5 text-muted-foreground text-sm";
+  const line =
+    "flex min-h-10 items-center px-3 text-muted-foreground text-sm max-sm:min-h-12";
   if (shortQuery)
     return (
       <p className={line}>Type at least 2 characters to search history.</p>
@@ -448,7 +497,7 @@ function ConversationsNote({
   if (pending) return <p className={line}>Searching conversations…</p>;
   if (failed)
     return (
-      <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+      <div className="flex min-h-10 items-center justify-between gap-3 px-3 max-sm:min-h-12">
         <p className="text-destructive text-sm">
           Couldn't search conversations.
         </p>
@@ -460,7 +509,7 @@ function ConversationsNote({
   if (none) return <p className={line}>No conversations match.</p>;
   if (hasMore)
     return (
-      <div className="px-2 py-1">
+      <div className="flex min-h-10 items-center px-1 max-sm:min-h-12">
         <Button
           disabled={loadingMore}
           onClick={onLoadMore}

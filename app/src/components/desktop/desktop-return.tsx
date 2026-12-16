@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { desktopShell } from "@/lib/desktop/shell";
 import { confirmBrokeredConnectionMutationOptions } from "@/lib/plugins/mutations";
+import { cn } from "@/lib/utils";
 
 /**
  * The link that brings OpenBot Desktop's window forward, on the page it is already showing.
@@ -61,17 +63,26 @@ export function DesktopReturn({
   }, [app, confirm, navigate, openDesktop]);
 
   return (
-    <main className="grid min-h-svh place-items-center bg-background p-6 text-foreground">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-        <h1 className="text-xl font-semibold">Back to OpenBot</h1>
-        <p className="text-sm text-muted-foreground">
-          OpenBot opens on its own. You can close this tab.
-        </p>
-        {/* An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link. */}
-        <a className={buttonVariants()} href={DESKTOP_LINK}>
+    <AuthShell
+      description="OpenBot opens on its own. You can close this tab."
+      title="Back to OpenBot"
+    >
+      <div className="flex justify-center">
+        {/*
+         * A link drawn as the primary button, the size of `PrimaryButton`'s `lg`. An anchor with the
+         * button's classes rather than `PrimaryButton asChild`, which gives the anchor
+         * `role="button"`: this goes somewhere, so it stays a link.
+         */}
+        <a
+          className={cn(
+            buttonVariants(),
+            "h-12 gap-2 rounded-full px-6 text-[15px]",
+          )}
+          href={DESKTOP_LINK}
+        >
           Open OpenBot
         </a>
       </div>
-    </main>
+    </AuthShell>
   );
 }

@@ -10,7 +10,7 @@ export function RoutinesAppHint() {
     <span className="ml-auto flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
       <span className="truncate">e.g. “every weekday at 9, send me…”</span>
       <Link
-        className="shrink-0 font-medium text-foreground underline-offset-2 hover:underline"
+        className="liquid-focus shrink-0 rounded-xs font-medium text-foreground underline-offset-4 hover:underline"
         to="/routines"
       >
         Open Routines

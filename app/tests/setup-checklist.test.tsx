@@ -183,14 +183,15 @@ test("a required gap is red, an optional one amber, and Ready green", async () =
   const view = draw();
   await view.findByRole("list", { name: "Setup" });
 
-  expect(rowOf(view, "model").getByText("Needs setup").className).toContain(
-    "text-destructive",
-  );
-  expect(rowOf(view, "chat").getByText("Needs setup").className).toContain(
-    "text-amber-600",
-  );
-  expect(rowOf(view, "apps").getByText("Ready").className).toContain(
-    "text-emerald-600",
+  // The pill's tone, which the shared `Pill` draws on the status tokens.
+  expect(
+    rowOf(view, "model").getByText("Needs setup").getAttribute("data-tone"),
+  ).toBe("danger");
+  expect(
+    rowOf(view, "chat").getByText("Needs setup").getAttribute("data-tone"),
+  ).toBe("warning");
+  expect(rowOf(view, "apps").getByText("Ready").getAttribute("data-tone")).toBe(
+    "success",
   );
 });
 
@@ -258,7 +259,7 @@ test("a member's gaps are one neutral line: no amber or red pill, no Required, n
   );
 });
 
-test("while the answer is on its way, the checklist draws nothing", async () => {
+test("while the answer is on its way, the checklist draws only its loading rows", async () => {
   let release: () => void = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -272,7 +273,10 @@ test("while the answer is on its way, the checklist draws nothing", async () => 
   );
   const view = draw();
 
-  expect(view.queryByRole("status")).toBeNull();
+  // The list's own shape, busy, and no summary or rows until the answer lands.
+  const loading = view.getByRole("status");
+  expect(loading.getAttribute("aria-label")).toBe("Checking your setup");
+  expect(loading.getAttribute("aria-busy")).toBe("true");
   expect(view.queryByRole("list", { name: "Setup" })).toBeNull();
   release();
   await view.findByRole("list", { name: "Setup" });

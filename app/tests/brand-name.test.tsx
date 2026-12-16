@@ -22,7 +22,7 @@ function drawLink(name: string) {
   );
 }
 
-test.each(["OpenBot", "OpenBot for Business"])(
+test.each(["OpenBot"])(
   "%s is drawn with a superscript trademark sign that is not read aloud",
   (name) => {
     const view = drawLink(name);

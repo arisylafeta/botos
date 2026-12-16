@@ -31,16 +31,16 @@ export function ResearchResults({
   return (
     <section
       aria-label={label}
-      className="min-w-0 overflow-hidden rounded-md border border-border bg-background"
+      className="liquid-inset min-w-0 overflow-hidden rounded-[8px]"
     >
-      <ul className="divide-y divide-border">
+      <ul className="flex flex-col">
         {shown.map((source) => (
           <SourceEntry key={source.url} source={source} />
         ))}
       </ul>
       {hidden > 0 || all ? (
         <button
-          className="w-full border-t border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+          className="w-full px-3 py-2 text-left text-xs text-muted-foreground outline-none transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground focus-visible:bg-surface-hover focus-visible:text-foreground"
           onClick={() => setAll(!all)}
           type="button"
         >
@@ -58,7 +58,7 @@ function SourceEntry({ source }: { source: ResearchSource }) {
     excerpt.length > LONG_EXCERPT || excerpt.split("\n").length > CLAMP_LINES;
   const date = publishedOn(source.published);
   return (
-    <li className="min-w-0 px-3 py-2.5">
+    <li className="relative min-w-0 px-3 py-2.5 not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:h-px not-first:before:bg-hairline">
       <a
         href={source.url}
         target="_blank"

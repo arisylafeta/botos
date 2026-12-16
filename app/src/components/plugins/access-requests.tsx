@@ -2,6 +2,10 @@ import { IconInbox } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
+import {
+  FieldError,
+  InlineNotice,
+} from "@/components/connections/liquid-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,9 +62,13 @@ export function AccessRequestsSection({ app }: { app?: string }) {
   if (inbox.error)
     return (
       <PageSection title="Requests">
-        <p className="mt-4 text-destructive text-sm" role="alert">
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void inbox.refetch()}
+          retrying={inbox.isFetching}
+        >
           Couldn't load access requests. Reload the page.
-        </p>
+        </InlineNotice>
       </PageSection>
     );
   const requests = inbox.data?.requests ?? [];
@@ -144,15 +152,14 @@ function AccessRequestRow({ request }: { request: AppAccessRequest }) {
             approve.mutate({ id: request.id });
           }}
           size="sm"
+          variant="secondary"
         >
           {approve.isPending ? "Approving…" : "Approve"}
         </Button>
       </ItemActions>
       {error ? (
         <ItemFooter>
-          <p className="text-destructive text-sm" role="alert">
-            {error.message}
-          </p>
+          <FieldError>{error.message}</FieldError>
         </ItemFooter>
       ) : null}
     </Item>

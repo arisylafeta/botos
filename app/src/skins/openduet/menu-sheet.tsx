@@ -18,7 +18,6 @@ import { waitingOnYou } from "@/components/bot-profile/attention";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { DeleteConversationDialog } from "@/components/channels/delete-conversation-dialog";
 import { BrandName } from "@/components/edition/brand-name";
-import { NavigationTarget } from "@/components/edition/team-features-dialog";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -50,7 +49,7 @@ import {
   openCommandMenu,
   useBeforeCommandNavigate,
 } from "@/components/navigation/command-menu";
-import { isNavigationLink, useNavigationItems } from "@/lib/navigation";
+import { useNavigationItems } from "@/lib/navigation";
 import { relativeTime } from "@/lib/relative-time";
 import { useMessageListEmphasis } from "@/lib/settings/message-list";
 import { cn } from "@/lib/utils";
@@ -121,9 +120,7 @@ export function MenuSheet({
   const conversations = pinnedFirst(channels.data ?? []);
   // OpenBot's one navigation list, for this person: Settings on its own, the rest under Manage.
   const navigation = useNavigationItems();
-  const settings = navigation
-    .filter(isNavigationLink)
-    .find((item) => item.id === "settings");
+  const settings = navigation.find((item) => item.id === "settings");
   const places = navigation.filter((item) => item.id !== "settings");
 
   return (
@@ -133,6 +130,7 @@ export function MenuSheet({
         className="w-[340px] max-w-[calc(100vw-48px)] gap-0 border-openduet-hair bg-openduet-surface p-0 text-openduet-ink sm:max-w-[340px]"
         showCloseButton={false}
         side="left"
+        variant="default"
       >
         {/*
          * In OpenBot Desktop on macOS the window's buttons sit over the drawer's top-left corner,
@@ -265,17 +263,17 @@ export function MenuSheet({
               id={manageId}
             >
               {places.map((place) => (
-                <NavigationTarget
+                <Link
                   activeProps={HERE}
                   className={ROW}
-                  item={place}
                   key={place.id}
                   onClick={close}
+                  to={place.to}
                 >
                   <place.icon size={22} stroke={1.8} />
                   {place.label}
                   {place.id === "bots" ? <AccentBadge /> : null}
-                </NavigationTarget>
+                </Link>
               ))}
             </div>
             {settings ? (

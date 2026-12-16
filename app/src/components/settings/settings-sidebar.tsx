@@ -198,7 +198,10 @@ export function SettingsSidebar({
                         <Link
                           {...option.linkOptions}
                           activeOptions={{ exact: option.exact ?? false }}
-                          activeProps={{ className: "bg-foreground/5" }}
+                          activeProps={{
+                            className:
+                              "bg-surface-selected font-medium text-foreground hover:bg-surface-selected",
+                          }}
                           {...props}
                         >
                           <option.icon className="mr-2 h-4 w-4" />

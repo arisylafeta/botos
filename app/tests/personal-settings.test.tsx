@@ -371,7 +371,7 @@ describe("the Computer page", () => {
     expect(view.container.textContent).not.toContain("A Bot no longer here");
 
     within(ada).getByRole("button", { name: "Reset" }).click();
-    const dialog = await view.findByRole("dialog");
+    const dialog = await view.findByRole("alertdialog");
     expect(dialog.textContent).toContain("Reset Ada's OpenBot browser?");
     expect(dialog.textContent).toContain(
       "The person is signed out of every site they signed in to in it.",
@@ -379,16 +379,16 @@ describe("the Computer page", () => {
     expect(dialog.textContent).not.toContain("The Bot is signed out");
   });
 
-  // FOUND BY THE END-TO-END SUITE: answered with Reset it, the dialog fades out, and as it did its title fell back to
+  // FOUND BY THE END-TO-END SUITE: answered with Reset, the dialog fades out, and as it did its title fell back to
   // "Reset the computer?", the words for no row at all. It names the Bot's browser until it has gone.
   test("the Reset dialog keeps naming the Bot's browser while it closes", async () => {
     const view = await renderPage("personal");
     within(browserRow(view, "Personal Assistant"))
       .getByRole("button", { name: "Reset" })
       .click();
-    const dialog = await view.findByRole("dialog");
-    const title = () =>
-      dialog.querySelector('[data-slot="dialog-title"]')?.textContent;
+    // The app's shared confirm (an alert dialog), so its title is the alert's heading.
+    const dialog = await view.findByRole("alertdialog");
+    const title = () => dialog.querySelector("h2")?.textContent;
     expect(title()).toBe("Reset Personal Assistant's browser?");
     const titles = new Set([title()]);
     new MutationObserver(() => titles.add(title())).observe(dialog, {
@@ -396,8 +396,8 @@ describe("the Computer page", () => {
       childList: true,
       characterData: true,
     });
-    within(dialog).getByRole("button", { name: "Reset it" }).click();
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    within(dialog).getByRole("button", { name: "Reset browser" }).click();
+    await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull());
     expect([...titles]).toEqual(["Reset Personal Assistant's browser?"]);
   });
 

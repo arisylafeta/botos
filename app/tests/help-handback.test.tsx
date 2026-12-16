@@ -353,9 +353,14 @@ function app(inConversation: boolean) {
 /** Ask the Bot for something it needs the person for, and wait for its request on the computer. */
 async function askForHelp(view: ReturnType<typeof render>) {
   const user = userEvent.setup({ document: view.container.ownerDocument });
+  /*
+   * A short message: the run below answers whatever was sent, and every key typed into the composer
+   * under happy-dom costs a full render (about 25ms), so a sentence-long draft spent a second of the
+   * five each test has before anything under test happened.
+   */
   await user.type(
     await view.findByRole("textbox", { name: "Message" }),
-    "Fill in my phone number on the order form",
+    "Fill in my phone",
   );
   await user.click(view.getByRole("button", { name: "Send message" }));
   await waitFor(() => expect(control.request?.status).toBe("waiting"), {

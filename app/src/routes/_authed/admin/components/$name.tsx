@@ -3,6 +3,7 @@ import {
   IconChevronRight,
   IconClock,
   IconCode,
+  IconComponentsOff,
   IconDatabase,
   IconFileText,
   IconTag,
@@ -12,13 +13,21 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { AdminComponentPreview } from "@/components/component-preview";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
+  PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { SettingsItemBackground } from "@/components/settings/background";
+import { Loading, ShimmerBar } from "@/components/liquid";
+import {
+  CodeChip,
+  InlineNotice,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,12 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Item,
   ItemActions,
@@ -59,7 +63,11 @@ import {
   type DataFunctionSummary,
   dataFunctionsQueryOptions,
 } from "@/lib/components/queries";
-import { RENDERABLE_NAMES } from "@/lib/copilot/gallery-registry";
+import {
+  galleryComponent,
+  RENDERABLE_NAMES,
+} from "@/lib/copilot/gallery-registry";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 /**
@@ -97,18 +105,30 @@ function RouteComponent() {
   const component = components.data?.find((entry) => entry.name === name);
 
   /*
-   * Pending first and drawing nothing: there is no loading placeholder in this app, and the
-   * alternative here is worse than a blank — "no such component" while the list is still in flight
+   * Pending first, as the page's own shape: "no such component" while the list is still in flight
    * says something false about a component that is about to appear.
    */
-  if (components.isPending) return null;
+  if (components.isPending) {
+    return (
+      <PageShell backButton={BACK} title="UI components">
+        <Loading label="Loading the component">
+          <ShimmerBar className="aspect-[2/1]" h="auto" radius={14} />
+        </Loading>
+        <LoadingRows className="mt-8" label="Loading its settings" rows={4} />
+      </PageShell>
+    );
+  }
 
   if (components.error) {
     return (
-      <PageShell backButton={BACK} title="Components">
-        <p className="mt-8 text-destructive text-sm" role="alert">
-          Couldn't load components. Reload the page.
-        </p>
+      <PageShell backButton={BACK} title="UI components">
+        <InlineNotice
+          onRetry={() => void components.refetch()}
+          retrying={components.isRefetching}
+          title="Couldn't load this component"
+        >
+          Check your connection, then try again.
+        </InlineNotice>
       </PageShell>
     );
   }
@@ -119,26 +139,22 @@ function RouteComponent() {
      * build no longer ships.
      */
     return (
-      <PageShell
-        backButton={BACK}
-        description="There is no component with that name."
-        title="No such component"
-      >
-        <Empty className="mt-12 min-h-[30dvh] border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>{name}</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              It may have been renamed, or this deployment no longer ships it.
-            </EmptyDescription>
-          </EmptyHeader>
-          <Button
-            render={<Link to="/admin/components" />}
-            size="sm"
-            variant="outline"
-          >
-            Back to components
-          </Button>
-        </Empty>
+      <PageShell backButton={BACK} title="No such component">
+        <PageEmpty
+          action={
+            <Button
+              render={<Link to="/admin/components" />}
+              size="sm"
+              variant="secondary"
+            >
+              Back to components
+            </Button>
+          }
+          icon={IconComponentsOff}
+          title={`There is no component named ${name}`}
+        >
+          It may have been renamed, or this deployment no longer ships it.
+        </PageEmpty>
       </PageShell>
     );
   }
@@ -165,6 +181,19 @@ function RouteComponent() {
     />
   );
 }
+
+/**
+ * The stage a preview is drawn on: the app's own ambient wash, so it follows the theme and the skin.
+ * The preview's own notice is written for a pale artwork, so its colour is set back to a token here.
+ *
+ * A component with nothing to draw here says so in one line, and a one-line notice does not need a
+ * stage half the screen tall: it gets a shallow one.
+ *
+ * The stage is the surface: an inset on the page with a hairline of its own, not a card holding a
+ * second card.
+ */
+const PREVIEW_STAGE =
+  "glass-backdrop relative aspect-[2/1] overflow-hidden rounded-card ring-1 ring-hairline ring-inset has-[.text-slate-700]:aspect-[4/1] max-sm:has-[.text-slate-700]:aspect-[3/1] [&_.text-slate-700]:text-muted-foreground [&_.text-slate-700]:text-sm";
 
 /** Which sub-dialog is open, if any. */
 type Sheet = "description" | "grants" | "functions" | null;
@@ -213,7 +242,7 @@ function SheetRow({
 }) {
   return (
     <Item
-      className="w-full text-left transition-colors hover:bg-muted/50"
+      className="w-full text-left"
       /*
        * No children on the render element. `useRender` merges props, and children given here would
        * replace the row's own — which is how this first drew as three empty rows. The button takes
@@ -254,7 +283,7 @@ function ComponentDetail({
   onSaveDraft,
 }: {
   component: ComponentRecord;
-  bots: { id: string; name: string }[];
+  bots: { id: string; name: string; avatarSeed: string }[];
   dataFunctions: DataFunctionSummary[];
   onSetGrant: (agentId: string, granted: boolean) => void;
   onSetFunction: (functionName: string, granted: boolean) => void;
@@ -296,17 +325,25 @@ function ComponentDetail({
       title={component.title}
     >
       {/*
-       * The render at the top of the page. Bordered and rounded rather than bleeding to the edges:
-       * inside a prose column that is what the tiles do, and a page has no dialog edge to reach for.
+       * The render at the top of the page, on a stage of its own. A built-in component with no
+       * sample has nothing to put on that stage, so it gets one line instead of an empty tile.
        */}
-      <div className="relative mt-8 aspect-[2/1] overflow-hidden rounded-lg border border-border bg-card">
-        <div className="absolute inset-0">
-          <SettingsItemBackground className="h-full w-full" />
+      {component.kind !== "sandboxed" &&
+      galleryComponent(component.name) &&
+      !galleryComponent(component.name)?.preview ? (
+        <InlineNotice tone="info">
+          This one is only drawn in a conversation, so there's no preview.
+        </InlineNotice>
+      ) : (
+        <div className={cn(PREVIEW_STAGE, surface.fadeIn)}>
+          <div className="absolute inset-0">
+            <AdminComponentPreview
+              kind={component.kind}
+              name={component.name}
+            />
+          </div>
         </div>
-        <div className="absolute inset-0 z-10">
-          <AdminComponentPreview kind={component.kind} name={component.name} />
-        </div>
-      </div>
+      )}
 
       <PageSection
         description="Describe this component and choose which Bots can display it."
@@ -321,7 +358,7 @@ function ComponentDetail({
             <>
               <Item size="sm">
                 <ItemMedia variant="icon">
-                  <IconAlertTriangle className="text-amber-600 dark:text-amber-400" />
+                  <IconAlertTriangle className="text-warning" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Not in this build</ItemTitle>
@@ -398,9 +435,7 @@ function ComponentDetail({
           </FactRow>
           <Separator />
           <FactRow icon={<IconCode />} label="Called as">
-            <code className="rounded bg-foreground/5 px-1.5 py-0.5 text-xs">
-              {component.name}
-            </code>
+            <CodeChip>{component.name}</CodeChip>
           </FactRow>
           <Separator />
           <FactRow icon={<IconClock />} label="Last changed">
@@ -432,22 +467,27 @@ function ComponentDetail({
               until the component is published.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4">
-            <Textarea
-              aria-label="Description"
-              onChange={(event) => setDraft(event.target.value)}
-              rows={6}
-              value={draft}
-            />
+          <DialogBody>
+            <Field>
+              <FieldLabel htmlFor="component-description">
+                Description
+              </FieldLabel>
+              <Textarea
+                id="component-description"
+                onChange={(event) => setDraft(event.target.value)}
+                rows={6}
+                value={draft}
+              />
+            </Field>
           </DialogBody>
-          <DialogFooter className="mt-4">
+          <DialogFooter>
             <Button
               onClick={() => {
                 setSheet(null);
                 setDraft(component.draftDescription);
               }}
               size="sm"
-              variant="ghost"
+              variant="outline"
             >
               Cancel
             </Button>
@@ -477,17 +517,26 @@ function ComponentDetail({
               apply right away.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4">
+          <DialogBody>
             {bots.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No Bots yet.</p>
+              <p className={cn(surface.inset, "p-4 text-muted-foreground")}>
+                No Bots yet. Create one and it shows here.
+              </p>
             ) : (
-              <div className="flex flex-col">
+              <div className={cn(surface.inset, "flex flex-col p-1")}>
                 {bots.map((bot, index) => {
                   const has = !withheld.has(bot.id);
                   return (
                     <div key={bot.id}>
-                      {index === 0 ? null : <Separator />}
+                      {index === 0 ? null : <div className={surface.divider} />}
                       <Item size="sm">
+                        <ItemMedia>
+                          <AbstractAvatar
+                            name={bot.name}
+                            seed={bot.avatarSeed}
+                            size={28}
+                          />
+                        </ItemMedia>
                         <ItemContent>
                           <ItemTitle>{bot.name}</ItemTitle>
                         </ItemContent>
@@ -506,8 +555,12 @@ function ComponentDetail({
               </div>
             )}
           </DialogBody>
-          <DialogFooter className="mt-4">
-            <Button onClick={() => setSheet(null)} size="sm">
+          <DialogFooter>
+            <Button
+              onClick={() => setSheet(null)}
+              size="sm"
+              variant="secondary"
+            >
               Done
             </Button>
           </DialogFooter>
@@ -528,19 +581,22 @@ function ComponentDetail({
               away.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="mt-4">
+          <DialogBody>
             {dataFunctions.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
+              <p className={cn(surface.inset, "p-4 text-muted-foreground")}>
                 This deployment has no data functions.
               </p>
             ) : (
-              <div className="flex flex-col">
+              <div className={cn(surface.inset, "flex flex-col p-1")}>
                 {dataFunctions.map((fn, index) => {
                   const has = heldFunctions.has(fn.name);
                   return (
                     <div key={fn.name}>
-                      {index === 0 ? null : <Separator />}
+                      {index === 0 ? null : <div className={surface.divider} />}
                       <Item size="sm">
+                        <ItemMedia variant="icon">
+                          <IconDatabase />
+                        </ItemMedia>
                         <ItemContent>
                           <ItemTitle>{fn.name}</ItemTitle>
                           <ItemDescription>{fn.description}</ItemDescription>
@@ -562,8 +618,12 @@ function ComponentDetail({
               </div>
             )}
           </DialogBody>
-          <DialogFooter className="mt-4">
-            <Button onClick={() => setSheet(null)} size="sm">
+          <DialogFooter>
+            <Button
+              onClick={() => setSheet(null)}
+              size="sm"
+              variant="secondary"
+            >
               Done
             </Button>
           </DialogFooter>

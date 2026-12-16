@@ -6,7 +6,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import {
   PageEmpty,
   PageRows,
@@ -20,8 +20,8 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { GlassSwitch } from "@/components/liquid";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   approvalInboxOptions,
@@ -40,7 +40,38 @@ import {
   ASK_FIRST_TITLE,
   HANDED_TO_YOU,
 } from "./ask-first-copy";
-import { HOST_LABELS, LabelSelect, RuleForm, RuleRow } from "./rules";
+import {
+  HOST_LABELS,
+  LabelSelect,
+  RuleForm,
+  RuleRow,
+  SELECT_ACTIONS,
+} from "./rules";
+
+/**
+ * A long section description cut to three lines behind "Read more", so the first control is not
+ * pushed below the fold on a phone. The whole text stays in the page for a screen reader.
+ */
+function ReadMore({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <span className={open ? "block" : "line-clamp-3"} id={id}>
+        {children}
+      </span>
+      <button
+        aria-controls={id}
+        aria-expanded={open}
+        className="mt-1 rounded-xs font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+        onClick={() => setOpen((prior) => !prior)}
+        type="button"
+      >
+        {open ? "Show less" : "Read more"}
+      </button>
+    </>
+  );
+}
 
 /**
  * The person's own approval settings: whether their Bots ask before changing things, and the rules
@@ -96,7 +127,10 @@ export function ApprovalSettings() {
       {me?.role === "admin" && !personal ? (
         <p className="mt-6 text-muted-foreground text-sm">
           Team settings and shared account requests are in{" "}
-          <Link className="underline underline-offset-4" to="/admin/approvals">
+          <Link
+            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+            to="/admin/approvals"
+          >
             Admin → Approvals
           </Link>
           .
@@ -110,12 +144,12 @@ export function ApprovalSettings() {
            * always asks on purpose: deleting a file there is an ordinary change, as the last sentence
            * says.
            */
-          <>
+          <ReadMore>
             {ALWAYS_ASKS} They also ask before every edit or command in a folder
             on your own computer. {HANDED_TO_YOU} Bots can create, edit, and
             delete files in their own workspace without asking, unless your
             settings or rules say so.
-          </>
+          </ReadMore>
         }
         title="Before a Bot acts"
       >
@@ -131,7 +165,7 @@ export function ApprovalSettings() {
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <Switch
+              <GlassSwitch
                 aria-label={ASK_FIRST_TITLE}
                 checked={inbox.data?.enabled ?? false}
                 disabled={inbox.isLoading || preferences.isPending}
@@ -159,7 +193,7 @@ export function ApprovalSettings() {
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Switch
+                  <GlassSwitch
                     // Named by its title alone and described by the sentence beside it, so the name
                     // stays short however long the description grows.
                     aria-describedby="auto-review-description"
@@ -189,7 +223,7 @@ export function ApprovalSettings() {
                     it runs.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
+                <ItemActions className={SELECT_ACTIONS}>
                   <LabelSelect
                     disabled={preferences.isPending}
                     label="Commands on your computer"
@@ -211,7 +245,10 @@ export function ApprovalSettings() {
             The strictest matching rule wins. An "ask" rule beats an "allow"
             rule.{personal ? " " : " Team rules are locked. "}Rules for one Bot
             are on{" "}
-            <Link className="underline underline-offset-4" to="/bots">
+            <Link
+              className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+              to="/bots"
+            >
               that Bot's page
             </Link>
             .
@@ -222,7 +259,7 @@ export function ApprovalSettings() {
         }
         title="Rules for every Bot"
       >
-        {saved === 0 ? (
+        {saved === 0 && !canAdd ? (
           <PageEmpty icon={IconChecklist} title="No rules yet" />
         ) : null}
         {saved > 0 || canAdd ? (
@@ -257,7 +294,16 @@ export function ApprovalSettings() {
             {canAdd ? (
               <>
                 {saved > 0 ? <Separator /> : null}
-                <RuleForm botField={false} label="Add a rule" save={addRule} />
+                <RuleForm
+                  botField={false}
+                  description={
+                    saved === 0
+                      ? "No rules yet. Add a tool or app, and what a Bot does before using it."
+                      : undefined
+                  }
+                  label="Add a rule"
+                  save={addRule}
+                />
               </>
             ) : null}
           </PageRows>

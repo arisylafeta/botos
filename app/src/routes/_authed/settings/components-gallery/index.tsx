@@ -1,17 +1,15 @@
+import { IconLayoutGrid } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ComponentPreview } from "@/components/component-preview";
-import { PageShell } from "@/components/layout/page-shell";
+import { PageEmpty, PageShell } from "@/components/layout/page-shell";
+import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
 import { SettingsItemBackground } from "@/components/settings/background";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { InlineNotice } from "@/components/states";
 import { componentListQueryOptions } from "@/lib/components/queries";
 import { galleryComponent } from "@/lib/copilot/gallery-registry";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { cn } from "@/lib/utils";
 
 /**
  * What a Bot can draw, for the person it draws for.
@@ -61,57 +59,111 @@ function RouteComponent() {
 
   return (
     <PageShell description={words.intro} title="Components gallery">
-      {components.isPending ? null : components.error ? (
-        <p className="mt-12 text-destructive text-sm" role="alert">
-          Couldn't load components. Reload the page.
-        </p>
+      {components.isPending ? (
+        <GalleryLoading />
+      ) : components.error ? (
+        <InlineNotice
+          onRetry={() => void components.refetch()}
+          retrying={components.isFetching}
+        >
+          Couldn't load components.
+        </InlineNotice>
       ) : published?.length === 0 ? (
-        <Empty className="mt-12 min-h-[30dvh] border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>{words.emptyTitle}</EmptyTitle>
-            <EmptyDescription className="text-pretty">
-              {words.empty}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <PageEmpty icon={IconLayoutGrid} title={words.emptyTitle}>
+          {words.empty}
+        </PageEmpty>
       ) : (
-        <div className="mt-12 grid w-full grid-cols-1 gap-4 md:grid-cols-2">
-          {published?.map((component) => (
-            /*
-             * No status dot, unlike the Admin tiles. Everything listed here is published by
-             * definition, so a dot saying so would be the same mark on every tile.
-             */
-            <Link
-              className="flex aspect-square flex-col overflow-hidden rounded-lg border border-border bg-card text-left outline-none transition-colors hover:border-ring focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              data-testid={`gallery-${component.name}`}
-              key={component.name}
-              params={{ name: component.name }}
-              to="/settings/components-gallery/$name"
-            >
-              <div className="min-h-28 p-4">
-                <h4 className="line-clamp-1 font-medium text-sm">
-                  {component.title}
-                </h4>
-                <p className="mt-2 line-clamp-2 text-muted-foreground text-xs">
-                  {galleryComponent(component.name)?.summary ??
-                    component.publishedDescription}
-                </p>
-              </div>
-              <div className="relative flex-1">
-                <div className="absolute top-0 left-0 h-full w-full p-3">
-                  <SettingsItemBackground className="h-full w-full rounded-md" />
+        <div className={GRID}>
+          {published?.map((component) => {
+            const summary =
+              galleryComponent(component.name)?.summary ??
+              component.publishedDescription;
+            return (
+              /*
+               * No status mark, unlike the Admin tiles. Everything listed here is published by
+               * definition, so a pill saying so would be the same mark on every tile.
+               *
+               * The radii are concentric: a 16px card, 4px of padding, a 12px preview.
+               */
+              <Link
+                className="liquid-card liquid-focus liquid-press flex flex-col rounded-2xl p-1 text-left transition-[background-color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_4%)]"
+                data-testid={`gallery-${component.name}`}
+                key={component.name}
+                params={{ name: component.name }}
+                to="/settings/components-gallery/$name"
+              >
+                <div className={PREVIEW}>
+                  <SettingsItemBackground className="absolute inset-0 h-full w-full" />
+                  <div className="absolute inset-0">
+                    <ComponentPreview
+                      kind={component.kind}
+                      name={component.name}
+                    />
+                  </div>
                 </div>
-                <div className="absolute top-0 left-0 z-10 h-full w-full p-3">
-                  <ComponentPreview
-                    kind={component.kind}
-                    name={component.name}
-                  />
+                <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
+                  <h2
+                    className="truncate font-medium text-sm"
+                    title={component.title}
+                  >
+                    {component.title}
+                  </h2>
+                  {/* Two lines always, so every tile in a row is the same height. */}
+                  <p
+                    className="line-clamp-2 min-h-[2lh] text-muted-foreground text-xs leading-relaxed max-sm:text-sm"
+                    title={summary ?? undefined}
+                  >
+                    {summary}
+                  </p>
                 </div>
-              </div>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       )}
     </PageShell>
+  );
+}
+
+/** Two tiles across, one on a phone, 12px apart. `PageShell` gives the gap under the header. */
+const GRID = "grid w-full grid-cols-1 gap-3 sm:grid-cols-2";
+
+/**
+ * A tile's preview: a 12px inset on the wash, wider than tall so a phone's single column of tiles
+ * is not a column of squares, and wider still on a phone, where a full-width 16:10 tile was 220px
+ * of wash around a small drawing. The notice a preview can show instead of a drawing was written for
+ * pale artwork, so here it takes the muted text colour, which reads on the wash in both themes.
+ */
+const PREVIEW =
+  "relative aspect-[16/10] overflow-hidden rounded-lg max-sm:aspect-[5/2] [&_.text-slate-700]:text-muted-foreground";
+
+/** The grid's own shape while the list loads: four tiles of the same size, so nothing shifts. */
+function GalleryLoading() {
+  return (
+    <Loading
+      className={cn(GRID, "liquid-fade-in [animation-delay:150ms]")}
+      label="Loading components"
+    >
+      {["a", "b", "c", "d"].map((key) => (
+        <div
+          aria-hidden="true"
+          className="liquid-card flex flex-col rounded-2xl p-1"
+          key={key}
+        >
+          <ShimmerBar
+            className="aspect-[16/10] max-sm:aspect-[5/2]"
+            h="auto"
+            radius={12}
+          />
+          <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
+            <ShimmerText lineHeight="1lh" w="40%" />
+            <div className="flex min-h-[2lh] flex-col text-xs leading-relaxed max-sm:text-sm">
+              <ShimmerText h={10} lineHeight="1lh" w="90%" />
+              <ShimmerText h={10} lineHeight="1lh" w="60%" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </Loading>
   );
 }

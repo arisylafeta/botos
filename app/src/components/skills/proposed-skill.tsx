@@ -1,7 +1,9 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { FieldError } from "@/components/connections/liquid-parts";
 import { Badge, GalleryFrame } from "@/components/gallery/frame";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { SkillFormValues } from "@/lib/skills/form";
 import {
   checkProposal,
@@ -9,6 +11,7 @@ import {
   skillCardAnswer,
   wasSaved,
 } from "@/lib/skills/proposal";
+import { cn } from "@/lib/utils";
 
 /**
  * The skill a Bot has written, put in front of the person before it is saved.
@@ -69,7 +72,7 @@ export function ProposedSkillCard({
         action={<Badge tone="neutral">Done</Badge>}
         title={titleFor(args.slug, replaces)}
       >
-        <p className="text-sm">{result}</p>
+        <p className="text-pretty text-sm leading-relaxed">{result}</p>
         {args.slug && wasSaved(result) && !personal ? (
           <PutItOnABot slug={args.slug} />
         ) : null}
@@ -80,7 +83,9 @@ export function ProposedSkillCard({
   if (!respond) {
     return (
       <GalleryFrame title={titleFor(args.slug, replaces)}>
-        <p className="text-sm text-muted-foreground">Writing the skill…</p>
+        <p className="liquid-shimmer-text text-muted-foreground text-sm">
+          Writing the skill…
+        </p>
       </GalleryFrame>
     );
   }
@@ -122,7 +127,7 @@ export function ProposedSkillCard({
       }
       title={titleFor(values.slug, replaces)}
     >
-      <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl className="grid grid-cols-[minmax(0,6rem)_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="truncate text-muted-foreground">Command</dt>
         <dd className="min-w-0 break-words font-mono">/{values.slug}</dd>
         <dt className="truncate text-muted-foreground">Title</dt>
@@ -143,31 +148,29 @@ export function ProposedSkillCard({
         ) : null}
       </dl>
 
-      <p className="mt-3 text-muted-foreground text-xs">Instructions</p>
+      <p className="mt-4 font-medium text-muted-foreground text-xs">
+        Instructions
+      </p>
       {/* Scrolled rather than clamped: this is the part worth reading before agreeing to it. */}
-      <p className="mt-1 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+      <p className="liquid-inset mt-1.5 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-[var(--radius-lg)] px-3 py-2.5 text-sm leading-relaxed">
         {values.instructions}
       </p>
 
       {values.tools.length > 0 ? (
-        <p className="mt-2 text-muted-foreground text-xs">
+        <p className="mt-2 text-pretty text-muted-foreground text-xs max-sm:text-sm">
           Naming a tool doesn't give access. A Bot can only use these if it
           already has them.
         </p>
       ) : null}
 
-      {refusal ? (
-        <p className="mt-3 text-destructive text-sm" role="alert">
-          {refusal}
-        </p>
-      ) : null}
+      {refusal ? <FieldError className="mt-3">{refusal}</FieldError> : null}
 
       <div className="mt-4 flex justify-end gap-2">
         <Button
           disabled={Boolean(sending)}
           onClick={() => void decline()}
           size="sm"
-          variant="outline"
+          variant="ghost"
         >
           {sending === "decline" ? "…" : "Don't save"}
         </Button>
@@ -198,12 +201,17 @@ function titleFor(
 /** Where the remaining step happens. A skill on no Bot is inert, and saying so beats implying done. */
 function PutItOnABot({ slug }: { slug: string }) {
   return (
+    // A link, drawn as the button it behaves like.
     <Link
-      className="mt-2 inline-block text-sm underline underline-offset-4"
+      className={cn(
+        buttonVariants({ size: "sm", variant: "secondary" }),
+        "mt-3",
+      )}
       search={{ edit: slug }}
       to="/skills"
     >
       Put it on a Bot
+      <IconChevronRight aria-hidden="true" />
     </Link>
   );
 }
@@ -241,7 +249,7 @@ function Unwritable({
       action={<Badge tone="negative">Not saved</Badge>}
       title="Skill"
     >
-      <p className="text-sm">
+      <p className="text-pretty text-sm leading-relaxed">
         The Bot's draft wasn't a valid skill. Nothing was saved, and the Bot
         knows what to fix.
       </p>

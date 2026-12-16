@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ForATeam, useEdition } from "@/components/edition/for-a-team";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageSection } from "@/components/layout/page-shell";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import {
   setCapabilityMutationOptions,
   setEnterpriseSettingMutationOptions,
@@ -42,11 +44,14 @@ export type Controls = {
 export function ControlsSection({
   title,
   description,
+  loadingRows = 2,
   children,
 }: {
   /** Absent on a page whose only section this is: the page title already names it. */
   title?: string;
   description?: ReactNode | ((data: EnterpriseOverview) => ReactNode);
+  /** How many rows the section holds once read, so its placeholder is about as tall. */
+  loadingRows?: number;
   children: (controls: Controls) => ReactNode;
 }) {
   const edition = useEdition();
@@ -72,7 +77,12 @@ export function ControlsSection({
     ) : (
       <ForATeam />
     );
-  if (overview.isPending) return null;
+  if (overview.isPending)
+    return (
+      <PageSection title={title}>
+        <LoadingRows label="Loading settings" rows={loadingRows} />
+      </PageSection>
+    );
   /*
    * These sections sit on pages with work of their own (Plugins, Audit, Computers), so one that
    * cannot read its settings says so in place. An answer without settings is treated the same,
@@ -81,9 +91,14 @@ export function ControlsSection({
   if (overview.error || !overview.data?.settings)
     return (
       <PageSection title={title}>
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          Couldn't load these settings. Reload the page.
-        </p>
+        <InlineNotice
+          className="mt-3"
+          onRetry={() => void overview.refetch()}
+          retrying={overview.isRefetching}
+          title="Couldn't load these settings"
+        >
+          Check your connection, then try again.
+        </InlineNotice>
       </PageSection>
     );
   const failure = setCapability.error ?? setSetting.error;
@@ -97,9 +112,7 @@ export function ControlsSection({
       title={title}
     >
       {failure ? (
-        <p className="mt-4 text-destructive text-sm" role="alert">
-          {failure.message}
-        </p>
+        <InlineNotice className="mt-3">{failure.message}</InlineNotice>
       ) : null}
       {children({
         data: overview.data,

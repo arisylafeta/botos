@@ -1,7 +1,7 @@
 import {
-  IconCheck,
+  IconChevronDown,
+  IconCircleCheckFilled,
   IconCode,
-  IconShieldX,
   IconSparkles,
 } from "@tabler/icons-react";
 import {
@@ -12,18 +12,25 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { PrimaryButton } from "@/components/liquid";
 import {
   DescribeRule,
   type WrittenRule,
 } from "@/components/boundaries/describe-rule";
+import {
+  BoundariesNotSetUp,
+  boundariesNotSetUp,
+  InsetNotice,
+} from "@/components/boundaries/inset";
+import { ruleIcon } from "@/components/boundaries/rule-icon";
 import { RulePreview } from "@/components/boundaries/rule-preview";
 import { RuleReading } from "@/components/boundaries/rule-reading";
 import {
   PageCard,
-  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { CodeChip, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -32,15 +39,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
+import { ItemMedia } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 import {
   RULE_ATTRIBUTES,
@@ -54,6 +53,7 @@ import {
   actionPolicyQueryOptions,
   policyDryRunQueryOptions,
 } from "@/lib/computers/queries";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/admin/boundaries_/new")({
   component: NewRulePage,
@@ -210,6 +210,15 @@ function NewRulePage() {
     { key: "custom", value: "custom" },
   ];
 
+  /* A deployment with no boundary has nowhere to keep a rule, so it is not offered the form. */
+  if (boundariesNotSetUp(stored.error)) {
+    return (
+      <PageShell backButton={BACK} title="Add rule">
+        <BoundariesNotSetUp />
+      </PageShell>
+    );
+  }
+
   return (
     <PageShell
       backButton={BACK}
@@ -217,8 +226,13 @@ function NewRulePage() {
       title="Add rule"
     >
       <PageSection title="Start from">
-        <PageRows>
-          {options.map((option, index) => {
+        {/*
+         * Tiles, not rows: these are picked out by their mark and chosen between, not read down as a
+         * list. Describing it leads and takes the full width; the ready-made rules and writing one
+         * yourself pair up under it.
+         */}
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {options.map((option) => {
             const custom = option.value === "custom";
             const describe = option.value === "describe";
             const template =
@@ -227,58 +241,63 @@ function NewRulePage() {
             const taken = template
               ? policy?.deny.includes(template.rule)
               : false;
+            const Icon = template
+              ? ruleIcon(template.rule)
+              : describe
+                ? IconSparkles
+                : IconCode;
             return (
-              <div key={option.key}>
-                <Item
-                  aria-pressed={selected}
-                  render={<button disabled={taken} type="button" />}
-                  onClick={() => choose(option.value)}
-                  size="sm"
-                >
-                  <ItemMedia variant="icon">
-                    {describe ? (
-                      <IconSparkles />
-                    ) : custom ? (
-                      <IconCode />
-                    ) : (
-                      <IconShieldX />
-                    )}
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>
-                      {template
-                        ? template.name
-                        : describe
-                          ? "Describe it in words"
-                          : "Write your own"}
-                    </ItemTitle>
-                    <ItemDescription>
-                      {template
-                        ? taken
-                          ? "Already one of your rules."
-                          : template.description
-                        : describe
-                          ? "Say what no Bot may do, and your model writes the rule."
-                          : "Describe the action yourself, in CEL."}
-                    </ItemDescription>
-                  </ItemContent>
-                  {selected ? (
-                    <ItemActions>
-                      <IconCheck className="size-4" />
-                    </ItemActions>
-                  ) : null}
-                </Item>
-                {index !== options.length - 1 && <Separator />}
-              </div>
+              <button
+                aria-pressed={selected}
+                className={cn(
+                  surface.card,
+                  surface.pressable,
+                  "flex min-h-16 flex-row items-start gap-3 p-3 text-left disabled:pointer-events-none disabled:opacity-50",
+                  "aria-pressed:border-[color-mix(in_oklch,var(--ring)_55%,transparent)] aria-pressed:bg-[color-mix(in_oklch,var(--ring)_7%,var(--glass-card-fill))]",
+                  describe && "sm:col-span-2",
+                )}
+                disabled={taken}
+                key={option.key}
+                onClick={() => choose(option.value)}
+                type="button"
+              >
+                <ItemMedia variant="icon">
+                  <Icon />
+                </ItemMedia>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="font-medium text-sm leading-snug">
+                    {template
+                      ? template.name
+                      : describe
+                        ? "Describe it in words"
+                        : "Write your own"}
+                  </span>
+                  <span className="text-pretty text-muted-foreground text-xs leading-snug max-sm:text-sm">
+                    {template
+                      ? taken
+                        ? "Already one of your rules."
+                        : template.description
+                      : describe
+                        ? "Say what no Bot may do, and your model writes the rule."
+                        : "Describe the action yourself, in CEL."}
+                  </span>
+                </span>
+                {selected ? (
+                  <IconCircleCheckFilled
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-ring"
+                  />
+                ) : null}
+              </button>
             );
           })}
-        </PageRows>
+        </div>
       </PageSection>
 
       {chosen ? (
         <PageSection title="The rule">
           <form
-            className="mt-4"
+            className="mt-3"
             noValidate
             onKeyDown={(event) => {
               // Enter in a field submits the form, but not the Enter that confirms a composed
@@ -295,6 +314,7 @@ function NewRulePage() {
               footer={
                 <>
                   <Button
+                    className="h-10 px-4"
                     render={(props) => (
                       <Link {...props} to="/admin/boundaries" />
                     )}
@@ -302,12 +322,13 @@ function NewRulePage() {
                   >
                     Cancel
                   </Button>
-                  <Button
+                  <PrimaryButton
                     disabled={!ready || savePolicy.isPending}
+                    size="md"
                     type="submit"
                   >
                     {savePolicy.isPending ? "Adding…" : "Add rule"}
-                  </Button>
+                  </PrimaryButton>
                 </>
               }
             >
@@ -348,7 +369,7 @@ function NewRulePage() {
                   <Textarea
                     autoCapitalize="off"
                     autoCorrect="off"
-                    className="min-h-20 font-mono text-xs"
+                    className="min-h-24 font-mono text-xs leading-relaxed md:text-xs"
                     id="rule-expression"
                     onChange={(event) => setRule(event.target.value)}
                     placeholder='tool.name == "computer_click" && contains(element.name, "delete")'
@@ -361,9 +382,7 @@ function NewRulePage() {
                     </p>
                   ) : null}
                   {chosen !== "custom" && chosen !== "describe" ? (
-                    <p className="text-amber-600 text-sm dark:text-amber-500">
-                      {chosen.cost}
-                    </p>
+                    <InsetNotice tone="warning">{chosen.cost}</InsetNotice>
                   ) : null}
                   {written ? (
                     <RuleReading rule={rule} written={written} />
@@ -380,9 +399,7 @@ function NewRulePage() {
                * twice: the sentence is on screen, beside the rule it is about.
                */}
               {problem && problem !== preview.error?.message ? (
-                <p className="mt-5 text-destructive text-sm" role="alert">
-                  {problem}
-                </p>
+                <InsetNotice className="mt-5">{problem}</InsetNotice>
               ) : null}
             </PageCard>
           </form>
@@ -398,29 +415,46 @@ function NewRulePage() {
  */
 function RuleReference() {
   return (
-    <details className="text-sm">
-      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+    <details className={cn(surface.inset, "group/reference text-sm")}>
+      <summary
+        className={cn(
+          surface.focus,
+          "flex min-h-10 cursor-pointer list-none flex-row items-center justify-between gap-2 rounded-[inherit] px-3 text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden",
+        )}
+      >
         What a rule can check
+        <IconChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 transition-transform duration-fast group-open/reference:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        {RULE_ATTRIBUTES.map((attribute) => (
-          <div className="contents" key={attribute.name}>
-            <dt>
-              <code className="font-mono text-xs">{attribute.name}</code>
-            </dt>
-            <dd className="text-muted-foreground">{attribute.meaning}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-3 text-muted-foreground">
-        A rule that names something an action doesn't have, such as{" "}
-        <code className="font-mono text-xs">key</code> on a click, counts as a
-        match. Name the tool first so the rest is only checked where it applies:{" "}
-        <code className="font-mono text-xs">
-          tool.name == "computer_key" && key == "Enter"
-        </code>
-        .
-      </p>
+      <div className="px-3 pb-3">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr]">
+          {RULE_ATTRIBUTES.map((attribute) => (
+            <div
+              className="flex flex-col gap-0.5 sm:contents"
+              key={attribute.name}
+            >
+              <dt>
+                <CodeChip className="text-xs">{attribute.name}</CodeChip>
+              </dt>
+              <dd className="text-pretty text-muted-foreground leading-snug">
+                {attribute.meaning}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-pretty text-muted-foreground leading-relaxed">
+          A rule that names something an action doesn't have, such as{" "}
+          <CodeChip className="text-xs">key</CodeChip> on a click, counts as a
+          match. Name the tool first so the rest is only checked where it
+          applies:{" "}
+          <CodeChip className="text-xs">
+            tool.name == "computer_key" && key == "Enter"
+          </CodeChip>
+          .
+        </p>
+      </div>
     </details>
   );
 }

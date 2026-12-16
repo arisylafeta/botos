@@ -1,21 +1,48 @@
 import {
+  IconAlertTriangle,
   IconArrowUpRight,
+  IconBook,
+  IconBox,
+  IconBrandWindows,
   IconChevronRight,
   IconExternalLink,
+  IconEye,
+  IconId,
+  IconKey,
+  IconLink,
+  IconPencil,
+  IconPlugOff,
   IconPuzzle,
+  IconRefresh,
+  IconRoute,
+  IconServer,
+  IconShare,
   IconTool,
+  IconUserCircle,
+  IconUsers,
+  IconUsersGroup,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { useState } from "react";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ASK_FIRST_TITLE } from "@/components/approvals/ask-first-copy";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { AppMark } from "@/components/manage/app-mark";
+import {
+  CodeChip,
+  InlineNotice,
+  StatusPill,
+  surface,
+} from "@/components/manage/liquid-parts";
 import { AccessRequestsSection } from "@/components/plugins/access-requests";
 import { AccountModeDialog } from "@/components/plugins/account-mode-dialog";
 import {
@@ -42,6 +69,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -83,6 +111,7 @@ import {
 } from "@/lib/plugins/shared-use";
 import { toolInWords, toolName } from "@/lib/plugins/tool-words";
 import { toolsListError } from "@/lib/plugins/tools-error";
+import { cn } from "@/lib/utils";
 
 /**
  * One vendor: what it needs from this deployment, and which Bots hold its tools.
@@ -94,6 +123,14 @@ import { toolsListError } from "@/lib/plugins/tools-error";
  *
  * Drawn under Admin in the team edition and under Settings in the personal one: see `manage-paths`.
  */
+
+/**
+ * Where a row stands, at its end. One element at every width: beside the text from a tablet up, and
+ * on a phone the row's last line, under the text and starting where the text starts (32px mark, 12px
+ * gap), pulled up so it reads as that row's own line and never takes the name's width.
+ */
+const ROW_STANDING =
+  "flex shrink-0 flex-row flex-wrap items-center gap-2 max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11";
 
 /** Which of the four dialogs is open, or none. */
 type OpenDialog = "token" | "client" | "instance" | "grant" | null;
@@ -141,7 +178,7 @@ function BotApprovalText({
   const app = exposure.data?.apps.find((one) => one.serverId === serverId);
   if (!app) return null;
   return (
-    <span className="text-muted-foreground text-xs">
+    <span className="text-muted-foreground text-xs max-sm:hidden">
       {app.approval ? describeApproval(app.approval) : "Not approved"}
     </span>
   );
@@ -213,6 +250,45 @@ export function connectionKindFor(
 }
 
 /**
+ * One tickbox of the grant dialog as a row: the whole line is the label, so the target is the row's
+ * width and 40px tall, not a 16px square.
+ */
+function GrantOption({
+  checked,
+  children,
+  id,
+  mono = false,
+  onToggle,
+}: {
+  checked: boolean;
+  children: React.ReactNode;
+  id: string;
+  /** A stored tool name, which is read as code. */
+  mono?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <label
+      className={cn(
+        surface.row,
+        "flex min-h-10 cursor-pointer flex-row items-center gap-3 px-2.5 py-2",
+      )}
+      htmlFor={id}
+    >
+      <Checkbox checked={checked} id={id} onCheckedChange={onToggle} />
+      <span
+        className={cn(
+          "min-w-0 break-all text-sm",
+          mono && "font-mono text-[0.8125rem]",
+        )}
+      >
+        {children}
+      </span>
+    </label>
+  );
+}
+
+/**
  * A row whose whole content is connection state, standing in for it when it could not be read.
  *
  * DRAWN BY BOTH ROWS THAT READ `/api/plugins/connections` — the brokered account and the
@@ -233,9 +309,12 @@ function ConnectionStateUnreadable() {
   const paths = useManagePaths();
   return (
     <Item size="sm">
+      <ItemMedia variant="icon">
+        <IconUserCircle />
+      </ItemMedia>
       <ItemContent>
         <ItemTitle>Your account</ItemTitle>
-        <ItemDescription role="alert">
+        <ItemDescription className="line-clamp-none" role="alert">
           Couldn't load whether you've connected an account here. Reload the
           page, or check {paths.deploymentName}'s logs if it keeps happening.
         </ItemDescription>
@@ -354,6 +433,7 @@ export function PluginPage({
     ...report,
   });
   const navigate = useNavigate();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const remove = useMutation({
     ...removePluginServerMutationOptions(queryClient),
     ...report,
@@ -425,6 +505,7 @@ export function PluginPage({
     id: agent.id,
     name: agent.name,
     hidden: agent.hidden,
+    avatarSeed: agent.avatarSeed,
   }));
   /*
    * Every Bot this admin can see, hidden ones included. The mode-switch dialog's dry run can name
@@ -447,6 +528,25 @@ export function PluginPage({
     !server.entraScope &&
     !server.hasCredential;
   const title = entry?.title ?? server?.title ?? key;
+  /*
+   * Turning an app off deletes every grant on its tools, and turning it back on does not bring them
+   * back, so the switch asks first. Asked every time: the grants are not always on this page to see.
+   */
+  const turnOff = async () => {
+    const holders = new Set(
+      (server?.tools ?? []).flatMap((tool) => tool.grantedTo),
+    ).size;
+    const agreed = await confirm({
+      title: `Turn off ${title}?`,
+      description:
+        holders > 0
+          ? `${holders === 1 ? "One Bot loses" : `${holders} Bots lose`} access to its tools. Turning it back on doesn't give that access back.`
+          : "No Bot can use its tools until it's turned on again and given them.",
+      confirmLabel: "Turn off",
+      tone: "destructive",
+    });
+    if (agreed) remove.mutate(key);
+  };
 
   /* Bound once because the brokered row below is told it twice — once inside the whole
      disconnected sentence and once on its own — and two copies of it would drift. */
@@ -593,15 +693,22 @@ export function PluginPage({
     }
   };
 
+  const back = { label: paths.pluginsLabel, linkProps: paths.plugins() };
+
   /*
-   * Nothing rather than a placeholder, so no sentence asserts anything while the fetch is open —
+   * The page's own shape and no sentence, so nothing is asserted while the fetch is open —
    * AND BOTH READS ARE WAITED FOR. `recorded`, `verified`, `verifiedAt`, `probe` and `checkable`
    * all come off the connections read and this gated on `plugins` alone, so a connections read
    * still in flight drew the brokered row with the whole of its state defaulted to "you have never
    * connected this". The personal screen had the identical gap; see its own note.
    */
   if (plugins.isPending || connections.isPending) {
-    return <PageShell title="App">{null}</PageShell>;
+    return (
+      <PageShell backButton={back} title="App">
+        <LoadingRows label="Loading this app" media="icon" rows={2} />
+        <LoadingRows className="mt-12" label="Loading its tools" rows={3} />
+      </PageShell>
+    );
   }
   /*
    * Gated on the plugin list having ARRIVED, the guard the per-Bot grant screen already keeps
@@ -613,22 +720,22 @@ export function PluginPage({
    */
   if (!plugins.data) {
     return (
-      <PageShell
-        backButton={{ label: paths.pluginsLabel, linkProps: paths.plugins() }}
-        title={paths.pluginsLabel}
-      >
-        <p className="mt-12 text-destructive text-sm" role="alert">
+      <PageShell backButton={back} title={paths.pluginsLabel}>
+        <InlineNotice
+          onRetry={() => void plugins.refetch()}
+          retrying={plugins.isRefetching}
+        >
           {personal
             ? "Couldn't load your apps. Reload the page."
             : "Couldn't load apps. Reload the page."}
-        </p>
+        </InlineNotice>
       </PageShell>
     );
   }
   if (!(entry || server)) {
     return (
       <PageShell
-        backButton={{ label: paths.pluginsLabel, linkProps: paths.plugins() }}
+        backButton={back}
         description={
           personal
             ? "There is no app with that name."
@@ -654,16 +761,45 @@ export function PluginPage({
     .filter((bot) => selectedBots.has(bot.id))
     .map((bot) => bot.name);
 
+  /*
+   * Where this app stands, in two words beside its name: the one thing an administrator arriving
+   * from the list wants confirmed before reading any row. A fault first, then a step that is
+   * still missing, then plain on or off. Routines has no standing to report: it is always on, and
+   * its first row says so.
+   */
+  const needsSetup =
+    server !== undefined &&
+    ((auth === "deployment-bearer" && !server.hasCredential && !openByUrl) ||
+      (auth === "user-oauth" &&
+        !server.hasCredential &&
+        !server.dynamicClient));
+  const standing = alwaysOn ? null : !server ? (
+    <StatusPill>Off</StatusPill>
+  ) : server.lastError ? (
+    <StatusPill tone="danger">Needs attention</StatusPill>
+  ) : needsSetup ? (
+    <StatusPill tone="warning">Needs setup</StatusPill>
+  ) : (
+    <StatusPill dot tone="success">
+      On
+    </StatusPill>
+  );
+  const mark = (
+    <ItemMedia>
+      <AppMark id={key} logo={server?.logo} name={title} />
+    </ItemMedia>
+  );
+
   return (
     <PageShell
-      backButton={{ label: paths.pluginsLabel, linkProps: paths.plugins() }}
+      action={standing}
+      backButton={back}
       description={entry?.summary ?? server?.summary}
       title={title}
     >
+      {/* One notice for every refused write on this page, where the eye already is: under the title. */}
       {error ? (
-        <p className="break-words text-destructive text-sm" role="alert">
-          {error}
-        </p>
+        <InlineNotice className="break-words">{error}</InlineNotice>
       ) : null}
 
       {/*
@@ -684,6 +820,7 @@ export function PluginPage({
            */}
           {alwaysOn ? (
             <Item size="sm">
+              {mark}
               <ItemContent>
                 <ItemTitle>Always on</ItemTitle>
                 <ItemDescription>
@@ -693,32 +830,35 @@ export function PluginPage({
             </Item>
           ) : personal && !server ? (
             <Item size="sm">
+              {mark}
               <ItemContent>
-                <ItemTitle>Add {title}</ItemTitle>
-                <ItemDescription>
+                <ItemTitle>{`Add ${title}`}</ItemTitle>
+                <ItemDescription className="line-clamp-none">
                   Connect it to give your Bots its tools. Bots can read with it
                   right away, and ask you before they change anything.
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Button
+                {/* The page's one primary action while the app is not yet added. */}
+                <PrimaryButton
+                  size="sm"
                   aria-label={`Connect ${title}`}
                   disabled={addCurated.isPending || connectSelf.isPending}
                   onClick={() => void connectNew()}
-                  size="sm"
                   type="button"
                 >
                   Connect
-                </Button>
+                </PrimaryButton>
               </ItemActions>
             </Item>
           ) : (
             <Item size="sm">
+              {mark}
               <ItemContent>
                 <ItemTitle>
                   {personal ? "Turned on" : "Enable for this deployment"}
                 </ItemTitle>
-                <ItemDescription>
+                <ItemDescription className="line-clamp-none">
                   {personal
                     ? "Your Bots can use its tools. Turning this off removes it and every Bot's access to its tools."
                     : server
@@ -737,7 +877,7 @@ export function PluginPage({
                   onCheckedChange={(next) => {
                     setError(null);
                     if (next) void add();
-                    else remove.mutate(key);
+                    else void turnOff();
                   }}
                 />
               </ItemActions>
@@ -757,9 +897,12 @@ export function PluginPage({
             <>
               <Separator />
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconUsers />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Whose account</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="line-clamp-none">
                     {server.accountMode === "shared"
                       ? server.sharedOnly
                         ? "One shared account for everyone. It signs in with this deployment's own client, so it can't be made personal."
@@ -810,9 +953,12 @@ export function PluginPage({
             <>
               <Separator />
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconShare />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Bot owners can give it to their Bots</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="line-clamp-none">
                     {server.ownerGrants !== "any"
                       ? "Only an admin can give it to a Bot."
                       : shared
@@ -909,6 +1055,9 @@ export function PluginPage({
                * already owns — there is no vendor to authenticate to and no credential to store.
                */
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconBox />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Connection</ItemTitle>
                   <ItemDescription>
@@ -916,11 +1065,9 @@ export function PluginPage({
                     {paths.deploymentName}, on its own data.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
-                    Built in
-                  </span>
-                </ItemActions>
+                <div className={ROW_STANDING}>
+                  <StatusPill>Built in</StatusPill>
+                </div>
               </Item>
             ) : null}
 
@@ -931,9 +1078,12 @@ export function PluginPage({
                * reads it from — not here, per app, by hand.
                */
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconRoute />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>How this is reached</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="line-clamp-none">
                     {
                       brokeredReach(
                         provider,
@@ -943,11 +1093,11 @@ export function PluginPage({
                     }
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
+                <div className={ROW_STANDING}>
+                  <StatusPill>
                     {brokeredReach(provider, brokeredApp).badge}
-                  </span>
-                </ItemActions>
+                  </StatusPill>
+                </div>
               </Item>
             ) : null}
 
@@ -959,21 +1109,27 @@ export function PluginPage({
                * shape over a server that never sends one.
                */
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconBrandWindows />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>How this is reached</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className="line-clamp-none">
                     As the person asking, through their Microsoft sign-in. There
                     is no token to paste.
                   </ItemDescription>
-                  <code className="mt-1 block break-all font-mono text-muted-foreground text-xs">
+                  <code
+                    className={cn(
+                      surface.inset,
+                      "mt-1.5 block select-all break-all rounded-[8px] px-2.5 py-1.5 font-mono text-[0.8125rem]",
+                    )}
+                  >
                     {server?.entraScope}
                   </code>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
-                    Microsoft Entra
-                  </span>
-                </ItemActions>
+                <div className={ROW_STANDING}>
+                  <StatusPill>Microsoft Entra</StatusPill>
+                </div>
               </Item>
             ) : null}
 
@@ -984,6 +1140,9 @@ export function PluginPage({
                 }
                 size="sm"
               >
+                <ItemMedia variant="icon">
+                  <IconKey />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Access token</ItemTitle>
                   <ItemDescription>
@@ -992,14 +1151,24 @@ export function PluginPage({
                       : "Sent with every call to this vendor."}
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
+                <div className={ROW_STANDING}>
+                  <StatusPill
+                    tone={
+                      server?.hasCredential
+                        ? "success"
+                        : openByUrl
+                          ? "neutral"
+                          : "warning"
+                    }
+                  >
                     {server?.hasCredential
                       ? "Saved"
                       : openByUrl
                         ? "None needed"
                         : "Not set"}
-                  </span>
+                  </StatusPill>
+                </div>
+                <ItemActions>
                   <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </ItemActions>
               </Item>
@@ -1012,6 +1181,9 @@ export function PluginPage({
                * or secret for an administrator to hold, let alone paste.
                */
               <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconId />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>OAuth client</ItemTitle>
                   <ItemDescription>
@@ -1019,11 +1191,9 @@ export function PluginPage({
                     vendor on first connect. There is nothing to paste.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
-                    Self-registered
-                  </span>
-                </ItemActions>
+                <div className={ROW_STANDING}>
+                  <StatusPill>Self-registered</StatusPill>
+                </div>
               </Item>
             ) : null}
 
@@ -1034,6 +1204,9 @@ export function PluginPage({
                 }
                 size="sm"
               >
+                <ItemMedia variant="icon">
+                  <IconId />
+                </ItemMedia>
                 <ItemContent>
                   <ItemTitle>OAuth client</ItemTitle>
                   <ItemDescription>
@@ -1041,10 +1214,14 @@ export function PluginPage({
                     it can't reach anyone's documents.
                   </ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <span className="text-muted-foreground text-xs">
+                <div className={ROW_STANDING}>
+                  <StatusPill
+                    tone={server?.hasCredential ? "success" : "warning"}
+                  >
                     {server?.hasCredential ? "Registered" : "Not registered"}
-                  </span>
+                  </StatusPill>
+                </div>
+                <ItemActions>
                   <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </ItemActions>
               </Item>
@@ -1091,9 +1268,12 @@ export function PluginPage({
                    * left to do is the switch above, after which the team account row is drawn here.
                    */
                   <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <IconUsersGroup />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>Team account</ItemTitle>
-                      <ItemDescription>
+                      <ItemDescription className="line-clamp-none">
                         {`${title} connects only as one shared account. Make it shared above, then connect the team account here and give it to Bots.`}
                       </ItemDescription>
                     </ItemContent>
@@ -1151,9 +1331,12 @@ export function PluginPage({
                   <ConnectionStateUnreadable />
                 ) : (
                   <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <IconUserCircle />
+                    </ItemMedia>
                     <ItemContent>
                       <ItemTitle>Your account</ItemTitle>
-                      <ItemDescription>
+                      <ItemDescription className="line-clamp-none">
                         {personal
                           ? youConnected
                             ? `Connected. Your Bots use your ${title} as you.`
@@ -1163,18 +1346,13 @@ export function PluginPage({
                             : `Connect your own account to try this connector. ${reassurance}`}
                       </ItemDescription>
                     </ItemContent>
-                    <ItemActions>
+                    {/* On a phone its own line under the text: the standing at the start, Connect at the end. */}
+                    <ItemActions className="max-sm:order-last max-sm:-mt-1 max-sm:basis-full max-sm:justify-between max-sm:pl-11">
                       {youConnected ? (
-                        <>
-                          {/* Decorative: the word beside it already says which. */}
-                          <span
-                            aria-hidden="true"
-                            className="size-1.5 rounded-full bg-emerald-500"
-                          />
-                          <span className="text-muted-foreground text-xs">
-                            Connected
-                          </span>
-                        </>
+                        /* The dot is decorative: the word beside it already says which. */
+                        <StatusPill dot tone="success">
+                          Connected
+                        </StatusPill>
                       ) : (
                         <>
                           <NotConnected />
@@ -1212,6 +1390,9 @@ export function PluginPage({
                   }
                   size="sm"
                 >
+                  <ItemMedia variant="icon">
+                    <IconServer />
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>Instance host</ItemTitle>
                     <ItemDescription>
@@ -1219,10 +1400,19 @@ export function PluginPage({
                       checked against the vendor's pattern before it is saved.
                     </ItemDescription>
                   </ItemContent>
+                  <div className={ROW_STANDING}>
+                    {server?.url ? (
+                      <span
+                        className="max-w-48 truncate text-muted-foreground text-xs max-sm:max-w-full max-sm:text-sm"
+                        title={server.url}
+                      >
+                        {server.url}
+                      </span>
+                    ) : (
+                      <StatusPill tone="warning">Not set</StatusPill>
+                    )}
+                  </div>
                   <ItemActions>
-                    <span className="text-muted-foreground text-xs">
-                      {server?.url ?? "Not set"}
-                    </span>
                     <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                   </ItemActions>
                 </Item>
@@ -1238,6 +1428,9 @@ export function PluginPage({
                   }
                   size="sm"
                 >
+                  <ItemMedia variant="icon">
+                    <IconBook />
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>
                       {auth === "builtin"
@@ -1265,9 +1458,12 @@ export function PluginPage({
               <>
                 <Separator />
                 <Item size="sm">
+                  <ItemMedia variant="icon">
+                    <IconLink />
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>Server address</ItemTitle>
-                    <ItemDescription className="line-clamp-none break-all font-mono text-xs">
+                    <ItemDescription className="line-clamp-none select-all break-all font-mono text-[0.8125rem]">
                       {server.url}
                     </ItemDescription>
                   </ItemContent>
@@ -1276,32 +1472,38 @@ export function PluginPage({
             ) : null}
           </PageRows>
 
+          {/*
+           * What the vendor's console has to be told, under the card that asked for the client. The
+           * URI sits in a group of its own, selectable and monospaced, because it is copied by hand
+           * into somebody else's console. With no public URL there is no URI to give, and that is
+           * said as the one notice of this section.
+           */}
+          {auth === "user-oauth" && !plugins.data?.redirectUri ? (
+            <InlineNotice className="mt-3">
+              {atStart(paths.deploymentName)} has no public URL, so{" "}
+              {personal ? "you can't" : "nobody can"} finish connecting. Set{" "}
+              <CodeChip>OPENBOT_PUBLIC_URL</CodeChip>.
+            </InlineNotice>
+          ) : null}
           {auth === "user-oauth" ? (
-            <div className="mt-3 p-3">
+            <div className={cn(surface.inset, "mt-3 flex flex-col gap-3 p-4")}>
               {server?.dynamicClient ? (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
                   {personal ? "OpenBot" : "The deployment"} registers its
                   redirect URI itself. There is nothing to add at the vendor.
                 </p>
               ) : (
-                <p className="text-muted-foreground text-sm">
+                <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
                   Add this to the client's authorised redirect URIs at the
                   vendor, exactly as written. One wrong character fails there,
                   with an error that doesn't mention OpenBot.
                 </p>
               )}
-              {!plugins.data?.redirectUri ? (
-                <p className="mt-3 text-destructive text-sm" role="alert">
-                  {atStart(paths.deploymentName)} has no public URL, so{" "}
-                  {personal ? "you can't" : "nobody can"} finish connecting. Set
-                  OPENBOT_PUBLIC_URL.
-                </p>
-              ) : server?.dynamicClient ? null : (
-                /* Selectable and monospaced: it is copied by hand into somebody else's console. */
-                <code className="mt-3 block select-all break-all rounded bg-muted px-2 py-1 font-mono text-xs">
+              {plugins.data?.redirectUri && !server?.dynamicClient ? (
+                <code className="block select-all break-all rounded-[8px] bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] px-2.5 py-1.5 font-mono text-[0.8125rem]">
                   {plugins.data.redirectUri}
                 </code>
-              )}
+              ) : null}
             </div>
           ) : null}
         </PageSection>
@@ -1316,34 +1518,43 @@ export function PluginPage({
            * an administrator came here to do.
            */
           action={
-            <div className="flex gap-1.5">
+            <div className="flex flex-row items-center gap-2">
               <Button
+                aria-busy={refresh.isPending}
+                disabled={refresh.isPending}
                 onClick={() => refresh.mutate(key)}
                 size="sm"
                 type="button"
                 variant="ghost"
               >
-                Refresh tools
+                <IconRefresh
+                  className={
+                    refresh.isPending
+                      ? "animate-spin motion-reduce:animate-none"
+                      : undefined
+                  }
+                />
+                {/* The words stay its name on a phone, where only the arrow is drawn beside Grant tools. */}
+                <span className="max-sm:sr-only">Refresh tools</span>
               </Button>
               {/*
-               * Outline where refresh is ghost: granting is the thing an administrator came to
-               * this section to do. Hidden rather than disabled with nothing to grant — a dialog
+               * The page's primary action where refresh is ghost: granting is the thing an
+               * administrator came to this section to do. Hidden rather than disabled with nothing to grant — a dialog
                * over an empty list could only explain its own emptiness.
                */}
               {/* Not in the personal edition, where every Bot has every tool already. */}
               {!personal && server.tools.length > 0 && bots.length > 0 ? (
-                <Button
+                <PrimaryButton
+                  size="sm"
                   onClick={() => {
                     setSelectedBots(new Set());
                     setSelectedRefs(new Set());
                     setDialog("grant");
                   }}
-                  size="sm"
                   type="button"
-                  variant="outline"
                 >
                   Grant tools…
-                </Button>
+                </PrimaryButton>
               ) : null}
             </div>
           }
@@ -1381,19 +1592,23 @@ export function PluginPage({
                     }
                     size="sm"
                   >
-                    <ItemContent>
+                    {/* The effect again as a mark, so a column of rows shows where the writes are. */}
+                    <ItemMedia variant="icon">
+                      {tool.effect === "write" ? <IconPencil /> : <IconEye />}
+                    </ItemMedia>
+                    <ItemContent className="min-w-0">
                       {personal ? (
                         <ToolInWords serverId={key} tool={tool} />
                       ) : (
                         <>
-                          <ItemTitle className="font-mono text-xs">
+                          <ItemTitle className="break-all font-mono text-[0.8125rem]">
                             {tool.name}
                           </ItemTitle>
                           <ItemDescription>{tool.description}</ItemDescription>
                         </>
                       )}
                     </ItemContent>
-                    <ItemActions>
+                    <div className={ROW_STANDING}>
                       {/*
                        * How many Bots hold it, not which. The names were here as a chip each and
                        * turned every row into a wrapping cluster of controls — twenty-four of them
@@ -1403,7 +1618,7 @@ export function PluginPage({
                        * one at a time.
                        */}
                       {personal ? null : (
-                        <span className="text-muted-foreground text-xs">
+                        <span className="whitespace-nowrap text-muted-foreground text-xs max-sm:order-last max-sm:text-sm">
                           {grantSummary(tool.grantedTo.length, bots.length)}
                         </span>
                       )}
@@ -1411,19 +1626,17 @@ export function PluginPage({
                        * The effect, not a description. It is what a boundary written about writes
                        * evaluates, and an operator writing that rule has no other way to know.
                        */}
-                      <span
-                        className={
-                          tool.effect === "write"
-                            ? "text-amber-600 text-xs dark:text-amber-500"
-                            : "text-muted-foreground text-xs"
-                        }
+                      <StatusPill
+                        tone={tool.effect === "write" ? "warning" : "neutral"}
                       >
                         {tool.effect === "write" ? "changes things" : "reads"}
-                      </span>
-                      {personal ? null : (
+                      </StatusPill>
+                    </div>
+                    {personal ? null : (
+                      <ItemActions>
                         <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                      )}
-                    </ItemActions>
+                      </ItemActions>
+                    )}
                   </Item>
                   {index !== server.tools.length - 1 && <Separator />}
                 </React.Fragment>
@@ -1442,7 +1655,13 @@ export function PluginPage({
            */}
           {!personal && server.tools.length > 0 && bots.length > 0 ? (
             <>
-              <p className="mt-8 font-medium text-sm">By Bot</p>
+              {/* A list's label inside its section: the section's own type a step down, and one line on what the rows open. */}
+              <div className="mt-8 flex flex-col gap-0.5">
+                <h3 className="font-medium text-sm">By Bot</h3>
+                <p className="text-pretty text-muted-foreground text-sm">
+                  The same access, one Bot at a time.
+                </p>
+              </div>
               <PageRows>
                 {bots.map((bot, index) => (
                   <React.Fragment key={bot.id}>
@@ -1451,12 +1670,28 @@ export function PluginPage({
                       render={<Link {...paths.pluginBot(key, bot.id)} />}
                       size="sm"
                     >
-                      <ItemContent>
-                        <ItemTitle>{bot.name}</ItemTitle>
+                      <ItemMedia>
+                        <AbstractAvatar
+                          name={bot.name}
+                          seed={bot.avatarSeed}
+                          size={28}
+                        />
+                      </ItemMedia>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="max-w-full">
+                          <span className="truncate" title={bot.name}>
+                            {bot.name}
+                          </span>
+                        </ItemTitle>
+                        {/* What the Bot holds is the line under its name: the answer, not an instruction. */}
                         <ItemDescription>
-                          {bot.hidden
-                            ? "Hidden from your roster. Turn this app's actions on or off one at a time."
-                            : "Turn this app's actions on or off one at a time."}
+                          {bot.hidden ? "Hidden from your roster. " : ""}
+                          {heldSummary(
+                            server.tools.filter((tool) =>
+                              tool.grantedTo.includes(bot.id),
+                            ).length,
+                            server.tools.length,
+                          )}
                         </ItemDescription>
                       </ItemContent>
                       <ItemActions>
@@ -1467,14 +1702,6 @@ export function PluginPage({
                         {shared ? (
                           <BotApprovalText botId={bot.id} serverId={key} />
                         ) : null}
-                        <span className="text-muted-foreground text-xs">
-                          {heldSummary(
-                            server.tools.filter((tool) =>
-                              tool.grantedTo.includes(bot.id),
-                            ).length,
-                            server.tools.length,
-                          )}
-                        </span>
                         <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                       </ItemActions>
                     </Item>
@@ -1504,8 +1731,11 @@ export function PluginPage({
             {server.withdrawn.map((held, index) => (
               <React.Fragment key={held.ref}>
                 <Item size="sm">
-                  <ItemContent>
-                    <ItemTitle className="font-mono text-xs">
+                  <ItemMedia variant="icon">
+                    <IconPlugOff />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="break-all font-mono text-[0.8125rem]">
                       {held.name}
                     </ItemTitle>
                     <ItemDescription>
@@ -1515,7 +1745,7 @@ export function PluginPage({
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <span className="text-muted-foreground text-xs">
+                    <span className="whitespace-nowrap text-muted-foreground text-xs">
                       {grantSummary(held.grantedTo.length, bots.length)}
                     </span>
                   </ItemActions>
@@ -1606,7 +1836,7 @@ export function PluginPage({
             </FieldGroup>
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button onClick={() => setDialog(null)} size="sm" variant="ghost">
+            <Button onClick={() => setDialog(null)} size="sm" variant="outline">
               Cancel
             </Button>
             <Button
@@ -1630,7 +1860,7 @@ export function PluginPage({
 
       {/*
        * Who first, then what: the decision arrives as "set this Bot up", not as a list of tools
-       * looking for an owner. Both groups get a select-all; the amber heading and the footer's
+       * looking for an owner. Both groups get a select-all; the warning-coloured heading and the footer's
        * "N of which change things" are what keep a bulk write grant a read decision, not a blind one.
        */}
       {server ? (
@@ -1647,7 +1877,7 @@ export function PluginPage({
                 call.
               </DialogDescription>
             </DialogHeader>
-            <DialogBody className="mt-4 space-y-5">
+            <DialogBody className="mt-4 gap-5">
               {/*
                * Each set of tickboxes is a group named by its own heading, so a screen reader
                * reaching a bare tool name is told which list it is in. "Changes things" is the whole
@@ -1663,135 +1893,121 @@ export function PluginPage({
                 <p className="mb-2 font-medium text-sm" id="grant-to-heading">
                   To
                 </p>
-                <div className="space-y-2">
+                <div className={cn(surface.inset, "flex flex-col p-1")}>
                   {bots.map((bot) => (
-                    <div className="flex items-center gap-2" key={bot.id}>
-                      <Checkbox
-                        checked={selectedBots.has(bot.id)}
-                        id={`grant-bot-${bot.id}`}
-                        onCheckedChange={() =>
-                          setSelectedBots((previous) =>
-                            toggled(previous, bot.id),
-                          )
-                        }
-                      />
-                      <label
-                        className="text-sm"
-                        htmlFor={`grant-bot-${bot.id}`}
-                      >
-                        {bot.name}
-                      </label>
-                    </div>
+                    <GrantOption
+                      checked={selectedBots.has(bot.id)}
+                      id={`grant-bot-${bot.id}`}
+                      key={bot.id}
+                      onToggle={() =>
+                        setSelectedBots((previous) => toggled(previous, bot.id))
+                      }
+                    >
+                      {bot.name}
+                    </GrantOption>
                   ))}
                 </div>
               </fieldset>
-              <div className="max-h-64 space-y-5 overflow-y-auto">
-                {reads.length > 0 ? (
-                  <fieldset
-                    aria-labelledby="grant-reads-heading"
-                    className="min-w-0"
-                  >
-                    <div className="mb-1 flex items-center justify-between">
-                      <p
-                        className="font-medium text-sm"
-                        id="grant-reads-heading"
-                      >
-                        Reads
-                      </p>
-                      <Button
-                        onClick={() =>
-                          setSelectedRefs((previous) => {
-                            const next = new Set(previous);
-                            for (const tool of reads) next.add(tool.ref);
-                            return next;
-                          })
+              {/* The dialog's own body scrolls; a second scroller inside it would trap a wheel. */}
+              {reads.length > 0 ? (
+                <fieldset
+                  aria-labelledby="grant-reads-heading"
+                  className="min-w-0"
+                >
+                  <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+                    <p className="font-medium text-sm" id="grant-reads-heading">
+                      Reads
+                    </p>
+                    <Button
+                      onClick={() =>
+                        setSelectedRefs((previous) => {
+                          const next = new Set(previous);
+                          for (const tool of reads) next.add(tool.ref);
+                          return next;
+                        })
+                      }
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Select all
+                    </Button>
+                  </div>
+                  <div className={cn(surface.inset, "flex flex-col p-1")}>
+                    {reads.map((tool) => (
+                      <GrantOption
+                        checked={selectedRefs.has(tool.ref)}
+                        id={`grant-tool-${tool.ref}`}
+                        key={tool.ref}
+                        mono
+                        onToggle={() =>
+                          setSelectedRefs((previous) =>
+                            toggled(previous, tool.ref),
+                          )
                         }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
                       >
-                        Select all
-                      </Button>
-                    </div>
-                    <div className="space-y-2">
-                      {reads.map((tool) => (
-                        <div className="flex items-center gap-2" key={tool.ref}>
-                          <Checkbox
-                            checked={selectedRefs.has(tool.ref)}
-                            id={`grant-tool-${tool.ref}`}
-                            onCheckedChange={() =>
-                              setSelectedRefs((previous) =>
-                                toggled(previous, tool.ref),
-                              )
-                            }
-                          />
-                          <label
-                            className="font-mono text-xs"
-                            htmlFor={`grant-tool-${tool.ref}`}
-                          >
-                            {tool.name}
-                          </label>
-                        </div>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-                {writes.length > 0 ? (
-                  <fieldset
-                    aria-labelledby="grant-writes-heading"
-                    className="min-w-0"
-                  >
-                    <div className="mb-1 flex items-center justify-between">
-                      <p
-                        className="font-medium text-amber-600 text-sm dark:text-amber-500"
-                        id="grant-writes-heading"
-                      >
-                        Changes things
-                      </p>
-                      <Button
-                        onClick={() =>
-                          setSelectedRefs((previous) => {
-                            const next = new Set(previous);
-                            for (const tool of writes) next.add(tool.ref);
-                            return next;
-                          })
+                        {tool.name}
+                      </GrantOption>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+              {writes.length > 0 ? (
+                <fieldset
+                  aria-labelledby="grant-writes-heading"
+                  className="min-w-0"
+                >
+                  <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+                    {/* The mark carries the caution; the words stay in the text colour, which the warning hue is too pale for on a light pane. */}
+                    <p
+                      className="flex flex-row items-center gap-1.5 font-medium text-sm"
+                      id="grant-writes-heading"
+                    >
+                      <IconAlertTriangle
+                        aria-hidden="true"
+                        className="size-4 text-warning"
+                      />
+                      Changes things
+                    </p>
+                    <Button
+                      onClick={() =>
+                        setSelectedRefs((previous) => {
+                          const next = new Set(previous);
+                          for (const tool of writes) next.add(tool.ref);
+                          return next;
+                        })
+                      }
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Select all
+                    </Button>
+                  </div>
+                  <div className={cn(surface.inset, "flex flex-col p-1")}>
+                    {writes.map((tool) => (
+                      <GrantOption
+                        checked={selectedRefs.has(tool.ref)}
+                        id={`grant-tool-${tool.ref}`}
+                        key={tool.ref}
+                        mono
+                        onToggle={() =>
+                          setSelectedRefs((previous) =>
+                            toggled(previous, tool.ref),
+                          )
                         }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
                       >
-                        Select all
-                      </Button>
-                    </div>
-                    <div className="space-y-2">
-                      {writes.map((tool) => (
-                        <div className="flex items-center gap-2" key={tool.ref}>
-                          <Checkbox
-                            checked={selectedRefs.has(tool.ref)}
-                            id={`grant-tool-${tool.ref}`}
-                            onCheckedChange={() =>
-                              setSelectedRefs((previous) =>
-                                toggled(previous, tool.ref),
-                              )
-                            }
-                          />
-                          <label
-                            className="font-mono text-xs"
-                            htmlFor={`grant-tool-${tool.ref}`}
-                          >
-                            {tool.name}
-                          </label>
-                        </div>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-              </div>
+                        {tool.name}
+                      </GrantOption>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
             </DialogBody>
             <DialogFooter className="mt-4 items-center">
               {/* What is about to happen, in one sentence, before it does. */}
               {selectedRefs.size > 0 && chosenNames.length > 0 ? (
-                <p className="flex-1 text-muted-foreground text-xs">
+                <p className="flex-1 basis-full text-pretty text-muted-foreground text-xs sm:basis-0">
                   {`Grant ${selectedRefs.size} ${
                     selectedRefs.size === 1 ? "tool" : "tools"
                   } to ${chosenNames.join(", ")}.${
@@ -1803,7 +2019,11 @@ export function PluginPage({
                   }`}
                 </p>
               ) : null}
-              <Button onClick={() => setDialog(null)} size="sm" variant="ghost">
+              <Button
+                onClick={() => setDialog(null)}
+                size="sm"
+                variant="outline"
+              >
                 Cancel
               </Button>
               <Button
@@ -1824,6 +2044,7 @@ export function PluginPage({
           </DialogContent>
         </Dialog>
       ) : null}
+      {confirmDialog}
     </PageShell>
   );
 }
