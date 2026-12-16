@@ -13,11 +13,10 @@ import {
   InlineError,
   LIQUID_CARD,
   LIQUID_FOCUS,
-  Pill,
   useDelayed,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
+import { Loading, Pill, ShimmerBar } from "@/components/liquid";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { Button } from "@/components/ui/button";
@@ -211,7 +210,7 @@ function BotTile({
         <span className="flex min-h-5 items-center gap-1.5">
           {state?.paused ? <Pill>Paused</Pill> : null}
           {waiting > 0 ? (
-            <Pill aria-label={`${waiting} waiting on you`} tone="primary">
+            <Pill aria-label={`${waiting} waiting on you`} tone="solid">
               {waiting}
             </Pill>
           ) : null}

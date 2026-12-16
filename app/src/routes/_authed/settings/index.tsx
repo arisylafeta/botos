@@ -79,7 +79,8 @@ function RouteComponent() {
               <ItemTitle>Theme</ItemTitle>
               <ItemDescription>Light or dark, on this device.</ItemDescription>
             </ItemContent>
-            <ItemActions>
+            {/* On a phone the control takes its own line, as Conversation list's does. */}
+            <ItemActions className="max-sm:basis-full max-sm:pl-11">
               <SegmentedTabs
                 aria-label="Theme"
                 onValueChange={(value) => setDark(value === "dark")}

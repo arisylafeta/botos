@@ -160,11 +160,15 @@ test("a failed roster on / reports the failure and explains the disabled compose
   // saying why unless this alert renders.
   expect(
     await view.findByText(
-      "Couldn't load your Bots, so there's no one to send this to. Reload the page.",
+      "Couldn't load your Bots, so there's no one to send this to.",
       {},
       HOME_FIND_TIMEOUT,
     ),
   ).toBeTruthy();
+  // The redesign offers "Try again" beside it (an inline notice) where the old copy said "Reload the page".
+  expect(
+    view.getAllByRole("button", { name: "Try again" }).length,
+  ).toBeGreaterThan(0);
 });
 
 test("a failed REFETCH on / keeps the roster and does not disclaim the composer", async () => {
@@ -193,7 +197,7 @@ test("a failed REFETCH on / keeps the roster and does not disclaim the composer"
   ).toBeTruthy();
   expect(
     view.queryByText(
-      "Couldn't load your Bots, so there's no one to send this to. Reload the page.",
+      "Couldn't load your Bots, so there's no one to send this to.",
     ),
   ).toBeNull();
   expect(
@@ -230,7 +234,7 @@ test("a failed REFETCH on / with explore empty shows it as empty, not broken", a
   // enabled — the alert claiming a load failure must not appear beside that working composer.
   expect(
     view.queryByText(
-      "Couldn't load your Bots, so there's no one to send this to. Reload the page.",
+      "Couldn't load your Bots, so there's no one to send this to.",
     ),
   ).toBeNull();
 });

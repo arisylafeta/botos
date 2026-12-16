@@ -23,6 +23,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { useConfirm } from "@/components/liquid";
 import {
   CodeChip,
   InlineNotice,
@@ -31,14 +32,6 @@ import {
   surface,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -105,29 +98,6 @@ function isOwnBrowser(computer: ComputerProfile): boolean {
 }
 
 /**
- * What a confirmation is about, kept while its dialog closes.
- *
- * The dialog fades out after Cancel or Reset it, and its words are drawn on every frame of that.
- * Cleared on close, the row went with it, and the title fell back to its words for no row: "Reset the
- * computer?" flashed up as the dialog left after "Reset Fernhill Guide's browser?" was answered. So
- * closing only closes, and what the dialog names is replaced the next time it asks.
- */
-function useConfirmation() {
-  const [asking, setAsking] = useState<{
-    about: ComputerProfile;
-    open: boolean;
-  } | null>(null);
-  return {
-    /** The row asked about, still named while the dialog closes. */
-    about: asking?.about ?? null,
-    open: asking?.open === true,
-    ask: (about: ComputerProfile) => setAsking({ about, open: true }),
-    close: () =>
-      setAsking((current) => (current ? { ...current, open: false } : null)),
-  };
-}
-
-/**
  * `children` are sections only the team edition's Admin adds below the page's own (the admin's
  * controls for these). The personal edition's Settings renders this page with none.
  *
@@ -155,12 +125,8 @@ export function ComputersPage({
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
   /** The row currently running a stop/reset request. */
   const [busy, setBusy] = useState<string | null>(null);
-  /** Reset deletes the browser profiles, so it requires confirmation. */
-  const reset = useConfirmation();
-  const confirming = reset.about;
-  /** Updating restarts a running computer mid-task, so it is confirmed too. */
-  const update = useConfirmation();
-  const confirmingUpdate = update.about;
+  /** Reset deletes the browser profiles and Update restarts a running computer, so both ask first. */
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const queryClient = useQueryClient();
   const nameFor = useBotNames();
   /*
@@ -221,8 +187,6 @@ export function ComputersPage({
     action: "stop" | "reset" | "update",
   ) => {
     setBusy(rowId(computer));
-    reset.close();
-    update.close();
     setState.mutate(
       {
         action,
@@ -257,6 +221,39 @@ export function ComputersPage({
         : `${person}'s computer`;
     }
     return computer.botId ? nameFor(computer.botId) : computer.computer;
+  };
+
+  /*
+   * The question names whose computer it is: the row it was asked from is one of several
+   * identical-looking rows, so the sentence somebody agrees to says which computer it destroys.
+   */
+  const askReset = async (computer: ComputerProfile) => {
+    const agreed = await confirm({
+      title: personal
+        ? computer.botId
+          ? `Reset ${nameFor(computer.botId)}'s browser?`
+          : "Reset the computer?"
+        : `Reset ${titleOf(computer)}?`,
+      description: `${
+        computer.kind === "person" && !computer.botId
+          ? "Every Bot's profile on this person's computer is deleted. Each is signed out of every service and starts clean."
+          : isOwnBrowser(computer)
+            ? "Its profile is deleted. The person is signed out of every site they signed in to in it."
+            : "Its profile is deleted. The Bot is signed out of every service and starts clean."
+      } You can't undo this.`,
+      confirmLabel: computer.botId ? "Reset browser" : "Reset computer",
+      tone: "destructive",
+    });
+    if (agreed) run(computer, "reset");
+  };
+
+  const askUpdate = async (computer: ComputerProfile) => {
+    const agreed = await confirm({
+      title: `Update ${titleOf(computer)}?`,
+      description: `It moves to the computer image ${paths.deploymentName} now runs. Its files and sign-ins are kept. If it's running, it restarts and stops what it's doing.`,
+      confirmLabel: "Update computer",
+    });
+    if (agreed) run(computer, "update");
   };
 
   /** What a row carries, said once before its state. */
@@ -476,7 +473,7 @@ export function ComputersPage({
                           <Button
                             aria-label="Update computer"
                             disabled={busy === rowId(computer)}
-                            onClick={() => update.ask(computer)}
+                            onClick={() => void askUpdate(computer)}
                             size="sm"
                             variant="secondary"
                           >
@@ -510,7 +507,7 @@ export function ComputersPage({
                         ) : (
                           <Button
                             disabled={busy === rowId(computer)}
-                            onClick={() => reset.ask(computer)}
+                            onClick={() => void askReset(computer)}
                             size="sm"
                             variant="outline"
                           >
@@ -540,7 +537,7 @@ export function ComputersPage({
                           <DropdownMenuContent align="end" className="w-auto">
                             {computer.updateAvailable ? (
                               <DropdownMenuItem
-                                onClick={() => update.ask(computer)}
+                                onClick={() => void askUpdate(computer)}
                               >
                                 Update
                               </DropdownMenuItem>
@@ -561,7 +558,7 @@ export function ComputersPage({
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem
-                                onClick={() => reset.ask(computer)}
+                                onClick={() => void askReset(computer)}
                                 variant="destructive"
                               >
                                 Reset
@@ -580,105 +577,13 @@ export function ComputersPage({
         </PageSection>
       )}
 
-      {/*
-       * A DIALOG RATHER THAN AN INLINE CONFIRM. Resetting signs a Bot out of everything it has ever
-       * logged into and cannot be undone, and the row it was confirmed on was one of several
-       * identical-looking rows. The dialog names whose computer it is, so the sentence somebody
-       * agrees to says which computer it destroys.
-       */}
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) reset.close();
-        }}
-        open={reset.open}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {personal
-                ? confirming?.botId
-                  ? `Reset ${nameFor(confirming.botId)}'s browser?`
-                  : "Reset the computer?"
-                : `Reset ${confirming ? titleOf(confirming) : ""}?`}
-            </DialogTitle>
-            <DialogDescription>
-              {confirming?.kind === "person" && !confirming.botId
-                ? "Every Bot's profile on this person's computer is deleted. Each is signed out of every service and starts clean."
-                : confirming && isOwnBrowser(confirming)
-                  ? "Its profile is deleted. The person is signed out of every site they signed in to in it."
-                  : "Its profile is deleted. The Bot is signed out of every service and starts clean."}{" "}
-              You can't undo this.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={reset.close} size="sm" variant="outline">
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                reset.open && confirming !== null && busy === rowId(confirming)
-              }
-              onClick={() => {
-                if (confirming) void run(confirming, "reset");
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              {reset.open && confirming !== null && busy === rowId(confirming)
-                ? "Resetting…"
-                : "Reset it"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirmDialog}
 
       <ClearBrowserDialog
         clear={clearOwnBrowser}
         onOpenChange={clearing.setAsking}
         open={clearing.asking}
       />
-
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) update.close();
-        }}
-        open={update.open}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Update {confirmingUpdate ? titleOf(confirmingUpdate) : ""}?
-            </DialogTitle>
-            <DialogDescription>
-              It moves to the computer image {paths.deploymentName} now runs.
-              Its files and sign-ins are kept. If it's running, it restarts and
-              stops what it's doing.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={update.close} size="sm" variant="outline">
-              Cancel
-            </Button>
-            <Button
-              disabled={
-                update.open &&
-                confirmingUpdate !== null &&
-                busy === rowId(confirmingUpdate)
-              }
-              onClick={() => {
-                if (confirmingUpdate) void run(confirmingUpdate, "update");
-              }}
-              size="sm"
-            >
-              {update.open &&
-              confirmingUpdate !== null &&
-              busy === rowId(confirmingUpdate)
-                ? "Updating…"
-                : "Update it"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* What each button does, once, under the rows that carry them. Nothing to explain when
           the list is not there. */}

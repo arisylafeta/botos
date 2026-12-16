@@ -943,7 +943,7 @@ export function OnCell({
   return (
     <>
       {!subject ? null : mono ? (
-        <div className="mt-0.5 font-mono text-xs">{breakable(subject)}</div>
+        <PhoneClamp>{breakable(subject)}</PhoneClamp>
       ) : typeof element === "object" && element?.name ? (
         <div className="mt-0.5">
           {element.name}
@@ -1126,6 +1126,57 @@ function RuleExpression({ expression }: { expression: string }) {
           type="button"
         >
           {open ? "Show less" : "Show full rule"}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * An identifier line held to two lines on a phone, with Show all when that hides something.
+ *
+ * A tool list on a "Give a Bot tools" row ran to twelve lines in the phone's one column, and every
+ * row like it was taller than the screen's first view. Wider, the column has room and nothing is cut,
+ * so no control is drawn. Measured on the drawn line, as `RuleExpression` is.
+ */
+function PhoneClamp({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const text = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useLayoutEffect(() => {
+    const element = text.current;
+    if (!element || open) return;
+    const measure = () =>
+      setCut(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
+
+  return (
+    <>
+      <div
+        className={cn(
+          "mt-0.5 font-mono text-xs",
+          !open && "max-sm:line-clamp-2",
+        )}
+        id={id}
+        ref={text}
+      >
+        {children}
+      </div>
+      {cut || open ? (
+        <button
+          aria-controls={id}
+          aria-expanded={open}
+          className="liquid-focus mt-1 rounded-xs text-muted-foreground text-xs underline decoration-foreground/30 underline-offset-2 hover:text-foreground sm:hidden"
+          onClick={() => setOpen((was) => !was)}
+          type="button"
+        >
+          {open ? "Show less" : "Show all"}
         </button>
       ) : null}
     </>

@@ -68,7 +68,7 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
           {error.message}
         </p>
       ) : null}
-      {saved === 0 ? (
+      {saved === 0 && !canAdd ? (
         <PageEmpty icon={IconChecklist} title="No rules for this Bot" />
       ) : null}
       {saved > 0 || canAdd ? (
@@ -105,6 +105,11 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
               {saved > 0 ? <Separator /> : null}
               <RuleForm
                 botField={false}
+                description={
+                  saved === 0
+                    ? "No rules for this Bot yet. Add a tool or app, and what it does before using it."
+                    : undefined
+                }
                 forBot={agentId}
                 label="Add a rule"
                 save={addRule}

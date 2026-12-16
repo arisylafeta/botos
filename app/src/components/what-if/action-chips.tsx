@@ -67,7 +67,10 @@ export function ActionChips({
           : null;
 
   return (
-    <div className="flex flex-wrap gap-2" data-what-if-chips>
+    <div
+      className="flex flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch"
+      data-what-if-chips
+    >
       <MenuChip
         chip="bot"
         empty={!bot}
@@ -296,10 +299,15 @@ export function ActionChips({
   );
 }
 
-const CHIP = "inline-flex max-w-full";
+/*
+ * On a phone the chips are a stack of labelled rows, the label at the start and the value at the
+ * end: wrapped, six chips of different widths fell into ragged lines nobody reads in order.
+ */
+const CHIP = "inline-flex max-w-full max-sm:w-full";
 
 /** The pill itself: the trigger button, so the whole chip is the thing pressed. */
-const PILL = "h-8 max-w-full rounded-full px-3 font-normal";
+const PILL =
+  "h-8 max-w-full rounded-full px-3 font-normal max-sm:w-full max-sm:justify-start";
 
 function chipTone(empty: boolean | undefined) {
   // A chip still to fill is an outline with nothing in it; a filled one is a tonal pill.
@@ -319,7 +327,7 @@ function ChipText({
 }) {
   return (
     <>
-      <span className="text-muted-foreground">{title}:</span>
+      <span className="text-muted-foreground max-sm:mr-auto">{title}:</span>
       <span
         className={cn(
           "max-w-48 truncate",

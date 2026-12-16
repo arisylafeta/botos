@@ -40,7 +40,14 @@ const ITEM = {
  * capsule moved with `transform` on the compositor: 60fps, labels at 4.9:1 and above in both
  * themes, the label always over the lens. Same props, same roles (a radio group).
  *
- * 40px (`md`) unless told otherwise. Arrow keys move the choice; Tab enters and leaves the group.
+ * Sizes, one family for the whole app (heights match `Button`/`GlassIconButton`):
+ * - `sm`, 32px, 13px labels: a top bar or a drawer header, beside other 32px controls.
+ * - `md`, 40px, 14px labels (the default): in a page, above the list it filters.
+ * - `lg`, 48px, 15px labels: only beside other 48px controls (a hero).
+ * Measured with motion on (lab, frames every ~30ms of a slowed switch, 2026-12-16): the label is
+ * never under the lens's edge in a way that hides it; lowest label contrast 6.2:1 light, 7.1:1 dark.
+ *
+ * Arrow keys move the choice; Tab enters and leaves the group.
  */
 export function SegmentedTabs<T extends string>({
   options,
@@ -146,7 +153,7 @@ export function SegmentedTabs<T extends string>({
             {option.icon}
             <span className="truncate">{option.label}</span>
             {hasCount ? (
-              <span className="text-xs tabular-nums opacity-70">
+              <span className="text-xs tabular-nums">
                 {option.count}
               </span>
             ) : null}

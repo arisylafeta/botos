@@ -5,16 +5,13 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
-import { SegmentedTabs, type SegmentedTabsProps } from "@/components/liquid";
-import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 /**
  * The building blocks Admin and the shared management pages draw their own surfaces with: the
  * things `PageShell`, `PageRows` and `Item` do not cover. One notice, one status pill, one stat
- * tile, one primary action, one form bar, so thirty screens do not grow thirty of each.
+ * tile, one form bar, so thirty screens do not grow thirty of each.
  *
  * `surface` names the foundation's classes (liquid.css) by what a screen uses them for, so a screen
  * never spells out a layer's recipe and the recipe can change in one place.
@@ -43,6 +40,11 @@ export const surface = {
   focus: "liquid-focus",
   /** Content arriving after a shimmer. */
   fadeIn: "liquid-fade-in",
+  /**
+   * A row's description that fills its line on a phone. The app sets descriptions to `pretty`, which
+   * on a 390px row pulls a word down early and leaves a fifth of the line empty.
+   */
+  phoneWrap: "max-sm:[text-wrap:wrap]!",
 } as const;
 
 type Tone = "error" | "warning" | "info";
@@ -230,94 +232,6 @@ export function StatTile({
         <p className="text-muted-foreground text-xs leading-snug">{hint}</p>
       ) : null}
     </div>
-  );
-}
-
-/**
- * The one primary action of a view, in tinted glass on `--primary`: a page header's Add button, an
- * empty state's first step, a form's Save. One per view; everything beside it is a plain button.
- *
- * `asChild` puts the glass on a router `<Link>`. Keyed on the theme so the canvas redraws when it
- * switches.
- */
-const DISABLED_SIZE: Record<NonNullable<GlassButtonProps["size"]>, string> = {
-  sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg]:size-3.5",
-  md: "h-10 gap-2 px-5 text-sm [&_svg]:size-4",
-  lg: "h-12 gap-2 px-6 text-[15px] [&_svg]:size-[18px]",
-  xl: "h-16 gap-2.5 px-8 text-lg [&_svg]:size-5",
-};
-
-export function PrimaryAction({
-  className,
-  size = "sm",
-  ...props
-}: GlassButtonProps) {
-  const theme = useGlassTheme();
-  /*
-   * An action that cannot be taken yet is not glass. The kit only fades a disabled button, and
-   * faded tinted glass keeps its rim and reads as a broken control; a flat quiet capsule of the
-   * same size reads as "not yet", and nothing moves when it becomes the real button.
-   */
-  if (props.disabled && !props.asChild) {
-    const { children, icon, iconPosition = "end" } = props;
-    return (
-      <button
-        aria-busy={props["aria-busy"]}
-        aria-describedby={props["aria-describedby"]}
-        aria-label={props["aria-label"]}
-        className={cn(
-          "inline-flex shrink-0 cursor-not-allowed select-none items-center justify-center whitespace-nowrap rounded-full bg-inset font-medium text-muted-foreground",
-          DISABLED_SIZE[size],
-          className,
-        )}
-        data-slot="primary-action"
-        disabled
-        form={props.form}
-        id={props.id}
-        name={props.name}
-        title={props.title}
-        type={props.type ?? "button"}
-      >
-        {iconPosition === "start" ? icon : null}
-        {children}
-        {iconPosition === "end" ? icon : null}
-      </button>
-    );
-  }
-  return (
-    <GlassButton
-      className={cn("shrink-0 bg-primary text-primary-foreground", className)}
-      key={theme}
-      material="tinted"
-      size={size}
-      {...props}
-    />
-  );
-}
-
-/**
- * The foundation's `SegmentedTabs` (the kit's travelling lens), with the lens given an opaque
- * colour in the dark theme.
- *
- * The kit reads the lens's colour from the flat highlight's computed background and keeps only
- * its red, green and blue (`glass-lens.tsx`: `color = [c[0], c[1], c[2]]`). The foundation's
- * highlight is `--glass-card-fill`, which in dark is the foreground at 5.5%: with the alpha
- * dropped that is near-white, so the lens crossed the track as a white pill with its label lost.
- * The same tone mixed into the background, opaque, travels as the pill that rests there.
- * Requested of Area A for the wrapper itself; this goes when that lands.
- */
-export function ViewTabs<T extends string>({
-  className,
-  ...props
-}: SegmentedTabsProps<T>) {
-  return (
-    <SegmentedTabs<T>
-      className={cn(
-        "dark:[&_[data-glass-highlight]]:bg-[color-mix(in_oklch,var(--background),var(--foreground)_9%)]",
-        className,
-      )}
-      {...props}
-    />
   );
 }
 

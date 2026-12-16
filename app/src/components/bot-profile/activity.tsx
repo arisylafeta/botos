@@ -18,12 +18,15 @@ import {
   BotEmpty,
   BotRows,
   InlineError,
-  Pill,
   RowsShimmer,
-  TABS_LEGIBLE,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { RowAction, RowActions, SegmentedTabs } from "@/components/liquid";
+import {
+  Pill,
+  RowAction,
+  RowActions,
+  SegmentedTabs,
+} from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -48,7 +51,6 @@ import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { proactiveSettingsQueryOptions } from "@/lib/proactive";
 import { relativeTime } from "@/lib/relative-time";
 import { routinesQueryOptions } from "@/lib/routines/queries";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 const ICONS: Record<ActivityKind, typeof IconBell> = {
@@ -153,7 +155,7 @@ function ActivityRow({
                 : live
                   ? "success"
                   : FAILED.has(item.status)
-                    ? "destructive"
+                    ? "danger"
                     : "neutral"
             }
           >
@@ -433,7 +435,7 @@ export function BotActivitySections({ agentId }: { agentId: string }) {
       <section>
         <SegmentedTabs
           aria-label="Activity"
-          className={cn("max-w-full", TABS_LEGIBLE)}
+          className="max-w-full"
           onValueChange={setPicked}
           options={[
             {

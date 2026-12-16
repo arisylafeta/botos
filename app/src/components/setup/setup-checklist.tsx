@@ -18,7 +18,6 @@ import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
   ItemFooter,
@@ -280,24 +279,26 @@ function SetupItem({
         <Icon stroke={1.75} />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        {/* `line-clamp-none` makes the title a block, so the tag keeps its own space. */}
-        <ItemTitle className="line-clamp-none [overflow-wrap:anywhere]">
-          {row.title}
-          {row.required && !member ? (
-            <span className="ms-2 whitespace-nowrap font-normal text-muted-foreground text-xs">
-              Required
-            </span>
-          ) : null}
-        </ItemTitle>
+        {/*
+         * The pill sits on the title's line, at the row's right edge, so the sentence under it has
+         * the row's whole width: beside it, on a phone, it wrapped at 190px.
+         */}
+        <div className="flex items-start justify-between gap-3">
+          {/* `line-clamp-none` makes the title a block, so the tag keeps its own space. */}
+          <ItemTitle className="line-clamp-none [overflow-wrap:anywhere]">
+            {row.title}
+            {row.required && !member ? (
+              <span className="ms-2 whitespace-nowrap font-normal text-muted-foreground text-xs">
+                Required
+              </span>
+            ) : null}
+          </ItemTitle>
+          {pill ? <StatusPill tone={pill.tone}>{pill.label}</StatusPill> : null}
+        </div>
         <ItemDescription className="line-clamp-none [overflow-wrap:anywhere]">
           {row.detail}
         </ItemDescription>
       </ItemContent>
-      {pill ? (
-        <ItemActions className="shrink-0 self-start">
-          <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
-        </ItemActions>
-      ) : null}
       {!row.ready && row.fix ? (
         <ItemFooter className="pl-11">
           <Fix fix={row.fix} openPage={openPage} />

@@ -10,25 +10,21 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
-import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
   InlineError,
   LIQUID_INSET,
-  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { RowAction, RowActions } from "@/components/liquid";
 import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+  GlassSwitch,
+  Pill,
+  RowAction,
+  RowActions,
+  useConfirm,
+} from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import {
@@ -291,7 +287,7 @@ function TriggerRow({
 }) {
   const [secret, setSecret] = useState<string | null>(freshSecret);
   const [pasted, setPasted] = useState("");
-  const [confirmRemove, setConfirmRemove] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const shown = freshSecret ?? secret;
   const reveal = useMutation(revealTriggerSecretMutationOptions());
   const rotate = useMutation(setTriggerSecretMutationOptions(queryClient));
@@ -333,18 +329,29 @@ function TriggerRow({
           label={`Actions for this ${KIND_LABEL[trigger.kind]} trigger`}
         >
           <RowAction
-            onSelect={() => {
+            onSelect={async () => {
               remove.reset();
-              setConfirmRemove(true);
+              const agreed = await confirm({
+                title: `Remove this ${KIND_LABEL[trigger.kind]} trigger?`,
+                description:
+                  url || trigger.address
+                    ? "Anything still sending to it stops starting this goal. You can't undo this."
+                    : "It stops starting this goal. You can't undo this.",
+                confirmLabel: "Remove Trigger",
+                tone: "destructive",
+              });
+              // A refusal is said in the row's footer with its other errors.
+              if (agreed) remove.mutate(trigger);
             }}
           >
             Remove
           </RowAction>
         </RowActions>
         <GlassSwitch
+          aria-busy={toggle.isPending || undefined}
           aria-label={`Run on this ${KIND_LABEL[trigger.kind]} trigger`}
           checked={trigger.enabled}
-          pending={toggle.isPending}
+          readOnly={toggle.isPending}
           onCheckedChange={() =>
             toggle.mutate({ trigger, enabled: !trigger.enabled })
           }
@@ -461,45 +468,16 @@ function TriggerRow({
             </div>
           </form>
         )}
-        {(reveal.error || rotate.error || toggle.error) && (
+        {(reveal.error || rotate.error || toggle.error || remove.error) && (
           <p role="alert" className="text-destructive text-xs">
             {reveal.error?.message ??
               rotate.error?.message ??
-              toggle.error?.message}
+              toggle.error?.message ??
+              remove.error?.message}
           </p>
         )}
       </ItemFooter>
-      <GlassDialog alert onOpenChange={setConfirmRemove} open={confirmRemove}>
-        <GlassPane>
-          <GlassDialogTitle>
-            Remove this {KIND_LABEL[trigger.kind]} trigger?
-          </GlassDialogTitle>
-          <GlassDialogDescription>
-            {url || trigger.address
-              ? "Anything still sending to it stops starting this goal. You can't undo this."
-              : "It stops starting this goal. You can't undo this."}
-          </GlassDialogDescription>
-          {remove.error ? (
-            <p className="text-destructive text-sm leading-5" role="alert">
-              {remove.error.message}
-            </p>
-          ) : null}
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            {/* They chose Remove, so the answer that confirms it is the main action. */}
-            <GlassDialogClose
-              action={async () => {
-                await remove.mutateAsync(trigger);
-              }}
-              disabled={remove.isPending}
-              className={PANE_SOLID}
-              variant="solid"
-            >
-              {remove.isPending ? "Removing…" : "Remove"}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassPane>
-      </GlassDialog>
+      {confirmDialog}
     </Item>
   );
 }

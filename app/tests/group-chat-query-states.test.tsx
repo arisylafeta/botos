@@ -126,17 +126,15 @@ test("a failed read says so and Retry loads it without a reload", async () => {
   const view = conversation();
   const retry = await view.findByRole(
     "button",
-    { name: "Retry" },
+    { name: "Try again" },
     { timeout: 3000 },
   );
-  expect(
-    view.getByText("Couldn't load this conversation. Try again."),
-  ).toBeDefined();
+  expect(view.getByText("Couldn't load this conversation.")).toBeDefined();
 
   answer = "ok";
   fireEvent.click(retry);
   await view.findByText("Which area first?");
-  expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
 test("a refetch that fails keeps the conversation on screen", async () => {
@@ -156,5 +154,5 @@ test("a refetch that fails keeps the conversation on screen", async () => {
   );
 
   expect(view.getByText("Which area first?")).toBeDefined();
-  expect(view.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(view.queryByRole("button", { name: "Try again" })).toBeNull();
 });

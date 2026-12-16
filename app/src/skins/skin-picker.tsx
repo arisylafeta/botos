@@ -45,13 +45,14 @@ export function SkinPicker() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Skin</ItemTitle>
-          <ItemDescription>
+          <ItemDescription className="line-clamp-none">
             Change how {appConfig.brand.productName} looks for you, on every
             device. Every skin keeps everything {appConfig.brand.productName}{" "}
             does.
           </ItemDescription>
         </ItemContent>
-        <ItemActions>
+        {/* On a phone the select takes its own line, so the sentence beside it is never cut. */}
+        <ItemActions className="max-sm:basis-full max-sm:pl-11">
           <Select
             disabled={!preferences.data || save.isPending}
             value={skin}
@@ -73,7 +74,8 @@ export function SkinPicker() {
                 <SelectItem className="py-1.5" key={id} value={id}>
                   <span className="flex min-w-0 flex-col gap-0.5 whitespace-normal">
                     <span>{SKINS[id].name}</span>
-                    <span className="text-muted-foreground text-xs">
+                    {/* 13px at the least on a phone, where 12px is too small to read. */}
+                    <span className="text-muted-foreground text-xs max-sm:text-[13px]">
                       {SKINS[id].description}
                     </span>
                   </span>

@@ -2,6 +2,7 @@ import { IconBook2, IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import * as React from "react";
+import { PrimaryButton } from "@/components/liquid";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
@@ -12,8 +13,8 @@ import {
 import {
   InlineNotice,
   Monogram,
-  PrimaryAction,
   StatusPill,
+  surface,
 } from "@/components/manage/liquid-parts";
 import {
   Item,
@@ -54,12 +55,12 @@ export function SkillsPage() {
     <PageShell
       action={
         /* The page's one primary action. An empty list points at it and does not draw a second. */
-        <PrimaryAction asChild>
+        <PrimaryButton size="sm" asChild>
           <Link {...paths.newSkill()}>
             <IconPlus aria-hidden="true" className="size-4" />
             New skill
           </Link>
-        </PrimaryAction>
+        </PrimaryButton>
       }
       description="Write instructions a Bot follows when someone picks a skill from the / menu. A skill only uses what a Bot can already do, and you choose which Bots offer it."
       title="Skills"
@@ -118,7 +119,9 @@ export function SkillsPage() {
                        * its name, so the command is the skill's key rather than something to read.
                        */}
                       {skill.summary ? (
-                        <ItemDescription>{skill.summary}</ItemDescription>
+                        <ItemDescription className={surface.phoneWrap}>
+                          {skill.summary}
+                        </ItemDescription>
                       ) : null}
                     </ItemContent>
                     {/*

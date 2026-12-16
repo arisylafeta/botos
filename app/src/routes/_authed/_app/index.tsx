@@ -435,10 +435,10 @@ function ExploreSection({
 }
 
 /**
- * One Bot to start a conversation with: its orb, its name and what it is for, on one line each.
+ * One Bot to start a conversation with: its orb, its name on one line and what it is for on up to two.
  *
- * A glass tile over the wash, drawn in CSS (`.chat-tile`): translucent, lit along its top edge,
- * the wash's colour coming through it. Not the kit's WebGL glass, and that was measured, not
+ * The app's own glass card (`.liquid-card`), the one every other list of cards uses, over the wash:
+ * a single hairline, so it never reads as a bevelled double outline in light. Not the kit's WebGL glass, and that was measured, not
  * assumed: the kit wakes every piece of its glass on each key press anywhere on the page, and two
  * clear tiles beside the composer took typing from 60 frames a second to under 8 with 26 tasks over
  * 100ms (software renderer; docs/liquid-ui/reviews/B-round-4.md). The whole tile is the link; it
@@ -447,7 +447,7 @@ function ExploreSection({
 function ExploreBot({ agent }: { agent: AgentProfile }) {
   return (
     <Link
-      className="chat-tile liquid-press group/tile flex h-16 w-full min-w-0 items-center gap-3 rounded-[18px] px-3 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+      className="liquid-card liquid-card-interactive liquid-press group/tile flex min-h-16 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
       search={{ agent: agent.id }}
       to="/channel/new"
     >
@@ -459,7 +459,7 @@ function ExploreBot({ agent }: { agent: AgentProfile }) {
           {agent.name}
         </span>
         <span
-          className="truncate text-muted-foreground text-xs max-sm:text-sm"
+          className="line-clamp-2 text-muted-foreground text-xs leading-snug max-sm:text-sm"
           title={agent.roleDescription}
         >
           {agent.roleDescription}

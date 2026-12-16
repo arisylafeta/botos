@@ -92,7 +92,7 @@ export function ProfileNameForm({
       )}
       {inDialog ? (
         <DialogFooter className="mt-3">
-          <DialogClose render={<Button type="button" variant="ghost" />}>
+          <DialogClose render={<Button type="button" variant="outline" />}>
             Cancel
           </DialogClose>
           <Button

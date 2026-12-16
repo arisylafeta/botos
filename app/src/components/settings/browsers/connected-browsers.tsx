@@ -177,12 +177,12 @@ function ConnectedBrowserRow({
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+            <Button onClick={() => setAsking(false)} variant="outline">
               Cancel
             </Button>
+            {/* Red, as every destructive answer is (`useConfirm`'s `destructive` tone). */}
             <Button
-              size="sm"
-              variant="destructive"
+              className="liquid-button-danger text-white"
               disabled={revoke.isPending}
               onClick={() =>
                 revoke.mutate(connection.id, {

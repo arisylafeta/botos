@@ -899,11 +899,13 @@ describe("each tab is OpenBot's own sections for the centre Bot", () => {
     // Labelled, as the card in OpenBot lists what it would send: the URL is the target and the value.
     expect(page().getByText("URL")).toBeTruthy();
     expect(page().getAllByText("https://example.com").length).toBe(2);
-    // OpenBot's activity sections for the Bot.
+    // OpenBot's activity for the Bot: one list at a time, under tabs, opening on In progress.
     expect(await page().findByText("Morning briefing")).toBeTruthy();
-    expect(page().getByText("Draft the launch post")).toBeTruthy();
-    expect(page().getByRole("heading", { name: "In progress" })).toBeTruthy();
-    expect(page().getByRole("heading", { name: "Completed" })).toBeTruthy();
+    const inProgress = page().getByRole("radio", { name: /^In progress/ });
+    expect(inProgress.getAttribute("aria-checked")).toBe("true");
+    expect(page().queryByText("Draft the launch post")).toBeNull();
+    fireEvent.click(page().getByRole("radio", { name: /^Completed/ }));
+    expect(await page().findByText("Draft the launch post")).toBeTruthy();
   });
 
   test("Ideas shows only the centre Bot's suggestions and starts one through OpenBot", async () => {

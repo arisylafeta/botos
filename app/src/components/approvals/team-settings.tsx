@@ -1,5 +1,4 @@
 import {
-  IconChecklist,
   IconChevronRight,
   IconCreditCard,
   IconEyeCheck,
@@ -17,11 +16,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { PageRows, PageSection } from "@/components/layout/page-shell";
 import {
   Item,
   ItemActions,
@@ -30,8 +25,8 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { GlassSwitch } from "@/components/liquid";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import {
   type ActionKind,
   type ActionKindPolicy,
@@ -43,7 +38,13 @@ import {
 } from "@/lib/approvals";
 import { reviewerGuidanceQueryOptions } from "@/lib/reviewer-guidance/queries";
 import { queryClient } from "@/query-client";
-import { HOST_LABELS, LabelSelect, RuleForm, RuleRow } from "./rules";
+import {
+  HOST_LABELS,
+  LabelSelect,
+  RuleForm,
+  RuleRow,
+  SELECT_ACTIONS,
+} from "./rules";
 import { SharedUseRequests } from "./shared-use-requests";
 
 /** The kinds of action Bots ask about by name, in the order members meet them. */
@@ -124,7 +125,7 @@ export function TeamApprovalSettings() {
                 </ItemTitle>
               </ItemContent>
               <ItemActions>
-                <Switch
+                <GlassSwitch
                   aria-labelledby="enforce-auto-review-title"
                   checked={settings.enforceAutoReview}
                   disabled={team.isPending}
@@ -165,7 +166,7 @@ export function TeamApprovalSettings() {
                 </ItemTitle>
               </ItemContent>
               <ItemActions>
-                <Switch
+                <GlassSwitch
                   aria-labelledby="custom-rules-title"
                   checked={settings.customRulesEnabled}
                   disabled={team.isPending}
@@ -186,7 +187,7 @@ export function TeamApprovalSettings() {
                   A member's own stricter setting still applies.
                 </ItemDescription>
               </ItemContent>
-              <ItemActions>
+              <ItemActions className={SELECT_ACTIONS}>
                 <LabelSelect
                   disabled={team.isPending}
                   label="Commands on members' computers, at most"
@@ -217,7 +218,7 @@ export function TeamApprovalSettings() {
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>
                   </ItemContent>
-                  <ItemActions>
+                  <ItemActions className={SELECT_ACTIONS}>
                     <LabelSelect
                       disabled={team.isPending}
                       label={title}
@@ -238,9 +239,6 @@ export function TeamApprovalSettings() {
         description="These apply to every member's Bots. Members can't change them."
         title="Team rules"
       >
-        {teamRules.length === 0 ? (
-          <PageEmpty icon={IconChecklist} title="No team rules" />
-        ) : null}
         <PageRows>
           {teamRules.map((rule) => (
             <Fragment key={rule.id}>
@@ -271,7 +269,15 @@ export function TeamApprovalSettings() {
             </ItemActions>
           </Item>
           <Separator />
-          <RuleForm label="Add a team rule" save={addTeamRule} />
+          <RuleForm
+            description={
+              teamRules.length === 0
+                ? "No team rules yet. Add a tool or app, and what a Bot does before using it."
+                : undefined
+            }
+            label="Add a team rule"
+            save={addTeamRule}
+          />
         </PageRows>
       </PageSection>
       <SharedUseRequests />

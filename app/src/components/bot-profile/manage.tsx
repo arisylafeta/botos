@@ -8,18 +8,24 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
-import { GlassSwitch } from "@/components/bots/glass-switch";
 import { BotRows, InlineError } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
 import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+  GlassSwitch,
+  Loading,
+  ShimmerBar,
+  useConfirm,
+} from "@/components/liquid";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Item,
   ItemActions,
@@ -94,17 +100,38 @@ function ResetDialog({
   const personal = usePersonal();
   const lines = plan.data ? resetLines(plan.data) : [];
   const nothing = plan.data !== undefined && lines.length === 0;
+  const confirm = async () => {
+    try {
+      await reset.mutateAsync(agent.id);
+    } catch {
+      // Said in the dialog, which stays for another try.
+      return;
+    }
+    onOpenChange(false);
+    toast.add({
+      title: `${agent.name} starts fresh with you`,
+      type: "success",
+    });
+  };
   return (
-    <GlassDialog alert onOpenChange={onOpenChange} open={open}>
-      <GlassPane>
-        <GlassDialogTitle>Reset {agent.name}?</GlassDialogTitle>
-        <GlassDialogDescription>
-          {personal
-            ? `This deletes what ${agent.name} has with you. You can't undo this.`
-            : `This deletes what ${agent.name} has with you. Other people's conversations and data stay. You can't undo this.`}
-        </GlassDialogDescription>
-        {/* The pane never scrolls: the list does, inside its own box. */}
-        <div className="max-h-[40svh] min-h-0 overflow-y-auto text-sm leading-5">
+    <Dialog
+      onOpenChange={(next) => {
+        if (!next && reset.isPending) return;
+        if (!next) reset.reset();
+        onOpenChange(next);
+      }}
+      open={open}
+    >
+      <DialogContent className="max-w-md" showCloseButton={false}>
+        <DialogHeader className="pr-0">
+          <DialogTitle>Reset {agent.name}?</DialogTitle>
+          <DialogDescription>
+            {personal
+              ? `This deletes what ${agent.name} has with you. You can't undo this.`
+              : `This deletes what ${agent.name} has with you. Other people's conversations and data stay. You can't undo this.`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="gap-2 text-sm leading-5">
           {plan.isPending ? (
             <Loading
               className="grid gap-2 py-1"
@@ -119,18 +146,18 @@ function ResetDialog({
               Couldn't check what a reset would delete. Try again.
             </p>
           ) : (
-            <div className="grid gap-2">
+            <>
               {nothing ? (
                 <p>There's nothing of yours to delete.</p>
               ) : (
-                <ul className="grid gap-1 rounded-[12px] bg-current/[0.06] px-3.5 py-2.5 tabular-nums">
+                <ul className="liquid-inset grid gap-1 rounded-[12px] px-3.5 py-2.5 tabular-nums">
                   {lines.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
               )}
               {plan.data.sharedConversationsKept > 0 ? (
-                <p className="opacity-70">
+                <p className="text-muted-foreground">
                   {plan.data.sharedConversationsKept} conversation
                   {plan.data.sharedConversationsKept === 1 ? " is" : "s are"}{" "}
                   shared with other people or Bots and will be kept.
@@ -138,38 +165,37 @@ function ResetDialog({
               ) : null}
               {/* Where memory isn't offered there are no memories to keep (see `offersMemory`). */}
               {memory ? (
-                <p className="opacity-70">
+                <p className="text-muted-foreground">
                   Memories you told a Bot yourself are kept.
                 </p>
               ) : null}
-            </div>
+            </>
           )}
           {reset.error ? (
-            <p className="mt-2 text-destructive" role="alert">
+            <p className="text-destructive" role="alert">
               {reset.error.message}
             </p>
           ) : null}
-        </div>
-        <GlassDialogFooter>
-          <GlassDialogClose>Cancel</GlassDialogClose>
+        </DialogBody>
+        <DialogFooter className="max-sm:*:flex-1">
+          <Button
+            disabled={reset.isPending}
+            onClick={() => onOpenChange(false)}
+            variant="outline"
+          >
+            Cancel
+          </Button>
           {/* They chose Reset, so the answer that confirms it is the main action, not a red one. */}
-          <GlassDialogClose
-            action={async () => {
-              await reset.mutateAsync(agent.id);
-              toast.add({
-                title: `${agent.name} starts fresh with you`,
-                type: "success",
-              });
-            }}
+          <Button
+            aria-busy={reset.isPending || undefined}
             disabled={!plan.data || nothing || reset.isPending}
-            className={PANE_SOLID}
-            variant="solid"
+            onClick={() => void confirm()}
           >
             {reset.isPending ? "Resetting…" : "Delete and Reset"}
-          </GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassPane>
-    </GlassDialog>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -196,14 +222,28 @@ export function ManageSection({
   const duplicate = useMutation(duplicateAgentMutationOptions(queryClient));
   const remove = useMutation(deleteAgentMutationOptions(queryClient));
   const [resetOpen, setResetOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const memory = useOffersMemory();
   const personal = usePersonal();
   // Said only where somebody else has a list of their own.
   const onlyYours = personal ? "" : " Only your list changes.";
-  const error = setPinned.error ?? setHidden.error ?? duplicate.error;
+  const error =
+    setPinned.error ?? setHidden.error ?? duplicate.error ?? remove.error;
   // An administrator put it in this person's list; it stays pinned and cannot be hidden.
   const assigned = agent.assignedToMe === true;
+  const askToDelete = async () => {
+    const agreed = await confirm({
+      title: `Delete ${agent.name}?`,
+      description: personal
+        ? "You can still read your conversations with it, but it can't reply. You can't undo this."
+        : "It's deleted for everyone. You can't undo this.",
+      confirmLabel: "Delete Bot",
+      tone: "destructive",
+    });
+    if (!agreed) return;
+    // A refusal is said above the rows, where the other errors of this section are.
+    await remove.mutateAsync(agent.id).then(onDeleted, () => undefined);
+  };
 
   return (
     <PageSection title="Manage">
@@ -225,13 +265,14 @@ export function ManageSection({
           </ItemContent>
           <ItemActions>
             <GlassSwitch
+              aria-busy={setPinned.isPending || undefined}
               aria-label="Pinned"
               checked={agent.pinned || assigned}
               disabled={assigned}
               onCheckedChange={(pinned) =>
                 setPinned.mutate({ agentId: agent.id, pinned })
               }
-              pending={setPinned.isPending}
+              readOnly={setPinned.isPending}
             />
           </ItemActions>
         </Item>
@@ -252,14 +293,17 @@ export function ManageSection({
           </ItemContent>
           <ItemActions>
             <GlassSwitch
+              aria-busy={setHidden.isPending || undefined}
               aria-label="Hidden"
               checked={agent.hidden}
               disabled={assigned}
-              onCheckedChange={async (hidden) => {
-                await setHidden.mutateAsync({ agentId: agent.id, hidden });
-                if (hidden) onHidden();
-              }}
-              pending={setHidden.isPending}
+              onCheckedChange={(hidden) =>
+                setHidden.mutate(
+                  { agentId: agent.id, hidden },
+                  { onSuccess: () => (hidden ? onHidden() : undefined) },
+                )
+              }
+              readOnly={setHidden.isPending}
             />
           </ItemActions>
         </Item>
@@ -312,7 +356,11 @@ export function ManageSection({
             <Separator />
             <Item
               render={
-                <button onClick={() => setDeleteOpen(true)} type="button" />
+                <button
+                  disabled={remove.isPending}
+                  onClick={() => void askToDelete()}
+                  type="button"
+                />
               }
               size="sm"
             >
@@ -336,35 +384,7 @@ export function ManageSection({
         ) : null}
       </BotRows>
       <ResetDialog agent={agent} onOpenChange={setResetOpen} open={resetOpen} />
-      <GlassDialog alert onOpenChange={setDeleteOpen} open={deleteOpen}>
-        <GlassPane>
-          <GlassDialogTitle>Delete {agent.name}?</GlassDialogTitle>
-          <GlassDialogDescription>
-            {personal
-              ? "You can still read your conversations with it, but it can't reply. You can't undo this."
-              : "It's deleted for everyone. You can't undo this."}
-          </GlassDialogDescription>
-          {remove.error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {remove.error.message}
-            </p>
-          ) : null}
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            <GlassDialogClose
-              action={async () => {
-                await remove.mutateAsync(agent.id);
-                onDeleted();
-              }}
-              disabled={remove.isPending}
-              className={PANE_SOLID}
-              variant="solid"
-            >
-              {remove.isPending ? "Deleting…" : "Delete"}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassPane>
-      </GlassDialog>
+      {confirmDialog}
     </PageSection>
   );
 }

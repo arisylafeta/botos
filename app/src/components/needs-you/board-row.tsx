@@ -36,7 +36,7 @@ export function BoardRow({
   open?: boolean;
   /**
    * The detail is never cut: what an approval would act on is read whole before Allow, however
-   * long, and broken anywhere rather than run off the row.
+   * long, and broken where it must rather than run off the row (between words first).
    */
   wholeDetail?: boolean;
   /** A click on the text does this instead of opening the row in place. */
@@ -93,7 +93,11 @@ export function BoardRow({
           ) : null}
         </div>
         {actions ? (
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          /*
+           * Below 640px the actions are a line of their own under the text, lined up with it, so
+           * the text keeps the row's width and a long target is never squeezed into a column.
+           */
+          <div className="ml-auto flex shrink-0 items-center gap-2 max-sm:ml-0 max-sm:basis-full max-sm:pl-10">
             {actions}
           </div>
         ) : null}
@@ -130,7 +134,7 @@ function RowText({
           className={cn(
             "mt-0.5 block text-muted-foreground text-xs max-sm:text-sm",
             whole
-              ? "line-clamp-none break-all"
+              ? "line-clamp-none [overflow-wrap:anywhere]"
               : open
                 ? "line-clamp-none whitespace-pre-wrap"
                 : "line-clamp-1",

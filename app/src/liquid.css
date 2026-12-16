@@ -520,6 +520,20 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       ),
       color-mix(in oklab, var(--destructive) 88%, black);
   }
+  /*
+   * Dark's --destructive is a light red (it is a text colour there): under white words it has to
+   * be taken down much further, or "Delete Bot" reads at ~2.5:1 (measured on the lab's confirm).
+   */
+  .dark .liquid-button-danger,
+  .dark .liquid-button-danger:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.14),
+        rgb(255 255 255 / 0) 55%
+      ),
+      color-mix(in oklch, var(--destructive) 58%, black);
+  }
   .liquid-button-glass {
     background: var(--glass-card-surface);
     border-color: var(--glass-hairline);
@@ -652,6 +666,12 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
    * only appears is filtered once. The dim is the `::before`, and that is what fades in.
    */
   .liquid-scrim {
+    /*
+     * The scrim places itself, so its dim (`::before`, absolutely placed) can never escape to the
+     * nearest positioned ancestor. Utilities still win (`absolute`, `z-50`).
+     */
+    position: fixed;
+    inset: 0;
     backdrop-filter: blur(var(--glass-blur-scrim));
     -webkit-backdrop-filter: blur(var(--glass-blur-scrim));
     /* Opacity only moves on the way out, so the element is still held until its exit ends. */

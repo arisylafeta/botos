@@ -1,7 +1,13 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { NativeDevices, RecentDeliveries } from "@/components/settings/devices";
 import { settleReactWork } from "./settle-react-work";
@@ -52,11 +58,17 @@ function draw(node: ReactNode) {
   );
 }
 
-test("a registered phone is listed and can be removed", async () => {
+test("a registered phone is listed and can be removed, once asked", async () => {
   serving();
   const view = draw(<NativeDevices />);
   expect(await view.findByText("iOS")).toBeTruthy();
   fireEvent.click(view.getByRole("button", { name: "Remove" }));
+  // Asked first, in the app's one confirm, with the answer in red; nothing is sent before it.
+  const question = await view.findByRole("alertdialog");
+  expect(requests).not.toContain("DELETE /api/delivery/devices/d1");
+  fireEvent.click(
+    within(question).getByRole("button", { name: "Remove device" }),
+  );
   await waitFor(() =>
     expect(requests).toContain("DELETE /api/delivery/devices/d1"),
   );
@@ -66,5 +78,8 @@ test("recent deliveries are listed, each by its kind and channel", async () => {
   serving();
   const view = draw(<RecentDeliveries />);
   expect(await view.findByText("Question")).toBeTruthy();
-  expect(view.getByText(/^Push · Sent · /)).toBeTruthy();
+  // The channel and the time in the row's line, the state in its pill on the title's line.
+  const row = view.getByText("Question").closest('[data-slot="item"]');
+  expect(row?.textContent).toContain("Push · ");
+  expect(row?.textContent).toContain("Sent");
 });

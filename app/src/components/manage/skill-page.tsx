@@ -15,18 +15,9 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
+import { Loading, ShimmerBar, useConfirm } from "@/components/liquid";
 import { InlineNotice } from "@/components/manage/liquid-parts";
 import { SkillPageForm } from "@/components/manage/skill-page-form";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Item,
   ItemActions,
@@ -67,7 +58,7 @@ export function SkillPage({ slug }: { slug: string }) {
   /* The ones this person has hidden, so a grant one of them holds still has its switch here. */
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
   const [error, setError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const setGrant = useMutation({
     ...setPluginGrantMutationOptions(queryClient),
@@ -126,6 +117,20 @@ export function SkillPage({ slug }: { slug: string }) {
     hidden: hiddenAgents ?? [],
     holders: skill.grantedTo,
   });
+
+  const askRemove = async () => {
+    const agreed = await confirm({
+      title: `Delete ${skill.title}?`,
+      description:
+        "People can't run it any more, and no Bot offers it. You can't undo this.",
+      confirmLabel: "Delete skill",
+      tone: "destructive",
+    });
+    if (!agreed) return;
+    removeSkill.mutate(skill.slug, {
+      onSuccess: () => navigate(paths.skills()),
+    });
+  };
 
   return (
     <PageShell
@@ -238,14 +243,23 @@ export function SkillPage({ slug }: { slug: string }) {
       <PageSection title="Manage">
         <PageRows>
           <Item
-            render={<button onClick={() => setRemoving(true)} type="button" />}
+            render={
+              <button
+                aria-busy={removeSkill.isPending || undefined}
+                disabled={removeSkill.isPending}
+                onClick={() => void askRemove()}
+                type="button"
+              />
+            }
             size="sm"
           >
             <ItemMedia className="text-destructive" variant="icon">
               <IconTrash />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle className="text-destructive">Delete</ItemTitle>
+              <ItemTitle className="text-destructive">
+                {removeSkill.isPending ? "Deleting…" : "Delete"}
+              </ItemTitle>
               <ItemDescription>
                 People can't run it any more, and no Bot offers it. You can't
                 undo this.
@@ -256,45 +270,14 @@ export function SkillPage({ slug }: { slug: string }) {
             </ItemActions>
           </Item>
         </PageRows>
+        {removeSkill.error ? (
+          <InlineNotice className="mt-3">
+            {removeSkill.error.message}
+          </InlineNotice>
+        ) : null}
       </PageSection>
 
-      <Dialog onOpenChange={setRemoving} open={removing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete {skill.title}?</DialogTitle>
-            <DialogDescription>
-              People can't run it any more, and no Bot offers it. You can't undo
-              this.
-            </DialogDescription>
-          </DialogHeader>
-          {removeSkill.error ? (
-            <InlineNotice className="mt-4">
-              {removeSkill.error.message}
-            </InlineNotice>
-          ) : null}
-          <DialogFooter>
-            <Button
-              onClick={() => setRemoving(false)}
-              size="sm"
-              variant="outline"
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={removeSkill.isPending}
-              onClick={() =>
-                removeSkill.mutate(skill.slug, {
-                  onSuccess: () => navigate(paths.skills()),
-                })
-              }
-              size="sm"
-              variant="destructive"
-            >
-              {removeSkill.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirmDialog}
     </PageShell>
   );
 }

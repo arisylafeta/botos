@@ -267,7 +267,7 @@ export function BrowserDesk({
   return (
     <div
       ref={desk}
-      className="liquid-enter flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-2 pb-3 md:px-6 md:pt-4 md:pb-5"
+      className="liquid-enter flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-2 pb-24 md:px-6 md:pt-4 md:pb-5"
     >
       {/* As tall as the desk, so what is under the window takes the height left; past it, the desk scrolls. */}
       <div

@@ -3,10 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import {
-  InlineNotice,
-  PrimaryAction,
-} from "@/components/connections/liquid-parts";
+import { Notice, PrimaryButton } from "@/components/liquid";
 import {
   PageCard,
   PageSection,
@@ -1052,9 +1049,7 @@ export function NewRoutinePage({
         </PageSection>
 
         {createFromPlan.error ? (
-          <InlineNotice className="mt-6">
-            {createFromPlan.error.message}
-          </InlineNotice>
+          <Notice className="mt-6">{createFromPlan.error.message}</Notice>
         ) : null}
         {/*
          * The page's buttons, in a bar of their own under the last card: what Create will make, said
@@ -1114,14 +1109,15 @@ export function NewRoutinePage({
                   disabled button says nothing about why, and a keyboard can't reach it. */}
                 <form.Subscribe selector={(state) => state.isSubmitting}>
                   {(isSubmitting) => (
-                    <PrimaryAction
+                    <PrimaryButton
                       disabled={isSubmitting || createFromPlan.isPending}
+                      size="md"
                       type="submit"
                     >
                       {isSubmitting || createFromPlan.isPending
                         ? "Creating…"
                         : "Create routine"}
-                    </PrimaryAction>
+                    </PrimaryButton>
                   )}
                 </form.Subscribe>
               </>

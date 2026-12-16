@@ -281,7 +281,12 @@ function NewConversation({ composition }: { composition: string }) {
          * list hanging edge to edge under it.
          */}
         <div
-          className="liquid-field mx-auto flex min-h-10 w-full max-w-3xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5"
+          /*
+           * Focus inside is one line in the ring colour, not the shared field's tinted border with a
+           * 3px halo around it: on a capsule this wide, focused on arrival, that read as a double
+           * border.
+           */
+          className="liquid-field mx-auto flex min-h-10 w-full max-w-3xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5 has-[:focus-visible]:border-ring has-[:focus-visible]:shadow-[0_0_0_1px_var(--ring)]"
           ref={anchor}
         >
           <span className="shrink-0 text-muted-foreground text-sm">To:</span>
@@ -362,7 +367,11 @@ function NewConversation({ composition }: { composition: string }) {
                 <div aria-hidden className="liquid-divider-inset mt-1" />
               </div>
               <ComboboxEmpty>No Bots found.</ComboboxEmpty>
-              <ComboboxList className="min-h-0">
+              {/*
+               * Six whole 40px rows and the list's 4px padding, never a row cut through its avatar:
+               * the shorter of that and the room the window leaves.
+               */}
+              <ComboboxList className="max-h-[min(15.5rem,calc(var(--available-height)-3rem))] min-h-0">
                 {(item: AgentProfile) => (
                   <ComboboxItem
                     key={item.id}

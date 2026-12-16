@@ -30,15 +30,12 @@ import {
 } from "@/components/layout/page-shell";
 import {
   Loading,
+  PrimaryButton,
   ShimmerBar,
   ShimmerText,
   useConfirm,
 } from "@/components/liquid";
-import {
-  InlineNotice,
-  PrimaryAction,
-  surface,
-} from "@/components/manage/liquid-parts";
+import { InlineNotice, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
@@ -347,13 +344,13 @@ function RuleEditor({ policy, rule }: { policy: ActionPolicy; rule: string }) {
               >
                 Cancel
               </Button>
-              <PrimaryAction
+              <PrimaryButton
                 disabled={!ready || savePolicy.isPending}
                 size="md"
                 type="submit"
               >
                 {savePolicy.isPending ? "Saving…" : "Save rule"}
-              </PrimaryAction>
+              </PrimaryButton>
             </>
           ) : undefined
         }

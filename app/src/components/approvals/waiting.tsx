@@ -186,7 +186,7 @@ function RequestRow({
         <ItemTitle className="line-clamp-none">
           {botName} wants to {words.action}
         </ItemTitle>
-        <ItemDescription className="line-clamp-none break-all">
+        <ItemDescription className="line-clamp-none [overflow-wrap:anywhere]">
           {words.place}
         </ItemDescription>
         {request.action.policy ? (

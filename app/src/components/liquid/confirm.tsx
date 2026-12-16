@@ -115,7 +115,7 @@ export function useConfirm(): UseConfirm {
             <Button
               onClick={() => answer(false)}
               ref={cancel}
-              variant="secondary"
+              variant="outline"
             >
               {asked?.options.cancelLabel ?? "Cancel"}
             </Button>

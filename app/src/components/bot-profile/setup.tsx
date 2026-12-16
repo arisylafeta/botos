@@ -13,11 +13,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
 import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
-import { GlassChoice } from "@/components/bots/glass-choice";
-import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
-import { GlassSwitch } from "@/components/bots/glass-switch";
+import { ChoiceSelect } from "@/components/bots/choice-select";
+import { FormDialog } from "@/components/bots/form-dialog";
 import { BotRows } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/liquid";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -254,7 +254,7 @@ function VisibilityRow({
       </ItemContent>
       <ItemActions>
         {agent.canManage ? (
-          <GlassChoice
+          <ChoiceSelect
             aria-label="Visibility"
             disabled={saving}
             options={VISIBILITY_LABEL}
@@ -354,8 +354,9 @@ function IsolatedRow({
           <GlassSwitch
             aria-labelledby={`isolated-${agent.id}`}
             checked={agent.isolated}
+            aria-busy={saving || undefined}
             disabled={!editable}
-            pending={saving}
+            readOnly={saving}
             onCheckedChange={async (next) => {
               setError(null);
               setSaving(true);
@@ -390,7 +391,7 @@ function sharedSummary(isPublic: boolean): string {
 }
 
 /**
- * One text field in a glass pane, validated against the same limits the server enforces. Enter
+ * One text field in a dialog, validated against the same limits the server enforces. Enter
  * saves a single-line field through the form's own submit, which a browser does not fire for the
  * Enter that confirms a composed character.
  */
@@ -412,7 +413,7 @@ function EditTextDialog({
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Throws to keep the pane open; resolving lets it sink away and then calls `onClose`.
+  // Throws to keep the dialog open; resolving lets it close and then calls `onClose`.
   const submit = async () => {
     const parsed = schema.safeParse(draft);
     if (!parsed.success) {
@@ -437,7 +438,7 @@ function EditTextDialog({
     }
   };
   return (
-    <GlassFormDialog
+    <FormDialog
       error={error}
       onClose={onClose}
       onSubmit={submit}
@@ -464,7 +465,7 @@ function EditTextDialog({
           value={draft}
         />
       )}
-    </GlassFormDialog>
+    </FormDialog>
   );
 }
 

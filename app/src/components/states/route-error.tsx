@@ -1,13 +1,12 @@
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
-import { GlassButton } from "@/components/liquid-glass";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { ClientError } from "@/lib/client";
 import { Forbidden } from "./forbidden";
 import { NotFound } from "./not-found";
 import { isOfflineError, Offline } from "./offline";
 import { type StateLayout, StatePage } from "./state-page";
-import { useThemeKey } from "./use-theme-key";
 
 /**
  * What a route draws when its loader or its render threw: the router's `defaultErrorComponent`,
@@ -29,7 +28,6 @@ export function RouteError({
   reset,
 }: ErrorComponentProps & { layout?: StateLayout }) {
   const router = useRouter();
-  const theme = useThemeKey();
   const retry = async () => {
     await router.invalidate();
     reset();
@@ -50,14 +48,7 @@ export function RouteError({
     <StatePage
       actions={
         <>
-          <GlassButton
-            className="bg-primary text-primary-foreground"
-            key={theme}
-            material="tinted"
-            onClick={() => void retry()}
-          >
-            Try again
-          </GlassButton>
+          <PrimaryButton onClick={() => void retry()}>Try again</PrimaryButton>
           <Button
             className="h-10 px-4"
             onClick={() => router.history.back()}

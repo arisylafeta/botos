@@ -1,11 +1,8 @@
 import { useForm } from "@tanstack/react-form";
 import type { ReactNode } from "react";
+import { PrimaryButton } from "@/components/liquid";
 import { PageCard, PageSection } from "@/components/layout/page-shell";
-import {
-  FormActionBar,
-  InlineNotice,
-  PrimaryAction,
-} from "@/components/manage/liquid-parts";
+import { FormActionBar, InlineNotice } from "@/components/manage/liquid-parts";
 import { SkillTools } from "@/components/skills/skill-tools";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,13 +63,13 @@ export function SkillPageForm({
   const submit = (
     <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
       {([canSubmit, isSubmitting]) => (
-        <PrimaryAction
+        <PrimaryButton
           disabled={!canSubmit || isSubmitting}
           size="md"
           type="submit"
         >
           {isSubmitting ? "Saving…" : submitLabel}
-        </PrimaryAction>
+        </PrimaryButton>
       )}
     </form.Subscribe>
   );

@@ -24,8 +24,8 @@ import { cn } from "@/lib/utils";
  * glass budget (PLAN §2), so the kit's glass stays on the things a hand presses once.
  */
 
-/** Routes whose foot belongs to a composer or to a full-screen surface. */
-const COMPOSER_ROUTES = /^\/(channel|group|start|s|browser|bot)(\/|$)/;
+/** Routes whose foot belongs to a composer. */
+const COMPOSER_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
 
 /** The primary destinations the bar has room for, in the sidebar's order. */
 const TAB_IDS = ["bots", "routines", "connections"] as const;
@@ -42,7 +42,12 @@ type Tab = {
 const ITEM =
   "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-muted-foreground outline-none transition-[background-color,color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:bg-surface-pressed active:duration-instant motion-reduce:scale-100!";
 
-/** Whether the tab bar is on screen. False outside the app's own shell: Admin and Settings have none. */
+/**
+ * Whether the tab bar is on screen. False outside a shell that draws it. The app, Admin and
+ * Settings all do, so a phone has one header and one bar everywhere: the page's title at the top,
+ * and this capsule at the foot, whose last item opens that shell's own sidebar (the conversations
+ * and the menu in the app, the Admin or Settings sections there).
+ */
 const TabBarVisible = createContext(false);
 
 /**
@@ -61,8 +66,8 @@ export function MobileTabBarShell({ children }: { children: React.ReactNode }) {
 /**
  * Whether the tab bar is on screen right now. The sidebar toggle asks: the bar's last item opens
  * the same sheet, so on a phone the toggle stands down wherever the bar is drawn and comes back
- * wherever it is not (a conversation, Admin, Settings). Reads context only, so it is safe to call
- * from a component drawn outside the router.
+ * wherever it is not (a conversation). Reads context only, so it is safe to call from a component
+ * drawn outside the router.
  */
 export function useMobileTabBarVisible(): boolean {
   return useContext(TabBarVisible);
@@ -75,6 +80,13 @@ export function MobileTabBar() {
   const visible = useMobileTabBarVisible();
 
   if (!visible) return null;
+
+  // What the last item opens: the conversations and the menu in the app, a section list elsewhere.
+  const label = pathname.startsWith("/admin")
+    ? "Admin sections"
+    : pathname.startsWith("/settings")
+      ? "Settings sections"
+      : "Conversations and menu";
 
   const tabs: Tab[] = [
     {
@@ -92,6 +104,16 @@ export function MobileTabBar() {
     }),
   ];
 
+  /*
+   * One tab is always the place you are in. A page none of the first four covers (Skills, Memory,
+   * Admin, Settings, a Bot's own pages under them) lives behind the last item, so that one is.
+   */
+  const current = tabs.find((tab) =>
+    tab.exact
+      ? pathname === tab.to
+      : pathname === tab.to || pathname.startsWith(`${tab.to}/`),
+  );
+
   return (
     <nav
       aria-label="Main"
@@ -100,9 +122,7 @@ export function MobileTabBar() {
     >
       <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
         {tabs.map((tab) => {
-          const active = tab.exact
-            ? pathname === tab.to
-            : pathname === tab.to || pathname.startsWith(`${tab.to}/`);
+          const active = tab === current;
           return (
             <Link
               aria-current={active ? "page" : undefined}
@@ -123,13 +143,19 @@ export function MobileTabBar() {
           );
         })}
         <button
+          aria-current={current ? undefined : "page"}
           aria-expanded={openMobile}
-          aria-label="Conversations and menu"
-          className={ITEM}
+          // The name starts with the word on screen, when there is one.
+          aria-label={current ? label : `More: ${label}`}
+          className={cn(
+            ITEM,
+            !current && "bg-surface-selected px-3.5 text-foreground",
+          )}
           onClick={() => setOpenMobile(true)}
           type="button"
         >
           <IconMenu2 className="size-5" stroke={1.75} />
+          {current ? null : <span className="font-medium text-sm">More</span>}
         </button>
       </div>
     </nav>

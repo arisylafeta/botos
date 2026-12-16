@@ -8,16 +8,10 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import { GlassFormDialog } from "@/components/bots/glass-form-dialog";
-import {
-  BotRows,
-  InlineError,
-  PrimaryAction,
-  RowsShimmer,
-  TABS_LEGIBLE,
-} from "@/components/bots/liquid";
+import { FormDialog } from "@/components/bots/form-dialog";
+import { BotRows, InlineError, RowsShimmer } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { SegmentedTabs } from "@/components/liquid";
+import { PrimaryButton, SegmentedTabs } from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -42,7 +36,6 @@ import {
   teamBotsQueryOptions,
   unpublishTeamBotMutationOptions,
 } from "@/lib/team-bots";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 const list = (value: string) =>
@@ -173,9 +166,13 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
               {canPublish ? (
                 <ItemActions>
                   {/* The page's one bold action. */}
-                  <PrimaryAction onClick={() => setPublishing(true)}>
+                  <PrimaryButton
+                    className="shrink-0 font-medium"
+                    onClick={() => setPublishing(true)}
+                    size="sm"
+                  >
                     Publish
-                  </PrimaryAction>
+                  </PrimaryButton>
                 </ItemActions>
               ) : null}
             </Item>
@@ -272,7 +269,7 @@ function PublishDialog({
   const [emails, setEmails] = useState((current?.people ?? []).join(", "));
   const [groups, setGroups] = useState((current?.groups ?? []).join(", "));
   return (
-    <GlassFormDialog
+    <FormDialog
       description="Publishing doesn't change its visibility. You can unpublish at any time."
       error={publish.error?.message}
       onClose={onClose}
@@ -292,7 +289,7 @@ function PublishDialog({
       {/* Two answers, so both are on show: a list that opens would hide one behind a press. */}
       <SegmentedTabs
         aria-label="Published to"
-        className={cn("w-full", TABS_LEGIBLE)}
+        className="w-full"
         onValueChange={setAudience}
         options={AUDIENCES}
         value={audience}
@@ -324,7 +321,7 @@ function PublishDialog({
         </FieldGroup>
       ) : null}
       <SharedAppNotice botId={botId} reason="publish" />
-    </GlassFormDialog>
+    </FormDialog>
   );
 }
 
@@ -398,7 +395,7 @@ function AssignDialog({ bot, onClose }: { bot: TeamBot; onClose: () => void }) {
   const assign = useMutation(assignTeamBotMutationOptions(queryClient));
   const [group, setGroup] = useState("");
   return (
-    <GlassFormDialog
+    <FormDialog
       description="It's pinned at the top of every member's Bots list."
       disabled={!group.trim()}
       error={assign.error?.message}
@@ -420,6 +417,6 @@ function AssignDialog({ bot, onClose }: { bot: TeamBot; onClose: () => void }) {
           value={group}
         />
       </Field>
-    </GlassFormDialog>
+    </FormDialog>
   );
 }

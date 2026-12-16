@@ -151,7 +151,14 @@ export function PageHeader({
         >
           {title}
         </h1>
-        {action}
+        {/*
+         * A zero-height box, centred on the title's line: the action (a 32 to 40px button) hangs
+         * on that line without making the row taller than the title, so the title sits at the same
+         * height on every page, with an action or without.
+         */}
+        {action ? (
+          <div className="flex h-0 shrink-0 items-center">{action}</div>
+        ) : null}
       </div>
       {description ? (
         <p className="max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">

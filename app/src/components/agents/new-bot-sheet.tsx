@@ -25,9 +25,8 @@ import {
   InlineError,
   LIQUID_FOCUS,
   LIQUID_INSET,
-  PrimaryAction,
 } from "@/components/bots/liquid";
-import { Loading, ShimmerBar } from "@/components/liquid";
+import { Loading, PrimaryButton, ShimmerBar } from "@/components/liquid";
 import { PluginLogo } from "@/components/plugins/plugin-logo";
 import { RoutinesAppHint } from "@/components/routines/routines-app-hint";
 import { Button } from "@/components/ui/button";
@@ -574,9 +573,9 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
           </Button>
         )}
         {step !== "runtime" && (
-          <PrimaryAction
+          <PrimaryButton
             aria-busy={busy}
-            className="max-sm:h-11 max-sm:flex-1"
+            className="shrink-0 font-medium max-sm:h-11 max-sm:flex-1"
             disabled={!canContinue}
             size="md"
             type="submit"
@@ -588,7 +587,7 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
                 : step === "endpoint" || (step === "about" && !custom)
                   ? "Create Bot"
                   : "Continue"}
-          </PrimaryAction>
+          </PrimaryButton>
         )}
       </SheetFooter>
     </form>

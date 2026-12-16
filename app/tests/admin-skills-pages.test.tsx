@@ -310,9 +310,13 @@ describe("a skill's page", () => {
       await view.findByRole("button", { name: /^Delete People can.t run it/ }),
     );
     expect(writes).toEqual([]);
-    const dialog = await view.findByRole("dialog");
+    // The app's shared confirm: an alert, Cancel first, the destructive answer named for what it does.
+    const dialog = await view.findByRole("alertdialog");
     expect(within(dialog).getByText("Delete Triage the inbox?")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(writes).toEqual([]);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete skill" }),
+    );
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/admin/skills"),
     );

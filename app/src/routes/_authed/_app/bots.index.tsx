@@ -9,8 +9,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { BotRoster } from "@/components/bots/bot-roster";
-import { BotRows, PrimaryAction } from "@/components/bots/liquid";
+import { BotRows } from "@/components/bots/liquid";
 import { PageSection, PageShell } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -42,11 +43,18 @@ function BotsPage() {
   return (
     <PageShell
       action={
-        <PrimaryAction asChild icon={<IconPlus />} iconPosition="start">
-          <Link search={{ new: true }} to="/bots">
+        <PrimaryButton
+          asChild
+          className="shrink-0 font-medium"
+          icon={<IconPlus />}
+          iconPosition="start"
+          size="sm"
+        >
+          {/* A link, said as one: the button underneath would call an anchor a button. */}
+          <Link role="link" search={{ new: true }} to="/bots">
             New Bot
           </Link>
-        </PrimaryAction>
+        </PrimaryButton>
       }
       description={
         personal

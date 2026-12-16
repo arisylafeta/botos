@@ -15,6 +15,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { SegmentedTabs } from "@/components/liquid";
 import { AskTheTrail, AuditAnswerNote } from "@/components/audit/ask-the-trail";
 import type { AuditEvent } from "@/components/audit/audit-cells";
 import {
@@ -26,7 +27,7 @@ import {
 import { AuditTable } from "@/components/audit/audit-table";
 import { PageEmpty, PageShell } from "@/components/layout/page-shell";
 
-import { InlineNotice, ViewTabs } from "@/components/manage/liquid-parts";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -306,11 +307,10 @@ export function AuditPage({
     <PageShell
       action={
         recording ? (
-          <ViewTabs
+          <SegmentedTabs
             aria-label="Activity views"
             onValueChange={setPageView}
             options={PAGE_VIEWS}
-            size="md"
             value={pageView}
           />
         ) : undefined
@@ -449,7 +449,10 @@ export function AuditPage({
                           variant="outline"
                         >
                           <IconDownload />
-                          {exporting ? "Exporting…" : "Export CSV"}
+                          {/* Named for a screen reader on a phone, where the row has no room for it. */}
+                          <span className="max-sm:sr-only">
+                            {exporting ? "Exporting…" : "Export CSV"}
+                          </span>
                         </Button>
                       </div>
                       <div className="flex basis-full flex-wrap items-center gap-2">
@@ -460,7 +463,7 @@ export function AuditPage({
                          * choice is a menu.
                          */}
                         <div className="hidden xl:flex">
-                          <ViewTabs
+                          <SegmentedTabs
                             aria-label="View"
                             onValueChange={(next) =>
                               setView(

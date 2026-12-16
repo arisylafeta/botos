@@ -11,7 +11,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
-import { GlassSwitch } from "@/components/settings/glass-switch";
+import { GlassSwitch } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Item,

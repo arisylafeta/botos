@@ -17,7 +17,11 @@ import { PageSection, PageShell } from "@/components/layout/page-shell";
 import { ShimmerBar } from "@/components/liquid";
 import { buttonVariants } from "@/components/ui/button";
 import { openBrowserMutationOptions } from "@/lib/browser/mutations";
-import { browserStateQueryOptions } from "@/lib/browser/queries";
+import {
+  BROWSER_POLL_MS,
+  browserStateQueryOptions,
+} from "@/lib/browser/queries";
+import { ClientError } from "@/lib/client";
 import { recorderKeys } from "@/lib/recorder/queries";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
@@ -75,7 +79,17 @@ function TeachHeading() {
  * (the tabs, a recording's actions) changes in the browser rather than here.
  */
 export function BrowserPage() {
-  const state = useQuery(browserStateQueryOptions({ poll: true }));
+  const state = useQuery({
+    ...browserStateQueryOptions({ poll: true }),
+    /*
+     * A server that answered no (one with no browser endpoint answers 404) will answer the same a
+     * second later: the page says so at once, and stops asking every second. A server that broke
+     * is asked once more, and then every second as before.
+     */
+    retry: (failures, error) => !refused(error) && failures < 1,
+    refetchInterval: (query) =>
+      refused(query.state.error) ? false : BROWSER_POLL_MS,
+  });
   // A recording that stops, here or in the browser, is a new row or a final state in the list beneath.
   const phase = state.data?.recorder?.phase;
   const before = useRef(phase);
@@ -102,12 +116,12 @@ export function BrowserPage() {
   // screen, where tearing it down would open it all over again.
   if (state.data === undefined) {
     return (
-      <PageShell title={TITLE}>
+      <PageShell description={DESCRIPTION} title={TITLE}>
         <InlineNotice
           onRetry={() => void state.refetch()}
           retrying={state.isFetching}
         >
-          Couldn't load your browser. Reload the page.
+          Couldn't load your browser. Try again.
         </InlineNotice>
         <YourRecordings action={<LearnedLink />} />
       </PageShell>
@@ -116,7 +130,7 @@ export function BrowserPage() {
   if (!state.data.available) {
     // Why, where the server can say: its Bots share one computer, say, which is no place for a browser of the person's.
     return (
-      <PageShell title={TITLE}>
+      <PageShell description={DESCRIPTION} title={TITLE}>
         {/* A fact about this deployment, not a list with nothing in it: said as a note. */}
         <InlineNotice tone="info">
           {state.data.note ??
@@ -129,23 +143,43 @@ export function BrowserPage() {
   return <OpenedBrowser state={state.data} />;
 }
 
-/** The page while its browser's state is first read: nothing for 150ms, then the title and the list's shape. */
+/** The server said no (a 4xx): asking again will get the same answer. */
+function refused(error: unknown): boolean {
+  return error instanceof ClientError && error.status < 500;
+}
+
+/**
+ * The page while its browser's state is first read: the title and description at once, as every
+ * outcome has them, then the shape of what comes under them in glass. One card where the browser
+ * or its notice goes, and the list's rows. The bars wait 150ms, so a quick answer never flashes
+ * them.
+ */
 function ReadingBrowser() {
   const shown = useDelayed();
-  if (!shown) return null;
   return (
-    <PageShell title={TITLE}>
-      {/* The stage's place, kept while it is read, so the list under it doesn't jump down when it draws. */}
+    <PageShell description={DESCRIPTION} title={TITLE}>
       <div
-        aria-hidden="true"
-        className="liquid-inset flex min-h-[26rem] flex-col justify-end gap-2 rounded-card p-4 md:p-6"
+        aria-busy="true"
+        aria-label="Loading Teach a Bot"
+        className={cn(
+          "transition-opacity duration-fast ease-out",
+          shown ? "opacity-100" : "opacity-0",
+        )}
+        role="status"
       >
-        <ShimmerBar className="h-4 w-48" />
-        <ShimmerBar className="h-3 w-4/5 max-w-md" />
+        <div
+          aria-hidden="true"
+          className="liquid-card flex flex-col gap-2.5 rounded-card p-4"
+        >
+          <ShimmerBar className="h-3.5 w-48 max-w-full" />
+          <ShimmerBar className="h-2.5 w-4/5 max-w-md" />
+        </div>
+        <PageSection title="Your recordings">
+          <div aria-hidden="true">
+            <LoadingRows label="Loading your recordings" rows={2} />
+          </div>
+        </PageSection>
       </div>
-      <PageSection title="Your recordings">
-        <LoadingRows label="Loading Teach a Bot" rows={2} />
-      </PageSection>
     </PageShell>
   );
 }
@@ -253,7 +287,7 @@ function OpenedBrowser({ state }: { state: BrowserApiState }) {
  */
 function NativeBrowser({ state }: { state: BrowserApiState }) {
   return (
-    <PageShell title={TITLE}>
+    <PageShell description={DESCRIPTION} title={TITLE}>
       <TeachSteps state={state} />
       <YourRecordings
         action={<LearnedLink />}

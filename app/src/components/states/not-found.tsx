@@ -1,9 +1,9 @@
 import { IconCompassOff } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { GlassButton } from "@/components/liquid-glass";
+import { buttonVariants } from "@/components/ui/button";
 import { appConfig } from "@/lib/generated/application-config";
+import { cn } from "@/lib/utils";
 import { type StateLayout, StatePage } from "./state-page";
-import { useThemeKey } from "./use-theme-key";
 
 /**
  * An address this build does not know, or a thing that is no longer there.
@@ -18,18 +18,13 @@ export function NotFound({
   layout?: StateLayout;
   what?: string;
 }) {
-  const theme = useThemeKey();
   return (
     <StatePage
       actions={
-        <GlassButton
-          asChild
-          className="bg-primary text-primary-foreground"
-          key={theme}
-          material="tinted"
-        >
-          <Link to="/">Go to {appConfig.brand.productName}</Link>
-        </GlassButton>
+        // The primary button's look on a real link (`PrimaryButton asChild` would make it a button).
+        <Link className={cn(buttonVariants(), "h-10 gap-2 px-5")} to="/">
+          Go to {appConfig.brand.productName}
+        </Link>
       }
       icon={IconCompassOff}
       layout={layout}

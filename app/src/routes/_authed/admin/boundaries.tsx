@@ -9,6 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrimaryButton } from "@/components/liquid";
 import {
   BoundariesNotSetUp,
   boundariesNotSetUp,
@@ -23,7 +24,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { InlineNotice, PrimaryAction } from "@/components/manage/liquid-parts";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
@@ -63,12 +64,12 @@ function BoundariesPage() {
 
   /* The page's one primary action: in the header over a list, in the empty state when there is none. */
   const addRule = (
-    <PrimaryAction asChild>
+    <PrimaryButton size="sm" asChild>
       <Link to="/admin/boundaries/new">
         <IconPlus aria-hidden="true" className="size-4" />
         Add rule
       </Link>
-    </PrimaryAction>
+    </PrimaryButton>
   );
 
   if (!policy) {

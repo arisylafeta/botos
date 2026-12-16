@@ -1,7 +1,7 @@
 import { IconRadar } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { GlassSwitch } from "@/components/settings/glass-switch";
+import { GlassSwitch } from "@/components/liquid";
 import {
   Item,
   ItemActions,

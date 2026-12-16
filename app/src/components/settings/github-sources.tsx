@@ -183,15 +183,10 @@ function AddRepositoryDialog({ onClose }: { onClose: () => void }) {
           ) : null}
         </DialogBody>
         <DialogFooter className="mt-4">
-          <Button onClick={onClose} size="sm" variant="outline">
+          <Button onClick={onClose} variant="outline">
             Cancel
           </Button>
-          <Button
-            disabled={create.isPending}
-            form={formId}
-            size="sm"
-            type="submit"
-          >
+          <Button disabled={create.isPending} form={formId} type="submit">
             Connect events
           </Button>
         </DialogFooter>

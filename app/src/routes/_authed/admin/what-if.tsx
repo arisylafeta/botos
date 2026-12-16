@@ -13,8 +13,8 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
-import { InlineNotice, PrimaryAction } from "@/components/manage/liquid-parts";
+import { Loading, PrimaryButton, ShimmerBar } from "@/components/liquid";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { ActionChips } from "@/components/what-if/action-chips";
 import { WhatIfResultView } from "@/components/what-if/what-if-result";
 import {
@@ -182,14 +182,15 @@ function WhatIfPage() {
                     {missing}
                   </p>
                 ) : null}
-                <PrimaryAction
+                <PrimaryButton
+                  size="sm"
                   aria-busy={checking}
                   disabled={Boolean(missing) || checking}
                   onClick={() => void check()}
                   type="button"
                 >
                   Check
-                </PrimaryAction>
+                </PrimaryButton>
               </>
             }
           >

@@ -4,7 +4,7 @@ import {
   ASK_FIRST_DESCRIPTION,
   ASK_FIRST_TITLE,
 } from "@/components/approvals/ask-first-copy";
-import { GlassSwitch } from "@/components/settings/glass-switch";
+import { GlassSwitch } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import {
   approvalInboxOptions,

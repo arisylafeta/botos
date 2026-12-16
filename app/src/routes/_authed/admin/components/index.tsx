@@ -30,11 +30,21 @@ export const Route = createFileRoute("/_authed/admin/components/")({
 const PREVIEW_STAGE =
   "glass-backdrop relative overflow-hidden rounded-[12px] [&_.text-slate-700]:text-muted-foreground";
 
-/** One tile's shape, for the shimmer and the loaded card alike, so nothing moves when they swap. */
-const TILE = "liquid-card flex flex-col gap-3 rounded-[16px] p-1";
+/**
+ * One tile's shape, for the shimmer and the loaded card alike, so nothing moves when they swap.
+ * On a phone a tile is its name and what it does, with no stage (see `TILE_STAGE`).
+ */
+const TILE = "liquid-card flex flex-col gap-3 rounded-[16px] p-1 max-sm:pb-3";
 
-/** The stage inside a tile: an inset with a hairline, so it reads as set into the card in both themes. */
-const TILE_STAGE = "aspect-[16/10] ring-1 ring-hairline ring-inset";
+/**
+ * The stage inside a tile: an inset with a hairline, so it reads as set into the card in both themes.
+ *
+ * Not on a phone. A component lays out at the conversation's width and is scaled to fit, which on a
+ * 350px tile is too small to read, and a component that is only drawn in a conversation left a
+ * 220px tile saying so under every name. Its own page has the preview.
+ */
+const TILE_STAGE =
+  "aspect-[16/10] ring-1 ring-hairline ring-inset max-sm:hidden";
 
 function RouteComponent() {
   const components = useQuery(componentListQueryOptions());
@@ -62,7 +72,11 @@ function RouteComponent() {
                   <ShimmerText h={10} lineHeight={16} w="60%" />
                 </div>
               </div>
-              <ShimmerBar className="aspect-[16/10]" h="auto" radius={12} />
+              <ShimmerBar
+                className="aspect-[16/10] max-sm:hidden"
+                h="auto"
+                radius={12}
+              />
             </div>
           ))}
         </Loading>

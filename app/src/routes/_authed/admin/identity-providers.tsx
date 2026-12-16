@@ -9,6 +9,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { PrimaryButton, SegmentedTabs } from "@/components/liquid";
 import { SignInSection } from "@/components/admin/controls/sign-in-section";
 import { InsetNotice } from "@/components/boundaries/inset";
 import { TeamPage } from "@/components/edition/for-a-team";
@@ -21,11 +22,7 @@ import {
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
 
-import {
-  InlineNotice,
-  PrimaryAction,
-  ViewTabs,
-} from "@/components/manage/liquid-parts";
+import { InlineNotice } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -134,10 +131,10 @@ function IdentityProvidersPage() {
 
   /* The page's one primary action: in the header over a list, in the empty state when there is none. */
   const add = (
-    <PrimaryAction onClick={() => setOpen(true)}>
+    <PrimaryButton size="sm" onClick={() => setOpen(true)}>
       <IconPlus aria-hidden="true" className="size-4" />
       Add a provider
-    </PrimaryAction>
+    </PrimaryButton>
   );
 
   return (
@@ -241,12 +238,11 @@ function IdentityProvidersPage() {
                 direct child of DialogContent and keeps scrolling. */}
             <form id={formId} onSubmit={submit}>
               <FieldGroup>
-                <ViewTabs
+                <SegmentedTabs
                   aria-label="Protocol"
                   className="self-start"
                   onValueChange={(protocol) => setDraft({ ...draft, protocol })}
                   options={PROTOCOLS}
-                  size="md"
                   value={draft.protocol}
                 />
 

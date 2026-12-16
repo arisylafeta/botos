@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
@@ -85,8 +85,8 @@ export function SignInForm({
   const [save, setSave] = useState(false);
   const id = useId();
   /*
-   * Sections are spaced by the stack they stand in (`gap-8`), in the dialog and in the page's pane
-   * alike, so none carries a top margin of its own.
+   * Sections are spaced by the stack they stand in (the dialog body's gap, or the page pane's), so
+   * none carries a top margin of its own.
    */
   const section = inDialog || standalone ? "mt-0 md:mt-0" : undefined;
 
@@ -252,10 +252,11 @@ export function SignInForm({
       </PageSection>
     );
 
+  // In a dialog the sections stand straight in its body, which spaces them; on the page of its own,
+  // in this stack.
+  const Stack = standalone ? StandaloneStack : Fragment;
   return (
-    <div
-      className={inDialog || standalone ? "flex flex-col gap-6" : "contents"}
-    >
+    <Stack>
       {data.outcome ? <InlineNotice>{data.outcome}</InlineNotice> : null}
       {data.savedLogins.length > 0 ? (
         <PageSection
@@ -411,8 +412,12 @@ export function SignInForm({
           </div>
         </form>
       </PageSection>
-    </div>
+    </Stack>
   );
+}
+
+function StandaloneStack({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col gap-6">{children}</div>;
 }
 
 /** The form's own shape while the request loads: a heading, two fields, the row of buttons. */

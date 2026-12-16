@@ -14,25 +14,16 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Fragment, useId, useState } from "react";
 import { Streamdown } from "streamdown";
-import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
-import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotCard,
   BotEmpty,
   BotRows,
   InlineError,
   LIQUID_INSET,
-  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection, PageShell } from "@/components/layout/page-shell";
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+import { GlassSwitch, Pill, useConfirm } from "@/components/liquid";
 import { DeleteRow } from "@/components/routines/delete-row";
 import { GoalSchedules } from "@/components/routines/goal-schedules";
 import { routinesOf } from "@/components/routines/new-routine-page";
@@ -222,7 +213,7 @@ export function GoalPage({
   const action = useMutation(responsibilityActionMutationOptions(queryClient));
   const edit = useMutation(updateResponsibilityMutationOptions(queryClient));
   const remove = useMutation(deleteResponsibilityMutationOptions(queryClient));
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const changed =
     title !== goal.title ||
@@ -277,9 +268,10 @@ export function GoalPage({
                 </ItemContent>
                 <ItemActions>
                   <GlassSwitch
+                    aria-busy={action.isPending || undefined}
                     aria-label="Active"
                     checked={goal.status === "active"}
-                    pending={action.isPending}
+                    readOnly={action.isPending}
                     onCheckedChange={(active) =>
                       action.mutate({
                         id: goal.id,
@@ -370,15 +362,27 @@ export function GoalPage({
           <DeleteRow
             description={deleteWords(routines)}
             label={`Delete the goal ${goal.title}`}
-            onClick={() => {
+            onClick={async () => {
               remove.reset();
-              setConfirmingDelete(true);
+              const agreed = await confirm({
+                title: `Delete “${goal.title}”?`,
+                description: `${deleteWords(routines)} You can't undo this.`,
+                confirmLabel: "Delete Goal",
+                tone: "destructive",
+              });
+              if (!agreed) return;
+              // A refusal is said under these rows (`remove.error`).
+              remove.mutate(goal.id, {
+                // Usually the route has gone back already, on the list without it. This is for a
+                // list that couldn't be read again.
+                onSuccess: () => void navigate({ ...back, replace: true }),
+              });
             }}
             title="Delete goal"
           />
         </BotRows>
-        {action.error ? (
-          <InlineError>{action.error.message}</InlineError>
+        {action.error || remove.error ? (
+          <InlineError>{(action.error ?? remove.error)?.message}</InlineError>
         ) : null}
       </PageSection>
 
@@ -539,40 +543,7 @@ export function GoalPage({
       <Triggers goal={goal} />
       <Runs channelId={goal.channelId} goalId={goal.id} />
 
-      <GlassDialog
-        alert
-        onOpenChange={setConfirmingDelete}
-        open={confirmingDelete}
-      >
-        <GlassPane>
-          <GlassDialogTitle>Delete “{goal.title}”?</GlassDialogTitle>
-          <GlassDialogDescription>
-            {deleteWords(routines)} You can't undo this.
-          </GlassDialogDescription>
-          {remove.error ? (
-            <p className="text-destructive text-sm leading-5" role="alert">
-              {remove.error.message}
-            </p>
-          ) : null}
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            {/* They chose Delete, so the answer that confirms it is the main action. */}
-            <GlassDialogClose
-              action={async () => {
-                await remove.mutateAsync(goal.id);
-                // Usually the route has gone back already, on the list without it. This is
-                // for a list that couldn't be read again.
-                void navigate({ ...back, replace: true });
-              }}
-              disabled={remove.isPending}
-              className={PANE_SOLID}
-              variant="solid"
-            >
-              {remove.isPending ? "Deleting…" : "Delete"}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassPane>
-      </GlassDialog>
+      {confirmDialog}
     </PageShell>
   );
 }
@@ -585,13 +556,10 @@ const RUN_LABEL: Record<string, string> = {
   failed: "Failed",
   skipped: "Skipped",
 };
-const RUN_TONE: Record<
-  string,
-  "neutral" | "success" | "warning" | "destructive"
-> = {
+const RUN_TONE: Record<string, "neutral" | "success" | "warning" | "danger"> = {
   waiting: "warning",
   succeeded: "success",
-  failed: "destructive",
+  failed: "danger",
 };
 
 /**

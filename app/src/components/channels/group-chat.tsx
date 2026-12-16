@@ -156,7 +156,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
         ref={viewportRef}
       >
         <div
-          className="mx-auto flex w-full max-w-[calc(var(--container-3xl)+2rem)] flex-col gap-5 px-4 py-6"
+          className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6"
           data-transcript-column
         >
           {messages.length === 0 ? (

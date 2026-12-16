@@ -81,15 +81,19 @@ test("shows loading and read errors without enabling a save", async () => {
   const pending = Promise.withResolvers<Response>();
   response = () => pending.promise;
   const { view } = setup();
-  expect(view.getByRole("combobox")).toHaveProperty("disabled", true);
+  // Loading: the control's shimmer in its place, nothing to press and no preview yet.
+  expect(view.queryByRole("radiogroup")).toBeNull();
+  expect(view.queryByRole("radio")).toBeNull();
   expect(view.queryByText("General Assistant")).toBeNull();
   pending.resolve(
     Response.json({ error: "Storage unavailable" }, { status: 503 }),
   );
-  expect((await view.findByRole("alert")).textContent).toBe(
-    "Storage unavailable",
+  expect((await view.findByRole("alert")).textContent).toContain(
+    "Couldn't load this setting.",
   );
-  expect(view.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
+  // Still nothing to save with: no choice is drawn over a value that never loaded.
+  expect(view.queryByRole("radio")).toBeNull();
 });
 
 test("successful writes update only the current account cache; failures preserve saved values", async () => {

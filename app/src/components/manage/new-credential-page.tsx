@@ -3,8 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { InsetNotice } from "@/components/boundaries/inset";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
-import { PrimaryAction, surface } from "@/components/manage/liquid-parts";
+import {
+  Loading,
+  PrimaryButton,
+  ShimmerBar,
+  ShimmerText,
+} from "@/components/liquid";
+import { surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -160,7 +165,7 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
               selector={(state) => [state.canSubmit, state.isSubmitting]}
             >
               {([canSubmit, isSubmitting]) => (
-                <PrimaryAction
+                <PrimaryButton
                   disabled={
                     !canSubmit || isSubmitting || createCredential.isPending
                   }
@@ -170,7 +175,7 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
                   {isSubmitting || createCredential.isPending
                     ? "Saving…"
                     : "Save credential"}
-                </PrimaryAction>
+                </PrimaryButton>
               )}
             </form.Subscribe>
           </>
@@ -330,6 +335,8 @@ function CredentialForm({ modelKey }: { modelKey: ModelKeyName | null }) {
                     name={field.name}
                     onBlur={field.handleBlur}
                     onChange={(event) => field.handleChange(event.target.value)}
+                    /* Empty, the field read as switched off: a placeholder says it is waiting for a paste. */
+                    placeholder="Paste the secret"
                     type="password"
                     value={field.state.value}
                   />

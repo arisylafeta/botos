@@ -1,8 +1,7 @@
 import { IconWifiOff } from "@tabler/icons-react";
-import { useSyncExternalStore } from "react";
-import { GlassActionButton } from "@/components/liquid-glass";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { PrimaryButton } from "@/components/liquid";
 import { type StateLayout, StatePage } from "./state-page";
-import { useThemeKey } from "./use-theme-key";
 
 function subscribe(onChange: () => void) {
   window.addEventListener("online", onChange);
@@ -44,24 +43,40 @@ export function Offline({
   /** Tries the page again. Its promise is what the button shows. */
   onRetry: () => Promise<unknown> | unknown;
 }) {
-  const theme = useThemeKey();
   const online = useOnline();
+  // What the button says: "Try again", "Trying…" while the page is asked again, and "Connected"
+  // for a moment once it answered.
+  const [attempt, setAttempt] = useState<"idle" | "trying" | "connected">(
+    "idle",
+  );
+  useEffect(() => {
+    if (attempt !== "connected") return;
+    const timer = setTimeout(() => setAttempt("idle"), 1200);
+    return () => clearTimeout(timer);
+  }, [attempt]);
+  async function retry() {
+    setAttempt("trying");
+    try {
+      await onRetry();
+      setAttempt("connected");
+    } catch {
+      setAttempt("idle");
+    }
+  }
   return (
     <StatePage
       actions={
-        <GlassActionButton
-          className="bg-primary text-primary-foreground"
-          key={theme}
-          material="tinted"
-          onAction={async () => {
-            await onRetry();
-          }}
-          pendingLabel="Trying"
-          resetAfter={1200}
-          successLabel="Connected"
+        <PrimaryButton
+          aria-busy={attempt === "trying" ? true : undefined}
+          disabled={attempt === "trying"}
+          onClick={() => void retry()}
         >
-          Try again
-        </GlassActionButton>
+          {attempt === "trying"
+            ? "Trying…"
+            : attempt === "connected"
+              ? "Connected"
+              : "Try again"}
+        </PrimaryButton>
       }
       icon={IconWifiOff}
       layout={layout}

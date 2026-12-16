@@ -3,19 +3,22 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type * as React from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { GlassChoice } from "@/components/bots/glass-choice";
-import { GlassSwitch } from "@/components/bots/glass-switch";
+import { ChoiceSelect } from "@/components/bots/choice-select";
 import {
   BotCard,
   BotRows,
   InlineError,
   LIQUID_CARD,
-  PrimaryAction,
   RowsShimmer,
   useDelayed,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
+import {
+  GlassSwitch,
+  Loading,
+  PrimaryButton,
+  ShimmerBar,
+} from "@/components/liquid";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
@@ -119,12 +122,13 @@ export function BotProfile({
               </ItemContent>
               <ItemActions>
                 <GlassSwitch
+                  aria-busy={pause.isPending || undefined}
                   aria-label="Active"
                   checked={!lifecycle.data.paused}
                   onCheckedChange={(active) =>
                     pause.mutate({ agentId: agent.id, paused: !active })
                   }
-                  pending={pause.isPending}
+                  readOnly={pause.isPending}
                 />
               </ItemActions>
             </Item>
@@ -135,13 +139,11 @@ export function BotProfile({
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>Notifications</ItemTitle>
-                <ItemDescription>
-                  {NOTIFY_LABEL[lifecycle.data.notify]}. Sidebar badges always
-                  show.
-                </ItemDescription>
+                {/* The choice itself is on the select; the row says what it never changes. */}
+                <ItemDescription>Sidebar badges always show.</ItemDescription>
               </ItemContent>
               <ItemActions>
-                <GlassChoice
+                <ChoiceSelect
                   aria-label="Notifications"
                   disabled={notify.isPending}
                   onValueChange={(next) =>
@@ -200,7 +202,8 @@ export function BotProfile({
  * The card is the foundation's CSS glass, not the kit's `GlassCard`. Measured (round 3): a canvas
  * pane this size takes the page's picture again whenever the page under it changes, and flipping
  * Active cost long tasks of 430 to 800ms on the software renderer against 66 to 210ms without it.
- * The glass you touch on this page (Message, the switches, Notifications) is still the kit's.
+ * The controls on it (Message, the switches, Notifications) are CSS glass too: the shared
+ * primitives, never the kit's canvas.
  */
 function BotHero({ agent }: { agent: AgentProfile }) {
   const colors = orbPalette(agent.avatarSeed);
@@ -238,17 +241,18 @@ function BotHero({ agent }: { agent: AgentProfile }) {
           </div>
         </div>
         {/* The page's one bold action: talking to the Bot is what most visits are for. */}
-        <PrimaryAction
+        <PrimaryButton
           asChild
-          className="max-sm:w-full"
+          className="shrink-0 font-medium max-sm:w-full"
           icon={<IconMessage />}
           iconPosition="start"
           size="md"
         >
-          <Link search={{ agent: agent.id }} to="/channel/new">
+          {/* A link, said as one: the button underneath would call an anchor a button. */}
+          <Link role="link" search={{ agent: agent.id }} to="/channel/new">
             Message
           </Link>
-        </PrimaryAction>
+        </PrimaryButton>
       </div>
     </div>
   );

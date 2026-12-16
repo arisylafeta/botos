@@ -2,6 +2,7 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
+import { Children } from "react";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
@@ -130,18 +131,31 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
+function ItemTitle({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="item-title"
       className={cn(
-        // `min-w-0 max-w-full`: a long title gives way instead of pushing the row wide; put the
-        // words in a `truncate` span (or use `ListRow`) for the ellipsis, since this is a flex row.
-        "line-clamp-1 flex w-fit max-w-full min-w-0 items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        // `min-w-0 max-w-full`: a long title gives way instead of pushing the row wide. It is a flex
+        // row (an icon or a badge sits beside the words), where `line-clamp` does nothing, so its
+        // words are wrapped in a `truncate` span here and end in an ellipsis on their own.
+        "flex w-fit max-w-full min-w-0 items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
         className,
       )}
       {...props}
-    />
+    >
+      {Children.map(children, (child) =>
+        typeof child === "string" || typeof child === "number" ? (
+          <span className="min-w-0 truncate">{child}</span>
+        ) : (
+          child
+        ),
+      )}
+    </div>
   );
 }
 

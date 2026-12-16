@@ -8,23 +8,15 @@ import {
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useId, useState } from "react";
-import { GlassPane, PANE_SOLID } from "@/components/bots/glass-pane";
 import {
   BotEmpty,
   BotRows,
   InlineError,
   LIQUID_INSET,
-  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+import { Pill, useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -153,10 +145,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
     return held && held.expiresAt > Date.now() ? held : undefined;
   };
   const remove = useMutation(removeDeliveryBindingMutationOptions(queryClient));
-  // The destination a Disconnect was pressed on, held while the alert asks.
-  const [disconnecting, setDisconnecting] = useState<
-    Reachability["bindings"][number] | null
-  >(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   // Who can turn a transport on decides what a row that can't act says: "Admin needed" to
   // everybody else, "Not set up" to the admin, who needs no telling to ask one.
   const admin = useQuery(currentUserQueryOptions()).data?.role === "admin";
@@ -192,6 +181,16 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
       : binding.transport === "teams"
         ? "Microsoft Teams"
         : binding.address;
+  const askToDisconnect = async (binding: Reachability["bindings"][number]) => {
+    remove.reset();
+    const agreed = await confirm({
+      title: `Disconnect ${destinationName(binding)}?`,
+      description: `${botName(binding.agentId)} stops continuing the conversation there. You can connect it again.`,
+      confirmLabel: "Disconnect",
+    });
+    // A refusal is said above the rows (`remove.error`).
+    if (agreed) remove.mutate(binding.id);
+  };
 
   return (
     <>
@@ -209,6 +208,9 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
         </p>
       ) : null}
       <PageSection title="Connected destinations">
+        {remove.error ? (
+          <InlineError>{remove.error.message}</InlineError>
+        ) : null}
         {reach.isPending ? (
           <RowsShimmer label="Loading connected destinations" rows={1} />
         ) : reach.error || !destinations ? (
@@ -248,10 +250,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                       <Button
                         className="rounded-full"
                         disabled={remove.isPending}
-                        onClick={() => {
-                          remove.reset();
-                          setDisconnecting(binding);
-                        }}
+                        onClick={() => void askToDisconnect(binding)}
                         size="sm"
                         variant="outline"
                       >
@@ -292,21 +291,13 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
                         }
                         size="sm"
                       >
-                        {/* A row that can't act is drawn as one: a faded mark, a quieter title and
-                            a pill that says who can change it. */}
-                        <ItemMedia
-                          className={cn(!opens && "[&_svg]:opacity-45")}
-                          variant="icon"
-                        >
+                        {/* A row that can't act says so with its pill and has no chevron. Its
+                            words stay at full strength: faded, they fell below AA in dark. */}
+                        <ItemMedia variant="icon">
                           <Icon />
                         </ItemMedia>
                         <ItemContent className="min-w-0">
-                          <ItemTitle
-                            className={cn(
-                              "flex-wrap gap-y-1",
-                              !opens && "text-muted-foreground",
-                            )}
-                          >
+                          <ItemTitle className="flex-wrap gap-y-1">
                             {TRANSPORT[transport].link}
                             {opens ? null : (
                               <Pill>
@@ -334,42 +325,7 @@ export function ReachingYou({ agentId: fixedBot }: { agentId?: string }) {
           )}
         </PageSection>
       )}
-      <GlassDialog
-        alert
-        onOpenChange={(next) => {
-          if (!next) setDisconnecting(null);
-        }}
-        open={disconnecting !== null}
-      >
-        <GlassPane>
-          <GlassDialogTitle>
-            Disconnect {disconnecting ? destinationName(disconnecting) : ""}?
-          </GlassDialogTitle>
-          <GlassDialogDescription>
-            {disconnecting ? botName(disconnecting.agentId) : "The Bot"} stops
-            continuing the conversation there. You can connect it again.
-          </GlassDialogDescription>
-          {remove.error ? (
-            <p className="text-destructive text-sm leading-5" role="alert">
-              {remove.error.message}
-            </p>
-          ) : null}
-          <GlassDialogFooter>
-            <GlassDialogClose>Cancel</GlassDialogClose>
-            {/* They chose Disconnect, so the answer that confirms it is the main action. */}
-            <GlassDialogClose
-              action={async () => {
-                if (disconnecting) await remove.mutateAsync(disconnecting.id);
-              }}
-              disabled={remove.isPending}
-              className={PANE_SOLID}
-              variant="solid"
-            >
-              {remove.isPending ? "Disconnecting…" : "Disconnect"}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassPane>
-      </GlassDialog>
+      {confirmDialog}
       {connecting && reach.data ? (
         <ConnectDialog
           available={reach.data.available}

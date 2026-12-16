@@ -2,15 +2,14 @@ import { IconArrowsExchange, IconBolt, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
   InlineError,
-  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch, Pill } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -159,11 +158,11 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
                 </ItemContent>
                 <ItemActions>
                   <GlassSwitch
+                    aria-busy={setGrant.isPending || undefined}
                     aria-label={`Let this Bot ask ${candidate.name}`}
                     checked={reachable.includes(candidate.id)}
                     disabled={!canGrant}
-                    pending={setGrant.isPending}
-                    plain={candidates.length > 8}
+                    readOnly={setGrant.isPending}
                     onCheckedChange={(next: boolean) =>
                       setGrant.mutate({
                         agentId,

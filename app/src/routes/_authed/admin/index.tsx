@@ -23,8 +23,10 @@ export const Route = createFileRoute("/_authed/admin/")({
  * a phone) so the whole map fits a screen, and a group of one page has no heading, exactly as in the
  * sidebar beside it: the page's own name is enough.
  *
- * A group's name sits inside its card, as the sidebar's group labels do. Above the card, a column
- * that began with a named group started lower than the one beside it that began with an unnamed one.
+ * In two columns a group's name sits inside its card, as the sidebar's group labels do. Above the
+ * card, a column that began with a named group started lower than the one beside it that began with
+ * an unnamed one. In one column (a phone) there is no column beside it, so the name is a section
+ * heading over the card, as on every other page.
  * A page with a group to itself is one pressable card; its mark lines up with the rows' marks in the
  * group cards around it (16px in from the card's edge either way).
  */
@@ -49,20 +51,23 @@ function RouteComponent() {
                 // A group of one page is that page: the card itself is the link, and presses as one.
                 <AdminRow card entry={only} />
               ) : (
-                <section
-                  aria-label={section.title}
-                  className={cn(surface.card, "flex flex-col p-1.5")}
-                >
-                  <h2 className="px-2.5 pt-2 pb-1 font-medium text-muted-foreground text-xs">
+                <section aria-label={section.title}>
+                  {/* One column on a phone, so the name is the section's heading, over its card. */}
+                  <h2 className="mt-3 mb-2 px-1 font-semibold text-base tracking-[-0.01em] sm:hidden">
                     {section.title}
                   </h2>
-                  <ul className="flex flex-col gap-0.5">
-                    {section.items.map((item) => (
-                      <li key={item.title}>
-                        <AdminRow entry={item} />
-                      </li>
-                    ))}
-                  </ul>
+                  <div className={cn(surface.card, "flex flex-col p-1.5")}>
+                    <h2 className="px-2.5 pt-2 pb-1 font-medium text-muted-foreground text-xs max-sm:hidden">
+                      {section.title}
+                    </h2>
+                    <ul className="flex flex-col gap-0.5">
+                      {section.items.map((item) => (
+                        <li key={item.title}>
+                          <AdminRow entry={item} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </section>
               )}
             </StaggerItem>

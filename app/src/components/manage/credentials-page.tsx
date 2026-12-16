@@ -10,12 +10,8 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-import { useConfirm } from "@/components/liquid";
-import {
-  InlineNotice,
-  PrimaryAction,
-  StatusPill,
-} from "@/components/manage/liquid-parts";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
+import { InlineNotice, StatusPill } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -43,12 +39,12 @@ export function CredentialsPage() {
   const credentials = useQuery(credentialListQueryOptions());
   // Its own screen, `credentials_.new.tsx`, which says why the form is not on this page.
   const add = (
-    <PrimaryAction asChild>
+    <PrimaryButton size="sm" asChild>
       <Link {...paths.newCredential()}>
         <IconPlus aria-hidden="true" className="size-4" />
         Add {noun}
       </Link>
-    </PrimaryAction>
+    </PrimaryButton>
   );
   return (
     <PageShell

@@ -5,8 +5,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { ProviderLogo } from "@/components/auth/provider-logo";
-import { GlassButton } from "@/components/liquid-glass";
-import { InlineNotice, useThemeKey } from "@/components/states";
+import { PrimaryButton } from "@/components/liquid";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -137,9 +137,6 @@ function SignScreen() {
     }
   }
 
-  const theme = useThemeKey();
-  // At most two, and no company form beside them.
-  const glassProviders = !options?.sso && providers.length <= 2;
   const providerButtons = (
     <div className="flex flex-col gap-2">
       {providers.map((provider) => {
@@ -154,27 +151,11 @@ function SignScreen() {
          * throughout is also the honest presentation: a deployment that configured three has
          * three, and none of them is the recommended one.
          *
-         * GLASS ONLY WHERE THEY ARE THE PAGE'S ONLY BUTTONS. Beside the company form, its submit
-         * is the one glass control and these are plain capsules of the same height: four glass
-         * buttons at once ran at 2 frames a second where one runs at 30 (software rendering,
-         * docs/liquid-ui/reviews/E-round-4.md), and PLAN §2 gives a view one glass primary.
+         * CSS glass, not the kit's canvas button: anything pressed is CSS glass (must-close 14).
+         * The kit's ran sign-in at 7.5 frames a second with dozens of long tasks on the software
+         * renderer (docs/liquid-ui/reviews/E-round-4.md).
          */
-        return glassProviders ? (
-          <GlassButton
-            // Tinted with the card's own fill: clear glass over the calm pane has nothing to
-            // bend and reads as a grey slab (a black one in the dark theme).
-            className="w-full bg-card text-card-foreground"
-            disabled={opening !== null}
-            icon={<ProviderLogo provider={provider} />}
-            iconPosition="start"
-            key={`${provider}-${theme}`}
-            material="tinted"
-            onClick={() => handleSignIn(provider)}
-            size="lg"
-          >
-            {label}
-          </GlassButton>
-        ) : (
+        return (
           <Button
             className="h-12 w-full gap-2.5 rounded-full font-semibold text-[15px]"
             disabled={opening !== null}
@@ -298,28 +279,30 @@ function SignScreen() {
                   value={email}
                 />
               </div>
-              {emailProblem ? (
-                <p
-                  className="liquid-fade-in px-4 text-destructive text-sm"
-                  id={`${emailId}-problem`}
-                  role="alert"
-                >
-                  {emailProblem}
-                </p>
-              ) : null}
-              <GlassButton
-                className="w-full bg-primary text-primary-foreground"
+              {/*
+               * The line is always there, empty until the field has a problem, so the pane does
+               * not grow (and, centred, rise) when the sentence arrives.
+               */}
+              <p
+                className="-my-1 min-h-5 px-4 text-destructive text-sm"
+                id={`${emailId}-problem`}
+                role="alert"
+              >
+                {emailProblem ? (
+                  <span className="liquid-fade-in">{emailProblem}</span>
+                ) : null}
+              </p>
+              <PrimaryButton
+                className="w-full"
                 // Never greyed out for an empty field: pressing it says what is missing, under the field.
                 disabled={opening !== null}
-                key={theme}
-                material="tinted"
                 size="lg"
                 type="submit"
               >
                 {opening === "sso"
                   ? "Opening…"
                   : "Continue with your company account"}
-              </GlassButton>
+              </PrimaryButton>
             </div>
           </motion.form>
         ) : null}

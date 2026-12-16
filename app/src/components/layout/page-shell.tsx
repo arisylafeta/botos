@@ -82,7 +82,11 @@ export function PageShell({
         </Button>
       ) : (
         <Button
-          className="text-muted-foreground hover:text-foreground"
+          /*
+           * A 32px button in a 48px bar. On a phone its hit area reaches 44px tall, 6px above and
+           * below what is drawn, so the thumb finds it without the bar or the title moving.
+           */
+          className="relative text-muted-foreground after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-foreground md:after:hidden"
           render={(props) => <Link {...backButton.linkProps} {...props} />}
           size="sm"
           variant="ghost"

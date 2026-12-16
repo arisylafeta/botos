@@ -1,44 +1,18 @@
-import { useMemo } from "react";
-import {
-  RangeSlider as KitRangeSlider,
-  type RangeSliderProps as KitRangeSliderProps,
-} from "@/components/liquid-glass/controls/RangeSlider";
+import { Slider } from "@base-ui/react/slider";
+import { useId, useState } from "react";
+import type { RangeSliderProps as KitRangeSliderProps } from "@/components/liquid-glass/controls/RangeSlider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 /*
  * Controls under their "glass" names.
  *
- * The switch and the checkbox are CSS glass (`ui/switch`, `ui/checkbox`): the QA rule is that
- * anything pressed, typed into or switched is CSS, and the kit's canvas controls measured 2–7fps
- * on the software renderer with long tasks on every page that mounted them. Only the slider is
- * still the kit's (a hero control, at most one on a view, where a hand plays with it).
+ * All three are CSS glass. The QA rule is that anything pressed, typed into, switched or dragged
+ * is CSS, never the kit's canvas: the kit's canvas controls measured 2–7fps on the software
+ * renderer with long tasks on every page that mounted them, and its slider (the last one here)
+ * ran a drag at a 30fps median with 52 long tasks under 4x CPU throttling.
  */
-
-/**
- * The app's accent (`--glass-accent`) as the plain `rgb()` the kit's canvas takes. The token is a
- * `color-mix` in oklch, which a canvas shader cannot read, so one pixel is painted with it and
- * read back. Recomputed per theme; a skin changes it with the theme key.
- */
-function useAccent(theme: string): string | undefined {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the token changes with the theme.
-  return useMemo(() => {
-    if (typeof document === "undefined") return undefined;
-    const context = document.createElement("canvas").getContext("2d");
-    if (!context) return undefined;
-    const probe = document.createElement("span");
-    probe.style.color = "var(--glass-accent)";
-    document.body.append(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    context.fillStyle = colour;
-    context.fillRect(0, 0, 1, 1);
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    return `rgb(${r}, ${g}, ${b})`;
-  }, [theme]);
-}
 
 export interface GlassSwitchProps
   extends Omit<
@@ -139,29 +113,104 @@ export function GlassCheckbox({
 }
 
 export interface GlassSliderProps
-  extends Omit<KitRangeSliderProps, "theme" | "onChange"> {
+  extends Pick<
+    KitRangeSliderProps,
+    "value" | "min" | "max" | "step" | "label" | "name" | "size" | "showValue"
+  > {
   onValueChange?: (value: number) => void;
+  /** The kit slider's glass knobs and icons: accepted so call sites keep compiling, not drawn. */
+  color?: string;
+  startIcon?: KitRangeSliderProps["startIcon"];
+  endIcon?: KitRangeSliderProps["endIcon"];
+  restFrost?: number;
+  lensScale?: number;
+  refraction?: number;
+  dispersion?: number;
+  rimIntensity?: number;
+  magnification?: number;
+  motionStretch?: number;
+  motionSmoothing?: number;
+  pressSpeed?: number;
+  pressBounce?: number;
   className?: string;
 }
 
-/** The kit's slider: the thumb becomes a lens while it is dragged. A hero control: one a view. */
+/** Track height, thumb size and travel per size, in the kit slider's proportions. */
+const SLIDER = {
+  sm: { track: "h-2", thumb: "h-4 w-8" },
+  md: { track: "h-3", thumb: "h-6 w-11" },
+  lg: { track: "h-[18px]", thumb: "h-8 w-14" },
+  xl: { track: "h-[26px]", thumb: "h-11 w-20" },
+} as const;
+
+/**
+ * A glass slider: a label and the value above a pressed-in track, the accent filling it, and a
+ * white pill of a knob that swells while it is dragged (the kit's lens, in CSS). It was the
+ * kit's canvas `RangeSlider`; by the glass rule anything dragged is CSS, so it is drawn here
+ * with Base UI's slider (keys, `name` for forms, aria) and keeps the kit's props.
+ * Controlled with `value` + `onValueChange`, or left to keep its own value from 50.
+ */
 export function GlassSlider({
+  value,
   onValueChange,
+  min = 0,
+  max = 100,
+  step = 1,
+  label = "Volume",
+  name,
+  size = "md",
+  showValue = true,
   className,
-  ...rest
 }: GlassSliderProps) {
-  const theme = useGlassTheme();
-  const accent = useAccent(theme);
+  const [own, setOwn] = useState(value ?? (min + max) / 2);
+  const current = value ?? own;
+  const labelId = useId();
+  const parts = SLIDER[size ?? "md"];
   return (
-    // A block: the kit's slider fills the width it is given.
-    <span className={cn("block w-56", className)} data-slot="glass-slider">
-      <KitRangeSlider
-        color={accent}
-        key={theme}
-        onChange={onValueChange}
-        theme={theme}
-        {...rest}
-      />
+    <span
+      className={cn("flex w-56 flex-col gap-2", className)}
+      data-slot="glass-slider"
+    >
+      {label || showValue ? (
+        <span className="flex items-center justify-between px-1 font-medium text-[13px]">
+          <span id={labelId}>{label}</span>
+          {showValue ? (
+            <span className="text-muted-foreground tabular-nums">
+              {Math.round(current)}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+      <Slider.Root
+        aria-labelledby={label ? labelId : undefined}
+        largeStep={(max - min) / 10}
+        max={max}
+        min={min}
+        name={name}
+        onValueChange={(next) => {
+          const number = Array.isArray(next) ? (next[0] ?? min) : next;
+          setOwn(number);
+          onValueChange?.(number);
+        }}
+        step={step}
+        thumbAlignment="edge"
+        value={current}
+      >
+        <Slider.Control className="group/slider flex h-8 w-full cursor-pointer touch-none select-none items-center">
+          <Slider.Track
+            className={cn("liquid-track relative w-full rounded-full", parts.track)}
+          >
+            <Slider.Indicator className="rounded-full bg-accent-glass shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]" />
+            <Slider.Thumb
+              aria-label={label ? undefined : "Value"}
+              className={cn(
+                "rounded-full bg-[linear-gradient(to_bottom,#fff,color-mix(in_oklch,#fff_92%,var(--ring)))] shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_1px_2px_rgb(0_0_0/0.16),0_3px_8px_-2px_rgb(0_0_0/0.18)] outline-none transition-[scale,box-shadow] duration-slow ease-spring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-(--focus-ring) data-dragging:scale-x-110 data-dragging:scale-y-[1.08] motion-reduce:scale-100! motion-reduce:transition-none",
+                parts.thumb,
+              )}
+            />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>
     </span>
   );
 }

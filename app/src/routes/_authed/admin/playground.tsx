@@ -3,19 +3,22 @@ import { IconDots, IconFolderOpen, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import {
+  SidebarToggle,
+  useSidebarToggleVisible,
+} from "@/components/layout/sidebar-toggle";
 import {
   Loading,
+  PrimaryButton,
   type SegmentedTabOption,
+  SegmentedTabs,
   ShimmerText,
   useConfirm,
 } from "@/components/liquid";
 import {
   InlineNotice,
-  PrimaryAction,
   StatusPill,
   surface,
-  ViewTabs,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -137,6 +140,14 @@ const EDITORS: readonly SegmentedTabOption<EditorTab>[] = [
   { value: "arguments", label: "Arguments" },
 ];
 
+/* A phone's four tabs, short enough to fit its card: "JavaScript" and "Arguments" ran out of the track. */
+const PHONE_EDITORS: readonly SegmentedTabOption<EditorTab>[] = [
+  { value: "html", label: "HTML" },
+  { value: "css", label: "CSS" },
+  { value: "js", label: "JS", "aria-label": "JavaScript" },
+  { value: "arguments", label: "Args", "aria-label": "Arguments" },
+];
+
 type Pane = "edit" | "preview";
 
 const PANES: readonly SegmentedTabOption<Pane>[] = [
@@ -155,6 +166,7 @@ function PlaygroundPage() {
   const [draft, setDraft] = useState<Draft>(STARTER);
   /** Which of the four code fields the editor card shows. The draft holds all of them. */
   const [editor, setEditor] = useState<EditorTab>("html");
+  const showToggle = useSidebarToggleVisible();
   /** On a phone, which of the two panes is on screen. Both are, from `lg` up. */
   const [pane, setPane] = useState<Pane>("edit");
   const [error, setError] = useState<string | null>(null);
@@ -256,20 +268,28 @@ function PlaygroundPage() {
      * cannot see. It takes the header and the controls, and keeps the two panes.
      */
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 pt-4 md:px-6 md:pt-5">
+      {/* The toggle in a bar of its own, as every other screen draws it, and the title under it. */}
+      {showToggle ? (
+        <div className="flex h-12 w-full shrink-0 items-center px-3 md:h-14">
+          <SidebarToggle />
+        </div>
+      ) : null}
+      <header
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 md:px-6",
+          showToggle ? "pt-2 md:pt-4" : "pt-4 md:pt-5",
+        )}
+      >
         {/* Inline, not in a band of its own: this screen is an editor beside a live preview and
             every 48px of height is taken from the thing being previewed. */}
-        <div className="flex min-w-0 items-start gap-2">
-          <SidebarToggle className="-ml-2 shrink-0" />
-          <div className="min-w-0">
-            <h1 className="font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl">
-              Playground
-            </h1>
-            <p className="mt-1 max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
-              Write a component and publish it without redeploying. Your edits
-              are a draft. Conversations only show what is published.
-            </p>
-          </div>
+        <div className="min-w-0">
+          <h1 className="font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl">
+            Playground
+          </h1>
+          <p className="mt-1 max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
+            Write a component and publish it without redeploying. Your edits are
+            a draft. Conversations only show what is published.
+          </p>
         </div>
         <div className="flex flex-row items-center gap-2 max-sm:w-full max-sm:justify-end">
           {notice ? (
@@ -286,14 +306,15 @@ function PlaygroundPage() {
           >
             Save draft
           </Button>
-          <PrimaryAction
+          <PrimaryButton
+            size="sm"
             /* `publish` saves first, since publishing acts on the stored draft, not the editors. */
             disabled={!canWrite}
             onClick={publish}
             type="button"
           >
             Publish
-          </PrimaryAction>
+          </PrimaryButton>
         </div>
       </header>
 
@@ -306,12 +327,11 @@ function PlaygroundPage() {
       {/* On a phone the two panes are two tabs, so the preview is one tap from the editor and not
           a long scroll below it. */}
       <div className="flex px-4 pt-3 md:px-6 lg:hidden">
-        <ViewTabs
+        <SegmentedTabs
           aria-label="Pane"
           className="w-full"
           onValueChange={setPane}
           options={PANES}
-          size="md"
           value={pane}
         />
       </div>
@@ -340,6 +360,7 @@ function PlaygroundPage() {
             </div>
             <TextField
               label="What the model is told about it"
+              multiline
               onChange={set("description")}
               placeholder="Show a refund with its amount, reason and status."
               value={draft.description}
@@ -353,12 +374,18 @@ function PlaygroundPage() {
            */}
           <div className={cn(CARD, "flex flex-col gap-3 p-4")}>
             <div className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <ViewTabs
+              <SegmentedTabs
                 aria-label="Code"
-                className="max-sm:w-full"
+                className="max-sm:hidden"
                 onValueChange={setEditor}
                 options={EDITORS}
-                size="md"
+                value={editor}
+              />
+              <SegmentedTabs
+                aria-label="Code"
+                className="sm:hidden"
+                onValueChange={setEditor}
+                options={PHONE_EDITORS}
                 value={editor}
               />
               {jsonProblem && editor !== "arguments" ? (
@@ -629,11 +656,14 @@ function TextField({
   value,
   onChange,
   placeholder,
+  multiline = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  /** A sentence, which a one-line field cut off at the card's edge on a phone. */
+  multiline?: boolean;
 }) {
   /*
    * An explicit `htmlFor`, not a wrapping label. The label used to wrap a bare `<input>`; now that
@@ -644,12 +674,23 @@ function TextField({
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        value={value}
-      />
+      {multiline ? (
+        <Textarea
+          className="min-h-0 resize-none"
+          id={id}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          rows={2}
+          value={value}
+        />
+      ) : (
+        <Input
+          id={id}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          value={value}
+        />
+      )}
     </Field>
   );
 }

@@ -78,6 +78,29 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/**
+ * The way out of a form dialog, drawn the one way the app draws it: an outline capsule, placed
+ * first in `DialogFooter`, at the size of the primary beside it (`size` passes through).
+ * `<DialogCancel />` says "Cancel"; give it children for a better word.
+ */
+function DialogCancel({
+  children = "Cancel",
+  size,
+  ...props
+}: Omit<DialogPrimitive.Close.Props, "render"> & {
+  size?: React.ComponentProps<typeof Button>["size"];
+}) {
+  return (
+    <DialogPrimitive.Close
+      data-slot="dialog-cancel"
+      render={<Button size={size} variant="outline" />}
+      {...props}
+    >
+      {children}
+    </DialogPrimitive.Close>
+  );
+}
+
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
@@ -235,6 +258,7 @@ export {
   growFrom,
   Dialog,
   DialogBody,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,

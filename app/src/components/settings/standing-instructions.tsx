@@ -186,7 +186,7 @@ function StandingInstructionsEditor() {
             ) : null}
           </div>
           <DialogFooter className="mt-2">
-            <DialogClose render={<Button variant="ghost" />}>
+            <DialogClose render={<Button variant="outline" />}>
               {saved ? "Done" : "Cancel"}
             </DialogClose>
             <Button

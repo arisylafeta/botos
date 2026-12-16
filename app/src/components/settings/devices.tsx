@@ -185,7 +185,16 @@ export function RecentDeliveries() {
                   <IconSend />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
+                  {/*
+                   * The state on the title's line, as Setup's rows have it, so the lines under it
+                   * have the row's whole width on a phone.
+                   */}
+                  <div className="flex items-start justify-between gap-3">
+                    <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
+                    <Pill dot tone={STATE_TONE[delivery.state]}>
+                      {STATE[delivery.state]}
+                    </Pill>
+                  </div>
                   <ItemDescription>
                     {CHANNEL[delivery.transport]} ·{" "}
                     <time
@@ -202,11 +211,6 @@ export function RecentDeliveries() {
                     </ItemDescription>
                   ) : null}
                 </ItemContent>
-                <ItemActions className="self-start pt-1">
-                  <Pill dot tone={STATE_TONE[delivery.state]}>
-                    {STATE[delivery.state]}
-                  </Pill>
-                </ItemActions>
               </Item>
             </Fragment>
           ))}

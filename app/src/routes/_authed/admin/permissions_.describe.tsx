@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { PrimaryButton } from "@/components/liquid";
 import {
   ChangeRows,
   PermissionsPreview,
@@ -10,7 +11,6 @@ import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
-import { PrimaryAction } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { saveCapabilityChangesMutationOptions } from "@/lib/capability-changes/mutations";
@@ -107,13 +107,13 @@ function DescribePermissionsPage() {
               >
                 Cancel
               </Button>
-              <PrimaryAction
+              <PrimaryButton
                 disabled={!ready || save.isPending}
                 size="md"
                 type="submit"
               >
                 {save.isPending ? "Saving…" : "Save changes"}
-              </PrimaryAction>
+              </PrimaryButton>
             </>
           }
         >

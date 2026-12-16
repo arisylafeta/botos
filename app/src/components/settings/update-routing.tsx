@@ -10,7 +10,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { GlassSwitch } from "@/components/settings/glass-switch";
+import { GlassSwitch } from "@/components/liquid";
 import { QuietRow } from "@/components/settings/quiet-row";
 import { InlineNotice } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";

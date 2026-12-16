@@ -211,9 +211,18 @@ function PeoplePage() {
                       )}
                     </ItemMedia>
                     <ItemContent className="min-w-0">
-                      <ItemTitle className="w-full min-w-0">
+                      {/*
+                       * On a phone the role pill sits on the title line, so the line under it keeps
+                       * the address, the provider and the last sign-in. An address is never cut: it
+                       * wraps where it has to, and the whole of it is in the tooltip.
+                       */}
+                      <ItemTitle className="line-clamp-none w-full min-w-0">
                         <span
-                          className="truncate"
+                          className={
+                            person.name
+                              ? "truncate"
+                              : "min-w-0 [overflow-wrap:anywhere]"
+                          }
                           title={person.name ?? person.email}
                         >
                           {person.name ?? person.email}
@@ -223,31 +232,28 @@ function PeoplePage() {
                             You
                           </span>
                         ) : null}
+                        <StatusPill
+                          className="ml-auto sm:hidden"
+                          tone={admin ? "accent" : "neutral"}
+                        >
+                          {admin ? ROLE_LABEL.admin : ROLE_LABEL.user}
+                        </StatusPill>
                       </ItemTitle>
-                      {/* One line however long the address is: the whole of it is in the tooltip. */}
-                      <ItemDescription
-                        className="line-clamp-1 break-all"
-                        title={meta}
-                      >
-                        {meta}
+                      <ItemDescription className="line-clamp-none" title={meta}>
+                        {person.name ? (
+                          <>
+                            <span className="[overflow-wrap:anywhere] max-sm:block">
+                              {person.email}
+                            </span>
+                            <span aria-hidden="true" className="max-sm:hidden">
+                              {" · "}
+                            </span>
+                          </>
+                        ) : null}
+                        <span className="max-sm:block">{describe(person)}</span>
                       </ItemDescription>
                     </ItemContent>
-                    {/*
-                     * The role is a named choice and the rest is a menu. Removing access is the
-                     * louder decision, so it is not a second control beside the role: two of them on
-                     * one row invites somebody to change the wrong one, and these do very different
-                     * things.
-                     *
-                     * On a phone the row stays one line: the role is read from a pill, and changing
-                     * it moves into the same menu, so there is one control at the row's end.
-                     */}
                     <ItemActions className="max-sm:gap-1">
-                      <StatusPill
-                        className="sm:hidden"
-                        tone={admin ? "accent" : "neutral"}
-                      >
-                        {admin ? ROLE_LABEL.admin : ROLE_LABEL.user}
-                      </StatusPill>
                       <Select
                         disabled={roleLocked}
                         items={ROLE_LABEL}

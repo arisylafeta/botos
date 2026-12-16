@@ -18,7 +18,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
-import { GlassSwitch } from "@/components/settings/glass-switch";
+import { GlassSwitch } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Item,

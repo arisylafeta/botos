@@ -6,8 +6,7 @@ import {
 import { createContext, type ReactNode, useContext, useState } from "react";
 import AgentOrb from "@/components/agents/orb/agent-orb";
 import { BrandName } from "@/components/edition/brand-name";
-import { GlassButton } from "@/components/liquid-glass";
-import { useThemeKey } from "@/components/states";
+import { PrimaryButton } from "@/components/liquid";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Popover,
@@ -99,7 +98,6 @@ export function OnboardingFrame({
   demoFirst?: boolean;
 }) {
   const total = titles.length;
-  const theme = useThemeKey();
   // One height and one shape for both buttons: a 52px capsule across a phone, 40px on a desktop.
   const shape =
     "h-[52px]! w-full rounded-full px-5 text-sm font-semibold lg:h-10! lg:w-auto lg:min-w-32";
@@ -235,43 +233,37 @@ export function OnboardingFrame({
               </button>
             ) : null}
             {/*
-             * The one bold thing on the screen, and the only tinted glass. The glass is drawn
-             * once, from the button's own colour, so it is keyed on the theme and on done: either
-             * one changing draws it again in its new colour.
+             * The one bold thing on the screen: CSS tinted glass (`PrimaryButton`), not the kit's
+             * canvas button, which held onboarding at 12 frames a second with long tasks on the
+             * software renderer. Done swaps its colour for the success colour.
              */}
-            <GlassButton
+            <PrimaryButton
               aria-busy={primary.pending ? true : undefined}
               className={cn(
                 shape,
                 // Last on a desktop, so the way forward is the rightmost button; first on a phone.
                 "lg:order-last",
-                primary.done
-                  ? "bg-success text-primary-foreground"
-                  : "bg-primary text-primary-foreground",
+                primary.done ? "bg-success [--primary:var(--success)]" : null,
               )}
               data-done={primary.done ? "" : undefined}
               data-onboarding-primary=""
               data-pending={primary.pending ? "" : undefined}
               disabled={primary.disabled}
               form={primary.form}
-              key={`${theme}-${primary.done ? "done" : "ready"}`}
-              material="tinted"
               onClick={primary.form ? undefined : primary.onClick}
               type={primary.form ? "submit" : "button"}
             >
-              <span className="inline-flex items-center gap-2">
-                {primary.done ? (
-                  <IconCheck className="size-4.5" stroke={2} />
-                ) : null}
-                {primary.pending ? (
-                  <span
-                    aria-hidden
-                    className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-                  />
-                ) : null}
-                {primary.label}
-              </span>
-            </GlassButton>
+              {primary.done ? (
+                <IconCheck className="size-4.5" stroke={2} />
+              ) : null}
+              {primary.pending ? (
+                <span
+                  aria-hidden
+                  className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+                />
+              ) : null}
+              {primary.label}
+            </PrimaryButton>
             {secondary ? (
               <button
                 className={cn(

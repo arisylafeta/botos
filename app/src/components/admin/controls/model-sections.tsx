@@ -147,7 +147,7 @@ function ProviderRow({ listing }: { listing: AvailableModels }) {
               {name}
             </span>
           </ItemTitle>
-          <ItemDescription>
+          <ItemDescription className={surface.phoneWrap}>
             {listing.listed
               ? `Default ${listing.default} · ${modelCount(listing.models.length)} listed`
               : `Default ${listing.default} · couldn't read its models`}
@@ -270,7 +270,7 @@ export function ModelChoiceSection() {
                     ? "No models allowed yet"
                     : `${allowed} ${allowed === 1 ? "model" : "models"} allowed`}
               </ItemTitle>
-              <ItemDescription>
+              <ItemDescription className={surface.phoneWrap}>
                 {data.exposure === "all"
                   ? `${modelCount(data.models.length)}, kept current from your provider.`
                   : allowed === 0
@@ -316,7 +316,7 @@ export function ModelAllowlistSection() {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Only allowed models</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className={surface.phoneWrap}>
                     {modelAllowlist.enabled
                       ? "Bots can only run on the models listed below."
                       : "Off. Runs on other models, a remote Bot's own included, aren't refused."}
@@ -346,7 +346,7 @@ export function ModelAllowlistSection() {
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>Allowed models</ItemTitle>
-                  <ItemDescription>
+                  <ItemDescription className={surface.phoneWrap}>
                     {allowedSummary(modelAllowlist.models)}
                   </ItemDescription>
                 </ItemContent>
@@ -617,7 +617,7 @@ export function ModelUsageSection({ team }: { team: boolean }) {
                   )}
                   <ItemContent className="min-w-0">
                     <ItemTitle className="break-all">{row.model}</ItemTitle>
-                    <ItemDescription>
+                    <ItemDescription className={surface.phoneWrap}>
                       {row.runs} {row.runs === 1 ? "run" : "runs"} by{" "}
                       {row.people} {row.people === 1 ? "person" : "people"}
                       {row.refused > 0

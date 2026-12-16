@@ -27,6 +27,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogBody,
+  DialogCancel,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -271,9 +272,7 @@ function Lab() {
                     />
                   </DialogBody>
                   <DialogFooter>
-                    <DialogClose render={<Button variant="ghost" />}>
-                      Cancel
-                    </DialogClose>
+                    <DialogCancel />
                     <DialogClose render={<Button />}>Save</DialogClose>
                   </DialogFooter>
                 </DialogContent>
@@ -506,7 +505,7 @@ function Lab() {
               className="mt-3"
               footer={
                 <>
-                  <Button variant="ghost">Cancel</Button>
+                  <Button variant="outline">Cancel</Button>
                   <Button>Save</Button>
                 </>
               }

@@ -16,12 +16,11 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Loading, ShimmerText } from "@/components/liquid";
+import { Loading, SegmentedTabs, ShimmerText } from "@/components/liquid";
 import {
   InlineNotice,
   StatTile,
   surface,
-  ViewTabs,
 } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
@@ -285,11 +284,10 @@ function Activity({
     >
       {/* Under the heading, at the start of the numbers it changes, not floated beside the title. */}
       <div className="mt-4 flex flex-row">
-        <ViewTabs
+        <SegmentedTabs
           aria-label="Period"
           onValueChange={(value) => onDays(value === "30" ? 30 : 7)}
           options={PERIOD_TABS}
-          size="md"
           value={String(days) as "7" | "30"}
         />
       </div>

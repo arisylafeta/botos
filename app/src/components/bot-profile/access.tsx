@@ -8,15 +8,14 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import { GlassSwitch } from "@/components/bots/glass-switch";
 import {
   BotEmpty,
   BotRows,
   InlineError,
-  Pill,
   RowsShimmer,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch, Pill } from "@/components/liquid";
 import {
   AppAccessAction,
   appAccessSentence,
@@ -233,11 +232,11 @@ function YourApps({ agent }: { agent: AgentProfile }) {
                   </ItemContent>
                   <ItemActions>
                     <GlassSwitch
+                      aria-busy={busy || undefined}
                       aria-label={`Let ${agent.name} use ${app.displayName}`}
                       checked={granted}
                       disabled={locked}
-                      pending={busy}
-                      plain={rows.length > 8}
+                      readOnly={busy}
                       onCheckedChange={(next) => {
                         give.reset();
                         takeBack.reset();
@@ -328,10 +327,10 @@ function YourSkills({ agentId }: { agentId: string }) {
                 </ItemContent>
                 <ItemActions>
                   <GlassSwitch
+                    aria-busy={grant.isPending || undefined}
                     aria-label={skill.title}
                     checked={carried.has(skill.slug)}
-                    pending={grant.isPending}
-                    plain={skills.length > 8}
+                    readOnly={grant.isPending}
                     onCheckedChange={(granted) =>
                       grant.mutate({
                         agentId,
@@ -494,10 +493,17 @@ function Granted({
                   <ItemContent>
                     <ItemTitle>{app.displayName}</ItemTitle>
                     {/*
-                     * Unclamped: the sentence ends on who can fix it, and two lines at a phone's
-                     * width cut exactly that off.
+                     * A ready app's line is its tool list, two lines at most (the count beside it
+                     * says how many). Any other state is unclamped: its sentence ends on who can fix
+                     * it, and two lines at a phone's width cut exactly that off.
                      */}
-                    <ItemDescription className="line-clamp-none">
+                    <ItemDescription
+                      className={
+                        app.state === "ready"
+                          ? "line-clamp-2"
+                          : "line-clamp-none"
+                      }
+                    >
                       {app.state === "ready"
                         ? [appAccessSentence(app, undefined, edition)]
                             .concat(labels.length > 0 ? [toolList(labels)] : [])
@@ -556,13 +562,11 @@ function Granted({
                 <ItemMedia variant="icon">
                   <IconBox />
                 </ItemMedia>
+                {/* The section says these are skills; a pill on every row said it again. */}
                 <ItemContent>
                   <ItemTitle>{skill.title}</ItemTitle>
                   <ItemDescription>{skill.summary}</ItemDescription>
                 </ItemContent>
-                <ItemActions>
-                  <Pill>Skill</Pill>
-                </ItemActions>
               </Item>
             </Fragment>
           ))}

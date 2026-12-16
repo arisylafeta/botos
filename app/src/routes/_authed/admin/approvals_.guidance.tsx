@@ -18,15 +18,12 @@ import {
 } from "@/components/layout/page-shell";
 import {
   Loading,
+  PrimaryButton,
   ShimmerBar,
   ShimmerText,
   useConfirm,
 } from "@/components/liquid";
-import {
-  InlineNotice,
-  PrimaryAction,
-  surface,
-} from "@/components/manage/liquid-parts";
+import { InlineNotice, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -169,13 +166,13 @@ function ReviewerGuidancePage() {
                 >
                   Cancel
                 </Button>
-                <PrimaryAction
+                <PrimaryButton
                   disabled={!ready || save.isPending}
                   size="md"
                   type="submit"
                 >
                   {save.isPending ? "Saving…" : "Save guidance"}
-                </PrimaryAction>
+                </PrimaryButton>
               </>
             }
           >

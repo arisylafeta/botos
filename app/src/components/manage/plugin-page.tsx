@@ -26,6 +26,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 import { useState } from "react";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ASK_FIRST_TITLE } from "@/components/approvals/ask-first-copy";
 import { LoadingRows } from "@/components/layout/loading-rows";
@@ -39,7 +40,6 @@ import { AppMark } from "@/components/manage/app-mark";
 import {
   CodeChip,
   InlineNotice,
-  PrimaryAction,
   StatusPill,
   surface,
 } from "@/components/manage/liquid-parts";
@@ -433,6 +433,7 @@ export function PluginPage({
     ...report,
   });
   const navigate = useNavigate();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const remove = useMutation({
     ...removePluginServerMutationOptions(queryClient),
     ...report,
@@ -527,6 +528,25 @@ export function PluginPage({
     !server.entraScope &&
     !server.hasCredential;
   const title = entry?.title ?? server?.title ?? key;
+  /*
+   * Turning an app off deletes every grant on its tools, and turning it back on does not bring them
+   * back, so the switch asks first. Asked every time: the grants are not always on this page to see.
+   */
+  const turnOff = async () => {
+    const holders = new Set(
+      (server?.tools ?? []).flatMap((tool) => tool.grantedTo),
+    ).size;
+    const agreed = await confirm({
+      title: `Turn off ${title}?`,
+      description:
+        holders > 0
+          ? `${holders === 1 ? "One Bot loses" : `${holders} Bots lose`} access to its tools. Turning it back on doesn't give that access back.`
+          : "No Bot can use its tools until it's turned on again and given them.",
+      confirmLabel: "Turn off",
+      tone: "destructive",
+    });
+    if (agreed) remove.mutate(key);
+  };
 
   /* Bound once because the brokered row below is told it twice — once inside the whole
      disconnected sentence and once on its own — and two copies of it would drift. */
@@ -820,14 +840,15 @@ export function PluginPage({
               </ItemContent>
               <ItemActions>
                 {/* The page's one primary action while the app is not yet added. */}
-                <PrimaryAction
+                <PrimaryButton
+                  size="sm"
                   aria-label={`Connect ${title}`}
                   disabled={addCurated.isPending || connectSelf.isPending}
                   onClick={() => void connectNew()}
                   type="button"
                 >
                   Connect
-                </PrimaryAction>
+                </PrimaryButton>
               </ItemActions>
             </Item>
           ) : (
@@ -856,7 +877,7 @@ export function PluginPage({
                   onCheckedChange={(next) => {
                     setError(null);
                     if (next) void add();
-                    else remove.mutate(key);
+                    else void turnOff();
                   }}
                 />
               </ItemActions>
@@ -1523,7 +1544,8 @@ export function PluginPage({
                */}
               {/* Not in the personal edition, where every Bot has every tool already. */}
               {!personal && server.tools.length > 0 && bots.length > 0 ? (
-                <PrimaryAction
+                <PrimaryButton
+                  size="sm"
                   onClick={() => {
                     setSelectedBots(new Set());
                     setSelectedRefs(new Set());
@@ -1532,7 +1554,7 @@ export function PluginPage({
                   type="button"
                 >
                   Grant tools…
-                </PrimaryAction>
+                </PrimaryButton>
               ) : null}
             </div>
           }
@@ -2022,6 +2044,7 @@ export function PluginPage({
           </DialogContent>
         </Dialog>
       ) : null}
+      {confirmDialog}
     </PageShell>
   );
 }

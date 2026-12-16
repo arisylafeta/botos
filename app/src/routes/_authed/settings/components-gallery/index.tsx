@@ -130,11 +130,12 @@ const GRID = "grid w-full grid-cols-1 gap-3 sm:grid-cols-2";
 
 /**
  * A tile's preview: a 12px inset on the wash, wider than tall so a phone's single column of tiles
- * is not a column of squares. The notice a preview can show instead of a drawing was written for
+ * is not a column of squares, and wider still on a phone, where a full-width 16:10 tile was 220px
+ * of wash around a small drawing. The notice a preview can show instead of a drawing was written for
  * pale artwork, so here it takes the muted text colour, which reads on the wash in both themes.
  */
 const PREVIEW =
-  "relative aspect-[16/10] overflow-hidden rounded-lg [&_.text-slate-700]:text-muted-foreground";
+  "relative aspect-[16/10] overflow-hidden rounded-lg max-sm:aspect-[5/2] [&_.text-slate-700]:text-muted-foreground";
 
 /** The grid's own shape while the list loads: four tiles of the same size, so nothing shifts. */
 function GalleryLoading() {
@@ -149,7 +150,11 @@ function GalleryLoading() {
           className="liquid-card flex flex-col rounded-2xl p-1"
           key={key}
         >
-          <ShimmerBar className="aspect-[16/10]" h="auto" radius={12} />
+          <ShimmerBar
+            className="aspect-[16/10] max-sm:aspect-[5/2]"
+            h="auto"
+            radius={12}
+          />
           <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
             <ShimmerText lineHeight="1lh" w="40%" />
             <div className="flex min-h-[2lh] flex-col text-xs leading-relaxed max-sm:text-sm">
