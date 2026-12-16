@@ -2,6 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Cascade layer order, declared before anything else. The glass kit hoists a <style> that starts
+      with `@layer components` to the top of <head> when its first control mounts; without this, that
+      makes `components` the weakest layer and Tailwind's reset beats every `.liquid-*` rule.
+      `data-precedence` makes React insert its hoisted styles after this node, not before it.
+    -->
+    <style data-href="openbot-layer-order" data-precedence="openbot-layer-order">@layer properties, theme, base, components, utilities;</style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OpenBot</title>
     <!-- Sets the theme before the first paint. Must stay inline and classic: `defer` or `type="module"` runs too late. -->
