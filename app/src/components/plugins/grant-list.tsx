@@ -4,12 +4,12 @@ import { useState } from "react";
 import {
   DelayedShimmer,
   InlineNotice,
+  SearchField,
   StatusDot,
 } from "@/components/connections/liquid-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -171,12 +171,10 @@ export function GrantList({
       {notice ? (
         <InlineNotice className="mt-3 break-words">{notice}</InlineNotice>
       ) : null}
-      <Input
-        aria-label="Search actions"
+      <SearchField
         className="mt-3"
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search actions"
-        type="search"
+        label="Search actions"
+        onChange={setSearch}
         value={search}
       />
       {groups.map((group) => (

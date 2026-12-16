@@ -1,8 +1,7 @@
 import {
   IconAppsOff,
   IconArrowUpRight,
-  IconChevronDown,
-  IconPlug,
+  IconDots,
   IconPlugOff,
   IconUsers,
 } from "@tabler/icons-react";
@@ -12,8 +11,10 @@ import { useEffect, useState } from "react";
 import { IdentityConnectionPage } from "@/components/connections/identity-connection-page";
 import {
   DelayedShimmer,
+  HEAD_ROW,
   InlineNotice,
-  StatusDot,
+  PrimaryAction,
+  StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
   PageEmpty,
@@ -29,11 +30,13 @@ import {
   useBrokeredAccount,
 } from "@/components/plugins/brokered-account-row";
 import { GrantList } from "@/components/plugins/grant-list";
+import { AppMark, LogoTile } from "@/components/plugins/plugin-logo";
 import { RoutinesConnectionPage } from "@/components/routines/routines-connection-page";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -471,13 +474,17 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         {/* One fact, so no heading and no actions: there is nothing here for this person to do. */}
         <PageSection>
           <PageRows className="mt-0">
-            <Item size="sm">
-              <ItemContent>
-                <ItemTitle>Team account</ItemTitle>
-                <ItemDescription>
+            <Item className={HEAD_ROW.item} size="sm">
+              <AppTile appKey={key} server={server} />
+              <ItemContent className={HEAD_ROW.content}>
+                <ItemTitle className={HEAD_ROW.title}>Team account</ItemTitle>
+                <ItemDescription className={HEAD_ROW.sentence}>
                   Shared by your organisation. Bots act as the team account.
                 </ItemDescription>
               </ItemContent>
+              <ItemActions className={HEAD_ROW.actions}>
+                <StatusPill>Shared</StatusPill>
+              </ItemActions>
             </Item>
           </PageRows>
         </PageSection>
@@ -562,6 +569,8 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
             <BrokeredAccountRow
               account={brokeredAccount}
               edition={paths.edition}
+              media={<AppTile appKey={key} server={server} />}
+              primaryConnect
               reader="person"
               startConnect={startConnect}
               /* Said beside the button rather than after it: disconnecting ends the account at
@@ -616,9 +625,27 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   if (app && server?.provenance === "custom" && app.auth !== "user-oauth") {
     return (
       <PageShell backButton={back} title={app.title}>
-        <PageEmpty icon={IconPlug} title="No account needed">
-          {`Bots use ${app.title} as it is, the same for everybody. It's at ${app.vendor}.`}
-        </PageEmpty>
+        {/* One fact and nothing to press: the app's own row, not a poster-sized empty state. */}
+        <PageSection>
+          <PageRows className="mt-0">
+            <Item className={HEAD_ROW.item} size="sm">
+              <AppTile appKey={key} server={server} />
+              <ItemContent className={HEAD_ROW.content}>
+                <ItemTitle className={HEAD_ROW.title}>
+                  No account needed
+                </ItemTitle>
+                <ItemDescription className={HEAD_ROW.sentence}>
+                  {`Bots use ${app.title} as it is, the same for everybody. It's at ${app.vendor}.`}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions className={HEAD_ROW.actions}>
+                <StatusPill dot tone="success">
+                  On
+                </StatusPill>
+              </ItemActions>
+            </Item>
+          </PageRows>
+        </PageSection>
       </PageShell>
     );
   }
@@ -655,12 +682,13 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
       {/* One decision, so no heading: it would only repeat the row's own title. */}
       <PageSection>
         <PageRows className="mt-0">
-          <Item size="sm">
-            <ItemContent>
+          <Item className={HEAD_ROW.item} size="sm">
+            <AppTile appKey={key} server={server} title={app.title} />
+            <ItemContent className={HEAD_ROW.content}>
               {/* Not "Connect your account": the row is also the connected state, and a title has to
                   read for both. */}
-              <ItemTitle>Your account</ItemTitle>
-              <ItemDescription>
+              <ItemTitle className={HEAD_ROW.title}>Your account</ItemTitle>
+              <ItemDescription className={HEAD_ROW.sentence}>
                 {!enabled
                   ? "Not available yet. An admin has to turn this on first."
                   : connection
@@ -668,7 +696,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                     : `No Bot can use this as you. Connecting takes you to ${app.vendor} to approve access.`}
               </ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions className={HEAD_ROW.actions}>
               {connection ? (
                 /*
                  * A state and a menu, not a switch. Connected is a fact about a grant that lives at
@@ -676,52 +704,63 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                  * position — so it is named in a menu instead of being whatever happens when
                  * something slides back.
                  */
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button size="sm" type="button" variant="outline">
-                        <StatusDot tone="success" />
-                        Connected
-                        <IconChevronDown />
-                      </Button>
-                    }
-                  />
-                  {/*
-                   * `w-auto`, because the default is `w-(--anchor-width)` — the width of the trigger,
-                   * which here is a small "Connected" button. Left alone, the one item inside wraps
-                   * onto three lines and a destructive action becomes hard to read at the moment it
-                   * most needs to be legible.
-                   */}
-                  <DropdownMenuContent align="end" className="w-auto">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        /*
-                         * NOT BUILT YET, and it says so rather than appearing to work.
-                         *
-                         * Withdrawing is three acts — revoke at the vendor, revoke the vault
-                         * credential, delete the row — and none exist. An item that closed the menu
-                         * and changed nothing would report that access had been withdrawn when it
-                         * had not, which is the one outcome worse than not offering it.
-                         */
-                        setNotice(
-                          `You can't disconnect here yet. To stop access now, remove OpenBot in your ${app.vendor} account's third-party access settings.`,
-                        )
+                <>
+                  <StatusPill dot tone="success">
+                    Connected
+                  </StatusPill>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          aria-label="Account actions"
+                          size="icon-sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <IconDots />
+                        </Button>
                       }
-                      className="whitespace-nowrap"
-                      variant="destructive"
-                    >
-                      Disconnect your {app.title} account
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    />
+                    {/*
+                     * `w-auto`, because the default is `w-(--anchor-width)` — the width of the
+                     * trigger, which here is a 32px button. Left alone, the one item inside wraps
+                     * onto several lines and a destructive action becomes hard to read at the
+                     * moment it most needs to be legible.
+                     */}
+                    <DropdownMenuContent align="end" className="w-auto">
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            /*
+                             * NOT BUILT YET, and it says so rather than appearing to work.
+                             *
+                             * Withdrawing is three acts — revoke at the vendor, revoke the vault
+                             * credential, delete the row — and none exist. An item that closed the
+                             * menu and changed nothing would report that access had been withdrawn
+                             * when it had not, which is the one outcome worse than not offering it.
+                             */
+                            setNotice(
+                              `You can't disconnect here yet. To stop access now, remove OpenBot in your ${app.vendor} account's third-party access settings.`,
+                            )
+                          }
+                          className="whitespace-nowrap"
+                          variant="destructive"
+                        >
+                          Disconnect your {app.title} account
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
               ) : (
                 <>
-                  {enabled ? <NotConnected /> : null}
+                  {/* Said by the button beside it on a phone, where the two would crowd the title. */}
+                  {enabled ? <NotConnected className="max-sm:sr-only" /> : null}
                   {/*
                    * The arrow says this leaves OpenBot. It does: the next thing on screen is the
                    * vendor's own consent page, and a control that navigates away should look like one.
                    */}
-                  <Button
+                  <PrimaryAction
                     disabled={!enabled || connect.isPending}
                     onClick={() => {
                       setNotice(null);
@@ -729,11 +768,10 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                     }}
                     size="sm"
                     type="button"
-                    variant="outline"
                   >
                     Connect
                     <IconArrowUpRight />
-                  </Button>
+                  </PrimaryAction>
                 </>
               )}
             </ItemActions>
@@ -750,7 +788,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
             <Item size="sm">
               <ItemContent>
                 <ItemTitle>Allowed</ItemTitle>
-                <ItemDescription className="line-clamp-none">
+                <ItemDescription className="line-clamp-none break-words">
                   {connection.scope || `${app.vendor} didn't say.`}
                 </ItemDescription>
               </ItemContent>
@@ -761,7 +799,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                 <ItemTitle>Connected</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <span className="text-muted-foreground text-xs tabular-nums">
+                <span className="text-muted-foreground text-sm tabular-nums">
                   {new Date(connection.connectedAt).toLocaleString()}
                 </span>
               </ItemActions>
@@ -781,15 +819,37 @@ function AccountLoading() {
   return (
     <DelayedShimmer label="Loading this connection" role="progressbar">
       <PageRows className="mt-0">
-        <div className="flex min-h-16 items-center gap-3 px-3 py-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-h-[4.25rem] items-center gap-3.5 px-3 py-3">
+          <ShimmerBar h={44} radius={12} w={44} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <ShimmerBar h={12} w={128} />
-            <ShimmerBar h={10} w="72%" />
+            <ShimmerBar h={12} w="72%" />
           </div>
-          <ShimmerBar h={32} round w={96} />
+          <ShimmerBar h={20} round w={88} />
         </div>
       </PageRows>
     </DelayedShimmer>
+  );
+}
+
+/** The app's mark at the head of its page, so the page shows which app it is about. */
+function AppTile({
+  appKey,
+  server,
+  title,
+}: {
+  appKey: string;
+  server: PluginServer | undefined;
+  title?: string;
+}) {
+  return (
+    <LogoTile className="self-start" size="lg">
+      <AppMark
+        appKey={appKey}
+        logo={server?.logo}
+        name={title ?? server?.title ?? appKey}
+      />
+    </LogoTile>
   );
 }
 

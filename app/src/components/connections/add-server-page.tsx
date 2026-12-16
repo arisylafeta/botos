@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -202,7 +201,9 @@ export function AddServerPage() {
                       value={field.state.value}
                     />
                     {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
+                      <NoticeLine>
+                        {firstError(field.state.meta.errors)}
+                      </NoticeLine>
                     ) : null}
                   </Field>
                 );
@@ -235,7 +236,9 @@ export function AddServerPage() {
                       value={field.state.value}
                     />
                     {isInvalid ? (
-                      <FieldError errors={field.state.meta.errors} />
+                      <NoticeLine>
+                        {firstError(field.state.meta.errors)}
+                      </NoticeLine>
                     ) : null}
                   </Field>
                 );
@@ -292,6 +295,14 @@ export function AddServerPage() {
       </form>
     </PageShell>
   );
+}
+
+/**
+ * A field's one sentence. An empty address fails two rules at once (it is missing, and it is not a
+ * full address); the first is the one to fix, and a list of both read as two problems.
+ */
+function firstError(errors: ReadonlyArray<{ message?: string } | undefined>) {
+  return errors.find((error) => error?.message)?.message ?? null;
 }
 
 /** Why the server wasn't added, and the one step that would let it be, where there is one. */

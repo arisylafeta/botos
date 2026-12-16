@@ -1,8 +1,5 @@
 import {
   IconApps,
-  IconBrandGoogleDrive,
-  IconBrandNotion,
-  IconCheck,
   IconChevronRight,
   IconLock,
   IconPlug,
@@ -19,17 +16,20 @@ import * as React from "react";
 import {
   DelayedShimmer,
   InlineNotice,
+  PRESSABLE_CARD,
   PrimaryAction,
+  SearchField,
+  StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
   PageEmpty,
-  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { ShimmerBar } from "@/components/liquid";
+import { SegmentedTabs, ShimmerBar } from "@/components/liquid";
 import {
   AppInitial,
+  catalogueMark,
   LogoTile,
   PluginLogo,
 } from "@/components/plugins/plugin-logo";
@@ -230,22 +230,6 @@ export function authorizationNoticeFor(
   return keyedLookup(PERSONAL_AUTHORIZATION_NOTICES, authorized) ?? team;
 }
 
-/** The same marks the admin connector list uses: these are the same vendors seen from your side. */
-const MARKS: ReadonlyMap<
-  string,
-  React.ComponentType<{ className?: string }>
-> = new Map([
-  ["google-drive", IconBrandGoogleDrive],
-  ["notion", IconBrandNotion],
-]);
-
-/* A Map for the same reason the notices above are one: a lookup answers with what was put in it and
- * nothing a plain object would have inherited, so a catalogue key called `toString` draws the
- * fallback mark rather than handing React `Object.prototype.toString` to render as a component.
- * The read goes through `keyedLookup` so the rule has one home rather than one comment per page;
- * see `app/src/lib/lookup.ts`. A missing key draws the app's initial, in `ConnectionMark`. */
-const markFor = (key: string) => keyedLookup(MARKS, key);
-
 function RouteComponent() {
   const { connected: outcome, authorized, linked } = Route.useSearch();
   /*
@@ -298,6 +282,7 @@ function RouteComponent() {
     });
   }, [outcome, authorized, linked, navigate]);
   const [search, setSearch] = React.useState("");
+  const [show, setShow] = React.useState<ShowFilter>("all");
   const plugins = useQuery(pluginsPageQueryOptions());
   const connections = useQuery(connectionsQueryOptions());
 
@@ -387,9 +372,24 @@ function RouteComponent() {
         links: links.data ?? [],
         providers: providers.data,
       });
-  const matching = rows.filter((row) =>
+  const searched = rows.filter((row) =>
     `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
   );
+  /*
+   * The team edition's one list, narrowed to what is in use or what is still to connect. The
+   * personal edition already answers that with its two sections, so it has no filter. Offered only
+   * where both kinds exist: a filter with an empty side is a control that does nothing.
+   */
+  const inUse = searched.filter(isInUse);
+  const filterable =
+    !personal && rows.some(isInUse) && rows.some((row) => !isInUse(row));
+  const filter = filterable ? show : "all";
+  const matching =
+    filter === "all"
+      ? searched
+      : filter === "connected"
+        ? inUse
+        : searched.filter((row) => !isInUse(row));
   /*
    * The personal edition answers two questions, one section each: what your Bots use, and what you
    * can add. Every app you could add is in the second, the ones that need a key included, and the
@@ -555,15 +555,56 @@ function RouteComponent() {
           </PageEmpty>
         ) : (
           <>
-            <SearchField
-              label="Search connections"
-              onChange={setSearch}
-              value={search}
-            />
+            {/* The search, and beside it the filter, on one line; stacked on a phone. */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <SearchField
+                className="sm:flex-1"
+                label="Search connections"
+                onChange={setSearch}
+                value={search}
+              />
+              {filterable ? (
+                <SegmentedTabs
+                  aria-label="Show"
+                  className="max-sm:w-full"
+                  onValueChange={setShow}
+                  options={[
+                    { value: "all", label: "All", count: searched.length },
+                    {
+                      value: "connected",
+                      label: "Connected",
+                      count: inUse.length,
+                    },
+                    {
+                      value: "available",
+                      label: "Not connected",
+                      count: searched.length - inUse.length,
+                    },
+                  ]}
+                  size="sm"
+                  value={filter}
+                />
+              ) : null}
+            </div>
             {matching.length === 0 ? (
-              <PageEmpty icon={IconSearch} title="No matches">
-                Nothing matches “{search.trim()}”.
-              </PageEmpty>
+              query ? (
+                <PageEmpty icon={IconSearch} title="No matches">
+                  Nothing matches “{search.trim()}”.
+                </PageEmpty>
+              ) : (
+                <PageEmpty
+                  icon={IconPlug}
+                  title={
+                    filter === "connected"
+                      ? "Nothing connected"
+                      : "Nothing left to connect"
+                  }
+                >
+                  {filter === "connected"
+                    ? "Apps you connect show up here."
+                    : "Every app here is already connected."}
+                </PageEmpty>
+              )
             ) : personal ? null : (
               <ConnectionGrid connectApp={connectApp} rows={matching} />
             )}
@@ -604,29 +645,32 @@ function RouteComponent() {
        * The rest of what a Bot signs in with. Saved logins and keys live in the Vault, under
        * Settings; this row is a way in from beside the apps that use them.
        */}
-      <PageSection>
-        <PageRows>
+      <PageSection title={personal ? "Logins and keys" : "Saved logins"}>
+        <div className={GRID}>
           <Item
-            className="liquid-press"
+            className={cn(TILE, PRESSABLE_CARD, "@min-[36rem]:col-span-2")}
             render={<Link to="/settings/vault" />}
             size="sm"
           >
             <LogoTile>
               <IconLock className="size-4" />
             </LogoTile>
-            <ItemContent>
+            <ItemContent className="min-w-0 gap-0.5">
               <ItemTitle>Vault</ItemTitle>
-              <ItemDescription>
+              <ItemDescription className="line-clamp-none">
                 {personal
                   ? "Your saved logins and the keys your apps and models use."
                   : "Website logins you saved when signing a Bot in."}
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              <IconChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
             </ItemActions>
           </Item>
-        </PageRows>
+        </div>
       </PageSection>
     </PageShell>
   );
@@ -676,7 +720,7 @@ function ConnectionGrid({
 function ConnectionsLoading() {
   return (
     <DelayedShimmer label="Loading your connections">
-      <div className="liquid-inset h-10 rounded-row md:h-9" />
+      <div className="liquid-field h-10 md:h-9" />
       <div className={GRID}>
         {[112, 84, 136, 96].map((width) => (
           <div
@@ -705,34 +749,6 @@ const GRID = "mt-3 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2";
 const TILE =
   "@container/tile min-h-16 min-w-0 flex-nowrap gap-3 rounded-card px-3 py-2.5";
 
-/** The search over the tiles: a field on the liquid tokens with its glyph inside. */
-function SearchField({
-  label,
-  onChange,
-  value,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  value: string;
-}) {
-  return (
-    <label className="liquid-field flex h-10 cursor-text items-center gap-2 px-3 md:h-9">
-      <IconSearch
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-      <input
-        aria-label={label}
-        className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={label}
-        type="text"
-        value={value}
-      />
-    </label>
-  );
-}
-
 /** The broker's directory of more apps, as the last tile of Add an app. */
 function BrowseTile({
   browse,
@@ -743,11 +759,10 @@ function BrowseTile({
 }) {
   return (
     <Item
-      className={cn(TILE, "liquid-press")}
+      className={cn(TILE, PRESSABLE_CARD)}
       data-testid="account-browse"
       render={<Link {...link} />}
       size="sm"
-      variant="outline"
     >
       <LogoTile>
         <IconApps className="size-4" />
@@ -781,7 +796,7 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className={cn(TILE, "liquid-press text-left")}
+      className={cn(TILE, PRESSABLE_CARD, "text-left")}
       data-testid={`account-${row.key}`}
       render={
         onPress ? (
@@ -791,7 +806,6 @@ function ConnectionItem({
         )
       }
       size="sm"
-      variant="outline"
     >
       <LogoTile>
         <ConnectionMark mark={row.mark} name={row.title} />
@@ -825,10 +839,19 @@ function ConnectionMark({
 }) {
   if (mark.kind === "logo") return <PluginLogo logo={mark.logo} name={name} />;
   const Mark =
-    mark.kind === "provider" ? providerIcon(mark.provider) : markFor(mark.key);
+    mark.kind === "provider"
+      ? providerIcon(mark.provider)
+      : catalogueMark(mark.key);
   if (!Mark) return <AppInitial name={name} />;
   return <Mark className="size-4" />;
 }
+
+/** What the filter over the team edition's list shows. */
+type ShowFilter = "all" | "connected" | "available";
+
+/** In use already, as yourself or as the team's account: nothing on the tile is left to press. */
+const isInUse = (row: ConnectionRow) =>
+  row.state === "connected" || row.state === "team";
 
 /** Where a tile stands, or the word for what pressing it does. */
 const ACTION_LABEL = { connect: "Connect", add: "Add", setup: "Set up" };
@@ -843,22 +866,13 @@ function ConnectionStateLabel({
   const { state } = row;
   if (state === "connected") {
     return (
-      <span className="flex items-center gap-1 whitespace-nowrap text-muted-foreground text-xs">
-        <IconCheck
-          aria-hidden="true"
-          className="size-3.5 text-success"
-          stroke={2.25}
-        />
+      <StatusPill dot tone="success">
         {row.noAccount ? "On" : "Connected"}
-      </span>
+      </StatusPill>
     );
   }
   if (state === "team") {
-    return (
-      <span className="whitespace-nowrap text-muted-foreground text-xs">
-        Team account
-      </span>
-    );
+    return <StatusPill>Team account</StatusPill>;
   }
   /*
    * What pressing the tile does, as a capsule on the inset fill: it is the tile that is pressed, so
@@ -879,12 +893,12 @@ function ConnectionStateLabel({
   if (state === "available" && row.notConnected && !pending) {
     return (
       <span className="flex items-center gap-2">
-        <span
-          className="whitespace-nowrap text-muted-foreground text-xs @max-[22rem]/tile:sr-only"
+        <StatusPill
+          className="@max-[22rem]/tile:sr-only"
           data-testid="tile-not-connected"
         >
           Not connected
-        </span>
+        </StatusPill>
         {pill}
       </span>
     );

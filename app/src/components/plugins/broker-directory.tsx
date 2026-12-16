@@ -5,7 +5,8 @@ import * as React from "react";
 import {
   DelayedShimmer,
   InlineNotice,
-  StatusDot,
+  SearchField,
+  StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
   PageEmpty,
@@ -271,20 +272,13 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
           </InlineNotice>
         ) : null}
 
-        <label className="liquid-field mt-3 flex h-10 cursor-text items-center gap-2 px-3 md:h-9">
-          <IconSearch
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-          <input
-            aria-label="Search apps"
-            className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by app name"
-            type="text"
-            value={search}
-          />
-        </label>
+        <SearchField
+          className="mt-3"
+          label="Search apps"
+          onChange={setSearch}
+          placeholder="Search by app name"
+          value={search}
+        />
 
         {/*
          * Pending, error, empty, rows. Pending draws placeholder rows: the full directory takes a
@@ -381,7 +375,8 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
                           <SignInNote name={entry.name} tab={tab} />
                         ) : null}
                       </ItemContent>
-                      <ItemActions className="max-sm:basis-full max-sm:justify-end">
+                      {/* On the title's line at every width: one press or one word, never a pile. */}
+                      <ItemActions className="shrink-0 self-start">
                         {/*
                          * An app this deployment already has says where it stands rather than
                          * offering Add again. A second Add would ask the server to record an app it
@@ -503,29 +498,36 @@ function DirectoryRowState({
   opening: boolean;
   waiting: boolean;
 }) {
-  if (state.kind === "loading") return null;
+  // Still being read: the pill's box, so the column's edge does not move when the word arrives.
+  if (state.kind === "loading")
+    return (
+      <span aria-hidden="true" className="flex h-8 items-center">
+        <ShimmerBar h={20} round w={64} />
+      </span>
+    );
   if (state.kind === "added")
     return (
-      <span className="whitespace-nowrap text-muted-foreground text-xs">
-        Added
+      <span className="flex h-8 items-center">
+        <StatusPill>Added</StatusPill>
       </span>
     );
   if (state.kind === "connected")
     return (
-      <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground text-xs">
-        {/* Decorative: the word beside it already says which. */}
-        <StatusDot tone="success" />
-        Connected
+      <span className="flex h-8 items-center">
+        <StatusPill dot tone="success">
+          Connected
+        </StatusPill>
       </span>
     );
   return (
     <>
-      <span
-        className="whitespace-nowrap text-muted-foreground text-xs"
+      {/* Said by the button beside it on a phone, where the two would crowd the app's name. */}
+      <StatusPill
+        className="max-sm:sr-only"
         data-testid="directory-not-connected"
       >
         {personal ? "Not connected" : "Added, not connected"}
-      </span>
+      </StatusPill>
       {connectLink ? (
         <Button
           render={<Link {...connectLink} />}

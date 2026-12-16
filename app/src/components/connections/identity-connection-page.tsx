@@ -2,7 +2,10 @@ import { IconBrandGithub, IconChevronRight } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { InlineNotice } from "@/components/connections/liquid-parts";
+import {
+  InlineNotice,
+  StatusPill,
+} from "@/components/connections/liquid-parts";
 import {
   PageRows,
   PageSection,
@@ -22,7 +25,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -124,11 +126,15 @@ function GithubTools() {
           </ItemMedia>
           <ItemContent>
             <ItemTitle>GitHub tools</ItemTitle>
-            <ItemDescription>
-              {connected ? "Connected" : "Not connected"}
-            </ItemDescription>
           </ItemContent>
           <ItemActions>
+            {connected ? (
+              <StatusPill dot tone="success">
+                Connected
+              </StatusPill>
+            ) : (
+              <StatusPill>Not connected</StatusPill>
+            )}
             <IconChevronRight
               aria-hidden="true"
               className="size-4 shrink-0 text-muted-foreground"

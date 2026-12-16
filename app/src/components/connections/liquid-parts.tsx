@@ -2,13 +2,27 @@ import {
   type Icon,
   IconAlertTriangle,
   IconCircleCheck,
+  IconDots,
   IconInfoCircle,
   IconRefresh,
+  IconSearch,
 } from "@tabler/icons-react";
 import type * as React from "react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
 /**
@@ -95,7 +109,9 @@ export function InlineNotice({
         className={cn("mt-2 size-4 shrink-0", NOTICE_ICON_COLOR[tone])}
         stroke={1.75}
       />
-      <div className="min-w-0 flex-1 py-1.5 leading-relaxed">
+      {/* On a phone the sentence takes the whole line and the action wraps under it, so a button
+          beside it never squeezes the words into a column three words wide. */}
+      <div className="min-w-0 flex-1 py-1.5 leading-relaxed max-sm:basis-[calc(100%-1.75rem)]">
         {title ? <p className="font-medium">{title}</p> : null}
         {children ? (
           <div
@@ -109,13 +125,13 @@ export function InlineNotice({
         ) : null}
       </div>
       {action ? (
-        <div className="flex shrink-0 items-center gap-2 max-sm:ml-7">
+        <div className="flex shrink-0 items-center gap-2 max-sm:mb-1 max-sm:ml-7">
           {action}
         </div>
       ) : onRetry ? (
         <Button
           aria-busy={retrying || undefined}
-          className="shrink-0 max-sm:ml-7"
+          className="shrink-0 max-sm:mb-1 max-sm:ml-7"
           disabled={retrying}
           onClick={onRetry}
           size="sm"
@@ -361,3 +377,166 @@ export function DelayedShimmer({
     </div>
   );
 }
+
+/**
+ * A card or tile that is pressed as a whole: the liquid card with a hairline, a fill on hover, a
+ * squeeze on press and the shared focus ring. No lift, and no fill of its own over the card's.
+ * On an `Item`, pass it as `className` with no `variant`.
+ */
+export const PRESSABLE_CARD =
+  "liquid-card liquid-press liquid-focus rounded-card border-hairline transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed";
+
+/**
+ * The search over a list: the shared field (`ui/input-group`) with its glyph inside. The label is
+ * the accessible name; the placeholder repeats it unless another is given.
+ */
+export function SearchField({
+  className,
+  label,
+  onChange,
+  placeholder,
+  value,
+}: {
+  className?: string;
+  label: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  value: string;
+}) {
+  return (
+    <InputGroup className={className}>
+      <InputGroupAddon>
+        <IconSearch aria-hidden="true" />
+      </InputGroupAddon>
+      <InputGroupInput
+        aria-label={label}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder ?? label}
+        type="text"
+        value={value}
+      />
+    </InputGroup>
+  );
+}
+
+export interface RowAction {
+  /** The button's words, and the menu item's. */
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  /** Tinted as something that ends or removes. */
+  destructive?: boolean;
+  /** Drawn after the words: an arrow for an action that leaves OpenBot. */
+  trailing?: React.ReactNode;
+  /** `outline` unless told otherwise. A destructive action is always `destructive`. */
+  variant?: "outline" | "secondary" | "ghost";
+}
+
+/**
+ * A row's actions as buttons, for 640px and wider. Its other half is `RowActionsMenu`, which holds
+ * the same actions under one "…" on a phone. A single action is a button at every width.
+ */
+export function RowActionButtons({
+  actions,
+  className,
+}: {
+  actions: readonly RowAction[];
+  className?: string;
+}) {
+  if (actions.length === 0) return null;
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2",
+        actions.length > 1 && "max-sm:hidden",
+        className,
+      )}
+      data-slot="row-action-buttons"
+    >
+      {actions.map((action) => (
+        <Button
+          disabled={action.disabled}
+          key={action.label}
+          onClick={action.onSelect}
+          size="sm"
+          type="button"
+          variant={
+            action.destructive ? "destructive" : (action.variant ?? "outline")
+          }
+        >
+          {action.label}
+          {action.trailing}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The same actions under one "…" button, shown below 640px only, where a row of buttons would wrap
+ * into a pile. Draws nothing for fewer than two actions: one action stays a button.
+ */
+export function RowActionsMenu({
+  actions,
+  className,
+  label = "More actions",
+}: {
+  actions: readonly RowAction[];
+  className?: string;
+  /** The "…" button's accessible name. */
+  label?: string;
+}) {
+  if (actions.length < 2) return null;
+  return (
+    <div className={cn("sm:hidden", className)} data-slot="row-actions-menu">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              aria-label={label}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <IconDots />
+            </Button>
+          }
+        />
+        <DropdownMenuContent align="end" className="w-auto min-w-44">
+          <DropdownMenuGroup>
+            {actions.map((action) => (
+              <DropdownMenuItem
+                disabled={action.disabled}
+                key={action.label}
+                onClick={action.onSelect}
+                variant={action.destructive ? "destructive" : "default"}
+              >
+                {action.label}
+                {action.trailing}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/**
+ * The classes of the row at the head of an app's own page: its 44px mark, a title, a sentence at
+ * body size that is never clamped, and the state or the one press at the row's end.
+ *
+ * From 640px the sentence sits under the title, beside the mark. On a phone the mark, the title
+ * and the state share the first line and the sentence takes the full width under them, so it is
+ * never squeezed into a column between the mark and a button. Put each on the matching `Item` part;
+ * `footer` is for an `ItemFooter` of buttons, which stays last.
+ */
+export const HEAD_ROW = {
+  item: "gap-x-3.5 gap-y-2.5",
+  content: "min-w-0 max-sm:contents",
+  title: "max-sm:w-auto max-sm:flex-1 max-sm:self-center",
+  sentence:
+    "line-clamp-none text-pretty text-sm leading-relaxed max-sm:order-last max-sm:basis-full",
+  actions: "self-start max-sm:self-center",
+  footer: "max-sm:order-last",
+} as const;
