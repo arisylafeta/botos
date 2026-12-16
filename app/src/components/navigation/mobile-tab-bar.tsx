@@ -37,7 +37,7 @@ type Tab = {
 };
 
 const ITEM =
-  "relative h-12 min-w-12 gap-1.5 px-3 text-muted-foreground transition-colors duration-fast ease-out aria-[current=page]:text-foreground";
+  "relative h-12 min-w-11 gap-1.5 px-2.5 text-muted-foreground transition-colors duration-fast ease-out aria-[current=page]:text-foreground";
 
 /** Whether the tab bar is on screen. False outside the app's own shell: Admin and Settings have none. */
 const TabBarVisible = createContext(false);
@@ -99,7 +99,7 @@ export function MobileTabBar() {
     >
       <GlassButtonGroup
         aria-label="Main"
-        className="pointer-events-auto bg-(--glass-float-fill) shadow-glass-3"
+        className="pointer-events-auto max-w-full bg-(--glass-float-fill) shadow-(--glass-shadow-3)"
         key={theme}
         material="tinted"
         size="lg"
@@ -113,7 +113,7 @@ export function MobileTabBar() {
               <Link
                 aria-current={active ? "page" : undefined}
                 aria-label={tab.label}
-                className={cn(ITEM, active && "bg-surface-selected")}
+                className={cn(ITEM, active && "bg-surface-selected px-3.5")}
                 to={tab.to}
               >
                 <tab.icon className="size-5" stroke={1.75} />

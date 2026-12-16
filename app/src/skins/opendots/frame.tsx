@@ -113,7 +113,7 @@ function RailUserMenu() {
             {user.data.name?.trim() || user.data.email}
           </DropdownMenuLabel>
           {/* The rail draws only the avatar, so the version sits under the name here. */}
-          <OpenBotVersion className="-mt-1 max-w-56 px-1.5 pb-1 text-[10px] leading-3 text-muted-foreground" />
+          <OpenBotVersion className="-mt-1 max-w-56 px-1.5 pb-1 text-xs leading-3 text-muted-foreground" />
         </DropdownMenuGroup>
         {signOutOffered ? (
           <>

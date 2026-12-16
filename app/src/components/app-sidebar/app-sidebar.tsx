@@ -476,7 +476,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarGroup className="gap-px">
             <SidebarMenuItem>
-              <InputGroup className="h-9 text-sm">
+              <InputGroup className="h-9 bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
                 <InputGroupInput
                   aria-label="Search conversations"
                   aria-describedby={

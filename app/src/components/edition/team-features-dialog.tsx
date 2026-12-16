@@ -145,7 +145,7 @@ export function TeamFeaturesDialog() {
          */}
         <div className="flex min-h-0 flex-col overflow-y-auto sm:grid sm:grid-cols-[3fr_2fr] sm:overflow-hidden">
           <div
-            className="flex flex-col gap-6 p-6 outline-none sm:min-h-0 sm:overflow-y-auto sm:p-8"
+            className="flex flex-col gap-6 p-5 outline-none sm:min-h-0 sm:overflow-y-auto sm:p-8"
             ref={list}
             tabIndex={-1}
           >
@@ -154,7 +154,7 @@ export function TeamFeaturesDialog() {
                 <OpenBotLogo className="size-6" />
                 <BrandName>OpenBot for Business</BrandName>
               </DialogTitle>
-              <DialogDescription className="font-semibold text-2xl text-balance text-foreground tracking-tight">
+              <DialogDescription className="text-balance font-semibold text-2xl text-foreground leading-tight tracking-[-0.018em]">
                 {DEPLOY_LINE}
               </DialogDescription>
             </DialogHeader>
@@ -166,8 +166,12 @@ export function TeamFeaturesDialog() {
                 <ul className="flex flex-col gap-2.5">
                   {group.features.map((feature) => (
                     <li className="flex items-center gap-3" key={feature.title}>
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50">
-                        <feature.icon aria-hidden="true" className="size-4" />
+                      <span className="liquid-inset flex size-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground">
+                        <feature.icon
+                          aria-hidden="true"
+                          className="size-4"
+                          stroke={1.75}
+                        />
                       </span>
                       {feature.title}
                     </li>
@@ -199,11 +203,14 @@ function BookDemo() {
   return (
     <section
       aria-labelledby="book-a-demo-title"
-      className="relative flex flex-col gap-4 border-border border-t bg-muted/50 p-6 sm:min-h-0 sm:overflow-y-auto sm:border-t-0 sm:border-l sm:pt-14"
+      className="liquid-inset relative m-2 flex flex-col gap-4 rounded-xl p-5 sm:min-h-0 sm:overflow-y-auto sm:p-6 sm:pt-12"
     >
       <BusinessOrb orb={false} />
       <div className="relative flex flex-col gap-1">
-        <h3 className="font-medium text-base" id="book-a-demo-title">
+        <h3
+          className="font-semibold text-base tracking-[-0.01em]"
+          id="book-a-demo-title"
+        >
           Book a demo
         </h3>
         <p className="text-muted-foreground text-sm text-pretty">
