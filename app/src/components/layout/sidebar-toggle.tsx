@@ -1,6 +1,7 @@
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
+import { useMobileTabBarVisible } from "@/components/navigation/mobile-tab-bar";
 import { Button } from "@/components/ui/button";
 import { useOptionalSidebar } from "@/components/ui/sidebar";
 import {
@@ -28,7 +29,9 @@ const SHORTCUT_LABEL = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
  */
 export function useSidebarToggleVisible(): boolean {
   const sidebar = useOptionalSidebar();
-  if (!sidebar) return false;
+  // On a phone the tab bar's last item opens the same sheet, so where the bar is drawn this is not.
+  const tabBar = useMobileTabBarVisible();
+  if (!sidebar || tabBar) return false;
   /*
    * Below 768px the sidebar is an overlay Sheet with its own open state, and `open` describes the
    * desktop pane — reading it there would answer for the wrong one.
