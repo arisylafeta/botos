@@ -1,16 +1,13 @@
 import { IconChevronRight, IconUserCircle } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import {
+  GlassFormDialog,
+  GlassFormDialogButton,
+  GlassFormDialogFooter,
+} from "@/components/settings/glass-form-dialog";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -42,12 +39,18 @@ export function useSaveProfileName(onSaved?: () => void | Promise<void>) {
   });
 }
 
+/**
+ * The name field and Save name. Inside the row's glass dialog (`inGlassDialog`) the buttons are
+ * the pane's own, Cancel then Save name; anywhere else, one plain button.
+ */
 export function ProfileNameForm({
   initialName = "",
   onSaved,
+  inGlassDialog = false,
 }: {
   initialName?: string;
   onSaved?: () => void | Promise<void>;
+  inGlassDialog?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export function ProfileNameForm({
   const save = useSaveProfileName(onSaved);
   return (
     <form
-      className="flex w-full flex-col gap-2"
+      className="flex w-full flex-col gap-2 text-left"
       onSubmit={(event) => {
         event.preventDefault();
         if (name.trim() && !save.isPending) save.mutate(name.trim());
@@ -82,13 +85,27 @@ export function ProfileNameForm({
           Your name has been saved.
         </p>
       )}
-      <Button
-        type="submit"
-        className="mt-2 self-end"
-        disabled={!name.trim() || save.isPending}
-      >
-        {save.isPending ? "Saving…" : "Save name"}
-      </Button>
+      {inGlassDialog ? (
+        <GlassFormDialogFooter>
+          <GlassFormDialogButton>Cancel</GlassFormDialogButton>
+          <GlassFormDialogButton
+            aria-busy={save.isPending || undefined}
+            disabled={!name.trim() || save.isPending}
+            type="submit"
+            variant="solid"
+          >
+            {save.isPending ? "Saving…" : "Save name"}
+          </GlassFormDialogButton>
+        </GlassFormDialogFooter>
+      ) : (
+        <Button
+          className="mt-2 self-end"
+          disabled={!name.trim() || save.isPending}
+          type="submit"
+        >
+          {save.isPending ? "Saving…" : "Save name"}
+        </Button>
+      )}
     </form>
   );
 }
@@ -118,25 +135,21 @@ export function NameRow() {
           <IconChevronRight className="size-4 text-muted-foreground" />
         </ItemActions>
       </Item>
-      <Dialog onOpenChange={setOpen} open={open}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Your name</DialogTitle>
-            <DialogDescription>
-              Choose the name OpenBot shows for you.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="mt-4">
-            {user ? (
-              <ProfileNameForm
-                initialName={name}
-                key={user.id}
-                onSaved={() => setOpen(false)}
-              />
-            ) : null}
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <GlassFormDialog
+        description="Choose the name OpenBot shows for you."
+        onOpenChange={setOpen}
+        open={open}
+        title="Your name"
+      >
+        {user ? (
+          <ProfileNameForm
+            inGlassDialog
+            initialName={name}
+            key={user.id}
+            onSaved={() => setOpen(false)}
+          />
+        ) : null}
+      </GlassFormDialog>
     </>
   );
 }

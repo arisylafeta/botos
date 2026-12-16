@@ -1,8 +1,16 @@
-import { IconArrowUpRight, IconRoute } from "@tabler/icons-react";
+import {
+  IconArrowUpRight,
+  IconBellRinging,
+  IconChecks,
+  IconMessageQuestion,
+  IconProgressCheck,
+  IconRoute,
+} from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/settings/glass-switch";
 import { QuietRow } from "@/components/settings/quiet-row";
 import { InlineNotice } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,7 +23,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { setUpdateRoutingMutationOptions } from "@/lib/bot-lifecycle/mutations";
 import {
@@ -38,20 +45,27 @@ import { queryClient } from "@/query-client";
 export const CHANNEL_SETUP_DOCS =
   "https://github.com/CopilotKit/openbot/blob/main/docs/configuration.md#slack-and-microsoft-teams-opentag-pairing";
 
-const KIND_LABEL: Record<UpdateKind, { title: string; description: string }> = {
+const KIND_LABEL: Record<
+  UpdateKind,
+  { title: string; description: string; icon: typeof IconRoute }
+> = {
   progress: {
+    icon: IconProgressCheck,
     title: "Progress",
     description: "Replies and results from work you weren't watching.",
   },
   decision: {
+    icon: IconChecks,
     title: "Decisions",
     description: "Approvals a Bot needs before it acts.",
   },
   question: {
+    icon: IconMessageQuestion,
     title: "Questions",
     description: "Things a Bot asked you and is waiting on.",
   },
   attention: {
+    icon: IconBellRinging,
     title: "Something needs you",
     description:
       "What your Bots' check-ins found, at most once an hour, every Bot in one message.",
@@ -160,12 +174,13 @@ export function UpdateRoutingSection() {
             const current = routing.data[kind];
             const allowed = (transport: UpdateTransport) =>
               current === "all" || current.includes(transport);
+            const KindIcon = KIND_LABEL[kind].icon;
             return (
               <Fragment key={kind}>
                 {index > 0 ? <Separator /> : null}
                 <Item size="sm">
                   <ItemMedia variant="icon">
-                    <IconRoute />
+                    <KindIcon />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{KIND_LABEL[kind].title}</ItemTitle>
@@ -179,7 +194,7 @@ export function UpdateRoutingSection() {
                         className="flex items-center gap-2 text-sm"
                         key={transport.id}
                       >
-                        <Switch
+                        <GlassSwitch
                           aria-label={`${KIND_LABEL[kind].title} by ${transport.label}`}
                           checked={
                             configured(transport.id) && allowed(transport.id)

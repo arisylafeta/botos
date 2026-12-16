@@ -1,6 +1,7 @@
 import { IconChartBar } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GlassSwitch } from "@/components/settings/glass-switch";
 import {
   Item,
   ItemActions,
@@ -9,7 +10,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Switch } from "@/components/ui/switch";
 import { setUsageDataMutationOptions } from "@/lib/desktop/mutations";
 import { desktopUsageDataQueryOptions } from "@/lib/desktop/queries";
 import { desktopShell } from "@/lib/desktop/shell";
@@ -62,7 +62,7 @@ export function UsageDataSection() {
             ) : null}
           </ItemContent>
           <ItemActions>
-            <Switch
+            <GlassSwitch
               aria-label="Share usage data"
               checked={shared}
               disabled={offByEnvironment || change.isPending}

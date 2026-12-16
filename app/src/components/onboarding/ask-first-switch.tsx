@@ -4,8 +4,8 @@ import {
   ASK_FIRST_DESCRIPTION,
   ASK_FIRST_TITLE,
 } from "@/components/approvals/ask-first-copy";
+import { GlassSwitch } from "@/components/settings/glass-switch";
 import { InlineNotice } from "@/components/states";
-import { Switch } from "@/components/ui/switch";
 import {
   approvalInboxOptions,
   approvalPreferencesMutationOptions,
@@ -49,7 +49,7 @@ export function AskFirstSwitch() {
             {ASK_FIRST_DESCRIPTION}
           </p>
         </div>
-        <Switch
+        <GlassSwitch
           aria-label={ASK_FIRST_TITLE}
           checked={checked}
           className="mx-1"

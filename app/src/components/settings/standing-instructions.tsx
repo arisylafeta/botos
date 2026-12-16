@@ -2,16 +2,12 @@ import { IconChevronRight, IconNotes } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Loading, ShimmerBar, ShimmerText } from "@/components/liquid";
-import { InlineNotice } from "@/components/states";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  GlassFormDialog,
+  GlassFormDialogButton,
+  GlassFormDialogFooter,
+} from "@/components/settings/glass-form-dialog";
+import { InlineNotice } from "@/components/states";
 import {
   Item,
   ItemActions,
@@ -69,17 +65,14 @@ export function StandingInstructionsRow() {
           <IconChevronRight className="size-4 text-muted-foreground" />
         </ItemActions>
       </Item>
-      <Dialog onOpenChange={setOpen} open={open}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Standing instructions</DialogTitle>
-            <DialogDescription>{DESCRIPTION}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="mt-4">
-            <StandingInstructionsEditor />
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <GlassFormDialog
+        description={DESCRIPTION}
+        onOpenChange={setOpen}
+        open={open}
+        title="Standing instructions"
+      >
+        <StandingInstructionsEditor />
+      </GlassFormDialog>
     </>
   );
 }
@@ -129,9 +122,10 @@ function StandingInstructionsEditor() {
           label="Loading your instructions"
         >
           <ShimmerBar className="h-40 rounded-row" />
-          <div className="flex items-center justify-between">
-            <ShimmerText w={120} />
-            <ShimmerBar className="h-8 w-16 rounded-full" />
+          <ShimmerText w={120} />
+          <div className="mt-3 flex gap-2.5">
+            <ShimmerBar className="h-12 flex-1 rounded-full" />
+            <ShimmerBar className="h-12 flex-1 rounded-full" />
           </div>
         </Loading>
       ) : stored.error ? (
@@ -142,10 +136,10 @@ function StandingInstructionsEditor() {
           Couldn't load your instructions.
         </InlineNotice>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex min-h-0 flex-col gap-2 text-left">
           <Textarea
             aria-label="Standing instructions"
-            className="min-h-40"
+            className="max-h-[40dvh] min-h-40"
             disabled={save.isPending}
             onChange={(event) => {
               setDraft(event.target.value);
@@ -154,37 +148,44 @@ function StandingInstructionsEditor() {
             placeholder="We are two people, not a team. Write in British English, and never call our product a platform."
             value={text}
           />
-          <div className="flex flex-row items-center justify-between gap-4">
+          {/*
+           * One line, and only the news. A save that worked says so until the next keystroke; a
+           * refusal shows the server's own sentence, which names what was wrong with it.
+           */}
+          <div className="flex flex-row items-baseline justify-between gap-4 px-1">
             <p
               className={
                 over
                   ? "text-destructive text-xs tabular-nums"
-                  : "text-muted-foreground text-xs tabular-nums"
+                  : "text-xs tabular-nums opacity-70"
               }
             >
               {text.trim().length} of {INSTRUCTIONS_LIMIT} characters
             </p>
-            <div className="flex flex-row items-center gap-3">
-              {/*
-               * One line, and only the news. A save that worked says so until the next keystroke; a
-               * refusal shows the server's own sentence, which names what was wrong with it.
-               */}
-              {problem ? (
-                <span className="text-destructive text-xs" role="alert">
-                  {problem}
-                </span>
-              ) : saved ? (
-                <span className="text-muted-foreground text-xs">Saved</span>
-              ) : null}
-              <Button
-                disabled={save.isPending || over || unchanged}
-                onClick={submit}
-                size="sm"
-              >
-                Save
-              </Button>
-            </div>
+            {problem ? (
+              <span className="text-destructive text-xs" role="alert">
+                {problem}
+              </span>
+            ) : saved ? (
+              <span className="text-xs opacity-70" role="status">
+                Saved
+              </span>
+            ) : null}
           </div>
+          <GlassFormDialogFooter>
+            <GlassFormDialogButton>
+              {saved ? "Done" : "Cancel"}
+            </GlassFormDialogButton>
+            <GlassFormDialogButton
+              aria-busy={save.isPending || undefined}
+              disabled={save.isPending || over || unchanged}
+              onClick={submit}
+              type="submit"
+              variant="solid"
+            >
+              Save
+            </GlassFormDialogButton>
+          </GlassFormDialogFooter>
         </div>
       )}
     </>

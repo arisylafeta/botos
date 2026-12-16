@@ -251,7 +251,8 @@ function SignScreen() {
                 type="email"
                 value={email}
               />
-              <div className="absolute inset-x-0 top-full z-10 mt-2">
+              {/* In the flow, between the field and the button: it never sits over either. */}
+              <div className="mt-2 empty:hidden">
                 <GlassInputError match="valueMissing">
                   Enter your work email.
                 </GlassInputError>
@@ -262,7 +263,8 @@ function SignScreen() {
             </Field>
             <GlassButton
               className="w-full bg-primary text-primary-foreground"
-              disabled={opening !== null || email.trim().length === 0}
+              // Never greyed out for an empty field: pressing it says what is missing, under the field.
+              disabled={opening !== null}
               key={theme}
               material="tinted"
               size="lg"

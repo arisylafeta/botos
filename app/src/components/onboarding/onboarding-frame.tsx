@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
  *
  * FROM `lg` UP, TWO HALVES OVER THE WINDOW'S BACKDROP, words and real controls on the left and the
  * picture on the right. The left is the screen's one frosted pane, inset from the window's edge.
- * In it, one line with the product's name and where somebody is ("Step 1 of 3", left out when
+ * In it, one line with the product's name and where somebody is ("Step 1 of 2", left out when
  * there is only one step), then the step's heading and sentence, and Back and Continue along the
  * bottom of the pane, Back at its left and Continue at its right, where they sit at the same place
  * on every step however long its words are. On the right, filling the rest of the screen, the
@@ -46,9 +46,7 @@ import { cn } from "@/lib/utils";
  *
  * AN OPTIONAL STEP HAS A SECOND BUTTON. "Not now" goes beside the primary (under it on a phone, the
  * same size and shape, quiet), and its place is kept when it goes (`reserveSecondary`), so the
- * primary does not move mid-step. A step can also have no primary at all, and then "Not now" is
- * the only way on: it takes the primary's place and is filled like a button, so it never reads as
- * a link. A footnote, where a step has one, sits just above the buttons.
+ * primary does not move mid-step. A footnote, where a step has one, sits just above the buttons.
  */
 export function OnboardingFrame({
   titles,
@@ -73,8 +71,8 @@ export function OnboardingFrame({
   reached: number;
   onBack: () => void;
   onPick: (index: number) => void;
-  /** The way forward. Absent on a step whose only way on is the second button. */
-  primary?: {
+  /** The way forward. */
+  primary: {
     label: string;
     onClick: () => void;
     disabled?: boolean;
@@ -236,58 +234,51 @@ export function OnboardingFrame({
                 Back
               </button>
             ) : null}
-            {primary ? (
-              /*
-               * The one bold thing on the screen, and the only tinted glass. The glass is drawn
-               * once, from the button's own colour, so it is keyed on the theme and on done: either
-               * one changing draws it again in its new colour.
-               */
-              <GlassButton
-                aria-busy={primary.pending ? true : undefined}
-                className={cn(
-                  shape,
-                  // Last on a desktop, so the way forward is the rightmost button; first on a phone.
-                  "lg:order-last",
-                  primary.done
-                    ? "bg-success text-primary-foreground"
-                    : "bg-primary text-primary-foreground",
-                )}
-                data-done={primary.done ? "" : undefined}
-                data-onboarding-primary=""
-                data-pending={primary.pending ? "" : undefined}
-                disabled={primary.disabled}
-                form={primary.form}
-                key={`${theme}-${primary.done ? "done" : "ready"}`}
-                material="tinted"
-                onClick={primary.form ? undefined : primary.onClick}
-                type={primary.form ? "submit" : "button"}
-              >
-                <span className="inline-flex items-center gap-2">
-                  {primary.done ? (
-                    <IconCheck className="size-4.5" stroke={2} />
-                  ) : null}
-                  {primary.pending ? (
-                    <span
-                      aria-hidden
-                      className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-                    />
-                  ) : null}
-                  {primary.label}
-                </span>
-              </GlassButton>
-            ) : null}
+            {/*
+             * The one bold thing on the screen, and the only tinted glass. The glass is drawn
+             * once, from the button's own colour, so it is keyed on the theme and on done: either
+             * one changing draws it again in its new colour.
+             */}
+            <GlassButton
+              aria-busy={primary.pending ? true : undefined}
+              className={cn(
+                shape,
+                // Last on a desktop, so the way forward is the rightmost button; first on a phone.
+                "lg:order-last",
+                primary.done
+                  ? "bg-success text-primary-foreground"
+                  : "bg-primary text-primary-foreground",
+              )}
+              data-done={primary.done ? "" : undefined}
+              data-onboarding-primary=""
+              data-pending={primary.pending ? "" : undefined}
+              disabled={primary.disabled}
+              form={primary.form}
+              key={`${theme}-${primary.done ? "done" : "ready"}`}
+              material="tinted"
+              onClick={primary.form ? undefined : primary.onClick}
+              type={primary.form ? "submit" : "button"}
+            >
+              <span className="inline-flex items-center gap-2">
+                {primary.done ? (
+                  <IconCheck className="size-4.5" stroke={2} />
+                ) : null}
+                {primary.pending ? (
+                  <span
+                    aria-hidden
+                    className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+                  />
+                ) : null}
+                {primary.label}
+              </span>
+            </GlassButton>
             {secondary ? (
               <button
                 className={cn(
-                  // Quiet beside a primary; filled like a button where it is the only one.
-                  buttonVariants({
-                    variant: primary ? "ghost" : "secondary",
-                    size: "lg",
-                  }),
+                  // Quiet beside the primary.
+                  buttonVariants({ variant: "ghost", size: "lg" }),
                   shape,
-                  "font-medium",
-                  primary &&
-                    "text-muted-foreground hover:text-foreground lg:min-w-0",
+                  "font-medium text-muted-foreground hover:text-foreground lg:min-w-0",
                 )}
                 data-onboarding-secondary=""
                 onClick={secondary.onClick}
@@ -310,14 +301,14 @@ export function OnboardingFrame({
 }
 
 /**
- * Where somebody is, on a desktop: "Step 1 of 3", which opens the list of steps over the page.
+ * Where somebody is, on a desktop: "Step 1 of 2", which opens the list of steps over the page.
  *
  * In the list each step has a mark, done ones ticked and the one on screen filled. A step already
  * reached is a button back to it, and picking one closes the list; one ahead is only its name.
  *
  * SAID, NOT ONLY DRAWN. The marks are pictures and hidden, so what they show is said in words a
- * screen reader reads with the name: "Welcome to OpenBot, done", and "Book a demo, not yet
- * available" for a step ahead. The step on screen is `aria-current="step"`.
+ * screen reader reads with the name: "Welcome to OpenBot, done", and "What should we call you?,
+ * not yet available" for a step ahead. The step on screen is `aria-current="step"`.
  */
 function StepMenu({
   titles,

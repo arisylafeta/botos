@@ -11,6 +11,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
+import { GlassSwitch } from "@/components/settings/glass-switch";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -21,7 +22,6 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { skillTitle } from "@/lib/learning/display";
 import {
   reviewPersonalProposalMutationOptions,
@@ -268,7 +268,7 @@ export function LearningReview() {
               </ItemDescription>
             </ItemContent>
             <ItemActions>
-              <Switch
+              <GlassSwitch
                 aria-label="Approve new skills automatically"
                 checked={autoApproveOn}
                 disabled={saveAutoApprove.isPending}

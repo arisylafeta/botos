@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { useConfirm } from "@/components/liquid";
+import { Pill, type PillTone, useConfirm } from "@/components/liquid";
 import { QuietRow } from "@/components/settings/quiet-row";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,25 @@ const STATE: Record<Delivery["state"], string> = {
   unknown: "Not confirmed",
   opted_out: "Not sent",
 };
+
+const STATE_TONE: Record<Delivery["state"], PillTone> = {
+  queued: "neutral",
+  running: "neutral",
+  accepted: "neutral",
+  sent: "neutral",
+  delivered: "success",
+  failed: "danger",
+  unknown: "warning",
+  opted_out: "neutral",
+};
+
+/** A day and a time, short: "Dec 16, 9:12 AM" in the reader's own locale. */
+const WHEN = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 /** The phones that receive push notifications for every one of the person's Bots. */
 export function NativeDevices() {
@@ -168,17 +187,26 @@ export function RecentDeliveries() {
                 <ItemContent>
                   <ItemTitle>{KIND[delivery.kind]}</ItemTitle>
                   <ItemDescription>
-                    {CHANNEL[delivery.transport]} · {STATE[delivery.state]} ·{" "}
-                    <span className="tabular-nums">
-                      {new Date(delivery.createdAt).toLocaleString()}
-                    </span>
+                    {CHANNEL[delivery.transport]} ·{" "}
+                    <time
+                      className="tabular-nums"
+                      dateTime={delivery.createdAt}
+                    >
+                      {WHEN.format(new Date(delivery.createdAt))}
+                    </time>
                   </ItemDescription>
+                  {/* Why it failed, in the row's own quiet voice: the pill already says that it did. */}
                   {delivery.error ? (
-                    <ItemDescription className="line-clamp-none text-destructive">
+                    <ItemDescription className="line-clamp-none">
                       {delivery.error}
                     </ItemDescription>
                   ) : null}
                 </ItemContent>
+                <ItemActions className="self-start pt-1">
+                  <Pill dot tone={STATE_TONE[delivery.state]}>
+                    {STATE[delivery.state]}
+                  </Pill>
+                </ItemActions>
               </Item>
             </Fragment>
           ))}

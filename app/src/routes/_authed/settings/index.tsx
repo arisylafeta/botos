@@ -99,7 +99,8 @@ function RouteComponent() {
        * actually do rather than what somebody remembered they did. Read-only on purpose: these
        * are not rebindable, and a row with nothing to click says so by having nothing to click.
        */}
-      <PageSection title="Keyboard shortcuts">
+      {/* Not on a phone: nothing there to press them with. */}
+      <PageSection className="max-sm:hidden" title="Keyboard shortcuts">
         <PageRows>
           {HOTKEYS.map((hotkey, index) => (
             <React.Fragment key={hotkey.id}>

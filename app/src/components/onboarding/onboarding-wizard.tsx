@@ -43,8 +43,6 @@ export type OnboardingStep = {
   /** The primary is waiting on something, such as the browser's permission prompt. */
   primaryPending?: boolean;
   primaryDisabled?: boolean;
-  /** No primary: the second button is the only way on, such as Not now before a booking. */
-  primaryHidden?: boolean;
   /** A way past it, beside the primary. Moves on when it has no action of its own. */
   secondary?: { label: string; onClick?: (next: () => void) => void };
   /**
@@ -101,9 +99,10 @@ function Pane({
 /**
  * The steps, moved through one at a time inside {@link OnboardingFrame}.
  *
- * WHERE SOMEBODY IS, BY ID. The list grows after it first draws: Book a demo joins once the server
- * says this is somebody trying OpenBot alone, and that answer can arrive while they are on Welcome. Held as an index, their place would slide; held as an id, the step they are on stays
- * the step they are on, and only the list around it changes.
+ * WHERE SOMEBODY IS, BY ID. The list can change after it first draws, when an answer that decides
+ * whether a step belongs arrives while somebody is already on another. Held as an index, their
+ * place would slide; held as an id, the step they are on stays the step they are on, and only the
+ * list around it changes.
  *
  * WHO HOLDS THE ID. The route does, through `stepId` and `onMove`, because the step lives in the
  * address (`?step=`) so that a reload, browser Back and a consent's return all land on the right
@@ -143,8 +142,8 @@ export function OnboardingWizard({
   const step = steps[index];
 
   /*
-   * The furthest step reached, by id, so a step joining the list (the self-hosting one, once the
-   * server answers) does not shift it. Every step up to it can be picked from the list.
+   * The furthest step reached, by id, so a step joining the list after it first draws does not
+   * shift it. Every step up to it can be picked from the list.
    */
   const visited = useRef(new Set<string>());
   if (step) visited.current.add(step.id);
@@ -232,23 +231,18 @@ export function OnboardingWizard({
           onPick={(at) => {
             if (at <= reachedAt) go(at);
           }}
-          primary={
-            step?.primaryHidden
-              ? undefined
-              : {
-                  label: step?.primaryLabel ?? "Continue",
-                  disabled:
-                    step?.primaryDisabled === true ||
-                    step?.primaryPending === true,
-                  done: step?.primaryDone === true,
-                  pending: step?.primaryPending === true,
-                  form: step?.primaryForm,
-                  onClick: () => {
-                    if (step?.onPrimary) return step.onPrimary(next);
-                    next();
-                  },
-                }
-          }
+          primary={{
+            label: step?.primaryLabel ?? "Continue",
+            disabled:
+              step?.primaryDisabled === true || step?.primaryPending === true,
+            done: step?.primaryDone === true,
+            pending: step?.primaryPending === true,
+            form: step?.primaryForm,
+            onClick: () => {
+              if (step?.onPrimary) return step.onPrimary(next);
+              next();
+            },
+          }}
           reached={reachedAt}
           reserveSecondary={step?.optional === true}
           secondary={

@@ -532,6 +532,208 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 500);
     },
   },
+  // ── Area E (settings, auth, onboarding, system states) scenarios, appended ──────────────────
+  {
+    name: "e-theme-tabs",
+    route: "/settings",
+    description:
+      "E: the Conversation list segmented control (kit GlassTabs lens) there and back.",
+    run: async (page) => {
+      const group = page
+        .locator("main")
+        .getByRole("tablist", { name: /conversation list/i })
+        .or(page.locator('main [aria-label="Conversation list emphasis"]'));
+      const tabs = group
+        .first()
+        .locator('[role="tab"], [role="radio"], button');
+      if ((await tabs.count()) < 2) throw skip("no segmented control");
+      await tabs.nth(1).click();
+      await settle(page, 600);
+      await tabs.nth(0).click();
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "e-glass-switch",
+    route: "/settings/approvals",
+    description: "E: a glass switch on a settings page, on and back off.",
+    run: async (page) => {
+      const s = await first(page, "switch", (p) =>
+        p.locator("main").getByRole("switch"),
+      );
+      await s.click();
+      await settle(page, 700);
+      await s.click();
+      await settle(page, 700);
+    },
+  },
+  {
+    name: "e-instructions-dialog",
+    route: "/settings",
+    description:
+      "E: open Standing instructions (kit GlassDialog pane), type, close with Escape.",
+    run: async (page) => {
+      const t = await first(page, "Standing instructions row", (p) =>
+        p
+          .locator("main")
+          .getByRole("button", { name: /standing instructions/i }),
+      );
+      await t.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 2500 })
+        .catch(() => {
+          throw skip("no dialog opened");
+        });
+      await settle(page, 700);
+      await page.keyboard.type("Short and plain.", { delay: 20 });
+      await settle(page, 200);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "e-settings-nav",
+    route: "/settings",
+    description:
+      "E: walk the settings sidebar: Notifications, Vault, Computer, back to General.",
+    viewport: "desktop",
+    run: async (page) => {
+      for (const name of [
+        /notifications/i,
+        /vault/i,
+        /computer/i,
+        /general/i,
+      ]) {
+        const link = await first(page, `link ${name}`, (p) =>
+          p.locator('[data-slot="sidebar"]').getByRole("link", { name }),
+        );
+        await link.click();
+        await settle(page, 600);
+      }
+    },
+  },
+  {
+    name: "e-recorder-accordion",
+    route: "/settings/computer",
+    description: "E: open and close two of the Recorder disclosure rows.",
+    run: async (page) => {
+      const rows = page.locator("main button[aria-expanded]");
+      if ((await rows.count()) < 2) throw skip("no disclosure rows");
+      await rows.nth(0).click();
+      await settle(page, 500);
+      await rows.nth(1).click();
+      await settle(page, 500);
+      await rows.nth(1).click();
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "e-sign-in",
+    route: "/sign",
+    description:
+      "E: sign-in pane entrance, hover and press a provider button, an invalid email's message.",
+    setup: async (page) => {
+      await page.route("**/api/me", (r) =>
+        r.fulfill({
+          status: 401,
+          contentType: "application/json",
+          body: '{"error":"signed out"}',
+        }),
+      );
+      await page.route("**/api/capabilities", async (r) => {
+        const res = await r.fetch();
+        const body = await res.json().catch(() => ({}));
+        await r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...body,
+            authProviders: ["google", "microsoft"],
+            ssoConfigured: true,
+            ssoRequired: false,
+          }),
+        });
+      });
+      // `setup` runs after the first load, so load again now that the session reads as signed out.
+      await page.goto(`${new URL(page.url()).origin}/sign`, {
+        waitUntil: "load",
+      });
+      await settle(page, 1500);
+    },
+    run: async (page) => {
+      const b = await first(page, "provider button", (p) =>
+        p.getByRole("button", { name: /continue with google/i }),
+      );
+      const box = await b.boundingBox();
+      if (!box) throw skip("button has no box");
+      await page.mouse.move(box.x - 30, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+        steps: 8,
+      });
+      await settle(page, 300);
+      await page.mouse.down();
+      await settle(page, 180);
+      await page.mouse.move(box.x + box.width + 80, box.y - 60, { steps: 4 });
+      await page.mouse.up();
+      await settle(page, 300);
+      await page.getByPlaceholder("you@company.com").fill("hollis");
+      await page.getByRole("button", { name: /company account/i }).click();
+      await settle(page, 900);
+    },
+  },
+  {
+    name: "e-onboarding-steps",
+    route: "/onboarding?step=welcome",
+    description:
+      "E: onboarding Welcome, toggle the glass switch, Continue to the name step, Back.",
+    setup: async (page) => {
+      await page.route("**/api/me", async (r) => {
+        if (r.request().method() !== "GET") return r.fallback();
+        const res = await r.fetch();
+        const body = await res.json();
+        body.user.onboarding = { step: 0, completedAt: null };
+        body.user.needsName = true;
+        body.user.name = null;
+        await r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(body),
+        });
+      });
+      await page.route("**/api/me/onboarding", (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: '{"ok":true}',
+        }),
+      );
+      await page.goto(`${new URL(page.url()).origin}/onboarding?step=welcome`, {
+        waitUntil: "load",
+      });
+      await settle(page, 1800);
+    },
+    run: async (page) => {
+      const s = page.getByRole("switch").first();
+      if (await s.count()) {
+        await s.click();
+        await settle(page, 600);
+        await s.click();
+        await settle(page, 400);
+      }
+      const next = await first(page, "Continue", (p) =>
+        p.getByRole("button", { name: /^(continue|get started)$/i }),
+      );
+      await next.click();
+      await settle(page, 800);
+      const back = page.getByRole("button", { name: /^back$/i }).first();
+      if (await back.count()) {
+        await back.click();
+        await settle(page, 700);
+      }
+    },
+  },
 ];
 
 // Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).
