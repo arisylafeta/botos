@@ -243,7 +243,7 @@ export function SkillFields({
       {sections ? (
         <>
           <PageSection
-            className={cn(sections.flush && "mt-0")}
+            className={cn(sections.flush && "mt-0 md:mt-0")}
             description="How the skill shows in the / menu, and what people type to run it."
             title="Name"
           >

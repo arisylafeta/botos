@@ -22,6 +22,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { SegmentedTabs, useConfirm } from "@/components/liquid";
 import { LearningReview } from "@/components/settings/learning-review";
 import { LearningSharing } from "@/components/settings/learning-sharing";
 import { Button } from "@/components/ui/button";
@@ -54,11 +55,15 @@ import {
   type PluginsPage,
   pluginsPageQueryOptions,
 } from "@/lib/plugins/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { EditSkill } from "./edit-skill";
 import { NewSkill } from "./new-skill";
 
 type Skill = PluginsPage["skills"][number];
+
+/** The page's sections, as views of it: everything, or one part on its own. */
+type SkillsView = "all" | "yours" | "workspace" | "proposed";
 
 /**
  * Skills: the one page, for every Bot, that answers "what does it know how to do?", in the main
@@ -100,6 +105,10 @@ export function SkillsSettingsPage({
     onSuccess: () => setError(null),
   });
 
+  // One alert for the whole list, so no row carries a glass pane of its own.
+  const { confirm, dialog } = useConfirm();
+  const [view, setView] = useState<SkillsView>("all");
+
   // Creating wins if both are somehow set: it is the more recent intent.
   const showCreate = creating;
   const showEdit = !showCreate && editing !== undefined;
@@ -115,27 +124,42 @@ export function SkillsSettingsPage({
   const mine = skills.filter((skill) => skill.ownerUserId === me.data?.id);
   const everyBot = skills.filter((skill) => skill.ownerUserId === null);
 
+  const editSkill = (skill: Skill) =>
+    navigate({ to: "/skills", search: { edit: skill.slug } });
+
   const writtenRow = (skill: Skill) => (
-    <Item size="sm">
-      <ItemMedia variant="icon">
-        <IconBook />
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>
-          {skill.title}
-          <StatusPill>Written</StatusPill>
-        </ItemTitle>
-        {/* What it is for, not its command: the `/` menu finds a skill by its name. */}
-        {skill.summary ? (
-          <ItemDescription>{skill.summary}</ItemDescription>
-        ) : null}
-      </ItemContent>
+    // The row opens the skill; its menu sits beside that link, not inside it.
+    <Item
+      className="transition-colors duration-fast ease-out has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover"
+      size="sm"
+    >
+      <Link
+        className="liquid-focus -m-1 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1 text-left"
+        data-row-link=""
+        search={{ edit: skill.slug }}
+        to="/skills"
+      >
+        <ItemMedia variant="icon">
+          <IconBook />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="flex-wrap gap-y-1">
+            {skill.title}
+            <StatusPill>Written</StatusPill>
+          </ItemTitle>
+          {/* What it is for, not its command: the `/` menu finds a skill by its name. */}
+          {skill.summary ? (
+            <ItemDescription>{skill.summary}</ItemDescription>
+          ) : null}
+        </ItemContent>
+      </Link>
       <ItemActions>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
                 aria-label={`More for ${skill.title}`}
+                className="max-sm:size-11"
                 size="icon-sm"
                 variant="ghost"
               >
@@ -143,27 +167,29 @@ export function SkillsSettingsPage({
               </Button>
             }
           />
-          <DropdownMenuContent>
+          <DropdownMenuContent align="end" className="w-auto min-w-40">
             <DropdownMenuGroup>
-              <DropdownMenuItem
-                onClick={() =>
-                  navigate({
-                    to: "/skills",
-                    search: { edit: skill.slug },
-                  })
-                }
-              >
+              <DropdownMenuItem onClick={() => editSkill(skill)}>
                 Edit
               </DropdownMenuItem>
-              {/* Immediate, with no undo, so it names the skill it deletes. */}
+              {/* No undo, so the alert names the skill it deletes and asks first. */}
               <DropdownMenuItem
-                onClick={() => {
+                disabled={removeSkill.isPending}
+                onClick={async () => {
                   setError(null);
-                  removeSkill.mutate(skill.slug);
+                  if (
+                    await confirm({
+                      title: `Delete “${skill.title}”?`,
+                      description:
+                        "Bots that have it stop offering it. This can't be undone.",
+                      confirmLabel: "Delete Skill",
+                    })
+                  )
+                    removeSkill.mutate(skill.slug);
                 }}
                 variant="destructive"
               >
-                Delete {skill.title}
+                Delete
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -187,7 +213,7 @@ export function SkillsSettingsPage({
           <IconBook />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>
+          <ItemTitle className="flex-wrap gap-y-1">
             {skill.title}
             <StatusPill>Written</StatusPill>
           </ItemTitle>
@@ -247,6 +273,112 @@ export function SkillsSettingsPage({
   const nothingYet =
     capabilities.isPending || (sharing.isPending && !writtenKnown);
 
+  const hasWorkspace = !personal && everyBot.length > 0;
+  /*
+   * The sections are sibling views of the one page once it is read. Everything is the default, so
+   * nothing a person could see before is a press away now.
+   */
+  const views: { value: SkillsView; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "yours", label: "Yours" },
+    ...(hasWorkspace
+      ? [{ value: "workspace" as const, label: "Workspace" }]
+      : []),
+    { value: "proposed", label: "Proposed" },
+  ];
+  const showViews = writtenKnown && !nothingYet;
+  // A view that went away (the last workspace skill was removed) falls back to everything.
+  const shownView =
+    showViews && views.some((each) => each.value === view) ? view : "all";
+  const shows = (section: Exclude<SkillsView, "all">) =>
+    shownView === "all" || shownView === section;
+
+  const sections = (
+    <>
+      {error ? <InlineNotice>{error}</InlineNotice> : null}
+      {loaded && !writtenKnown ? (
+        <InlineNotice
+          className={error ? "mt-3" : undefined}
+          onRetry={() => {
+            void plugins.refetch();
+            void me.refetch();
+          }}
+          retrying={plugins.isFetching || me.isFetching}
+        >
+          Couldn't load the skills you wrote. Reload the page.
+        </InlineNotice>
+      ) : null}
+
+      {nothingYet && !(loaded && !writtenKnown) ? (
+        <PageSection action={newSkill} title="Your skills">
+          <LoadingRows label="Loading your skills" rows={2} />
+        </PageSection>
+      ) : null}
+      {shows("yours") ? (
+        <LearningSharing
+          action={newSkill}
+          written={written}
+          writtenKnown={writtenKnown}
+        />
+      ) : null}
+
+      {/*
+       * No menu on these rows: a workspace skill is the admin's, and the person reading this can't
+       * edit it, delete it or choose which Bots carry it. Hidden when there are none.
+       */}
+      {hasWorkspace && shows("workspace") ? (
+        <PageSection
+          description="An admin writes these for everyone and picks which Bots use them."
+          title="Workspace skills"
+        >
+          <PageRows>
+            {everyBot.map((skill, index) => (
+              <StaggerItem index={index} key={skill.id}>
+                <Item size="sm">
+                  <ItemMedia variant="icon">
+                    <IconBook />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{skill.title}</ItemTitle>
+                    {skill.summary ? (
+                      <ItemDescription>{skill.summary}</ItemDescription>
+                    ) : null}
+                  </ItemContent>
+                </Item>
+                {index !== everyBot.length - 1 && <Separator />}
+              </StaggerItem>
+            ))}
+          </PageRows>
+        </PageSection>
+      ) : null}
+
+      {shows("proposed") ? <LearningReview /> : null}
+
+      {/* Only where OpenBot can run a browser for this person. */}
+      {browser.data?.available && shows("yours") ? (
+        <PageSection title={TEACH_A_BOT}>
+          <PageRows>
+            <Item render={<Link to="/browser" />} size="sm">
+              <ItemMedia variant="icon">
+                <IconChalkboardTeacher />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>Record a task</ItemTitle>
+                <ItemDescription>
+                  Show a Bot a task once in your browser, and OpenBot turns the
+                  steps into a skill.
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </ItemActions>
+            </Item>
+          </PageRows>
+        </PageSection>
+      ) : null}
+    </>
+  );
+
   return (
     <DetailPanel
       detail={
@@ -264,85 +396,27 @@ export function SkillsSettingsPage({
         description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what OpenBot proposes."
         title="Skills"
       >
-        {error ? <InlineNotice>{error}</InlineNotice> : null}
-        {loaded && !writtenKnown ? (
-          <InlineNotice
-            className={error ? "mt-3" : undefined}
-            onRetry={() => {
-              void plugins.refetch();
-              void me.refetch();
-            }}
-            retrying={plugins.isFetching || me.isFetching}
-          >
-            Couldn't load the skills you wrote. Reload the page.
-          </InlineNotice>
+        {showViews ? (
+          <SegmentedTabs
+            aria-label="Which skills to show"
+            className="self-start"
+            onValueChange={setView}
+            options={views}
+            size="sm"
+            value={shownView}
+          />
         ) : null}
-
-        {nothingYet && !(loaded && !writtenKnown) ? (
-          <PageSection action={newSkill} title="Your skills">
-            <LoadingRows label="Loading your skills" rows={2} />
-          </PageSection>
-        ) : null}
-        <LearningSharing
-          action={newSkill}
-          written={written}
-          writtenKnown={writtenKnown}
-        />
-
-        {/*
-         * No menu on these rows: a workspace skill is the admin's, and the person reading this can't
-         * edit it, delete it or choose which Bots carry it. Hidden when there are none.
-         */}
-        {!personal && everyBot.length > 0 ? (
-          <PageSection
-            description="An admin writes these for everyone and picks which Bots use them."
-            title="Workspace skills"
-          >
-            <PageRows>
-              {everyBot.map((skill, index) => (
-                <StaggerItem index={index} key={skill.id}>
-                  <Item size="sm">
-                    <ItemMedia variant="icon">
-                      <IconBook />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{skill.title}</ItemTitle>
-                      {skill.summary ? (
-                        <ItemDescription>{skill.summary}</ItemDescription>
-                      ) : null}
-                    </ItemContent>
-                  </Item>
-                  {index !== everyBot.length - 1 && <Separator />}
-                </StaggerItem>
-              ))}
-            </PageRows>
-          </PageSection>
-        ) : null}
-
-        <LearningReview />
-
-        {/* Only where OpenBot can run a browser for this person. */}
-        {browser.data?.available ? (
-          <PageSection title={TEACH_A_BOT}>
-            <PageRows>
-              <Item render={<Link to="/browser" />} size="sm">
-                <ItemMedia variant="icon">
-                  <IconChalkboardTeacher />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Record a task</ItemTitle>
-                  <ItemDescription>
-                    Show a Bot a task once in your browser, and OpenBot turns
-                    the steps into a skill.
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </ItemActions>
-              </Item>
-            </PageRows>
-          </PageSection>
-        ) : null}
+        {/* With the views above it, the first section sits closer: they are its filter. */}
+        {/* One wrapper either way, so the sections don't mount again when the views arrive. */}
+        <div
+          className={cn(
+            showViews ? "mt-6" : "mt-8",
+            "[&>section:first-child]:mt-0",
+          )}
+        >
+          {sections}
+        </div>
+        {dialog}
       </PageShell>
     </DetailPanel>
   );

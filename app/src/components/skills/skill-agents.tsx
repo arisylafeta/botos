@@ -1,7 +1,15 @@
-import { IconCheck } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment } from "react";
 import { FieldError } from "@/components/connections/liquid-parts";
-import { Button } from "@/components/ui/button";
+import { PageRows } from "@/components/layout/page-shell";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemTitle,
+} from "@/components/ui/item";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
 
@@ -45,34 +53,39 @@ export function SkillAgents({
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {mine.map((agent) => {
+          {/* A row and a switch per Bot: each saves the moment it is switched, as a switch does. */}
+          <PageRows className="mt-0">
+            {mine.map((agent, index) => {
               const on = held.has(agent.id);
+              const id = `skill-bot-${agent.id}`;
               return (
-                <Button
-                  aria-pressed={on}
-                  className="rounded-full"
-                  disabled={grant.isPending}
-                  key={agent.id}
-                  onClick={() => toggle(agent.id, on)}
-                  size="sm"
-                  type="button"
-                  /*
-                   * The state is the fill and a tick together: a row of outline buttons where one
-                   * carries a small mark reads as a list of choices rather than as a set of
-                   * switches, and which are on has to survive a glance. A tonal fill, not the
-                   * primary's: the form's Save is the one bold thing in the panel.
-                   */
-                  variant={on ? "secondary" : "outline"}
-                >
-                  {on ? <IconCheck aria-hidden="true" /> : null}
-                  {agent.name}
-                </Button>
+                <Fragment key={agent.id}>
+                  {index > 0 ? <Separator /> : null}
+                  <Item size="sm">
+                    <ItemContent className="min-w-0">
+                      <ItemTitle
+                        className="block w-full truncate"
+                        id={id}
+                        title={agent.name}
+                      >
+                        {agent.name}
+                      </ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <Switch
+                        aria-labelledby={id}
+                        checked={on}
+                        disabled={grant.isPending}
+                        onCheckedChange={() => toggle(agent.id, on)}
+                      />
+                    </ItemActions>
+                  </Item>
+                </Fragment>
               );
             })}
-          </div>
+          </PageRows>
           <p className="text-pretty text-muted-foreground text-xs max-sm:text-sm">
-            Bots you pick here offer <code>/{slug}</code> when you type{" "}
+            Bots you switch on here offer <code>/{slug}</code> when you type{" "}
             <code>/</code>.
           </p>
         </>
