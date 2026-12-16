@@ -133,6 +133,7 @@ export function MenuSheet({
         className="w-[340px] max-w-[calc(100vw-48px)] gap-0 border-openduet-hair bg-openduet-surface p-0 text-openduet-ink sm:max-w-[340px]"
         showCloseButton={false}
         side="left"
+        variant="default"
       >
         {/*
          * In OpenBot Desktop on macOS the window's buttons sit over the drawer's top-left corner,

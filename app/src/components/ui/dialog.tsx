@@ -40,7 +40,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
+        "liquid-scrim fixed inset-0 z-50 transition-opacity duration-base ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-starting-style:opacity-0",
         className,
       )}
       {...props}
@@ -79,7 +79,7 @@ function DialogContent({
            * laptop must not push its own submit button off the bottom of the screen, which is exactly
            * where somebody looks for it.
            */
-          "-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-2rem)] max-w-lg flex-col gap-4 rounded-xl border border-border bg-popover p-5 text-sm text-popover-foreground shadow-lg transition duration-150 ease-out data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
+          "liquid-float -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float p-6 text-sm transition-[opacity,scale] duration-slow ease-out data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-exit data-ending-style:ease-in data-starting-style:scale-[0.96] data-starting-style:opacity-0 motion-reduce:scale-100! motion-reduce:duration-[120ms] max-sm:p-5",
           className,
         )}
         {...props}
@@ -91,7 +91,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-3 right-3"
+                className="absolute top-4 right-4 text-muted-foreground"
                 size="icon-sm"
               />
             }
@@ -109,7 +109,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1 pr-8", className)}
+      className={cn("flex flex-col gap-1.5 pr-10", className)}
       {...props}
     />
   );
@@ -154,7 +154,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading font-medium text-base text-foreground",
+        "font-heading font-semibold text-lg text-foreground leading-snug tracking-[-0.01em]",
         className,
       )}
       {...props}
@@ -169,7 +169,10 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-muted-foreground text-sm text-pretty", className)}
+      className={cn(
+        "text-muted-foreground text-sm text-pretty leading-relaxed",
+        className,
+      )}
       {...props}
     />
   );

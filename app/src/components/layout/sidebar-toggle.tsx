@@ -88,7 +88,7 @@ export function SidebarToggle({ className }: { className?: string }) {
             aria-label={label}
             className={cn("text-muted-foreground", className)}
             onClick={toggleSidebar}
-            size="icon"
+            size="icon-sm"
             variant="ghost"
           >
             <IconLayoutSidebar className="size-4.5" />
@@ -98,7 +98,7 @@ export function SidebarToggle({ className }: { className?: string }) {
       {/* An accelerator nobody is told about is not a feature. */}
       <TooltipContent side="bottom">
         {label}
-        <span className="text-background/60">{SHORTCUT_LABEL}</span>
+        <span className="text-muted-foreground">{SHORTCUT_LABEL}</span>
       </TooltipContent>
     </Tooltip>
   );
