@@ -1,6 +1,7 @@
 import {
   IconBrain,
   IconDatabase,
+  IconDots,
   IconPlus,
   IconRobot,
   IconUser,
@@ -11,7 +12,9 @@ import {
   FieldError,
   InlineNotice,
   PrimaryAction,
+  StatusPill,
 } from "@/components/connections/liquid-parts";
+import { type UseConfirm, useConfirm } from "@/components/liquid";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
@@ -28,12 +31,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Item,
   ItemActions,
   ItemContent,
-  ItemFooter,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -148,6 +157,8 @@ export function MemoryList({
   const agents = useQuery(agentListQueryOptions());
   const botName = (id: string | null) =>
     agents.data?.find((agent) => agent.id === id)?.name ?? "your Bot";
+  // One alert for the whole list, so no row carries a glass pane of its own.
+  const { confirm, dialog } = useConfirm();
   return (
     <PageSection
       action={action}
@@ -171,6 +182,7 @@ export function MemoryList({
               {index > 0 ? <Separator /> : null}
               <MemoryRow
                 botName={botName(memory.formedByAgentId)}
+                confirm={confirm}
                 memory={memory}
               />
             </Fragment>
@@ -181,20 +193,30 @@ export function MemoryList({
           Facts you add, and what your Bots learn about you, show up here.
         </PageEmpty>
       )}
+      {dialog}
     </PageSection>
   );
 }
 
+/** A date and a time, short enough to sit in a row's one meta line. */
+const WHEN = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
 /**
- * One memory: the fact itself, then where it came from. Whether Bots use it is a switch; editing
- * its words opens a dialog, and confirming or forgetting it are the buttons beneath.
+ * One memory, in two lines and one cluster: the fact itself, then one line saying where it came
+ * from, and at the row's end whether Bots use it (a switch) and a menu with everything else (Edit,
+ * Confirm, Open record, Forget). Forgetting can't be taken back, so the list's one alert asks first.
  */
 function MemoryRow({
   memory,
   botName,
+  confirm,
 }: {
   memory: MemoryRecord;
   botName: string;
+  confirm: UseConfirm["confirm"];
 }) {
   const [editing, setEditing] = useState(false);
   const save = useMutation(updateMemoryMutationOptions(queryClient));
@@ -207,113 +229,137 @@ function MemoryRow({
   // Intelligence keeps only the words of a memory it holds for this person, so it can be edited or
   // forgotten here but not paused or reviewed.
   const heldByIntelligence = memory.formedBy === "intelligence";
+  const unreviewed = !heldByIntelligence && memory.reviewState === "unreviewed";
   const status = heldByIntelligence
     ? "Kept in the backend"
     : !memory.enabled
       ? "Turned off"
       : memory.formedBy === "bot"
-        ? `Formed by ${botName}${memory.reviewState === "unreviewed" ? " · needs review" : ""}`
-        : memory.reviewState === "unreviewed"
-          ? "Imported · needs review"
+        ? `Formed by ${botName}`
+        : unreviewed
+          ? "Imported"
           : "Reviewed";
+  const origin =
+    memory.formedBy === "bot"
+      ? `From ${memory.sourceApp ?? "a conversation"}${
+          memory.observedAt
+            ? `, read ${WHEN.format(new Date(memory.observedAt))}`
+            : ""
+        }`
+      : null;
+  const meta = [memory.provenance, status, origin].filter(Boolean).join(" · ");
   const SourceIcon = heldByIntelligence
     ? IconDatabase
     : memory.formedBy === "bot"
       ? IconRobot
       : IconUser;
+  const failure = editing ? null : (save.error ?? forget.error);
   return (
-    // The switch stays level with the fact's first line however far the fact wraps.
-    <Item className="items-start" size="sm">
+    <Item size="sm">
       <ItemContent className="min-w-0 gap-1">
-        {/* The fact is the row. Three lines of it; the rest is in Edit. */}
+        {/* The fact is the row. Two lines of it; the rest is in Edit. */}
         <ItemTitle
-          className="line-clamp-3 block w-full whitespace-pre-wrap break-words"
+          className="line-clamp-2 block w-full whitespace-pre-wrap break-words"
           title={memory.content}
         >
           {memory.content}
         </ItemTitle>
-        <p className="flex items-start gap-1.5 text-pretty text-muted-foreground text-xs max-sm:text-sm">
+        <p
+          className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums max-sm:text-sm"
+          title={meta}
+        >
           <SourceIcon
             aria-hidden="true"
-            className="mt-px size-3.5 shrink-0 max-sm:mt-0.5"
+            className="size-3.5 shrink-0"
             stroke={1.75}
           />
-          <span className="min-w-0">
-            {memory.provenance} · {status}
+          <span className="min-w-0 truncate">
+            {meta}
+            {/* On a phone the pill has no room beside the switch, so the words say it here. */}
+            {unreviewed ? <span className="sm:hidden"> · needs review</span> : null}
           </span>
         </p>
-        {memory.formedBy === "bot" && (
-          <p className="text-pretty pl-5 text-muted-foreground text-xs tabular-nums max-sm:text-sm">
-            From {memory.sourceApp ?? "a conversation"}
-            {memory.observedAt
-              ? `, read ${new Date(memory.observedAt).toLocaleString()}`
-              : ""}
-            {memory.sourceLink && (
-              <>
-                {" · "}
-                <a
-                  className="liquid-focus rounded-xs underline underline-offset-4 hover:text-foreground"
-                  href={memory.sourceLink}
-                  rel="noreferrer"
-                  target="_blank"
-                >
-                  Open record
-                </a>
-              </>
-            )}
-          </p>
-        )}
-        {/* A set, so it wraps onto its own line rather than crowding the fact. Pulled left by the
-            buttons' own padding, so their words line up with the fact above them. */}
-        <ItemFooter className="mt-1 justify-start">
-          <div className="-ml-3 flex flex-wrap gap-1">
-            <Button
-              onClick={() => {
-                save.reset();
-                setEditing(true);
-              }}
-              size="sm"
-              variant="ghost"
-            >
-              Edit
-            </Button>
-            {memory.reviewState === "unreviewed" && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => update({ reviewState: "confirmed" })}
-              >
-                Confirm
-              </Button>
-            )}
-            <Button
-              className="border-transparent"
-              size="sm"
-              variant="destructive"
-              disabled={forget.isPending}
-              onClick={() => forget.mutate(memory.id)}
-            >
-              Forget
-            </Button>
-          </div>
-        </ItemFooter>
-        {!editing && (save.error || forget.error) && (
-          <FieldError>
-            {save.error?.message || forget.error?.message}
-          </FieldError>
-        )}
+        {failure ? <FieldError>{failure.message}</FieldError> : null}
       </ItemContent>
-      {heldByIntelligence ? null : (
-        <ItemActions className="pt-0.5">
-          {/* Binary and immediate: Bots stop or start using it when switched. */}
+      <ItemActions className="gap-1.5">
+        {unreviewed ? (
+          <StatusPill className="max-sm:hidden" tone="warning">
+            Needs review
+          </StatusPill>
+        ) : null}
+        {heldByIntelligence ? null : (
+          // Binary and immediate: Bots stop or start using it when switched.
           <Switch
             aria-label={`Use this memory: ${clip(memory.content)}`}
             checked={memory.enabled}
             disabled={save.isPending}
             onCheckedChange={(enabled) => update({ enabled })}
           />
-        </ItemActions>
-      )}
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                aria-label={`More for this memory: ${clip(memory.content)}`}
+                className="max-sm:size-11"
+                size="icon-sm"
+                variant="ghost"
+              >
+                <IconDots />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto min-w-40">
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => {
+                  save.reset();
+                  setEditing(true);
+                }}
+              >
+                Edit
+              </DropdownMenuItem>
+              {unreviewed ? (
+                <DropdownMenuItem
+                  onClick={() => update({ reviewState: "confirmed" })}
+                >
+                  Confirm
+                </DropdownMenuItem>
+              ) : null}
+              {memory.sourceLink ? (
+                <DropdownMenuItem
+                  render={
+                    // biome-ignore lint/a11y/useAnchorContent: the menu item's children are the link's words.
+                    <a
+                      href={memory.sourceLink}
+                      rel="noreferrer"
+                      target="_blank"
+                    />
+                  }
+                >
+                  Open record
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                disabled={forget.isPending}
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      title: "Forget this memory?",
+                      description: `“${clip(memory.content)}”`,
+                      confirmLabel: "Forget Memory",
+                    })
+                  )
+                    forget.mutate(memory.id);
+                }}
+                variant="destructive"
+              >
+                Forget
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ItemActions>
       {editing ? (
         <EditMemoryDialog
           memory={memory}
