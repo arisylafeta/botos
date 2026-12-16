@@ -491,7 +491,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-button-primary[aria-disabled="true"],
   .dark .liquid-button-primary:disabled,
   .dark .liquid-button-primary[aria-disabled="true"] {
-    background: var(--glass-inset-fill);
+    background: color-mix(in oklch, var(--foreground) 8%, transparent);
     box-shadow: none;
     color: var(--muted-foreground);
   }
@@ -549,6 +549,19 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       color-mix(in oklab, var(--ring) 22%, var(--card))
     );
     border-color: rgb(255 255 255 / 0.09);
+  }
+
+  /*
+   * The track a lens travels in (`ui/tabs`, `SegmentedTabs`): a shade deeper than an inset and
+   * pressed in at its top edge, so the lit lens reads against it in the light theme too.
+   */
+  .liquid-track {
+    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  .dark .liquid-track {
+    background: color-mix(in oklch, var(--foreground) 7%, transparent);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
   }
 
   /* The travelling lens of `ui/tabs`: a lit capsule that springs between tabs. */

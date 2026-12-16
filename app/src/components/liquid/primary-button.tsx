@@ -9,6 +9,7 @@ const SIZE = {
   sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",
   md: "h-10 gap-2 px-5 text-sm [&_svg:not([class*='size-'])]:size-4",
   lg: "h-12 gap-2 rounded-full px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
+  xl: "h-16 gap-2.5 rounded-full px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
 } as const;
 
 /**

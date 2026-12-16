@@ -98,7 +98,7 @@ export function SegmentedTabs<T extends string>({
     <div
       aria-label={ariaLabel}
       className={cn(
-        "relative isolate inline-flex max-w-full shrink-0 items-center rounded-full bg-inset p-0.5",
+        "liquid-track relative isolate inline-flex max-w-full shrink-0 items-center rounded-full p-0.5",
         HEIGHT[size],
         className,
       )}
@@ -134,7 +134,7 @@ export function SegmentedTabs<T extends string>({
               ITEM[size],
               chosen
                 ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground",
+                : "text-[color-mix(in_oklab,var(--muted-foreground)_82%,var(--foreground))] hover:text-foreground",
             )}
             data-value={option.value}
             key={option.value}
