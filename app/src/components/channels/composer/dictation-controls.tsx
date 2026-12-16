@@ -43,14 +43,14 @@ export function DictationButton({
           ? "Dictate a message"
           : "Dictation needs a supported browser and a secure (HTTPS) connection"
       }
-      className="size-8 shrink-0 self-end rounded-full"
+      className="shrink-0 self-end text-muted-foreground hover:text-foreground"
       disabled={disabled || !dictation.supported || dictation.busy}
       onClick={() => void dictation.session.start()}
-      size="icon"
+      size="icon-sm"
       type="button"
       variant="ghost"
     >
-      <IconMicrophone className="size-4" />
+      <IconMicrophone className="size-4.5" stroke={1.75} />
     </Button>
   );
 }
@@ -76,17 +76,17 @@ function LiveDictationButton({
         aria-label="Dictate a message"
         data-slot="composer-dictate"
         title="Dictate a message"
-        className="size-8 shrink-0 self-end rounded-full"
+        className="shrink-0 self-end text-muted-foreground hover:text-foreground"
         disabled={disabled}
         onClick={() => {
           void session.start();
           onStarted?.();
         }}
-        size="icon"
+        size="icon-sm"
         type="button"
         variant="ghost"
       >
-        <IconMicrophone className="size-4" />
+        <IconMicrophone className="size-4.5" stroke={1.75} />
       </Button>
     );
   const stopping = state.phase === "stopping";
@@ -96,17 +96,17 @@ function LiveDictationButton({
       data-slot="composer-dictate-stop"
       data-state={state.phase}
       title="Stop dictation"
-      className="relative size-8 shrink-0 self-end rounded-full bg-muted text-foreground hover:bg-muted"
+      className="relative shrink-0 self-end bg-surface-pressed text-foreground hover:bg-surface-pressed"
       disabled={stopping}
       onClick={session.stop}
-      size="icon"
+      size="icon-sm"
       type="button"
       variant="ghost"
     >
       {state.phase === "listening" && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-primary/40 motion-safe:animate-pulse"
+          className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-(--focus-ring) motion-safe:animate-pulse"
         />
       )}
       {/*
@@ -243,10 +243,10 @@ function RecordingControls({
         aria-label="Cancel dictation"
         data-slot="composer-dictate-cancel"
         title="Cancel dictation"
-        size="icon"
+        size="icon-sm"
         type="button"
         variant="ghost"
-        className="size-8 shrink-0 rounded-full"
+        className="shrink-0 text-muted-foreground hover:text-foreground"
         onClick={session.cancel}
       >
         <IconX className="size-4" />
@@ -316,10 +316,10 @@ function RecordingControls({
               data-slot="composer-dictate-stop"
               title="Stop and add to draft"
               disabled={!recording}
-              size="icon"
+              size="icon-sm"
               type="button"
               variant="ghost"
-              className="size-8 rounded-full"
+              className="shrink-0"
               onClick={() => void session.finish("draft")}
             >
               <IconPlayerStopFilled className="size-3.5" />
@@ -328,9 +328,9 @@ function RecordingControls({
               aria-label="Transcribe and send"
               title="Transcribe and send"
               disabled={!recording || !canSend}
-              size="icon"
+              size="icon-sm"
               type="button"
-              className="size-8 rounded-full"
+              className="shrink-0"
               onClick={() => void session.finish("send")}
             >
               <motion.span

@@ -1,0 +1,79 @@
+import type { ComponentProps, ReactNode } from "react";
+import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import { cn } from "@/lib/utils";
+
+/**
+ * The quiet row at the top of every conversation: who it is with on the left, its few controls on
+ * the right. No rule under it. The transcript below fades out as it reaches this row (see
+ * `.chat-fade-top` on the scroller), so the split is soft rather than a line across the panel.
+ *
+ * One component for the channel, the group, a conversation still being started and the Bot's own
+ * chat, so the name sits at the same height in all four.
+ */
+export function ConversationHeader({
+  className,
+  children,
+  actions,
+  ...props
+}: ComponentProps<"header"> & {
+  /** The controls at the right end: 32px icon buttons, at most three. */
+  actions?: ReactNode;
+}) {
+  return (
+    <header
+      className={cn(
+        "relative z-10 flex min-h-14 shrink-0 flex-row items-center justify-between gap-2 px-3 py-2 md:px-4",
+        className,
+      )}
+      data-slot="conversation-header"
+      {...props}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <SidebarToggle />
+        {children}
+      </div>
+      {actions ? (
+        <div className="flex shrink-0 flex-row items-center gap-2">
+          {actions}
+        </div>
+      ) : null}
+    </header>
+  );
+}
+
+/** The conversation's name in the header. */
+export function ConversationTitle({
+  className,
+  ...props
+}: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "min-w-0 truncate font-medium text-sm tracking-[-0.01em]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
+ * A notice that belongs to the whole conversation (history missing, a turn that stopped): a
+ * rounded card inset in the column, never a strip ruled across the panel.
+ */
+export function ConversationNotice({
+  className,
+  tone = "destructive",
+  ...props
+}: ComponentProps<"p"> & { tone?: "destructive" | "muted" }) {
+  return (
+    <p
+      className={cn(
+        "liquid-card mx-3 mb-2 rounded-row px-3 py-2 text-sm md:mx-4",
+        tone === "destructive" ? "text-destructive" : "text-muted-foreground",
+        className,
+      )}
+      {...props}
+    />
+  );
+}

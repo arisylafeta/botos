@@ -7,7 +7,6 @@ import {
   type WaitingQuestion,
 } from "@/components/approvals/question-notice";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Button } from "@/components/ui/button";
 import {
   MessageContent,
   MessageHeader,
@@ -35,6 +34,11 @@ import { newId } from "@/lib/new-id";
 import { ChannelAvatar } from "./avatar";
 import { RestoringTranscript } from "./chat-transcript";
 import { Composer, toAgentOptions } from "./composer";
+import { cn } from "@/lib/utils";
+import { BOT_PROSE, MINE_BUBBLE, THEIRS_BUBBLE } from "./bubble-styles";
+import { ComposerDrawer } from "./composer-drawer";
+import { InlineNotice } from "./inline-notice";
+import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { TeamBotConsentCard } from "./team-bot-consent";
 
 /**
@@ -132,35 +136,27 @@ export function GroupChat({ channelId }: { channelId: string }) {
   // Only when nothing ever loaded: a refetch that fails keeps the conversation on screen.
   if (group.data === undefined)
     return (
-      <div
-        className="mx-auto flex w-full max-w-3xl flex-col items-start gap-3 px-4 py-8"
-        role="alert"
-      >
-        <p className="text-sm text-destructive">
-          Couldn't load this conversation. Try again.
-        </p>
-        <Button
-          disabled={group.isFetching}
-          onClick={() => void group.refetch()}
-          size="sm"
-          variant="outline"
+      <div className="mx-auto w-full max-w-3xl px-4 py-6">
+        <InlineNotice
+          onRetry={() => void group.refetch()}
+          retrying={group.isFetching}
         >
-          {group.isFetching ? "Retrying…" : "Retry"}
-        </Button>
+          Couldn't load this conversation.
+        </InlineNotice>
       </div>
     );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        className="min-h-0 flex-1 overflow-y-auto"
+        className={cn("min-h-0 flex-1 overflow-y-auto", TRANSCRIPT_FADE)}
         onScroll={(event) => {
           atBottom.current = isNearBottom(event.currentTarget);
         }}
         ref={viewportRef}
       >
         <div
-          className="mx-auto flex w-full max-w-3xl flex-col gap-5 py-6"
+          className="mx-auto flex w-full max-w-[calc(var(--container-3xl)+2rem)] flex-col gap-5 px-4 py-6"
           data-transcript-column
         >
           {messages.length === 0 ? (
@@ -191,7 +187,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
         </div>
       </div>
       {/* The same column and the same compact composer as a conversation with one Bot. */}
-      <div className="mx-auto w-full max-w-2xl shrink-0 pb-4">
+      <div className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4">
         {send.error ? (
           <p className="pb-2 text-sm text-destructive" role="alert">
             {send.error.message}
@@ -204,10 +200,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
         ) : null}
         {/* The same drawer a conversation with one Bot draws its question in. */}
         {question ? (
-          <div
-            className="mx-5 -mb-4 rounded-t-2xl border border-border border-b-0 bg-muted pb-4"
-            data-slot="composer-drawer"
-          >
+          <ComposerDrawer>
             <QuestionNotice
               avatarSeed={asker?.avatarSeed || (askerId ?? question.id)}
               botName={
@@ -216,7 +209,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
               onAnswered={(text) => answerTo(text, question)}
               question={question}
             />
-          </div>
+          </ComposerDrawer>
         ) : null}
         <Composer
           agents={toAgentOptions(bots)}
@@ -277,7 +270,7 @@ function GroupLine({
             </MessageHeader>
           )}
           <Bubble align={mine ? "end" : "start"} variant="muted">
-            <BubbleContent>
+            <BubbleContent className={mine ? MINE_BUBBLE : THEIRS_BUBBLE}>
               <span className="whitespace-pre-wrap">{message.text}</span>
             </BubbleContent>
           </Bubble>
@@ -297,7 +290,7 @@ function GroupLine({
         {(message.status === "running" || message.status === "queued") &&
         !message.text ? (
           <p
-            className="tool-line-running text-sm text-muted-foreground"
+            className="liquid-shimmer-text w-fit text-sm"
             role="status"
           >
             Thinking
@@ -306,7 +299,7 @@ function GroupLine({
           <p className="text-sm text-muted-foreground">
             {message.reason ?? "Waiting for your response."}{" "}
             <Link
-              className="underline"
+              className="rounded-xs underline underline-offset-4 decoration-foreground/30 transition-colors duration-fast ease-out hover:text-foreground hover:decoration-foreground"
               params={{ agentId: message.agentId }}
               to="/bots/$agentId"
             >
@@ -338,7 +331,7 @@ function GroupLine({
             variant="ghost"
             className="w-full"
           >
-            <BubbleContent className="w-full">
+            <BubbleContent className={cn("w-full", BOT_PROSE)}>
               <Streamdown
                 components={markdownComponents}
                 plugins={markdownPlugins}

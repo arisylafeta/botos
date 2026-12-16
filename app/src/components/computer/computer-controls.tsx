@@ -1,5 +1,6 @@
 import { IconDeviceDesktop } from "@tabler/icons-react";
 import { useEffect, useRef } from "react";
+import { GlassIconButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { useComputerControl } from "@/lib/computers/use-control";
 
@@ -83,23 +84,24 @@ export function ComputerChatControls({
     if (promptKey) onOpenChange(true);
   }, [promptKey, onOpenChange]);
   return (
-    <Button
+    <GlassIconButton
       aria-expanded={open}
       aria-label={open ? "Close Computer" : "Open Computer"}
-      className={open ? "relative bg-foreground/5" : "relative"}
+      className={open ? "text-foreground" : undefined}
       disabled={!computerId}
+      icon={
+        <span className="relative grid place-items-center">
+          <IconDeviceDesktop className="size-4.5" stroke={1.75} />
+          {needsYou ? (
+            <span
+              aria-label="Needs you"
+              className="absolute -top-1 -right-1 size-2 rounded-full bg-warning ring-2 ring-background"
+              role="img"
+            />
+          ) : null}
+        </span>
+      }
       onClick={() => onOpenChange(!open)}
-      size="icon"
-      variant="ghost"
-    >
-      <IconDeviceDesktop className="size-4.5" />
-      {needsYou ? (
-        <span
-          aria-label="Needs you"
-          className="absolute top-1 right-1 size-2 rounded-full bg-amber-500 ring-2 ring-background"
-          role="img"
-        />
-      ) : null}
-    </Button>
+    />
   );
 }

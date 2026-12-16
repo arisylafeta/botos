@@ -68,7 +68,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ShimmerBar } from "@/components/liquid";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { attachmentUrl } from "@/lib/channels/attachments";
 import { readResponsibilityTurn } from "@/lib/channels/responsibility-turn";
@@ -107,6 +107,8 @@ import {
 import { useResultVisibility } from "@/lib/product-telemetry";
 import { readTeamBotConsent } from "@/lib/team-bots";
 import { cn } from "@/lib/utils";
+import { BOT_PROSE, INLINE_TAG, MINE_BUBBLE } from "./bubble-styles";
+import { TRANSCRIPT_FADE } from "./transcript-fade";
 import { VOICE_CHAT_ACTIVITY, type VoiceChatEntry } from "@/lib/voice/archive";
 import { AppAccessCard } from "./app-access-card";
 import { ChannelAvatar } from "./avatar";
@@ -259,14 +261,11 @@ export function RestoringTranscript() {
     // One announcement, with every bar hidden from it: nine empty shapes read aloud is worse.
     <div aria-label="Loading this conversation" role="status">
       <div aria-hidden="true" className="flex justify-end pb-7">
-        <Skeleton className="h-10 w-64 rounded-xl bg-muted/40 motion-reduce:animate-none" />
+        <ShimmerBar h={42} radius={14} w={256} />
       </div>
       <div aria-hidden="true" className="flex flex-col gap-3">
         {RESTORING_ANSWER_LINES.map((line) => (
-          <Skeleton
-            className={`h-4 bg-muted/40 motion-reduce:animate-none ${line.width}`}
-            key={line.id}
-          />
+          <ShimmerBar className={line.width} h={12} key={line.id} w="" />
         ))}
       </div>
     </div>
@@ -287,7 +286,7 @@ export function RestoringTranscript() {
 function Thinking() {
   return (
     <p
-      className="tool-line-running text-muted-foreground text-sm"
+      className="liquid-shimmer-text w-fit text-sm"
       // `status` rather than `alert`: this is progress, not something that interrupts what somebody
       // is doing. The text says it, so a screen reader is told the same thing the shimmer implies.
       role="status"
@@ -443,7 +442,7 @@ function Queued({
          */}
         {text ? (
           <Bubble align="end" className="opacity-60" variant="muted">
-            <BubbleContent>
+            <BubbleContent className={MINE_BUBBLE}>
               {/* Shown exactly as typed, for the same reason a sent message is. */}
               <span className="whitespace-pre-wrap">{text}</span>
             </BubbleContent>
@@ -468,7 +467,7 @@ function Queued({
                * and read as "Remove queued message:", which is the same nothing three times over.
                */
               aria-label={`Remove queued message: ${describeParked(text, files)}`}
-              className="ml-2 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="ml-2 rounded-xs underline underline-offset-2 transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
               onClick={onRemove}
               type="button"
             >
@@ -863,7 +862,9 @@ const TranscriptMessage = memo(function TranscriptMessage({
             variant={isUser ? "muted" : "ghost"}
             className={isUser ? undefined : "w-full"}
           >
-            <BubbleContent className={isUser ? undefined : "w-full"}>
+            <BubbleContent
+              className={isUser ? MINE_BUBBLE : cn("w-full", BOT_PROSE)}
+            >
               {isUser ? (
                 // A person's own message is shown exactly as they typed it. Rendering it as markdown
                 // would silently reformat what they said, and an asterisk in a sentence is not
@@ -872,7 +873,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
                 // transcript shows a skill was used rather than a slash that was typed.
                 <span className="whitespace-pre-wrap">
                   {origin && (
-                    <span className="mr-1.5 inline-flex items-center rounded bg-foreground/10 px-1.5 py-0.5 align-middle text-foreground/70 text-xs">
+                    <span className={cn("mr-1.5", INLINE_TAG)}>
                       via {origin.via}
                     </span>
                   )}
@@ -884,7 +885,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
                        * `align-middle` rather than a block: this sits mid-sentence, and a badge that
                        * breaks the line it is in reads as a separate message.
                        */}
-                      <span className="mr-1 inline-flex items-center gap-1 rounded bg-foreground/10 px-1.5 py-0.5 align-middle text-foreground/80 text-xs">
+                      <span className={cn("mr-1", INLINE_TAG)}>
                         <IconBox className="size-3 shrink-0" />
                         {invoked.chip}
                       </span>
@@ -2469,6 +2470,7 @@ export function ChatTranscript({
             <MessageScroller className="@container">
               <MessageScrollerViewport
                 {...follow.viewportHandlers}
+                className={TRANSCRIPT_FADE}
                 data-following={follow.following}
                 onScroll={(event) => {
                   follow.viewportHandlers.onScroll?.(event);

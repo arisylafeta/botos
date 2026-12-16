@@ -101,13 +101,13 @@ export function AttachmentStrip({
                */
               <Skeleton
                 aria-label={`${image.alt ?? "Attachment"}, uploading`}
-                className="size-20 rounded-xl"
+                className="size-20 rounded-row"
                 role="img"
               />
             ) : (
               <img
                 alt={image.alt ?? "Attachment"}
-                className="size-20 rounded-xl border border-border object-cover"
+                className="size-20 rounded-row border border-hairline object-cover"
                 src={image.url}
               />
             )}
@@ -123,7 +123,7 @@ export function AttachmentStrip({
            * attachments rather than as two things that happened to land next to each other.
            */
           <Staged
-            className="flex h-20 w-40 flex-col justify-between rounded-xl border border-border bg-muted/40 p-2"
+            className="liquid-inset flex h-20 w-40 flex-col justify-between rounded-row p-2"
             key={file.id}
           >
             {/*
@@ -226,7 +226,7 @@ function RemoveButton({
   return (
     <button
       aria-label={`Remove ${name}`}
-      className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-border bg-background/90 text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+      className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-hairline bg-background text-muted-foreground shadow-glass-1 transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
       onClick={onRemove}
       type="button"
     >

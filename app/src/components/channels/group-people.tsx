@@ -54,7 +54,7 @@ export function GroupPeopleButton({ channelId }: { channelId: string }) {
   return (
     <>
       <Button
-        className="ml-auto"
+        className="text-muted-foreground hover:text-foreground"
         onClick={() => setOpen(true)}
         size="sm"
         variant="ghost"

@@ -9,23 +9,25 @@ import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { ConversationActions } from "@/components/channels/conversation-actions";
+import {
+  ConversationHeader,
+} from "@/components/channels/conversation-header";
+import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { SidebarToggle } from "@/components/layout/sidebar-toggle";
-import { Button } from "@/components/ui/button";
+import { GlassIconButton } from "@/components/liquid";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import { type AgentChannel, channelQueryOptions } from "@/lib/channels/queries";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
+import { EASE_OUT } from "@/lib/motion";
 
 const chatSearchSchema = z.object({
   settings: z.boolean().optional(),
   /** Opens the Bot's screen in the shared detail pane. */
   watch: z.boolean().optional(),
 });
-
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 const HEADING_ENTRANCE_SECONDS = 0.18;
 const HEADING_ENTRANCE_OFFSET = "translateY(4px)";
@@ -117,70 +119,62 @@ function RouteComponent() {
         )
       }
     >
-      <div className="flex flex-col">
-        <div
-          className="min-h-12 border-b border-border sticky top-0 flex flex-row flex-wrap items-center justify-between px-3 py-2 gap-2"
-          data-slot="conversation-header"
-        >
-          {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
-          <div className="flex min-w-0 items-center gap-1.5">
-            <SidebarToggle />
-            <motion.div
-              animate={{ opacity: 1 }}
-              className="shrink-0"
-              initial={{ opacity: 0 }}
-              key={`avatar:${channel.data?.name ?? channelId}`}
-              transition={{
-                duration: HEADING_ENTRANCE_SECONDS,
-                ease: EASE_OUT,
-              }}
-            >
-              <ChannelAvatar
-                participantIds={channel.data?.agentIds ?? []}
-                size={22}
-              />
-            </motion.div>
-            <motion.span
-              animate={
-                prefersReducedMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, transform: "translateY(0px)" }
-              }
-              className="min-w-0 text-sm tracking-tight truncate"
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, transform: HEADING_ENTRANCE_OFFSET }
-              }
-              key={`name:${channel.data?.name ?? channelId}`}
-              transition={{
-                duration: HEADING_ENTRANCE_SECONDS,
-                ease: EASE_OUT,
-              }}
-            >
-              {channel.data?.name ?? "Channel"}
-            </motion.span>
-          </div>
-          <div className="flex flex-row gap-1.5">
+      <ConversationHeader
+        actions={
+          <>
             <ComputerChatControls
               computerId={agentId}
               open={isWatching}
               onOpenChange={(open) => show(open ? "watch" : null)}
             />
-            <Button
+            <GlassIconButton
               aria-label="This conversation's Bot"
               aria-pressed={isSettingsOpen}
-              className={isSettingsOpen ? "bg-foreground/5" : undefined}
+              className={isSettingsOpen ? "text-foreground" : undefined}
               disabled={agentId === undefined}
+              icon={<IconSettings className="size-4.5" stroke={1.75} />}
               onClick={() => show(isSettingsOpen ? null : "settings")}
-              variant="ghost"
-              size="icon"
-            >
-              <IconSettings className="size-4.5" />
-            </Button>
-          </div>
-        </div>
-      </div>
+            />
+          </>
+        }
+      >
+        {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
+        <motion.div
+          animate={{ opacity: 1 }}
+          className="shrink-0"
+          initial={{ opacity: 0 }}
+          key={`avatar:${channel.data?.name ?? channelId}`}
+          transition={{
+            duration: HEADING_ENTRANCE_SECONDS,
+            ease: EASE_OUT,
+          }}
+        >
+          <ChannelAvatar
+            participantIds={channel.data?.agentIds ?? []}
+            size={24}
+          />
+        </motion.div>
+        <motion.span
+          animate={
+            prefersReducedMotion
+              ? { opacity: 1 }
+              : { opacity: 1, transform: "translateY(0px)" }
+          }
+          className="min-w-0 truncate font-medium text-sm tracking-[-0.01em]"
+          initial={
+            prefersReducedMotion
+              ? { opacity: 0 }
+              : { opacity: 0, transform: HEADING_ENTRANCE_OFFSET }
+          }
+          key={`name:${channel.data?.name ?? channelId}`}
+          transition={{
+            duration: HEADING_ENTRANCE_SECONDS,
+            ease: EASE_OUT,
+          }}
+        >
+          {channel.data?.name ?? "Conversation"}
+        </motion.span>
+      </ConversationHeader>
       {agentId && channel.data?.agentIds.length === 1 ? (
         <BotPausedBanner agentId={agentId} />
       ) : null}
@@ -188,6 +182,8 @@ function RouteComponent() {
         channel={channel.data}
         isPending={channel.isPending}
         hasError={Boolean(channel.error)}
+        onRetry={() => void channel.refetch()}
+        retrying={channel.isFetching}
       />
     </DetailPanel>
   );
@@ -201,18 +197,24 @@ function ChannelBody({
   channel,
   isPending,
   hasError,
+  onRetry,
+  retrying,
 }: {
   channel: AgentChannel | undefined;
   isPending: boolean;
   hasError: boolean;
+  onRetry: () => void;
+  retrying: boolean;
 }) {
   // Nothing while the channel loads: a placeholder inside a local round-trip is a flicker.
   if (isPending) return null;
   if (hasError || !channel) {
     return (
-      <p className="p-8 text-sm text-destructive" role="alert">
-        Couldn't load this conversation. Reload the page.
-      </p>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+        <InlineNotice onRetry={onRetry} retrying={retrying}>
+          Couldn't load this conversation.
+        </InlineNotice>
+      </div>
     );
   }
 

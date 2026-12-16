@@ -22,6 +22,7 @@ import {
   type QueuedMessage,
   reduceQueue,
 } from "@/components/channels/composer";
+import { ComposerDrawer } from "@/components/channels/composer-drawer";
 import { NotifyPrompt } from "@/components/notifications/notify-prompt";
 import { attachmentUrl } from "@/lib/channels/attachments";
 import { newId } from "../../lib/new-id";
@@ -509,9 +510,9 @@ export function ConversationView({
         {/*
          * THE DRAWER IS THE LAST THING ABOVE THE COMPOSER, AND THE STARTER TASKS STEP ASIDE FOR IT.
          *
-         * It is tucked under the composer (`-mb-4`, no bottom border), so anything drawn between the
-         * two lands on its open bottom edge. The starter tasks and the notifications offer used to
-         * sit there, and the question the Bot was waiting on read as cut off behind them.
+         * It is stacked on the composer with one 8px gap, so anything drawn between the two would
+         * split the question from the box its answer is typed in. The starter tasks and the
+         * notifications offer used to sit there.
          *
          * The starter tasks give way rather than move above the drawer: while the Bot waits on an
          * answer they cannot start anything (`channel-chat.tsx` disables them), they look the same
@@ -519,12 +520,7 @@ export function ConversationView({
          * back when it is answered or dismissed.
          */}
         {attached ? (
-          <div
-            className="mx-5 -mb-4 rounded-t-2xl border border-border border-b-0 bg-muted pb-4"
-            data-slot="composer-drawer"
-          >
-            {attached}
-          </div>
+          <ComposerDrawer>{attached}</ComposerDrawer>
         ) : (
           starterSuggestions
         )}
