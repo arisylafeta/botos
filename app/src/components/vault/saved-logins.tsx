@@ -2,6 +2,7 @@ import { IconKey, IconLockOff, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageEmpty, PageRows } from "@/components/layout/page-shell";
+import { useConfirm } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,8 +27,11 @@ import { queryClient } from "@/query-client";
 export function SavedLogins() {
   const logins = useQuery(savedLoginsQueryOptions());
   const remove = useMutation(deleteSavedLoginMutationOptions(queryClient));
+  // A deleted login cannot be brought back (the password was never shown), so it is asked first.
+  const { confirm, dialog } = useConfirm();
   return (
     <>
+      {dialog}
       {logins.isPending ? (
         <LoadingRows label="Loading your saved logins" rows={2} />
       ) : logins.error ? (
@@ -71,7 +75,15 @@ export function SavedLogins() {
                     size="icon-sm"
                     variant="ghost"
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(login.id)}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: `Delete the login for ${login.origin}?`,
+                        description: `${login.username} is removed from your Vault. You can save it again the next time you sign a Bot in.`,
+                        confirmLabel: "Delete login",
+                        tone: "destructive",
+                      });
+                      if (yes) remove.mutate(login.id);
+                    }}
                   >
                     <IconTrash />
                   </Button>

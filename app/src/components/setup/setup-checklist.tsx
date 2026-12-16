@@ -10,7 +10,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows } from "@/components/layout/page-shell";
-import { StatusPill, type StatusTone } from "@/components/setup/status-pill";
+import {
+  Pill as StatusPill,
+  type PillTone as StatusTone,
+} from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {

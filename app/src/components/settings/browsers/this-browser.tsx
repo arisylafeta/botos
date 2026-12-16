@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { noteStoreTabOpened } from "@/components/browser/browser-nav-item";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { StatusPill } from "@/components/setup/status-pill";
+import { Pill as StatusPill } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {

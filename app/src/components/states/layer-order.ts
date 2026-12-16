@@ -24,8 +24,7 @@ if (
   const style = document.createElement("style");
   style.setAttribute("data-href", MARK);
   style.setAttribute("data-precedence", MARK);
-  style.textContent =
-    "@layer properties, theme, base, components, utilities;";
+  style.textContent = "@layer properties, theme, base, components, utilities;";
   document.head.insertBefore(style, document.head.firstChild);
 }
 

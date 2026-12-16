@@ -1,7 +1,6 @@
-import { IconRoute } from "@tabler/icons-react";
+import { IconArrowUpRight, IconRoute } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
-import { IconArrowUpRight } from "@tabler/icons-react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { QuietRow } from "@/components/settings/quiet-row";
@@ -128,32 +127,32 @@ export function UpdateRoutingSection() {
         </InlineNotice>
       ) : shown.length === 0 ? (
         <PageRows>
-        <QuietRow
-          action={
-            setsUp && !desktop ? (
-              // An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link.
-              <a
-                className={cn(
-                  buttonVariants({ size: "sm", variant: "secondary" }),
-                )}
-                href={CHANNEL_SETUP_DOCS}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                How to set them up
-                <IconArrowUpRight aria-hidden="true" />
-              </a>
-            ) : undefined
-          }
-          icon={IconRoute}
-          title="Updates stay in OpenBot"
-        >
-          {desktop
-            ? "Push, Slack, Microsoft Teams and text messages need OpenBot running on a server."
-            : setsUp
-              ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
-              : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
-        </QuietRow>
+          <QuietRow
+            action={
+              setsUp && !desktop ? (
+                // An anchor rather than Button: Base UI gives a rendered anchor role="button", and this is a link.
+                <a
+                  className={cn(
+                    buttonVariants({ size: "sm", variant: "secondary" }),
+                  )}
+                  href={CHANNEL_SETUP_DOCS}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  How to set them up
+                  <IconArrowUpRight aria-hidden="true" />
+                </a>
+              ) : undefined
+            }
+            icon={IconRoute}
+            title="Updates stay in OpenBot"
+          >
+            {desktop
+              ? "Push, Slack, Microsoft Teams and text messages need OpenBot running on a server."
+              : setsUp
+                ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
+                : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
+          </QuietRow>
         </PageRows>
       ) : (
         <PageRows>

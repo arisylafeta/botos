@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { useConfirm } from "@/components/liquid";
 import { QuietRow } from "@/components/settings/quiet-row";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ const STATE: Record<Delivery["state"], string> = {
 export function NativeDevices() {
   const reach = useQuery(deliveryQueryOptions());
   const remove = useMutation(removePushDeviceMutationOptions(queryClient));
+  const { confirm, dialog } = useConfirm();
   return (
     <PageSection
       // With nothing listed the row below says this itself.
@@ -90,6 +92,7 @@ export function NativeDevices() {
       {remove.error ? (
         <InlineNotice className="mt-3">{remove.error.message}</InlineNotice>
       ) : null}
+      {dialog}
       {reach.isPending ? (
         <LoadingRows label="Loading your devices" rows={1} />
       ) : !reach.data ? null : reach.data.devices.length === 0 ? (
@@ -114,7 +117,16 @@ export function NativeDevices() {
                 <ItemActions>
                   <Button
                     disabled={remove.isPending}
-                    onClick={() => remove.mutate(device.id)}
+                    onClick={async () => {
+                      const yes = await confirm({
+                        title: `Remove this ${PLATFORM[device.platform]} device?`,
+                        description:
+                          "It stops receiving notifications. Turn them on again in the OpenBot app to add it back.",
+                        confirmLabel: "Remove device",
+                        tone: "destructive",
+                      });
+                      if (yes) remove.mutate(device.id);
+                    }}
                     size="sm"
                     variant="ghost"
                   >

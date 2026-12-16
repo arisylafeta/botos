@@ -19,7 +19,7 @@ import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { RowMark } from "@/components/layout/row-mark";
 import { describe } from "@/components/layout/update-banner";
-import { StatusPill } from "@/components/setup/status-pill";
+import { Pill as StatusPill } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {

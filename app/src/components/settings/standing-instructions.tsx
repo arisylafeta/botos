@@ -124,7 +124,10 @@ function StandingInstructionsEditor() {
   return (
     <>
       {stored.isPending ? (
-        <Loading className="flex flex-col gap-2" label="Loading your instructions">
+        <Loading
+          className="flex flex-col gap-2"
+          label="Loading your instructions"
+        >
           <ShimmerBar className="h-40 rounded-row" />
           <div className="flex items-center justify-between">
             <ShimmerText w={120} />

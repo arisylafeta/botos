@@ -3,8 +3,9 @@
 // failed. See docs/liquid-ui/PLAN.md §1.10.
 import "./layer-order";
 
+// The shared notice, under the name E's screens were written against before it landed.
+export { Notice as InlineNotice } from "@/components/liquid";
 export { Forbidden } from "./forbidden";
-export { InlineNotice } from "./inline-notice";
 export { NotFound } from "./not-found";
 export { isOfflineError, Offline, useOnline } from "./offline";
 export { RouteError } from "./route-error";
