@@ -36,9 +36,12 @@ test("draws the pattern, hidden from assistive technology", () => {
   expect(pattern?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("takes the card edge from its token, with no fill of its own", () => {
+// The liquid redesign (docs/liquid-ui/PLAN.md §1.10): an empty state is a quiet tonal inset, not a
+// bordered box, so it never reads with the weight of a card that holds data.
+test("is a tonal inset from the liquid tokens, with no border and no colour of its own", () => {
   const box =
     renderEmpty().container.querySelector("[data-slot=empty]")?.className ?? "";
-  expect(box).toContain("border-border");
+  expect(box).toContain("liquid-inset");
+  expect(box).not.toContain("border-border");
   expect(box).not.toContain("bg-");
 });
