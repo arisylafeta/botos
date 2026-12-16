@@ -7,7 +7,7 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 
 | Area | Owner scope | Worktree / branch | Ports (app/server/intel) | Status | Last screenshot round | Last motion check | Typecheck · lint · build |
 |---|---|---|---|---|---|---|---|
-| A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | not started | — | — | — |
+| A | Foundation & shell | `/root/liquid-wt/A` · `liquid-ui-A` | 4411 / 4421 / 4431 | done | 5 | 5 (light, dark, reduced) | green · green · green |
 | B | Chat & conversation | `/root/liquid-wt/B` · `liquid-ui-B` | 4412 / 4422 / 4432 | not started | — | — | — |
 | C | Bots | `/root/liquid-wt/C` · `liquid-ui-C` | 4413 / 4423 / 4433 | not started | — | — | — |
 | D | Admin | `/root/liquid-wt/D` · `liquid-ui-D` | 4414 / 4424 / 4434 | not started | — | — | — |
@@ -18,14 +18,35 @@ Reviews live in `docs/liquid-ui/reviews/<L>-round-N.md`; final screenshots in `d
 
 | Item | Status | Notes |
 |---|---|---|
-| liquid.css tokens + classes (§1.1, §1.3, §1.7) | not started | |
-| lib/motion.ts + MotionConfig | not started | |
-| App frame, sidebar, mobile top bar + tab bar | not started | |
-| ui/* primitive swap (§1.2) | not started | |
-| Toaster → kit, useConfirm() | not started | |
+| liquid.css tokens + classes (§1.1, §1.3, §1.7) | done | Everything is in Tailwind's `components` layer, so a utility on the same element wins. The layer order is declared first in `app/index.html`, so the kit's hoisted style can no longer push `components` under `base` |
+| lib/motion.ts + MotionConfig | done | `snappy`, `smooth`, `gentle`, `DURATION`, `EASE_*`; `<MotionConfig reducedMotion="user">` in `__root.tsx` |
+| App frame, sidebar, mobile top bar + tab bar | done (round 5) | Backdrop of four colour fields from `--ring`; the sidebar is a glass rail (`.liquid-rail`) with the navigation in its own glass tray, beside the L2 panel (`.liquid-pane`); `MobileTabBar` is a glass capsule |
+| ui/* primitive swap (§1.2) | done (round 5) | See below for what changed under you |
+| Toaster, useConfirm() | done | `ui/toast` is a liquid float on Base UI; `useConfirm()` is the same glass as `ui/dialog` |
+| QA directives, dark-mode gate, glass rule | done (round 5) | `reviews/A-round-2.md` … `A-round-5.md` tick each one, with contrast and motion numbers |
+
+**What every area gets by merging `liquid-ui-A`:**
+- **Glass rule (QA 14): everything pressed, typed into or switched is CSS glass.** `SegmentedTabs`, `PrimaryButton` (= `PrimaryAction`), `GlassIconButton`, `GlassSwitch`, `GlassCheckbox` and `useConfirm()` keep their names and props but no longer mount a kit canvas. Nothing to change at call sites; delete local workarounds (`TABS_LEGIBLE`, `ViewTabs`, flat disabled capsules, local glass switches). The kit stays for decoration and hero surfaces (`GlassCard`, `GlassSlider`, sweeps).
+- **Floats no longer wake the kit.** In every shell `<html>` is `overflow: hidden` (CSS, keyed on `[data-slot="sidebar-wrapper"]` / `[data-app-frame]`), so Base UI skips its scroll lock and never writes `style` on `<html>`, which is what made the kit re-read all its glass on every dialog, menu and select. A page outside the shells that draws kit glass can add `data-app-frame` to its fixed-height root for the same effect.
+- **Glass cards:** `.liquid-card` is lit from above with an edge light. One that is an `<a>` or `<button>` (or carries `.liquid-card-interactive`) brightens under the pointer, a light follows the pointer across it (`.liquid-sheen` for any other surface), gives on press and shows the focus ring.
+- **Buttons:** `Button` default is tinted glass, `secondary` clear glass; a disabled default is a flat quiet capsule. `PrimaryButton` is the same glass a step larger (`sm` 32, `md` 40, `lg` 48) with `asChild`, `icon`, `iconPosition`.
+- **Tabs:** `ui/tabs` and `SegmentedTabs` share one travelling lens (`sm` 32 / `md` 40 / `lg` 48 for `SegmentedTabs`; `ui/tabs` is 36). Labels measure 4.9:1 and above.
+- **Dialogs:** one design. `ui/dialog`, `ui/sheet` and `useConfirm()` sit on `.liquid-scrim` (blur 10px, appears at once; its dim fades) and the pane grows out of whatever was pressed (no props). Footer: Cancel first, the answer last; `useConfirm({ tone: "destructive" })` draws the answer in red. `.liquid-scrim` now paints its dim in a `::before`: put it on a positioned (fixed/absolute) element.
+- **Rows:** `ListRow` (`media`, `title`, `status`, `meta`, `control`, `actions`, `render`, `variant="card"`): one-line title with ellipsis, status as a `Pill` beside it, meta on one line (two on a phone), `control` (a `SwitchField`) inline on a desktop and on its own line on a phone, actions that never shrink. `RowActions` + `RowAction`: quiet buttons on a desktop, one "…" menu below 768px. `ItemTitle` keeps `min-w-0 max-w-full`; put the words in a `truncate` span for the ellipsis.
+- **Switch / checkbox:** the kit's proportions, a knob that swells while held, the accent (`--glass-accent`) while on, an inner ring while off (3:1 against the card).
+- **Names:** `InlineNotice` = `Notice`, `StatusPill` = `Pill`, `PrimaryAction` = `PrimaryButton`. `LoadingRows` is on `ShimmerBar` (now moved with `transform`). `SelectTrigger size="sm"` is the 32px field for a row. `Bubble variant="mine"`. `Skeleton` is hidden from assistive technology unless you give it a role or a label.
+- **Sizes:** `Button` `sm` 32px, `icon` 36, `icon-sm` 32, `icon-lg` 40, capsules; `lg` is a 40px `rounded-xl` block. `Item` rows `px-3`, min 48px (56px below `md`). `Input` 36px (40px below `md`). `Switch` 24×52 (`sm` 20×42).
+- **Radius utilities:** `rounded-sm/md/lg/xl/2xl` are 8/10/12/14/16px. `rounded-row/card/pane/panel/float`.
+- **Tokens added:** `--glass-accent`, `--glass-shade`, `--glass-card-surface(-hover)`, `--glass-rail-fill`, `--glass-shadow-flat`, `--glass-blur-scrim`, `--ease-spring-soft`, `--wash-a…d`. Dark `--muted-foreground` is `oklch(0.76 …)`; dark `--focus-ring` is 70% of `--ring`.
+- **`Sheet` floats by default** (8px inset, 22px radius). `PageShell width="wide"` is 72rem; `prose` 44rem. `PageEmpty inline` is the one-line variant.
+- **Dev lab:** `/liquid-lab.html` on any preview shows every primitive on one page (`?kit=none` leaves out the one kit control left, the slider).
+- **Preview:** run it on Bun 1.4.3 (the repo's pin), not the system 1.3.14.
 
 Open issues:
--
+- `/api/browser` 404 on every page comes from the sidebar's browser poll (`lib/browser`, F) on a deployment without the browser feature. Not silenced.
+- **Not done, for the integrator (QA must-close 15):** "OpenBot for Business" is still in the app: the dialog with the Calendly calendar (`components/edition/team-features-dialog.tsx`, mounted in `routes/_authed.tsx`), its sidebar/menu entry (`lib/navigation.ts`, `navigationRender`/`NavigationTarget` used by the sidebar and the three skins), `BusinessLink` on Home (B's `_app/index.tsx`), `BusinessComputerLink` in C's `bot-profile/setup.tsx` and `agents/new-bot-sheet.tsx`, `lib/openbot-for-business.ts`, `components/onboarding/booking-calendar.tsx` (E). Removing it touches four areas' files and the navigation registry, so it needs the merged branch. The banner itself is removed.
+- `BotsNavBadge` (C's, in the sidebar's Bots row) is `bg-primary`: black on the light rail. Its place and centring are fixed in the row; its colour is C's.
+- Skins: tokens hold in all three (lab checked in `openfuse`); the skins' own frames (`skins/*/frame.tsx`) keep their upstream layouts and were only checked for breakage, not redesigned.
 
 ## B — Chat & conversation
 
@@ -90,7 +111,34 @@ Open issues:
 
 Format: `- [ ] (<from area>) <file> — <what and why> — <date>`; A ticks it and notes the commit.
 
--
+- [x] (E) `router.tsx` / `routes/__root.tsx` — `RouteError` and `NotFound` wired through `components/layout/system-states.ts` — `7edd7033`.
+- [x] (E) `hooks/use-glass-theme.ts` — works with no `ThemeProvider` — `7edd7033`.
+- [x] (E) `liquid.css` — every name listed exists and stays — `9a9d634a`.
+- [x] (E) `routes/__root.tsx` — offline warning toast — `7edd7033`.
+- [x] (E, C, D — urgent) `app/index.html` — cascade layer order declared first in `<head>` with `data-precedence` — `2480710b`. E can delete `components/states/layer-order.ts`; D can drop its local patch.
+- [x] (E) `liquid.css` `--glass-frame-gradient` seam in dark — the backdrop is redrawn as four fields interpolated in oklab, each fading to nothing at its own edge — `10b4cd7d` (+ the fix after it).
+- [x] (D) `components/layout/page-shell.tsx` — sticky bar shows the title once scrolled — `7edd7033`; and only then, so the title is in the document once (`getByText` finds one) — `2480710b`.
+- [x] (D) `liquid.css` — token names kept; `.liquid-card`/`.liquid-inset`/`.liquid-bar` landed — `9a9d634a`.
+- [x] (D, C) `components/liquid` — `useConfirm()` on the kit's `GlassDialog` — `3100d954`.
+- [x] (D) `components/layout/page-parts.tsx` — `PageEmpty` without the border; `inline` variant — `7edd7033`.
+- [x] (D) `ui/switch` — on is the accent (`--glass-accent`), not white, in both themes — `10b4cd7d`.
+- [x] (C) `components/layout/page-parts.tsx` — `PageRows`/`PageCard`/`PageEmpty` on `.liquid-card` / `.liquid-inset` — `9a9d634a`.
+- [x] (C) `liquid.css` — `.liquid-card`, `.liquid-inset`, `.liquid-focus`, `--warning`, `--surface-hover/pressed` — `9a9d634a`.
+- [x] (C, F) `components/liquid` — `Notice` (= `InlineNotice`), `Pill` (= `StatusPill`), `PrimaryButton` (= `PrimaryAction`), `useConfirm()`, `LoadingRows` on `ShimmerBar` — `7edd7033`, `3100d954`, `10b4cd7d`. `Notice` has `tone`, `onRetry`, `retrying`, `action`; there is no `quiet` prop: pass `className="border-0 bg-transparent shadow-none"` for a bare one.
+- [x] (C) `ui/select` trigger at 32px inside a row — `SelectTrigger size="sm"` — `3100d954`.
+- [x] (C, FYI) Preview on Bun 1.4.3 — area A's preview runs on it. `tools/liquid/preview.sh` is left alone (shared tooling).
+- [x] (QA lead 14:50, 15:00, 15:30) — see "What every area gets" above and `reviews/A-round-2.md` for each directive.
+- [x] (QA lead 15:45 A notes, dark-mode gate, glass rule 14, SegmentedTabs 13, one dialog design 3) — `reviews/A-round-3.md`, `A-round-4.md`, `A-round-5.md`.
+- [x] (E) `GlassSwitch` in `components/liquid` — there, as CSS glass under that name (`checked`, `onCheckedChange`, `label`, `aria-label`, `aria-labelledby`, `disabled`, `size`) — `a4deff2a`.
+- [x] (E) `skins/skin-picker.tsx` — 32px trigger — `96bb0749`.
+- [x] (E, B) `useConfirm()` / `ui/dialog` — blurred scrim behind both; one design — `a4deff2a`.
+- [x] (B) `ui/bubble` `mine` variant — done. `ui/combobox` popup — already `.liquid-float .liquid-pop rounded-xl`. `GlassIconButton` — `material="tinted"` + a `bg-*` class still works (now CSS). `shoot.ts` `/group/$channelId` — already filled from a group (line 297).
+- [x] (C, D) `SegmentedTabs` contrast and dark lens — CSS lens, label always above it, 4.9:1 and above — `a4deff2a`. Delete `TABS_LEGIBLE` / `ViewTabs`.
+- [x] (D) `ItemTitle` — `min-w-0 max-w-full` (ellipsis needs a `truncate` span, or `ListRow`). Disabled primary — flat capsule in `Button`/`PrimaryButton`.
+- [ ] (D) `PageEmpty` under stat tiles is heavy — use `PageEmpty inline` there; no change to the primitive.
+- [ ] (C) lift `GlassPane`/`GlassChoice` — not taken: the glass rule moved dialogs and choices to CSS glass (`ui/dialog`, `ui/select`, `SegmentedTabs`).
+- [ ] (C) `RowActions` on the kit's `GlassDropdownMenu` — not taken, same rule; the folded menu is `ui/dropdown-menu` (`.liquid-float`, grows from its button with `.liquid-pop`).
+- [ ] (E) `components/edition/team-features-dialog.tsx` — see "Not done, for the integrator" above.
 
 ## Requests between areas (non-A)
 

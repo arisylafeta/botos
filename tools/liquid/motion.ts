@@ -74,6 +74,231 @@ export type Scenario = {
   run: (page: Page) => Promise<void>;
 };
 
+/** The liquid lab (/liquid-lab.html): every shared primitive, on one page. */
+const LAB_SCENARIOS: Scenario[] = [
+  {
+    name: "lab-button-press",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: hover and press the tinted-glass, clear-glass and kit primary buttons.",
+    run: async (page) => {
+      for (const id of ["lab-default", "lab-primary", "lab-dialog"]) {
+        const b = page.locator(`[data-testid="${id}"]`);
+        // The kit's button is not on the `?kit=none` page.
+        if ((await b.count()) === 0) continue;
+        await b.scrollIntoViewIfNeeded();
+        await b.hover();
+        await settle(page, 250);
+        if (id !== "lab-dialog") {
+          await page.mouse.down();
+          await settle(page, 160);
+          await page.mouse.up();
+          await settle(page, 250);
+        }
+      }
+    },
+  },
+  {
+    name: "lab-card-sheen",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: sweep the pointer across an interactive glass card (sheen follows), press it.",
+    run: async (page) => {
+      const card = page.locator('[data-testid="lab-card"]');
+      const box = await card.boundingBox();
+      if (!box) throw skip("no card");
+      for (let i = 0; i <= 20; i++) {
+        await page.mouse.move(
+          box.x + (box.width * i) / 20,
+          box.y + box.height * (0.3 + 0.02 * i),
+        );
+        await page.waitForTimeout(24);
+      }
+      await page.mouse.down();
+      await settle(page, 160);
+      await page.mouse.up();
+      await page.mouse.move(box.x - 40, box.y - 40);
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-dialog",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/dialog grows out of its button over the blurred scrim, then closes with Escape.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-dialog"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 800);
+      await page.keyboard.press("Escape");
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "lab-confirm",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: useConfirm() (kit GlassDialog) opens from its button and is cancelled.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-confirm"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 1000);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "lab-menu-popover",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: dropdown menu opens, pointer runs down its items, closes; popover opens and closes.",
+    run: async (page) => {
+      const m = page.locator('[data-testid="lab-menu"]');
+      await m.scrollIntoViewIfNeeded();
+      await m.click();
+      await settle(page, 350);
+      const items = page.getByRole("menuitem");
+      for (let i = 0; i < 3; i++) {
+        await items.nth(i).hover();
+        await settle(page, 120);
+      }
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+      await page.locator('[data-testid="lab-popover"]').click();
+      await settle(page, 450);
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-tabs",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/tabs lens travels across four tabs and back; the kit's SegmentedTabs lens too.",
+    run: async (page) => {
+      const list = page.locator('[data-testid="lab-tabs"]');
+      await list.scrollIntoViewIfNeeded();
+      for (const name of ["Skills", "Activity log", "Setup", "Memory"]) {
+        await list.getByRole("tab", { name }).click();
+        await settle(page, 480);
+      }
+      // The kit's segmented tabs, when they are on the page.
+      if (
+        (await page.getByText("Shared with me", { exact: true }).count()) > 0
+      ) {
+        for (const name of ["Shared with me", "Mine", "All"]) {
+          await page
+            .getByText(name, { exact: true })
+            .first()
+            .click({ timeout: 2000 })
+            .catch(() => {});
+          await settle(page, 520);
+        }
+      }
+    },
+  },
+  {
+    name: "lab-switch-checkbox",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: ui/switch toggled four times (knob swell and travel), ui/checkbox twice.",
+    run: async (page) => {
+      const sw = page.locator('[data-testid="lab-switch"]');
+      await sw.scrollIntoViewIfNeeded();
+      for (let i = 0; i < 4; i++) {
+        await sw.click();
+        await settle(page, 380);
+      }
+      const cb = page.getByRole("checkbox", { name: "Agree" });
+      for (let i = 0; i < 2; i++) {
+        await cb.click();
+        await settle(page, 260);
+      }
+    },
+  },
+  {
+    name: "lab-glass-controls",
+    route: "/liquid-lab.html",
+    description:
+      "Lab: the kit's canvas switch toggled and its slider dragged (lens while held).",
+    run: async (page) => {
+      const sw = page.locator('[data-slot="glass-switch"] [role="switch"]');
+      await sw.scrollIntoViewIfNeeded();
+      for (let i = 0; i < 3; i++) {
+        await sw.click();
+        await settle(page, 500);
+      }
+      const slider = page.locator('[data-slot="glass-slider"]');
+      const box = await slider.boundingBox();
+      if (!box) throw skip("no slider");
+      const y = box.y + box.height - 12;
+      await page.mouse.move(box.x + box.width * 0.4, y);
+      await page.mouse.down();
+      for (let i = 0; i <= 16; i++) {
+        await page.mouse.move(box.x + box.width * (0.4 + 0.03 * i), y);
+        await page.waitForTimeout(24);
+      }
+      await page.mouse.up();
+      await settle(page, 500);
+    },
+  },
+  {
+    name: "lab-toast",
+    route: "/liquid-lab.html",
+    description: "Lab: a toast rises, a second stacks on it.",
+    run: async (page) => {
+      const b = page.locator('[data-testid="lab-toast"]');
+      await b.scrollIntoViewIfNeeded();
+      await b.click();
+      await settle(page, 700);
+      await b.click();
+      await settle(page, 1200);
+    },
+  },
+  {
+    name: "lab-scroll",
+    route: "/liquid-lab.html",
+    description: "Lab: wheel down the whole page of glass surfaces and back.",
+    run: async (page) => {
+      await page.mouse.move(800, 450);
+      for (let i = 0; i < 24; i++) {
+        await page.mouse.wheel(0, 90);
+        await page.waitForTimeout(24);
+      }
+      await settle(page, 300);
+      for (let i = 0; i < 24; i++) {
+        await page.mouse.wheel(0, -90);
+        await page.waitForTimeout(24);
+      }
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "lab-row-menu-mobile",
+    route: "/liquid-lab.html",
+    description:
+      "Lab, phone: a row's actions folded into one menu; open it, close it, toggle the labelled switch.",
+    viewport: "mobile",
+    run: async (page) => {
+      const menu = page.locator('[data-slot="row-actions"]').first();
+      await menu.scrollIntoViewIfNeeded();
+      await menu.click();
+      await settle(page, 500);
+      await page.keyboard.press("Escape");
+      await settle(page, 300);
+      const sw = page
+        .locator('[data-slot="switch-field"] [role="switch"]')
+        .first();
+      await sw.click();
+      await settle(page, 400);
+      await sw.click();
+      await settle(page, 400);
+    },
+  },
+];
+
 export const SCENARIOS: Scenario[] = [
   {
     name: "button-hover-press",
@@ -394,6 +619,180 @@ export const SCENARIOS: Scenario[] = [
       await settle(page, 300);
     },
   },
+  // ── Area A (foundation & shell) scenarios, appended ──────────────────────────────────────────
+  {
+    name: "a-settings-dialog",
+    route: "/settings",
+    description:
+      "A: open the Name row's dialog (ui/dialog as a liquid float), type, close with Escape.",
+    run: async (page) => {
+      const t = await first(page, "Name row", (p) =>
+        p.locator("main").getByRole("button", { name: /^name/i }),
+      );
+      await t.click();
+      await page
+        .getByRole("dialog")
+        .first()
+        .waitFor({ timeout: 2000 })
+        .catch(() => {
+          throw skip("no dialog opened");
+        });
+      await settle(page, 600);
+      await page.keyboard.press("Escape");
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "a-toast",
+    route: "/settings",
+    description:
+      "A: raise two toasts through the app's own manager (dev module), let them stack, dismiss.",
+    run: async (page) => {
+      const raised = await page.evaluate(async () => {
+        try {
+          const mod = await import(
+            /* @vite-ignore */ `${location.origin}/src/components/ui/toast.tsx`
+          );
+          mod.toast.add({ title: "Skill saved", type: "success" });
+          setTimeout(
+            () =>
+              mod.toast.add({
+                title: "Couldn't reach the server",
+                description: "Check the connection and try again.",
+                type: "error",
+              }),
+            450,
+          );
+          setTimeout(() => mod.toast.close(), 1700);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      if (!raised) throw skip("toast module not reachable (not a dev server)");
+      await settle(page, 2400);
+    },
+  },
+  {
+    name: "a-tab-bar",
+    route: "/bots",
+    description:
+      "A: phone tab bar — press through Routines, Connections and back to Bots.",
+    viewport: "mobile",
+    run: async (page) => {
+      const bar = await first(page, "mobile tab bar", (p) =>
+        p.locator('[data-slot="mobile-tab-bar"]'),
+      );
+      for (const name of ["Routines", "Connections", "Bots"]) {
+        await bar.getByRole("link", { name }).click();
+        await settle(page, 550);
+      }
+    },
+  },
+  {
+    name: "a-mobile-scroll",
+    route: "/settings",
+    description:
+      "A: scroll a settings page on a phone, so the sticky page bar frosts over and shows the title.",
+    viewport: "mobile",
+    run: async (page) => {
+      const vp = page.viewportSize();
+      await page.mouse.move(vp.width / 2, vp.height / 2);
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, 140);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+      for (let i = 0; i < 10; i++) {
+        await page.mouse.wheel(0, -140);
+        await page.waitForTimeout(50);
+      }
+      await settle(page, 300);
+    },
+  },
+  {
+    name: "a-detail-drawer",
+    route: "/",
+    description:
+      "A: open a conversation from the sidebar, open and close its side drawer (layout/detail-panel).",
+    viewport: "desktop",
+    run: async (page) => {
+      const row = await first(page, "sidebar conversation", (p) =>
+        p.locator(
+          '[data-slot="sidebar"] a[href^="/channel/"]:not([href$="/new"])',
+        ),
+      );
+      await row.click();
+      await settle(page, 900);
+      const t = await first(
+        page,
+        "drawer trigger",
+        (p) => p.getByRole("button", { name: /computer|screen/i }),
+        (p) =>
+          p.getByRole("button", { name: /this conversation's bot|settings/i }),
+      );
+      await t.click();
+      await settle(page, 700);
+      await t.click();
+      await settle(page, 600);
+    },
+  },
+  {
+    name: "a-sidebar-hover",
+    route: "/",
+    description:
+      "A: move the pointer down the sidebar's conversation rows and nav, then press one.",
+    viewport: "desktop",
+    run: async (page) => {
+      const rows = page.locator(
+        '[data-slot="sidebar"] a[href^="/channel/"], [data-slot="sidebar"] a[href="/bots"], [data-slot="sidebar"] a[href="/routines"]',
+      );
+      const n = Math.min(await rows.count(), 8);
+      if (!n) throw skip("no sidebar rows");
+      for (let i = 0; i < n; i++) {
+        await rows.nth(i).hover();
+        await page.waitForTimeout(90);
+      }
+      await rows.nth(n - 1).click();
+      await settle(page, 500);
+    },
+  },
+  ...LAB_SCENARIOS,
+  // The same lab scenarios with none of the kit's WebGL elements mounted (`?kit=none`): what our
+  // own CSS primitives cost by themselves. The plain names above run beside the kit's glass.
+  ...[
+    "lab-button-press",
+    "lab-card-sheen",
+    "lab-dialog",
+    "lab-menu-popover",
+    "lab-tabs",
+    "lab-switch-checkbox",
+    "lab-toast",
+    "lab-scroll",
+    "lab-row-menu-mobile",
+  ].map((name): Scenario => {
+    const base = LAB_SCENARIOS.find((scenario) => scenario.name === name);
+    if (!base) throw new Error(`no lab scenario ${name}`);
+    return {
+      ...base,
+      name: `${name}-css`,
+      route: "/liquid-lab.html?kit=none",
+      description: `${base.description} (no kit glass on the page)`,
+    };
+  }),
+  // One kit element at a time beside a CSS dialog: which of them makes a dialog stutter.
+  ...["primary", "tabs", "controls"].map((kit): Scenario => {
+    const base = LAB_SCENARIOS.find(
+      (scenario) => scenario.name === "lab-dialog",
+    );
+    if (!base) throw new Error("no lab-dialog");
+    return {
+      ...base,
+      name: `lab-dialog-kit-${kit}`,
+      route: `/liquid-lab.html?kit=${kit}`,
+      description: `Lab: ui/dialog open and close with only the kit's ${kit} mounted.`,
+    };
+  }),
 ];
 
 // Injected before any page script. FPS from rAF deltas, long tasks, CLS (no recent input).

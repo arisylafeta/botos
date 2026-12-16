@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 
-import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
+import { DURATION, EASE_OUT } from "@/lib/motion";
 
 /**
  * A row or card arriving as part of a list.
@@ -11,15 +11,18 @@ import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
  * cascade down the list does that, and nothing else — it is not decoration, and it is not here to
  * be noticed.
  *
- * 40ms apart, which is the middle of the 30–80ms that reads as one movement rather than as items
- * queueing. Past that it stops being a cascade and starts being a wait.
+ * 24ms apart (docs/liquid-ui/PLAN.md §1.7): close enough to read as one movement rather than as
+ * items queueing. Much past that it stops being a cascade and starts being a wait.
  *
- * CAPPED, because the cost of a stagger is paid by whatever is last. Twelve items at 40ms is 480ms
- * before the final one starts; a list of forty would leave the bottom half sitting blank for two
- * seconds while somebody is already trying to read it. Past the cap everything arrives together.
+ * CAPPED, because the cost of a stagger is paid by whatever is last. Eight items at 24ms is 192ms
+ * before the final one starts, inside one 220ms entrance; a list of forty uncapped would leave the
+ * bottom half sitting blank for a second while somebody is already trying to read it. Past the cap
+ * everything arrives together.
  */
-const STAGGER_SECONDS = 0.04;
-const STAGGER_CAP = 12;
+const STAGGER_SECONDS = 0.024;
+const STAGGER_CAP = 8;
+/** How far a row rises as it arrives. */
+const STAGGER_OFFSET = "translateY(6px)";
 
 /**
  * ONLY ON MOUNT, AND THIS IS THE LOAD-BEARING PART. `initial`/`animate` run when the element
@@ -54,11 +57,11 @@ export function StaggerItem({
        */
       initial={{
         opacity: 0,
-        transform: shouldReduceMotion ? "none" : "translateY(6px)",
+        transform: shouldReduceMotion ? "none" : STAGGER_OFFSET,
       }}
       transition={{
         delay: shouldReduceMotion ? 0 : delay,
-        duration: ENTRANCE_SECONDS,
+        duration: DURATION.base,
         ease: EASE_OUT,
       }}
     >

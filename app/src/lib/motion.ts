@@ -16,3 +16,44 @@ export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
  * as the interface thinking rather than responding.
  */
 export const ENTRANCE_SECONDS = 0.2;
+
+/**
+ * The liquid motion tokens for `motion/react`, matching the CSS ones in `liquid.css`
+ * (`--dur-*`, `--ease-*`). See docs/liquid-ui/PLAN.md §1.7.
+ */
+export const EASE_IN_OUT = [0.65, 0, 0.35, 1] as const;
+export const EASE_IN = [0.4, 0, 1, 1] as const;
+
+/** Seconds, for `transition.duration`. */
+export const DURATION = {
+  instant: 0.09,
+  fast: 0.14,
+  base: 0.22,
+  slow: 0.32,
+  exit: 0.16,
+} as const;
+
+/** Presses, toggles, small layout changes. */
+export const snappy = {
+  type: "spring",
+  stiffness: 520,
+  damping: 38,
+  mass: 0.8,
+} as const;
+
+/** Panels, sheets, list reorders. */
+export const smooth = {
+  type: "spring",
+  stiffness: 300,
+  damping: 34,
+  mass: 1,
+} as const;
+
+/** Hero and empty-state entrances only. */
+export const gentle = {
+  type: "spring",
+  stiffness: 180,
+  damping: 26,
+} as const;
+
+export const spring = { snappy, smooth, gentle } as const;

@@ -14,7 +14,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import AgentOrb from "@/components/agents/orb/agent-orb";
 import { BotsNavBadge } from "@/components/bot-profile/attention";
-import { SelfHostBanner } from "@/components/layout/self-host-banner";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { approvalInboxOptions } from "@/lib/approvals";
@@ -135,10 +134,11 @@ export function OpenFuseFrame({ children }: { children: ReactNode }) {
     <FuseContext.Provider value={{ bot, userId, openSheet: setSheet }}>
       <div
         className="openfuse-frame flex h-svh flex-col overflow-hidden bg-background text-foreground"
+        // The document never scrolls inside a frame (liquid.css keys <html> off this).
+        data-app-frame=""
         data-openfuse-tab={tab ?? "none"}
       >
         <UpdateBanner />
-        <SelfHostBanner />
         {/* Beside the header, the column's own margin moves the window too (`data-desktop-drag`). */}
         <div
           className="mx-auto w-full max-w-[760px] shrink-0"

@@ -94,9 +94,9 @@ export const Channel = memo(function Channel({
             }
             params={{ channelId }}
             type="button"
-            className="flex flex-row py-2 px-2.5 gap-2 items-center w-full hover:bg-foreground/5 rounded-lg [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"
+            className="flex w-full flex-row items-center gap-2 rounded-row px-2.5 py-2 outline-none transition-[background-color] duration-fast ease-out [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
             activeProps={{
-              className: "bg-foreground/5",
+              className: "bg-surface-selected hover:bg-surface-selected",
             }}
           >
             <ChannelItemContent
@@ -142,7 +142,7 @@ export const Channel = memo(function Channel({
         </ContextMenuContent>
       </ContextMenu>
       {pinProblem ? (
-        <p className="px-2 pb-1 text-destructive text-xs" role="alert">
+        <p className="px-2.5 pb-1 text-destructive text-xs" role="alert">
           {pinProblem}
         </p>
       ) : null}
