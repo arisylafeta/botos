@@ -448,7 +448,7 @@ function ExploreBot({ agent }: { agent: AgentProfile }) {
       </span>
       <IconChevronRight
         aria-hidden
-        className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/explore:opacity-100 group-focus-visible/explore:opacity-100"
+        className="-mr-1 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/explore:opacity-100 group-focus-visible/explore:opacity-100 max-sm:hidden"
         stroke={1.75}
       />
     </Link>

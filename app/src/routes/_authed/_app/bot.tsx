@@ -10,6 +10,7 @@ import {
   ConversationNotice,
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
+import { PACKAGED_CHAT_SKIN } from "@/components/channels/packaged-chat-skin";
 import { TelemetryAssistantMessage } from "@/components/channels/telemetry-assistant-message";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
@@ -36,6 +37,7 @@ import { useBotActivity } from "@/lib/copilot/bot-activity";
 import { useBotThread } from "@/lib/copilot/bot-thread";
 import { useStoppedTurn } from "@/lib/copilot/stopped-turn";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/_app/bot")({
   component: RouteComponent,
@@ -293,7 +295,10 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             {stopped}
           </ConversationNotice>
         ) : null}
-        <div className="bot-chat min-h-0 flex-1" data-slot="bot-chat">
+        <div
+          className={cn("min-h-0 flex-1", PACKAGED_CHAT_SKIN)}
+          data-slot="bot-chat"
+        >
           {/*
            * Keyed on the thread as well as the agent. Switching agents was already handled by
            * `agentId`, but `startNew` changes only the thread while the agent stays put, and the

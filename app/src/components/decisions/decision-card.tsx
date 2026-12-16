@@ -217,7 +217,7 @@ export function DecisionCard({
                     </span>
                     {option.description ? (
                       <span
-                        className="mt-0.5 block break-words text-muted-foreground text-xs"
+                        className="mt-0.5 block break-words text-muted-foreground text-xs max-sm:text-sm"
                         id={`${id}-${index}`}
                       >
                         {option.description}

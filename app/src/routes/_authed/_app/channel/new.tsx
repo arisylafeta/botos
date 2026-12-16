@@ -274,12 +274,13 @@ function NewConversation({ composition }: { composition: string }) {
     <div className="flex h-full flex-col">
       <ConversationHeader className="[&>div]:flex-1">
         {/*
-         * The field is one capsule, inset in the header's own padding: the label, the Bots picked
-         * and the place to type another. It used to be a row ruled across the whole panel with its
+         * The field is one capsule, inset in the header's own padding and as wide as the composer
+         * it stands over, so the two ends of the screen line up: the label, the Bots picked and
+         * the place to type another. It used to be a row ruled across the whole panel with its
          * list hanging edge to edge under it.
          */}
         <div
-          className="liquid-field flex min-h-10 w-full max-w-xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5"
+          className="liquid-field mx-auto flex min-h-10 w-full max-w-3xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5"
           ref={anchor}
         >
           <span className="shrink-0 text-muted-foreground text-sm">To</span>

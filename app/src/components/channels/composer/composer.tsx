@@ -133,7 +133,7 @@ const MAX_HEIGHT_PX = 220;
  * the cost with nothing to show for it.
  */
 const COMPOSER_SURFACE =
-  "liquid-card rounded-card shadow-glass-2 transition-[border-color] duration-fast ease-out focus-within:border-[color-mix(in_oklch,var(--ring)_50%,var(--glass-hairline))]";
+  "liquid-card rounded-card shadow-glass-2 transition-[border-color] duration-fast ease-out focus-within:border-[color-mix(in_oklab,var(--ring)_55%,var(--glass-hairline))] dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground)_3%)]";
 
 /** The quiet controls in the box's bottom row: muted until pointed at. */
 const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";
