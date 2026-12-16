@@ -28,6 +28,8 @@ import { settleReactWork } from "./settle-react-work";
 let wasServer = true;
 beforeAll(() => {
   GlobalRegistrator.register();
+  // The kit's dialog waits on its pane's animations to open and close, and happy-dom has none.
+  Element.prototype.getAnimations ??= () => [];
   wasServer = environmentManager.isServer();
   environmentManager.setIsServer(() => false);
 });
@@ -364,7 +366,7 @@ test("Delete, the last row of its actions, asks first, then deletes the goal", a
     view.getByRole("button", { name: "Delete the goal Watch the queue" }),
   );
   // The first press only asks.
-  await view.findByText('Delete "Watch the queue"?');
+  await view.findByText("Delete “Watch the queue”?");
   await view.findByText(
     "It stops for good, with its schedules and its runs. You can't undo this.",
   );
@@ -398,7 +400,7 @@ test("a refused delete is said in the confirmation, and the confirmation stays",
     "Couldn't delete the goal. Try again.",
   );
   expect(
-    view.getByRole("dialog", { name: 'Delete "Watch the queue"?' }),
+    view.getByRole("alertdialog", { name: "Delete “Watch the queue”?" }),
   ).toBeTruthy();
 });
 

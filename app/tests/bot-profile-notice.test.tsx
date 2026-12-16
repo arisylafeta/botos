@@ -113,9 +113,18 @@ test("someone who cannot manage the Bot is not shown the warning", async () => {
   expect(view.queryByText(/can't use the shared .* account until/)).toBeNull();
 });
 
-test("the Message row shows the chevron every row that goes somewhere carries", async () => {
+/*
+ * Message was a row with a chevron; it is the page's one bold action now, in the Bot's hero. What
+ * it has to keep is that it is a link, by name, to a new conversation with this Bot.
+ */
+test("Message, the page's one bold action, is a link to a new conversation with this Bot", async () => {
   serving();
   const view = draw(BOT);
-  const row = (await view.findByText("Message Expenses")).closest("a");
-  expect(row?.querySelector(".tabler-icon-chevron-right")).not.toBeNull();
+  const links = await view.findAllByRole("link", { name: "Message" });
+  expect(links).toHaveLength(1);
+  const href = links[0]?.getAttribute("href") ?? "";
+  expect(href).toContain("/channel/new");
+  expect(href).toContain("agent=expenses");
+  // It says what it does in a word and carries its mark.
+  expect(links[0]?.querySelector("svg")).not.toBeNull();
 });
