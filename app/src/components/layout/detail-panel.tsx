@@ -150,7 +150,7 @@ function DetailDrawer({
             open || shouldReduceMotion ? "translateX(0px)" : PANE_OFFSET,
         }}
         className={cn(
-          "glass-pane absolute inset-y-2 right-2 flex flex-col overflow-hidden rounded-pane",
+          "liquid-pane absolute inset-y-2 right-2 flex flex-col overflow-hidden rounded-pane",
           gone && "invisible",
         )}
         data-slot="detail-pane"
