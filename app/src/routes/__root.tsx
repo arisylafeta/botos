@@ -3,6 +3,7 @@ import {
   Navigate,
   Outlet,
 } from "@tanstack/react-router";
+import { MotionConfig } from "motion/react";
 import { useEffect } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/toast";
@@ -125,10 +126,13 @@ function RootComponent() {
   return (
     <div className="min-h-dvh w-full antialiased">
       <ThemeProvider>
-        <TooltipProvider>
-          <Outlet />
-          <Toaster />
-        </TooltipProvider>
+        {/* `motion/react` follows the system's reduced-motion setting everywhere, once, here. */}
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider>
+            <Outlet />
+            <Toaster />
+          </TooltipProvider>
+        </MotionConfig>
       </ThemeProvider>
     </div>
   );

@@ -21,7 +21,13 @@ import {
  * that is not, and the children fill what is left, so the table can be the one thing that scrolls.
  * It is not a licence for anything else to be wide. It is no column, so `PageShell` draws it itself.
  */
-export type ShellWidth = "prose" | "full";
+export type ShellWidth = "prose" | "wide" | "full";
+
+/** `prose` is 44rem and `wide` 72rem (docs/liquid-ui/PLAN.md §1.4). */
+const COLUMN_WIDTH: Record<Exclude<ShellWidth, "full">, string> = {
+  prose: "max-w-[44rem]",
+  wide: "max-w-[72rem]",
+};
 
 /**
  * The scroller and the centred `prose` column every configuration screen sits in, without the bar. The
@@ -32,10 +38,12 @@ export function PageColumn({
   bar,
   children,
   className,
+  width = "prose",
 }: {
   bar: boolean;
   children: React.ReactNode;
   className?: string;
+  width?: Exclude<ShellWidth, "full">;
 }) {
   return (
     <>
@@ -63,11 +71,11 @@ export function PageColumn({
              * under them. These outrank the child's own `mt-*`, which is the point: a first section
              * or notice keeps its usual margin everywhere else and loses it only here.
              */
-            "mx-auto flex w-full flex-col px-4 pb-16",
+            "liquid-enter mx-auto flex w-full flex-col px-4 pb-24 md:px-8 md:pb-12",
             "[&>header+*]:mt-8 [&>header+nav]:mt-6 [&>header+nav+*]:mt-8",
             // Without a bar above it the heading keeps the full original space.
-            bar ? "pt-8" : "pt-12",
-            "max-w-3xl",
+            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-10",
+            COLUMN_WIDTH[width],
             className,
           )}
         >
@@ -92,7 +100,7 @@ export function PageHeader({
     <header className="flex flex-col gap-2" data-slot="page-header">
       <div className="flex flex-row items-center justify-between gap-4">
         <h1
-          className="font-semibold text-2xl tracking-tight"
+          className="min-w-0 text-balance font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl"
           data-slot="page-title"
         >
           {title}
@@ -100,7 +108,7 @@ export function PageHeader({
         {action}
       </div>
       {description ? (
-        <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+        <p className="max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
           {description}
         </p>
       ) : null}
@@ -132,14 +140,16 @@ export function PageSection({
   title?: string;
 }) {
   return (
-    <section className={cn("mt-12", className)} id={id}>
+    <section className={cn("mt-8 md:mt-10", className)} id={id}>
       {title ? (
         <div className="flex min-h-8 flex-row items-center justify-between gap-4">
           {/*
            * Close to body size and lighter than the page title, so the sections read as parts of
            * the page rather than as a second row of titles competing with it.
            */}
-          <h2 className="font-semibold text-base">{title}</h2>
+          <h2 className="font-semibold text-base tracking-[-0.01em]">
+            {title}
+          </h2>
           {action}
         </div>
       ) : null}
@@ -169,21 +179,18 @@ export function PageRows({
 }) {
   return (
     /*
-     * The rows are squared off and the card clips them. `Item` carries `rounded-lg` of its own, which
-     * inside a card of divided rows painted a hover as a floating pill: a middle row has no corners,
-     * and the first and last cannot be concentric with the card while sitting a border inside it.
+     * A liquid card (14px) holding rows (10px) 4px inside it, so the corners are concentric and a
+     * row's hover fill is a rounded shape of its own inside the card rather than a clipped band.
      *
-     * Every row is at least 56px, whatever it holds. A title over a description is 65px; a lone
-     * line would be 48px and look stunted beside it, so it is held up to the floor. A description
-     * that wraps to a second line still grows the row rather than being clipped.
+     * Every row is at least 48px (56px on a phone), whatever it holds. A description that wraps to
+     * a second line still grows the row rather than being clipped.
      */
     <div
       className={cn(
-        "mt-4 overflow-hidden rounded-lg border border-border bg-card dark:border-transparent",
-        "[&_[data-slot=item]]:rounded-none [&_[data-slot=item]]:min-h-14",
-        // Dividers stop 16px short of each edge, lined up with the rows' text, as Linear draws them.
+        "liquid-card mt-3 flex flex-col rounded-card p-1",
+        // Dividers stop 12px short of the rows' edges, lined up with their text, and are hairlines.
         // Any depth: a screen may wrap each row and its divider, as Admin does to stagger them in.
-        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-4 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto",
+        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-3 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-hairline",
         className,
       )}
     >
@@ -210,12 +217,7 @@ export function PageCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-border bg-card p-4 dark:border-transparent",
-        className,
-      )}
-    >
+    <div className={cn("liquid-card rounded-card p-4 md:p-5", className)}>
       {children}
       {footer ? (
         <div className="mt-6 flex justify-end gap-2">{footer}</div>
@@ -247,7 +249,7 @@ export function PageEmpty({
 }) {
   return (
     // `isolate` gives the pattern its own stacking context, so it sits behind the text, not on it.
-    <Empty className="relative isolate mt-4 overflow-hidden rounded-lg border border-border">
+    <Empty className="liquid-inset relative isolate mt-3 overflow-hidden rounded-card">
       {/* The pattern is decoration: see `.empty-pattern` in styles.css and its tokens in theme.css. */}
       <div aria-hidden className="empty-pattern" />
       <EmptyHeader>
