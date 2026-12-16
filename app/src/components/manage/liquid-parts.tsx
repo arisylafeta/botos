@@ -29,9 +29,11 @@ export const surface = {
   card: "liquid-card rounded-card",
   /** A group inside a card. Never a second card. 12px unless the call site says otherwise. */
   inset: "liquid-inset rounded-[var(--radius-lg)]",
-  /** A card that is itself a link or a button. */
-  pressable:
-    "liquid-focus transition-[background-color,transform] duration-fast ease-out active:scale-[0.985] motion-reduce:transition-none motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-[color-mix(in_oklch,var(--glass-card-fill),var(--foreground)_4%)]",
+  /**
+   * A card that is itself a link or a button: the foundation's interactive glass (it brightens
+   * under the pointer, a light follows the pointer across it, and it gives on press).
+   */
+  pressable: "liquid-focus liquid-card-interactive liquid-sheen",
   /** A row inside a card with its own rounded hover fill. */
   row: "rounded-row transition-colors duration-fast ease-out active:bg-surface-pressed motion-reduce:transition-none [@media(hover:hover)]:hover:bg-surface-hover",
   /** A hairline between rows that stops 12px short of both edges. */
@@ -237,12 +239,53 @@ export function StatTile({
  * `asChild` puts the glass on a router `<Link>`. Keyed on the theme so the canvas redraws when it
  * switches.
  */
+const DISABLED_SIZE: Record<NonNullable<GlassButtonProps["size"]>, string> = {
+  sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg]:size-3.5",
+  md: "h-10 gap-2 px-5 text-sm [&_svg]:size-4",
+  lg: "h-12 gap-2 px-6 text-[15px] [&_svg]:size-[18px]",
+  xl: "h-16 gap-2.5 px-8 text-lg [&_svg]:size-5",
+};
+
 export function PrimaryAction({
   className,
   size = "sm",
   ...props
 }: GlassButtonProps) {
   const theme = useGlassTheme();
+  /*
+   * An action that cannot be taken yet is not glass. The kit only fades a disabled button, and
+   * faded tinted glass keeps its rim and reads as a broken control; a flat quiet capsule of the
+   * same size reads as "not yet", and nothing moves when it becomes the real button.
+   */
+  if (props.disabled && !props.asChild) {
+    const {
+      asChild: _asChild,
+      icon,
+      iconPosition = "end",
+      material: _material,
+      pull: _pull,
+      tempo: _tempo,
+      tint: _tint,
+      children,
+      ...rest
+    } = props;
+    return (
+      <button
+        className={cn(
+          "inline-flex shrink-0 cursor-not-allowed select-none items-center justify-center whitespace-nowrap rounded-full bg-inset font-medium text-muted-foreground",
+          DISABLED_SIZE[size],
+          className,
+        )}
+        data-slot="primary-action"
+        type="button"
+        {...rest}
+      >
+        {iconPosition === "start" ? icon : null}
+        {children}
+        {iconPosition === "end" ? icon : null}
+      </button>
+    );
+  }
   return (
     <GlassButton
       className={cn("shrink-0 bg-primary text-primary-foreground", className)}
@@ -275,7 +318,7 @@ export function FormActionBar({
       className={cn("sticky bottom-4 z-10 mt-8", className)}
       data-slot="form-action-bar"
     >
-      <div className="liquid-float flex flex-row flex-wrap items-center justify-end gap-2 rounded-card p-2 pl-4">
+      <div className="liquid-float flex flex-row flex-wrap items-center justify-end gap-2 rounded-card bg-popover p-2 pl-4">
         {status ? (
           <div className="min-w-0 flex-1 basis-40 text-muted-foreground text-sm">
             {status}

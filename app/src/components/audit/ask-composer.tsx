@@ -68,7 +68,8 @@ export function AskComposer({
         placeholder={placeholder}
         value={value}
       />
-      {primary ? (
+      {/* Glass only once there is something to send: faded tinted glass reads as a broken control. */}
+      {primary && !disabled ? (
         <GlassIconButton
           aria-busy={busy}
           aria-label={send}

@@ -514,7 +514,7 @@ export function LearningPage() {
                         : "Off. Settings and conversation assignments are kept."}
                     </ItemDescription>
                   </ItemContent>
-                  <ItemActions>
+                  <ItemActions className="max-sm:self-start max-sm:pt-0.5">
                     <Switch
                       aria-label="Turn on automatic learning and skill delivery"
                       checked={settings.enabled}

@@ -1,4 +1,4 @@
-import { IconKey, IconPlug, IconPlus, IconSparkles } from "@tabler/icons-react";
+import { IconKey, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -30,12 +30,6 @@ import { revokeCredentialMutationOptions } from "@/lib/credentials/mutations";
 import { credentialListQueryOptions } from "@/lib/credentials/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import { queryClient } from "@/query-client";
-
-/** What a provider is called, where the stored name is the id a model key is filed under. */
-const PROVIDER_NAMES: Record<string, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
-};
 
 /**
  * Admin's keys and tokens for this deployment. The personal edition shows the same list as the
@@ -151,21 +145,15 @@ export function CredentialsList({
           <StaggerItem index={index} key={credential.id}>
             <Item size="sm">
               <ItemMedia variant="icon">
-                {credential.kind === "model" ? <IconSparkles /> : <IconPlug />}
+                {/* A key, as a saved login's row above it in the Vault has. */}
+                <IconKey />
               </ItemMedia>
               <ItemContent className="min-w-0">
                 {/* The status rides the name's line, so a phone row is two lines and one button. */}
                 <div className="flex min-w-0 flex-row items-center gap-2">
                   <ItemTitle className="min-w-0">
-                    <span
-                      className="truncate"
-                      title={
-                        PROVIDER_NAMES[credential.provider] ??
-                        credential.provider
-                      }
-                    >
-                      {PROVIDER_NAMES[credential.provider] ??
-                        credential.provider}
+                    <span className="truncate" title={credential.provider}>
+                      {credential.provider}
                     </span>
                   </ItemTitle>
                   <StatusPill
