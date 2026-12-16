@@ -39,22 +39,52 @@
 
   /* Glass edges and depth. */
   --glass-hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
-  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
-  --glass-shadow-1: 0 1px 2px rgb(15 23 42 / 0.04);
-  --glass-shadow-2: 0 8px 28px rgb(15 23 42 / 0.07);
-  --glass-shadow-3: 0 18px 48px rgb(15 23 42 / 0.14);
+  /* Edge light: glass catches light along its top edge and, fainter, all the way round. */
+  --glass-highlight:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  /* Shadows carry a little of the accent, as light through tinted glass does. */
+  --glass-shade: color-mix(in oklch, var(--ring) 35%, rgb(15 23 42));
+  --glass-shadow-1:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
+    0 6px 16px -6px color-mix(in oklch, var(--glass-shade) 10%, transparent);
+  --glass-shadow-2:
+    0 1px 2px color-mix(in oklch, var(--glass-shade) 5%, transparent),
+    0 12px 36px -8px color-mix(in oklch, var(--glass-shade) 14%, transparent);
+  --glass-shadow-3:
+    0 2px 6px color-mix(in oklch, var(--glass-shade) 8%, transparent),
+    0 24px 56px -8px color-mix(in oklch, var(--glass-shade) 26%, transparent);
   --glass-blur-pane: 24px;
   --glass-blur-float: 32px;
   --glass-blur-bar: 20px;
 
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
-  --glass-pane-fill: color-mix(in oklch, var(--background) 82%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--card) 88%, transparent);
-  --glass-float-fill: color-mix(in oklch, var(--popover) 78%, transparent);
+  --glass-pane-fill: color-mix(in oklch, var(--background) 62%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--card) 66%, transparent);
+  /* A card is lit from above: more of its own colour at the top, more of the page at the foot. */
+  --glass-card-surface: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 78%, transparent),
+    color-mix(in oklch, var(--card) 54%, transparent)
+  );
+  --glass-card-surface-hover: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 96%, transparent),
+    color-mix(in oklch, var(--card) 74%, transparent)
+  );
+  --glass-rail-fill: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--card) 46%, transparent),
+    color-mix(in oklch, var(--card) 26%, transparent)
+  );
+  --glass-float-fill: color-mix(in oklch, var(--popover) 74%, transparent);
+  /* The accent, deep enough to carry a white knob or white text. */
+  --glass-accent: color-mix(in oklch, var(--ring) 90%, black);
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
   --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
-  --glass-scrim: rgb(15 23 42 / 0.14);
+  --glass-scrim: color-mix(in oklch, var(--glass-shade) 32%, transparent);
+  --glass-blur-scrim: 10px;
 
   /* Interaction fills: hover, press, selected. */
   --surface-hover: color-mix(in oklch, var(--foreground) 4%, transparent);
@@ -88,55 +118,97 @@
     1
   );
 
-  /* An ambient backdrop of soft washes for glass to bend. Opt in with `.glass-backdrop`. */
+  /*
+   * The ambient backdrop: fields of colour for glass to sit on and bend. Every hue is the skin's
+   * accent turned round the wheel, so a skin that changes `--ring` re-tints the whole window.
+   * Interpolated in oklab, so a wash fades out without a grey band or a seam where two meet.
+   */
+  --wash-a: var(--ring);
+  --wash-b: oklch(from var(--ring) calc(l + 0.08) c calc(h + 58));
+  --wash-c: oklch(from var(--ring) calc(l + 0.1) calc(c * 0.9) calc(h - 62));
+  --wash-d: oklch(from var(--ring) calc(l + 0.12) calc(c * 0.7) calc(h + 150));
   --glass-frame-gradient:
     radial-gradient(
-      ellipse 60% 45% at 12% 0%,
-      color-mix(in oklch, var(--ring) 16%, transparent),
-      transparent 65%
+      ellipse 70% 60% at 0% 0% in oklab,
+      color-mix(in oklab, var(--wash-a) 34%, transparent),
+      transparent
     ),
     radial-gradient(
-      ellipse 50% 45% at 88% 8%,
-      color-mix(in oklch, var(--ring) 11%, transparent),
-      transparent 65%
+      ellipse 60% 55% at 100% 0% in oklab,
+      color-mix(in oklab, var(--wash-b) 26%, transparent),
+      transparent
     ),
     radial-gradient(
-      ellipse 55% 40% at 50% 100%,
-      color-mix(in oklch, var(--muted-foreground) 14%, transparent),
-      transparent 70%
+      ellipse 65% 60% at 100% 100% in oklab,
+      color-mix(in oklab, var(--wash-c) 26%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 0% 100% in oklab,
+      color-mix(in oklab, var(--wash-d) 20%, transparent),
+      transparent
     ),
     var(--sidebar);
 }
 
 .dark {
-  --glass-hairline: rgb(255 255 255 / 0.07);
-  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --glass-shadow-1: 0 1px 2px rgb(0 0 0 / 0.2);
-  --glass-shadow-2: 0 12px 36px rgb(0 0 0 / 0.28);
-  --glass-shadow-3: 0 24px 60px rgb(0 0 0 / 0.45);
-  --glass-pane-fill: color-mix(in oklch, var(--background) 76%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--card) 70%, transparent);
-  --glass-float-fill: color-mix(in oklch, var(--popover) 80%, transparent);
+  --glass-hairline: rgb(255 255 255 / 0.08);
+  --glass-highlight:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03);
+  --glass-shadow-1:
+    0 1px 2px rgb(0 0 0 / 0.2), 0 8px 20px -8px rgb(0 0 0 / 0.3);
+  --glass-shadow-2:
+    0 1px 2px rgb(0 0 0 / 0.2), 0 16px 40px -8px rgb(0 0 0 / 0.36);
+  --glass-shadow-3:
+    0 2px 6px rgb(0 0 0 / 0.3), 0 28px 64px -8px rgb(0 0 0 / 0.55);
+  --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
+  --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+  --glass-card-surface: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 7.5%, transparent),
+    color-mix(in oklch, var(--foreground) 3.5%, transparent)
+  );
+  --glass-card-surface-hover: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 11%, transparent),
+    color-mix(in oklch, var(--foreground) 6%, transparent)
+  );
+  --glass-rail-fill: linear-gradient(
+    to bottom,
+    color-mix(in oklch, var(--foreground) 6%, transparent),
+    color-mix(in oklch, var(--foreground) 2.5%, transparent)
+  );
+  --glass-float-fill: color-mix(in oklch, var(--popover) 72%, transparent);
+  --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
-  --glass-scrim: rgb(0 0 0 / 0.42);
+  --glass-scrim: rgb(0 0 0 / 0.5);
   --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
   --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
+  --wash-c: oklch(from var(--ring) calc(l - 0.1) calc(c * 0.9) calc(h - 62));
+  --wash-d: oklch(from var(--ring) calc(l - 0.14) calc(c * 0.7) calc(h + 150));
   --glass-frame-gradient:
     radial-gradient(
-      ellipse 60% 45% at 12% 0%,
-      color-mix(in oklch, var(--ring) 20%, transparent),
-      transparent 65%
+      ellipse 70% 60% at 0% 0% in oklab,
+      color-mix(in oklab, var(--wash-a) 30%, transparent),
+      transparent
     ),
     radial-gradient(
-      ellipse 50% 45% at 88% 8%,
-      color-mix(in oklch, var(--ring) 12%, transparent),
-      transparent 65%
+      ellipse 60% 55% at 100% 0% in oklab,
+      color-mix(in oklab, var(--wash-b) 22%, transparent),
+      transparent
     ),
     radial-gradient(
-      ellipse 55% 40% at 50% 100%,
-      color-mix(in oklch, var(--muted-foreground) 9%, transparent),
-      transparent 70%
+      ellipse 65% 60% at 100% 100% in oklab,
+      color-mix(in oklab, var(--wash-c) 22%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60% 55% at 0% 100% in oklab,
+      color-mix(in oklab, var(--wash-d) 14%, transparent),
+      transparent
     ),
     var(--sidebar);
 }
@@ -155,6 +227,7 @@
   --color-surface-pressed: var(--surface-pressed);
   --color-surface-selected: var(--surface-selected);
   --color-inset: var(--glass-inset-fill);
+  --color-accent-glass: var(--glass-accent);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
@@ -210,6 +283,16 @@
     background: var(--glass-chrome-fill);
   }
 
+  /*
+   * The sidebar as a sheet of glass standing in the window: clear enough that the backdrop's
+   * colour comes through it, lit along its edge. No blur, for the same reason as `.liquid-pane`.
+   */
+  .liquid-rail {
+    background: var(--glass-rail-fill);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+  }
+
   /* ── L2: the content panel and drawers ───────────────────────────────────────────────────────── */
 
   /* A frosted pane: blurred, translucent, a hairline border and a highlight along its top edge. */
@@ -243,9 +326,150 @@
 
   /* A card on the panel: translucent, hairline, top highlight. No blur, so it is cheap to repeat. */
   .liquid-card {
-    background: var(--glass-card-fill);
+    background: var(--glass-card-surface);
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+
+  /*
+   * A card you can press (a link, a button, a tile in a grid): it brightens under the pointer,
+   * a soft light follows the pointer across it (`.liquid-sheen`), and it gives a little on press.
+   */
+  .liquid-card-interactive,
+  :is(a, button).liquid-card {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      scale var(--dur-fast) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .liquid-card-interactive:hover,
+    :is(a, button).liquid-card:hover {
+      background: var(--glass-card-surface-hover);
+      box-shadow: var(--glass-highlight), var(--glass-shadow-2);
+    }
+  }
+  .liquid-card-interactive:active,
+  :is(a, button).liquid-card:active {
+    scale: 0.985;
+    transition-duration: var(--dur-instant);
+  }
+
+  /*
+   * Light that follows the pointer over a surface, as a highlight slides over glass. The position
+   * comes from `lib/sheen.ts` (one delegated listener); without it the light sits at the top edge.
+   */
+  .liquid-sheen,
+  :is(a, button).liquid-card {
+    position: relative;
+    isolation: isolate;
+  }
+  .liquid-sheen::after,
+  :is(a, button).liquid-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      140px circle at var(--sheen-x, 50%) var(--sheen-y, 0%),
+      color-mix(in oklch, var(--ring) 16%, rgb(255 255 255 / 0.55)),
+      transparent 70%
+    );
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .dark .liquid-sheen::after,
+  .dark :is(a, button).liquid-card::after {
+    background: radial-gradient(
+      160px circle at var(--sheen-x, 50%) var(--sheen-y, 0%),
+      color-mix(in oklch, var(--ring) 22%, rgb(255 255 255 / 0.08)),
+      transparent 70%
+    );
+  }
+  @media (hover: hover) {
+    .liquid-sheen:hover::after,
+    :is(a, button).liquid-card:hover::after {
+      opacity: 1;
+    }
+  }
+
+  /*
+   * Buttons as glass. The primary is tinted glass: the action's colour with a lit top edge, a
+   * soft sheen over its upper half and a shadow in its own colour. The secondary is clear glass.
+   * (The kit's refractive `GlassButton` is `PrimaryButton` in components/liquid: one per view.)
+   */
+  .liquid-button-primary {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.16),
+        rgb(255 255 255 / 0) 55%
+      ),
+      var(--primary);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 -1px 0 rgb(0 0 0 / 0.18),
+      0 1px 2px color-mix(in oklch, var(--primary) 30%, transparent),
+      0 6px 14px -4px color-mix(in oklch, var(--primary) 34%, transparent);
+  }
+  .liquid-button-primary:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.26),
+        rgb(255 255 255 / 0.04) 60%
+      ),
+      var(--primary);
+  }
+  .dark .liquid-button-primary {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.5),
+        rgb(255 255 255 / 0) 60%
+      ),
+      color-mix(in oklch, var(--primary) 90%, var(--ring));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      inset 0 -1px 0 rgb(0 0 0 / 0.12),
+      0 6px 16px -4px rgb(0 0 0 / 0.5);
+  }
+  .dark .liquid-button-primary:hover {
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(255 255 255 / 0.7),
+        rgb(255 255 255 / 0) 70%
+      ),
+      color-mix(in oklch, var(--primary) 82%, var(--ring));
+  }
+  .liquid-button-glass {
+    background: var(--glass-card-surface);
+    border-color: var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+  .liquid-button-glass:hover,
+  .liquid-button-glass[aria-expanded="true"] {
+    background: var(--glass-card-surface-hover);
+  }
+
+  /* The travelling lens of `ui/tabs`: a lit capsule that springs between tabs. */
+  .liquid-tabs-lens {
+    background: var(--glass-card-surface-hover);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+    transition:
+      translate 420ms var(--ease-spring),
+      width 420ms var(--ease-spring),
+      top 420ms var(--ease-spring),
+      height 420ms var(--ease-spring);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .liquid-tabs-lens {
+      transition: none;
+    }
   }
 
   /* A group inside a card. Never a second card: a quiet tonal fill and no border. */
@@ -303,9 +527,25 @@
     color: var(--popover-foreground);
   }
 
-  /* The dimmed page behind a dialog or sheet. No blur: the float above it already has one. */
+  /*
+   * The page behind a dialog or sheet: dimmed and blurred, so nothing behind can be read through
+   * the float and the float is the only thing in focus.
+   */
   .liquid-scrim {
     background: var(--glass-scrim);
+    backdrop-filter: blur(var(--glass-blur-scrim)) saturate(140%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-scrim)) saturate(140%);
+  }
+
+  /*
+   * A float over a blurred scrim (a dialog, a sheet). The scrim has already blurred the page, so
+   * the float does not blur it a second time: it is a denser sheet with the same edge.
+   */
+  .liquid-float-solid {
+    background: color-mix(in oklch, var(--popover) 84%, transparent);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+    color: var(--popover-foreground);
   }
 
   /* A tooltip: a small capsule that takes the popover's colour, not an inverted black one. */
@@ -378,6 +618,33 @@
   .liquid-pop[data-ending-style] {
     transition-duration: var(--dur-exit);
     transition-timing-function: var(--ease-in);
+  }
+
+  /*
+   * A dialog growing out of whatever opened it: it starts small at the opener (`--grow-x/y` from
+   * `ui/dialog`) and springs to the centre; on the way out it sinks a third of the way back.
+   * `transform` only, so the centring (`translate`) on the same element is left alone.
+   */
+  .liquid-dialog {
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      transform 420ms var(--ease-spring);
+  }
+  .liquid-dialog[data-starting-style] {
+    opacity: 0;
+    transform: translate(var(--grow-x, 0px), var(--grow-y, 10px))
+      scale(var(--grow-scale, 0.94));
+  }
+  .liquid-dialog[data-ending-style] {
+    opacity: 0;
+    transform: translate(
+        calc(var(--grow-x, 0px) * 0.3),
+        calc(var(--grow-y, 0px) * 0.3)
+      )
+      scale(0.88);
+    transition:
+      opacity var(--dur-exit) var(--ease-in),
+      transform var(--dur-exit) var(--ease-in);
   }
 
   /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
@@ -463,6 +730,22 @@
     .liquid-pop[data-ending-style] {
       transform: none;
     }
+    .liquid-card-interactive,
+    .liquid-card-interactive:active,
+    :is(a, button).liquid-card:active {
+      scale: 1;
+    }
+    .liquid-dialog {
+      transition: opacity 120ms linear;
+    }
+    .liquid-dialog[data-starting-style],
+    .liquid-dialog[data-ending-style] {
+      transform: none;
+    }
+    .liquid-sheen::after,
+    :is(a, button).liquid-card::after {
+      transition: none;
+    }
   }
 
   /* Without backdrop-filter a blurred surface would be see-through text on text: make it opaque. */
@@ -476,6 +759,9 @@
     .liquid-float,
     .liquid-tooltip {
       background: var(--popover);
+    }
+    .liquid-scrim {
+      background: color-mix(in oklch, var(--glass-shade) 55%, transparent);
     }
     .liquid-bar {
       background: var(--background);
