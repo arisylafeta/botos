@@ -1,16 +1,19 @@
 import type { EyewearId, TopperId } from './accessories';
-import { type Block, makeBlock } from './cycles';
+import { type Block, clampDuration } from './cycles';
 import { DEFAULT_EXPRESSION, type ExpressionId } from './expressions';
-import { DEFAULT_FACE_STYLE, type FaceStyleId } from './face';
-import { DEFAULT_FINISH, type FinishId } from './finishes';
+import { FACE_STYLES, type FaceStyleId } from './face';
+import type { FinishId } from './finishes';
 import {
+  COLOR_BY_ID,
   COLORS,
   type ColorId,
   DEFAULT_COLOR,
   DEFAULT_SHAPE,
+  SHAPE_BY_ID,
   SHAPES,
   type ShapeId,
 } from './skins';
+import type { StateId } from './states';
 
 /** High-level BotOS agent lifecycle status mapped to live animation cycles. */
 export type AgentStatus =
@@ -32,60 +35,159 @@ export interface BotAvatarStyle {
   topper: TopperId;
 }
 
+/**
+ * Preferred BotOS 5B non-pill shapes and pastel palette.
+ * Resolved dynamically against `SHAPE_BY_ID` / `COLOR_BY_ID` so this module
+ * stays type-safe and merges cleanly with AV-2's expanded skin catalog.
+ */
+const PREFERRED_BOTOS_SHAPES: readonly string[] = [
+  'squircle',
+  'dome',
+  'hexagon',
+  'diamond',
+  'cloud',
+  'circle',
+];
+
+const PREFERRED_BOTOS_COLORS: readonly string[] = [
+  'cream',
+  'mint',
+  'apricot',
+  'lilac',
+  'sky',
+  'butter',
+  'coral',
+];
+
+/** Weighted topper pool: ~57% clean silhouette, ~43% playful topper. */
+const TOPPER_POOL: readonly TopperId[] = [
+  'none',
+  'none',
+  'none',
+  'none',
+  'tuft',
+  'antenna',
+  'headphones',
+];
+
+/** Friendly resting expressions for seeded bots. */
+const EXPRESSION_POOL: readonly ExpressionId[] = [
+  'neutre',
+  'neutre',
+  'attentif',
+  'curieux',
+];
+
+/** FNV-1a 32-bit hash with avalanche finalizer for well-distributed bit slices. */
 function hashSeed(seed: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);
     h = Math.imul(h, 16777619) >>> 0;
   }
-  return h;
+  // Murmur3-style avalanche so adjacent seeds spread cleanly across all slots
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+function resolveShapePool(): ShapeId[] {
+  const preferred = PREFERRED_BOTOS_SHAPES.map(
+    (id) => SHAPE_BY_ID.get(id)?.id
+  ).filter((id): id is ShapeId => Boolean(id) && id !== 'capsule');
+  if (preferred.length >= 4) return preferred;
+  return SHAPES.filter((s) => s.id !== 'capsule').map((s) => s.id);
+}
+
+function resolveColorPool(): ColorId[] {
+  const preferred = PREFERRED_BOTOS_COLORS.map(
+    (id) => COLOR_BY_ID.get(id)?.id
+  ).filter((id): id is ColorId => Boolean(id));
+  if (preferred.length >= 4) return preferred;
+  return COLORS.map((c) => c.id);
 }
 
 /**
  * Deterministically derive an avatar style from any seed string (e.g. bot id).
  *
- * Excludes `'capsule'` from the shape pool.
- * AV-1 stub: deterministic baseline over available shapes/colors. AV-3 upgrades
- * with the full BotOS 5B shape, palette, finish, face style, and accessory pool.
+ * - Never selects `'capsule'` (pill).
+ * - Selects harmonious combinations of shape, color, expressive face style,
+ *   `'matte-3d'` finish, `'none'` eyewear (pair with `darkModeGlasses` for dark mode),
+ *   and an occasional topper (`'none' | 'tuft' | 'antenna' | 'headphones'`).
+ * - Optional `overrides` cleanly replace any subset of the derived style.
  */
-export function avatarFromSeed(seed: string): BotAvatarStyle {
-  const h = hashSeed(seed || 'botos');
-  const pool = SHAPES.filter((s) => s.id !== 'capsule');
-  const shape = pool[h % pool.length]?.id ?? (DEFAULT_SHAPE as ShapeId);
-  const color =
-    COLORS[(h >>> 8) % COLORS.length]?.id ?? (DEFAULT_COLOR as ColorId);
+export function avatarFromSeed(
+  seed: string,
+  overrides?: Partial<BotAvatarStyle>
+): BotAvatarStyle {
+  const normalized = seed || 'botos';
+  const h1 = hashSeed(normalized);
+  const h2 = hashSeed(`${normalized}:face`);
 
-  return {
+  const shapePool = resolveShapePool();
+  const colorPool = resolveColorPool();
+
+  const shape = shapePool[h1 % shapePool.length] ?? (DEFAULT_SHAPE as ShapeId);
+  const color =
+    colorPool[(h1 >>> 8) % colorPool.length] ?? (DEFAULT_COLOR as ColorId);
+  const faceStyle = FACE_STYLES[h2 % FACE_STYLES.length] ?? 'oval';
+  const topper = TOPPER_POOL[(h2 >>> 6) % TOPPER_POOL.length] ?? 'none';
+  const expression =
+    EXPRESSION_POOL[(h2 >>> 12) % EXPRESSION_POOL.length] ??
+    (DEFAULT_EXPRESSION as ExpressionId);
+
+  const base: BotAvatarStyle = {
     shape,
     color,
-    finish: DEFAULT_FINISH,
-    faceStyle: DEFAULT_FACE_STYLE,
-    expression: DEFAULT_EXPRESSION as ExpressionId,
+    finish: 'matte-3d',
+    faceStyle,
+    expression,
     eyewear: 'none',
-    topper: 'none',
+    topper,
+  };
+
+  return overrides ? { ...base, ...overrides } : base;
+}
+
+function block(state: StateId, seconds: number): Block {
+  return {
+    state,
+    duration: clampDuration(state, seconds),
   };
 }
 
 /**
  * Map a BotOS `AgentStatus` to a looping animation block sequence.
  *
- * AV-1 stub: maps each status to a valid upstream state block. AV-3 refines
- * multi-block choreography per status.
+ * - `idle`: calm resting cycle with natural blinks + subtle curious glance/wink
+ * - `working`: gentle floating/orbiting rings + active eye movement (`swirl` / `wide` / `wink` / `idle`)
+ * - `thinking`: pulsing thinking dots + attentive eye movement + gentle swirl
+ * - `speaking`: expressive happy/attentive rhythm (`play` / `wink` / `wide`)
+ * - `error`: brief surprised/alert state (`alert` / `wide`)
+ * - `sleeping`: calm bobbing sleep state (`sleep`)
  */
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
-    case 'thinking':
-      return [makeBlock('thinking')];
     case 'working':
-      return [makeBlock('orbit')];
+      return [
+        block('swirl', 1.4),
+        block('wide', 1.4),
+        block('wink', 1.2),
+        block('idle', 1.4),
+      ];
+    case 'thinking':
+      return [block('thinking', 2.6), block('wide', 1.5), block('swirl', 1.3)];
     case 'speaking':
-      return [makeBlock('play')];
+      return [block('play', 2.0), block('wink', 1.4), block('wide', 1.4)];
     case 'error':
-      return [makeBlock('alert')];
+      return [block('alert', 2.4), block('wide', 1.6)];
     case 'sleeping':
-      return [makeBlock('sleep')];
+      return [block('sleep', 2.8)];
     case 'idle':
     default:
-      return [makeBlock('idle')];
+      return [block('idle', 3.6), block('wink', 1.4), block('idle', 4.0)];
   }
 }
