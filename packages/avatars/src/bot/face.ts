@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from 'react';
-import type { BotFrame } from './engine';
-import { clamp, createRng, loopNoise } from './math';
+import type { BotFrame, RenderedEye } from './engine';
+import { clamp, createRng, loopNoise, r2 } from './math';
+import { capsulePath } from './shape';
 
 /**
  * Les yeux sont peints sur une sphere, pas poses a plat.
@@ -207,20 +208,226 @@ export interface FaceLayerProps {
   simplify: boolean;
 }
 
+interface EyePairMetrics {
+  mx: number;
+  my: number;
+  span: number;
+  angleDeg: number;
+  /** Unit vector pointing "down" relative to the tilted eye line. */
+  downX: number;
+  downY: number;
+  alpha: number;
+}
+
 /**
- * Direct layered face renderer painted on top of the body surface.
- *
- * AV-1 provides the clean direct-layered oval baseline (replacing upstream's
- * `<mask>` eye cutout). AV-3 extends this with `kaomoji`, `terminal`, `glossy`
- * styles, catchlights, and small-size simplification.
+ * Compute midpoint, span, roll-projected angle, and downward normal from the
+ * two projected eyes so mouths and marks track gaze and head roll smoothly.
  */
-export function renderFaceLayer(props: FaceLayerProps): ReactNode {
-  const { frame, inkColor } = props;
-  if (!frame.eyes.length) return null;
+function eyePairMetrics(
+  eyes: RenderedEye[],
+  fallbackRoll: number
+): EyePairMetrics | null {
+  if (eyes.length < 2) return null;
+  const e0 = eyes[0]!;
+  const e1 = eyes[1]!;
+  const left = e0.x <= e1.x ? e0 : e1;
+  const right = e0.x <= e1.x ? e1 : e0;
+  const dx = right.x - left.x;
+  const dy = right.y - left.y;
+  const span = Math.hypot(dx, dy);
+  const rad = span > 1 ? Math.atan2(dy, dx) : (fallbackRoll * Math.PI) / 180;
+  return {
+    mx: (left.x + right.x) / 2,
+    my: (left.y + right.y) / 2,
+    span: Math.max(span, 18),
+    angleDeg: (rad * 180) / Math.PI,
+    downX: -Math.sin(rad),
+    downY: Math.cos(rad),
+    alpha: Math.min(left.alpha, right.alpha),
+  };
+}
+
+/** Happy upward-curving `^` arc in local eye coordinates (squashes cleanly on blink). */
+function renderCurvedEye(
+  eye: RenderedEye,
+  index: number,
+  inkColor: string,
+  scale: number
+): ReactNode {
+  const rx = clamp(eye.w * 0.62, scale * 0.1, scale * 0.22);
+  const ry = clamp(eye.h * 0.26, scale * 0.04, scale * 0.12);
+  const strokeWidth = clamp(scale * 0.056, 4.2, 7.2);
+  const d = `M ${r2(-rx)} ${r2(ry * 0.55)} Q 0 ${r2(-ry * 1.15)} ${r2(rx)} ${r2(ry * 0.55)}`;
+
+  return createElement('path', {
+    key: `eye-${index}`,
+    'data-part': 'curved-eye',
+    d,
+    transform: eye.matrix,
+    opacity: eye.alpha,
+    fill: 'none',
+    stroke: inkColor,
+    strokeWidth: r2(strokeWidth),
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+  });
+}
+
+/** Glossy wide eye with crisp upper-right white catchlight dot (fades on blink). */
+function renderGlossyEye(
+  eye: RenderedEye,
+  index: number,
+  inkColor: string,
+  simplify: boolean
+): ReactNode {
+  const wideW = eye.w * 1.16;
+  const d = capsulePath(wideW, eye.h);
+  const showCatchlight = eye.open > 0.32;
+  const catchR = clamp(Math.min(wideW, eye.h) * 0.23, 2.0, 7.0);
+  const cx = wideW * 0.17;
+  const cy = -eye.h * 0.21;
 
   return createElement(
     'g',
-    { 'data-layer': 'face' },
+    {
+      key: `eye-${index}`,
+      transform: eye.matrix,
+      opacity: eye.alpha,
+    },
+    createElement('path', {
+      d,
+      fill: inkColor,
+    }),
+    showCatchlight
+      ? createElement('circle', {
+          'data-part': 'catchlight',
+          cx: r2(cx),
+          cy: r2(cy),
+          r: r2(catchR),
+          fill: '#ffffff',
+        })
+      : null,
+    showCatchlight && !simplify
+      ? createElement('circle', {
+          'data-part': 'catchlight-secondary',
+          cx: r2(-wideW * 0.15),
+          cy: r2(eye.h * 0.18),
+          r: r2(catchR * 0.44),
+          fill: '#ffffff',
+          opacity: 0.62,
+        })
+      : null
+  );
+}
+
+/**
+ * Direct layered face renderer painted on top of the body surface.
+ *
+ * Supports four styles:
+ * - `oval`: classic bloub capsule eyes in `inkColor`
+ * - `kaomoji`: curved `^ ^` eyes (or glossy wide eyes) + gaze-tracked `ω` mouth
+ * - `terminal`: curved `^ ^` eyes + gaze-tracked `>_` prompt mark
+ * - `glossy`: bright wide eyes with upper-right white catchlight dots
+ *
+ * When `simplify` (`size < 24`) is true, tiny mouth/prompt marks are omitted
+ * so small thumbnails stay crisp.
+ */
+export function renderFaceLayer(props: FaceLayerProps): ReactNode {
+  const { frame, faceStyle, expression, inkColor, simplify } = props;
+  if (!frame.eyes.length) return null;
+
+  if (faceStyle === 'glossy') {
+    return createElement(
+      'g',
+      { 'data-layer': 'face', 'data-face-style': 'glossy' },
+      frame.eyes.map((eye, i) => renderGlossyEye(eye, i, inkColor, simplify))
+    );
+  }
+
+  if (faceStyle === 'kaomoji') {
+    const pair = eyePairMetrics(frame.eyes, frame.gaze.roll);
+    const useWideDots = expression === 'surpris' || expression === 'excite';
+
+    const eyeNodes = frame.eyes.map((eye, i) =>
+      useWideDots || eye.w > frame.scale * 0.34
+        ? renderGlossyEye(eye, i, inkColor, simplify)
+        : renderCurvedEye(eye, i, inkColor, frame.scale)
+    );
+
+    let mouthNode: ReactNode = null;
+    if (!simplify && pair && pair.alpha > 0.1) {
+      const drop = clamp(pair.span * 0.34, 12, 22);
+      const cx = pair.mx + pair.downX * drop;
+      const cy = pair.my + pair.downY * drop;
+      const mw = clamp(pair.span * 0.22, 7.5, 15);
+      const mh = mw * 0.56;
+      const strokeWidth = clamp(mw * 0.34, 3.2, 5.2);
+      const d = `M ${r2(-mw)} ${r2(-mh * 0.25)} Q ${r2(-mw * 0.5)} ${r2(mh)} 0 ${r2(-mh * 0.1)} Q ${r2(mw * 0.5)} ${r2(mh)} ${r2(mw)} ${r2(-mh * 0.25)}`;
+
+      mouthNode = createElement('path', {
+        key: 'kaomoji-mouth',
+        'data-part': 'kaomoji-mouth',
+        d,
+        transform: `translate(${r2(cx)} ${r2(cy)}) rotate(${r2(pair.angleDeg)})`,
+        fill: 'none',
+        stroke: inkColor,
+        strokeWidth: r2(strokeWidth),
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        opacity: pair.alpha,
+      });
+    }
+
+    return createElement(
+      'g',
+      { 'data-layer': 'face', 'data-face-style': 'kaomoji' },
+      eyeNodes,
+      mouthNode
+    );
+  }
+
+  if (faceStyle === 'terminal') {
+    const pair = eyePairMetrics(frame.eyes, frame.gaze.roll);
+    const eyeNodes = frame.eyes.map((eye, i) =>
+      renderCurvedEye(eye, i, inkColor, frame.scale)
+    );
+
+    let promptNode: ReactNode = null;
+    if (!simplify && pair && pair.alpha > 0.1) {
+      const drop = clamp(pair.span * 0.36, 13, 23);
+      const cx = pair.mx + pair.downX * drop;
+      const cy = pair.my + pair.downY * drop;
+      const u = clamp(pair.span * 0.18, 6.2, 12.5);
+      const strokeWidth = clamp(u * 0.38, 3.0, 4.8);
+      // Crisp `>_` chevron + underscore centered at (0, 0)
+      const d = `M ${r2(-u * 1.05)} ${r2(-u * 0.48)} L ${r2(-u * 0.22)} 0 L ${r2(-u * 1.05)} ${r2(u * 0.48)} M ${r2(u * 0.12)} ${r2(u * 0.48)} L ${r2(u * 1.1)} ${r2(u * 0.48)}`;
+
+      promptNode = createElement('path', {
+        key: 'terminal-prompt',
+        'data-part': 'terminal-prompt',
+        d,
+        transform: `translate(${r2(cx)} ${r2(cy)}) rotate(${r2(pair.angleDeg)})`,
+        fill: 'none',
+        stroke: inkColor,
+        strokeWidth: r2(strokeWidth),
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        opacity: pair.alpha,
+      });
+    }
+
+    return createElement(
+      'g',
+      { 'data-layer': 'face', 'data-face-style': 'terminal' },
+      eyeNodes,
+      promptNode
+    );
+  }
+
+  // Default: 'oval'
+  return createElement(
+    'g',
+    { 'data-layer': 'face', 'data-face-style': 'oval' },
     frame.eyes.map((eye, i) =>
       createElement('path', {
         key: i,
