@@ -141,6 +141,19 @@
         "typescript": "^5.9.3",
       },
     },
+    "packages/avatars": {
+      "name": "botos-avatars",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/react": "^19.2.0",
+        "@types/react-dom": "^19.2.0",
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
+      },
+      "peerDependencies": {
+        "react": ">=18",
+      },
+    },
     "server": {
       "name": "server",
       "version": "0.0.0",
@@ -1333,6 +1346,8 @@
     "boring-avatars": ["boring-avatars@2.0.4", "", { "peerDependencies": { "react": ">=18.0.0", "react-dom": ">=18.0.0" } }, "sha512-xhZO/w/6aFmRfkaWohcl2NfyIy87gK5SBbys8kctZeTGF1Apjpv/10pfUuv+YEfVPkESU/h2Y6tt/Dwp+bIZPw=="],
 
     "botos": ["botos@workspace:cli"],
+
+    "botos-avatars": ["botos-avatars@workspace:packages/avatars"],
 
     "bowser": ["bowser@2.15.1", "", {}, "sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ=="],
 

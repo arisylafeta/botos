@@ -41,6 +41,8 @@ describe("OpenBot workspace", () => {
       "management-agent": "@openbot/management-agent",
       // The published `botos` npm CLI (npx botos setup).
       cli: "botos",
+      // The standalone `botos-avatars` React SVG avatar package.
+      "packages/avatars": "botos-avatars",
     };
 
     expect(manifest.workspaces).toEqual(Object.keys(names));

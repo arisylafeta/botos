@@ -11,7 +11,8 @@
     "toolkit",
     "extension",
     "management-agent",
-    "cli"
+    "cli",
+    "packages/avatars"
   ],
   "scripts": {
     "build": "bun run generate:app-config && bun run --filter '*' build",

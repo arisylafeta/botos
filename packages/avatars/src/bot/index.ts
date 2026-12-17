@@ -1,0 +1,82 @@
+/**
+ * Public surface of the bot engine: catalogs, finishes, accessories, seeding & playback helpers.
+ */
+
+export {
+  type AvatarTheme,
+  DEFAULT_EYEWEAR,
+  DEFAULT_TOPPER,
+  EYEWEAR_OPTIONS,
+  type EyewearId,
+  type EyewearProps,
+  renderEyewear,
+  renderTopper,
+  TOPPER_OPTIONS,
+  type TopperId,
+  type TopperProps,
+} from './accessories';
+export {
+  type Block,
+  blockAt,
+  clampDuration,
+  type Cycle,
+  defaultCycle,
+  makeBlock,
+  MAX_BLOCK,
+  MIN_BLOCK,
+  minDurationOf,
+  offsetOf,
+  STEP,
+  totalDuration,
+} from './cycles';
+export {
+  BotEngine,
+  type BotFrame,
+  type Look,
+  type RenderedEye,
+} from './engine';
+export {
+  type BotExpression,
+  DEFAULT_EXPRESSION,
+  EXPRESSION_BY_ID,
+  type ExpressionId,
+  EXPRESSIONS,
+} from './expressions';
+export {
+  DEFAULT_FACE_STYLE,
+  FACE_STYLES,
+  type FaceLayerProps,
+  type FaceStyleId,
+  type HeadGaze,
+  renderFaceLayer,
+} from './face';
+export {
+  DEFAULT_FINISH,
+  FINISHES,
+  type FinishId,
+  renderBodySurface,
+  renderFinishDefs,
+} from './finishes';
+export type { GazeScript } from './gaze';
+export { DEMI_VIEWBOX, RAYON } from './repere';
+export {
+  type AgentStatus,
+  avatarFromSeed,
+  type BotAvatarStyle,
+  statusToCycle,
+} from './seed';
+export type { Silhouette } from './shape';
+export {
+  type BotColor,
+  type BotShape,
+  COLOR_BY_ID,
+  type ColorId,
+  COLORS,
+  DEFAULT_COLOR,
+  DEFAULT_SHAPE,
+  mixHex,
+  SHAPE_BY_ID,
+  type ShapeId,
+  SHAPES,
+} from './skins';
+export { POSES, SEQUENCE, STATE_BY_ID, type StateId, STATES } from './states';
