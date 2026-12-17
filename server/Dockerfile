@@ -23,11 +23,9 @@ COPY tsconfig.base.json tsconfig.base.json
 COPY bunfig.toml bunfig.toml
 COPY app/package.json app/package.json
 COPY server/package.json server/package.json
-COPY worker/package.json worker/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
-COPY intelligence-lite/package.json intelligence-lite/package.json
 RUN bun install --frozen-lockfile
 
 
@@ -62,10 +60,6 @@ COPY --from=deps /app/server/node_modules server/node_modules
 COPY --from=deps /app/toolkit/node_modules toolkit/node_modules
 # shared files import zod at runtime, and the isolated install resolves it from shared/node_modules
 COPY --from=deps /app/shared/node_modules shared/node_modules
-# The worker's own `node_modules` holds one thing, the link to `@openbot/shared`, and without it the
-# first import in `worker/src/env.ts` fails. The install is isolated: each workspace resolves through
-# the folder beside its own manifest, so the server's copy of that link is no use to the worker.
-COPY --from=deps /app/worker/node_modules worker/node_modules
 
 COPY server server
 COPY shared shared
@@ -76,11 +70,6 @@ COPY shared shared
 COPY agent-computer/src/egress.ts agent-computer/src/egress.ts
 COPY toolkit toolkit
 COPY examples examples
-# Its source and manifest, not its tests. Run it with `bun ../worker/src/index.ts` from the working
-# directory below; it reaches the server's source by relative import, so it needs `server/` beside
-# it, which is already here.
-COPY worker/package.json worker/package.json
-COPY worker/src worker/src
 
 # The built app, served by the process below. `APP_DIST_DIR` is what turns that on, so an image
 # without this layer is still a working API.

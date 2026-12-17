@@ -1,4 +1,4 @@
-import { type Started, startServer } from "../src/server";
+import { type Started, startServer } from "../../src/threads/server";
 
 export function databaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;

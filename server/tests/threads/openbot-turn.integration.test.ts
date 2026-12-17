@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { RunAgentInput } from "@ag-ui/client";
 import { LLMock } from "@copilotkit/aimock";
-import { createActorAgentResolver } from "../../server/src/agents/agent-resolver";
-import { createAgentFetch } from "../../server/src/agents/endpoint";
-import { loadConfig } from "../../server/src/config";
+import { createActorAgentResolver } from "../../src/agents/agent-resolver";
+import { createAgentFetch } from "../../src/agents/endpoint";
+import { loadConfig } from "../../src/config";
 import {
   mountCopilotRuntime,
   registeredAgentFromRow,
-} from "../../server/src/copilot";
-import { reportIntelligenceEntitlement } from "../../server/src/intelligence-entitlement-check";
-import { testEnvironment } from "../../server/tests/support/environment";
+} from "../../src/copilot";
+import { reportIntelligenceEntitlement } from "../../src/intelligence-entitlement-check";
+import { testEnvironment } from "../support/environment";
 import { boot, frameQueue } from "./harness";
 
 /**
@@ -124,7 +124,7 @@ async function framesUntil(
 test("one chat turn streams, replays, and stops", async () => {
   const warnings: string[] = [];
   const { createIntelligenceClient } = await import(
-    "../../server/src/intelligence-client"
+    "../../src/intelligence-client"
   );
   const intelligence = createIntelligenceClient({
     apiUrl: lite.url,

@@ -579,6 +579,11 @@ export type LearningContainerCredentials = {
   setupSelfHosted?: () => Promise<void>;
   /** Whether to try the CLI when nobody is there. Default true; the server passes `cliLoginPresent()`. */
   cliLogin?: boolean;
+  /**
+   * True when running on the embedded thread/WS engine (`server/src/threads/`).
+   * Embedded threads do not use CopilotKit Cloud or the CopilotKit CLI (`copilotkit-auth`).
+   */
+  embedded?: boolean;
 };
 
 /**
@@ -590,6 +595,7 @@ export type LearningContainerCredentials = {
 export async function createLearningContainer(
   input: LearningContainerCredentials & { container?: LearningContainerSpec },
 ): Promise<"created" | "present" | "skipped"> {
+  if (input.embedded) return "skipped";
   const run = input.run ?? runCli;
   const container = input.container ?? OPENBOT_CONTAINER;
   // The operator's fallback is to create the shared default by hand; it only applies to that container.
@@ -701,6 +707,7 @@ export async function createLearningContainer(
 export async function ensureLearningContainer(
   input: LearningContainerCredentials,
 ): Promise<EnsureContainerResult> {
+  if (input.embedded) return "skipped";
   const found = await input.key.probe(OPENBOT_CONTAINER.id);
   if (found === "present") return "present";
   if (found === "not_entitled") {

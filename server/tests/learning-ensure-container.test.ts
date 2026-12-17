@@ -431,4 +431,41 @@ describe("creating a container with the runtime key", () => {
       ensureLearningContainer(credentials(serve("learning-off"))),
     ).rejects.toThrow("Learning is switched off in the backend");
   });
+
+  test("never invokes CopilotKit CLI or probes when running on embedded threads", async () => {
+    let cliCalled = false;
+    let probeCalled = false;
+    let createCalled = false;
+    const embeddedKey: KeyIntelligence = {
+      probe: async () => {
+        probeCalled = true;
+        return "absent";
+      },
+      project: async () => {
+        throw new Error("should not query project identity on embedded threads");
+      },
+      create: async () => {
+        createCalled = true;
+        return "created";
+      },
+    };
+    const embeddedInput = {
+      directory: tmpdir(),
+      apiUrl: MANAGED_API,
+      nonInteractive: true,
+      embedded: true,
+      cliLogin: true,
+      key: embeddedKey,
+      run: async () => {
+        cliCalled = true;
+        return { exitCode: 0, stdout: "" };
+      },
+    };
+
+    expect(await ensureLearningContainer(embeddedInput)).toBe("skipped");
+    expect(await createLearningContainer(embeddedInput)).toBe("skipped");
+    expect(cliCalled).toBe(false);
+    expect(probeCalled).toBe(false);
+    expect(createCalled).toBe(false);
+  });
 });

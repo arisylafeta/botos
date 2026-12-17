@@ -3,6 +3,7 @@
  * for durable threads and memory. Configuration the product cannot function without belongs at the
  * boot boundary.
  */
+import { randomBytes } from "node:crypto";
 import { intelligenceApiKey } from "@openbot/shared/intelligence-key";
 import {
   isLearningContainerId,
@@ -58,6 +59,15 @@ export type IntelligenceSettings = {
    * `browserGatewayWsUrl` is its own address for it. See `intelligence-gateway-proxy.ts`.
    */
   gatewayProxy?: true;
+  /**
+   * True when `INTELLIGENCE_API_URL` is unset and the server runs the embedded thread/memory/WS
+   * engine (`server/src/threads/`) inside the same Bun process.
+   */
+  embedded?: true;
+  /** Postgres schema used by the embedded thread/WS engine (defaults to `intelligence_lite`). */
+  embeddedSchema?: string;
+  /** Loopback port for the embedded thread/WS engine (`0` = ephemeral loopback port). */
+  embeddedPort?: number;
 };
 
 export type DockerComputerConfig = {
@@ -1163,18 +1173,42 @@ function oktaAuth(
   return { ...client, issuer };
 }
 
+const EMBEDDED_SCHEMA_PATTERN = /^[a-z_][a-z0-9_]*$/;
+
+function embeddedThreadsSchema(environment: Environment): string {
+  const schema = optional(environment, "INTELLIGENCE_SCHEMA") ?? "intelligence_lite";
+  if (!EMBEDDED_SCHEMA_PATTERN.test(schema) || schema.length > 63) {
+    throw new Error(
+      "INTELLIGENCE_SCHEMA must be a lowercase identifier of at most 63 characters.",
+    );
+  }
+  return schema;
+}
+
+function embeddedThreadsPort(environment: Environment): number {
+  const raw =
+    optional(environment, "THREADS_PORT") ??
+    optional(environment, "INTELLIGENCE_EMBEDDED_PORT");
+  if (raw === undefined) return 0;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error("THREADS_PORT must be an integer from 0 to 65535.");
+  }
+  return port;
+}
+
 /**
- * Resolve the Intelligence contract, or refuse to start.
+ * Resolve the thread/WS engine contract.
  *
- * The three addressing values are required together. A partial set is the more dangerous shape than
- * none at all: it means somebody intended to configure Intelligence and got it wrong, so failing on
- * the partial set alone (as this did) let a completely unconfigured deployment through as if that
- * were a choice.
+ * When neither `INTELLIGENCE_API_URL` nor `INTELLIGENCE_GATEWAY_WS_URL` is set, BotOS boots on the
+ * embedded `server/src/threads/` engine bound to loopback with an auto-generated internal bearer
+ * token and the in-process `/api/intelligence/client` WS proxy enabled — zero external cloud or
+ * `COPILOTKIT_*` env vars required.
  *
- * COPILOTKIT_LICENSE_TOKEN IS NO LONGER ONE OF THEM. Managed Intelligence issues a single project
- * key and derives entitlement from it, and requiring a second credential here sent people hunting
- * for a token the platform had stopped handing out. It is still read and still forwarded when a
- * deployment sets one, which is what a self-hosted Intelligence with its own licence needs.
+ * When an external `INTELLIGENCE_API_URL` or `INTELLIGENCE_GATEWAY_WS_URL` IS set, all three
+ * external addressing values (`INTELLIGENCE_API_URL`, `INTELLIGENCE_GATEWAY_WS_URL`, and
+ * `CPK_INTELLIGENCE_API_KEY` / `INTELLIGENCE_API_KEY`) are required together so a partial external
+ * configuration still fails loudly at boot.
  */
 function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
   const settings = {
@@ -1183,6 +1217,60 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
     apiKey: intelligenceApiKey(environment),
     licenseToken: optional(environment, "COPILOTKIT_LICENSE_TOKEN"),
   };
+
+  /*
+   * Optional, and only ever a second address for the same gateway. The browser opens the gateway
+   * itself, at the address `/info` gives it, so a server that reaches Intelligence somewhere the
+   * browser cannot follow names the browser's address here.
+   */
+  const browserGatewayWsUrl = url(
+    environment,
+    "INTELLIGENCE_BROWSER_GATEWAY_WS_URL",
+  );
+
+  /*
+   * Or BotOS carries the browser's socket itself, for an embedded or in-cluster engine that only
+   * the server can reach.
+   */
+  const gatewayProxyRaw = optional(environment, "INTELLIGENCE_GATEWAY_PROXY");
+  const gatewayProxy = onOrOff(environment, "INTELLIGENCE_GATEWAY_PROXY");
+  if (gatewayProxy && browserGatewayWsUrl) {
+    throw new Error(
+      "INTELLIGENCE_GATEWAY_PROXY=on and INTELLIGENCE_BROWSER_GATEWAY_WS_URL both say where the browser reaches the Intelligence gateway. Set one of them.",
+    );
+  }
+
+  const publicUrl =
+    optional(environment, "BOTOS_PUBLIC_URL") ??
+    optional(environment, "OPENBOT_PUBLIC_URL");
+
+  if (!settings.apiUrl && !settings.gatewayWsUrl) {
+    const embeddedSchema = embeddedThreadsSchema(environment);
+    const embeddedPort = embeddedThreadsPort(environment);
+    const useGatewayProxy =
+      gatewayProxy || (gatewayProxyRaw === undefined && !browserGatewayWsUrl);
+    return {
+      mode: "intelligence",
+      durableHistory: true,
+      intelligence: {
+        apiUrl: `http://127.0.0.1:${embeddedPort}`,
+        gatewayWsUrl: `ws://127.0.0.1:${embeddedPort}`,
+        apiKey: settings.apiKey ?? randomBytes(32).toString("hex"),
+        ...(settings.licenseToken ? { licenseToken: settings.licenseToken } : {}),
+        embedded: true as const,
+        embeddedSchema,
+        embeddedPort,
+        ...(useGatewayProxy
+          ? {
+              browserGatewayWsUrl: proxiedClientSocketUrl(publicUrl),
+              gatewayProxy: true as const,
+            }
+          : browserGatewayWsUrl
+            ? { browserGatewayWsUrl }
+            : {}),
+      },
+    };
+  }
 
   const missing = Object.entries({
     INTELLIGENCE_API_URL: settings.apiUrl,
@@ -1198,31 +1286,6 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
     );
   }
 
-  /*
-   * Optional, and only ever a second address for the same gateway. The browser opens the gateway
-   * itself, at the address `/info` gives it, so a server that reaches Intelligence somewhere the
-   * browser cannot follow names the browser's address here. The server in OpenBot Desktop's
-   * container does: it reaches local Intelligence at `host.docker.internal`, and the window on the
-   * host reaches the same gateway at `localhost`. Unset, the browser is given `gatewayWsUrl`, as
-   * before.
-   */
-  const browserGatewayWsUrl = url(
-    environment,
-    "INTELLIGENCE_BROWSER_GATEWAY_WS_URL",
-  );
-
-  /*
-   * Or OpenBot carries the browser's socket itself, for an Intelligence that only OpenBot can reach:
-   * one in the same cluster, behind a `kubectl port-forward` or a single Ingress host. The browser
-   * is then told OpenBot's own address for it, so naming a second one as well is a contradiction.
-   */
-  const gatewayProxy = onOrOff(environment, "INTELLIGENCE_GATEWAY_PROXY");
-  if (gatewayProxy && browserGatewayWsUrl) {
-    throw new Error(
-      "INTELLIGENCE_GATEWAY_PROXY=on and INTELLIGENCE_BROWSER_GATEWAY_WS_URL both say where the browser reaches the Intelligence gateway. Set one of them.",
-    );
-  }
-
   return {
     mode: "intelligence",
     durableHistory: true,
@@ -1230,9 +1293,7 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
       ...(settings as IntelligenceSettings),
       ...(gatewayProxy
         ? {
-            browserGatewayWsUrl: proxiedClientSocketUrl(
-              optional(environment, "OPENBOT_PUBLIC_URL"),
-            ),
+            browserGatewayWsUrl: proxiedClientSocketUrl(publicUrl),
             gatewayProxy: true as const,
           }
         : browserGatewayWsUrl
