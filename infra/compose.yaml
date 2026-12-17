@@ -1,0 +1,136 @@
+# BotOS production stack.
+#
+#   docker compose up -d                       postgres + botos on 127.0.0.1:${BOTOS_PORT:-3200}
+#   docker compose --profile caddy up -d       + automatic HTTPS for ${BOTOS_DOMAIN}
+#   docker compose --profile computer up -d    + the agent-computer sandbox
+#
+# Or set COMPOSE_PROFILES=caddy,computer in .env and run plain `docker compose up -d`.
+# Settings come from .env beside this file (see .env.example). To build the images from this
+# checkout instead of pulling them, add `-f compose.build.yaml`.
+
+name: botos
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: botos
+      POSTGRES_USER: botos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U botos -d botos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No published port. Only `botos` shares this network, so nothing a Bot runs can reach it.
+    networks:
+      - data
+    logging: *logging
+
+  # One process: API, web app, thread/WS engine, startup migrations and routine sweeps.
+  botos:
+    image: ${BOTOS_IMAGE:-ghcr.io/arisylafeta/botos:latest}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    # These win over .env.
+    environment:
+      PORT: "3001"
+      SERVER_PORT: "3001"
+      DATABASE_URL: postgres://botos:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/botos
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:?set KEY_ENCRYPTION_KEY in .env}
+      COPILOTKIT_TELEMETRY_DISABLED: "true"
+      # No supervisor in this stack. AGENT_COMPUTER_URL in .env opts into the shared sandbox.
+      COMPUTER_SUPERVISOR_URL: ""
+      # Derived from BOTOS_DOMAIN unless .env says otherwise; empty when serving on loopback only.
+      BOTOS_PUBLIC_URL: ${BOTOS_PUBLIC_URL:-${BOTOS_DOMAIN:+https://${BOTOS_DOMAIN}}}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-${BOTOS_DOMAIN:+https://${BOTOS_DOMAIN}}}
+    ports:
+      # Loopback only. Public traffic goes through caddy.
+      - "127.0.0.1:${BOTOS_PORT:-3200}:3001"
+    # Lets OLLAMA_BASE_URL=http://host.docker.internal:11434/v1 reach a model server on the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3001/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    # The only service on both networks: `data` for the database, `default` for caddy and the sandbox.
+    networks:
+      - data
+      - default
+    logging: *logging
+
+  caddy:
+    profiles: ["caddy"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      BOTOS_DOMAIN: ${BOTOS_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - botos
+    networks:
+      - default
+    logging: *logging
+
+  # Runs a Bot's shell and browser. Never on `data`: a shell can reach whatever its container can.
+  agent-computer:
+    profiles: ["computer"]
+    image: ${BOTOS_COMPUTER_IMAGE:-ghcr.io/arisylafeta/botos-agent-computer:latest}
+    restart: unless-stopped
+    cap_add:
+      - NET_RAW
+    environment:
+      # Must match COMPUTER_TOKEN given to botos via .env. The container refuses to start without it.
+      COMPUTER_TOKEN: ${COMPUTER_TOKEN:-}
+      COMPUTER_BROWSER_MODE: ${COMPUTER_BROWSER_MODE:-headed}
+      COMPUTER_SEPARATE_WORKSPACES: "on"
+    volumes:
+      - agent-workspace:/workspace
+      - agent-profiles:/profiles
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:4100/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - default
+    logging: *logging
+
+networks:
+  # Postgres and botos only.
+  data:
+    internal: true
+  # botos, caddy and agent-computer.
+  default:
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:
+  agent-workspace:
+  agent-profiles:
