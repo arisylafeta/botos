@@ -2,6 +2,9 @@
 
 **Vision:** BotOS is a 100% open-source, self-hosted multi-agent workspace with a Liquid glass UI, supporting any LLM provider (API keys and existing subscriptions) out of the box and deploying in one command on any laptop or VPS—zero cloud lock-in.
 
+> **Optional Fun Ideas (North Star / Delight):**
+> - **Self-Styling Animated Bot Avatars (`botos-avatars`):** Standalone open-source React package (inspired by `bloub-react`) replacing static blobs with expressive, edgy morphing SVG bot characters — hair, glasses, headphones, visors, reactive expressions (`idle`, `thinking`, `working`, `speaking`, `error`) — and letting bots **style themselves** (pick their own look/accessories based on their role/personality!).
+
 ---
 
 ## Target Architecture
