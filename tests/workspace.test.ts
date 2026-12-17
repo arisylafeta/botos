@@ -29,8 +29,8 @@ function packagesStartedBy(script: string, workspaces: string[]): string[] {
 
 describe("OpenBot workspace", () => {
   // This fork builds its own unified back end from source (server with embedded threads & routines,
-  // plus toolkit) beside upstream's clients and management agent.
-  test("defines the app, server, shared, toolkit, extension and management agent packages", () => {
+  // plus toolkit) beside upstream's clients and management agent, and the `botos` CLI.
+  test("defines the app, server, shared, toolkit, extension, management agent and botos CLI packages", () => {
     const manifest = rootManifest();
     const names: Record<string, string> = {
       app: "app",
@@ -39,6 +39,8 @@ describe("OpenBot workspace", () => {
       toolkit: "@openbot/toolkit",
       extension: "@openbot/recorder-extension",
       "management-agent": "@openbot/management-agent",
+      // The published `botos` npm CLI (npx botos setup).
+      cli: "botos",
     };
 
     expect(manifest.workspaces).toEqual(Object.keys(names));

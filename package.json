@@ -10,7 +10,8 @@
     "shared",
     "toolkit",
     "extension",
-    "management-agent"
+    "management-agent",
+    "cli"
   ],
   "scripts": {
     "build": "bun run generate:app-config && bun run --filter '*' build",
