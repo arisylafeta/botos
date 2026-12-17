@@ -40,3 +40,14 @@ A user running BotOS on `https://bots.arisylafeta.com` (or any self-hosted machi
 2. **Threads & Zero-Cloud boot:** Real-Postgres integration test boots `server/` with zero `COPILOTKIT_*` or external `INTELLIGENCE_API_URL` env vars and completes a persisted multi-turn chat over WS + REST.
 3. **Pi Runtime contract tests:** Unit + live smoke tests verify text streaming, reasoning/thinking blocks, tool-call round-trip, abort/error lock release, and provider resolution across Claude (API key + OAuth), Gemini, OpenAI, and OpenAI-compatible endpoints.
 4. **Live deploy smoke on `bots.arisylafeta.com`:** 2-container `compose.yaml` (`postgres` + `botos`) builds from `/root/botos`, passes `/health`, loads the Liquid glass UI with zero `/api/v2` 404s, and completes a live bot reply preserving existing Postgres data.
+
+## 7. Tickets
+| ID | Title | Owns | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| [#1](https://github.com/arisylafeta/botos/issues/1) | T1: Embed thread/WS engine & routines into `server/` | `server/src/threads/*`, `server/src/{index,production-entry,config}.ts`, `server/src/learning/ensure-container.ts`, workspace cleanup | — | In Progress |
+| [#2](https://github.com/arisylafeta/botos/issues/2) | T2: Built-in Pi (`pi-ai` + `pi-agent-core`) → AG-UI runtime | `server/src/runtime/*`, `server/src/copilot.ts`, `server/package.json` | — | In Progress |
+| [#3](https://github.com/arisylafeta/botos/issues/3) | T3: Delete 14 redundant `agent-*` harness folders | `agent-*` cleanup (keep `agent-computer/`), root `docker-compose.yml` | #2 | Open |
+| [#4](https://github.com/arisylafeta/botos/issues/4) | T4: `/api/v2` Core — Boot, Auth, Bots & Conversations | `server/src/v2/{index,org,people,organizations,deployment,settings,setup,bots,conversations,models,connections}.ts`, `server/src/app.ts` | #1 | Open |
+| [#5](https://github.com/arisylafeta/botos/issues/5) | T5: `/api/v2` Extensions & Enterprise Stubs | `server/src/v2/{skills,memory,routines,approvals,capabilities,computers,devices,deliveries,enterprise-stubs}.ts`, compat tests | #4 | Open |
+| [#6](https://github.com/arisylafeta/botos/issues/6) | T6: BotOS branding pass & 2-container cutover on `bots.arisylafeta.com` | BotOS strings, `BOTOS_*` fallbacks, `/root/bots-deploy/compose.yaml` | #1–#5 | Open |
+| [#7](https://github.com/arisylafeta/botos/issues/7) | T7: End-to-End Test Plan, Provider Auth Matrix & Browser QA | Provider auth matrix, real-DB failure/abort tests, independent Browser QA | #1–#6 | Open |
