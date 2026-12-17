@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import Avatar from "boring-avatars";
 import { memo, type ReactNode } from "react";
+import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import { useBotLook } from "@/components/agents/bot-look";
 import { BotOrb } from "@/components/agents/bot-orb";
 import { agentListQueryOptions } from "@/lib/agents/queries";
@@ -13,13 +13,13 @@ import { cn } from "@/lib/utils";
  * `size-full` opts the generated SVG out of ancestor icon selectors such as
  * `[&_svg:not([class*='size-'])]:size-4`.
  *
- * `typing` overlays a working indicator at the bottom-right — three bouncing dots, so a channel
- * whose agent is mid-turn reads as busy from the roster without moving the row's layout.
+ * `typing` overlays a working indicator at the bottom-right — three bouncing dots, and puts the
+ * BotOS avatar into its live `working` animation so a channel whose agent is mid-turn reads as
+ * busy from the roster without moving the row's layout.
  *
- * Where Bots are orbs (`useBotLook`), each is drawn from its `avatarSeed`, as `AbstractAvatar`
- * draws it, so a Bot is one color everywhere; a skin that has not opted in keeps the faces. The orbs
- * are hidden from screen readers: the row beside the avatar names the conversation, and an id read
- * aloud would name nothing.
+ * Each Bot is drawn from its `avatarSeed`, as `AbstractAvatar` draws it, so a Bot keeps the same
+ * identity everywhere. The faces are hidden from screen readers: the row beside the avatar names
+ * the conversation, and an id read aloud would name nothing.
  */
 export const ChannelAvatar = memo(function ChannelAvatar({
   participantIds,
@@ -31,7 +31,10 @@ export const ChannelAvatar = memo(function ChannelAvatar({
   typing?: boolean;
 }) {
   const orbs = useBotLook() === "orb";
-  const face = orbs ? orbFace : boringFace;
+  const working = Boolean(typing);
+  const face = (id: string, faceSize: number) => (
+    <BotFace id={id} orb={orbs} size={faceSize} working={working} />
+  );
   const avatar =
     participantIds.length === 1 ? (
       face(participantIds[0], size)
@@ -76,7 +79,7 @@ type Layout = {
   at: readonly (readonly [number, number])[];
 };
 
-/** The orbs' group: the first two Bots side by side, overlapping by a third of an orb. */
+/** The orbs' group: the first two Bots side by side, overlapping by a third of an avatar. */
 const ORB_PAIR: Layout = {
   diameter: 0.6,
   at: [
@@ -85,26 +88,40 @@ const ORB_PAIR: Layout = {
   ],
 };
 
-function boringFace(id: string, size: number) {
-  return <Avatar className="size-full" name={id} size={size} />;
-}
-
-function orbFace(id: string, size: number) {
-  return <OrbFace id={id} size={size} />;
-}
-
 /**
  * A participant that is not a listed Bot, such as a computer, is seeded by its id. Its label is the
- * Bot's name and never the id, hidden or not: whatever reads the orb's label should hear a Bot.
+ * Bot's name and never the id, hidden or not: whatever reads the avatar's label should hear a Bot.
  */
-function OrbFace({ id, size }: { id: string; size: number }) {
+function BotFace({
+  id,
+  orb,
+  size,
+  working,
+}: {
+  id: string;
+  orb: boolean;
+  size: number;
+  working: boolean;
+}) {
   const { data: bot } = useQuery({
     ...agentListQueryOptions(),
     select: (agents) => agents.find((agent) => agent.id === id),
   });
+  const name = bot?.name ?? "";
+  const seed = bot?.avatarSeed ?? id;
+
   return (
     <span aria-hidden="true" className="contents">
-      <BotOrb name={bot?.name ?? ""} seed={bot?.avatarSeed ?? id} size={size} />
+      {orb ? (
+        <BotOrb
+          name={name}
+          seed={seed}
+          size={size}
+          state={working ? "working" : "idle"}
+        />
+      ) : (
+        <BotOSAvatar name={name} seed={seed} size={size} working={working} />
+      )}
     </span>
   );
 }

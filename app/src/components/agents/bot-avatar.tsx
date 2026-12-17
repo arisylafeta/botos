@@ -1,0 +1,99 @@
+import {
+  type AgentStatus,
+  avatarFromSeed,
+  BotAvatar,
+  COLOR_BY_ID,
+} from "botos-avatars";
+import { type CSSProperties, useMemo, useState } from "react";
+import { useThemeKey } from "@/components/states/use-theme-key";
+import { cn } from "@/lib/utils";
+
+/** Size threshold at or above which idle avatars animate continuously. */
+export const LIVE_MIN_SIZE = 40;
+
+export type BotOSAvatarProps = {
+  seed: string;
+  name?: string;
+  size?: number;
+  working?: boolean;
+  typing?: boolean;
+  active?: boolean;
+  agentStatus?: AgentStatus;
+  className?: string;
+  style?: CSSProperties;
+  frozenAt?: number;
+};
+
+/** Resolve the primary hex color for a seeded BotOS avatar. */
+export function botAvatarColor(seed: string): string {
+  const { color } = avatarFromSeed(seed);
+  return COLOR_BY_ID.get(color)?.hex ?? color;
+}
+
+/**
+ * Shared BotOS animated SVG avatar wrapper around `botos-avatars`.
+ *
+ * - Reads light/dark theme safely via `useThemeKey()` so isolated tests never throw outside
+ *   `ThemeProvider`.
+ * - Equips dark-mode shades/glasses automatically via `darkModeGlasses`.
+ * - Animates live whenever the bot is working/typing/active or rendered at `size >= 40`.
+ * - For small idle avatars (`size < 40`), freezes at `t = 0` to keep dense sidebars zero-CPU and
+ *   wakes up smoothly on hover.
+ */
+export function BotOSAvatar({
+  seed,
+  name,
+  size = 32,
+  working,
+  typing,
+  active,
+  agentStatus,
+  className,
+  style,
+  frozenAt,
+}: BotOSAvatarProps) {
+  const theme = useThemeKey();
+  const [hovered, setHovered] = useState(false);
+
+  const isWorking = Boolean(working || typing || active);
+  const resolvedStatus: AgentStatus =
+    agentStatus ?? (isWorking ? "working" : "idle");
+  const isSmallIdle = !isWorking && size < LIVE_MIN_SIZE;
+  const effectiveFrozenAt =
+    frozenAt !== undefined
+      ? frozenAt
+      : isSmallIdle && !hovered
+        ? 0
+        : undefined;
+
+  const derived = useMemo(() => avatarFromSeed(seed), [seed]);
+
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center",
+        className,
+      )}
+      onMouseEnter={isSmallIdle ? () => setHovered(true) : undefined}
+      onMouseLeave={isSmallIdle ? () => setHovered(false) : undefined}
+      style={{ height: size, width: size, ...style }}
+    >
+      <BotAvatar
+        agentStatus={resolvedStatus}
+        aria-label={name}
+        className="size-full"
+        color={derived.color}
+        darkModeGlasses
+        expression={derived.expression}
+        eyewear={derived.eyewear}
+        faceStyle={derived.faceStyle}
+        finish={derived.finish}
+        frozenAt={effectiveFrozenAt}
+        shape={derived.shape}
+        size={size}
+        theme={theme}
+        topper={derived.topper}
+      />
+    </span>
+  );
+}
