@@ -859,6 +859,35 @@ describe("deployment configuration", () => {
     ).toBe(3005);
   });
 
+  test("BOTOS_PORT wins over PORT and SERVER_PORT, and empty falls through", () => {
+    expect(
+      loadConfig({ ...baseEnvironment, BOTOS_PORT: "4000", PORT: "3001" }).port,
+    ).toBe(4000);
+    expect(
+      loadConfig({ ...baseEnvironment, BOTOS_PORT: "", PORT: "3005" }).port,
+    ).toBe(3005);
+    expect(() =>
+      loadConfig({ ...baseEnvironment, BOTOS_PORT: "30o1" }),
+    ).toThrow("BOTOS_PORT must be a whole number");
+  });
+
+  test("BOTOS_PUBLIC_URL wins over OPENBOT_PUBLIC_URL, which still works alone", () => {
+    expect(
+      loadConfig({
+        ...baseEnvironment,
+        BOTOS_PUBLIC_URL: "https://botos.example.com/",
+        OPENBOT_PUBLIC_URL: "https://openbot.example.com",
+      }).publicUrl,
+    ).toBe("https://botos.example.com");
+    expect(
+      loadConfig({
+        ...baseEnvironment,
+        BOTOS_PUBLIC_URL: "",
+        OPENBOT_PUBLIC_URL: "https://openbot.example.com",
+      }).publicUrl,
+    ).toBe("https://openbot.example.com");
+  });
+
   /*
    * An unset variable declared in a compose file, or left as `PORT=` in a `.env`, arrives as an
    * empty string rather than as absent. `process.env.PORT ?? process.env.SERVER_PORT` saw the empty

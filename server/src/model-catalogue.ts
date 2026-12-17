@@ -28,6 +28,7 @@
  */
 import { Hono, type MiddlewareHandler } from "hono";
 import { type AppVariables, requireAdmin } from "./auth/guards";
+import { botosModel } from "./config";
 import type { RuntimeModel } from "./copilot";
 import { onModelRejected } from "./model-rejection";
 
@@ -294,7 +295,7 @@ export function modelSourceFor(
   if (host === "generativelanguage.googleapis.com") return "google";
   if (host === "api.x.ai") return "xai";
   if (signedInThroughProxy(environment)) {
-    const vendor = modelVendor(environment.BOT_MODEL?.trim() ?? "");
+    const vendor = modelVendor(botosModel(environment) ?? "");
     if (vendor === "google" || vendor === "xai") return vendor;
   }
   return "gateway";
@@ -473,7 +474,7 @@ function signInFallback(
         defaultEffort: "low",
       },
     ];
-    const named = environment.BOT_MODEL?.trim();
+    const named = botosModel(environment);
     if (
       named &&
       modelVendor(named) === "xai" &&

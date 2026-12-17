@@ -1,15 +1,15 @@
-# The API, the app it serves, and the routines worker, in one image.
+# BotOS in one image: the API, the app it serves, the embedded thread/WS engine
+# (`server/src/threads/`), the database migrations it applies at startup, and the in-process routine
+# sweep. With `postgres` this is the whole default stack; there is no separate worker or
+# intelligence container.
 #
 # ONE IMAGE ON PURPOSE. There is no CORS anywhere in the server, so the app must reach `/api` on its
 # own origin. Shipping them together means a deployment needs one service and no path rules, and the
 # two halves cannot end up disagreeing about which host they are on.
 #
-# The worker rides along for a smaller version of the same reason: it is the server's own routine
-# sweep (`server/src/routines/sweep.ts`) in a loop, importing the server's source rather than a copy
-# of it, so a worker built from another commit would be sweeping with somebody else's rules. One
-# image runs either process; the command decides which.
-#
 # Multi-stage so the build's dependencies do not ship. Non-root because nothing here needs to be.
+#
+#   docker build -f server/Dockerfile -t botos:latest .
 
 FROM oven/bun:1.4.3 AS deps
 
@@ -21,6 +21,9 @@ COPY package.json bun.lock ./
 # without it, in a stack trace that names esbuild rather than a missing file.
 COPY tsconfig.base.json tsconfig.base.json
 COPY bunfig.toml bunfig.toml
+# Read by `shared/client-version.ts` (`import policy from "../release-policy.json"`), which both the
+# app and the server import, so the app build and the runtime each need it at the repository root.
+COPY release-policy.json release-policy.json
 COPY app/package.json app/package.json
 COPY server/package.json server/package.json
 COPY shared/package.json shared/package.json
@@ -48,14 +51,15 @@ FROM oven/bun:1.4.3 AS runtime
 
 # Not root. The API opens a socket and talks to Postgres; neither needs privileges, and a Chromium
 # container is a separate image with its own reasons.
-RUN groupadd --system --gid 1001 openbot \
-  && useradd --system --uid 1001 --gid openbot openbot
+RUN groupadd --system --gid 1001 botos \
+  && useradd --system --uid 1001 --gid botos botos
 
 WORKDIR /app
 
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/package.json package.json
 COPY --from=deps /app/bun.lock bun.lock
+COPY --from=deps /app/release-policy.json release-policy.json
 COPY --from=deps /app/server/node_modules server/node_modules
 COPY --from=deps /app/toolkit/node_modules toolkit/node_modules
 # shared files import zod at runtime, and the isolated install resolves it from shared/node_modules
@@ -76,7 +80,7 @@ COPY examples examples
 COPY --from=app-build /app/app/dist app/dist
 ENV APP_DIST_DIR=/app/app/dist
 
-USER openbot:openbot
+USER botos:botos
 
 # Public release identity is baked into the final image, independently of installation sidecars.
 ARG OPENBOT_BUILD_VERSION
@@ -90,7 +94,7 @@ ENV OPENBOT_BUILD_VERSION=${OPENBOT_BUILD_VERSION} \
     OPENBOT_BUILD_REPOSITORY=${OPENBOT_BUILD_REPOSITORY} \
     OPENBOT_BUILD_CHANNEL=${OPENBOT_BUILD_CHANNEL}
 
-# Where this server runs, said by the image so no deployment has to. On a single-user OpenBot outside a
+# Where this server runs, said by the image so no deployment has to. On a single-user BotOS outside a
 # container only callers on this machine are the administrator; in here every caller arrives through
 # the container engine's network, so that rule would refuse everybody. See `singleUserAccess` in
 # server/src/config.ts.
@@ -101,6 +105,11 @@ EXPOSE 3001
 
 WORKDIR /app/server
 
-# Migrations are a release step, not a start step: two replicas starting together would race, and a
-# failed migration should stop a deploy rather than leave a half-migrated database serving.
+LABEL org.opencontainers.image.title="BotOS" \
+      org.opencontainers.image.description="Self-hosted multi-agent workspace: API, web app, threads and routines in one process" \
+      org.opencontainers.image.licenses="MIT"
+
+# Startup applies the Drizzle and `intelligence_lite` migrations idempotently before serving
+# (`server/src/index.ts`), so a fresh database needs nothing run beforehand. Run one replica per
+# database; two starting at once would race on the migration.
 CMD ["bun", "src/production-entry.ts"]

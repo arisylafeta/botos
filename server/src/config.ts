@@ -544,6 +544,35 @@ function optional(environment: Environment, name: string): string | undefined {
   return environment[name]?.trim() || undefined;
 }
 
+/**
+ * The first of several names for one setting that is set. BotOS names come first and the names
+ * this server carried before (`OPENBOT_*`, `BOT_*`, `PORT`) still work, so an existing `.env` keeps
+ * running unchanged. Empty counts as unset, as it does in `optional`.
+ */
+function firstOf(
+  environment: Environment,
+  ...names: string[]
+): string | undefined {
+  for (const name of names) {
+    const value = optional(environment, name);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/** The public address: `BOTOS_PUBLIC_URL`, else `OPENBOT_PUBLIC_URL`. */
+function publicUrlSetting(environment: Environment): string | undefined {
+  return firstOf(environment, "BOTOS_PUBLIC_URL", "OPENBOT_PUBLIC_URL");
+}
+
+/**
+ * The operator's model choice: `BOTOS_MODEL`, else `BOT_MODEL`. (`BOTOS_PROVIDER` / `BOT_PROVIDER`
+ * are read in `copilot.ts` and `runtime/provider-auth.ts`, where an empty provider has a meaning.)
+ */
+export function botosModel(environment: Environment): string | undefined {
+  return firstOf(environment, "BOTOS_MODEL", "BOT_MODEL");
+}
+
 function brokerProvider(environment: Environment): BrokerProvider | undefined {
   const raw = optional(environment, "OPENBOT_BROKER_PROVIDER");
   if (raw === undefined) return undefined;
@@ -643,7 +672,7 @@ function singleUserAllowed(
   if (!singleUserEnabled(environment, hasProvider)) return false;
 
   const reachable = [
-    optional(environment, "OPENBOT_PUBLIC_URL"),
+    publicUrlSetting(environment),
     optional(environment, "OPENBOT_APP_URL"),
     ...commaSeparated(environment, "TRUSTED_ORIGINS"),
   ].filter((value): value is string => value !== undefined);
@@ -1176,7 +1205,8 @@ function oktaAuth(
 const EMBEDDED_SCHEMA_PATTERN = /^[a-z_][a-z0-9_]*$/;
 
 function embeddedThreadsSchema(environment: Environment): string {
-  const schema = optional(environment, "INTELLIGENCE_SCHEMA") ?? "intelligence_lite";
+  const schema =
+    optional(environment, "INTELLIGENCE_SCHEMA") ?? "intelligence_lite";
   if (!EMBEDDED_SCHEMA_PATTERN.test(schema) || schema.length > 63) {
     throw new Error(
       "INTELLIGENCE_SCHEMA must be a lowercase identifier of at most 63 characters.",
@@ -1240,9 +1270,7 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
     );
   }
 
-  const publicUrl =
-    optional(environment, "BOTOS_PUBLIC_URL") ??
-    optional(environment, "OPENBOT_PUBLIC_URL");
+  const publicUrl = publicUrlSetting(environment);
 
   if (!settings.apiUrl && !settings.gatewayWsUrl) {
     const embeddedSchema = embeddedThreadsSchema(environment);
@@ -1256,7 +1284,9 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
         apiUrl: `http://127.0.0.1:${embeddedPort}`,
         gatewayWsUrl: `ws://127.0.0.1:${embeddedPort}`,
         apiKey: settings.apiKey ?? randomBytes(32).toString("hex"),
-        ...(settings.licenseToken ? { licenseToken: settings.licenseToken } : {}),
+        ...(settings.licenseToken
+          ? { licenseToken: settings.licenseToken }
+          : {}),
         embedded: true as const,
         embeddedSchema,
         embeddedPort,
@@ -1667,6 +1697,8 @@ function serverPort(environment: Environment): number {
     }
     return value;
   };
+  // BOTOS_PORT names the same number and wins when set; the older two still have to agree.
+  const botosPort = read("BOTOS_PORT");
   const port = read("PORT");
   const serverPort = read("SERVER_PORT");
   if (port !== undefined && serverPort !== undefined && port !== serverPort) {
@@ -1674,7 +1706,7 @@ function serverPort(environment: Environment): number {
       `PORT (${port}) and SERVER_PORT (${serverPort}) disagree: set one or set both to the same value`,
     );
   }
-  return port ?? serverPort ?? DEFAULT_PORT;
+  return botosPort ?? port ?? serverPort ?? DEFAULT_PORT;
 }
 
 export function loadConfig(
@@ -1691,9 +1723,10 @@ export function loadConfig(
     : undefined;
   const managedAgent = managedAgentConfig(environment);
   const githubApp = githubAppConfig(environment);
-  const publicUrl = (
-    optional(environment, "OPENBOT_PUBLIC_URL") ?? auth?.baseUrl
-  )?.replace(/\/+$/, "");
+  const publicUrl = (publicUrlSetting(environment) ?? auth?.baseUrl)?.replace(
+    /\/+$/,
+    "",
+  );
   // GitHub sends people back to this address after they approve. Without it linking is silently
   // switched off, so say so at start-up instead.
   if (githubApp && !publicUrl) {
@@ -1710,7 +1743,7 @@ export function loadConfig(
   const appUrl = (
     optional(environment, "OPENBOT_APP_URL") ??
     commaSeparated(environment, "TRUSTED_ORIGINS")[0] ??
-    optional(environment, "OPENBOT_PUBLIC_URL") ??
+    publicUrlSetting(environment) ??
     auth?.baseUrl
   )?.replace(/\/+$/, "");
 
