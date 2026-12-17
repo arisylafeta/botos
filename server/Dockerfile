@@ -29,6 +29,7 @@ COPY server/package.json server/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
+COPY packages/avatars/package.json packages/avatars/package.json
 RUN bun install --frozen-lockfile
 
 
@@ -44,7 +45,8 @@ COPY toolkit toolkit
 # `server/src/tenant-package`, so the app cannot be built without it.
 COPY server server
 COPY examples examples
-RUN bun run --cwd app build
+COPY packages/avatars packages/avatars
+RUN bun run --filter botos-avatars build && bun run --cwd app build
 
 
 FROM oven/bun:1.4.3 AS runtime

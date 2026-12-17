@@ -48,6 +48,6 @@ test("two Bots with different seeds get different colors", () => {
     view.unmount();
     return value;
   };
-  // These two seeds land on different palettes.
-  expect(style("knowledge")).not.toBe(style("risk-analyst"));
+  // These two seeds land on different BotOS avatar colors.
+  expect(style("knowledge")).not.toBe(style("expense-review"));
 });
