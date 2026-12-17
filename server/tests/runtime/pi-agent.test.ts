@@ -1,0 +1,819 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type BaseEvent,
+  EventType,
+  type RunAgentInput,
+} from "@ag-ui/client";
+import type { StreamFn } from "@mariozechner/pi-agent-core";
+import {
+  type Api,
+  type AssistantMessage,
+  createAssistantMessageEventStream,
+  type Model,
+} from "@mariozechner/pi-ai";
+import { finalize, lastValueFrom, toArray } from "rxjs";
+import { z } from "zod";
+import { buildAgents } from "../../src/copilot";
+import { createPiRuntimeAgent, PiAgUiAgent } from "../../src/runtime";
+
+const TEST_MODEL: Model<Api> = {
+  id: "claude-sonnet-4-5",
+  name: "Claude Sonnet 4.5",
+  api: "anthropic-messages",
+  provider: "anthropic",
+  baseUrl: "https://api.anthropic.com",
+  reasoning: true,
+  input: ["text", "image"],
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 200_000,
+  maxTokens: 16_384,
+};
+
+const EMPTY_USAGE = {
+  input: 10,
+  output: 20,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 30,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+function makeAssistantMessage(
+  overrides: Partial<AssistantMessage> = {},
+): AssistantMessage {
+  return {
+    role: "assistant",
+    content: [],
+    api: TEST_MODEL.api,
+    provider: TEST_MODEL.provider,
+    model: TEST_MODEL.id,
+    usage: EMPTY_USAGE,
+    stopReason: "stop",
+    timestamp: Date.now(),
+    ...overrides,
+  };
+}
+
+function makeInput(overrides: Partial<RunAgentInput> = {}): RunAgentInput {
+  return {
+    threadId: "thread-1",
+    runId: "run-1",
+    state: {},
+    messages: [
+      {
+        id: "user-1",
+        role: "user",
+        content: "Hello Pi!",
+      },
+    ],
+    tools: [],
+    context: [],
+    forwardedProps: {},
+    ...overrides,
+  };
+}
+
+async function collectEvents(agent: PiAgUiAgent, input: RunAgentInput) {
+  return lastValueFrom(agent.run(input).pipe(toArray()));
+}
+
+describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
+  test("translates text streaming deltas into AG-UI TEXT_MESSAGE_* events", async () => {
+    const streamFn: StreamFn = () => {
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const partial = makeAssistantMessage({
+          content: [{ type: "text", text: "" }],
+        });
+        stream.push({ type: "start", partial });
+        stream.push({ type: "text_start", contentIndex: 0, partial });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: "Hello ",
+          partial: makeAssistantMessage({
+            content: [{ type: "text", text: "Hello " }],
+          }),
+        });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: "BotOS!",
+          partial: makeAssistantMessage({
+            content: [{ type: "text", text: "Hello BotOS!" }],
+          }),
+        });
+        const finalMsg = makeAssistantMessage({
+          content: [{ type: "text", text: "Hello BotOS!" }],
+          stopReason: "stop",
+        });
+        stream.push({
+          type: "text_end",
+          contentIndex: 0,
+          content: "Hello BotOS!",
+          partial: finalMsg,
+        });
+        stream.push({ type: "done", reason: "stop", message: finalMsg });
+      });
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      agentId: "assistant",
+      description: "Assistant",
+      systemPrompt: "Be concise.",
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const events = await collectEvents(agent, makeInput());
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+
+    const startEvt = events[1] as { messageId: string; role: string };
+    const deltas = events
+      .filter((e) => e.type === EventType.TEXT_MESSAGE_CONTENT)
+      .map((e) => (e as { delta: string }).delta);
+    expect(startEvt.role).toBe("assistant");
+    expect(deltas.join("")).toBe("Hello BotOS!");
+  });
+
+  test("translates thinking/reasoning blocks into AG-UI REASONING_* events before text", async () => {
+    const streamFn: StreamFn = () => {
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const partial = makeAssistantMessage({
+          content: [{ type: "thinking", thinking: "" }],
+        });
+        stream.push({ type: "start", partial });
+        stream.push({ type: "thinking_start", contentIndex: 0, partial });
+        stream.push({
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta: "Step 1: analyze. ",
+          partial,
+        });
+        stream.push({
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta: "Step 2: answer.",
+          partial,
+        });
+        stream.push({
+          type: "thinking_end",
+          contentIndex: 0,
+          content: "Step 1: analyze. Step 2: answer.",
+          partial,
+        });
+        stream.push({ type: "text_start", contentIndex: 1, partial });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 1,
+          delta: "42",
+          partial,
+        });
+        const finalMsg = makeAssistantMessage({
+          content: [
+            { type: "thinking", thinking: "Step 1: analyze. Step 2: answer." },
+            { type: "text", text: "42" },
+          ],
+          stopReason: "stop",
+        });
+        stream.push({
+          type: "text_end",
+          contentIndex: 1,
+          content: "42",
+          partial: finalMsg,
+        });
+        stream.push({ type: "done", reason: "stop", message: finalMsg });
+      });
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      thinkingLevel: "medium",
+      streamFn,
+    });
+
+    const events = await collectEvents(agent, makeInput());
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.REASONING_START,
+      EventType.REASONING_MESSAGE_START,
+      EventType.REASONING_MESSAGE_CONTENT,
+      EventType.REASONING_MESSAGE_CONTENT,
+      EventType.REASONING_MESSAGE_END,
+      EventType.REASONING_END,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+
+    const reasoningDeltas = events
+      .filter((e) => e.type === EventType.REASONING_MESSAGE_CONTENT)
+      .map((e) => (e as { delta: string }).delta);
+    expect(reasoningDeltas.join("")).toBe("Step 1: analyze. Step 2: answer.");
+  });
+
+  test("executes server-side tool round-trip and forwards TOOL_CALL_* + TOOL_CALL_RESULT events", async () => {
+    const receivedToolArgs: unknown[] = [];
+    let turn = 0;
+
+    const streamFn: StreamFn = (_model, context) => {
+      turn += 1;
+      const stream = createAssistantMessageEventStream();
+
+      if (turn === 1) {
+        queueMicrotask(() => {
+          const toolCall = {
+            type: "toolCall" as const,
+            id: "tc-weather-1",
+            name: "get_weather",
+            arguments: { city: "Athens" },
+          };
+          const partialWithCall = makeAssistantMessage({
+            content: [toolCall],
+          });
+          stream.push({ type: "start", partial: partialWithCall });
+          stream.push({
+            type: "toolcall_start",
+            contentIndex: 0,
+            partial: partialWithCall,
+          });
+          stream.push({
+            type: "toolcall_delta",
+            contentIndex: 0,
+            delta: '{"city":',
+            partial: partialWithCall,
+          });
+          stream.push({
+            type: "toolcall_delta",
+            contentIndex: 0,
+            delta: '"Athens"}',
+            partial: partialWithCall,
+          });
+          const finalMsg = makeAssistantMessage({
+            content: [toolCall],
+            stopReason: "toolUse",
+          });
+          stream.push({
+            type: "toolcall_end",
+            contentIndex: 0,
+            toolCall,
+            partial: finalMsg,
+          });
+          stream.push({ type: "done", reason: "toolUse", message: finalMsg });
+        });
+      } else {
+        // Verify tool result reached Pi's second turn context
+        const toolResultMsg = context.messages.find(
+          (m) => m.role === "toolResult",
+        );
+        expect(toolResultMsg).toBeDefined();
+        queueMicrotask(() => {
+          const finalMsg = makeAssistantMessage({
+            content: [{ type: "text", text: "It is 24C and sunny in Athens." }],
+            stopReason: "stop",
+          });
+          stream.push({ type: "start", partial: finalMsg });
+          stream.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+          stream.push({
+            type: "text_delta",
+            contentIndex: 0,
+            delta: "It is 24C and sunny in Athens.",
+            partial: finalMsg,
+          });
+          stream.push({
+            type: "text_end",
+            contentIndex: 0,
+            content: "It is 24C and sunny in Athens.",
+            partial: finalMsg,
+          });
+          stream.push({ type: "done", reason: "stop", message: finalMsg });
+        });
+      }
+
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+      tools: [
+        {
+          name: "get_weather",
+          description: "Get weather for a city",
+          parameters: z.object({ city: z.string() }),
+          execute: async (args) => {
+            receivedToolArgs.push(args);
+            return { tempC: 24, condition: "sunny" };
+          },
+        },
+      ],
+    });
+
+    const events = await collectEvents(agent, makeInput());
+    expect(receivedToolArgs).toEqual([{ city: "Athens" }]);
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TOOL_CALL_START,
+      EventType.TOOL_CALL_ARGS,
+      EventType.TOOL_CALL_ARGS,
+      EventType.TOOL_CALL_END,
+      EventType.TOOL_CALL_RESULT,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+
+    const resultEvent = events.find(
+      (e) => e.type === EventType.TOOL_CALL_RESULT,
+    ) as { toolCallId: string; content: string; role: string };
+    expect(resultEvent.toolCallId).toBe("tc-weather-1");
+    expect(resultEvent.role).toBe("tool");
+    expect(JSON.parse(resultEvent.content)).toEqual({
+      tempC: 24,
+      condition: "sunny",
+    });
+  });
+
+  test("delegates client-only AG-UI tools without emitting a synthetic tool result", async () => {
+    const streamFn: StreamFn = () => {
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const toolCall = {
+          type: "toolCall" as const,
+          id: "tc-client-1",
+          name: "open_modal",
+          arguments: { title: "Confirm" },
+        };
+        const finalMsg = makeAssistantMessage({
+          content: [toolCall],
+          stopReason: "toolUse",
+        });
+        stream.push({ type: "start", partial: finalMsg });
+        stream.push({
+          type: "toolcall_start",
+          contentIndex: 0,
+          partial: finalMsg,
+        });
+        stream.push({
+          type: "toolcall_end",
+          contentIndex: 0,
+          toolCall,
+          partial: finalMsg,
+        });
+        stream.push({ type: "done", reason: "toolUse", message: finalMsg });
+      });
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const events = await collectEvents(
+      agent,
+      makeInput({
+        tools: [
+          {
+            name: "open_modal",
+            description: "Open a confirmation modal in the UI",
+            parameters: {
+              type: "object",
+              properties: { title: { type: "string" } },
+              required: ["title"],
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TOOL_CALL_START,
+      EventType.TOOL_CALL_ARGS,
+      EventType.TOOL_CALL_END,
+      EventType.RUN_FINISHED,
+    ]);
+  });
+
+  test("emits RUN_ERROR and completes Observable cleanly on stream failure (never wedges thread lock)", async () => {
+    let lockReleased = false;
+    const streamFn: StreamFn = () => {
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const errorMsg = makeAssistantMessage({
+          stopReason: "error",
+          errorMessage: "Provider rate limit exceeded",
+        });
+        stream.push({ type: "error", reason: "error", error: errorMsg });
+      });
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const events = await lastValueFrom(
+      agent
+        .run(makeInput())
+        .pipe(
+          finalize(() => {
+            lockReleased = true;
+          }),
+          toArray(),
+        ),
+    );
+
+    expect(lockReleased).toBe(true);
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.RUN_ERROR,
+    ]);
+    expect((events[1] as { message: string }).message).toContain(
+      "Provider rate limit exceeded",
+    );
+  });
+
+  test("emits RUN_ERROR with ABORTED and releases lock when aborted mid-stream", async () => {
+    let lockReleased = false;
+    const abortController = new AbortController();
+
+    const streamFn: StreamFn = (_model, _ctx, options) => {
+      const stream = createAssistantMessageEventStream();
+      const partial = makeAssistantMessage({
+        content: [{ type: "text", text: "Partial" }],
+      });
+      queueMicrotask(() => {
+        stream.push({ type: "start", partial });
+        stream.push({ type: "text_start", contentIndex: 0, partial });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: "Partial",
+          partial,
+        });
+        abortController.abort();
+      });
+
+      options?.signal?.addEventListener(
+        "abort",
+        () => {
+          stream.push({
+            type: "error",
+            reason: "aborted",
+            error: makeAssistantMessage({
+              stopReason: "aborted",
+              errorMessage: "Aborted by user",
+            }),
+          });
+        },
+        { once: true },
+      );
+
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      signal: abortController.signal,
+      streamFn,
+    });
+
+    const events = await lastValueFrom(
+      agent
+        .run(makeInput())
+        .pipe(
+          finalize(() => {
+            lockReleased = true;
+          }),
+          toArray(),
+        ),
+    );
+
+    expect(lockReleased).toBe(true);
+    expect(events[0]?.type).toBe(EventType.RUN_STARTED);
+    expect(events[events.length - 1]?.type).toBe(EventType.RUN_ERROR);
+    expect(
+      (events[events.length - 1] as { code?: string }).code,
+    ).toBe("ABORTED");
+    // Open text message span is cleanly closed before RUN_ERROR
+    expect(events.some((e) => e.type === EventType.TEXT_MESSAGE_END)).toBe(true);
+  });
+
+  test("emits RUN_ERROR and completes cleanly when provider credentials are missing", async () => {
+    const agent = createPiRuntimeAgent({
+      provider: "anthropic",
+      env: {},
+    });
+
+    const events = await collectEvents(agent, makeInput());
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.RUN_ERROR,
+    ]);
+    expect((events[1] as { code?: string }).code).toBe(
+      "PI_PROVIDER_AUTH_MISSING",
+    );
+  });
+
+  test("sanitizes dangling tool calls and runs inline/attribute hooks before invoking Pi", async () => {
+    const seenMessages: unknown[] = [];
+    const streamFn: StreamFn = (_model, context) => {
+      seenMessages.push(...context.messages);
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const finalMsg = makeAssistantMessage({
+          content: [{ type: "text", text: "ok" }],
+          stopReason: "stop",
+        });
+        stream.push({ type: "start", partial: finalMsg });
+        stream.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+        stream.push({ type: "text_delta", contentIndex: 0, delta: "ok", partial: finalMsg });
+        stream.push({ type: "text_end", contentIndex: 0, content: "ok", partial: finalMsg });
+        stream.push({ type: "done", reason: "stop", message: finalMsg });
+      });
+      return stream;
+    };
+
+    let inlineCalled = false;
+    let attributeCalled = false;
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+      hooks: {
+        inline: async (messages) => {
+          inlineCalled = true;
+          return messages;
+        },
+        attribute: (messages) => {
+          attributeCalled = true;
+          return messages;
+        },
+      },
+    });
+
+    const events = await collectEvents(
+      agent,
+      makeInput({
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            content: "Let me check",
+            toolCalls: [
+              {
+                id: "dangling-call-1",
+                type: "function",
+                function: { name: "stale_tool", arguments: "{}" },
+              },
+            ],
+          },
+          { id: "u2", role: "user", content: "Continue" },
+        ],
+      }),
+    );
+
+    expect(inlineCalled).toBe(true);
+    expect(attributeCalled).toBe(true);
+    expect(events[events.length - 1]?.type).toBe(EventType.RUN_FINISHED);
+    // Dangling tool call should have been stripped by sanitizeSeededHistory
+    const hasDanglingToolCall = JSON.stringify(seenMessages).includes(
+      "dangling-call-1",
+    );
+    expect(hasDanglingToolCall).toBe(false);
+  });
+
+  test("unsubscribing one concurrent run only aborts its own Pi agent and does not disturb another run", async () => {
+    const signals: AbortSignal[] = [];
+    const streams: ReturnType<typeof createAssistantMessageEventStream>[] = [];
+
+    const streamFn: StreamFn = (_model, _ctx, options) => {
+      if (options?.signal) signals.push(options.signal);
+      const stream = createAssistantMessageEventStream();
+      streams.push(stream);
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const events2: BaseEvent[] = [];
+    const sub1 = agent.run(makeInput({ runId: "run-1" })).subscribe();
+    const run2Done = new Promise<void>((resolve) => {
+      agent.run(makeInput({ runId: "run-2" })).subscribe({
+        next: (e) => events2.push(e),
+        complete: resolve,
+      });
+    });
+
+    // Wait a tick for both Pi agents to start streaming
+    await new Promise((r) => setTimeout(r, 15));
+    expect(signals.length).toBe(2);
+
+    // Unsubscribe run 1 — must abort only signal[0], never signal[1]
+    sub1.unsubscribe();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // Complete run 2 normally
+    const finalMsg = makeAssistantMessage({
+      content: [{ type: "text", text: "Run 2 succeeded" }],
+      stopReason: "stop",
+    });
+    streams[1]?.push({ type: "start", partial: finalMsg });
+    streams[1]?.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+    streams[1]?.push({
+      type: "text_delta",
+      contentIndex: 0,
+      delta: "Run 2 succeeded",
+      partial: finalMsg,
+    });
+    streams[1]?.push({
+      type: "text_end",
+      contentIndex: 0,
+      content: "Run 2 succeeded",
+      partial: finalMsg,
+    });
+    streams[1]?.push({ type: "done", reason: "stop", message: finalMsg });
+
+    await run2Done;
+    expect(events2.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+  });
+
+  test("buildAgents honors per-run runModel without leaking cross-provider apiKey or invoking planToolSearch", async () => {
+    const prevHarness = process.env.PICKED_HARNESS_URL;
+    const prevRuntime = process.env.BOTOS_RUNTIME;
+    const prevBotosProvider = process.env.BOTOS_PROVIDER;
+    const prevBotosModel = process.env.BOTOS_MODEL;
+    delete process.env.PICKED_HARNESS_URL;
+    delete process.env.BOTOS_RUNTIME;
+    process.env.BOTOS_PROVIDER = "openrouter";
+    process.env.BOTOS_MODEL = "should-not-override-run-model";
+
+    try {
+      // Create 20 searchable tools (above tool search threshold) to verify Pi skips planToolSearch
+      const searchableTools = Array.from({ length: 20 }, (_, i) => ({
+        name: `tool_${i}`,
+        description: `Tool ${i}`,
+        parameters: z.object({ q: z.string() }),
+        searchable: true,
+        execute: async () => "ok",
+      }));
+
+      const agents = await buildAgents(
+        [
+          {
+            id: "general-assistant",
+            name: "General Assistant",
+            type: "built_in",
+            systemPrompt: "Be helpful.",
+          },
+        ],
+        { provider: "openai", defaultModel: "gpt-4.1" },
+        "sk-openai-only-key",
+        undefined,
+        async () => searchableTools,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async () => ({
+          model: "gpt-4.1-mini",
+          effort: "high",
+          listed: true,
+        }),
+      );
+
+      // RunBuiltAgent wraps the per-run builder; invoke its internal build with a run input
+      const wrapper = agents["general-assistant"] as unknown as {
+        buildForRun?: (
+          input: RunAgentInput,
+          signal: AbortSignal,
+        ) => Promise<PiAgUiAgent>;
+        build?: (
+          input: RunAgentInput,
+          signal: AbortSignal,
+        ) => Promise<PiAgUiAgent>;
+      };
+      const buildFn = wrapper.buildForRun ?? wrapper.build;
+      expect(typeof buildFn).toBe("function");
+      const builtForRun = await buildFn!.call(
+        wrapper,
+        makeInput(),
+        new AbortController().signal,
+      );
+      expect(builtForRun).toBeInstanceOf(PiAgUiAgent);
+
+      const opts = (
+        builtForRun as unknown as {
+          options: {
+            provider?: string;
+            model?: string;
+            apiKey?: string | null;
+            thinkingLevel?: string;
+            tools?: { name: string }[];
+            hooks?: { waiting?: ReadonlySet<string> };
+          };
+        }
+      ).options;
+
+      // Must use per-run runModel (not BOTOS_PROVIDER / BOTOS_MODEL)
+      expect(opts.provider).toBe("openai");
+      expect(opts.model).toBe("gpt-4.1-mini");
+      expect(opts.thinkingLevel).toBe("high");
+      expect(opts.apiKey).toBe("sk-openai-only-key");
+      // Must NOT inject search_tools or hold tools in waiting
+      expect(opts.tools?.some((t) => t.name === "search_tools")).toBe(false);
+      expect(opts.hooks?.waiting).toBeUndefined();
+    } finally {
+      if (prevHarness !== undefined) process.env.PICKED_HARNESS_URL = prevHarness;
+      else delete process.env.PICKED_HARNESS_URL;
+      if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
+      else delete process.env.BOTOS_RUNTIME;
+      if (prevBotosProvider !== undefined)
+        process.env.BOTOS_PROVIDER = prevBotosProvider;
+      else delete process.env.BOTOS_PROVIDER;
+      if (prevBotosModel !== undefined) process.env.BOTOS_MODEL = prevBotosModel;
+      else delete process.env.BOTOS_MODEL;
+    }
+  });
+
+  test("buildAgents wires PiAgUiAgent as default built-in runtime while preserving remote AG-UI agents", async () => {
+    const prevHarness = process.env.PICKED_HARNESS_URL;
+    const prevRuntime = process.env.BOTOS_RUNTIME;
+    delete process.env.PICKED_HARNESS_URL;
+    delete process.env.BOTOS_RUNTIME;
+    try {
+      const agents = await buildAgents(
+        [
+          {
+            id: "general-assistant",
+            name: "General Assistant",
+            type: "built_in",
+            systemPrompt: "Be helpful.",
+          },
+          {
+            id: "external-bot",
+            name: "External Bot",
+            type: "remote_ag_ui",
+            endpoint: "http://external.internal/ag-ui",
+            standingMessage: {
+              id: "standing-role:external-bot",
+              role: "system",
+              content: "You are External Bot.",
+            },
+          },
+        ],
+        { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
+        "sk-ant-test",
+      );
+
+      expect(agents["general-assistant"]).toBeInstanceOf(PiAgUiAgent);
+      expect(agents["general-assistant"]?.clone()).toBeInstanceOf(PiAgUiAgent);
+      expect(agents["external-bot"]).not.toBeInstanceOf(PiAgUiAgent);
+    } finally {
+      if (prevHarness !== undefined) process.env.PICKED_HARNESS_URL = prevHarness;
+      if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
+    }
+  });
+});
