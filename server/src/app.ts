@@ -2326,6 +2326,7 @@ export function createApp(
       selfHostBanner,
       agentProfileStore,
       channelStore,
+      channelEvents,
       auditStore,
       identity,
       hasComputerGateway: Boolean(computerGateway),

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { upgradeWebSocket } from "../channels/socket";
 import { createV2BotRoutes } from "./bots";
 import { createV2CapabilityRoutes } from "./capabilities";
 import {
@@ -64,6 +65,23 @@ export function createV2Routes(deps: V2Deps) {
   org.route("/", createV2RecorderPublicRoutes(deps));
   // Everything else under /organizations/:organizationId requires authentication
   org.use("*", requireV2User);
+  if (deps.channelEvents) {
+    const events = deps.channelEvents;
+    org.get(
+      "/conversation-events",
+      upgradeWebSocket((context) => {
+        const { id: userId } = context.var.actor;
+        let detach = () => {};
+        return {
+          onOpen: (_event, ws) => {
+            detach = events.register(userId, (payload) => ws.send(payload));
+          },
+          onClose: () => detach(),
+          onError: () => detach(),
+        };
+      }),
+    );
+  }
   org.route("/", createV2PeopleRoutes(deps));
   org.route("/", createV2OrganizationRoutes(deps));
   org.route("/", createV2BotRoutes(deps));

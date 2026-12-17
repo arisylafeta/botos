@@ -5,6 +5,7 @@ import type { AgentProfileStore } from "../agents/profile-store";
 import type { AuditStore } from "../audit";
 import type { AppVariables, AuthService } from "../auth/guards";
 import type { IdentityProviderStore } from "../auth/identity-provider-store";
+import type { ChannelEventHub } from "../channels/events";
 import type { GroupConversations } from "../channels/group";
 import type { ModelChoices } from "../channels/model-choice";
 import type { ChannelStore } from "../channels/routes";
@@ -42,6 +43,7 @@ export type V2Deps = {
   selfHostBanner?: SelfHostBanner;
   agentProfileStore?: AgentProfileStore;
   channelStore?: ChannelStore;
+  channelEvents?: ChannelEventHub;
   auditStore?: AuditStore;
   identity?: IdentityStore;
   hasComputerGateway?: boolean;
