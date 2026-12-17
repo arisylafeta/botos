@@ -37,7 +37,7 @@ Anyone can install and run BotOS on a laptop or VPS in under 2 minutes with `npx
 ## 7. Tickets
 | ID | Title | Owns | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| M2-T1 | `botos` npm CLI package (`cli/`) | `cli/*`, root `package.json` workspaces, `tests/workspace.test.ts` | — | In Progress |
-| M2-T2 | Declarative `infra/` (Compose, Caddyfile, Terraform) | `infra/*` | — | In Progress |
-| M2-T3 | Self-hosted Desktop & Mobile server URL support | `desktop/src/*`, `mobile/src/*` | — | Pending |
-| M2-T4 | M2 Verification & npm publish readiness check | End-to-end CLI smoke + `npm pack` + `infra/` validation | M2-T1..M2-T3 | Pending |
+| M2-T1 | `botos` npm CLI package (`cli/`) | `cli/*`, root `package.json` workspaces, `tests/workspace.test.ts` | — | Done |
+| M2-T2 | Declarative `infra/` (Compose, Caddyfile, Terraform) | `infra/*` | — | Done |
+| M2-T3 | Self-hosted Desktop & Mobile server URL support | `desktop/src/*`, `mobile/src/*` | — | Done |
+| M2-T4 | M2 Verification & npm publish readiness check | End-to-end CLI smoke + `npm pack` + `infra/` validation | M2-T1..M2-T3 | Done |
