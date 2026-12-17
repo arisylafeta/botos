@@ -2,6 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import type { AgentProfileStore } from "../../server/src/agents/profile-store";
 import type { AgentProfile } from "../../server/src/agents/profile-types";
 import { createAgentRoutes } from "../../server/src/agents/routes";
+import { loadConfig } from "../../server/src/config";
+import { createV2Routes } from "../../server/src/v2";
+import { testEnvironment } from "../../server/tests/support/environment";
 import {
   createBot,
   deleteBot,
@@ -15,17 +18,17 @@ import {
   ListBotsResponse,
   UpdateBotResponse,
 } from "../src/lib/api/generated/bots/bots.zod";
-import { idempotencyKey, ORGANIZATION_ID } from "../src/lib/api/request";
+import { idempotencyKey, organizationId } from "../src/lib/api/request";
 import { ClientError } from "../src/lib/client";
 
 /**
  * api/openapi.yaml describes the Bots routes the server answers today, field for field.
  *
- * The real route handlers (`createAgentRoutes`, mounted at /api/agents in the server) behind the
- * generated client, through the table that sends each API operation to today's route. Every answer is
- * checked against the Zod schema generated from the spec, and every field the server sent must be
- * one the spec names: a field the server adds without the spec, or one the spec promises that the
- * server drops, fails here before any client is built on it.
+ * The generated client talks to the server's own `/api/v2` adapter (`createV2Routes`,
+ * server/src/v2), which delegates to the real route handlers (`createAgentRoutes`, mounted at
+ * /api/agents in the server). Every answer is checked against the Zod schema generated from the spec,
+ * and every field the server sent must be one the spec names: a field the server adds without the
+ * spec, or one the spec promises that the server drops, fails here before any client is built on it.
  */
 
 const originalFetch = globalThis.fetch;
@@ -139,25 +142,41 @@ function today() {
     { token: "managed-token", endpoints: [MANAGED] },
     { available: false },
   );
+  // Today's server: the v1 Bot routes at /api/agents, and /api/v2 in front of them.
+  const delegated: string[] = [];
+  const v2 = createV2Routes({
+    config: loadConfig(testEnvironment()),
+    requireUser: async (context, next) => {
+      context.set("actor", actor as never);
+      await next();
+    },
+    v1Fetch: (request) => {
+      const url = new URL(request.url);
+      delegated.push(`${request.method} ${url.pathname}`);
+      expect(url.pathname.startsWith("/api/agents")).toBe(true);
+      url.pathname = url.pathname.slice("/api/agents".length) || "/";
+      return routes.request(new Request(url, request));
+    },
+  });
   const sent: string[] = [];
   globalThis.fetch = Object.assign(
     async (path: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const address = String(path);
-      sent.push(`${init?.method ?? "GET"} ${address}`);
-      // Today's server answers at /api/agents and nowhere else; the API's address is not served yet.
-      if (!address.startsWith("/api/agents"))
+      sent.push(`${init?.method ?? "GET"} ${address.split("?")[0]}`);
+      // The app speaks the API's address and nothing else.
+      if (!address.startsWith("/api/v2/"))
         return new Response(null, { status: 404 });
       expect(init?.credentials).toBe("include");
-      return routes.request(
+      return v2.request(
         new Request(
-          `http://server.invalid${address.slice("/api/agents".length) || "/"}`,
+          `http://server.invalid${address.slice("/api/v2".length)}`,
           init,
         ),
       );
     },
     { preconnect: originalFetch.preconnect },
   );
-  return { sent };
+  return { sent, delegated };
 }
 
 /** Every key a Bot carries is one the spec's Bot names. */
@@ -168,8 +187,8 @@ function onlySpecFields(bot: object, schema: { shape: object }) {
 const BOT_SCHEMA = GetBotResponse.shape.bot;
 
 test("every Bot today's server lists matches the spec's Bot, and nothing more", async () => {
-  const { sent } = today();
-  const page = await listBots(ORGANIZATION_ID, { limit: 100 });
+  const { sent, delegated } = today();
+  const page = await listBots(organizationId(), { limit: 100 });
 
   expect(ListBotsResponse.parse(page)).toEqual(page);
   expect(page.nextCursor).toBeNull();
@@ -195,19 +214,20 @@ test("every Bot today's server lists matches the spec's Bot, and nothing more", 
     keyFromOpenBot: true,
     assignedToMe: true,
   });
-  expect(sent).toEqual(["GET /api/agents"]);
+  expect(sent).toEqual(["GET /api/v2/organizations/default/bots"]);
+  expect(delegated).toEqual(["GET /api/agents"]);
 });
 
 test("one Bot, a new one, a changed one and a deleted one all match the spec", async () => {
-  const { sent } = today();
+  const { sent, delegated } = today();
   const key = () => ({ "Idempotency-Key": idempotencyKey() });
 
-  const read = await getBot(ORGANIZATION_ID, "agent_own");
+  const read = await getBot(organizationId(), "agent_own");
   expect(GetBotResponse.parse(read)).toEqual(read);
   onlySpecFields(read.bot, BOT_SCHEMA);
 
   const created = await createBot(
-    ORGANIZATION_ID,
+    organizationId(),
     {
       name: "Expense Review",
       title: "",
@@ -221,7 +241,7 @@ test("one Bot, a new one, a changed one and a deleted one all match the spec", a
 
   // Made public: today's server reports what that means for the shared app accounts it uses.
   const changed = await updateBot(
-    ORGANIZATION_ID,
+    organizationId(),
     "agent_new",
     {
       name: "Expense Review Desk",
@@ -235,9 +255,15 @@ test("one Bot, a new one, a changed one and a deleted one all match the spec", a
   expect(changed.bot.name).toBe("Expense Review Desk");
   expect(changed.sharedApps).toEqual({ approved: [], needsApproval: [] });
 
-  expect(await deleteBot(ORGANIZATION_ID, "agent_new", key())).toBeUndefined();
+  expect(await deleteBot(organizationId(), "agent_new", key())).toBeUndefined();
 
   expect(sent).toEqual([
+    "GET /api/v2/organizations/default/bots/agent_own",
+    "POST /api/v2/organizations/default/bots",
+    "PATCH /api/v2/organizations/default/bots/agent_new",
+    "DELETE /api/v2/organizations/default/bots/agent_new",
+  ]);
+  expect(delegated).toEqual([
     "GET /api/agents/agent_own",
     "POST /api/agents",
     "PATCH /api/agents/agent_new",
@@ -247,7 +273,7 @@ test("one Bot, a new one, a changed one and a deleted one all match the spec", a
 
 test("a refusal reaches the caller as today: the server's own sentence, its status", async () => {
   today();
-  const refused = await getBot(ORGANIZATION_ID, "nobody", {
+  const refused = await getBot(organizationId(), "nobody", {
     fallback: "Couldn't load this Bot.",
   }).catch((error: unknown) => error);
   expect(refused).toBeInstanceOf(ClientError);
