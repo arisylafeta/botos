@@ -1680,22 +1680,27 @@ async function buildAgent(
     /** What the Bot is told for the skill this run's message picked. See `picked-skill.ts`. */
     pickedSkill?: string,
   ) => {
-    /*
-     * What waits behind a search, decided where the run's tools are final. The count includes what
-     * this configuration does not list but the provider is sent anyway: learned skills, the client's
-     * tools when the request is known, and the runtime's two.
-     */
-    const waiting = planToolSearch(tools, {
-      ...(pinned ? { pinned } : {}),
-      alsoSent:
-        (learnedSkills?.tools.length ?? 0) +
-        (input?.tools.length ?? 0) +
-        RUNTIME_STATE_TOOLS.length,
-    });
     const usePiRuntime =
       !runModel.plan &&
       !process.env.PICKED_HARNESS_URL?.trim() &&
       process.env.BOTOS_RUNTIME?.trim().toLowerCase() !== "copilotkit";
+    /*
+     * What waits behind a search, decided where the run's tools are final. The count includes what
+     * this configuration does not list but the provider is sent anyway: learned skills, the client's
+     * tools when the request is known, and the runtime's two.
+     *
+     * On the native Pi runtime we skip CopilotKit's `planToolSearch`/`resolveModel` wrapper so
+     * `admitTools` counts the exact tool list sent to Pi and no CopilotKit model wrapper is built.
+     */
+    const waiting = usePiRuntime
+      ? new Set<string>()
+      : planToolSearch(tools, {
+          ...(pinned ? { pinned } : {}),
+          alsoSent:
+            (learnedSkills?.tools.length ?? 0) +
+            (input?.tools.length ?? 0) +
+            RUNTIME_STATE_TOOLS.length,
+        });
     const configuration = builtInAgentConfiguration(
       agent,
       runModel,
@@ -1776,19 +1781,14 @@ async function buildAgent(
     };
 
     if (usePiRuntime && !("factory" in configuration)) {
-      const piProvider =
-        process.env.BOTOS_PROVIDER?.trim() ||
-        process.env.BOT_PROVIDER?.trim() ||
-        runModel.provider;
-      const piModel =
-        process.env.BOTOS_MODEL?.trim() || runModel.defaultModel;
+      const piApiKey = runModel.provider === model.provider ? apiKey : undefined;
       return createPiRuntimeAgent({
         agentId: agent.id,
         description: agent.name,
         systemPrompt: configuration.prompt,
-        provider: piProvider,
-        model: piModel,
-        apiKey,
+        provider: runModel.provider,
+        model: runModel.defaultModel,
+        apiKey: piApiKey,
         thinkingLevel: runModel.effort,
         tools: (configuration.tools ?? []).map((tool) => ({
           name: tool.name,

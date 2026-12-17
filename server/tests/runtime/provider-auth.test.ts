@@ -121,9 +121,28 @@ describe("Pi provider & OAuth credential resolution", () => {
       env: { GOOGLE_OAUTH_TOKEN: "ya29.gemini-oauth" },
     });
     expect(viaOAuth.provider).toBe("google");
-    expect(viaOAuth.apiKey).toBe("ya29.gemini-oauth");
+    expect(viaOAuth.apiKey).toBeUndefined();
+    expect(viaOAuth.model.headers?.Authorization).toBe(
+      "Bearer ya29.gemini-oauth",
+    );
     expect(viaOAuth.authMethod).toBe("oauth");
     expect(viaOAuth.authSource).toBe("GOOGLE_OAUTH_TOKEN");
+  });
+
+  test("throws PiProviderAuthError when unregistered Google OAuth credentials are passed", async () => {
+    await expect(
+      resolvePiProviderAuth({
+        provider: "google",
+        oauthCredentials: {
+          google: {
+            refresh: "r",
+            access: "a",
+            expires: Date.now() + 60_000,
+          },
+        },
+        env: {},
+      }),
+    ).rejects.toBeInstanceOf(PiProviderAuthError);
   });
 
   test("resolves OpenAI via OPENAI_API_KEY and falls back to ChatGPT / Codex OAuth", async () => {
@@ -226,5 +245,16 @@ describe("Pi provider & OAuth credential resolution", () => {
     });
     expect(model.baseUrl).toBe("https://proxy.example.com/v1");
     expect(model.api).toBe("openai-completions");
+
+    // Anthropic SDK appends `/v1/messages` itself, so ANTHROPIC_BASE_URL must strip trailing slashes and `/v1`.
+    const anthropicWithV1 = resolvePiModel("anthropic", "claude-3-7-sonnet-20250219", {
+      env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/v1/" },
+    });
+    expect(anthropicWithV1.baseUrl).toBe("https://anthropic-proxy.example.com");
+
+    const anthropicRoot = resolvePiModel("anthropic", "claude-3-7-sonnet-20250219", {
+      env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/" },
+    });
+    expect(anthropicRoot.baseUrl).toBe("https://anthropic-proxy.example.com");
   });
 });

@@ -5,7 +5,7 @@ import {
   type Model,
   type OAuthCredentials,
 } from "@mariozechner/pi-ai";
-import { getOAuthApiKey } from "@mariozechner/pi-ai/oauth";
+import { getOAuthApiKey, getOAuthProvider } from "@mariozechner/pi-ai/oauth";
 
 export type PiProviderId =
   | "anthropic"
@@ -165,11 +165,8 @@ function normalizeOpenAICompatibleBaseUrl(raw: string): string {
 }
 
 function normalizeAnthropicBaseUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  if (/\/v\d+$/.test(trimmed)) {
-    return trimmed;
-  }
-  return `${trimmed}/v1`;
+  // `@anthropic-ai/sdk` appends `/v1/messages` itself, so strip any trailing slashes and `/v1`.
+  return raw.trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
 }
 
 function inferProviderFromEnv(
@@ -436,6 +433,7 @@ export async function resolvePiProviderAuth(
   const explicitKey = input.apiKey?.trim() || undefined;
 
   let apiKey: string | undefined;
+  let googleOAuthBearerToken: string | undefined;
   let authMethod: PiAuthMethod = "api_key";
   let authSource = "explicit";
   let updatedOAuthCredentials: OAuthCredentials | undefined;
@@ -493,23 +491,29 @@ export async function resolvePiProviderAuth(
       const credKey = input.oauthCredentials.google
         ? "google"
         : "google-gemini";
+      if (!input.resolveOAuthApiKey && !getOAuthProvider(credKey)) {
+        throw new PiProviderAuthError(
+          "google",
+          `Google OAuth provider "${credKey}" is not registered in pi-ai. Set GOOGLE_OAUTH_TOKEN, GEMINI_OAUTH_TOKEN, GOOGLE_API_KEY, or register a custom OAuth provider.`,
+        );
+      }
       const oauth = await resolveOAuth(credKey, input.oauthCredentials);
       if (oauth) {
-        apiKey = oauth.apiKey;
+        googleOAuthBearerToken = oauth.apiKey;
         authMethod = "oauth";
         authSource = `oauth:${credKey}`;
         updatedOAuthCredentials = oauth.newCredentials;
       }
     }
-    if (!apiKey) {
+    if (!apiKey && !googleOAuthBearerToken) {
       const oauthEnv = readEnv(env, "GOOGLE_OAUTH_TOKEN", "GEMINI_OAUTH_TOKEN");
       if (oauthEnv) {
-        apiKey = oauthEnv.value;
+        googleOAuthBearerToken = oauthEnv.value;
         authMethod = "oauth";
         authSource = oauthEnv.key;
       }
     }
-    if (!apiKey) {
+    if (!apiKey && !googleOAuthBearerToken) {
       const keyEnv = readEnv(env, "GOOGLE_API_KEY", "GEMINI_API_KEY");
       if (keyEnv) {
         apiKey = keyEnv.value;
@@ -517,7 +521,7 @@ export async function resolvePiProviderAuth(
         authSource = keyEnv.key;
       }
     }
-    if (!apiKey) {
+    if (!apiKey && !googleOAuthBearerToken) {
       throw new PiProviderAuthError(
         "google",
         "Google Gemini credentials are not configured. Set GOOGLE_API_KEY, GEMINI_API_KEY, or GOOGLE_OAUTH_TOKEN.",
@@ -654,7 +658,17 @@ export async function resolvePiProviderAuth(
   }
 
   const modelId = parsed.modelId || defaultPiModelFor(provider);
-  const model = resolvePiModel(provider, modelId, { baseUrl, env });
+  let model = resolvePiModel(provider, modelId, { baseUrl, env });
+
+  if (googleOAuthBearerToken) {
+    model = {
+      ...model,
+      headers: {
+        ...model.headers,
+        Authorization: `Bearer ${googleOAuthBearerToken}`,
+      },
+    };
+  }
 
   return {
     provider,

@@ -473,6 +473,7 @@ export class PiAgUiAgent extends AbstractAgent {
 
     const raw$ = new Observable<BaseEvent>((subscriber) => {
       const abortController = new AbortController();
+      let localAgent: Agent | undefined;
       this.activeAbortController = abortController;
 
       const emit = (event: BaseEvent) => {
@@ -483,7 +484,7 @@ export class PiAgUiAgent extends AbstractAgent {
 
       const onExternalAbort = () => {
         abortController.abort();
-        this.activeAgent?.abort();
+        localAgent?.abort();
       };
 
       if (this.options.signal) {
@@ -708,6 +709,7 @@ export class PiAgUiAgent extends AbstractAgent {
             ...(this.options.streamFn ? { streamFn: this.options.streamFn } : {}),
             getApiKey: () => resolvedApiKey,
           });
+          localAgent = piAgent;
           this.activeAgent = piAgent;
 
           const handlePiEvent = (event: AgentEvent) => {
@@ -981,7 +983,9 @@ export class PiAgUiAgent extends AbstractAgent {
           if (this.activeAbortController === abortController) {
             this.activeAbortController = undefined;
           }
-          this.activeAgent = undefined;
+          if (this.activeAgent === localAgent) {
+            this.activeAgent = undefined;
+          }
 
           if (!subscriber.closed) {
             if (!runStarted) {
@@ -1013,7 +1017,7 @@ export class PiAgUiAgent extends AbstractAgent {
 
       return () => {
         abortController.abort();
-        this.activeAgent?.abort();
+        localAgent?.abort();
         if (this.options.signal) {
           this.options.signal.removeEventListener("abort", onExternalAbort);
         }

@@ -604,6 +604,180 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     expect(hasDanglingToolCall).toBe(false);
   });
 
+  test("unsubscribing one concurrent run only aborts its own Pi agent and does not disturb another run", async () => {
+    const signals: AbortSignal[] = [];
+    const streams: ReturnType<typeof createAssistantMessageEventStream>[] = [];
+
+    const streamFn: StreamFn = (_model, _ctx, options) => {
+      if (options?.signal) signals.push(options.signal);
+      const stream = createAssistantMessageEventStream();
+      streams.push(stream);
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const events2: BaseEvent[] = [];
+    const sub1 = agent.run(makeInput({ runId: "run-1" })).subscribe();
+    const run2Done = new Promise<void>((resolve) => {
+      agent.run(makeInput({ runId: "run-2" })).subscribe({
+        next: (e) => events2.push(e),
+        complete: resolve,
+      });
+    });
+
+    // Wait a tick for both Pi agents to start streaming
+    await new Promise((r) => setTimeout(r, 15));
+    expect(signals.length).toBe(2);
+
+    // Unsubscribe run 1 — must abort only signal[0], never signal[1]
+    sub1.unsubscribe();
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // Complete run 2 normally
+    const finalMsg = makeAssistantMessage({
+      content: [{ type: "text", text: "Run 2 succeeded" }],
+      stopReason: "stop",
+    });
+    streams[1]?.push({ type: "start", partial: finalMsg });
+    streams[1]?.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+    streams[1]?.push({
+      type: "text_delta",
+      contentIndex: 0,
+      delta: "Run 2 succeeded",
+      partial: finalMsg,
+    });
+    streams[1]?.push({
+      type: "text_end",
+      contentIndex: 0,
+      content: "Run 2 succeeded",
+      partial: finalMsg,
+    });
+    streams[1]?.push({ type: "done", reason: "stop", message: finalMsg });
+
+    await run2Done;
+    expect(events2.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+  });
+
+  test("buildAgents honors per-run runModel without leaking cross-provider apiKey or invoking planToolSearch", async () => {
+    const prevHarness = process.env.PICKED_HARNESS_URL;
+    const prevRuntime = process.env.BOTOS_RUNTIME;
+    const prevBotosProvider = process.env.BOTOS_PROVIDER;
+    const prevBotosModel = process.env.BOTOS_MODEL;
+    delete process.env.PICKED_HARNESS_URL;
+    delete process.env.BOTOS_RUNTIME;
+    process.env.BOTOS_PROVIDER = "openrouter";
+    process.env.BOTOS_MODEL = "should-not-override-run-model";
+
+    try {
+      // Create 20 searchable tools (above tool search threshold) to verify Pi skips planToolSearch
+      const searchableTools = Array.from({ length: 20 }, (_, i) => ({
+        name: `tool_${i}`,
+        description: `Tool ${i}`,
+        parameters: z.object({ q: z.string() }),
+        searchable: true,
+        execute: async () => "ok",
+      }));
+
+      const agents = await buildAgents(
+        [
+          {
+            id: "general-assistant",
+            name: "General Assistant",
+            type: "built_in",
+            systemPrompt: "Be helpful.",
+          },
+        ],
+        { provider: "openai", defaultModel: "gpt-4.1" },
+        "sk-openai-only-key",
+        undefined,
+        async () => searchableTools,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async () => ({
+          model: "gpt-4.1-mini",
+          effort: "high",
+          listed: true,
+        }),
+      );
+
+      // RunBuiltAgent wraps the per-run builder; invoke its internal build with a run input
+      const wrapper = agents["general-assistant"] as unknown as {
+        buildForRun?: (
+          input: RunAgentInput,
+          signal: AbortSignal,
+        ) => Promise<PiAgUiAgent>;
+        build?: (
+          input: RunAgentInput,
+          signal: AbortSignal,
+        ) => Promise<PiAgUiAgent>;
+      };
+      const buildFn = wrapper.buildForRun ?? wrapper.build;
+      expect(typeof buildFn).toBe("function");
+      const builtForRun = await buildFn!.call(
+        wrapper,
+        makeInput(),
+        new AbortController().signal,
+      );
+      expect(builtForRun).toBeInstanceOf(PiAgUiAgent);
+
+      const opts = (
+        builtForRun as unknown as {
+          options: {
+            provider?: string;
+            model?: string;
+            apiKey?: string | null;
+            thinkingLevel?: string;
+            tools?: { name: string }[];
+            hooks?: { waiting?: ReadonlySet<string> };
+          };
+        }
+      ).options;
+
+      // Must use per-run runModel (not BOTOS_PROVIDER / BOTOS_MODEL)
+      expect(opts.provider).toBe("openai");
+      expect(opts.model).toBe("gpt-4.1-mini");
+      expect(opts.thinkingLevel).toBe("high");
+      expect(opts.apiKey).toBe("sk-openai-only-key");
+      // Must NOT inject search_tools or hold tools in waiting
+      expect(opts.tools?.some((t) => t.name === "search_tools")).toBe(false);
+      expect(opts.hooks?.waiting).toBeUndefined();
+    } finally {
+      if (prevHarness !== undefined) process.env.PICKED_HARNESS_URL = prevHarness;
+      else delete process.env.PICKED_HARNESS_URL;
+      if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
+      else delete process.env.BOTOS_RUNTIME;
+      if (prevBotosProvider !== undefined)
+        process.env.BOTOS_PROVIDER = prevBotosProvider;
+      else delete process.env.BOTOS_PROVIDER;
+      if (prevBotosModel !== undefined) process.env.BOTOS_MODEL = prevBotosModel;
+      else delete process.env.BOTOS_MODEL;
+    }
+  });
+
   test("buildAgents wires PiAgUiAgent as default built-in runtime while preserving remote AG-UI agents", async () => {
     const prevHarness = process.env.PICKED_HARNESS_URL;
     const prevRuntime = process.env.BOTOS_RUNTIME;
