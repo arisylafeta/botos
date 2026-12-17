@@ -144,6 +144,7 @@ import {
   holdsWebSearch,
 } from "./plugins/tools";
 import { corsOrigin } from "./request-trust";
+import { createPiRuntimeAgent } from "./runtime";
 import type { ProductTelemetry } from "./telemetry/product";
 import { productRuntimeHook } from "./telemetry/product-boundaries";
 import { inlineToolImages } from "./tool-images";
@@ -472,8 +473,12 @@ export function runtimeModelForEnvironment(
   packageModel: RuntimeModel,
   environment: Record<string, string | undefined> = process.env,
 ): RuntimeModel {
-  const selectedModel = environment.BOT_MODEL?.trim();
-  const selectedProvider = environment.BOT_PROVIDER?.trim().toLowerCase();
+  const selectedModel = (environment.BOTOS_MODEL ?? environment.BOT_MODEL)?.trim();
+  const selectedProvider = (
+    environment.BOTOS_PROVIDER ?? environment.BOT_PROVIDER
+  )
+    ?.trim()
+    .toLowerCase();
   // The desktop writes an empty provider when switching back to OpenAI. An absent
   // choice leaves the tenant package authoritative.
   const provider =
@@ -722,10 +727,14 @@ export function builtInAgentConfiguration(
    * nobody knows yet (a Bot built before its first request), and the computer guidance goes in
    * whenever the deployment has a computer, as it always did.
    */
-  run: { mode?: RunMode; usesComputer?: boolean } = {},
+  run: {
+    mode?: RunMode;
+    usesComputer?: boolean;
+    allowEnvCredentials?: boolean;
+  } = {},
 ): BuiltInAgentConfiguration {
   const unattended = isUnattended(run.mode);
-  if (!apiKey && !planModel) {
+  if (!apiKey && !planModel && !run.allowEnvCredentials) {
     return {
       type: "custom",
       // biome-ignore lint/correctness/useYield: this agent must fail when iteration starts.
@@ -1683,6 +1692,10 @@ async function buildAgent(
         (input?.tools.length ?? 0) +
         RUNTIME_STATE_TOOLS.length,
     });
+    const usePiRuntime =
+      !runModel.plan &&
+      !process.env.PICKED_HARNESS_URL?.trim() &&
+      process.env.BOTOS_RUNTIME?.trim().toLowerCase() !== "copilotkit";
     const configuration = builtInAgentConfiguration(
       agent,
       runModel,
@@ -1715,6 +1728,7 @@ async function buildAgent(
          * whose owner's computer it may use. Unknown before the first request.
          */
         ...(input ? { usesComputer: input.tools.some(isComputerTool) } : {}),
+        ...(usePiRuntime ? { allowEnvCredentials: true } : {}),
       },
     );
     // What really waits: nothing, when the model could not be wrapped and is sent every tool.
@@ -1724,15 +1738,14 @@ async function buildAgent(
       ? waiting
       : new Set<string>();
     const admit = admitTools(held, runModel);
-    return new BuiltInAgentWithSaneHistory(configuration, {
-      ...(unattended ? { unattended } : {}),
+    const sharedHooks = {
       /*
        * A provider's refusal is told in words, naming the provider, rather than as the SDK's text, a
        * "Forbidden" or a retry count. Out of credit keeps its own sentence, from `model-billing.ts`.
        * Outside the connection observer, which reads the provider's own words. See
        * `provider-refusal.ts`.
        */
-      observe: (stream) =>
+      observe: (stream: ReturnType<AbstractAgent["run"]>) =>
         sayingProviderRefusals(
           observeModelConnection(stream),
           agent,
@@ -1747,7 +1760,8 @@ async function buildAgent(
        * see `tool-images.ts`.
        */
       // Another Bot's answer, as that Bot's words rather than this one's. See `bot-answers.ts`.
-      attribute: (messages) => attributeBotAnswers(messages, botNames),
+      attribute: (messages: AgentRunInput["messages"]) =>
+        attributeBotAnswers(messages, botNames),
       inline: async (messages: AgentRunInput["messages"], threadId: string) =>
         inlineToolImages(
           loadAttachment
@@ -1759,6 +1773,55 @@ async function buildAgent(
               )
             : messages,
         ),
+    };
+
+    if (usePiRuntime && !("factory" in configuration)) {
+      const piProvider =
+        process.env.BOTOS_PROVIDER?.trim() ||
+        process.env.BOT_PROVIDER?.trim() ||
+        runModel.provider;
+      const piModel =
+        process.env.BOTOS_MODEL?.trim() || runModel.defaultModel;
+      return createPiRuntimeAgent({
+        agentId: agent.id,
+        description: agent.name,
+        systemPrompt: configuration.prompt,
+        provider: piProvider,
+        model: piModel,
+        apiKey,
+        thinkingLevel: runModel.effort,
+        tools: (configuration.tools ?? []).map((tool) => ({
+          name: tool.name,
+          description: tool.description ?? "",
+          parameters: tool.parameters,
+          execute: (args, execution) => {
+            const exec = tool.execute as
+              | ((
+                  args: unknown,
+                  execution?: {
+                    toolCallId?: string;
+                    abortSignal?: AbortSignal;
+                  },
+                ) => Promise<unknown> | unknown)
+              | undefined;
+            return exec?.(args, {
+              ...(execution?.toolCallId
+                ? { toolCallId: execution.toolCallId }
+                : {}),
+              ...(execution?.abortSignal
+                ? { abortSignal: execution.abortSignal }
+                : {}),
+            });
+          },
+        })),
+        ...(signal ? { signal } : {}),
+        hooks: sharedHooks,
+      });
+    }
+
+    return new BuiltInAgentWithSaneHistory(configuration, {
+      ...(unattended ? { unattended } : {}),
+      ...sharedHooks,
     });
   };
 

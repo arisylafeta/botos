@@ -1,0 +1,669 @@
+import {
+  type Api,
+  getModels,
+  type KnownProvider,
+  type Model,
+  type OAuthCredentials,
+} from "@mariozechner/pi-ai";
+import { getOAuthApiKey } from "@mariozechner/pi-ai/oauth";
+
+export type PiProviderId =
+  | "anthropic"
+  | "google"
+  | "openai"
+  | "openai-codex"
+  | "openrouter"
+  | "ollama";
+
+export type PiAuthMethod = "api_key" | "oauth" | "local";
+
+export type ResolveOAuthApiKeyFn = typeof getOAuthApiKey;
+
+export interface PiProviderAuthInput {
+  /** Explicit provider name or alias (e.g. "anthropic", "claude", "gemini", "openai", "openrouter", "ollama"). */
+  provider?: string;
+  /** Explicit model ID, optionally prefixed with `provider/` (e.g. "anthropic/claude-sonnet-4-5"). */
+  model?: string;
+  /** Explicit API key or OAuth token override. */
+  apiKey?: string | null;
+  /** Explicit base URL override (for Ollama, proxies, or OpenAI-compatible endpoints). */
+  baseUrl?: string;
+  /** Stored OAuth credentials keyed by pi-ai OAuth provider ID (e.g. "anthropic", "openai-codex"). */
+  oauthCredentials?: Record<string, OAuthCredentials>;
+  /** Environment variables map. Defaults to `process.env`. */
+  env?: Record<string, string | undefined>;
+  /** Optional custom OAuth resolver (for tests). Defaults to `pi-ai/oauth`'s `getOAuthApiKey`. */
+  resolveOAuthApiKey?: ResolveOAuthApiKeyFn;
+}
+
+export interface ResolvedPiRuntimeConfig {
+  provider: PiProviderId;
+  modelId: string;
+  model: Model<Api>;
+  apiKey: string | undefined;
+  authMethod: PiAuthMethod;
+  authSource: string;
+  baseUrl?: string;
+  updatedOAuthCredentials?: OAuthCredentials;
+}
+
+export class PiProviderAuthError extends Error {
+  readonly code = "PI_PROVIDER_AUTH_MISSING";
+  readonly provider: PiProviderId;
+
+  constructor(provider: PiProviderId, message: string) {
+    super(message);
+    this.name = "PiProviderAuthError";
+    this.provider = provider;
+  }
+}
+
+const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+
+const DEFAULT_MODELS: Record<PiProviderId, string> = {
+  anthropic: "claude-sonnet-4-5",
+  google: "gemini-2.5-flash",
+  openai: "gpt-4.1",
+  "openai-codex": "gpt-5.2-codex",
+  openrouter: "anthropic/claude-sonnet-4.5",
+  ollama: "llama3.2",
+};
+
+function readEnv(
+  env: Record<string, string | undefined>,
+  ...keys: string[]
+): { key: string; value: string } | undefined {
+  for (const key of keys) {
+    const raw = env[key]?.trim();
+    if (raw) {
+      return { key, value: raw };
+    }
+  }
+  return undefined;
+}
+
+export function normalizePiProvider(
+  raw: string | undefined,
+): PiProviderId | undefined {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return undefined;
+  switch (value) {
+    case "anthropic":
+    case "claude":
+    case "claude-code":
+    case "anthropic-oauth":
+      return "anthropic";
+    case "google":
+    case "gemini":
+    case "google-gemini":
+    case "google-generative-ai":
+      return "google";
+    case "openai":
+    case "chatgpt":
+      return "openai";
+    case "openai-codex":
+    case "codex":
+    case "chatgpt-oauth":
+      return "openai-codex";
+    case "openrouter":
+      return "openrouter";
+    case "ollama":
+    case "local":
+    case "openai-compatible":
+      return "ollama";
+    default:
+      return undefined;
+  }
+}
+
+export function defaultPiModelFor(provider: PiProviderId): string {
+  return DEFAULT_MODELS[provider];
+}
+
+export function parseProviderAndModel(
+  modelSpec: string | undefined,
+  explicitProvider?: string,
+): { provider?: PiProviderId; modelId?: string } {
+  const trimmedModel = modelSpec?.trim();
+  const normalizedExplicit = normalizePiProvider(explicitProvider);
+
+  if (!trimmedModel) {
+    return { provider: normalizedExplicit };
+  }
+
+  const slashIdx = trimmedModel.indexOf("/");
+  if (slashIdx > 0) {
+    const prefix = trimmedModel.slice(0, slashIdx);
+    const rest = trimmedModel.slice(slashIdx + 1).trim();
+    const prefixProvider = normalizePiProvider(prefix);
+    if (prefixProvider && rest) {
+      // OpenRouter model IDs often include an upstream vendor prefix (e.g. "anthropic/claude-sonnet-4.5").
+      // If the caller explicitly chose OpenRouter, keep the full vendor/model ID intact.
+      if (
+        normalizedExplicit === "openrouter" &&
+        prefixProvider !== "openrouter"
+      ) {
+        return { provider: "openrouter", modelId: trimmedModel };
+      }
+      return {
+        provider: normalizedExplicit ?? prefixProvider,
+        modelId: rest,
+      };
+    }
+  }
+
+  return { provider: normalizedExplicit, modelId: trimmedModel };
+}
+
+function normalizeOpenAICompatibleBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (/\/v\d+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}/v1`;
+}
+
+function normalizeAnthropicBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (/\/v\d+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return `${trimmed}/v1`;
+}
+
+function inferProviderFromEnv(
+  env: Record<string, string | undefined>,
+  oauthCredentials?: Record<string, OAuthCredentials>,
+): PiProviderId {
+  if (
+    oauthCredentials?.anthropic ||
+    readEnv(
+      env,
+      "CLAUDE_CODE_OAUTH_TOKEN",
+      "ANTHROPIC_OAUTH_TOKEN",
+      "ANTHROPIC_API_KEY",
+    )
+  ) {
+    return "anthropic";
+  }
+  if (
+    oauthCredentials?.google ||
+    oauthCredentials?.["google-gemini"] ||
+    readEnv(
+      env,
+      "GOOGLE_OAUTH_TOKEN",
+      "GEMINI_OAUTH_TOKEN",
+      "GOOGLE_API_KEY",
+      "GEMINI_API_KEY",
+    )
+  ) {
+    return "google";
+  }
+  if (
+    oauthCredentials?.["openai-codex"] ||
+    readEnv(env, "OPENAI_CODEX_OAUTH_TOKEN", "CHATGPT_OAUTH_TOKEN")
+  ) {
+    return "openai-codex";
+  }
+  if (readEnv(env, "OPENAI_API_KEY")) {
+    return "openai";
+  }
+  if (readEnv(env, "OPENROUTER_API_KEY")) {
+    return "openrouter";
+  }
+  if (readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST")) {
+    return "ollama";
+  }
+  if (readEnv(env, "OPENAI_BASE_URL")) {
+    return "openai";
+  }
+  return "anthropic";
+}
+
+function findCatalogModel(
+  provider: Exclude<PiProviderId, "ollama">,
+  modelId: string,
+): Model<Api> | undefined {
+  const models = getModels(provider as KnownProvider) as Model<Api>[];
+  const exact = models.find((m) => m.id === modelId);
+  if (exact) return exact;
+  const lower = modelId.toLowerCase();
+  return models.find((m) => m.id.toLowerCase() === lower);
+}
+
+function buildCustomModel(
+  provider: PiProviderId,
+  modelId: string,
+  baseUrl?: string,
+  useOpenAIResponses = false,
+): Model<Api> {
+  if (provider === "anthropic") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "anthropic-messages",
+      provider: "anthropic",
+      baseUrl: baseUrl
+        ? normalizeAnthropicBaseUrl(baseUrl)
+        : "https://api.anthropic.com",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 200_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "google") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "google-generative-ai",
+      provider: "google",
+      baseUrl: baseUrl ?? "https://generativelanguage.googleapis.com/v1beta",
+      reasoning: modelId.includes("2.5") || modelId.includes("thinking"),
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 1_000_000,
+      maxTokens: 65_536,
+    };
+  }
+
+  if (provider === "openai-codex") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-codex-responses",
+      provider: "openai-codex",
+      baseUrl: baseUrl ?? "https://chatgpt.com/backend-api",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 272_000,
+      maxTokens: 128_000,
+    };
+  }
+
+  if (provider === "openrouter") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "openrouter",
+      baseUrl: baseUrl ?? DEFAULT_OPENROUTER_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 200_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "ollama") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "ollama",
+      baseUrl: normalizeOpenAICompatibleBaseUrl(
+        baseUrl ?? DEFAULT_OLLAMA_BASE_URL,
+      ),
+      reasoning:
+        modelId.includes("r1") ||
+        modelId.includes("qwq") ||
+        modelId.includes("deepseek"),
+      input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 128_000,
+      maxTokens: 8_192,
+    };
+  }
+
+  // OpenAI or OpenAI-compatible custom endpoint
+  const resolvedBaseUrl = baseUrl
+    ? normalizeOpenAICompatibleBaseUrl(baseUrl)
+    : "https://api.openai.com/v1";
+  return {
+    id: modelId,
+    name: modelId,
+    api:
+      baseUrl && !useOpenAIResponses
+        ? "openai-completions"
+        : "openai-responses",
+    provider: "openai",
+    baseUrl: resolvedBaseUrl,
+    reasoning:
+      modelId.startsWith("o1") ||
+      modelId.startsWith("o3") ||
+      modelId.startsWith("o4") ||
+      modelId.startsWith("gpt-5"),
+    input: ["text", "image"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
+}
+
+export function resolvePiModel(
+  provider: PiProviderId,
+  modelId: string,
+  options?: {
+    baseUrl?: string;
+    env?: Record<string, string | undefined>;
+  },
+): Model<Api> {
+  const env = options?.env ?? process.env;
+  const openAiApiPref = readEnv(
+    env,
+    "BOTOS_OPENAI_API",
+    "COPILOTKIT_OPENAI_API",
+  )?.value.toLowerCase();
+  const useOpenAIResponses = openAiApiPref === "responses";
+
+  if (provider === "ollama") {
+    const rawBase =
+      options?.baseUrl ??
+      readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST", "OPENAI_BASE_URL")?.value;
+    return buildCustomModel("ollama", modelId, rawBase, false);
+  }
+
+  const catalog = findCatalogModel(provider, modelId);
+  if (!catalog) {
+    const rawBase =
+      options?.baseUrl ??
+      (provider === "openai"
+        ? readEnv(env, "OPENAI_BASE_URL")?.value
+        : provider === "anthropic"
+          ? readEnv(env, "ANTHROPIC_BASE_URL")?.value
+          : undefined);
+    return buildCustomModel(provider, modelId, rawBase, useOpenAIResponses);
+  }
+
+  if (provider === "openai") {
+    const rawBase = options?.baseUrl ?? readEnv(env, "OPENAI_BASE_URL")?.value;
+    if (rawBase) {
+      return {
+        ...catalog,
+        baseUrl: normalizeOpenAICompatibleBaseUrl(rawBase),
+        api: useOpenAIResponses ? "openai-responses" : "openai-completions",
+      };
+    }
+  }
+
+  if (provider === "anthropic") {
+    const rawBase =
+      options?.baseUrl ?? readEnv(env, "ANTHROPIC_BASE_URL")?.value;
+    if (rawBase) {
+      return {
+        ...catalog,
+        baseUrl: normalizeAnthropicBaseUrl(rawBase),
+      };
+    }
+  }
+
+  if (options?.baseUrl) {
+    return {
+      ...catalog,
+      baseUrl: options.baseUrl.trim().replace(/\/+$/, ""),
+    };
+  }
+
+  return catalog;
+}
+
+/**
+ * Resolves the active Pi provider, `Model`, and authentication credential
+ * (API key, OAuth subscription token, or local Ollama endpoint) from explicit
+ * options and environment variables.
+ */
+export async function resolvePiProviderAuth(
+  input: PiProviderAuthInput = {},
+): Promise<ResolvedPiRuntimeConfig> {
+  const env = input.env ?? process.env;
+  const resolveOAuth = input.resolveOAuthApiKey ?? getOAuthApiKey;
+
+  const envProvider = readEnv(env, "BOTOS_PROVIDER", "BOT_PROVIDER")?.value;
+  const envModel = readEnv(env, "BOTOS_MODEL", "BOT_MODEL")?.value;
+
+  const parsed = parseProviderAndModel(
+    input.model ?? envModel,
+    input.provider ?? envProvider,
+  );
+
+  let provider: PiProviderId =
+    parsed.provider ?? inferProviderFromEnv(env, input.oauthCredentials);
+  const explicitKey = input.apiKey?.trim() || undefined;
+
+  let apiKey: string | undefined;
+  let authMethod: PiAuthMethod = "api_key";
+  let authSource = "explicit";
+  let updatedOAuthCredentials: OAuthCredentials | undefined;
+  let baseUrl = input.baseUrl?.trim() || undefined;
+
+  if (provider === "anthropic") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = explicitKey.includes("sk-ant-oat") ? "oauth" : "api_key";
+      authSource = "explicit";
+    } else if (input.oauthCredentials?.anthropic) {
+      const oauth = await resolveOAuth("anthropic", input.oauthCredentials);
+      if (oauth) {
+        apiKey = oauth.apiKey;
+        authMethod = "oauth";
+        authSource = "oauth:anthropic";
+        updatedOAuthCredentials = oauth.newCredentials;
+      }
+    }
+    if (!apiKey) {
+      const oauthEnv = readEnv(
+        env,
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
+      );
+      if (oauthEnv) {
+        apiKey = oauthEnv.value;
+        authMethod = "oauth";
+        authSource = oauthEnv.key;
+      }
+    }
+    if (!apiKey) {
+      const keyEnv = readEnv(env, "ANTHROPIC_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "anthropic",
+        "Anthropic credentials are not configured. Set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (or connect Claude OAuth).",
+      );
+    }
+  } else if (provider === "google") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else if (
+      input.oauthCredentials?.google ||
+      input.oauthCredentials?.["google-gemini"]
+    ) {
+      const credKey = input.oauthCredentials.google
+        ? "google"
+        : "google-gemini";
+      const oauth = await resolveOAuth(credKey, input.oauthCredentials);
+      if (oauth) {
+        apiKey = oauth.apiKey;
+        authMethod = "oauth";
+        authSource = `oauth:${credKey}`;
+        updatedOAuthCredentials = oauth.newCredentials;
+      }
+    }
+    if (!apiKey) {
+      const oauthEnv = readEnv(env, "GOOGLE_OAUTH_TOKEN", "GEMINI_OAUTH_TOKEN");
+      if (oauthEnv) {
+        apiKey = oauthEnv.value;
+        authMethod = "oauth";
+        authSource = oauthEnv.key;
+      }
+    }
+    if (!apiKey) {
+      const keyEnv = readEnv(env, "GOOGLE_API_KEY", "GEMINI_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "google",
+        "Google Gemini credentials are not configured. Set GOOGLE_API_KEY, GEMINI_API_KEY, or GOOGLE_OAUTH_TOKEN.",
+      );
+    }
+  } else if (provider === "openai-codex") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "oauth";
+      authSource = "explicit";
+    } else if (input.oauthCredentials?.["openai-codex"]) {
+      const oauth = await resolveOAuth("openai-codex", input.oauthCredentials);
+      if (oauth) {
+        apiKey = oauth.apiKey;
+        authMethod = "oauth";
+        authSource = "oauth:openai-codex";
+        updatedOAuthCredentials = oauth.newCredentials;
+      }
+    }
+    if (!apiKey) {
+      const oauthEnv = readEnv(
+        env,
+        "OPENAI_CODEX_OAUTH_TOKEN",
+        "CHATGPT_OAUTH_TOKEN",
+        "OPENAI_OAUTH_TOKEN",
+      );
+      if (oauthEnv) {
+        apiKey = oauthEnv.value;
+        authMethod = "oauth";
+        authSource = oauthEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "openai-codex",
+        "ChatGPT / OpenAI Codex OAuth credentials are not configured. Set OPENAI_CODEX_OAUTH_TOKEN or connect ChatGPT OAuth.",
+      );
+    }
+  } else if (provider === "openai") {
+    const customBase = baseUrl ?? readEnv(env, "OPENAI_BASE_URL")?.value;
+    if (customBase) {
+      baseUrl = normalizeOpenAICompatibleBaseUrl(customBase);
+    }
+
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else {
+      const keyEnv = readEnv(env, "OPENAI_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+
+    // Fall back to ChatGPT / OpenAI Codex OAuth when OpenAI is selected without an API key.
+    if (!apiKey && !baseUrl) {
+      if (input.oauthCredentials?.["openai-codex"]) {
+        const oauth = await resolveOAuth(
+          "openai-codex",
+          input.oauthCredentials,
+        );
+        if (oauth) {
+          provider = "openai-codex";
+          apiKey = oauth.apiKey;
+          authMethod = "oauth";
+          authSource = "oauth:openai-codex";
+          updatedOAuthCredentials = oauth.newCredentials;
+        }
+      }
+      if (!apiKey) {
+        const oauthEnv = readEnv(
+          env,
+          "OPENAI_CODEX_OAUTH_TOKEN",
+          "CHATGPT_OAUTH_TOKEN",
+          "OPENAI_OAUTH_TOKEN",
+        );
+        if (oauthEnv) {
+          provider = "openai-codex";
+          apiKey = oauthEnv.value;
+          authMethod = "oauth";
+          authSource = oauthEnv.key;
+        }
+      }
+    }
+
+    // Local / custom OpenAI-compatible endpoints (e.g. Ollama, vLLM, LM Studio) may not require a key.
+    if (!apiKey && baseUrl) {
+      apiKey = "local";
+      authMethod = "local";
+      authSource = "OPENAI_BASE_URL";
+    }
+
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "openai",
+        "OpenAI credentials are not configured. Set OPENAI_API_KEY, OPENAI_CODEX_OAUTH_TOKEN, or OPENAI_BASE_URL.",
+      );
+    }
+  } else if (provider === "openrouter") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else {
+      const keyEnv = readEnv(env, "OPENROUTER_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "openrouter",
+        "OpenRouter credentials are not configured. Set OPENROUTER_API_KEY.",
+      );
+    }
+  } else if (provider === "ollama") {
+    const rawBase =
+      baseUrl ??
+      readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST", "OPENAI_BASE_URL")
+        ?.value ??
+      DEFAULT_OLLAMA_BASE_URL;
+    baseUrl = normalizeOpenAICompatibleBaseUrl(rawBase);
+    const keyEnv = readEnv(env, "OLLAMA_API_KEY", "OPENAI_API_KEY");
+    apiKey = explicitKey ?? keyEnv?.value ?? "ollama";
+    authMethod = "local";
+    authSource = explicitKey
+      ? "explicit"
+      : (keyEnv?.key ?? "ollama:local");
+  }
+
+  const modelId = parsed.modelId || defaultPiModelFor(provider);
+  const model = resolvePiModel(provider, modelId, { baseUrl, env });
+
+  return {
+    provider,
+    modelId: model.id,
+    model,
+    apiKey,
+    authMethod,
+    authSource,
+    ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
+    ...(updatedOAuthCredentials ? { updatedOAuthCredentials } : {}),
+  };
+}
