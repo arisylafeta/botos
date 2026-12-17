@@ -61,9 +61,25 @@ export async function startServer(config: Config): Promise<Started> {
     void upgrade(store, phoenix, config.apiKey, request, socket, head);
   });
 
-  await new Promise<void>((resolve) => {
-    server.listen(config.port, config.host, () => resolve());
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onError = (error: Error) => {
+        server.off("listening", onListening);
+        reject(error);
+      };
+      const onListening = () => {
+        server.off("error", onError);
+        resolve();
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(config.port, config.host);
+    });
+  } catch (error) {
+    phoenix.close();
+    await store.close().catch(() => {});
+    throw error;
+  }
   const address = server.address();
   const port =
     typeof address === "object" && address ? address.port : config.port;
@@ -75,20 +91,23 @@ export async function startServer(config: Config): Promise<Started> {
     port,
     apiKey: config.apiKey,
     async close() {
-      phoenix.close();
-      const closed = new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      });
-      server.closeAllConnections?.();
-      server.unref?.();
-      await Promise.race([
-        closed,
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 250);
-          timer.unref?.();
-        }),
-      ]);
-      await store.close();
+      try {
+        phoenix.close();
+        const closed = new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        });
+        server.closeAllConnections?.();
+        server.unref?.();
+        await Promise.race([
+          closed,
+          new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 250);
+            timer.unref?.();
+          }),
+        ]);
+      } finally {
+        await store.close();
+      }
     },
   };
 }

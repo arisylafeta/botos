@@ -28,18 +28,16 @@ function packagesStartedBy(script: string, workspaces: string[]): string[] {
 }
 
 describe("OpenBot workspace", () => {
-  // This fork builds its own back end from source (server, worker, toolkit, intelligence-lite)
-  // rather than running upstream's published images, beside upstream's clients and management agent.
-  test("defines the app, back end, shared, toolkit, extension, intelligence-lite and management agent packages", () => {
+  // This fork builds its own unified back end from source (server with embedded threads & routines,
+  // plus toolkit) beside upstream's clients and management agent.
+  test("defines the app, server, shared, toolkit, extension and management agent packages", () => {
     const manifest = rootManifest();
     const names: Record<string, string> = {
       app: "app",
       server: "server",
-      worker: "worker",
       shared: "@openbot/shared",
       toolkit: "@openbot/toolkit",
       extension: "@openbot/recorder-extension",
-      "intelligence-lite": "intelligence-lite",
       "management-agent": "@openbot/management-agent",
     };
 

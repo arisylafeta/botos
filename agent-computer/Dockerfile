@@ -16,11 +16,9 @@ COPY package.json bun.lock ./
 COPY tsconfig.base.json bunfig.toml ./
 COPY app/package.json app/package.json
 COPY server/package.json server/package.json
-COPY worker/package.json worker/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
-COPY intelligence-lite/package.json intelligence-lite/package.json
 RUN bun install --frozen-lockfile
 COPY app/src app/src
 COPY shared shared
