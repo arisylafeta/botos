@@ -1,0 +1,14 @@
+# cp terraform.tfvars.example terraform.tfvars
+# Tokens are better passed as TF_VAR_hcloud_token and TF_VAR_cloudflare_api_token than written here.
+
+cloudflare_zone_id = "0123456789abcdef0123456789abcdef"
+botos_domain       = "bots.example.com"
+ssh_public_key     = "ssh-ed25519 AAAA... you@laptop"
+
+# Optional
+# server_name        = "botos"
+# server_type        = "cx22"
+# location           = "nbg1"
+# ssh_allowed_cidrs  = ["203.0.113.7/32"]
+# cloudflare_proxied = false
+# botos_image        = "ghcr.io/arisylafeta/botos:latest"

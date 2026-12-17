@@ -1,0 +1,24 @@
+# BotOS behind automatic HTTPS. BOTOS_DOMAIN comes from .env via compose.yaml.
+# Its DNS A/AAAA records must point at this host and ports 80/443 must be open before Caddy
+# can obtain a certificate.
+
+{$BOTOS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	# Caddy forwards WebSocket upgrades (Upgrade/Connection) and X-Forwarded-* on its own.
+	reverse_proxy botos:3001 {
+		# Stream agent runs (SSE) as they are produced instead of buffering them.
+		flush_interval -1
+		# Keep open WebSocket and SSE connections alive across a config reload.
+		stream_close_delay 5m
+	}
+}

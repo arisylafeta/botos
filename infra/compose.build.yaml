@@ -1,0 +1,21 @@
+# Build the images from this checkout instead of pulling them:
+#
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+#
+# Kept out of compose.yaml so a copy of that file on a server with no checkout never points at a
+# build context that is not there.
+
+services:
+  botos:
+    image: ${BOTOS_IMAGE:-botos:local}
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    pull_policy: build
+
+  agent-computer:
+    image: ${BOTOS_COMPUTER_IMAGE:-botos-agent-computer:local}
+    build:
+      context: ..
+      dockerfile: agent-computer/Dockerfile
+    pull_policy: build

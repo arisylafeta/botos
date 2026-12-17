@@ -1,0 +1,67 @@
+#cloud-config
+# Rendered by main.tf. Holds no secrets: POSTGRES_PASSWORD and KEY_ENCRYPTION_KEY are generated on
+# the server, and model keys / sign-in are added by the operator over SSH, so none of them reach
+# user_data, Terraform state or /var/log/cloud-init*.log.
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - openssl
+
+write_files:
+  - path: /opt/botos/compose.yaml
+    encoding: b64
+    content: ${compose_b64}
+    permissions: "0644"
+  - path: /opt/botos/Caddyfile
+    encoding: b64
+    content: ${caddyfile_b64}
+    permissions: "0644"
+  - path: /opt/botos/.env.example
+    encoding: b64
+    content: ${env_example_b64}
+    permissions: "0644"
+  - path: /opt/botos/bootstrap.sh
+    permissions: "0700"
+    content: |
+      #!/bin/sh
+      # Writes /opt/botos/.env once. Never prints its values.
+      set -eu
+      cd /opt/botos
+      [ -f .env ] && exit 0
+      umask 077
+      cp .env.example .env
+      set_env() { sed -i "s|^$1=.*|$1=$2|" .env; }
+      set_env POSTGRES_PASSWORD "$(openssl rand -hex 32)"
+      set_env KEY_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+      set_env BOTOS_DOMAIN "${botos_domain}"
+      # Public deployment: no single-user mode, origins derived from BOTOS_DOMAIN, HTTPS via caddy.
+      sed -i -e 's|^OPENBOT_SINGLE_USER=|# OPENBOT_SINGLE_USER=|' \
+             -e 's|^TRUSTED_ORIGINS=|# TRUSTED_ORIGINS=|' \
+             -e 's|^# COMPOSE_PROFILES=caddy|COMPOSE_PROFILES=caddy|' \
+             -e 's|^# BOTOS_IMAGE=.*|BOTOS_IMAGE=${botos_image}|' \
+             -e 's|^# BETTER_AUTH_URL=.*|# BETTER_AUTH_URL=https://${botos_domain}|' .env
+      chmod 600 .env
+  - path: /opt/botos/NEXT_STEPS.txt
+    permissions: "0644"
+    content: |
+      BotOS is installed in /opt/botos but not started.
+
+      1. Edit /opt/botos/.env:
+         - one model provider (e.g. ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN)
+         - sign-in: BETTER_AUTH_URL=https://${botos_domain}, BETTER_AUTH_SECRET,
+           INITIAL_ADMIN_EMAILS, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET
+         - back up KEY_ENCRYPTION_KEY somewhere safe
+      2. cd /opt/botos && docker compose up -d
+      3. docker compose ps    # botos healthy, caddy up
+      4. Open https://${botos_domain}
+
+runcmd:
+  - systemctl enable --now docker
+  - /opt/botos/bootstrap.sh
+  - cd /opt/botos && docker compose pull --quiet
+  - cp /opt/botos/NEXT_STEPS.txt /etc/motd
+
+final_message: "BotOS bootstrap finished after $UPTIME seconds. Next steps: /opt/botos/NEXT_STEPS.txt"
