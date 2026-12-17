@@ -158,11 +158,13 @@ test("Delete asks about the conversation by its name, not its Bot's", async () =
   );
 
   expect(
-    await view.findByRole("dialog", {
+    await view.findByRole("alertdialog", {
       name: "Delete “Kingfisher Back Colour”?",
     }),
   ).toBeTruthy();
-  expect(view.queryByRole("dialog", { name: "Delete Expenses?" })).toBeNull();
+  expect(
+    view.queryByRole("alertdialog", { name: "Delete Expenses?" }),
+  ).toBeNull();
 });
 
 test("a conversation with no name yet is asked about as this conversation", async () => {
@@ -174,7 +176,7 @@ test("a conversation with no name yet is asked about as this conversation", asyn
   );
 
   expect(
-    await view.findByRole("dialog", { name: "Delete this conversation?" }),
+    await view.findByRole("alertdialog", { name: "Delete this conversation?" }),
   ).toBeTruthy();
 });
 
@@ -187,7 +189,7 @@ test("in the personal edition, Delete does not speak of everyone in the conversa
     await view.findByRole("button", { name: "Delete conversation…" }),
   );
 
-  const dialog = await view.findByRole("dialog", {
+  const dialog = await view.findByRole("alertdialog", {
     name: "Delete “Kingfisher Back Colour”?",
   });
   await waitFor(() =>
@@ -206,7 +208,7 @@ test("in the team edition, Delete says it goes for everyone in the conversation"
     await view.findByRole("button", { name: "Delete conversation…" }),
   );
 
-  const dialog = await view.findByRole("dialog", {
+  const dialog = await view.findByRole("alertdialog", {
     name: "Delete “Kingfisher Back Colour”?",
   });
   await waitFor(() =>

@@ -9,7 +9,6 @@ import {
   type ExchangeResponse,
   isAllowedGatewayUrl,
   RECORDER_SIGNED_OUT,
-  recorderPaths,
   type TrajectoryGrant,
 } from "@openbot/shared/recorder-api";
 import { RECORDER_EXTENSION_ID } from "@openbot/shared/recorder-extension";
@@ -37,6 +36,7 @@ import { createRequestActor } from "../src/request-actor";
 import { skillSnapshot } from "./fixtures/learned-skills";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
 import { SESSION_LIFETIME_MS, testEnvironment } from "./support/environment";
+import { recorderPaths } from "./support/recorder-paths";
 
 /*
  * The capture pass end to end, through the app index.ts builds: the Recorder's routes, the runtime mounted with the

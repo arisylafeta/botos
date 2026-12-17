@@ -24,7 +24,6 @@ import {
   type ExchangeResponse,
   RECORDER_SIGNED_OUT,
   type RecorderActivity,
-  recorderPaths,
 } from "@openbot/shared/recorder-api";
 import { RECORDER_EXTENSION_ID } from "@openbot/shared/recorder-extension";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -54,6 +53,7 @@ import { createRecorderConnectionStore } from "../src/recorder/connections";
 import { createRecorderExtension } from "../src/recorder/wiring";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
 import { SESSION_LIFETIME_MS, testEnvironment } from "./support/environment";
+import { recorderPaths } from "./support/recorder-paths";
 
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const prefix = `browser-real-${randomUUID()}`;

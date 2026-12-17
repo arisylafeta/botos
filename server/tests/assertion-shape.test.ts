@@ -507,6 +507,261 @@ const key = (o: Pick<Offence, "file" | "shape" | "context" | "expression">) =>
  */
 const ALLOW: Allowed[] = [
   {
+    file: "app/tests/approvals-rules.test.tsx",
+    shape: "c",
+    context: [
+      '"Reset forgets every answer the person gave shared Bots, as the API\'s own write for them"',
+    ],
+    expression:
+      'expect(cleared).toEqual([{method:"POST",path:CLEAR_TEAM_BOT_CONSENTS_PATH,key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-callback-token.test.tsx",
+    shape: "c",
+    context: [
+      '"generating a key shows it once, and Done puts it away for good"',
+    ],
+    expression:
+      'expect(writes).toEqual([{method:"POST",path:botOperationPath(BOT,"issue-callback-token"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-callback-token.test.tsx",
+    shape: "c",
+    context: ['"revoking a key is the API\'s revoke, with a key of its own"'],
+    expression:
+      'expect(writes).toEqual([{method:"POST",path:botOperationPath(BOT,"revoke-callback-token"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-manage.test.tsx",
+    shape: "c",
+    context: [],
+    expression:
+      'expect(writes).toEqual([{method:"POST",path,key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-profile-active.test.tsx",
+    shape: "c",
+    context: ['"switching a running Bot off pauses it"'],
+    expression:
+      'expect(writes).toEqual([{method:"POST",path:botOperationPath("expenses","pause"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-profile-active.test.tsx",
+    shape: "c",
+    context: ['"a paused Bot\'s banner resumes it"'],
+    expression:
+      'expect(writes).toEqual([{method:"POST",path:botOperationPath("expenses","resume"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-sharing.test.tsx",
+    shape: "c",
+    context: [
+      '"unpublishing a Bot of yours is a delete at its Team Bot address"',
+    ],
+    expression:
+      'expect(writes).toEqual([{path:teamBotPath("expenses"),method:"DELETE",key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-sharing.test.tsx",
+    shape: "c",
+    context: [
+      "\"an admin assigns a published Bot to a team chosen from the organization's, but can't publish someone else's\"",
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{path:teamBotAssignmentPath("expenses",`team:${SALES.id}`),method:"PUT",key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-sharing.test.tsx",
+    shape: "c",
+    context: [
+      '"an admin assigns a published Bot to everyone in the organization"',
+    ],
+    expression:
+      'expect(writes).toEqual([{path:teamBotAssignmentPath("expenses","*"),method:"PUT",key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/bot-sharing.test.tsx",
+    shape: "c",
+    context: [
+      '"an admin sees who a Bot is assigned to by name, and removes a team and a directory group from before"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{path:teamBotAssignmentPath("expenses",`team:${SALES.id}`),method:"DELETE",key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},{path:teamBotAssignmentPath("expenses","finance"),method:"DELETE",key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/goal-page-starts.test.tsx",
+    shape: "c",
+    context: [
+      '"switching a schedule off asks the server to switch that routine off"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(sent).toEqual([{method:"POST",url:`${ROUTINES_PATH}/routine-1/pause`,body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/goal-page-starts.test.tsx",
+    shape: "c",
+    context: ['"switching an off schedule on asks the server to switch it on"'],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(sent).toEqual([{method:"POST",url:`${ROUTINES_PATH}/routine-1/resume`,body:undefined,},]),',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/schedules-generated-client.test.ts",
+    shape: "c",
+    context: [
+      '"a routine is made, paused, resumed, run and deleted at the API\'s addresses"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes()).toEqual([{line:`POST ${ORG}/routines`,body:{botId:"bot-1",conversationId:"c1",instruction:"Send the digest",cron:"0 9 * * 1",timezone:"Europe/Paris",},},{line:`POST ${ORG}/routines/r%2F1/pause`,body:undefined},{line:`POST ${ORG}/routines/r%2F1/resume`,body:undefined},{line:`POST ${ORG}/routines/r%2F1/run`,body:undefined},{line:`DELETE ${ORG}/routines/r%2F1`,body:undefined},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/schedules-generated-client.test.ts",
+    shape: "c",
+    context: [
+      '"a check-in is turned on, changed, run and removed, and an item started or hidden, at the API\'s addresses"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      "expect(writes()).toEqual([{line:`POST ${ORG}/check-ins`,body:input},{line:`POST ${ORG}/check-ins?refuseExisting=true`,body:input},{line:`PATCH ${ORG}/check-ins/p1`,body:{enabled:false}},{line:`POST ${ORG}/check-ins/p1/run`,body:undefined},{line:`DELETE ${ORG}/check-ins/p1`,body:undefined},{line:`POST ${ORG}/check-in-items/s1/start`,body:undefined},{line:`POST ${ORG}/check-in-items/s1/dismiss`,body:undefined},])",
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/schedules-generated-client.test.ts",
+    shape: "c",
+    context: [
+      '"a goal, its triggers and a GitHub event source are written at the API\'s addresses"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes()).toEqual([{line:`POST ${ORG}/goals`,body:goal},{line:`PATCH ${ORG}/goals/g1`,body:{title:"Ship it soon"}},{line:`POST ${ORG}/goals/g1/pause`,body:undefined},{line:`POST ${ORG}/goals/g1/resume`,body:undefined},{line:`POST ${ORG}/goals/g1/run`,body:undefined},{line:`POST ${ORG}/goals/g1/complete`,body:undefined},{line:`POST ${triggers}`,body:{config}},{line:`POST ${triggers}/t1/replace-secret`,body:{}},{line:`POST ${triggers}/t1/replace-secret`,body:{secret:"pasted"}},{line:`POST ${triggers}/t1/disable`,body:undefined},{line:`POST ${triggers}/t1/enable`,body:undefined},{line:`DELETE ${triggers}/t1`,body:undefined},{line:`DELETE ${ORG}/goals/g1`,body:undefined},{line:`POST ${ORG}/github-event-sources`,body:{repository:"acme/web",secret:"s3cret"},},{line:`DELETE ${ORG}/github-event-sources/gh1`,body:undefined},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/schedules-generated-client.test.ts",
+    shape: "c",
+    context: [
+      '"a follow-up is cancelled at its own address under its Bot, with nothing sent"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      "expect(writes()).toEqual([{line:`POST ${ORG}/bots/bot-1/follow-ups/wake-up%3A42/cancel`,body:undefined,},])",
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/settings-sidebar.test.ts",
+    shape: "b",
+    context: [
+      '"settings sidebar"',
+      '"API keys is the person\'s own, last of You, in both editions"',
+    ],
+    expression: "expect(apiKeys?.personalOnly).toBeUndefined()",
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/team-grants-admin-rules.test.tsx",
+    shape: "c",
+    context: [
+      '"a directory group\'s network policy, and one for a team that no longer exists, are still listed and can be removed"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{method:"DELETE",path:`${ORGANIZATION}/network-policies/group:contractors`,body:undefined,},{method:"DELETE",path:`${ORGANIZATION}/network-policies/team:team_gone`,body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/teams.test.tsx",
+    shape: "c",
+    context: [
+      "\"a member who isn't an admin opens Teams from the menu under their name, sees which teams they're in, reads one and can leave it\"",
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{method:"DELETE",path:`${teamsPath(ACME)}/team_sales/members/sam`,key:KEY,body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/teams.test.tsx",
+    shape: "c",
+    context: [
+      '"a maintainer who isn\'t an admin renames their team, adds a person, makes them a maintainer and removes another, and is offered nothing else"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{method:"PATCH",path:team,key:KEY,body:{name:"Sales Europe",description:null},},{method:"PUT",path:`${team}/members/priya`,key:KEY,body:{role:"member"},},{method:"PUT",path:`${team}/members/priya`,key:KEY,body:{role:"maintainer"},},{method:"DELETE",path:`${team}/members/tom`,key:KEY,body:undefined,},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/teams.test.tsx",
+    shape: "c",
+    context: [
+      '"somebody who manages a team adds a person from the organization, makes them a maintainer and removes another"',
+    ],
+    expression:
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: This is the literal source expression being identified.
+      'expect(writes).toEqual([{method:"PUT",path:`${members}/priya`,key:KEY,body:{role:"member"},},{method:"PUT",path:`${members}/priya`,key:KEY,body:{role:"maintainer"},},{method:"DELETE",path:`${members}/sam`,key:KEY,body:undefined},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/teams.test.tsx",
+    shape: "c",
+    context: [
+      '"an admin renames a team, moves it under another, and deletes it only after confirming"',
+    ],
+    expression:
+      'expect(writes).toEqual([{method:"PATCH",path:team,key:KEY,body:{name:"Sales Europe",description:null},},{method:"PATCH",path:team,key:KEY,body:{parentTeamId:null}},{method:"DELETE",path:team,key:KEY,body:undefined},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
+    file: "app/tests/user-preferences.test.tsx",
+    shape: "c",
+    context: [
+      '"loads preferences from the account and renders the saved emphasis"',
+    ],
+    expression:
+      'expect(requests).toEqual([{path:PREFERENCES_PATH,method:"GET",body:undefined},])',
+    finding:
+      "upstream merge — came with origin/main 30a40979, written without this guard",
+  },
+  {
     file: "app/tests/auth-client.test.ts",
     shape: "a",
     context: ['"signInWith"', '"throws what the client said when it refuses"'],
@@ -1008,16 +1263,6 @@ const ALLOW: Allowed[] = [
       '"keeps only authoritative OpenBot governance through the runtime clone and native Mastra request"',
     ],
     expression: "expect(run?.forwardedProps?.openbotRun).toBeUndefined()",
-    finding: "NEW (round 2 did not find this)",
-  },
-  {
-    file: "app/tests/user-preferences.test.tsx",
-    shape: "c",
-    context: [
-      '"loads preferences from the account and renders the saved emphasis"',
-    ],
-    expression:
-      'expect(requests).toEqual([{path:"/api/settings/preferences",method:"GET",body:undefined},])',
     finding: "NEW (round 2 did not find this)",
   },
   {

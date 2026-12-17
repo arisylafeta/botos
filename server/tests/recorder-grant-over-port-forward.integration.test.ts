@@ -12,10 +12,7 @@
 // its trajectory join over HTTP and its gateway's `/client/websocket` as a socket.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import {
-  type ExchangeResponse,
-  recorderPaths,
-} from "@openbot/shared/recorder-api";
+import type { ExchangeResponse } from "@openbot/shared/recorder-api";
 import { RECORDER_EXTENSION_ID } from "@openbot/shared/recorder-extension";
 import { eq } from "drizzle-orm";
 import { reservePort } from "../../tests/support/reserved-port";
@@ -40,6 +37,7 @@ import { createRecorderExtension } from "../src/recorder/wiring";
 import { createRequestActor } from "../src/request-actor";
 import { ownOriginOnThisMachine } from "../src/request-trust";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
+import { recorderPaths } from "./support/recorder-paths";
 
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const RECORDER_ORIGIN = `chrome-extension://${RECORDER_EXTENSION_ID}`;
