@@ -17,11 +17,53 @@ type V1ConnectionRow = {
   accountName?: string | null;
   revoked?: boolean;
   scope?: string | null;
+  verified?: boolean;
+  verifiedAt?: string | null;
+  checkable?: boolean;
   probe?: unknown;
   check?: unknown;
   canAddAccount?: boolean;
   [key: string]: unknown;
 };
+
+function mapConnectionCheck(row: V1ConnectionRow) {
+  if (row.check && typeof row.check === "object") return row.check;
+  if (typeof row.verified === "boolean") {
+    return {
+      verified: row.verified,
+      verifiedAt: row.verifiedAt ?? null,
+      checkedAction: row.probe ?? null,
+      checkable: Boolean(row.checkable),
+    };
+  }
+  return null;
+}
+
+function mapRecheckPayload(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") return raw;
+  const { probe, checkedAction, ...rest } = raw;
+  return {
+    ...rest,
+    ...(checkedAction !== undefined
+      ? { checkedAction }
+      : probe !== undefined
+        ? { checkedAction: probe }
+        : {}),
+  };
+}
+
+function mapDisconnectPayload(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") return { disconnected: true };
+  const { vendorRevocationRequested, revocationRequested, ...rest } = raw;
+  return {
+    ...rest,
+    ...(revocationRequested !== undefined
+      ? { revocationRequested }
+      : vendorRevocationRequested !== undefined
+        ? { revocationRequested: vendorRevocationRequested }
+        : {}),
+  };
+}
 
 function mapPersonConnection(row: V1ConnectionRow) {
   return {
@@ -29,7 +71,7 @@ function mapPersonConnection(row: V1ConnectionRow) {
     connectedAt: row.connectedAt ?? new Date(0).toISOString(),
     revoked: Boolean(row.revoked),
     scope: row.scope ?? null,
-    check: row.check ?? row.probe ?? null,
+    check: mapConnectionCheck(row),
     canAddAccount: Boolean(row.canAddAccount),
   };
 }
@@ -51,7 +93,7 @@ function mapSharedConnection(appId: string, row: V1ConnectionRow | undefined) {
     connectedAt: row.connectedAt ?? null,
     connectedBy: row.connectedBy ?? null,
     accountName: row.accountName ?? null,
-    check: row.check ?? row.probe ?? null,
+    check: mapConnectionCheck(row),
   };
 }
 
@@ -72,7 +114,7 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
   routes.get("/model-catalogue", async (c) => {
     const query = new URL(c.req.url).searchParams;
     const v1Path =
-      query.get("available") === "true"
+      query.get("view") === "all"
         ? "/api/models/available"
         : "/api/models";
     const res = await delegateV1Json(c, deps, v1Path);
@@ -116,6 +158,11 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
 
   // GET /ai-connection
   routes.get("/ai-connection", async (c) => {
+    if (c.var.actor.role !== "admin") {
+      return problem(c, 403, "Only an admin can view AI connection settings.", {
+        code: "admin_only",
+      });
+    }
     const catalogue = await delegateV1Json<{
       provider?: string | null;
       default?: string | null;
@@ -263,14 +310,14 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     });
     if (!resolved.ok) return resolved.response;
     const appId = c.req.param("appId");
-    const res = await delegateV1Json(
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connection/recheck`,
       { method: "POST" },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(mapRecheckPayload(res.data));
   });
 
   // POST /people/:personId/connections/:appId/disconnect
@@ -280,14 +327,14 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     });
     if (!resolved.ok) return resolved.response;
     const appId = c.req.param("appId");
-    const res = await delegateV1Json(
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connection`,
       { method: "DELETE" },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data ?? { disconnected: true });
+    return c.json(mapDisconnectPayload(res.data));
   });
 
   // GET /people/:personId/connections/:appId/disconnect-preview
@@ -455,27 +502,27 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
   // POST /apps/:appId/shared-connection/recheck
   routes.post("/apps/:appId/shared-connection/recheck", async (c) => {
     const appId = c.req.param("appId");
-    const res = await delegateV1Json(
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connection/recheck`,
       { method: "POST" },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(mapRecheckPayload(res.data));
   });
 
   // POST /apps/:appId/shared-connection/disconnect
   routes.post("/apps/:appId/shared-connection/disconnect", async (c) => {
     const appId = c.req.param("appId");
-    const res = await delegateV1Json(
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connection`,
       { method: "DELETE" },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data ?? { disconnected: true });
+    return c.json(mapDisconnectPayload(res.data));
   });
 
   // GET /apps/:appId/shared-connection/authorizations

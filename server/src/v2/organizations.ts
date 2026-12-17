@@ -126,7 +126,12 @@ type V1EnterpriseSnapshot = {
   defaultDestinations?: string[];
   mcpServers?: Array<{ id: string; title: string; url: string }>;
   builtInModel?: string | null;
-  scim?: { configured: boolean; baseUrl?: string | null };
+  scim?: {
+    configured: boolean;
+    connectionId?: string;
+    baseUrl?: string | null;
+    rotating?: boolean;
+  };
   otel?: { configured: boolean };
   actionRecordRetentionDays?: number;
 };
@@ -138,11 +143,11 @@ function mapEnterpriseToOrganizationSettings(snapshot: V1EnterpriseSnapshot) {
     actionRecording: Boolean(s.actionRecording),
     inactiveComputerDays:
       typeof s.inactiveComputerDays === "number" ? s.inactiveComputerDays : 0,
-    modelAllowlist: s.modelAllowlist ?? null,
-    mcpAllowlist: s.mcpAllowlist ?? null,
+    modelAllowlist: s.modelAllowlist ?? { enabled: false, models: [] },
+    mcpAllowlist: s.mcpAllowlist ?? { enabled: false, servers: [] },
     skillSharing: Boolean(s.skillSharing),
     proactiveDailyRuns:
-      typeof s.proactiveDailyRuns === "number" ? s.proactiveDailyRuns : 0,
+      typeof s.proactiveDailyRuns === "number" ? s.proactiveDailyRuns : 1,
     modelSelection: Boolean(s.modelSelection),
     context: {
       builtInModel: snapshot.builtInModel ?? null,
@@ -153,7 +158,12 @@ function mapEnterpriseToOrganizationSettings(snapshot: V1EnterpriseSnapshot) {
         url: srv.url,
       })),
       defaultDestinations: snapshot.defaultDestinations ?? [],
-      scim: snapshot.scim ?? { configured: false },
+      scim: {
+        configured: Boolean(snapshot.scim?.configured),
+        connectionId: snapshot.scim?.connectionId ?? "",
+        baseUrl: snapshot.scim?.baseUrl ?? null,
+        rotating: Boolean(snapshot.scim?.rotating),
+      },
       otel: snapshot.otel ?? { configured: false },
       actionRecordRetentionDays: snapshot.actionRecordRetentionDays ?? 30,
     },
@@ -169,6 +179,11 @@ export function createV2OrganizationRoutes(deps: V2Deps) {
 
   // PATCH /profile
   routes.patch("/profile", async (c) => {
+    if (c.var.actor.role !== "admin") {
+      return problem(c, 403, "Only an admin can update organization profile.", {
+        code: "admin_only",
+      });
+    }
     const body = (await c.req.json().catch(() => null)) as {
       name?: unknown;
     } | null;

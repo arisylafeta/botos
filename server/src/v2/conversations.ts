@@ -1,4 +1,6 @@
+import { MAX_IMAGE_BYTES } from "@openbot/shared/attachments";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import {
   delegateV1,
   delegateV1Json,
@@ -7,6 +9,9 @@ import {
   type V2Deps,
   type V2Variables,
 } from "./org";
+
+const ATTACHMENT_UPLOAD_LIMIT_BYTES = MAX_IMAGE_BYTES + 64 * 1024;
+const TRANSCRIPTION_UPLOAD_LIMIT_BYTES = 25 * 1024 * 1024;
 
 type V1Channel = {
   id: string;
@@ -268,14 +273,36 @@ export function createV2ConversationRoutes(deps: V2Deps) {
   // GET /conversations/:conversationId/members
   routes.get("/conversations/:conversationId/members", async (c) => {
     const id = c.req.param("conversationId");
-    const res = await delegateV1Json<{ members?: unknown[] }>(
-      c,
-      deps,
-      `/api/groups/${encodeURIComponent(id)}`,
-    );
+    const res = await delegateV1Json<{
+      bots?: Array<{ id: string; name: string }>;
+      people?: Array<{
+        id: string;
+        name?: string | null;
+        email: string;
+        creator?: boolean;
+      }>;
+      members?: unknown[];
+    }>(c, deps, `/api/groups/${encodeURIComponent(id)}`);
     if (!res.ok) return res.response;
+    const members =
+      Array.isArray(res.data?.bots) || Array.isArray(res.data?.people)
+        ? [
+            ...(res.data?.bots ?? []).map((b) => ({
+              kind: "bot" as const,
+              id: b.id,
+              name: b.name,
+            })),
+            ...(res.data?.people ?? []).map((p) => ({
+              kind: "person" as const,
+              id: p.id,
+              name: p.name ?? null,
+              email: p.email,
+              creator: Boolean(p.creator),
+            })),
+          ]
+        : (res.data?.members ?? []);
     return c.json({
-      members: res.data?.members ?? [],
+      members,
       nextCursor: null,
     });
   });
@@ -317,14 +344,31 @@ export function createV2ConversationRoutes(deps: V2Deps) {
   // GET /conversations/:conversationId/messages
   routes.get("/conversations/:conversationId/messages", async (c) => {
     const id = c.req.param("conversationId");
-    const res = await delegateV1Json<{ messages?: unknown[] }>(
-      c,
-      deps,
-      `/api/groups/${encodeURIComponent(id)}`,
-    );
+    const res = await delegateV1Json<{
+      messages?: Array<{
+        ownerUserId?: string | null;
+        agentId?: string | null;
+        personId?: string | null;
+        botId?: string | null;
+        role?: string;
+        [key: string]: unknown;
+      }>;
+    }>(c, deps, `/api/groups/${encodeURIComponent(id)}`);
     if (!res.ok) return res.response;
+    const messages = (res.data?.messages ?? []).map((msg) => {
+      const { ownerUserId, agentId, personId, botId, role, ...rest } = msg;
+      const resolvedBotId = botId !== undefined ? botId : (agentId ?? null);
+      const resolvedPersonId =
+        personId !== undefined ? personId : (ownerUserId ?? null);
+      return {
+        ...rest,
+        personId: resolvedPersonId,
+        botId: resolvedBotId,
+        role: role ?? (resolvedBotId ? "bot" : "person"),
+      };
+    });
     return c.json({
-      messages: res.data?.messages ?? [],
+      messages,
       nextCursor: null,
     });
   });
@@ -363,22 +407,31 @@ export function createV2ConversationRoutes(deps: V2Deps) {
   });
 
   // POST /conversations/:conversationId/attachments
-  routes.post("/conversations/:conversationId/attachments", async (c) => {
-    const id = c.req.param("conversationId");
-    const rawBody = await c.req.arrayBuffer();
-    const res = await delegateV1Json<{ attachment?: unknown } & Record<string, unknown>>(
-      c,
-      deps,
-      `/api/channels/${encodeURIComponent(id)}/attachments`,
-      { method: "POST", rawBody },
-    );
-    if (!res.ok) return res.response;
-    const payload =
-      res.data && typeof res.data === "object" && "attachment" in res.data
-        ? res.data.attachment
-        : res.data;
-    return c.json(payload, 201);
-  });
+  routes.post(
+    "/conversations/:conversationId/attachments",
+    bodyLimit({
+      maxSize: ATTACHMENT_UPLOAD_LIMIT_BYTES,
+      onError: (c) =>
+        problem(c, 413, "Attachment upload exceeds the maximum allowed size.", {
+          code: "payload_too_large",
+        }),
+    }),
+    async (c) => {
+      const id = c.req.param("conversationId");
+      const res = await delegateV1Json<
+        { attachment?: unknown } & Record<string, unknown>
+      >(c, deps, `/api/channels/${encodeURIComponent(id)}/attachments`, {
+        method: "POST",
+        rawBody: c.req.raw.body,
+      });
+      if (!res.ok) return res.response;
+      const payload =
+        res.data && typeof res.data === "object" && "attachment" in res.data
+          ? res.data.attachment
+          : res.data;
+      return c.json(payload, 201);
+    },
+  );
 
   // GET /attachments/:attachmentId
   routes.get("/attachments/:attachmentId", async (c) => {
@@ -388,7 +441,7 @@ export function createV2ConversationRoutes(deps: V2Deps) {
       deps,
       `/api/attachments/${encodeURIComponent(attachmentId)}`,
     );
-    if (!res.ok) return toProblemResponse(c, res);
+    if (res.status >= 400) return toProblemResponse(c, res);
     return res;
   });
 
@@ -430,17 +483,30 @@ export function createV2ConversationRoutes(deps: V2Deps) {
   });
 
   // POST /transcriptions
-  routes.post("/transcriptions", async (c) => {
-    const rawBody = await c.req.arrayBuffer();
-    const res = await delegateV1Json<{ text: string }>(
-      c,
-      deps,
-      "/api/audio/transcribe",
-      { method: "POST", rawBody },
-    );
-    if (!res.ok) return res.response;
-    return c.json({ text: res.data.text });
-  });
+  routes.post(
+    "/transcriptions",
+    bodyLimit({
+      maxSize: TRANSCRIPTION_UPLOAD_LIMIT_BYTES,
+      onError: (c) =>
+        problem(c, 413, "Audio upload exceeds the maximum allowed size.", {
+          code: "payload_too_large",
+        }),
+    }),
+    async (c) => {
+      const res = await delegateV1Json<{ text: string }>(
+        c,
+        deps,
+        "/api/audio/transcriptions",
+        {
+          method: "POST",
+          rawBody: c.req.raw.body,
+          headers: { "x-openbot-dictation": "1" },
+        },
+      );
+      if (!res.ok) return res.response;
+      return c.json({ text: res.data.text });
+    },
+  );
 
   // GET /reactions
   routes.get("/reactions", async (c) =>

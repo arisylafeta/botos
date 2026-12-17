@@ -342,13 +342,11 @@ export function createV2BotRoutes(deps: V2Deps) {
   // GET /bots/:botId/activity
   routes.get("/bots/:botId/activity", async (c) => {
     const botId = c.req.param("botId");
-    const res = await delegateV1Json(
-      c,
-      deps,
-      `/api/bots/${encodeURIComponent(botId)}/activity`,
-    );
+    const res = await delegateV1Json<
+      { activity?: unknown } & Record<string, unknown>
+    >(c, deps, `/api/bots/${encodeURIComponent(botId)}/activity`);
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(res.data?.activity ?? res.data);
   });
 
   // POST /bots/:botId/stop-handoff
@@ -363,10 +361,10 @@ export function createV2BotRoutes(deps: V2Deps) {
     const res = await delegateV1(
       c,
       deps,
-      `/api/bots/${encodeURIComponent(botId)}/handoffs/${encodeURIComponent(body.handoffId)}/stop`,
-      { method: "POST" },
+      `/api/bots/${encodeURIComponent(botId)}/activity/handoffs/stop`,
+      { method: "POST", body: { id: body.handoffId } },
     );
-    if (!res.ok) return toProblemResponse(c, res);
+    if (res.status >= 400) return toProblemResponse(c, res);
     return c.body(null, 204);
   });
 
@@ -428,6 +426,11 @@ export function createV2BotRoutes(deps: V2Deps) {
       { method: "GET" },
     );
     if (!check.ok) return check.response;
+    if (!check.data?.agent?.canManage) {
+      return problem(c, 403, "You do not have permission to manage this Bot.", {
+        code: "forbidden",
+      });
+    }
     const body = (await c.req.json().catch(() => null)) as Record<
       string,
       unknown

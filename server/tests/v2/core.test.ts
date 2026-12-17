@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { Hono } from "hono";
 import { createApp } from "../../src/app";
 import { loadConfig } from "../../src/config";
+import { createV2Routes } from "../../src/v2";
 import { testEnvironment } from "../support/environment";
 
 const ADMIN = {
@@ -1006,5 +1008,319 @@ describe("API v2 Core — Models, Connections & Linked Account Providers", () =>
     };
     expect(Array.isArray(prov.linkedAccountProviders)).toBe(true);
     expect(prov.nextCursor).toBeNull();
+  });
+});
+
+describe("API v2 Core — Review Regressions (#1–#9)", () => {
+  function createSpyV2(opts: {
+    role?: "admin" | "user";
+    v1Handler: (req: Request) => Response | Promise<Response>;
+  }) {
+    const role = opts.role ?? "admin";
+    const app = new Hono();
+    app.route(
+      "/api/v2",
+      createV2Routes({
+        config: loadConfig(testEnvironment()),
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: ADMIN.id,
+            email: ADMIN.email,
+            name: ADMIN.name,
+            role,
+          });
+          return next();
+        },
+        v1Fetch: (req) => opts.v1Handler(req),
+      }),
+    );
+    return app;
+  }
+
+  test("#1 POST /transcriptions delegates to /api/audio/transcriptions with x-openbot-dictation: 1", async () => {
+    let capturedPath = "";
+    let capturedHeader: string | null = null;
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        capturedPath = new URL(req.url).pathname;
+        capturedHeader = req.headers.get("x-openbot-dictation");
+        return Response.json({ text: "hello world" });
+      },
+    });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/transcriptions",
+      {
+        method: "POST",
+        headers: { "content-type": "audio/webm" },
+        body: new Uint8Array([1, 2, 3]),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: "hello world" });
+    expect(capturedPath).toBe("/api/audio/transcriptions");
+    expect(capturedHeader).toBe("1");
+  });
+
+  test("#2 POST /bots/:botId/stop-handoff delegates to /api/bots/:botId/activity/handoffs/stop with { id }", async () => {
+    let capturedPath = "";
+    let capturedBody: unknown = null;
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        capturedPath = new URL(req.url).pathname;
+        capturedBody = await req.json();
+        return new Response(null, { status: 204 });
+      },
+    });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/stop-handoff",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handoffId: "ho-42" }),
+      },
+    );
+    expect(res.status).toBe(204);
+    expect(capturedPath).toBe("/api/bots/bot-1/activity/handoffs/stop");
+    expect(capturedBody).toEqual({ id: "ho-42" });
+  });
+
+  test("#3 GET /conversations/:id/members & /messages map group bots/people/messages", async () => {
+    const app = createSpyV2({
+      v1Handler: async () =>
+        Response.json({
+          bots: [{ id: "bot-1", name: "Ada" }],
+          people: [
+            {
+              id: "user-1",
+              name: "Grace",
+              email: "grace@botos.test",
+              creator: true,
+            },
+          ],
+          messages: [
+            { id: "m1", text: "Hi", ownerUserId: "user-1", agentId: null },
+            { id: "m2", text: "Hello!", ownerUserId: null, agentId: "bot-1" },
+          ],
+        }),
+    });
+
+    const memRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/grp-1/members",
+    );
+    expect(memRes.status).toBe(200);
+    expect(await memRes.json()).toEqual({
+      members: [
+        { kind: "bot", id: "bot-1", name: "Ada" },
+        {
+          kind: "person",
+          id: "user-1",
+          name: "Grace",
+          email: "grace@botos.test",
+          creator: true,
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const msgRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/grp-1/messages",
+    );
+    expect(msgRes.status).toBe(200);
+    expect(await msgRes.json()).toEqual({
+      messages: [
+        {
+          id: "m1",
+          text: "Hi",
+          personId: "user-1",
+          botId: null,
+          role: "person",
+        },
+        {
+          id: "m2",
+          text: "Hello!",
+          personId: null,
+          botId: "bot-1",
+          role: "bot",
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  test("#4 GET /model-catalogue?view=all delegates to /api/models/available", async () => {
+    const paths: string[] = [];
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        paths.push(new URL(req.url).pathname);
+        return Response.json({ models: [] });
+      },
+    });
+    await app.request(
+      "http://openbot.test/api/v2/organizations/default/model-catalogue",
+    );
+    await app.request(
+      "http://openbot.test/api/v2/organizations/default/model-catalogue?view=all",
+    );
+    expect(paths).toEqual(["/api/models", "/api/models/available"]);
+  });
+
+  test("#5 GET /bots/:botId/activity unwraps { activity } to top-level fields", async () => {
+    const app = createSpyV2({
+      v1Handler: async () =>
+        Response.json({
+          activity: {
+            inProgress: [{ id: "run-1" }],
+            scheduled: [],
+            onDemand: [],
+            completed: [],
+          },
+        }),
+    });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/activity",
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      inProgress: [{ id: "run-1" }],
+      scheduled: [],
+      onDemand: [],
+      completed: [],
+    });
+  });
+
+  test("#6 connections map check/probe/checkedAction and vendorRevocationRequested/revocationRequested", async () => {
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        const path = new URL(req.url).pathname;
+        if (path === "/api/plugins/connections") {
+          return Response.json({
+            connections: [
+              {
+                serverId: "github",
+                holder: "person",
+                connectedAt: "2026-01-01T00:00:00.000Z",
+                revoked: false,
+                verified: true,
+                verifiedAt: "2026-01-02T00:00:00.000Z",
+                probe: "github.listRepos",
+                checkable: true,
+              },
+            ],
+          });
+        }
+        if (path.endsWith("/recheck")) {
+          return Response.json({
+            verified: true,
+            probe: "github.listRepos",
+          });
+        }
+        if (path.endsWith("/connection")) {
+          return Response.json({
+            disconnected: true,
+            vendorRevocationRequested: true,
+          });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    const listRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections",
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      connections: Array<{ check: Record<string, unknown> }>;
+    };
+    expect(listBody.connections[0]?.check).toEqual({
+      verified: true,
+      verifiedAt: "2026-01-02T00:00:00.000Z",
+      checkedAction: "github.listRepos",
+      checkable: true,
+    });
+
+    const recheckRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/github/recheck",
+      { method: "POST" },
+    );
+    expect(recheckRes.status).toBe(200);
+    expect(await recheckRes.json()).toEqual({
+      verified: true,
+      checkedAction: "github.listRepos",
+    });
+
+    const discRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/github/disconnect",
+      { method: "POST" },
+    );
+    expect(discRes.status).toBe(200);
+    expect(await discRes.json()).toEqual({
+      disconnected: true,
+      revocationRequested: true,
+    });
+  });
+
+  test("#7 admin-only and canManage authorization checks return 403 RFC-9457 problems", async () => {
+    const memberApp = createSpyV2({
+      role: "user",
+      v1Handler: async () =>
+        Response.json({ agent: { id: "bot-1", canManage: false } }),
+    });
+
+    const aiRes = await memberApp.request(
+      "http://openbot.test/api/v2/organizations/default/ai-connection",
+    );
+    await assertProblem(aiRes, 403, "admin_only");
+
+    const profRes = await memberApp.request(
+      "http://openbot.test/api/v2/organizations/default/profile",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Hijack" }),
+      },
+    );
+    await assertProblem(profRes, 403, "admin_only");
+
+    const delRes = await memberApp.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/delegation",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "auto" }),
+      },
+    );
+    await assertProblem(delRes, 403, "forbidden");
+  });
+
+  test("#8 304 Not Modified passes through without RFC-9457 conversion", async () => {
+    const app = createSpyV2({
+      v1Handler: async () =>
+        new Response(null, { status: 304, headers: { etag: '"abc"' } }),
+    });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/attachments/att-1",
+    );
+    expect(res.status).toBe(304);
+    expect(res.headers.get("etag")).toBe('"abc"');
+  });
+
+  test("#9 GET /settings returns schema-conforming defaults for allowlists, proactiveDailyRuns & scim", async () => {
+    const app = createSpyV2({
+      v1Handler: async () => Response.json({ settings: {} }),
+    });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/settings",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.modelAllowlist).toEqual({ enabled: false, models: [] });
+    expect(body.mcpAllowlist).toEqual({ enabled: false, servers: [] });
+    expect(body.proactiveDailyRuns).toBe(1);
+    expect((body.context as Record<string, unknown>).scim).toEqual({
+      configured: false,
+      connectionId: "",
+      baseUrl: null,
+      rotating: false,
+    });
   });
 });

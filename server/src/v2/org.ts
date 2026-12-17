@@ -112,10 +112,10 @@ export function createV2RequireUser(
       context as unknown as Context<{ Variables: AppVariables }>,
       next,
     );
-    if (result instanceof Response && !result.ok) {
+    if (result instanceof Response && result.status >= 400) {
       return toProblemResponse(context, result);
     }
-    if (context.res && !context.res.ok) {
+    if (context.res && context.res.status >= 400) {
       const contentType = context.res.headers.get("content-type") ?? "";
       if (!contentType.includes("application/problem+json")) {
         context.res = await toProblemResponse(context, context.res);
@@ -263,13 +263,14 @@ export async function delegateV1(
     }
   }
 
-  const request = new Request(targetUrl.toString(), {
+  const requestInit: RequestInit & { duplex?: "half" } = {
     method,
     headers,
     ...(body !== undefined && method !== "GET" && method !== "HEAD"
-      ? { body }
+      ? { body, duplex: "half" as const }
       : {}),
-  });
+  };
+  const request = new Request(targetUrl.toString(), requestInit);
 
   return deps.v1Fetch(request, context.env);
 }
@@ -289,13 +290,13 @@ export async function delegateV1Json<T = Record<string, unknown>>(
   options: DelegateOptions = {},
 ): Promise<DelegateJsonResult<T>> {
   const response = await delegateV1(context, deps, v1Path, options);
-  if (!response.ok) {
+  if (response.status >= 400) {
     return { ok: false, response: await toProblemResponse(context, response) };
   }
-  if (response.status === 204) {
+  if (response.status === 204 || response.status === 304) {
     return {
       ok: true,
-      status: 204 as ContentfulStatusCode,
+      status: response.status as ContentfulStatusCode,
       data: undefined as T,
       response,
     };
