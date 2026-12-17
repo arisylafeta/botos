@@ -62,16 +62,12 @@ setting() {
 APP_PORT="$(setting APP_PORT 3010)"
 SERVER_PORT="$(setting SERVER_PORT 3001)"
 COMPUTER_PORT="$(setting COMPUTER_PORT 4100)"
-BOT_PORT="$(setting BOT_PORT 4200)"
-LANGGRAPH_PORT="$(setting LANGGRAPH_PORT 4201)"
-BOT_PROVIDER="$(setting BOT_PROVIDER openai | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 SUPERVISOR_PORT="$(setting SUPERVISOR_PORT 4500)"
-INTELLIGENCE_PORT="$(setting INTELLIGENCE_PORT 7100)"
 # Through `setting`, like every other key here, so `.env` counts as the comment above says and as
 # docs/configuration.md tells people to rely on. Read from the environment alone, `false` in `.env`
 # was ignored: the supervisor was still started and the server still told to use it.
 ONE_COMPUTER_EACH="$(setting OPENBOT_ONE_COMPUTER_EACH true)"
-export APP_PORT SERVER_PORT INTELLIGENCE_PORT
+export APP_PORT SERVER_PORT
 SUPERVISOR_TOKEN="$(setting SUPERVISOR_TOKEN openbot-dev-supervisor-token)"
 COMPUTER_TOKEN="$(setting COMPUTER_TOKEN openbot-dev-computer-token)"
 # A fixed default is fine here, unlike `AGENT_TOOL_TOKEN` below, but not because of where the server
@@ -93,19 +89,16 @@ WORKER_SHARED_SECRET="$(setting WORKER_SHARED_SECRET openbot-dev-worker-secret)"
 #
 # Written into .env rather than exported for this run alone, so `docker compose up` by hand later
 # sees the same value the script used.
-# The laptop stack runs agent-langgraph on LANGGRAPH_PORT. The one-container image does not, so
-# this default stays in the script rather than in .env: a `docker run --env-file .env` must not
-# inherit a URL that points at a process the image does not contain.
+# The built-in Bot runs inside the server (server/src/runtime/), so no Bot process is started and no
+# managed endpoint is named unless .env names an external one.
 #
-# The personal edition runs its Personal Assistant inside the server, so it starts no Bot process and
-# names no managed endpoint unless .env does. Its one computer carries only the one person's Bots, so
-# it is started as theirs, which lets them record in a Bot's browser (agent-computer's person-access.ts).
+# The personal edition's one computer carries only the one person's Bots, so it is started as theirs,
+# which lets them record in a Bot's browser (agent-computer's person-access.ts).
 EDITION="$(setting OPENBOT_EDITION team)"
+MANAGED_AGENT_AG_UI_URL="$(setting MANAGED_AGENT_AG_UI_URL "")"
 if [ "$EDITION" = "personal" ]; then
-  MANAGED_AGENT_AG_UI_URL="$(setting MANAGED_AGENT_AG_UI_URL "")"
   COMPUTER_PERSON_ID=personal
 else
-  MANAGED_AGENT_AG_UI_URL="$(setting MANAGED_AGENT_AG_UI_URL "http://localhost:${LANGGRAPH_PORT}/ag-ui")"
   COMPUTER_PERSON_ID=
 fi
 export MANAGED_AGENT_AG_UI_URL COMPUTER_PERSON_ID
@@ -271,69 +264,29 @@ if [ -z "$COMPOSIO_BEFORE" ] && [ -n "$(setting COMPOSIO_API_KEY "")" ]; then
 fi
 
 info "1/4  Docker services"
-SERVICES=(postgres intelligence-lite)
+# The server applies its migrations and runs the thread/WS engine itself when it starts below, so
+# the database is the only service it needs from here before then.
+SERVICES=(postgres)
 if [ "$ONE_COMPUTER_EACH" = "true" ]; then
   SERVICES+=(supervisor)
 fi
 #
-# Every selected Bot service, every run, whether or not it is already answering.
-#
-# This used to skip one that answered its health route, which sounds like an optimisation and is
-# actually a correctness bug: answering says the process is alive, not that its environment still
-# matches the deployment's. A skipped service is never handed to `docker compose up`, so compose
-# never compares its configuration and never recreates it.
-#
-# Which is how a Bot ends up holding a secret this deployment no longer accepts. `AGENT_TOOL_TOKEN`
-# is generated above and written to .env; if the container was answering, it kept the previous one,
-# and every tool call it made was refused at the door. It returns nothing to its own model, and the
-# model tells the person there were no results — a false negative delivered as an answer.
-#
-# `docker compose up -d` is declarative and does nothing for a service whose configuration has not
-# changed, so naming them all costs a comparison and buys the guarantee that what is running is what
-# this run configured.
+# Every selected service, every run, whether or not it is already answering: answering says the
+# process is alive, not that its environment still matches the deployment's. `docker compose up -d`
+# is declarative and does nothing for a service whose configuration has not changed, so naming them
+# all costs a comparison and buys the guarantee that what is running is what this run configured.
+# Named services start whatever profile they sit behind in docker-compose.yml.
 SERVICES+=(agent-computer)
-# The managed coworker uses LangGraph. The separate legacy sample only accepts OpenAI keys,
-# so requiring it would prevent an Anthropic-only deployment from reaching its managed Bot.
-if [ "$EDITION" = "personal" ]; then
-  info "  agent-bot, agent-langgraph: skipped for the personal edition (its Bot runs in the server)"
-elif [ "$BOT_PROVIDER" = "anthropic" ]; then
-  info "  agent-bot: skipped for Anthropic (OpenAI-only sample)"
-  SERVICES+=(agent-langgraph)
-else
-  SERVICES+=(agent-bot agent-langgraph)
-fi
 
 export SUPERVISOR_TOKEN COMPUTER_TOKEN WORKER_SHARED_SECRET
-export COMPUTER_PORT BOT_PORT LANGGRAPH_PORT SUPERVISOR_PORT
+export COMPUTER_PORT SUPERVISOR_PORT
 # Quiet progress, because stdout is /dev/null while stderr is still the terminal. Seeing that
 # terminal, newer Compose (v5 and later) picks its interactive build display and tries to draw it on
 # stdout, and stops with "failed to get console: provided file is not a console". An environment
 # variable rather than `--progress`, because a Compose too old to know the flag refuses it, and one
 # too old to know the variable ignores it.
 COMPOSE_PROGRESS=quiet docker compose up -d --build "${SERVICES[@]}" >/dev/null
-wait_for "http://127.0.0.1:${INTELLIGENCE_PORT}/healthz" "intelligence-lite"
-if ! docker compose run --rm --build migrate >"$LOGS/migrate.log" 2>&1; then
-  red "  Migrations did not apply. The database is not the schema this server expects."
-  red "  Log: $LOGS/migrate.log"
-  exit 1
-fi
 wait_for "http://localhost:$COMPUTER_PORT/health" "agent-computer"
-if [ "$EDITION" != "personal" ]; then
-  if [ "$BOT_PROVIDER" != "anthropic" ]; then
-    wait_for "http://localhost:$BOT_PORT/health" "agent-bot"
-  fi
-  wait_for "http://localhost:$LANGGRAPH_PORT/health" "agent-langgraph"
-fi
-
-for table in agent_profiles agent_preferences; do
-  if ! docker compose exec -T postgres \
-       psql -U openbot -d openbot -tAc "select to_regclass('public.$table')" 2>/dev/null \
-       | grep -q "^$table$"; then
-    red "  $table is missing. Run: bun run --cwd server db:migrate"
-    exit 1
-  fi
-done
-green "  coworker tables migrated"
 
 # Resolved at the top, where the default that .env deliberately does not carry is applied. Reading
 # .env again here would have demanded the line be present in a file the comment above that default
@@ -346,7 +299,7 @@ green "  coworker tables migrated"
 # and masks it. So: report what was resolved, and do not re-read the file.
 # The fallback stays outside the expansion: inside "${VAR:-...}" bash reads an apostrophe as an opening
 # quote, which swallowed the script up to the next one and ran the words in later comments.
-MANAGED_ENDPOINT_LINE="none (the personal edition's Bot runs in the server)"
+MANAGED_ENDPOINT_LINE="none (the built-in Bot runs in the server)"
 green "  managed coworker endpoint: ${MANAGED_AGENT_AG_UI_URL:-$MANAGED_ENDPOINT_LINE}"
 
 # Automatic Learning collects nothing until a container is assigned. The server assigns this

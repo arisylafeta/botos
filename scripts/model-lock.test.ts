@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   DEFAULT_ENGINES,
@@ -65,8 +73,26 @@ test("every exact pin in a harness's requirements is a client the check records"
   }
 });
 
+/*
+ * The harness directories are no longer in this tree (the built-in runtime is server/src/runtime/),
+ * so the pins are read from a stand-in harness written for the test.
+ */
 test("a pin that moved past the lock is caught", () => {
-  const claude = pinnedClients(ROOT, "agent-claude-sdk");
+  const root = mkdtempSync(join(tmpdir(), "openbot-model-lock-"));
+  mkdirSync(join(root, "agent-claude-sdk"));
+  writeFileSync(
+    join(root, "agent-claude-sdk", "requirements.txt"),
+    "claude-agent-sdk==0.2.200\n",
+  );
+  try {
+    expectStalePinCaught(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function expectStalePinCaught(harnessRoot: string) {
+  const claude = pinnedClients(harnessRoot, "agent-claude-sdk");
   expect(Object.keys(claude)).toContain("claude-agent-sdk");
   const old: ModelLock = {
     checkedAt: "2026-11-17",
@@ -77,7 +103,7 @@ test("a pin that moved past the lock is caught", () => {
       },
     },
   };
-  expect(staleClients(old, ROOT)).toEqual([
+  expect(staleClients(old, harnessRoot)).toEqual([
     {
       harness: "agent-claude-sdk",
       client: "claude-agent-sdk",
@@ -85,18 +111,7 @@ test("a pin that moved past the lock is caught", () => {
       locked: "0.2.152",
     },
   ]);
-  // The Codex version the LangGraph harness sends a ChatGPT plan, and Mastra's resolved clients.
-  expect(Object.keys(pinnedClients(ROOT, "agent-langgraph-agui"))).toContain(
-    "codex-client",
-  );
-  expect(Object.keys(pinnedClients(ROOT, "agent-mastra"))).toContain(
-    "@mastra/core",
-  );
-  // npm's lockfile, for the LangGraph (TypeScript) engine.
-  expect(Object.keys(pinnedClients(ROOT, "agent-langgraph-ts"))).toContain(
-    "@langchain/core",
-  );
-});
+}
 
 /*
  * Writing the model lock from the model check's results, and holding a client bump to it. The

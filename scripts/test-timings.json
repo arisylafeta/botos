@@ -1,7 +1,6 @@
 {
   "version": 1,
   "files": {
-    "agent-mastra/src/mastra/index.test.ts": 12572,
     "app/src/components/channels/chat-origin.test.ts": 1,
     "app/src/components/channels/composer/draft.test.ts": 3,
     "app/src/components/channels/composer/picked-files.test.ts": 34,

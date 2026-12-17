@@ -15,10 +15,9 @@ import { parse } from "yaml";
 /**
  * `.env.example` is what a fresh clone copies to `.env`, so what it sets is the default.
  *
- * In this fork the default Intelligence is intelligence-lite, which docker-compose.yml runs beside
- * the database. The example names its published loopback port for a host process
- * (`scripts/start.sh` runs the server on the host with `--env-file=../.env`) and its service name
- * for the server container, and names the managed service nowhere a reader would take it from.
+ * The default Intelligence is the server's own embedded engine (server/src/threads/), which runs
+ * when no external address is set. So the example sets none, and names the managed service nowhere
+ * a reader would take it from.
  */
 
 const root = join(import.meta.dir, "..");
@@ -33,28 +32,24 @@ const compose =
     stdio: "ignore",
   }).status === 0;
 
-test("the example points at no managed Intelligence, and at intelligence-lite until somebody chooses otherwise", () => {
-  const set = parseEnv(example);
-  expect(set.INTELLIGENCE_API_URL).toBe("http://127.0.0.1:7100");
-  expect(set.INTELLIGENCE_GATEWAY_WS_URL).toBe("ws://127.0.0.1:7100");
-  expect(set.INTELLIGENCE_CONTAINER_API_URL).toBe(
-    "http://intelligence-lite:7100",
-  );
-  expect(set.INTELLIGENCE_CONTAINER_GATEWAY_WS_URL).toBe(
-    "ws://intelligence-lite:7100",
-  );
+const EXTERNAL_INTELLIGENCE = [
+  "INTELLIGENCE_API_URL",
+  "INTELLIGENCE_GATEWAY_WS_URL",
+  "INTELLIGENCE_CONTAINER_API_URL",
+  "INTELLIGENCE_CONTAINER_GATEWAY_WS_URL",
+  "CPK_INTELLIGENCE_API_KEY",
+];
 
-  // Each is written once, so the line somebody edits is the line every reader takes.
-  for (const name of [
-    "INTELLIGENCE_API_URL",
-    "INTELLIGENCE_GATEWAY_WS_URL",
-    "INTELLIGENCE_CONTAINER_API_URL",
-    "INTELLIGENCE_CONTAINER_GATEWAY_WS_URL",
-    "CPK_INTELLIGENCE_API_KEY",
-  ])
+test("the example sets no Intelligence address, so the server runs its embedded engine", () => {
+  const set = parseEnv(example);
+  for (const name of EXTERNAL_INTELLIGENCE)
+    expect({ name, value: set[name] }).toEqual({ name, value: undefined });
+
+  // Each is still documented once, so the line somebody uncomments is the line every reader takes.
+  for (const name of EXTERNAL_INTELLIGENCE)
     expect({
       name,
-      written: lines.filter((line) => line.startsWith(`${name}=`)).length,
+      written: lines.filter((line) => line.startsWith(`# ${name}=`)).length,
     }).toEqual({ name, written: 1 });
 
   // A managed address is never a setting, only ever a comment.
@@ -65,38 +60,29 @@ test("the example points at no managed Intelligence, and at intelligence-lite un
   ).toEqual([]);
 });
 
-test("the example's addresses and key are the ones Compose runs intelligence-lite with", () => {
+test("Compose runs no Intelligence beside the server and names none by default", () => {
   const services = (
     parse(composeText) as {
-      services: Record<
-        string,
-        { ports?: string[]; environment?: Record<string, string> }
-      >;
+      services: Record<string, { environment?: Record<string, string> }>;
     }
   ).services;
-  const lite = services["intelligence-lite"];
-  expect(lite?.environment?.PORT).toBe("7100");
-  // The loopback port a host process reaches it on, at the default the example names.
-  expect(lite?.ports).toContain(
-    `127.0.0.1:${"$"}{INTELLIGENCE_PORT:-7100}:7100`,
+  expect(Object.keys(services)).not.toContain("intelligence-lite");
+  const environment = services.server?.environment ?? {};
+  expect(environment.INTELLIGENCE_API_URL).toBe(
+    `${"$"}{INTELLIGENCE_CONTAINER_API_URL:-${"$"}{INTELLIGENCE_API_URL:-}}`,
   );
-  // The development key Compose falls back to, so a copy of the example and a bare
-  // `docker compose up` agree until somebody replaces it.
-  expect(parseEnv(example).CPK_INTELLIGENCE_API_KEY).toBe(
-    "openbot-dev-intelligence-key",
+  expect(environment.INTELLIGENCE_GATEWAY_WS_URL).toBe(
+    `${"$"}{INTELLIGENCE_CONTAINER_GATEWAY_WS_URL:-${"$"}{INTELLIGENCE_GATEWAY_WS_URL:-}}`,
   );
-  expect(lite?.environment?.INTELLIGENCE_API_KEY).toContain(
-    ":-openbot-dev-intelligence-key",
-  );
+  expect(composeText).not.toContain("openbot-dev-intelligence-key");
 });
 
 /**
  * The real path for a server in a container: Compose reads a copy of the example as `.env`, and the
- * server's environment names intelligence-lite by service, never the loopback port, which inside
- * that container is the container itself.
+ * server is handed no Intelligence address, which is what boots the embedded engine.
  */
 test.skipIf(!compose)(
-  "addresses in a copy of the example reach the server's container by service name",
+  "a copy of the example hands the server's container no Intelligence address",
   () => {
     const directory = mkdtempSync(join(tmpdir(), "openbot-env-example-"));
     try {
@@ -109,8 +95,6 @@ test.skipIf(!compose)(
           "compose",
           "--project-directory",
           directory,
-          "--profile",
-          "openbot",
           "config",
           "--format",
           "json",
@@ -127,13 +111,9 @@ test.skipIf(!compose)(
           services: { server: { environment: Record<string, string> } };
         }
       ).services.server.environment;
-      expect(handed.INTELLIGENCE_API_URL).toBe("http://intelligence-lite:7100");
-      expect(handed.INTELLIGENCE_GATEWAY_WS_URL).toBe(
-        "ws://intelligence-lite:7100",
-      );
-      expect(handed.CPK_INTELLIGENCE_API_KEY).toBe(
-        "openbot-dev-intelligence-key",
-      );
+      expect(handed.INTELLIGENCE_API_URL ?? "").toBe("");
+      expect(handed.INTELLIGENCE_GATEWAY_WS_URL ?? "").toBe("");
+      expect(handed.CPK_INTELLIGENCE_API_KEY ?? "").toBe("");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -142,12 +122,11 @@ test.skipIf(!compose)(
 );
 
 /**
- * A line for a setting nothing reads hands somebody a setting nothing reads. These two are read by
- * this fork's Compose file (the routines worker, the LangGraph Bot), so where the example lists
- * them, Compose must hand them on.
+ * A line for a setting nothing reads hands somebody a setting nothing reads. This one is read by
+ * this fork's Compose file, so where the example lists it, Compose must hand it on.
  */
 test("the example lists no setting that nothing reads", () => {
-  for (const name of ["BOT_REASONING_EFFORT", "WORKER_SHARED_SECRET"])
+  for (const name of ["WORKER_SHARED_SECRET"])
     if (example.includes(name))
       expect({ name, read: composeText.includes(`\${${name}`) }).toEqual({
         name,
