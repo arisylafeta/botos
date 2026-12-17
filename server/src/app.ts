@@ -194,6 +194,7 @@ import type { UserPreferencesStore } from "./user-preferences";
 import { userPreferencesRoutes } from "./user-preferences-routes";
 import { createVoiceProvider } from "./voice/provider";
 import { createVoiceRoutes } from "./voice/routes";
+import { createV2Routes } from "./v2";
 import type { VoiceSessionServices } from "./voice/session-routes";
 import {
   DIRECTORY_PATH as WEB_BOT_AUTH_DIRECTORY_PATH,
@@ -2307,6 +2308,39 @@ export function createApp(
       ),
     );
   }
+
+  // OpenAPI v2 transport adapter — thin routes delegating to the v1 domain handlers above.
+  app.route(
+    "/api/v2",
+    createV2Routes({
+      config,
+      requireUser,
+      v1Fetch: (request, env) => app.fetch(request, env),
+      auth,
+      peopleStore,
+      onboardingStore,
+      profileStore,
+      userInstructions,
+      userPreferences,
+      identityProviders,
+      selfHostBanner,
+      agentProfileStore,
+      channelStore,
+      auditStore,
+      identity,
+      hasComputerGateway: Boolean(computerGateway),
+      hasBuiltInBots: Boolean(agentProfileStore),
+      coworker: coworker
+        ? {
+            setup: coworker.setup,
+            models: coworker.models,
+            modelChoices: coworker.modelChoices,
+            lifecycle: coworker.lifecycle,
+            groups: coworker.groups,
+          }
+        : undefined,
+    }),
+  );
 
   /*
    * The built app, served by the API that serves it.
