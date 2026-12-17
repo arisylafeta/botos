@@ -27,7 +27,7 @@ export default function ConversationScreen() {
     agentId?: string;
     draft?: string;
   }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const [agentId, setAgentId] = useState("");
   // A Bot profile's "Add routine" arrives with its sentence started for the person to finish.
   const [text, setText] = useState(draft ?? "");

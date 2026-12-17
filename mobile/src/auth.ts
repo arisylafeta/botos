@@ -4,37 +4,75 @@ import { createAuthClient } from "better-auth/react";
 import * as SecureStore from "expo-secure-store";
 import { clientHeaders } from "./release";
 
-const configured = process.env.EXPO_PUBLIC_SERVER_URL;
-if (!configured)
-  throw new Error(
-    "Set EXPO_PUBLIC_SERVER_URL to your OpenBot deployment before building the native app.",
-  );
-const endpoint = new URL(configured);
-if (
-  endpoint.protocol !== "https:" &&
-  !(__DEV__ && endpoint.protocol === "http:")
-)
-  throw new Error("OpenBot native sign-in requires HTTPS.");
-if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash)
-  throw new Error(
-    "Use the public deployment URL without credentials or query parameters.",
-  );
-export const serverUrl = endpoint.origin;
-export const authClient = createAuthClient({
-  baseURL: serverUrl,
-  // Sign-in's own requests name the app too; the Expo plugin keeps these and adds the session's cookie.
-  fetchOptions: { headers: clientHeaders() },
-  plugins: [
-    expoClient({
-      scheme: "openbotmobile",
-      storagePrefix: `openbot-${endpoint.host.replace(/[^a-zA-Z0-9_-]/g, "-")}`,
-      storage: SecureStore,
-    }),
-    ssoClient(),
-  ],
-});
+/**
+ * The BotOS server this phone is connected to, and the sign-in client for it. The server is chosen as the app opens
+ * (see ./server-gate.tsx): the one a person chose on the Connect screen, else the one the build names. Every screen
+ * sits behind that gate, so `serverUrl()` and `authClient()` always have a server when a screen runs.
+ */
+function createClient(origin: string) {
+  const host = new URL(origin).host;
+  return createAuthClient({
+    baseURL: origin,
+    // Sign-in's own requests name the app too; the Expo plugin keeps these and adds the session's cookie.
+    fetchOptions: { headers: clientHeaders() },
+    plugins: [
+      expoClient({
+        scheme: "openbotmobile",
+        // Sessions are kept per server, so moving between servers never sends one server's cookie to another.
+        storagePrefix: `openbot-${host.replace(/[^a-zA-Z0-9_-]/g, "-")}`,
+        storage: SecureStore,
+      }),
+      ssoClient(),
+    ],
+  });
+}
+
+type Connection = { url: string; client: ReturnType<typeof createClient> };
+let connection: Connection | null = null;
+const listeners = new Set<() => void>();
+
+function connected(): Connection {
+  if (!connection)
+    throw new Error("Connect to a BotOS server before using the app.");
+  return connection;
+}
+
+/** The connected server's origin, e.g. `https://bots.example.com` or `http://192.168.1.20:3200`. */
+export function serverUrl(): string {
+  return connected().url;
+}
+
+/** The sign-in client for the connected server. */
+export function authClient(): Connection["client"] {
+  return connected().client;
+}
+
+/** The connected server's origin, or null before one is chosen. */
+export function currentServerUrl(): string | null {
+  return connection?.url ?? null;
+}
+
+/** Connects to an origin already checked by ./server-url's normalizeServerUrl. */
+export function connectTo(origin: string) {
+  if (connection?.url === origin) return;
+  connection = { url: origin, client: createClient(origin) };
+  for (const listener of listeners) listener();
+}
+
+/** Leaves the connected server, so the Connect screen asks for one. */
+export function disconnect() {
+  connection = null;
+  for (const listener of listeners) listener();
+}
+
+/** Tells `listener` whenever the connected server changes (for useSyncExternalStore). */
+export function subscribeServer(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export async function signIn(provider: "google" | "microsoft" | "okta") {
-  const result = await authClient.signIn.social({
+  const result = await authClient().signIn.social({
     provider: provider as "google",
     callbackURL: "openbotmobile://",
   });
@@ -42,7 +80,7 @@ export async function signIn(provider: "google" | "microsoft" | "okta") {
     throw new Error(result.error.message ?? "Could not sign in.");
 }
 export async function signInEnterprise(email: string) {
-  const result = await authClient.signIn.sso({
+  const result = await authClient().signIn.sso({
     email,
     callbackURL: "openbotmobile://",
   });

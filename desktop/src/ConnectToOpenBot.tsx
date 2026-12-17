@@ -201,7 +201,17 @@ export function useConnectToOpenBot({
  * The first screen's lower half when OpenBot runs elsewhere: one field for its address, what
  * happens next, and Connect. While the browser is waited on, Cancel is the only control.
  */
-export function ConnectToOpenBot({ connecting }: { connecting: Connecting }) {
+export function ConnectToOpenBot({
+  connecting,
+  onRemoteServer,
+}: {
+  connecting: Connecting;
+  /**
+   * Straight to a self-hosted BotOS server by its address, with no sign-in relay (`RemoteServer`). Offered here, under
+   * the address, rather than on the first screen, which has no room left at the window's default size.
+   */
+  onRemoteServer?: () => void;
+}) {
   const id = useId();
   const { address, phase, trouble, busy } = connecting;
   const underField = trouble?.offer === "field";
@@ -307,6 +317,16 @@ export function ConnectToOpenBot({ connecting }: { connecting: Connecting }) {
           >
             Use OpenBot on this computer instead
           </button>
+          {onRemoteServer && (
+            <button
+              type="button"
+              className="text-link"
+              disabled={busy}
+              onClick={onRemoteServer}
+            >
+              Connect straight to your own BotOS server instead
+            </button>
+          )}
         </>
       )}
     </form>

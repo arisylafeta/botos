@@ -17,7 +17,7 @@ import { authClient } from "../src/auth";
 import { useLoad } from "../src/use-load";
 export default function ApprovalsScreen() {
   const { requestId } = useLocalSearchParams<{ requestId?: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});

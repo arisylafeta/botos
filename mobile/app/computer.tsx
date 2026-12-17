@@ -48,11 +48,11 @@ function useLiveFrame(botId: string, enabled: boolean) {
     let socket: WebSocket | undefined;
     streaming.current = false;
     void (async () => {
-      const cookie = await authClient.getCookie();
+      const cookie = await authClient().getCookie();
       // Which organization could not be read: the screenshot poll below says why.
       const path = await screenSocketPath(botId).catch(() => undefined);
       if (closed || path === undefined) return;
-      const url = `${serverUrl.replace(/^http/, "ws")}${path}`;
+      const url = `${serverUrl().replace(/^http/, "ws")}${path}`;
       // React Native's WebSocket accepts headers, which is how the session cookie reaches the upgrade.
       const Native = WebSocket as unknown as new (
         url: string,
@@ -133,7 +133,7 @@ function useLiveFrame(botId: string, enabled: boolean) {
  */
 export default function ComputerScreen() {
   const { botId = "" } = useLocalSearchParams<{ botId: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const [control, setControl] = useState<ComputerControl | null>(null);
   const [requestId, setRequestId] = useState("");

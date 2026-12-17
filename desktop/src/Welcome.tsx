@@ -105,6 +105,7 @@ export function Welcome({
   startDownloads,
   onInstall,
   failure,
+  onRemoteServer,
 }: {
   hosting: Hosting;
   /**
@@ -131,6 +132,11 @@ export function Welcome({
   onInstall: () => void;
   /** A failure from setup on this computer, shown inside this card rather than under it. */
   failure?: ReactNode;
+  /**
+   * Connecting straight to a self-hosted BotOS server (`RemoteServer`) was picked, from the address view's link
+   * (`ConnectToOpenBot`). No link without it.
+   */
+  onRemoteServer?: () => void;
 }) {
   const connecting = useConnectToOpenBot({ ...saved, onThisComputer });
   // One of OpenBot for Business's two picked: its booker shows, whatever the app holds as the choice.
@@ -253,7 +259,10 @@ export function Welcome({
         )}
       </fieldset>
       {shown === "connect" ? (
-        <ConnectToOpenBot connecting={connecting} />
+        <ConnectToOpenBot
+          connecting={connecting}
+          onRemoteServer={onRemoteServer}
+        />
       ) : shown === "business" ? (
         <BusinessBooker />
       ) : (

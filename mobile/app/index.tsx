@@ -17,9 +17,10 @@ import { listConversations } from "../src/api/generated/conversations/conversati
 import { getDeployment } from "../src/api/generated/organization-settings/organization-settings";
 import { authClient, serverUrl, signIn, signInEnterprise } from "../src/auth";
 import { registerPush, unregisterPush } from "../src/notifications";
+import { chooseAnotherServer } from "../src/server-gate";
 import { useLoad } from "../src/use-load";
 export default function Home() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,9 +85,9 @@ export default function Home() {
       <Text style={{ fontSize: 24, fontWeight: "600" }}>
         {session
           ? `Welcome, ${session.user.name ?? session.user.email}`
-          : "Sign in to OpenBot"}
+          : "Sign in to BotOS"}
       </Text>
-      <Text>{serverUrl}</Text>
+      <Text>{serverUrl()}</Text>
       {(error || options.error || conversations.error) && (
         <Text accessibilityRole="alert" style={{ color: "#b42318" }}>
           {error || options.error || conversations.error}
@@ -132,6 +133,13 @@ export default function Home() {
               />
             </>
           )}
+          <Button
+            disabled={busy}
+            title="Use another server"
+            onPress={() => {
+              void act(chooseAnotherServer);
+            }}
+          />
         </View>
       ) : (
         <>
@@ -191,7 +199,7 @@ export default function Home() {
           )}
           {allConversations.length === 0 && (
             <Text>
-              No conversations yet. Create one in OpenBot on your computer.
+              No conversations yet. Create one in BotOS on your computer.
             </Text>
           )}
           <Button
@@ -200,7 +208,7 @@ export default function Home() {
             onPress={() => {
               void act(async () => {
                 await unregisterPush();
-                const result = await authClient.signOut();
+                const result = await authClient().signOut();
                 if (result.error)
                   throw new Error(
                     result.error.message ?? "Could not sign out.",

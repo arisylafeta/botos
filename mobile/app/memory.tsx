@@ -33,7 +33,7 @@ const ORIGIN: Record<Memory["formedBy"], string> = {
  * which the API client's mutator adds.
  */
 export default function MemoryScreen() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ id: string; content: string }>();

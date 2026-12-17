@@ -127,6 +127,9 @@ mock.module("./Mark", () => ({
   // vendored file, which needs Vite's glob.
   ButtonMark: ({ id }: { id: string | null }) =>
     id ? <img alt="" data-mark={id} /> : null,
+  // Mocks are shared across test files in one `bun test` run: without this, a later file that renders the first
+  // screen (Welcome's cloud marks) finds no MarkImage.
+  MarkImage: ({ name }: { name: string }) => <img alt={name} />,
 }));
 
 const { ProviderPicker } = await import("./ProviderPicker");

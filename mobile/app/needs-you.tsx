@@ -16,7 +16,7 @@ import { useLoad } from "../src/use-load";
  * folds several Bots' items. Each row names its Bot.
  */
 export default function NeedsYouScreen() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const loadItems = useCallback(
     () =>

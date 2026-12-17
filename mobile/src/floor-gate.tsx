@@ -58,7 +58,8 @@ const built = (Constants.expoConfig?.extra as { openbotRelease?: unknown })
   ?.openbotRelease;
 const release = typeof built === "string" ? built : undefined;
 
-const place: FloorCheck = { origin: serverUrl, release, store };
+/** Where this build is now: the server it is connected to (the server gate mounts this only once connected). */
+const place = (): FloorCheck => ({ origin: serverUrl(), release, store });
 
 /**
  * The floor's decision for this build: "starting" for the moment the kept floor is read, then the
@@ -74,7 +75,7 @@ export function useSecurityFloor() {
     running.current ??= (async () => {
       setChecking(true);
       try {
-        setDecision(await refreshedFloorDecision(place));
+        setDecision(await refreshedFloorDecision(place()));
       } finally {
         setChecking(false);
         running.current = null;
@@ -89,7 +90,7 @@ export function useSecurityFloor() {
         setDecision((now) => (now === "starting" ? { blocked: false } : now)),
       HELD_WAIT_MS,
     );
-    void heldFloorDecision(place).then((held) => {
+    void heldFloorDecision(place()).then((held) => {
       clearTimeout(waited);
       // A check that finished first read the kept floor too, and anything newer.
       if (live) setDecision((now) => (now === "starting" ? held : now));

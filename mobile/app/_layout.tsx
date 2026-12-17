@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { authClient } from "../src/auth";
 import { withSecurityFloor } from "../src/floor-gate";
 import { notificationDestination } from "../src/links";
+import { withServer } from "../src/server-gate";
 import { useVersionVerdict, VersionGate } from "../src/version-gate";
 
 Notifications.setNotificationHandler({
@@ -16,7 +17,7 @@ Notifications.setNotificationHandler({
   }),
 });
 function Layout() {
-  const { data: session } = authClient.useSession();
+  const { data: session } = authClient().useSession();
   // Asked before sign-in: whether this app and its OpenBot can work together. When they can't, one sentence covers
   // the app, so no screen behind it is seen failing.
   const { verdict, check } = useVersionVerdict();
@@ -43,7 +44,7 @@ function Layout() {
   return (
     <View style={{ flex: 1 }}>
       <Stack screenOptions={{ headerBackTitle: "Back" }}>
-        <Stack.Screen name="index" options={{ title: "OpenBot" }} />
+        <Stack.Screen name="index" options={{ title: "BotOS" }} />
         <Stack.Screen name="conversation" options={{ title: "Conversation" }} />
         <Stack.Screen name="approvals" options={{ title: "Approval inbox" }} />
         <Stack.Screen name="needs-you" options={{ title: "Needs you" }} />
@@ -59,4 +60,5 @@ function Layout() {
     </View>
   );
 }
-export default withSecurityFloor(Layout);
+// The server gate is outermost: nothing, the security floor included, runs before a server is chosen.
+export default withServer(withSecurityFloor(Layout));

@@ -5,7 +5,7 @@
  * Hermes has no WebCrypto Ed25519, so the floor's signature is checked with @noble/curves, in strict
  * RFC 8032 mode like WebCrypto and the desktop app. Verifying needs no random numbers.
  *
- * The app is built for one OpenBot (EXPO_PUBLIC_SERVER_URL). The floor holds only when that OpenBot
+ * The app talks to one server at a time (./server-gate.tsx). The floor holds only when that server
  * is one the floor names in `cloud`, so an app built for a company's own OpenBot never stops.
  *
  * Nothing here imports React Native, so tests drive every decision as it runs on the phone.

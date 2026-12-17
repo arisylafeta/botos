@@ -911,7 +911,9 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
           }),
         ).toBeLessThanOrEqual(0);
         expect(
-          await page.getByRole("button", { name: "Connect" }).count(),
+          await page
+            .getByRole("button", { name: "Connect", exact: true })
+            .count(),
         ).toBe(1);
       } finally {
         await page.close();

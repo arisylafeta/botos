@@ -41,7 +41,7 @@ import { useLoad } from "../src/use-load";
  */
 export default function BotScreen() {
   const { botId = "" } = useLocalSearchParams<{ botId: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const loadBot = useCallback(() => getBot(ORGANIZATION_ID, botId), [botId]);
   const bot = useLoad(loadBot, Boolean(session && botId));
