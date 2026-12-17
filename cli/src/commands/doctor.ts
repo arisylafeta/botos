@@ -222,7 +222,9 @@ export async function runDoctor(
   });
 
   const states = dockerUp ? await serviceStates(runtime, stack) : undefined;
-  const botos = states?.find((s) => s.service === "botos");
+  const botos = states?.find(
+    (s) => s.service === "botos" || s.service === "server",
+  );
   const running = botos?.state === "running";
 
   if (!dockerUp || states === undefined) {
