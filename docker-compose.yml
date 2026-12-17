@@ -70,7 +70,7 @@ services:
     # and the honest answer is that the image could not be fetched. Anything shipping these images
     # to a machine that cannot build them overrides the `build` section away rather than relying on
     # this variable.
-    image: ${SERVER_IMAGE:-openbot-server:latest}
+    image: ${SERVER_IMAGE:-botos:latest}
     pull_policy: ${IMAGE_PULL_POLICY:-build}
     # The settings a host server reads with `--env-file=../.env`, so the two run the same deployment.
     # Optional, because `docker compose config` and a first start both come before anything wrote it.
