@@ -707,6 +707,23 @@ export class PiAgUiAgent extends AbstractAgent {
             },
             sessionId: input.threadId,
             ...(this.options.streamFn ? { streamFn: this.options.streamFn } : {}),
+            onPayload: (payload, model) => {
+              // Newer Anthropic models (e.g. claude-sonnet-5-5) reject thinking: { type: "disabled" }
+              // with HTTP 400. Omitting `thinking` when off lets the API use the model's native default.
+              if (
+                model.api === "anthropic-messages" &&
+                payload &&
+                typeof payload === "object" &&
+                "thinking" in payload &&
+                (payload as { thinking?: { type?: string } }).thinking?.type ===
+                  "disabled"
+              ) {
+                const next = { ...(payload as Record<string, unknown>) };
+                delete next.thinking;
+                return next;
+              }
+              return undefined;
+            },
             getApiKey: () => resolvedApiKey,
           });
           localAgent = piAgent;
