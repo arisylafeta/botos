@@ -341,13 +341,8 @@ jobs:
         with:
           shard: ${{ matrix.shard }}/${{ strategy.job-total }}
       - run: bun install --frozen-lockfile
-      # The Bots are not root workspaces and each keeps its own lockfile. The Mastra Bot's: root
-      # test discovery imports its receiver tests, which load Mastra from that Bot's own dependency
-      # tree.
-      - run: bun install --frozen-lockfile
-        working-directory: agent-mastra
-      # Same for the desktop app: root test discovery imports its React tests, whose JSX runtime is
-      # pinned by the desktop lockfile rather than the root one.
+      # The desktop app is not a root workspace and keeps its own lockfile: root test discovery
+      # imports its React tests, whose JSX runtime is pinned by the desktop lockfile.
       - run: bun install --frozen-lockfile
         working-directory: desktop
       # This shard's tests, failing on a failed test or on a count it cannot read. The floor under the
@@ -420,134 +415,24 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test app/tests/build-cache.test.ts
 
-  # The TypeScript LangGraph engine, the default Bot engine: its type check and its own tests, on the
-  # Node it ships on, from its own lockfile, as each Python harness below runs its own.
-  langgraph-ts:
-    name: typescript langgraph engine
+  # The Compose file: its own tests, and the oldest Compose the desktop app has to get past.
+  compose:
+    name: compose
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-      - run: npm ci
-        working-directory: agent-langgraph-ts
-      - run: npm run typecheck
-        working-directory: agent-langgraph-ts
-      - run: npm test
-        working-directory: agent-langgraph-ts
-
-  python-harness:
-    name: python harness regressions
-    # CPU-bound: runs on a 16-core larger runner (org runner group openbot-larger, billed per
-    # minute) for main, releases and pull requests from this repository. Pull requests from forks
-    # stay on the free standard runner.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || 'openbot-ubuntu-16core' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.3
-      - name: CrewAI provider-boundary regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-crewai
-          . .venv-crewai/bin/activate
-          python -m pip install --requirement agent-crewai/requirements.txt --requirement agent-crewai/requirements-test.txt
-          python -m pytest agent-crewai/tests -q
-      - name: Claude client-tool continuation regressions
-        run: |
-          set -euo pipefail
-          python -m venv .venv-claude-sdk
-          . .venv-claude-sdk/bin/activate
-          python -m pip install --requirement agent-claude-sdk/requirements.txt --requirement agent-claude-sdk/requirements-test.txt
-          python -m pytest agent-claude-sdk/tests -q
-      - name: LangGraph AG-UI provider-boundary regressions
-        run: |
-          set -euo pipefail
-          python -m venv .venv-langgraph-agui
-          . .venv-langgraph-agui/bin/activate
-          python -m pip install --requirement agent-langgraph-agui/requirements.txt --requirement agent-langgraph-agui/requirements-test.txt
-          python -m pytest agent-langgraph-agui/tests -q
-      - name: LlamaIndex model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-llamaindex
-          . .venv-llamaindex/bin/activate
-          python -m pip install --requirement agent-llamaindex/requirements.txt --requirement agent-llamaindex/requirements-test.txt
-          python -m pytest agent-llamaindex/tests -q
-      - name: Agno model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-agno
-          . .venv-agno/bin/activate
-          python -m pip install --requirement agent-agno/requirements.txt --requirement agent-agno/requirements-test.txt
-          python -m pytest agent-agno/tests -q
-      - name: Strands model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-strands
-          . .venv-strands/bin/activate
-          python -m pip install --requirement agent-strands/requirements.txt --requirement agent-strands/requirements-test.txt
-          python -m pytest agent-strands/tests -q
-      - name: Pydantic AI model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-pydantic-ai
-          . .venv-pydantic-ai/bin/activate
-          python -m pip install --requirement agent-pydantic-ai/requirements.txt --requirement agent-pydantic-ai/requirements-test.txt
-          python -m pytest agent-pydantic-ai/tests -q
-      - name: Google ADK tool-call regressions
-        run: |
-          set -euo pipefail
-          python -m venv .venv-adk
-          . .venv-adk/bin/activate
-          python -m pip install --requirement agent-adk/requirements.txt --requirement agent-adk/requirements-test.txt
-          python -m pytest agent-adk/tests -q
-      - name: Antigravity provider pin and token gate
-        run: |
-          set -euo pipefail
-          python -m venv .venv-antigravity
-          . .venv-antigravity/bin/activate
-          python -m pip install --requirement agent-antigravity/requirements.txt --requirement agent-antigravity/requirements-test.txt
-          python -m pytest agent-antigravity/tests -q
-      - name: Langroid model-choice and tool-call regressions
-        run: |
-          set -euo pipefail
-          python -m venv .venv-langroid
-          . .venv-langroid/bin/activate
-          python -m pip install --requirement agent-langroid/requirements.txt --requirement agent-langroid/requirements-test.txt
-          python -m pytest agent-langroid/tests -q
-      - name: AG2 model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-ag2
-          . .venv-ag2/bin/activate
-          python -m pip install --requirement agent-ag2/requirements.txt --requirement agent-ag2/requirements-test.txt
-          python -m pytest agent-ag2/tests -q
-      - name: Microsoft Agent Framework model-choice regression
-        run: |
-          set -euo pipefail
-          python -m venv .venv-microsoft
-          . .venv-microsoft/bin/activate
-          python -m pip install --requirement agent-microsoft/requirements.txt --requirement agent-microsoft/requirements-test.txt
-          python -m pytest agent-microsoft/tests -q
       - run: bun install --frozen-lockfile
       - run: bun test tests/compose.test.ts
-      - run: docker compose --env-file /dev/null --profile harness config --format json >/dev/null
-        env:
-          PICKED_HARNESS_IMAGE: openbot-agent-langgraph-agui:test
+      - run: docker compose --env-file /dev/null --profile "*" config --format json >/dev/null
       # Docker Desktop shipped Compose v2.24.5 in early 2024, and that version refuses the whole
       # project when any service's image is blank, profile or not. The desktop app runs
       # `compose config` before it starts, so this is the oldest Compose it has to get past.
-      - name: Compose v2.24.5 reads the file with no harness picked
+      - name: Compose v2.24.5 reads the file
         run: |
           set -euo pipefail
           case "$(uname -m)" in
@@ -560,9 +445,8 @@ jobs:
           echo "$sum  $compose" | sha256sum -c -
           chmod +x "$compose"
           "$compose" version
-          unset PICKED_HARNESS_IMAGE
           "$compose" -f docker-compose.yml -f desktop/src-tauri/telemetry.compose.yml --env-file /dev/null config --format json >/dev/null
-          PICKED_HARNESS_IMAGE=openbot-agent-langgraph-agui:test "$compose" --env-file /dev/null --profile harness config --format json >/dev/null
+          "$compose" --env-file /dev/null --profile computer --profile supervisor config --format json >/dev/null
 
   build:
     name: build
@@ -633,7 +517,7 @@ jobs:
     name: verify
     runs-on: ubuntu-latest
     if: always()
-    needs: [static, api, mobile, app-browser, test, test-total, startup, langgraph-ts, python-harness, build, component-dockerfiles]
+    needs: [static, api, mobile, app-browser, test, test-total, startup, compose, build, component-dockerfiles]
     steps:
       - name: Require every check
         env:

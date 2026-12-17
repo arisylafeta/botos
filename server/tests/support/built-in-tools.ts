@@ -63,7 +63,6 @@ export const BUILT_IN_TOOL_ROOTS = [
   "toolkit/src",
   "shared",
   "worker/src",
-  "agent-bot/src",
   "agent-computer/src",
 ] as const;
 

@@ -2025,20 +2025,12 @@ describe("when a Bot answers with a component", () => {
 /**
  * A Claude Agent SDK Bot is told how to work the way a built-in one is.
  *
- * The harness hands the server's own system messages to Claude Code as its whole system prompt
- * (`agent-claude-sdk/src/replay.py`), which replaces Claude Code's own, so whatever this deployment
- * does not send, the Bot does not have. Here a routine fires on one and the endpoint's request is
- * kept as `agent-claude-sdk/tests/fixtures/server-instructions.json`; the harness's own test
- * (`test_openbot_instructions.py`) runs that file through the adapter and checks Claude Code starts
- * with these sections. The two halves meet in the file, so the fixture is compared here byte for
- * byte, and a change to the prompt rewrites it with `OPENBOT_WRITE_FIXTURES=1`.
+ * An external Claude Agent SDK harness hands the server's own system messages to Claude Code as its
+ * whole system prompt, which replaces Claude Code's own, so whatever this deployment does not send,
+ * the Bot does not have. Here a routine fires on one and the endpoint's request is checked for those
+ * sections.
  */
 describe("a Claude Agent SDK Bot on a routine", () => {
-  const FIXTURE = join(
-    dirname(fileURLToPath(import.meta.url)),
-    "../../agent-claude-sdk/tests/fixtures/server-instructions.json",
-  );
-
   test("is sent how to work, when to ask and the unattended run mode, as the harness reads them", async () => {
     setSystemTime(new Date("2026-11-09T12:00:00Z"));
     await using endpoint = fakeAgUiEndpoint();
@@ -2106,11 +2098,6 @@ describe("a Claude Agent SDK Bot on a routine", () => {
       expect(sectionOf(role, "how_to_work")).toBe(HOW_TO_WORK_GUIDANCE);
       expect(sectionOf(role, "asking")).toBe(BROUGHT_BOT_ASKING_GUIDANCE);
       expect(sectionOf(role, "run_mode")).toBe(runModeGuidance("routine"));
-
-      const fixture = `${JSON.stringify({ messages: instructions }, null, 2)}\n`;
-      if (process.env.OPENBOT_WRITE_FIXTURES === "1")
-        await Bun.write(FIXTURE, fixture);
-      expect(await Bun.file(FIXTURE).text()).toBe(fixture);
     } finally {
       setSystemTime();
     }

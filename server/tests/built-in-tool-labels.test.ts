@@ -42,8 +42,6 @@ const DECIDED_AT_RUN_TIME: Record<string, string> = {
     "A gallery component. It draws itself and is named by whoever wrote it.",
   "app/src/lib/copilot/sandboxed-tools.tsx: component.name":
     "A component somebody wrote in the browser. It draws itself and is named by whoever wrote it.",
-  "agent-bot/src/index.ts: tool.name":
-    "The tools OpenBot sends a run, handed to the model provider unchanged.",
 };
 
 describe("the tools OpenBot offers a Bot", () => {

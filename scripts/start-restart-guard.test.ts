@@ -68,15 +68,12 @@ async function runStartWithStaleServerProbe(
     "APP_PORT=3010",
     "SERVER_PORT=3001",
     "COMPUTER_PORT=4100",
-    "BOT_PORT=4200",
-    "LANGGRAPH_PORT=4201",
     "SUPERVISOR_PORT=4500",
     "SUPERVISOR_TOKEN=supervisor-token",
     "COMPUTER_TOKEN=computer-token",
     "WORKER_SHARED_SECRET=worker-secret",
     "MANAGED_AGENT_TOKEN=managed-token",
     "AGENT_TOOL_TOKEN=agent-tool-token",
-    "MANAGED_AGENT_AG_UI_URL=http://localhost:4201/ag-ui",
     "OPENBOT_ONE_COMPUTER_EACH=true",
     "DATABASE_URL=postgres://openbot:openbot@localhost:5432/openbot",
   ].filter(
@@ -187,8 +184,6 @@ exit 0
     `#!/usr/bin/env bash
 args="$*"
 printf '%s\\n' "$args" >> "$DOCKER_LOG"
-if [[ "$args" == *"to_regclass('public.agent_profiles')"* ]]; then echo agent_profiles; fi
-if [[ "$args" == *"to_regclass('public.agent_preferences')"* ]]; then echo agent_preferences; fi
 exit 0
 `,
   );
@@ -526,7 +521,7 @@ describe("start.sh one computer each", () => {
       stderr: "",
     });
     expect(result.dockerLog).toContain(
-      "compose up -d --build postgres intelligence-lite agent-computer agent-bot agent-langgraph",
+      "compose up -d --build postgres agent-computer",
     );
     expect(result.dockerLog).not.toContain("supervisor");
   });
@@ -547,7 +542,7 @@ describe("start.sh one computer each", () => {
 
       expect(result.exitCode).toBe(0);
       expect(result.dockerLog).toContain(
-        "compose up -d --build postgres intelligence-lite supervisor agent-computer agent-bot agent-langgraph",
+        "compose up -d --build postgres supervisor agent-computer",
       );
     }
   });
@@ -597,66 +592,40 @@ describe("start.sh Learning container check", () => {
   });
 });
 
-describe("start.sh selected provider services", () => {
-  test.each([".env", "process environment"])(
-    "an Anthropic-only %s selection starts the managed Bot without the OpenAI-only sample",
-    async (source) => {
-      const selected = {
-        BOT_PROVIDER: "anthropic",
-        ANTHROPIC_API_KEY: "synthetic-anthropic-key",
-      };
+describe("start.sh Docker services", () => {
+  /**
+   * The built-in Bot runs inside the server and the server migrates its own database, so start.sh
+   * starts no Bot container, no Intelligence stand-in and no migrator, whichever provider is picked.
+   */
+  test.each(["openai", "anthropic"])(
+    "a %s selection starts the database and the computer, and no Bot container",
+    async (provider) => {
       const result = await runStartWithStaleServerProbe(401, {
-        settings: source === ".env" ? selected : { BOT_PROVIDER: "openai" },
-        processEnvironment: source === "process environment" ? selected : {},
-        unavailableHealthPorts: [4200],
+        settings: { BOT_PROVIDER: provider },
       });
       expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
         exitCode: 0,
         stderr: "",
       });
       expect(result.dockerLog).toContain(
-        "compose up -d --build postgres intelligence-lite supervisor agent-computer agent-langgraph",
+        "compose up -d --build postgres supervisor agent-computer",
       );
-      expect(result.dockerLog).not.toContain("agent-bot");
-      expect(result.dockerLog).toContain("compose run --rm --build migrate");
+      for (const retired of [
+        "agent-bot",
+        "agent-langgraph",
+        "intelligence-lite",
+        "migrate",
+      ])
+        expect(result.dockerLog).not.toContain(retired);
       expect(result.curlLog).toContain("http://localhost:4100/health");
-      expect(result.curlLog).toContain("http://localhost:4201/health");
       expect(result.curlLog).not.toContain("http://localhost:4200/health");
-      expect(result.stdout).toContain("agent-bot: skipped for Anthropic");
-      expect(result.stdout).not.toContain("agent-bot ready");
-      expect(result.stdout).toContain("agent-langgraph ready");
+      expect(result.curlLog).not.toContain("http://localhost:4201/health");
       expect(result.stdout).toContain(
-        "managed coworker endpoint: http://localhost:4201/ag-ui",
+        "managed coworker endpoint: none (the built-in Bot runs in the server)",
       );
       expect(result.stdout).toContain("Ready. http://localhost:3010");
     },
   );
-
-  test("the default OpenAI startup still starts and checks the legacy sample", async () => {
-    const result = await runStartWithStaleServerProbe(401);
-    expect(result.exitCode).toBe(0);
-    expect(result.dockerLog).toContain(
-      "compose up -d --build postgres intelligence-lite supervisor agent-computer agent-bot agent-langgraph",
-    );
-    expect(result.curlLog).toContain("http://localhost:4200/health");
-    expect(result.stdout).toContain("agent-bot ready");
-    expect(result.stdout).not.toContain("agent-bot: skipped");
-  });
-
-  test("Anthropic startup still fails if its managed LangGraph Bot is unavailable", async () => {
-    const result = await runStartWithStaleServerProbe(401, {
-      settings: {
-        BOT_PROVIDER: "anthropic",
-        ANTHROPIC_API_KEY: "synthetic-anthropic-key",
-      },
-      unavailableHealthPorts: [4200, 4201],
-    });
-    expect(result.exitCode).toBe(1);
-    expect(result.curlLog).not.toContain("http://localhost:4200/health");
-    expect(result.curlLog).toContain("http://localhost:4201/health");
-    expect(result.stdout).toContain("agent-langgraph never became ready");
-    expect(result.stdout).not.toContain("Ready. http://localhost:3010");
-  });
 });
 
 test("an unrelated routine worker does not suppress this checkout's worker startup", async () => {

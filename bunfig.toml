@@ -15,7 +15,3 @@ preload = [
   "./server/scripts/test-preload.ts",
   "./app/tests/preload.ts",
 ]
-# The TypeScript LangGraph engine's tests are Node's (`node --test`), against its own lockfile, and
-# run in CI's `typescript langgraph engine` job. Found from here they would run under Bun without
-# the engine's dependencies installed.
-pathIgnorePatterns = ["agent-langgraph-ts/**"]

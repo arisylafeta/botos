@@ -1,12 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -50,13 +44,6 @@ function composeServices() {
   ).services;
 }
 
-function serverDockerfile() {
-  return readFileSync(
-    join(import.meta.dir, "..", "server", "Dockerfile"),
-    "utf8",
-  );
-}
-
 function rootDockerfile() {
   return readFileSync(join(import.meta.dir, "..", "Dockerfile"), "utf8");
 }
@@ -66,164 +53,6 @@ function agentComputerDockerfile() {
     join(import.meta.dir, "..", "agent-computer", "Dockerfile"),
     "utf8",
   );
-}
-
-function runLangGraphAguiModelProbe(
-  openaiBaseUrl: string | undefined,
-  options: {
-    botProvider?: string;
-    botModel?: string;
-    openaiApiKey?: string;
-  } = {},
-) {
-  const dir = mkdtempSync(join(tmpdir(), "openbot-langgraph-agui-"));
-  try {
-    writeFileSync(
-      join(dir, "ag_ui_langgraph.py"),
-      [
-        "class LangGraphAgent:",
-        "    def __init__(self, **kwargs):",
-        "        pass",
-        "",
-        "def add_langgraph_fastapi_endpoint(**kwargs):",
-        "    pass",
-        "",
-      ].join("\n"),
-    );
-    writeFileSync(
-      join(dir, "probe.py"),
-      [
-        "import json",
-        "import os",
-        "import sys",
-        "from types import ModuleType",
-        "from ag_ui_langgraph import LangGraphAgent",
-        // This probe tests provider configuration without framework dependencies.
-        // Real tool execution is covered by the Python protocol regressions.
-        "tools = ModuleType('src.tool_runtime')",
-        "tools.ToolAwareAgent = LangGraphAgent",
-        "tools.bind_tools = tools.execute_tools = tools.next_step = lambda *args: None",
-        "tools.billing_refusal = tools.provider_message = tools.provider_refusal = lambda *args, **kwargs: None",
-        "from types import SimpleNamespace",
-        // No run chose a model or effort, so the deployment's own configuration applies.
-        "tools.current_tools = lambda: SimpleNamespace(model='', effort='')",
-        "tools.model_messages = lambda messages: messages",
-        "sys.modules['src.tool_runtime'] = tools",
-        "from src import main",
-        "chosen = main._model()",
-        "print(json.dumps({'base_url': os.environ.get('OPENAI_BASE_URL'), **chosen}))",
-        "",
-      ].join("\n"),
-    );
-    mkdirSync(join(dir, "langchain"), { recursive: true });
-    writeFileSync(
-      join(dir, "langchain", "chat_models.py"),
-      [
-        "def init_chat_model(model, *, model_provider=None):",
-        "    return {'model': model, 'model_provider': model_provider}",
-        "",
-      ].join("\n"),
-    );
-    writeFileSync(join(dir, "langchain", "__init__.py"), "");
-    mkdirSync(join(dir, "fastapi"), { recursive: true });
-    writeFileSync(
-      join(dir, "fastapi", "__init__.py"),
-      [
-        "class FastAPI:",
-        "    def middleware(self, *_args, **_kwargs):",
-        "        def decorator(fn):",
-        "            return fn",
-        "        return decorator",
-        "    def get(self, *_args, **_kwargs):",
-        "        def decorator(fn):",
-        "            return fn",
-        "        return decorator",
-        "",
-        "class Request:",
-        "    pass",
-        "",
-      ].join("\n"),
-    );
-    writeFileSync(
-      join(dir, "fastapi", "responses.py"),
-      [
-        "class JSONResponse:",
-        "    def __init__(self, *args, **kwargs):",
-        "        self.args = args",
-        "        self.kwargs = kwargs",
-        "",
-      ].join("\n"),
-    );
-    mkdirSync(join(dir, "langgraph", "checkpoint"), { recursive: true });
-    writeFileSync(
-      join(dir, "langgraph", "graph.py"),
-      [
-        "START = 'start'",
-        "END = 'end'",
-        "MessagesState = dict",
-        "class StateGraph:",
-        "    def __init__(self, *_args, **_kwargs):",
-        "        pass",
-        "    def add_node(self, *_args, **_kwargs):",
-        "        pass",
-        "    def add_edge(self, *_args, **_kwargs):",
-        "        pass",
-        "    def add_conditional_edges(self, *_args, **_kwargs):",
-        "        pass",
-        "    def compile(self, **_kwargs):",
-        "        return object()",
-        "",
-      ].join("\n"),
-    );
-    writeFileSync(join(dir, "langgraph", "__init__.py"), "");
-    writeFileSync(join(dir, "langgraph", "checkpoint", "__init__.py"), "");
-    writeFileSync(
-      join(dir, "langgraph", "checkpoint", "memory.py"),
-      ["class MemorySaver:", "    pass", ""].join("\n"),
-    );
-    // The ChatGPT plan's model list (`chatgpt_models`) imports httpx at module level. The probe
-    // only builds a model, so a stand-in is enough, like the packages above.
-    writeFileSync(
-      join(dir, "httpx.py"),
-      [
-        "class AsyncClient:",
-        "    def __init__(self, *_args, **_kwargs):",
-        "        pass",
-        "",
-      ].join("\n"),
-    );
-
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      BOT_MODEL: options.botModel ?? "gpt-test",
-      OPENAI_API_KEY: options.openaiApiKey ?? "sk-test",
-      PYTHONPATH: `${dir}:${join(import.meta.dir, "..", "agent-langgraph-agui")}`,
-    };
-    delete env.CHATGPT_AUTH_FILE;
-    if (options.botProvider !== undefined) {
-      env.BOT_PROVIDER = options.botProvider;
-    } else {
-      delete env.BOT_PROVIDER;
-    }
-    if (openaiBaseUrl === undefined) {
-      delete env.OPENAI_BASE_URL;
-    } else {
-      env.OPENAI_BASE_URL = openaiBaseUrl;
-    }
-    const result: {
-      base_url: string | null;
-      model: string;
-      model_provider: string | null;
-    } = JSON.parse(
-      execFileSync("python3", [join(dir, "probe.py")], {
-        env,
-        encoding: "utf8",
-      }),
-    );
-    return result;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }
 
 function runComposeConfig(
@@ -252,9 +81,9 @@ function runComposeConfig(
       "--env-file",
       "/dev/null",
       "--profile",
-      "harness",
+      "computer",
       "--profile",
-      "openbot",
+      "supervisor",
       "config",
       "--format",
       "json",
@@ -263,7 +92,6 @@ function runComposeConfig(
       cwd: join(import.meta.dir, ".."),
       env: {
         PATH: process.env.PATH ?? "",
-        PICKED_HARNESS_IMAGE: "openbot-agent-langgraph-agui:test",
         ...env,
       },
       encoding: "utf8",
@@ -430,7 +258,7 @@ test("gives every service a real image when nothing is set, so older Compose rea
   const services = (
     JSON.parse(output) as { services: Record<string, { image?: string }> }
   ).services;
-  expect(Object.keys(services)).toContain("agent-harness");
+  expect(Object.keys(services)).toContain("agent-computer");
   const blank = Object.entries(services)
     .filter(([, service]) => !service.image?.trim())
     .map(([name]) => name);
@@ -458,8 +286,6 @@ test("publishes every service on a settable port with the documented default", (
     ["POSTGRES_PORT", "5432", "5432"],
     ["COMPUTER_PORT", "4100", "4100"],
     ["SUPERVISOR_PORT", "4500", "4300"],
-    ["BOT_PORT", "4200", "4200"],
-    ["LANGGRAPH_PORT", "4201", "4201"],
     // One process behind both: the server serves the built app on its own port.
     ["APP_PORT", "3010", "3001"],
     ["SERVER_PORT", "3001", "3001"],
@@ -490,9 +316,6 @@ test("publishes every service that holds a secret on loopback only", () => {
     "POSTGRES_PORT",
     "SUPERVISOR_PORT",
     "COMPUTER_PORT",
-    "BOT_PORT",
-    "LANGGRAPH_PORT",
-    "PICKED_HARNESS_PORT",
     "APP_PORT",
     "SERVER_PORT",
   ]) {
@@ -510,8 +333,8 @@ test("publishes every service that holds a secret on loopback only", () => {
 
 /**
  * The host reads OPENAI_BASE_URL directly; containers can need a different route to that model.
- * Exercise Compose's nested interpolation so all shipped Bots and the picked harness receive the
- * override when present and keep the host fallback when it is absent or explicitly cleared.
+ * Exercise Compose's nested interpolation so the server, which runs the built-in Bot, receives the
+ * override when present and keeps the host fallback when it is absent or explicitly cleared.
  */
 const compatibleEndpointCases: Array<{
   name: string;
@@ -547,112 +370,14 @@ const compatibleEndpointCases: Array<{
 ];
 
 for (const { name, environment, expected } of compatibleEndpointCases) {
-  test(`every Bot ${name}`, () => {
+  test(`the server ${name}`, () => {
     const config = runComposeConfig({
       OPENAI_API_KEY: "synthetic-openai-key",
       ...environment,
     });
-    for (const service of ["agent-bot", "agent-langgraph", "agent-harness"]) {
-      expect(config.services[service].environment.OPENAI_BASE_URL).toBe(
-        expected,
-      );
-    }
+    expect(config.services.server.environment.OPENAI_BASE_URL).toBe(expected);
   });
 }
-
-test("passes every other provider's key and endpoint into the framework Bot and the picked harness", () => {
-  const config = runComposeConfig({
-    ANTHROPIC_API_KEY: "sk-ant-synthetic",
-    ANTHROPIC_BASE_URL: "https://anthropic-gateway.example",
-    GOOGLE_API_KEY: "synthetic-google",
-    GOOGLE_GENERATIVE_AI_BASE_URL: "https://generativelanguage.example/v1beta",
-  });
-
-  // A service either receives the variable or it does not; reading the file's text cannot tell
-  // the difference, because any one service declaring it would satisfy a raw `toContain`.
-  for (const service of ["agent-langgraph", "agent-harness"]) {
-    expect(config.services[service].environment).toMatchObject({
-      ANTHROPIC_API_KEY: "sk-ant-synthetic",
-      ANTHROPIC_BASE_URL: "https://anthropic-gateway.example",
-      GOOGLE_API_KEY: "synthetic-google",
-      GOOGLE_GENERATIVE_AI_BASE_URL:
-        "https://generativelanguage.example/v1beta",
-    });
-  }
-});
-
-test("normalizes the picked LangGraph harness's blank OpenAI endpoint before model construction", () => {
-  expect(runLangGraphAguiModelProbe("").base_url).toBeNull();
-  expect(runLangGraphAguiModelProbe("   ").base_url).toBeNull();
-  expect(runLangGraphAguiModelProbe("http://127.0.0.1:4310/v1").base_url).toBe(
-    "http://127.0.0.1:4310/v1",
-  );
-});
-
-test("passes the selected Anthropic provider and model into the picked harness", () => {
-  const config = runComposeConfig({
-    ANTHROPIC_API_KEY: "sk-ant-synthetic",
-    ANTHROPIC_BASE_URL: "https://anthropic-gateway.example",
-    BOT_PROVIDER: "anthropic",
-    BOT_MODEL: "claude-sonnet-4-5",
-    OPENAI_API_KEY: "",
-  });
-
-  expect(config.services["agent-harness"].environment).toMatchObject({
-    ANTHROPIC_API_KEY: "sk-ant-synthetic",
-    ANTHROPIC_BASE_URL: "https://anthropic-gateway.example",
-    BOT_PROVIDER: "anthropic",
-    BOT_MODEL: "claude-sonnet-4-5",
-    OPENAI_API_KEY: "",
-  });
-
-  expect(
-    runLangGraphAguiModelProbe(undefined, {
-      botProvider: "anthropic",
-      botModel: "claude-sonnet-4-5",
-      openaiApiKey: "",
-    }),
-  ).toMatchObject({
-    model: "claude-sonnet-4-5",
-    model_provider: "anthropic",
-  });
-
-  const openaiConfig = runComposeConfig({
-    OPENAI_API_KEY: "sk-openai-synthetic",
-    OPENAI_BASE_URL: "https://openai-compatible.example/v1",
-  });
-  expect(openaiConfig.services["agent-harness"].environment).toMatchObject({
-    OPENAI_API_KEY: "sk-openai-synthetic",
-    OPENAI_BASE_URL: "https://openai-compatible.example/v1",
-    BOT_PROVIDER: "openai",
-    // Unset arrives as unset: the server, not a stand-in here, decides the model.
-    BOT_MODEL: "",
-    ANTHROPIC_API_KEY: "",
-    ANTHROPIC_BASE_URL: "",
-  });
-});
-
-test("mounts the ChatGPT token store directory into the picked harness", () => {
-  const config = runComposeConfig({
-    CHATGPT_AUTH_FILE: "/root/.langchain/chatgpt-auth.json",
-  });
-
-  expect(config.services["agent-harness"].environment).toMatchObject({
-    CHATGPT_AUTH_FILE: "/root/.langchain/chatgpt-auth.json",
-  });
-  expect(config.services["agent-harness"].volumes).toContainEqual(
-    expect.objectContaining({
-      type: "bind",
-      target: "/root/.langchain",
-    }),
-  );
-  expect(config.services["agent-harness"].volumes).not.toContainEqual(
-    expect.objectContaining({
-      type: "bind",
-      target: "/root/.langchain/chatgpt-auth.json",
-    }),
-  );
-});
 
 test("enables pgvector before creating vector columns", () => {
   const migration = readFileSync(
@@ -669,11 +394,15 @@ test("enables pgvector before creating vector columns", () => {
   expect(firstVectorColumn).toBeGreaterThan(extension);
 });
 
-test("runs the server migrator after PostgreSQL becomes healthy", () => {
+/**
+ * The server applies its own migrations at startup (server/src/db/apply-migrations.ts), so there is
+ * no one-shot migrator: it waits for a healthy database and nothing else.
+ */
+test("starts the server after PostgreSQL becomes healthy, with no separate migrator", () => {
   const services = composeServices();
-  expect(services.migrate.command).toEqual(["bun", "scripts/migrate.ts"]);
-  expect(services.migrate.depends_on?.postgres).toEqual({
-    condition: "service_healthy",
+  expect(Object.keys(services)).not.toContain("migrate");
+  expect(services.server.depends_on).toEqual({
+    postgres: { condition: "service_healthy" },
   });
 });
 
@@ -705,6 +434,7 @@ test("builds the deployment image with Playwright's Chromium payload only", () =
   expect(compose).toContain(
     [
       "agent-computer:",
+      '    profiles: ["computer"]',
       "    build:",
       "      context: .",
       "      dockerfile: agent-computer/Dockerfile",
@@ -817,22 +547,6 @@ test("tells the shared computer which edition it runs in", () => {
   ).toBe("");
 });
 
-test("gives the selected harness the same governed callback as the framework Bot", () => {
-  const config = runComposeConfig({
-    OPENBOT_TOOL_URL: "http://callback.example/api/agent-tools/call",
-    AGENT_TOOL_TOKEN: "synthetic-callback-token",
-  });
-  for (const service of ["agent-harness", "agent-langgraph"] as const) {
-    expect(config.services[service].environment).toMatchObject({
-      OPENBOT_TOOL_URL: "http://callback.example/api/agent-tools/call",
-      AGENT_TOOL_TOKEN: "synthetic-callback-token",
-    });
-    expect(config.services[service].extra_hosts).toContain(
-      "host.docker.internal=host-gateway",
-    );
-  }
-});
-
 /**
  * Rootless Podman on Linux gives `host-gateway` an address that is not this machine's loopback, where
  * the person's browser and a local Intelligence listen. OpenBot Desktop sets `OPENBOT_HOST_GATEWAY`
@@ -841,11 +555,7 @@ test("gives the selected harness the same governed callback as the framework Bot
  */
 test("sends host.docker.internal where OPENBOT_HOST_GATEWAY says", () => {
   const config = runComposeConfig({ OPENBOT_HOST_GATEWAY: "10.0.2.2" });
-  for (const service of [
-    "server",
-    "agent-harness",
-    "agent-langgraph",
-  ] as const) {
+  for (const service of ["server", "agent-computer"] as const) {
     expect(config.services[service].extra_hosts).toContain(
       "host.docker.internal=10.0.2.2",
     );
@@ -853,43 +563,33 @@ test("sends host.docker.internal where OPENBOT_HOST_GATEWAY says", () => {
 });
 
 /**
- * OpenBot's own server and worker, for an installed OpenBot, and out of a developer's way.
- *
- * `scripts/start.sh` runs both on the host, so a plain `docker compose up -d` that also started them
- * would put a second server on port 3001 and a second worker on the routines. The profile is what
- * keeps that from happening; naming the service is still enough to start it.
+ * The default stack is the database and the server, and nothing else: `docker compose up -d` starts
+ * those two. The Bot's computer and the supervisor are opt-in behind profiles, and no per-framework
+ * Bot, Intelligence stand-in, migrator or worker container remains.
  */
-test("keeps OpenBot's own server and worker behind a profile", () => {
+test("starts only the database and the server by default", () => {
   const services = composeServices();
 
-  for (const name of ["server", "worker"]) {
-    expect(services[name].profiles).toEqual(["openbot"]);
+  const always = Object.entries(services)
+    .filter(([, service]) => !service.profiles?.length)
+    .map(([name]) => name);
+  expect(always).toEqual(["postgres", "server"]);
+  expect(services["agent-computer"].profiles).toEqual(["computer"]);
+  expect(services.supervisor.profiles).toEqual(["supervisor"]);
+  for (const retired of [
+    "agent-bot",
+    "agent-langgraph",
+    "agent-langgraph-ts",
+    "agent-langgraph-agui",
+    "agent-harness",
+    "intelligence-lite",
+    "migrate",
+    "worker",
+  ]) {
+    expect(Object.keys(services)).not.toContain(retired);
   }
-});
-
-test("runs the server and the worker from the image migrations already use", () => {
-  const services = composeServices();
-
-  for (const name of ["server", "worker"]) {
-    expect(services[name].image).toBe(services.migrate.image);
-    expect(services[name].build).toEqual(services.migrate.build);
-    expect(services[name].depends_on?.migrate).toEqual({
-      condition: "service_completed_successfully",
-    });
-    // Restarted by Docker, because nothing on the host is watching them any more.
-    expect(services[name].restart).toBe("unless-stopped");
-  }
-  expect(services.worker.command).toEqual(["bun", "../worker/src/index.ts"]);
-});
-
-test("ships the worker in the server image", () => {
-  const dockerfile = serverDockerfile();
-
-  expect(dockerfile).toContain("COPY worker/src worker/src");
-  // The isolated install's link to `@openbot/shared`. Without it the worker's first import fails.
-  expect(dockerfile).toContain(
-    "COPY --from=deps /app/worker/node_modules worker/node_modules",
-  );
+  // Restarted by Docker, because nothing on the host is watching it.
+  expect(services.server.restart).toBe("unless-stopped");
 });
 
 /**
@@ -933,19 +633,14 @@ test("gives the server the supervisor unless the deployment empties it", () => {
   expect(none?.AGENT_COMPUTER_URL).toBe("http://agent-computer:4100");
 });
 
-test("puts the server beside the database and the Bots, and the worker beside the database only", () => {
+test("puts the server beside the database and the Bots' computers, and nothing else on the database's network", () => {
   const services = composeServices();
 
   expect(services.server.networks).toEqual(["data", "default"]);
-  expect(services.worker.networks).toEqual(["data"]);
-  expect(Object.keys(services.worker.environment ?? {}).sort()).toEqual([
-    "DATABASE_URL",
-    "SERVER_INTERNAL_URL",
-    "WORKER_SHARED_SECRET",
-  ]);
-  expect(services.worker.environment?.SERVER_INTERNAL_URL).toBe(
-    "http://server:3001",
-  );
+  const onData = Object.entries(services)
+    .filter(([, service]) => service.networks?.includes("data"))
+    .map(([name]) => name);
+  expect(onData).toEqual(["postgres", "server"]);
 });
 
 test("hands the desktop's host-access token to the server and nothing else", () => {
@@ -964,7 +659,7 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
   const withBots = runComposeConfig({
     MANAGED_AGENT_AG_UI_URL: "http://127.0.0.1:4201/ag-ui",
     PICKED_HARNESS_URL: "http://127.0.0.1:4202/run",
-    PICKED_HARNESS_CONTAINER_URL: "http://agent-harness:4202/run",
+    PICKED_HARNESS_CONTAINER_URL: "http://harness.internal:4202/run",
     OPENAI_BASE_URL: "http://127.0.0.1:3001/api/model-provider/v1",
     OPENAI_CONTAINER_BASE_URL:
       "http://host.docker.internal:3001/api/model-provider/v1",
@@ -975,8 +670,9 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
   expect(withBots.services.server.environment).toMatchObject({
     // How the server reaches an agent the person registered on their own loopback.
     OPENBOT_THIS_MACHINE_HOST: "host.docker.internal",
-    MANAGED_AGENT_AG_UI_URL: "http://agent-langgraph:4201/ag-ui",
-    PICKED_HARNESS_URL: "http://agent-harness:4202/run",
+    // An external managed Bot is passed through as the deployment names it.
+    MANAGED_AGENT_AG_UI_URL: "http://127.0.0.1:4201/ag-ui",
+    PICKED_HARNESS_URL: "http://harness.internal:4202/run",
     OPENAI_BASE_URL: "http://host.docker.internal:3001/api/model-provider/v1",
     // The server's own way to the gateway, and the browser's, which is on the host.
     INTELLIGENCE_GATEWAY_WS_URL: "ws://host.docker.internal:14401",
