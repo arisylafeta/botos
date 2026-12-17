@@ -7,7 +7,6 @@
 docs/superpowers/
 
 docs/specs/
-docs/plans/
 .env
 .env.*
 !.env.example
