@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { AbstractAgent } from "@ag-ui/client";
 import {
   CopilotKitIntelligence,
@@ -8,6 +9,7 @@ import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { workOwner } from "@openbot/shared/work-owner";
 import { createTurnRunner } from "@openbot/toolkit/run-turn";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import postgres from "postgres";
 import { z } from "zod";
 import { createActivityStore } from "./activity/activity";
 import {
@@ -325,6 +327,8 @@ import { useTriggerTools } from "./responsibilities/trigger-tools";
 import { createTriggerStore } from "./responsibilities/triggers";
 import type { Responsibility } from "./responsibilities/types";
 import { createServerResponsibilityEngine } from "./responsibilities/wiring";
+import { applyMigrations } from "./db/apply-migrations";
+import { startInProcessRoutineSweep } from "./routines/in-process-sweep";
 import { createRoutineRunner } from "./routines/runner";
 import { createRoutineStore } from "./routines/store";
 import { createIntentRouter } from "./routing/classify";
@@ -351,6 +355,7 @@ import {
   loadTenantPackage,
   synchronizeTenantPackage,
 } from "./tenant-package";
+import { startEmbeddedThreads } from "./threads";
 import { createUserInstructionsStore } from "./user-instructions";
 import { createUserPreferencesStore } from "./user-preferences";
 import { createVoiceSessionStore } from "./voice/sessions";
@@ -371,6 +376,44 @@ clearLearningRevisionFallback();
 // Read with the rest of the configuration, where an empty variable is an absent one. See
 // `serverPort` in config.ts for what `process.env.PORT ?? …` did with `PORT=` instead.
 const port = config.port;
+// Apply Drizzle migrations idempotently before opening pools or querying any tables.
+{
+  const migrationClient = postgres(config.databaseUrl, {
+    max: 1,
+    onnotice: () => {},
+  });
+  try {
+    await applyMigrations(
+      migrationClient,
+      join(import.meta.dir, "..", "drizzle"),
+    );
+    console.info(JSON.stringify({ type: "migrations-applied", status: "ok" }));
+  } finally {
+    await migrationClient.end({ timeout: 5 }).catch(() => {});
+  }
+}
+// When no external Intelligence URL is configured, start the embedded thread/memory/WS engine
+// inside this Bun process (applying the `intelligence_lite` schema migration idempotently).
+const embeddedThreads = config.runtime.intelligence.embedded
+  ? await startEmbeddedThreads({
+      databaseUrl: config.databaseUrl,
+      apiKey: config.runtime.intelligence.apiKey,
+      schema: config.runtime.intelligence.embeddedSchema,
+      port: config.runtime.intelligence.embeddedPort,
+    })
+  : undefined;
+if (embeddedThreads) {
+  config.runtime.intelligence.apiUrl = embeddedThreads.url;
+  config.runtime.intelligence.gatewayWsUrl = embeddedThreads.wsUrl;
+  console.info(
+    JSON.stringify({
+      type: "embedded-threads-listening",
+      url: embeddedThreads.url,
+      wsUrl: embeddedThreads.wsUrl,
+      schema: config.runtime.intelligence.embeddedSchema ?? "intelligence_lite",
+    }),
+  );
+}
 const database = createDatabase(config.databaseUrl);
 const productTelemetry = await createProductTelemetry({
   privacyKey: config.keyEncryptionKey,
@@ -419,7 +462,11 @@ const learningCredentials = (): LearningContainerCredentials => ({
     config.runtime.intelligence.apiKey,
     config.runtime.intelligence.gatewayWsUrl,
   ),
-  cliLogin: learningApiOrigin !== undefined && cliLoginPresent(),
+  embedded: Boolean(config.runtime.intelligence.embedded),
+  cliLogin:
+    !config.runtime.intelligence.embedded &&
+    learningApiOrigin !== undefined &&
+    cliLoginPresent(),
   ...(config.learningSetup && learningApiOrigin
     ? {
         serviceToken: {
@@ -430,7 +477,7 @@ const learningCredentials = (): LearningContainerCredentials => ({
     : {}),
 });
 const learningAutoAssign = createLearningAutoAssign({
-  enabled: config.learningAutoAssign,
+  enabled: config.learningAutoAssign && !config.runtime.intelligence.embedded,
   configured: configuredLearning,
   store: learningSettingsStore,
   probe: (containerId) =>
@@ -2165,6 +2212,16 @@ const routineRunner = createRoutineRunner({
   }),
 });
 
+// In-process routine sweeper (replaces the standalone `worker/` container/process).
+const routineSweep = startInProcessRoutineSweep({
+  routineStore,
+  queue: createWorkQueue(database),
+  dispatch: async (routineRunId) => {
+    void routineRunner.run(routineRunId).catch(() => {});
+  },
+  owner: workOwner("routines"),
+});
+
 /**
  * Subagents: every Bot's way to give part of its work to a fresh run of itself (agents/subagent.ts).
  *
@@ -3407,6 +3464,7 @@ if (config.singleUser) {
 // so a watch-mode restart does not leave two behind on every reload.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
+    routineSweep.stop();
     responsibilitySweep.stop();
     wakeUpSweep.stop();
     wakeUpReaper.stop();
@@ -3427,6 +3485,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       // Started only where handing work between Bots is switched on, so it is often not there.
       workOfferedListener?.stop() ?? Promise.resolve(),
       Promise.resolve(retentionSweeps.stop()),
+      embeddedThreads?.close() ?? Promise.resolve(),
     ]).finally(() => process.exit(0));
   });
 }

@@ -165,7 +165,7 @@ export class Store {
 
   private async migrate(): Promise<void> {
     const source = await readFile(
-      new URL("../migrations/001_init.sql", import.meta.url),
+      new URL("./migrations/001_init.sql", import.meta.url),
       "utf8",
     );
     await this.tx(async (tx) => {

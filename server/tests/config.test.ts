@@ -255,15 +255,31 @@ describe("deployment configuration", () => {
     );
   });
 
-  test("refuses to start when Intelligence is absent entirely, rather than degrading", () => {
-    expect(() =>
-      loadConfig({
-        DATABASE_URL: baseEnvironment.DATABASE_URL,
-        KEY_ENCRYPTION_KEY: baseEnvironment.KEY_ENCRYPTION_KEY,
-        MANAGED_AGENT_AG_UI_URL: baseEnvironment.MANAGED_AGENT_AG_UI_URL,
-        MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
-      }),
-    ).toThrow("CopilotKit Intelligence is required and is not configured");
+  test("defaults to embedded threads with zero COPILOTKIT_* or INTELLIGENCE_* env vars", () => {
+    const config = loadConfig({
+      DATABASE_URL: baseEnvironment.DATABASE_URL,
+      KEY_ENCRYPTION_KEY: baseEnvironment.KEY_ENCRYPTION_KEY,
+      MANAGED_AGENT_AG_UI_URL: baseEnvironment.MANAGED_AGENT_AG_UI_URL,
+      MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
+      OPENBOT_SINGLE_USER: "true",
+    });
+
+    expect(config.runtime.mode).toBe("intelligence");
+    expect(config.runtime.durableHistory).toBe(true);
+    expect(config.runtime.intelligence.embedded).toBe(true);
+    expect(config.runtime.intelligence.embeddedSchema).toBe(
+      "intelligence_lite",
+    );
+    expect(config.runtime.intelligence.embeddedPort).toBe(0);
+    expect(config.runtime.intelligence.apiUrl).toBe("http://127.0.0.1:0");
+    expect(config.runtime.intelligence.gatewayWsUrl).toBe("ws://127.0.0.1:0");
+    expect(config.runtime.intelligence.apiKey.length).toBeGreaterThanOrEqual(
+      32,
+    );
+    expect(config.runtime.intelligence.gatewayProxy).toBe(true);
+    expect(config.runtime.intelligence.browserGatewayWsUrl).toBe(
+      "/api/intelligence/client",
+    );
   });
 
   test("rejects incomplete OAuth client configuration", () => {

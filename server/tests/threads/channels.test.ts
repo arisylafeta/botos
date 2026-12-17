@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { AG_UI_CHANNEL_EVENT } from "@copilotkit/shared";
-import { AG_UI_EVENT, RUNNER_CHANNEL_EVENT } from "../src/phoenix";
+import { AG_UI_EVENT, RUNNER_CHANNEL_EVENT } from "../../src/threads/phoenix";
 import { auth, boot, frameQueue, type PhoenixFrame } from "./harness";
 
 const queues = new WeakMap<WebSocket, ReturnType<typeof frameQueue>>();

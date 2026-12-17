@@ -76,9 +76,18 @@ export async function startServer(config: Config): Promise<Started> {
     apiKey: config.apiKey,
     async close() {
       phoenix.close();
-      await new Promise<void>((resolve, reject) => {
+      const closed = new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       });
+      server.closeAllConnections?.();
+      server.unref?.();
+      await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 250);
+          timer.unref?.();
+        }),
+      ]);
       await store.close();
     },
   };

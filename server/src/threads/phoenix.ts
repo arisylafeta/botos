@@ -343,6 +343,7 @@ export function createPhoenix(store: Store): PhoenixSockets {
       for (const ws of conns.keys()) {
         try {
           ws.close(1001, "going away");
+          ws.terminate();
         } catch {
           // Already gone.
         }
