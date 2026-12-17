@@ -8,38 +8,38 @@ import {
 } from './shape';
 
 /**
- * Formes et couleurs proposees par le personnalisateur du bot.
+ * Analytical base shapes and BotOS 5B color palette.
  *
- * A la difference des silhouettes d'animation (`profiles.ts`), celles-ci ne sont
- * PAS relevees sur la video : elles sont construites analytiquement d'apres la
- * grille du personnalisateur d'origine. Deux sources distinctes, donc, et c'est
- * volontaire — les etats animes doivent rester fideles a la video, les formes de
- * base sont un choix d'utilisateur.
+ * Unlike animation silhouettes (`profiles.ts`), these profiles are constructed
+ * analytically at module load so every shape has exactly `PROFILE_SAMPLES`
+ * radial samples and morphs smoothly with linear radial interpolation.
  */
 
-/**
- * Les identifiants sont enumeres plutot que deduits du tableau : c'est ce qui
- * permet a la couche i18n de verifier A LA COMPILATION que chaque forme a bien
- * sa traduction dans les trois langues (`t(\`shapes.${id}\`)` ne compile que si
- * la cle existe). Un `as const` sur le tableau aurait le meme effet mais
- * rendrait `radii` en lecture seule, alors que le moteur le passe tel quel.
- */
-export type ShapeId =
+export type BotOSShapeId =
+  | 'squircle'
+  | 'dome'
+  | 'hexagon'
+  | 'diamond'
+  | 'cloud'
+  | 'circle';
+
+export type LegacyShapeId =
   | 'cercle'
   | 'galet'
-  | 'squircle'
   | 'capsule'
   | 'triangle'
   | 'hexagone'
   | 'nuage'
   | 'goutte';
 
+export type ShapeId = BotOSShapeId | LegacyShapeId;
+
 export interface BotShape {
   id: ShapeId;
   radii: number[];
 }
 
-/** Ramene le rayon maximal a `max` pour que toutes les formes pesent pareil a l'oeil. */
+/** Normalize a radial profile so its peak radius equals `max`. */
 function normalize(radii: number[], max = 1): number[] {
   const peak = Math.max(...radii);
   if (peak <= 0) return radii;
@@ -52,62 +52,142 @@ const ANGLES = Array.from(
   (_, i) => (i / PROFILE_SAMPLES) * Math.PI * 2
 );
 
-/** Galet : cercle deforme par deux harmoniques basses, donc irregulier mais lisse. */
-const pebble = normalize(
+/**
+ * BotOS 5B soft squircle — plush rounded square (superellipse n = 4.0)
+ * normalized to <= 1.02.
+ */
+const squircleProfile = normalize(superellipseProfile(4.0), 1.02);
+
+/**
+ * BotOS 5B chubby dome — round arch crown on top (y < 0), flat-ish soft
+ * rounded base on the bottom (y > 0), smoothly blended across the equator.
+ */
+const domeProfile = normalize(
+  ANGLES.map((a) => {
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    // Smooth weight from 0 at top (sa = -1) to 1 at bottom (sa = +1)
+    const u = 0.5 + 0.5 * sa;
+    const smooth = u * u * (3 - 2 * u);
+    const n = 2.1 + smooth * 2.9; // 2.1 (round dome top) -> 5.0 (soft flat base)
+    const sx = 0.98;
+    const sy = 1.02 - smooth * 0.16; // 1.02 crown -> 0.86 base
+    const term = Math.abs(ca / sx) ** n + Math.abs(sa / sy) ** n;
+    return term ** (-1 / n);
+  }),
+  1.02
+);
+
+/**
+ * BotOS 5B rounded hexagon — flat top/bottom edges, soft rounded corners.
+ */
+const hexagonProfile = normalize(regularPolygonProfile(6, 1.02, 0.28, 0), 1.02);
+
+/**
+ * BotOS 5B soft rounded diamond / cushion — 45°-oriented rounded square.
+ */
+const diamondProfile = normalize(regularPolygonProfile(4, 1.02, 0.3, 0), 1.02);
+
+/**
+ * BotOS 5B scalloped 6-lobe puffy cloud — symmetric union of 6 perimeter puffs
+ * around a soft core.
+ */
+const cloudProfile = normalize(
+  unionOfCirclesProfile([
+    { x: 0, y: 0, r: 0.72 },
+    ...Array.from({ length: 6 }, (_, i) => {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      return { x: Math.cos(a) * 0.48, y: Math.sin(a) * 0.48, r: 0.52 };
+    }),
+  ]),
+  1.02
+);
+
+/** Clean unit circle. */
+const circleProfile = new Array<number>(PROFILE_SAMPLES).fill(1);
+
+/** Legacy pebble: gently organic low-harmonic circle. */
+const pebbleProfile = normalize(
   ANGLES.map(
     (a) => 1 + 0.075 * Math.cos(2 * a + 0.5) + 0.035 * Math.cos(3 * a + 2.1)
   ),
   1.02
 );
 
-/** Nuage : union de bosses, large en bas, deux lobes en haut. */
-const cloud = normalize(
-  unionOfCirclesProfile([
-    { x: -0.44, y: 0.2, r: 0.54 },
-    { x: 0.46, y: 0.2, r: 0.5 },
-    { x: 0.02, y: 0.3, r: 0.6 },
-    { x: -0.24, y: -0.3, r: 0.48 },
-    { x: 0.3, y: -0.24, r: 0.44 },
-  ]),
+/** Legacy droplet: round base tapering softly to a top point. */
+const dropletProfile = normalize(
+  profileFromPolygon(hullOfCircles(0, 0.28, 0.66, 0, -0.96, 0.05), 0, 0),
   1.02
 );
 
-/** Goutte : gros disque en bas, pointe effilee en haut. */
-const droplet = normalize(
-  profileFromPolygon(hullOfCircles(0, 0.28, 0.66, 0, -0.96, 0.05), 0, 0),
-  1.04
+/** Legacy horizontal pill/capsule (excluded from BotOS seed pool). */
+const capsuleProfile = normalize(
+  profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0),
+  1.02
 );
 
-/** Capsule couchee : enveloppe de deux disques cote a cote. */
-const capsule = profileFromPolygon(
-  hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62),
-  0,
-  0
+/** Legacy rounded triangle with top vertex. */
+const triangleProfile = normalize(
+  regularPolygonProfile(3, 1.02, 0.3, -90),
+  1.02
 );
+
+const SHAPE_CIRCLE: BotShape = { id: 'circle', radii: circleProfile };
+const SHAPE_SQUIRCLE: BotShape = { id: 'squircle', radii: squircleProfile };
+const SHAPE_DOME: BotShape = { id: 'dome', radii: domeProfile };
+const SHAPE_HEXAGON: BotShape = { id: 'hexagon', radii: hexagonProfile };
+const SHAPE_DIAMOND: BotShape = { id: 'diamond', radii: diamondProfile };
+const SHAPE_CLOUD: BotShape = { id: 'cloud', radii: cloudProfile };
 
 export const SHAPES: BotShape[] = [
-  { id: 'cercle', radii: new Array(PROFILE_SAMPLES).fill(1) },
-  { id: 'galet', radii: pebble },
-  // 1.15 et pas 1.02 : sur une superellipse le rayon maximal est la diagonale,
-  // donc normaliser dessus donne une forme qui parait plus petite que le cercle.
-  { id: 'squircle', radii: normalize(superellipseProfile(4.2), 1.15) },
-  { id: 'capsule', radii: capsule },
-  // -90deg : un sommet vers le haut de l'ecran (y est oriente vers le bas)
-  { id: 'triangle', radii: regularPolygonProfile(3, 1.12, 0.34, -90) },
-  // 0deg : sommets a gauche et a droite, donc aretes du haut et du bas plates
-  { id: 'hexagone', radii: regularPolygonProfile(6, 1.04, 0.26, 0) },
-  { id: 'nuage', radii: cloud },
-  { id: 'goutte', radii: droplet },
+  SHAPE_SQUIRCLE,
+  SHAPE_DOME,
+  SHAPE_HEXAGON,
+  SHAPE_DIAMOND,
+  SHAPE_CLOUD,
+  SHAPE_CIRCLE,
+  // Legacy bloub-react shapes retained for backwards compatibility
+  { id: 'galet', radii: pebbleProfile },
+  { id: 'triangle', radii: triangleProfile },
+  { id: 'goutte', radii: dropletProfile },
+  { id: 'capsule', radii: capsuleProfile },
 ];
 
-// Map indexee par `string` et non par `ShapeId` : les appelants interrogent avec
-// une valeur relue du localStorage ou d'une prop, donc non validee.
-export const SHAPE_BY_ID = new Map<string, BotShape>(
-  SHAPES.map((s) => [s.id, s])
-);
-export const DEFAULT_SHAPE = 'cercle';
+/**
+ * Curated BotOS 5B seed shape pool (excludes `capsule`/pill and legacy shapes).
+ */
+export const BOTOS_SEED_SHAPES: readonly BotOSShapeId[] = [
+  'squircle',
+  'dome',
+  'hexagon',
+  'diamond',
+  'cloud',
+  'circle',
+] as const;
 
-export type ColorId =
+// Keyed by `string` so callers can pass unvalidated props or persisted values.
+// Includes French aliases (`cercle`, `hexagone`, `nuage`) pointing to the same
+// BotShape reference so `eyefit.ts` offset lookups match by `radii` identity.
+export const SHAPE_BY_ID = new Map<string, BotShape>([
+  ...SHAPES.map((s): [string, BotShape] => [s.id, s]),
+  ['cercle', SHAPE_CIRCLE],
+  ['hexagone', SHAPE_HEXAGON],
+  ['nuage', SHAPE_CLOUD],
+]);
+
+export const DEFAULT_SHAPE: ShapeId = 'circle';
+
+export type BotOSColorId =
+  | 'cream'
+  | 'mint'
+  | 'apricot'
+  | 'lilac'
+  | 'sky'
+  | 'butter'
+  | 'coral'
+  | 'ink';
+
+export type LegacyColorId =
   | 'encre'
   | 'creme'
   | 'brun'
@@ -121,14 +201,27 @@ export type ColorId =
   | 'rose'
   | 'gris';
 
+export type ColorId = BotOSColorId | LegacyColorId;
+
 export interface BotColor {
   id: ColorId;
   hex: string;
 }
 
-/** Palette du personnalisateur d'origine. */
+/** BotOS 5B pastel/editorial palette + backwards-compatible upstream colors. */
 export const COLORS: BotColor[] = [
+  // BotOS 5B palette
+  { id: 'cream', hex: '#FAF6EA' },
+  { id: 'mint', hex: '#A8F0D1' },
+  { id: 'apricot', hex: '#FFC9A3' },
+  { id: 'lilac', hex: '#D7C2FF' },
+  { id: 'sky', hex: '#B4C8FF' },
+  { id: 'butter', hex: '#FFE89E' },
+  { id: 'coral', hex: '#FFAD99' },
+  { id: 'ink', hex: '#181A24' },
+  // Legacy bloub-react palette retained for backwards compatibility
   { id: 'encre', hex: '#0a0a0c' },
+  { id: 'creme', hex: '#f1efe9' },
   { id: 'brun', hex: '#8b5e3c' },
   { id: 'rouge', hex: '#e8483f' },
   { id: 'orange', hex: '#f08a24' },
@@ -139,22 +232,64 @@ export const COLORS: BotColor[] = [
   { id: 'violet', hex: '#8b5cf6' },
   { id: 'rose', hex: '#e152b0' },
   { id: 'gris', hex: '#a3a3a3' },
-  { id: 'creme', hex: '#f1efe9' },
 ];
+
+/** Curated BotOS 5B seed color pool (light tactile pastels). */
+export const BOTOS_SEED_COLORS: readonly Exclude<BotOSColorId, 'ink'>[] = [
+  'cream',
+  'mint',
+  'apricot',
+  'lilac',
+  'sky',
+  'butter',
+  'coral',
+] as const;
 
 export const COLOR_BY_ID = new Map<string, BotColor>(
   COLORS.map((c) => [c.id, c])
 );
-export const DEFAULT_COLOR = 'encre';
 
-/** Melange deux couleurs hex. Sert a la brume de profondeur des particules. */
+export const DEFAULT_COLOR: ColorId = 'encre';
+
+/** Parse a 3- or 6-digit hex string into RGB `[0..255]` channels. */
+function parseHexChannels(hex: string): [number, number, number] {
+  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  if (clean.length === 3) {
+    const r = parseInt(clean[0]! + clean[0]!, 16);
+    const g = parseInt(clean[1]! + clean[1]!, 16);
+    const b = parseInt(clean[2]! + clean[2]!, 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r, g, b];
+    }
+  }
+  if (clean.length === 6) {
+    const v = parseInt(clean, 16);
+    if (!Number.isNaN(v)) {
+      return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+    }
+  }
+  return [24, 26, 36]; // fallback to #181a24
+}
+
+/** Format RGB `[0..255]` channels into a lowercase 6-digit `#rrggbb` string. */
+function formatHexChannels(r: number, g: number, b: number): string {
+  const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return `#${[clampByte(r), clampByte(g), clampByte(b)]
+    .map((x) => x.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/**
+ * Blend two hex colors linearly in sRGB space (`t` clamped to `[0, 1]`).
+ * Used for particle depth fog and surface tinting.
+ */
 export function mixHex(from: string, to: string, t: number): string {
-  const parse = (h: string) => {
-    const v = parseInt(h.slice(1), 16);
-    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-  };
-  const a = parse(from);
-  const b = parse(to);
-  const c = a.map((x, i) => Math.round(x + (b[i]! - x) * t));
-  return `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+  const k = Math.max(0, Math.min(1, t));
+  const a = parseHexChannels(from);
+  const b = parseHexChannels(to);
+  return formatHexChannels(
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k
+  );
 }
