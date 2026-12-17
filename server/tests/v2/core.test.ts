@@ -1,0 +1,1010 @@
+import { describe, expect, test } from "bun:test";
+import { createApp } from "../../src/app";
+import { loadConfig } from "../../src/config";
+import { testEnvironment } from "../support/environment";
+
+const ADMIN = {
+  id: "user-admin-1",
+  email: "ada@botos.test",
+  name: "Ada Lovelace",
+  image: null,
+};
+
+function makeBot(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    name: overrides.name ?? "Helper",
+    title: "Assistant",
+    roleDescription: "Helps with tasks",
+    avatarSeed: "seed-1",
+    visibility: "public",
+    ownerUserId: ADMIN.id,
+    deletedAt: null,
+    hidden: false,
+    pinned: false,
+    systemOwned: false,
+    endpoint: null,
+    hasAuth: false,
+    hasCallbackToken: false,
+    isolated: false,
+    canManage: true,
+    mine: true,
+    assignedToMe: false,
+    builtIn: true,
+    runsOnOpenBotModel: true,
+    keyFromOpenBot: true,
+    isolationActive: false,
+    isolationOffReason: null,
+    ...overrides,
+  };
+}
+
+function createTestHarness(opts: { authenticated?: boolean } = {}) {
+  const authenticated = opts.authenticated ?? true;
+  let profileName = ADMIN.name;
+  let onboardingStep = 0;
+  let onboardingCompleted = false;
+  let instructions = "Be concise.";
+  let prefs = {
+    messageListEmphasis: "thread",
+    selfHostBannerDismissed: false,
+    dismissedNotices: [] as string[],
+    narration: "off" as const,
+    skin: "opendots",
+    proactive: "on" as const,
+  };
+  let modelChoice: { model: string | null; effort: string | null } = {
+    model: "claude-sonnet-4-6",
+    effort: "medium",
+  };
+  let paused = false;
+
+  const bots = new Map<string, Record<string, unknown>>([
+    ["bot-1", makeBot("bot-1", { name: "Ada" })],
+  ]);
+
+  const channels = new Map<string, Record<string, unknown>>([
+    [
+      "chan-1",
+      {
+        id: "chan-1",
+        name: "General",
+        agentIds: ["bot-1"],
+        threadId: "11111111-1111-4111-8111-111111111111",
+        active: true,
+        lastMessageAt: new Date("2026-01-01T00:00:00.000Z"),
+        summary: null,
+        opening: "Hello",
+        lastMessage: "Hi there",
+        lastMessageAgentId: "bot-1",
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        pinned: false,
+        lastReadAt: null,
+        canRename: true,
+        task: false,
+      },
+    ],
+  ]);
+
+  const linkedAccounts = [
+    {
+      id: "link-1",
+      provider: "slack" as const,
+      handle: "@ada",
+      status: "active",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    },
+  ];
+
+  const peopleStore = {
+    list: async () => ({
+      people: [
+        {
+          id: ADMIN.id,
+          email: ADMIN.email,
+          name: profileName,
+          image: null,
+          role: "admin",
+          providers: ["google"],
+          lastSignedInAt: "2026-01-01T00:00:00.000Z",
+          revoked: false,
+          configuredAdmin: true,
+        },
+      ],
+      nextCursor: null,
+    }),
+  };
+
+  const agentProfileStore = {
+    list: async () => [...bots.values()],
+    get: async (_actor: unknown, id: string) => bots.get(id) ?? null,
+    create: async (_actor: unknown, input: { name?: string }) => {
+      const created = makeBot("bot-2", { name: input?.name ?? "New Bot" });
+      bots.set("bot-2", created);
+      return created;
+    },
+    update: async (_actor: unknown, id: string, patch: Record<string, unknown>) => {
+      const existing = bots.get(id);
+      if (!existing) return null;
+      const updated = { ...existing, ...patch };
+      bots.set(id, updated);
+      return updated;
+    },
+    remove: async (_actor: unknown, id: string) => bots.delete(id),
+    duplicate: async (_actor: unknown, id: string) => {
+      const existing = bots.get(id);
+      if (!existing) return null;
+      const copy = { ...existing, id: `${id}-copy`, name: `${existing.name} Copy` };
+      bots.set(copy.id, copy);
+      return copy;
+    },
+    setHidden: async (_actor: unknown, id: string, hidden: boolean) => {
+      const existing = bots.get(id);
+      if (!existing) return null;
+      const updated = { ...existing, hidden };
+      bots.set(id, updated);
+      return updated;
+    },
+    setPinned: async (_actor: unknown, id: string, pinned: boolean) => {
+      const existing = bots.get(id);
+      if (!existing) return null;
+      const updated = { ...existing, pinned };
+      bots.set(id, updated);
+      return updated;
+    },
+    handoffSummary: async () => ({
+      enabled: false,
+      canGrant: true,
+      reachable: [],
+      grantable: false,
+    }),
+  };
+
+  const channelStore = {
+    create: async (_actor: unknown, agentIds: string[]) => {
+      const created = {
+        id: "chan-2",
+        name: "New Chat",
+        agentIds,
+        threadId: "22222222-2222-4222-8222-222222222222",
+        active: true,
+        lastMessageAt: null,
+        summary: null,
+        opening: null,
+        lastMessage: null,
+        lastMessageAgentId: null,
+        createdAt: new Date("2026-01-02T00:00:00.000Z"),
+        pinned: false,
+        lastReadAt: null,
+        canRename: true,
+        task: false,
+      };
+      channels.set("chan-2", created);
+      return created;
+    },
+    list: async () => ({ channels: [...channels.values()], nextCursor: null }),
+    search: async (_actor: unknown, query: { q?: string }) => ({
+      channels: [...channels.values()].filter((ch) =>
+        String(ch.name).toLowerCase().includes((query.q ?? "").toLowerCase()),
+      ),
+      nextCursor: null,
+    }),
+    get: async (_actor: unknown, id: string) => channels.get(id) ?? null,
+    workIn: async () => new Map(),
+    rename: async (_actor: unknown, id: string, title: string | null) => {
+      const ch = channels.get(id);
+      if (ch) ch.summary = title;
+      return title;
+    },
+    setPinned: async (_actor: unknown, id: string, pinnedVal: boolean) => {
+      const ch = channels.get(id);
+      if (ch) ch.pinned = pinnedVal;
+    },
+    markRead: async () => {},
+    recordActivity: async () => {},
+    signalChannelBusy: async () => {},
+    softDelete: async (_actor: unknown, id: string) => channels.delete(id),
+  };
+
+  const pluginStore = {
+    brokerProvider: "composio" as const,
+    listForAgent: async () => ({ tools: [], skills: [] }),
+    connectionsFor: async () => [
+      {
+        serverId: "github",
+        connectedAt: "2026-01-01T00:00:00.000Z",
+        revoked: false,
+        scope: "repo",
+      },
+    ],
+    brokeredConnectionsFor: async () => [],
+    sharedConnections: async () => [
+      {
+        serverId: "slack",
+        holder: "shared",
+        connectedAt: "2026-01-01T00:00:00.000Z",
+        connectedBy: ADMIN.email,
+        accountName: "BotOS Team",
+        revoked: false,
+      },
+    ],
+  };
+
+  const identityStore = {
+    identitiesFor: async () => linkedAccounts,
+    unlink: async (_userId: string, id: string) => {
+      const idx = linkedAccounts.findIndex((l) => l.id === id);
+      if (idx === -1) return null;
+      return linkedAccounts.splice(idx, 1)[0];
+    },
+    issueChallenge: async () => ({
+      code: "BOT-1234",
+      expiresAt: new Date("2026-01-01T01:00:00.000Z"),
+    }),
+  };
+
+  const lifecycleServices = {
+    profiles: agentProfileStore,
+    lifecycle: {
+      pausedFor: async () => (paused ? ["bot-1"] : []),
+      notifyFor: async () => ({ "bot-1": "all" as const }),
+      routing: async () => ({}),
+      setRouting: async () => {},
+      get: async (_userId: string, agentId: string) => ({
+        agentId,
+        paused,
+        pausedAt: paused ? "2026-01-01T00:00:00.000Z" : null,
+        notify: "all" as const,
+      }),
+      pause: async () => {
+        paused = true;
+        return 1;
+      },
+      resume: async () => {
+        paused = false;
+      },
+      setNotify: async () => {},
+    },
+    activity: {
+      attention: async () => [
+        {
+          agentId: "bot-1",
+          questions: 1,
+          approvals: 0,
+          handoffs: 0,
+          unread: 2,
+          items: 0,
+        },
+      ],
+      lastPing: async () => "ping-1",
+      waitingIn: async () => new Map([["bot-1", "chan-1"]]),
+      forBot: async () => ({
+        inProgress: [],
+        scheduled: [],
+        onDemand: [],
+        completed: [],
+      }),
+    },
+    reset: {
+      plan: async () => ({
+        conversations: 1,
+        memories: 0,
+        routines: 0,
+        tasks: 0,
+      }),
+      execute: async () => ({
+        conversations: 1,
+        memories: 0,
+        routines: 0,
+        tasks: 0,
+      }),
+    },
+  };
+
+  const setupSources = {
+    productName: "BotOS",
+    edition: "team" as const,
+    localEvaluation: false,
+    facts: async () => ({
+      intelligence: { state: "ready" as const },
+      model: {
+        provider: "anthropic" as const,
+        source: "environment" as const,
+        verdict: "available" as const,
+        model: "claude-sonnet-4-6",
+      },
+      computer: false,
+      apps: { configured: true, provider: "composio" as const },
+      chat: false,
+    }),
+    recheck: async () => {},
+  };
+
+  const modelsReader = {
+    read: async () => ({
+      provider: "anthropic",
+      source: "environment",
+      exposure: "curated",
+      default: "claude-sonnet-4-6",
+      models: [{ id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" }],
+      choosable: true,
+      listed: true,
+    }),
+    available: async () => ({
+      provider: "anthropic",
+      source: "environment",
+      exposure: "curated",
+      default: "claude-sonnet-4-6",
+      models: [{ id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" }],
+      choosable: true,
+      listed: true,
+    }),
+  };
+
+  const modelChoices = {
+    read: async () => modelChoice,
+    save: async (_actorId: string, _channelId: string, next: typeof modelChoice) => {
+      modelChoice = next;
+      return modelChoice;
+    },
+  };
+
+  const threadIdentity = {
+    mint: () => "33333333-3333-4333-8333-333333333333",
+    owns: () => true,
+  };
+
+  const args: unknown[] = Array.from({ length: 39 });
+  args[0] = loadConfig(testEnvironment());
+  args[1] = {
+    handler: () => new Response(null, { status: 204 }),
+    api: {
+      getSession: async () => (authenticated ? { user: ADMIN } : null),
+    },
+  };
+  args[2] = { rolesForUser: async () => ["admin"] };
+  args[9] = agentProfileStore;
+  args[10] = channelStore;
+  args[14] = pluginStore;
+  args[16] = threadIdentity;
+  args[17] = peopleStore;
+  args[19] = {
+    route: async () => ({
+      kind: "chosen",
+      agentId: "bot-1",
+      reason: "Matched Ada",
+      fallback: false,
+    }),
+  };
+  args[23] = {
+    status: async () => ({
+      step: onboardingStep,
+      completed: onboardingCompleted,
+    }),
+    setStep: async (_userId: string, step: number) => {
+      onboardingStep = step;
+    },
+    complete: async () => {
+      onboardingCompleted = true;
+    },
+  };
+  args[24] = {
+    read: async () => instructions,
+    write: async (_userId: string, next: string) => {
+      instructions = next;
+      return instructions;
+    },
+  };
+  args[31] = {
+    read: async () => prefs,
+    patch: async (_userId: string, patch: Partial<typeof prefs>) => {
+      prefs = { ...prefs, ...patch };
+      return prefs;
+    },
+  };
+  args[34] = {
+    lifecycle: lifecycleServices,
+    setup: setupSources,
+    models: modelsReader,
+    modelChoices,
+  };
+  args[36] = identityStore;
+  args[38] = {
+    read: async () => ({ name: profileName, needsName: false }),
+    save: async (_userId: string, name: string) => {
+      profileName = name;
+      return { name: profileName, needsName: false };
+    },
+  };
+
+  const app = createApp(...(args as Parameters<typeof createApp>));
+  return { app };
+}
+
+async function assertProblem(
+  response: Response,
+  expectedStatus: number,
+  expectedCode?: string,
+) {
+  expect(response.status).toBe(expectedStatus);
+  expect(response.headers.get("content-type")).toContain(
+    "application/problem+json",
+  );
+  const body = (await response.json()) as Record<string, unknown>;
+  expect(typeof body.type).toBe("string");
+  expect(typeof body.title).toBe("string");
+  expect(body.status).toBe(expectedStatus);
+  expect(typeof body.detail).toBe("string");
+  if (expectedCode) {
+    expect(body.code).toBe(expectedCode);
+  }
+  return body;
+}
+
+describe("API v2 Core — Auth, Org Resolution & RFC-9457 Errors", () => {
+  test("GET /api/v2/organizations/default/deployment is public and returns Deployment shape", async () => {
+    const { app } = createTestHarness({ authenticated: false });
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/deployment",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(typeof body.edition).toBe("string");
+    expect(typeof body.localEvaluation).toBe("boolean");
+    expect(typeof body.generativeUi).toBe("boolean");
+    expect(typeof body.durableHistory).toBe("boolean");
+    expect(Array.isArray(body.authProviders)).toBe(true);
+    expect(body.builtInBots).toBe(true);
+    expect(body.api).toEqual(["v2"]);
+  });
+
+  test("unauthenticated org-scoped & top-level endpoints return 401 RFC-9457 problem", async () => {
+    const { app } = createTestHarness({ authenticated: false });
+    const meRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me",
+    );
+    await assertProblem(meRes, 401);
+
+    const orgsRes = await app.request(
+      "http://openbot.test/api/v2/people/me/organizations",
+    );
+    await assertProblem(orgsRes, 401);
+  });
+
+  test("unknown organizationId returns 404 RFC-9457 problem", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/not-an-org/people/me",
+    );
+    await assertProblem(res, 404, "organization_not_found");
+  });
+
+  test("unknown v2 path returns 404 RFC-9457 problem", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/no-such-route",
+    );
+    await assertProblem(res, 404, "not_found");
+  });
+
+  test("accessing another person's private preferences returns 403 RFC-9457 problem", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/other-user/preferences",
+    );
+    await assertProblem(res, 403, "forbidden_person_scope");
+  });
+});
+
+describe("API v2 Core — People, Profile, Onboarding, Preferences & Instructions", () => {
+  test("GET /people/me returns GetPersonResponse envelope", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      person: Record<string, unknown>;
+      openbotVersion: string | null;
+    };
+    expect(body.person.id).toBe(ADMIN.id);
+    expect(body.person.email).toBe(ADMIN.email);
+    expect(body.person.role).toBe("admin");
+    expect("openbotVersion" in body).toBe(true);
+  });
+
+  test("GET /people returns PersonPage envelope", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      people: Array<{ id: string }>;
+      nextCursor: string | null;
+    };
+    expect(body.people).toHaveLength(1);
+    expect(body.people[0]?.id).toBe(ADMIN.id);
+    expect(body.nextCursor).toBeNull();
+  });
+
+  test("PATCH /people/me updates display name and rejects empty body with 400 problem", async () => {
+    const { app } = createTestHarness();
+    const bad = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    await assertProblem(bad, 400);
+
+    const ok = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Ada Byron" }),
+      },
+    );
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { person: { name: string } };
+    expect(body.person.name).toBe("Ada Byron");
+  });
+
+  test("onboarding advance & complete return OnboardingResponse", async () => {
+    const { app } = createTestHarness();
+    const adv = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/onboarding/advance",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ step: 2 }),
+      },
+    );
+    expect(adv.status).toBe(200);
+    expect(await adv.json()).toEqual({
+      onboarding: { step: 2, completed: false },
+    });
+
+    const done = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/onboarding/complete",
+      { method: "POST" },
+    );
+    expect(done.status).toBe(200);
+    expect(await done.json()).toEqual({
+      onboarding: { step: 2, completed: true },
+    });
+  });
+
+  test("GET & PATCH /people/me/instructions return StandingInstructions", async () => {
+    const { app } = createTestHarness();
+    const getRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/instructions",
+    );
+    expect(getRes.status).toBe(200);
+    expect(await getRes.json()).toEqual({ instructions: "Be concise." });
+
+    const patchRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/instructions",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ instructions: "Always use bullet points." }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toEqual({
+      instructions: "Always use bullet points.",
+    });
+  });
+
+  test("GET & PATCH /people/me/preferences return unwrapped Preferences", async () => {
+    const { app } = createTestHarness();
+    const getRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/preferences",
+    );
+    expect(getRes.status).toBe(200);
+    const prefs = (await getRes.json()) as Record<string, unknown>;
+    expect(prefs.messageListEmphasis).toBe("thread");
+    expect(prefs.proactive).toBe("on");
+
+    const patchRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/preferences",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ proactive: "off" }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    const updated = (await patchRes.json()) as Record<string, unknown>;
+    expect(updated.proactive).toBe("off");
+  });
+
+  test("api-keys, sessions, and linked-accounts return generated envelopes", async () => {
+    const { app } = createTestHarness();
+    const keysRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/api-keys",
+    );
+    expect(keysRes.status).toBe(200);
+    expect(await keysRes.json()).toEqual({ apiKeys: [], nextCursor: null });
+
+    const sessionsRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/sessions",
+    );
+    expect(sessionsRes.status).toBe(200);
+    expect(await sessionsRes.json()).toEqual({ sessions: [], nextCursor: null });
+
+    const linksRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/linked-accounts",
+    );
+    expect(linksRes.status).toBe(200);
+    const linksBody = (await linksRes.json()) as {
+      linkedAccounts: Array<{ id: string; provider: string }>;
+      nextCursor: string | null;
+    };
+    expect(linksBody.linkedAccounts).toHaveLength(1);
+    expect(linksBody.linkedAccounts[0]?.provider).toBe("slack");
+    expect(linksBody.nextCursor).toBeNull();
+
+    const delRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/linked-accounts/link-1",
+      { method: "DELETE" },
+    );
+    expect(delRes.status).toBe(204);
+  });
+});
+
+describe("API v2 Core — Organizations & Setup Checklist", () => {
+  test("GET /people/me/organizations returns default workspace org", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/people/me/organizations",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      organizations: Array<{ id: string; slug: string; active: boolean }>;
+      canCreate: boolean;
+      nextCursor: string | null;
+    };
+    expect(body.organizations).toHaveLength(1);
+    expect(body.organizations[0]?.id).toBe("default");
+    expect(body.organizations[0]?.active).toBe(true);
+    expect(body.canCreate).toBe(false);
+    expect(body.nextCursor).toBeNull();
+  });
+
+  test("GET /organizations/default/members returns OrganizationMemberPage", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/members",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      members: Array<{ id: string; role: string }>;
+      nextCursor: string | null;
+    };
+    expect(body.members).toHaveLength(1);
+    expect(body.members[0]?.role).toBe("admin");
+    expect(body.nextCursor).toBeNull();
+  });
+
+  test("GET & POST /organizations/default/setup-checklist return SetupChecklist", async () => {
+    const { app } = createTestHarness();
+    const res = await app.request(
+      "http://openbot.test/api/v2/organizations/default/setup-checklist",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      audience: string;
+      rows: unknown[];
+    };
+    expect(body.audience).toBe("admin");
+    expect(Array.isArray(body.rows)).toBe(true);
+
+    const checkRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/setup-checklist/check",
+      { method: "POST" },
+    );
+    expect(checkRes.status).toBe(200);
+  });
+});
+
+describe("API v2 Core — Bots, Lifecycle & Attention", () => {
+  test("CRUD + pin/hide/duplicate + 404 problem on /bots", async () => {
+    const { app } = createTestHarness();
+
+    const listRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots",
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      bots: Array<{ id: string }>;
+      nextCursor: string | null;
+    };
+    expect(listBody.bots).toHaveLength(1);
+    expect(listBody.bots[0]?.id).toBe("bot-1");
+    expect(listBody.nextCursor).toBeNull();
+
+    const getRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1",
+    );
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as { bot: { id: string; name: string } };
+    expect(getBody.bot.name).toBe("Ada");
+
+    const missing = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/does-not-exist",
+    );
+    await assertProblem(missing, 404);
+
+    const pinRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/pin",
+      { method: "POST" },
+    );
+    expect(pinRes.status).toBe(200);
+    expect(((await pinRes.json()) as { bot: { pinned: boolean } }).bot.pinned).toBe(
+      true,
+    );
+
+    const hideRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/hide",
+      { method: "POST" },
+    );
+    expect(hideRes.status).toBe(200);
+    expect(((await hideRes.json()) as { bot: { hidden: boolean } }).bot.hidden).toBe(
+      true,
+    );
+  });
+
+  test("lifecycle, pause, resume, reset, activity, and bot-attention envelopes", async () => {
+    const { app } = createTestHarness();
+
+    const lcRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/lifecycle",
+    );
+    expect(lcRes.status).toBe(200);
+    expect(await lcRes.json()).toEqual({
+      botId: "bot-1",
+      paused: false,
+      pausedAt: null,
+      notify: "all",
+    });
+
+    const pauseRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/pause",
+      { method: "POST" },
+    );
+    expect(pauseRes.status).toBe(200);
+    const pauseBody = (await pauseRes.json()) as {
+      lifecycle: { botId: string; paused: boolean };
+      stoppedTurns: number;
+    };
+    expect(pauseBody.lifecycle.botId).toBe("bot-1");
+    expect(pauseBody.lifecycle.paused).toBe(true);
+    expect(pauseBody.stoppedTurns).toBe(1);
+
+    const resumeRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/resume",
+      { method: "POST" },
+    );
+    expect(resumeRes.status).toBe(200);
+    const resumeBody = (await resumeRes.json()) as {
+      botId: string;
+      paused: boolean;
+    };
+    expect(resumeBody.botId).toBe("bot-1");
+    expect(resumeBody.paused).toBe(false);
+
+    const dryReset = await app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/reset",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ validateOnly: true }),
+      },
+    );
+    expect(dryReset.status).toBe(200);
+    expect(await dryReset.json()).toEqual({
+      validateOnly: true,
+      deleted: { conversations: 1, memories: 0, routines: 0, tasks: 0 },
+    });
+
+    const attnRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/bot-attention",
+    );
+    expect(attnRes.status).toBe(200);
+    const attnBody = (await attnRes.json()) as {
+      attention: Array<{ botId: string; questions: number }>;
+      lastPingId: string | null;
+      nextCursor: string | null;
+    };
+    expect(attnBody.attention).toHaveLength(1);
+    expect(attnBody.attention[0]?.botId).toBe("bot-1");
+    expect(attnBody.attention[0]?.questions).toBe(1);
+    expect(attnBody.lastPingId).toBe("ping-1");
+    expect(attnBody.nextCursor).toBeNull();
+  });
+});
+
+describe("API v2 Core — Conversations, Route, Threads & Reactions", () => {
+  test("list, create, get, patch, mark-read, busy, delete, and route conversations", async () => {
+    const { app } = createTestHarness();
+
+    const listRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations",
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      conversations: Array<{ id: string; botIds: string[] }>;
+      nextCursor: string | null;
+    };
+    expect(listBody.conversations).toHaveLength(1);
+    expect(listBody.conversations[0]?.botIds).toEqual(["bot-1"]);
+
+    const createRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ botIds: ["bot-1"] }),
+      },
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {
+      conversation: { id: string; botIds: string[] };
+    };
+    expect(created.conversation.id).toBe("chan-2");
+    expect(created.conversation.botIds).toEqual(["bot-1"]);
+
+    const patchRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/chan-1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Renamed Chat", pinned: true }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toEqual({
+      summary: "Renamed Chat",
+      pinned: true,
+    });
+
+    const readRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/chan-1/mark-read",
+      { method: "POST" },
+    );
+    expect(readRes.status).toBe(204);
+
+    const busyRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/chan-1/signal-busy",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ busy: true }),
+      },
+    );
+    expect(busyRes.status).toBe(204);
+
+    const routeRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/route",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hello Ada", botId: "bot-1" }),
+      },
+    );
+    expect(routeRes.status).toBe(200);
+    const routed = (await routeRes.json()) as { botId: string; name: string };
+    expect(routed.botId).toBe("bot-1");
+    expect(routed.name).toBe("Ada");
+
+    const threadRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversation-threads",
+      { method: "POST" },
+    );
+    expect(threadRes.status).toBe(201);
+    expect(await threadRes.json()).toEqual({
+      threadId: "33333333-3333-4333-8333-333333333333",
+    });
+
+    const reactionsRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/reactions",
+    );
+    expect(reactionsRes.status).toBe(200);
+    expect(await reactionsRes.json()).toEqual({
+      reactions: [],
+      nextCursor: null,
+    });
+
+    const delRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/chan-2",
+      { method: "DELETE" },
+    );
+    expect(delRes.status).toBe(204);
+  });
+});
+
+describe("API v2 Core — Models, Connections & Linked Account Providers", () => {
+  test("model-catalogue, model-choices, ai-connection, connections, shared-connection & providers", async () => {
+    const { app } = createTestHarness();
+
+    const catRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/model-catalogue",
+    );
+    expect(catRes.status).toBe(200);
+    const cat = (await catRes.json()) as { provider: string; default: string };
+    expect(cat.provider).toBe("anthropic");
+    expect(cat.default).toBe("claude-sonnet-4-6");
+
+    const choiceRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/model-choices/chan-1",
+    );
+    expect(choiceRes.status).toBe(200);
+    expect(await choiceRes.json()).toEqual({
+      model: "claude-sonnet-4-6",
+      effort: "medium",
+    });
+
+    const putChoice = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/model-choices/chan-1",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "claude-opus-4-6", effort: "high" }),
+      },
+    );
+    expect(putChoice.status).toBe(200);
+    expect(await putChoice.json()).toEqual({
+      model: "claude-opus-4-6",
+      effort: "high",
+    });
+
+    const aiRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/ai-connection",
+    );
+    expect(aiRes.status).toBe(200);
+    const ai = (await aiRes.json()) as { provider: string; ready: boolean };
+    expect(ai.provider).toBe("anthropic");
+    expect(ai.ready).toBe(true);
+
+    const connRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections",
+    );
+    expect(connRes.status).toBe(200);
+    const conn = (await connRes.json()) as {
+      connections: Array<{ appId: string }>;
+      nextCursor: string | null;
+    };
+    expect(conn.connections).toHaveLength(1);
+    expect(conn.connections[0]?.appId).toBe("github");
+    expect(conn.nextCursor).toBeNull();
+
+    const sharedRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/apps/slack/shared-connection",
+    );
+    expect(sharedRes.status).toBe(200);
+    const shared = (await sharedRes.json()) as {
+      appId: string;
+      connected: boolean;
+      accountName: string | null;
+    };
+    expect(shared.appId).toBe("slack");
+    expect(shared.connected).toBe(true);
+    expect(shared.accountName).toBe("BotOS Team");
+
+    const provRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/linked-account-providers",
+    );
+    expect(provRes.status).toBe(200);
+    const prov = (await provRes.json()) as {
+      linkedAccountProviders: unknown[];
+      nextCursor: string | null;
+    };
+    expect(Array.isArray(prov.linkedAccountProviders)).toBe(true);
+    expect(prov.nextCursor).toBeNull();
+  });
+});
