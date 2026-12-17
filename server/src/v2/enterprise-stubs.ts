@@ -215,7 +215,11 @@ export function createV2EnterpriseStubRoutes(_deps: V2Deps) {
 
   routes.get("/teams", (c) => c.json(emptyPage("teams", { canCreate: false })));
 
-  routes.post("/teams", (c) => enterpriseOnly(c, "Teams"));
+  routes.post("/teams", (c) => {
+    const refused = requireAdmin(c, "Only an admin can create teams.");
+    if (refused) return refused;
+    return enterpriseOnly(c, "Teams");
+  });
 
   routes.get("/teams/:teamId", (c) =>
     notFound(c, "Team not found.", "team_not_found"),
@@ -225,9 +229,11 @@ export function createV2EnterpriseStubRoutes(_deps: V2Deps) {
     notFound(c, "Team not found.", "team_not_found"),
   );
 
-  routes.delete("/teams/:teamId", (c) =>
-    notFound(c, "Team not found.", "team_not_found"),
-  );
+  routes.delete("/teams/:teamId", (c) => {
+    const refused = requireAdmin(c, "Only an admin can delete teams.");
+    if (refused) return refused;
+    return notFound(c, "Team not found.", "team_not_found");
+  });
 
   routes.get("/teams/:teamId/members", (c) =>
     notFound(c, "Team not found.", "team_not_found"),

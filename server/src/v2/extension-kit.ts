@@ -103,10 +103,13 @@ export async function relay<T = Record<string, unknown>>(
   if (response.status >= 400) {
     return toProblemResponse(context, response);
   }
+  if (response.status >= 300 && response.status < 400) {
+    return response;
+  }
   if (status === 204) {
     return context.body(null, 204);
   }
-  if (response.status === 204 || response.status === 304) {
+  if (response.status === 204) {
     if (!map) return context.body(null, 204);
     return context.json(
       (await map(undefined as T, context)) as Record<string, unknown>,

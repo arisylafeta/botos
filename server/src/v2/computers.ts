@@ -158,10 +158,10 @@ export function createV2RecorderPublicRoutes(deps: V2Deps) {
     );
 
   // POST /recorder-connections — exchange a connect code for a Recorder token
-  routes.post("/recorder-connections", async (c) =>
+  routes.post("/recorder-connections", (c) =>
     relay(c, deps, "/api/recorder/connections", {
       method: "POST",
-      body: (await readJson(c)) ?? {},
+      rawBody: c.req.raw.body,
       status: 201,
       fallback: unavailable,
     }),
@@ -187,10 +187,10 @@ export function createV2RecorderPublicRoutes(deps: V2Deps) {
   );
 
   // POST /recorder/activity
-  routes.post("/recorder/activity", async (c) =>
+  routes.post("/recorder/activity", (c) =>
     relay(c, deps, "/api/recorder/activity", {
       method: "POST",
-      body: (await readJson(c)) ?? {},
+      rawBody: c.req.raw.body,
       status: 204,
       fallback: unavailable,
     }),
