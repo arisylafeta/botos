@@ -7,6 +7,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { reservePort } from "../../tests/support/reserved-port";
 import {
   type ConnectionLoss,
   connectThroughDesktop,
@@ -25,7 +26,6 @@ import {
   readSession,
   writeLocal,
 } from "../src/shared/storage";
-import { reservePort } from "../../tests/support/reserved-port";
 import { type ChromeFake, installChromeFake } from "./support/chrome-fake";
 
 type Exchange = { code: string; label: string; installId: string };
@@ -194,6 +194,16 @@ function desktopAnswers(openbotUrl: string | null): void {
     : null;
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/**
+ * Settles until `ready` holds, for a step whose last write is what the test reads next. One settle
+ * is a guess at how long the keep-alive's request and its write take; under a loaded suite the write
+ * landed after the next step had moved the clock, and was read as that step's. The assertion that
+ * follows still decides: this only stops it reading too early.
+ */
+async function settleUntil(ready: () => Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 100 && !(await ready()); attempt++)
+    await settle();
+}
 
 beforeEach(() => {
   reachWebOpenBot();
@@ -1355,7 +1365,8 @@ async function connected(token = "obr_fixture") {
 
 test("the keep-alive uses the organization session twice a day and forgets only a signed-out connection", async () => {
   await connected();
-  await writeLocal("lastKeepAliveAt", clock);
+  // A check a moment ago, so a start does not check, and the alarm's check below is seen to write.
+  await writeLocal("lastKeepAliveAt", clock - 1);
   installConnection();
   await settle();
   expect(fake.alarms.created.get("recorder-session-keepalive")).toEqual({
@@ -1364,7 +1375,7 @@ test("the keep-alive uses the organization session twice a day and forgets only 
   expect(hits.filter((hit) => hit.includes("/me"))).toEqual([]);
 
   fake.alarms.fire("recorder-session-keepalive");
-  await settle();
+  await settleUntil(async () => (await readLocal("lastKeepAliveAt")) === clock);
   expect(hits.filter((hit) => hit.includes("/me"))).toEqual([
     "GET /api/v2/organizations/default/recorder/me Bearer obr_fixture",
   ]);
@@ -1401,7 +1412,7 @@ test("a service-worker start checks at once when the last check is over twelve h
   await connected();
   await writeLocal("lastKeepAliveAt", clock - 13 * 60 * 60 * 1000);
   installConnection();
-  await settle();
+  await settleUntil(async () => (await readLocal("lastKeepAliveAt")) === clock);
   expect(hits.filter((hit) => hit.includes("/me"))).toHaveLength(1);
   expect(await readLocal("lastKeepAliveAt")).toBe(clock);
 });

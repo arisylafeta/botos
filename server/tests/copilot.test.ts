@@ -10,9 +10,11 @@ import {
   BROUGHT_BOT_ASKING_GUIDANCE,
   COMPONENT_GUIDANCE,
   computerGuidance,
+  DOCUMENT_GUIDANCE,
   HOW_TO_WORK_GUIDANCE,
   ORCHESTRATION_GUIDANCE,
   PROVENANCE_GUIDANCE,
+  REPLY_GUIDANCE,
   ROLE_SCOPE_GUIDANCE,
   runModeGuidance,
   todayGuidance,
@@ -64,6 +66,8 @@ const WORKING_SECTIONS = [
   "asking",
   "sources",
   "answer_format",
+  "replies",
+  "documents",
   "subagents",
   "untrusted_content",
 ];
@@ -392,6 +396,8 @@ describe("registered Copilot agents", () => {
     expect(sectionOf(prompt, "how_to_work")).toBe(HOW_TO_WORK_GUIDANCE);
     expect(sectionOf(prompt, "asking")).toBe(ASKING_GUIDANCE);
     expect(sectionOf(prompt, "sources")).toBe(PROVENANCE_GUIDANCE);
+    expect(sectionOf(prompt, "replies")).toBe(REPLY_GUIDANCE);
+    expect(sectionOf(prompt, "documents")).toBe(DOCUMENT_GUIDANCE);
     expect(sectionOf(prompt, "untrusted_content")).toBe(UNTRUSTED_GUIDANCE);
     expect(sectionOf(prompt, "model_and_date")).toBe(
       todayGuidance(new Date("2026-11-05T15:44:00Z")),
@@ -735,6 +741,8 @@ describe("standing agent roles", () => {
     expect(sectionOf(message.content, "answer_format")).toBe(
       COMPONENT_GUIDANCE,
     );
+    expect(sectionOf(message.content, "replies")).toBe(REPLY_GUIDANCE);
+    expect(sectionOf(message.content, "documents")).toBe(DOCUMENT_GUIDANCE);
     expect(sectionOf(message.content, "subagents")).toBe(
       ORCHESTRATION_GUIDANCE,
     );
@@ -1431,7 +1439,7 @@ describe("which apps a Bot is told it can use", () => {
 
   test("it says what it did in plain words, never a tool id", () => {
     expect(instructionsFor([{ ...gmail, state: "ready" }])).toContain(
-      "Never name a tool or a function to the person, such as GMAIL_GET_PROFILE",
+      "Never name a tool, a function or an app action's code name, in code formatting or otherwise.",
     );
   });
 });
@@ -2184,7 +2192,7 @@ describe("a Claude Agent SDK Bot on a routine", () => {
 describe("when a Bot gives work to subagents", () => {
   const model = { provider: "openai" as const, defaultModel: "gpt-5.6-terra" };
 
-  test("a built-in Bot carries it after the component rule", () => {
+  test("a built-in Bot carries it after the component rule and the reply and document rules", () => {
     const configuration = builtInAgentConfiguration(
       {
         id: "general-assistant",
@@ -2199,8 +2207,13 @@ describe("when a Bot gives work to subagents", () => {
       "prompt" in configuration ? configuration.prompt : undefined,
     );
     const sections = sectionsOf(prompt);
+    // shared/bot-prompt.ts (upstream) puts how long a reply is and what a document looks like
+    // between the component rule and this one.
+    expect(sections.indexOf("subagents")).toBeGreaterThan(
+      sections.indexOf("answer_format"),
+    );
     expect(sections.indexOf("subagents")).toBe(
-      sections.indexOf("answer_format") + 1,
+      sections.indexOf("documents") + 1,
     );
     expect(sectionOf(prompt, "subagents")).toBe(ORCHESTRATION_GUIDANCE);
   });

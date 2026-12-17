@@ -1,6 +1,7 @@
+import { MAX_NOTICES } from "@openbot/shared/notices";
 import {
-  DEFAULT_USER_PREFERENCES,
   currentSkinId,
+  DEFAULT_USER_PREFERENCES,
   type UserPreferences,
 } from "@openbot/shared/user-preferences";
 import { and, eq, sql } from "drizzle-orm";
@@ -59,11 +60,28 @@ export function createUserPreferencesStore(
       return withDefaults(user.preferences);
     },
     async patch(userId, preferences) {
+      const { dismissedNotices, ...rest } = preferences;
+      // A dismissed notice is added to the ones already saved, never replaces them, so two devices
+      // answering two notices at once both stay answered. Capped at the list's maximum.
+      const merged = dismissedNotices?.length
+        ? sql`${users.preferences} || ${rest}::jsonb || jsonb_build_object('dismissedNotices', (
+            SELECT coalesce(jsonb_agg(notice ORDER BY first_seen), '[]'::jsonb)
+            FROM (
+              SELECT notice, min(position) AS first_seen
+              FROM jsonb_array_elements_text(
+                coalesce(${users.preferences} -> 'dismissedNotices', '[]'::jsonb) || ${JSON.stringify(dismissedNotices)}::text::jsonb
+              ) WITH ORDINALITY AS listed(notice, position)
+              GROUP BY notice
+              ORDER BY first_seen
+              LIMIT ${MAX_NOTICES}
+            ) AS kept
+          ))`
+        : sql`${users.preferences} || ${rest}::jsonb`;
       const [user] = await database
         .update(users)
         .set({
           // Merge in Postgres so simultaneous updates to different preferences are preserved.
-          preferences: sql`${users.preferences} || ${preferences}::jsonb`,
+          preferences: merged,
           updatedAt: new Date(),
         })
         .where(eq(users.id, userId))

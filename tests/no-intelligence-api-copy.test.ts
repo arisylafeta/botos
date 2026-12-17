@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { OPERATION_IDS, PATHS, TEXT } from "./support/intelligence-api-markers";
+import {
+  OPERATION_IDS,
+  PATHS,
+  SDK_CONSUMER_TEXT,
+  SDK_CONSUMERS,
+  TEXT,
+} from "./support/intelligence-api-markers";
 
 /**
  * Guard: no copy of CopilotKit Intelligence's own API description, and no client generated from it,
@@ -34,7 +40,10 @@ export function copiesIn(path: string, text: string | null): string[] {
     (marker) => `${path}  ${marker.why}`,
   );
   if (text === null) return found;
-  for (const marker of TEXT) {
+  // This fork's server, toolkit and intelligence-lite call Intelligence through its published SDK,
+  // whose method names and headers are markers elsewhere; see SDK_CONSUMERS.
+  for (const marker of SDK_CONSUMERS.test(path) ? SDK_CONSUMER_TEXT : TEXT) {
+    if (marker.in && !marker.in.test(path)) continue;
     const match = marker.pattern.exec(text);
     if (!match) continue;
     const line = text.slice(0, match.index).split("\n").length;
@@ -124,4 +133,34 @@ test("the scan finds what it is for, and passes OpenBot's own spec", () => {
     ],
   ] as const)
     expect({ path, found: copiesIn(path, text) }).toEqual({ path, found: [] });
+
+  // This fork's server, toolkit and intelligence-lite: the published SDK's method names and the
+  // headers it sends are not copies, and a copied description there is still caught.
+  for (const [path, text] of [
+    ["server/src/learning/review.ts", `manage.${runs}({ containerId });\n`],
+    [
+      "toolkit/src/copilotkit/agents.ts",
+      `headers: {\n  "${["X", "Cpki", "Channel", "Delivery", "Id"].join("-")}": id,\n},\n`,
+    ],
+    [
+      "intelligence-lite/src/http.ts",
+      `request.headers["${["x", "cpki", "user", "id"].join("-")}"];\n`,
+    ],
+  ] as const)
+    expect({ path, found: copiesIn(path, text) }).toEqual({ path, found: [] });
+  for (const [path, text] of [
+    [
+      "server/api/openapi.yaml",
+      `paths:\n  /runs:\n    get:\n      ${extension}: internal\n`,
+    ],
+    ["intelligence-lite/openapi.json", `{\n  "${extension}": "internal"\n}\n`],
+    [
+      "toolkit/api/openapi.yaml",
+      `info:\n  title: ${["Intelligence", "Product", "API"].join(" ")}\n`,
+    ],
+  ] as const)
+    expect({ path, caught: copiesIn(path, text).length > 0 }).toEqual({
+      path,
+      caught: true,
+    });
 });

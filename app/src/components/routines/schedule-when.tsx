@@ -90,7 +90,8 @@ export function ScheduleWhen({
   return (
     <Field>
       <FieldLabel htmlFor="repeat">{label}</FieldLabel>
-      <div className="flex flex-wrap gap-3">
+      {/* One row: how often, which day, what time. Stacked on a phone. */}
+      <div className="flex flex-col gap-3 sm:flex-row">
         <form.Field name="repeat">
           {(field) => (
             <Select
@@ -106,7 +107,7 @@ export function ScheduleWhen({
               }}
               value={keeping ? KEEP : field.state.value}
             >
-              <SelectTrigger className="min-w-40 flex-1" id="repeat">
+              <SelectTrigger className="w-full sm:flex-1" id="repeat">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -141,7 +142,7 @@ export function ScheduleWhen({
                       >
                         <SelectTrigger
                           aria-label="Day of the week"
-                          className="min-w-36 flex-1"
+                          className="w-full sm:flex-1"
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -171,7 +172,7 @@ export function ScheduleWhen({
                       >
                         <SelectTrigger
                           aria-label="Day of the month"
-                          className="min-w-24"
+                          className="w-full sm:w-28"
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -191,27 +192,22 @@ export function ScheduleWhen({
                 {repeat === "hourly" ? null : (
                   <form.Field name="time">
                     {(field) => (
-                      <>
-                        <Input
-                          disabled={disabled}
-                          aria-invalid={timeError !== undefined}
-                          aria-describedby={
-                            timeError !== undefined ? "time-error" : undefined
-                          }
-                          aria-label="Time"
-                          className="w-32"
-                          onBlur={field.handleBlur}
-                          onChange={(event) =>
-                            field.handleChange(event.target.value)
-                          }
-                          step={900}
-                          type="time"
-                          value={field.state.value}
-                        />
-                        {timeError !== undefined ? (
-                          <FieldError id="time-error">{timeError}</FieldError>
-                        ) : null}
-                      </>
+                      <Input
+                        disabled={disabled}
+                        aria-invalid={timeError !== undefined}
+                        aria-describedby={
+                          timeError !== undefined ? "time-error" : undefined
+                        }
+                        aria-label="Time"
+                        className="w-full tabular-nums sm:w-32"
+                        onBlur={field.handleBlur}
+                        onChange={(event) =>
+                          field.handleChange(event.target.value)
+                        }
+                        step={900}
+                        type="time"
+                        value={field.state.value}
+                      />
                     )}
                   </form.Field>
                 )}
@@ -222,12 +218,21 @@ export function ScheduleWhen({
       </div>
       <form.Subscribe selector={(state) => state.values}>
         {(values) => (
-          <FieldDescription>
-            <span className="font-medium text-foreground">
-              {keeping && keep ? keep.words : scheduleSentence(values)}
-            </span>
-            {describe}
-          </FieldDescription>
+          <>
+            {/* Under the row, not in it: a message beside the time would push the controls out of
+                line. */}
+            {!keeping &&
+            values.repeat !== "hourly" &&
+            timeError !== undefined ? (
+              <FieldError id="time-error">{timeError}</FieldError>
+            ) : null}
+            <FieldDescription>
+              <span className="font-medium text-foreground">
+                {keeping && keep ? keep.words : scheduleSentence(values)}
+              </span>
+              {describe}
+            </FieldDescription>
+          </>
         )}
       </form.Subscribe>
     </Field>

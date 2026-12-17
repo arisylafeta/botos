@@ -13,7 +13,15 @@ function fixture() {
     claimStarterTour: async () => {},
     read: async (id) => state.get(id) ?? DEFAULT_USER_PREFERENCES,
     patch: async (id, patch) => {
-      const saved = { ...DEFAULT_USER_PREFERENCES, ...state.get(id), ...patch };
+      const current = { ...DEFAULT_USER_PREFERENCES, ...state.get(id) };
+      // Like the store: a dismissed notice is added to the ones already saved.
+      const dismissedNotices = [
+        ...new Set([
+          ...current.dismissedNotices,
+          ...(patch.dismissedNotices ?? []),
+        ]),
+      ];
+      const saved = { ...current, ...patch, dismissedNotices };
       state.set(id, saved);
       return saved;
     },
@@ -54,6 +62,7 @@ test("preferences default to thread and persist separately for each authenticate
     preferences: {
       messageListEmphasis: "thread",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "openbot",
       proactive: "on",
@@ -68,6 +77,7 @@ test("preferences default to thread and persist separately for each authenticate
     preferences: {
       messageListEmphasis: "agent",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "openbot",
       proactive: "on",
@@ -77,6 +87,7 @@ test("preferences default to thread and persist separately for each authenticate
     preferences: {
       messageListEmphasis: "thread",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "openbot",
       proactive: "on",
@@ -102,6 +113,11 @@ test.each([
   { starterTourDismissed: false },
   { starterTourDismissed: null },
   { starterTourChannelId: "replacement" },
+  { dismissedNotices: [] },
+  { dismissedNotices: "star-on-github" },
+  { dismissedNotices: ["Star On GitHub"] },
+  { dismissedNotices: [42] },
+  { noticesDue: ["star-on-github"] },
 ])("rejects invalid or extra preference fields: %j", async (body) => {
   const { appFor, state } = fixture();
   expect((await appFor("alice").request(path, patch(body))).status).toBe(400);
@@ -136,6 +152,7 @@ test("saves the self-host banner dismissal without touching message list emphasi
     preferences: {
       messageListEmphasis: "agent",
       selfHostBannerDismissed: true,
+      dismissedNotices: [],
       narration: null,
       skin: "openbot",
       proactive: "on",
@@ -145,6 +162,7 @@ test("saves the self-host banner dismissal without touching message list emphasi
     preferences: {
       messageListEmphasis: "thread",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "openbot",
       proactive: "on",
@@ -166,6 +184,7 @@ test("keeps the person's narration choice without touching the others, and start
     preferences: {
       messageListEmphasis: "agent",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: "on",
       skin: "openbot",
       proactive: "on",
@@ -190,6 +209,7 @@ test("saves the skin on the account without touching the other preferences", asy
     preferences: {
       messageListEmphasis: "agent",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "opendots",
       proactive: "on",
@@ -200,6 +220,7 @@ test("saves the skin on the account without touching the other preferences", asy
     preferences: {
       messageListEmphasis: "agent",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "opendots",
       proactive: "on",
@@ -259,6 +280,7 @@ test("check-ins start on, and a person's off is kept without touching the others
     preferences: {
       messageListEmphasis: "thread",
       selfHostBannerDismissed: false,
+      dismissedNotices: [],
       narration: null,
       skin: "openduet",
       proactive: "off",
@@ -271,4 +293,39 @@ test("check-ins start on, and a person's off is kept without touching the others
   expect(
     (await (await appFor("alice").request(path)).json()).preferences.proactive,
   ).toBe("on");
+});
+
+test("a dismissed notice is added to the ones already answered, and never taken back off", async () => {
+  // shared/notices.ts: either answer to a nudge is saved, so no device shows it again.
+  const { appFor } = fixture();
+  const alice = appFor("alice");
+  const first = await alice.request(
+    path,
+    patch({ dismissedNotices: ["star-on-github"] }),
+  );
+  expect(first.status).toBe(200);
+  expect(
+    ((await first.json()) as { preferences: UserPreferences }).preferences
+      .dismissedNotices,
+  ).toEqual(["star-on-github"]);
+  await alice.request(path, patch({ dismissedNotices: ["another-notice"] }));
+  await alice.request(path, patch({ dismissedNotices: ["star-on-github"] }));
+  await alice.request(path, patch({ skin: "openduet" }));
+  expect(await (await appFor("alice").request(path)).json()).toEqual({
+    preferences: {
+      messageListEmphasis: "thread",
+      selfHostBannerDismissed: false,
+      dismissedNotices: ["star-on-github", "another-notice"],
+      narration: null,
+      skin: "openduet",
+      proactive: "on",
+    },
+  });
+  expect(
+    (
+      (await (await appFor("bob").request(path)).json()) as {
+        preferences: UserPreferences;
+      }
+    ).preferences.dismissedNotices,
+  ).toEqual([]);
 });

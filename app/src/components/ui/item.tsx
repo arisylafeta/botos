@@ -131,6 +131,35 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * A title's words in one `truncate` span, and anything else (an icon, a badge) as it is. Words
+ * written side by side (`Version {version}`) are one run of text and share one span, so they read as
+ * one phrase rather than two items `gap-2` apart.
+ */
+function wrapTitleWords(children: React.ReactNode): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  let words: string[] = [];
+  const flush = () => {
+    if (words.length === 0) return;
+    out.push(
+      <span className="min-w-0 truncate" key={`words-${out.length}`}>
+        {words.join("")}
+      </span>,
+    );
+    words = [];
+  };
+  for (const child of Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") {
+      words.push(String(child));
+    } else {
+      flush();
+      out.push(child);
+    }
+  }
+  flush();
+  return out;
+}
+
 function ItemTitle({
   className,
   children,
@@ -148,13 +177,7 @@ function ItemTitle({
       )}
       {...props}
     >
-      {Children.map(children, (child) =>
-        typeof child === "string" || typeof child === "number" ? (
-          <span className="min-w-0 truncate">{child}</span>
-        ) : (
-          child
-        ),
-      )}
+      {wrapTitleWords(children)}
     </div>
   );
 }

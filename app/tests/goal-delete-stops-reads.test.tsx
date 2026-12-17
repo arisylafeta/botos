@@ -131,8 +131,8 @@ test("a deleted goal's triggers and runs are never asked for again", async () =>
       name: "Delete the goal Watch the queue",
     }),
   );
-  const dialog = await view.findByRole("dialog");
-  await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  const dialog = await view.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: "Delete Goal" }));
   await waitFor(
     () => expect(router.state.location.pathname).toBe("/routines"),
     { timeout: 3_000 },

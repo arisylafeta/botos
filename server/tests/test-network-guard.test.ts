@@ -11,7 +11,7 @@ import { createComposioClient } from "../src/plugins/composio-adapter";
  * The guard that makes a live vendor call impossible, asserted rather than assumed — ONE ENTRY
  * POINT AT A TIME.
  *
- * `server/scripts/test-network-guard.ts` runs from the preload, before any test file is imported.
+ * `tests/support/network-guard.ts` runs from the preload, before any test file is imported.
  * Its first version patched `globalThis.fetch` and `http(s).request` only, and this file asserted
  * it through `fetch` only, so it stayed green while `https.get` returned 200 from example.com and
  * `Bun.fetch` was not guarded at all. A guard is exactly as wide as the entry points its test

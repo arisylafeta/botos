@@ -254,6 +254,23 @@ test("host apply installs source, runs the image's guarded migration and restart
   ).toBe(false);
 });
 
+test("host apply on a tree carrying the server's source runs the candidate's own migrator, not the accepted image's", async () => {
+  const f = fixture("host");
+  mkdirSync(join(f.root, "server", "scripts"), { recursive: true });
+  writeFileSync(join(f.root, "server", "scripts", "migrate.ts"), "");
+  const result = await applyLocalUpdate(f.options);
+  expect(result.phase).toBe("accepted");
+  const migrate = f.calls.indexOf("bun --env-file=../.env scripts/migrate.ts");
+  const start = f.calls.findIndex((c) => c.includes("scripts/start.sh"));
+  expect(migrate).toBeGreaterThan(-1);
+  expect(start).toBeGreaterThan(migrate);
+  expect(
+    f.calls.some(
+      (c) => c.includes("--exit-code-from") && c.includes("migrate"),
+    ),
+  ).toBe(false);
+});
+
 test("running host services cause an actionable refusal before mutation", async () => {
   const f = fixture("host");
   const run: CommandRunner = async (command, options) =>

@@ -3,6 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { ManageSection } from "@/components/bot-profile/manage";
+import { Toaster } from "@/components/ui/toast";
 import type { AgentProfile } from "@/lib/agents/queries";
 import type { ResetPlan } from "@/lib/bot-lifecycle/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
@@ -110,6 +111,7 @@ function draw(
         onDuplicated={handlers.onDuplicated ?? (() => {})}
         onHidden={handlers.onHidden ?? (() => {})}
       />
+      <Toaster />
     </QueryClientProvider>,
   );
 }
@@ -241,10 +243,9 @@ test("Reset counts what it would delete, then deletes it when asked", async () =
     },
   ]);
 
-  fireEvent.click(view.getByRole("button", { name: "Delete and reset" }));
-  expect(
-    await view.findByText("Done. Expenses starts fresh with you."),
-  ).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "Delete and Reset" }));
+  // Done is said in a toast, as the dialog closes.
+  expect(await view.findByText("Expenses starts fresh with you")).toBeTruthy();
   const reset = requests.find(
     (request) =>
       (request.body as { validateOnly: boolean }).validateOnly === false,

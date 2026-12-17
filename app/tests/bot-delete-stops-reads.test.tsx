@@ -196,8 +196,10 @@ test("a deleted Bot is never asked about again", async () => {
   );
 
   await user.click(view.getByRole("button", { name: /^Delete/ }));
-  const dialog = await view.findByRole("dialog", { name: "Delete Expenses?" });
-  await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  const dialog = await view.findByRole("alertdialog", {
+    name: "Delete Expenses?",
+  });
+  await user.click(within(dialog).getByRole("button", { name: "Delete Bot" }));
   // Through the list coming back without the Bot, and the page going back to Bots...
   await waitFor(() => expect(seen.listBackAfterDelete).toBe(true), {
     timeout: LIST_TAKES_MS + 3_000,

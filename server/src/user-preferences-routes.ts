@@ -1,3 +1,4 @@
+import { MAX_NOTICES, NOTICE_ID_PATTERN } from "@openbot/shared/notices";
 import { currentSkinId, SKIN_IDS } from "@openbot/shared/user-preferences";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -8,7 +9,8 @@ import type { UserPreferencesStore } from "./user-preferences";
  * Each preference is optional so one control can save its own without restating the others, and
  * the merge in Postgres keeps the rest. Strict, so an unknown key is refused rather than stored, and
  * at least one key, so an empty body is a mistake rather than a no-op write. A skin sent under the id
- * it was renamed from (a tab opened before the rename) is saved under its new id.
+ * it was renamed from (a tab opened before the rename) is saved under its new id. Dismissed notices
+ * are added to the ones already saved, never replace them (`shared/notices.ts`).
  */
 const preferencesPatch = z
   .strictObject({
@@ -17,6 +19,11 @@ const preferencesPatch = z
     narration: z.enum(["on", "off"]).optional(),
     skin: z.string().transform(currentSkinId).pipe(z.enum(SKIN_IDS)).optional(),
     proactive: z.enum(["on", "off"]).optional(),
+    dismissedNotices: z
+      .array(z.string().regex(NOTICE_ID_PATTERN))
+      .min(1)
+      .max(MAX_NOTICES)
+      .optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0);
 
@@ -48,7 +55,7 @@ export function userPreferencesRoutes(
     if (!parsed.success) {
       return context.json(
         {
-          error: `Choose agent or thread for message list emphasis, true or false for the self-host banner, on or off for narration or check-ins, or one of these skins: ${SKIN_IDS.join(", ")}.`,
+          error: `Choose agent or thread for message list emphasis, true or false for the self-host banner, on or off for narration or check-ins, a list of notice ids to dismiss, or one of these skins: ${SKIN_IDS.join(", ")}.`,
         },
         400,
       );

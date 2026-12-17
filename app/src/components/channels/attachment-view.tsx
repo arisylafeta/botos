@@ -82,7 +82,7 @@ export function LightboxPicture({
   return (
     <img
       alt={filename ?? "Attachment"}
-      className="max-h-[88svh] max-w-[92vw] rounded-lg object-contain"
+      className="max-h-[88svh] max-w-[92vw] rounded-card object-contain"
       onError={() => setFailedToLoad(true)}
       src={url}
     />
@@ -139,7 +139,7 @@ export function AttachmentLightbox({
         className={
           trigger
             ? undefined
-            : "block cursor-zoom-in overflow-hidden rounded-xl"
+            : "liquid-press block cursor-zoom-in overflow-hidden rounded-card outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         }
         render={
           trigger ?? <button aria-label={`Open ${label}`} type="button" />
@@ -164,7 +164,7 @@ export function AttachmentLightbox({
         onClick={(event) => {
           if (event.target === event.currentTarget) setOpen(false);
         }}
-        overlayClassName="bg-black/80 supports-backdrop-filter:backdrop-blur-sm"
+        overlayClassName="bg-black/80"
         showCloseButton={false}
       >
         {/* Named for a screen reader; the picture carries the same name in its alt text. */}

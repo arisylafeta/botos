@@ -37,6 +37,7 @@ test("database defaults and writes survive a new store and remain scoped to the 
   expect(await store.read(alice)).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openbot",
     proactive: "on",
@@ -44,6 +45,7 @@ test("database defaults and writes survive a new store and remain scoped to the 
   expect(await store.patch(alice, { messageListEmphasis: "agent" })).toEqual({
     messageListEmphasis: "agent",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openbot",
     proactive: "on",
@@ -51,6 +53,7 @@ test("database defaults and writes survive a new store and remain scoped to the 
   expect(await createUserPreferencesStore(database).read(alice)).toEqual({
     messageListEmphasis: "agent",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openbot",
     proactive: "on",
@@ -58,6 +61,7 @@ test("database defaults and writes survive a new store and remain scoped to the 
   expect(await store.read(bob)).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openbot",
     proactive: "on",
@@ -81,6 +85,19 @@ test("patching one preference preserves other JSON fields", async () => {
   });
 });
 
+test("a dismissed notice is added to the ones in the database, once each, beside the others", async () => {
+  const id = await person();
+  await store.patch(id, { dismissedNotices: ["star-on-github"] });
+  await Promise.all([
+    store.patch(id, { dismissedNotices: ["another-notice"] }),
+    store.patch(id, { dismissedNotices: ["star-on-github"] }),
+    store.patch(id, { skin: "openduet" }),
+  ]);
+  const read = await createUserPreferencesStore(database).read(id);
+  expect(read.dismissedNotices).toEqual(["star-on-github", "another-notice"]);
+  expect(read.skin).toBe("openduet");
+});
+
 test("missing users do not appear successfully saved", async () => {
   const id = `missing-${randomUUID()}`;
   await expect(store.read(id)).rejects.toThrow("could not be found");
@@ -96,6 +113,7 @@ test("the narration choice is kept in the database beside the others", async () 
   expect(await createUserPreferencesStore(database).read(id)).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: "on",
     skin: "openbot",
     proactive: "on",
@@ -107,6 +125,7 @@ test("the skin is saved on the account and survives a new store", async () => {
   expect(await store.patch(id, { skin: "openfuse" })).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openfuse",
     proactive: "on",
@@ -154,6 +173,7 @@ test("check-ins are on for a person who never chose, and their off is kept in th
   expect(await createUserPreferencesStore(database).read(id)).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
+    dismissedNotices: [],
     narration: null,
     skin: "openduet",
     proactive: "off",

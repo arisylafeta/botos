@@ -253,7 +253,7 @@ const AdminComputers = AdminComputersRoute.options
   .component as () => ReactElement;
 
 /** The page's words for the controls that act on a computer. */
-const FOOTER = /closes the computer's browsers/;
+const FOOTER = /closes a computer's browsers/;
 
 describe("the Computer pages", () => {
   test("Admin's Computers says this OpenBot has no computers for Bots, with no controls, and never asks for the list", async () => {
@@ -345,7 +345,7 @@ describe("the Computer beside a conversation", () => {
     expect(view.queryByText(/Can't show the screen/)).toBeNull();
     expect(view.queryByRole("alert")).toBeNull();
     // Nothing left of a computer to open, drive or watch.
-    expect(view.queryByRole("tab")).toBeNull();
+    expect(view.queryByRole("radio")).toBeNull();
     expect(view.queryByRole("button")).toBeNull();
     expect(view.queryByText("Activity")).toBeNull();
     expect(server.aboutComputers()).toEqual([]);
@@ -374,8 +374,8 @@ describe("the Computer beside a conversation", () => {
       <ComputerViewPanel agentId={BOT} name="Fernhill Guide" />,
     );
 
-    expect(await view.findByRole("tab", { name: "Screen" })).toBeTruthy();
-    expect(view.getByRole("tab", { name: "Terminal" })).toBeTruthy();
+    expect(await view.findByRole("radio", { name: "Screen" })).toBeTruthy();
+    expect(view.getByRole("radio", { name: "Terminal" })).toBeTruthy();
     expect(await view.findByAltText("What the Bot is looking at")).toBeTruthy();
     expect(
       await view.findByRole("button", { name: "Take control" }),
@@ -396,7 +396,7 @@ describe("the Computer beside a conversation", () => {
     await settle();
     // The deployment was asked, and nothing is drawn until it answers.
     expect(server.asked).toContain(`GET ${DEPLOYMENT_PATH}`);
-    expect(view.queryByRole("tab")).toBeNull();
+    expect(view.queryByRole("radio")).toBeNull();
     expect(view.queryByText("No computers for Bots")).toBeNull();
     expect(view.queryByText(/Can't show the screen/)).toBeNull();
     // The wheel's first read is refused at once where there are no computers, and said as a failure.
@@ -410,7 +410,7 @@ describe("the Computer beside a conversation", () => {
       <ComputerViewPanel agentId={BOT} name="Fernhill Guide" />,
     );
 
-    expect(await view.findByRole("tab", { name: "Screen" })).toBeTruthy();
+    expect(await view.findByRole("radio", { name: "Screen" })).toBeTruthy();
     expect(await view.findByAltText("What the Bot is looking at")).toBeTruthy();
     expect(view.queryByText("No computers for Bots")).toBeNull();
     expect(server.aboutComputers()).toContain(

@@ -188,8 +188,10 @@ function draw() {
 async function pressDelete(view: ReturnType<typeof draw>) {
   const user = userEvent.setup({ document });
   await user.click(view.getByRole("button", { name: /^Delete/ }));
-  const dialog = await view.findByRole("dialog", { name: "Delete Expenses?" });
-  await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+  const dialog = await view.findByRole("alertdialog", {
+    name: "Delete Expenses?",
+  });
+  await user.click(within(dialog).getByRole("button", { name: "Delete Bot" }));
 }
 
 test("a deleted Bot's computer is never asked about again", async () => {

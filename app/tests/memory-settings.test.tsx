@@ -142,7 +142,14 @@ test("Edit memory says what the dialog is for", async () => {
   serving();
   const view = draw(<MemoryList />);
   await view.findByText("I prefer mornings.");
-  fireEvent.click(view.getAllByRole("button", { name: "Edit" })[0]!);
+  // Edit is in the memory's own menu.
+  const user = userEvent.setup({ document });
+  await user.click(
+    view.getByRole("button", {
+      name: "More for this memory: I prefer mornings.",
+    }),
+  );
+  await user.click(await view.findByRole("menuitem", { name: "Edit" }));
   const dialog = await view.findByRole("dialog");
   expect(dialog.textContent).toContain("Change what your Bots remember.");
   expect(view.queryByText("You told a Bot", { exact: true })).toBeNull();

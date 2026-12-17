@@ -45,7 +45,7 @@ export function SentFileCard({
   if (failedToLoad || gone) {
     return (
       <div
-        className={`${compact ? "" : "my-2 "}flex w-full max-w-sm items-center gap-3 rounded-xl border border-destructive border-dashed p-3 text-destructive`}
+        className={`${compact ? "" : "my-2 "}flex w-full max-w-sm items-center gap-3 rounded-card border border-destructive border-dashed p-3 text-destructive`}
         role="note"
       >
         <IconAlertTriangle aria-hidden className="size-5 shrink-0" />
@@ -57,7 +57,7 @@ export function SentFileCard({
   return (
     <figure
       aria-label={`File from the Bot: ${file.name}`}
-      className={`${compact ? "" : "my-2 "}flex w-full max-w-sm flex-col overflow-hidden rounded-xl border border-border bg-muted/40`}
+      className={`${compact ? "" : "my-2 "}flex w-full max-w-sm flex-col overflow-hidden liquid-card rounded-card`}
     >
       {picture && !compact ? (
         <AttachmentLightbox filename={file.name} url={address}>

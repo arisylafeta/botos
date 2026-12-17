@@ -127,7 +127,7 @@ function LabSlider() {
 }
 
 function Lab() {
-  const { dark, setDark } = useTheme();
+  const { dark, setTheme } = useTheme();
   const [view, setView] = useState<"all" | "mine" | "shared">("all");
   const [on, setOn] = useState(true);
   const [active, setActive] = useState([true, false, true]);
@@ -157,7 +157,7 @@ function Lab() {
             aria-label="Dark theme"
             checked={dark}
             data-testid="lab-theme"
-            onCheckedChange={setDark}
+            onCheckedChange={(on) => setTheme(on ? "dark" : "light")}
           />
         </div>
       </aside>

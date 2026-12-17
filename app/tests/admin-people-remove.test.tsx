@@ -21,6 +21,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { deploymentKeys } from "@/lib/deployment/queries";
 import {
   currentOrganizationId,
@@ -32,7 +33,8 @@ import { ME_PATH, meResponse, PEOPLE_PATH, personBody } from "./accounts-api";
 import { settleReactWork } from "./settle-react-work";
 
 /*
- * Admin, People: removing a person's access is asked about first. Remove opens a dialog naming the
+ * Admin, People: removing a person's access is asked about first. Remove access, in the row's "More
+ * for <address>" menu, opens a dialog naming the
  * person and saying what ends; nothing is sent until the dialog is confirmed, Cancel sends nothing,
  * and a refusal is said in the dialog. The server is faked at the fetch boundary with the API's own
  * answers.
@@ -154,6 +156,35 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 
+/** Chooses an item from the row's menu, which is named by the person's address. */
+async function chooseFromMenu(
+  view: Awaited<ReturnType<typeof draw>>,
+  email: string,
+  item: "Remove access" | "Restore access",
+) {
+  const person = userEvent.setup({ document });
+  await person.click(
+    await view.findByRole("button", { name: `More for ${email}` }),
+  );
+  await person.click(await view.findByRole("menuitem", { name: item }));
+}
+
+/** The row's menu offers this item, and not the other one. */
+async function menuOffers(
+  view: Awaited<ReturnType<typeof draw>>,
+  email: string,
+  item: "Remove access" | "Restore access",
+) {
+  const person = userEvent.setup({ document });
+  await person.click(
+    await view.findByRole("button", { name: `More for ${email}` }),
+  );
+  expect(await view.findByRole("menuitem", { name: item })).toBeTruthy();
+  const other = item === "Remove access" ? "Restore access" : "Remove access";
+  expect(view.queryByRole("menuitem", { name: other })).toBeNull();
+  await person.keyboard("{Escape}");
+}
+
 async function draw() {
   const router = createRouter({
     routeTree: createRootRoute({
@@ -171,9 +202,7 @@ async function draw() {
 
 test("Remove asks first, naming the person and what ends, and Cancel changes nothing", async () => {
   const view = await draw();
-  fireEvent.click(
-    await view.findByRole("button", { name: "Remove Sam Ortiz" }),
-  );
+  await chooseFromMenu(view, "sam@acme.test", "Remove access");
   const dialog = await view.findByRole("dialog", {
     name: "Remove Sam Ortiz from OpenBot?",
   });
@@ -186,14 +215,12 @@ test("Remove asks first, naming the person and what ends, and Cancel changes not
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   expect(writes).toEqual([]);
   expect(view.getByText("Sam Ortiz")).toBeTruthy();
-  expect(view.getByRole("button", { name: "Remove Sam Ortiz" })).toBeTruthy();
+  await menuOffers(view, "sam@acme.test", "Remove access");
 });
 
 test("confirming removes the person, whose row then says so and offers Restore", async () => {
   const view = await draw();
-  fireEvent.click(
-    await view.findByRole("button", { name: "Remove Sam Ortiz" }),
-  );
+  await chooseFromMenu(view, "sam@acme.test", "Remove access");
   const dialog = await view.findByRole("dialog", {
     name: "Remove Sam Ortiz from OpenBot?",
   });
@@ -204,18 +231,14 @@ test("confirming removes the person, whose row then says so and offers Restore",
   );
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   // A removed person keeps their record, so the row stays and reads as removed.
-  expect(
-    await view.findByRole("button", { name: "Restore Sam Ortiz" }),
-  ).toBeTruthy();
-  expect(view.queryByRole("button", { name: "Remove Sam Ortiz" })).toBeNull();
-  expect(view.getByText(/sam@acme\.test · Access removed/)).toBeTruthy();
+  expect(await view.findByText(/Access removed/)).toBeTruthy();
+  expect(view.getByTitle(/^sam@acme\.test · Access removed/)).toBeTruthy();
+  await menuOffers(view, "sam@acme.test", "Restore access");
 });
 
 test("somebody with no name is asked about by their address", async () => {
   const view = await draw();
-  fireEvent.click(
-    await view.findByRole("button", { name: "Remove lee@acme.test" }),
-  );
+  await chooseFromMenu(view, "lee@acme.test", "Remove access");
   expect(
     await view.findByRole("dialog", {
       name: "Remove lee@acme.test from OpenBot?",
@@ -233,9 +256,7 @@ test("somebody with no name is asked about by their address", async () => {
 test("with several organizations, Remove says it takes them out of this one alone", async () => {
   severalOrganizations = true;
   const view = await draw();
-  fireEvent.click(
-    await view.findByRole("button", { name: "Remove Sam Ortiz" }),
-  );
+  await chooseFromMenu(view, "sam@acme.test", "Remove access");
   const dialog = await view.findByRole("dialog", {
     name: "Remove Sam Ortiz from Acme Freight?",
   });
@@ -253,12 +274,11 @@ test("with several organizations, Remove says it takes them out of this one alon
     expect(writes).toEqual([`POST ${PEOPLE_PATH}/sam/revoke-access`]),
   );
   // The row says where they were removed from, and Restore is still offered.
+  expect(await view.findByText(/Removed from Acme Freight/)).toBeTruthy();
   expect(
-    await view.findByRole("button", { name: "Restore Sam Ortiz" }),
+    view.getByTitle(/^sam@acme\.test · Removed from Acme Freight/),
   ).toBeTruthy();
-  expect(
-    view.getByText(/sam@acme\.test · Removed from Acme Freight/),
-  ).toBeTruthy();
+  await menuOffers(view, "sam@acme.test", "Restore access");
 });
 
 /*
@@ -271,7 +291,12 @@ test("the INITIAL_ADMIN_EMAILS line shows in the first organization only", async
     "Addresses in INITIAL_ADMIN_EMAILS are always admins. You can't change them here.";
   severalOrganizations = true;
   const first = await draw();
-  expect(await first.findByText(LINE)).toBeTruthy();
+  // The variable's name is drawn as code inside the sentence, so the line is matched whole.
+  const line = (view: Awaited<ReturnType<typeof draw>>) =>
+    view.queryAllByText(
+      (_, element) => element?.tagName === "P" && element.textContent === LINE,
+    );
+  await waitFor(() => expect(line(first)).toHaveLength(1));
   cleanup();
 
   activeOrganization = "org_dana";
@@ -284,10 +309,10 @@ test("the INITIAL_ADMIN_EMAILS line shows in the first organization only", async
   });
   try {
     const second = await draw();
-    await second.findByText("Who is here");
+    await second.findByText("Sam Ortiz");
     await waitFor(() => expect(currentOrganizationId()).toBe("org_dana"));
     await settleReactWork();
-    expect(second.queryByText(LINE)).toBeNull();
+    expect(line(second)).toHaveLength(0);
   } finally {
     setCurrentOrganization("default");
   }
@@ -296,9 +321,7 @@ test("the INITIAL_ADMIN_EMAILS line shows in the first organization only", async
 test("a removal the server refuses is said in the dialog, and the person stays", async () => {
   refusal = "You can't remove the only admin.";
   const view = await draw();
-  fireEvent.click(
-    await view.findByRole("button", { name: "Remove Sam Ortiz" }),
-  );
+  await chooseFromMenu(view, "sam@acme.test", "Remove access");
   const dialog = await view.findByRole("dialog", {
     name: "Remove Sam Ortiz from OpenBot?",
   });

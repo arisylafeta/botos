@@ -259,7 +259,7 @@ const lanIsPrivate =
  * One HTTP/1.1 exchange over a plain socket, from this machine to its own network address, so the server
  * sees a peer that is not loopback, as it does for another machine on the network.
  *
- * A socket rather than `fetch` because the suite's network guard (server/scripts/test-network-guard.ts)
+ * A socket rather than `fetch` because the suite's network guard (tests/support/network-guard.ts)
  * keeps `fetch` and `WebSocket` on loopback, and lets a raw socket reach a private address, which this
  * is. The request is written out as any client writes it. `address` sends it to another of this
  * machine's addresses instead, for an answer `fetch` cannot read, such as a refused WebSocket handshake.

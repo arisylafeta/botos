@@ -145,6 +145,11 @@ describe("a built-in Bot behind a gateway in front of OpenAI", () => {
     "gpt-5.5-pro",
     "o3-pro",
     "gpt-5.3-codex",
+    // OpenAI on 2026-11-17 (shared/model-providers.ts): gpt-5.4* and gpt-5.5* refuse tools on Chat Completions
+    // the moment a run carries a reasoning effort, so the Responses API is the one that always works.
+    "gpt-5.5",
+    "gpt-5.4-mini",
+    "openai/gpt-5.5",
     // A gateway's own name for it: LiteLLM and OpenRouter publish OpenAI's models under `openai/`.
     "openai/gpt-5.6-terra",
   ])(
@@ -159,7 +164,7 @@ describe("a built-in Bot behind a gateway in front of OpenAI", () => {
     },
   );
 
-  test.each(["gpt-5.5", "gpt-5.4-mini", "openai/gpt-5.5"])(
+  test.each(["gpt-5.2", "gpt-5.1", "openai/gpt-5.2"])(
     "on %s, which takes tools on Chat Completions, it keeps the runtime's choice",
     async (model) => {
       const turn = await oneTurn({ model });
@@ -198,9 +203,9 @@ describe("an operator who chose the API", () => {
   });
 
   test("COPILOTKIT_OPENAI_API=responses stands for a model Chat Completions would take", async () => {
-    const turn = await oneTurn({ model: "gpt-5.5", api: "responses" });
+    const turn = await oneTurn({ model: "gpt-5.2", api: "responses" });
     expect(turn.requests).toEqual([
-      { api: "responses", model: "gpt-5.5", tools: OFFERED },
+      { api: "responses", model: "gpt-5.2", tools: OFFERED },
     ]);
     expect(turn.answer).toBe(RESPONSES_ANSWER);
   });
@@ -220,7 +225,12 @@ test("on OpenAI itself nothing is set: the runtime already calls the Responses A
 describe("the API chosen at boot, before any Bot runs", () => {
   const GATEWAY = "https://gateway.internal/v1";
 
-  test.each(["gpt-6.1-terra", "gpt-5.6-terra", "openai/gpt-6.1-terra"])(
+  test.each([
+    "gpt-6.1-terra",
+    "gpt-5.6-terra",
+    "gpt-5.5",
+    "openai/gpt-6.1-terra",
+  ])(
     "behind a gateway, %s gets responses, and the environment says so",
     (defaultModel) => {
       const environment: Record<string, string | undefined> = {
@@ -251,7 +261,7 @@ describe("the API chosen at boot, before any Bot runs", () => {
   );
 
   test.each([
-    ["a model Chat Completions takes tools on", "openai", "gpt-5.5"],
+    ["a model Chat Completions takes tools on", "openai", "gpt-5.2"],
     ["an Anthropic model", "anthropic", "claude-sonnet-5"],
   ] as const)(
     "behind a gateway, %s is left to the runtime",

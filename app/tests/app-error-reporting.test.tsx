@@ -16,9 +16,9 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
+import { systemStates } from "@/components/layout/system-states";
 import {
   installAppErrorReporting,
-  ReportedErrorComponent,
   resetAppErrorReports,
 } from "@/lib/error-reporting";
 import { setCurrentOrganization } from "@/lib/organizations/current";
@@ -88,8 +88,39 @@ function renderBrokenScreen(message: string) {
   return render(<RouterProvider router={router} />);
 }
 
-test("the app's error screen is the reporting one", () => {
-  expect(appRouter.options.defaultErrorComponent).toBe(ReportedErrorComponent);
+/*
+ * The app draws its own route error state where the states folder is present (Ari's liquid
+ * `components/states`), and the router's reporting screen where it is not. Either way the error it
+ * shows is reported, once.
+ */
+test("the app's error screen is the reporting one, or the app's own state reporting what it shows", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  const before = systemStates.RouteError;
+  try {
+    // Outside Vite there is no states folder, so the reporting screen itself draws.
+    expect(before).toBeUndefined();
+    const plain = renderBrokenScreen("plain");
+    await waitFor(() =>
+      expect(plain.getByText("Something went wrong!")).toBeTruthy(),
+    );
+    await waitFor(() => expect(reports).toHaveLength(1));
+    cleanup();
+
+    systemStates.RouteError = () => <p>The app's own error state</p>;
+    const own = renderBrokenScreen("own");
+    await own.findByText("The app's own error state");
+    await waitFor(() => expect(reports).toHaveLength(2));
+    await settleReactWork();
+    expect(reports).toHaveLength(2);
+    expect(reports[1]?.body).toMatchObject({
+      source: "error_boundary",
+      message: "own",
+    });
+    expect(own.queryByText("Something went wrong!")).toBeNull();
+  } finally {
+    systemStates.RouteError = before;
+    quiet.mockRestore();
+  }
 });
 
 test("a screen that throws shows the error screen and sends one report, through the server", async () => {

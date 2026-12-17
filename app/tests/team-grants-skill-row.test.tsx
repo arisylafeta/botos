@@ -144,7 +144,10 @@ function open(edition: "team" | "personal" = "team") {
 
 /** The Teams row, once it has its answer. */
 async function teamsRow(view: ReturnType<typeof render>) {
-  const title = await view.findByText("Teams", { selector: "[data-slot]" });
+  // ItemTitle wraps its words in a span of their own, inside the title's slot.
+  const title = await view.findByText("Teams", {
+    selector: "[data-slot=item-title] > span",
+  });
   return title.closest("[data-slot=item]") as HTMLElement;
 }
 

@@ -82,7 +82,7 @@ test("an admin sees a switch for each other Bot, on where this one may hand it w
 test("where handing work on is off, the panel says so and keeps the switches", async () => {
   serving({ enabled: false, canGrant: true, reachable: [] });
   const view = draw();
-  expect(await view.findByText("Handoffs are off")).toBeTruthy();
+  expect(await view.findByText("Handoffs are off.")).toBeTruthy();
   expect(
     view.getByRole("switch", { name: "Let this Bot ask Research" }),
   ).toBeTruthy();

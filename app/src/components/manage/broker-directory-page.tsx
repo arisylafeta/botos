@@ -80,9 +80,8 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
             "Set it up in Settings under Setup. Until then there are no apps to browse here."
           ) : (
             <>
-              Set <CodeChip>{envVar}</CodeChip> on this deployment, then reload
-              this page. Until then there are no apps to browse here, and
-              nothing to connect.
+              Set <CodeChip>{envVar}</CodeChip> on this deployment. Until then
+              there are no apps to browse here, and nothing to connect.
             </>
           )}
         </InlineNotice>

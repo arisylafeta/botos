@@ -26,7 +26,7 @@ function UserAvatar() {
       .join("") ?? currentUser?.email.slice(0, 2).toUpperCase();
 
   return (
-    <div className="size-[28px] shrink-0 bg-muted-foreground/10 text-foreground/70 rounded-full flex items-center justify-center text-xs overflow-hidden">
+    <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-muted-foreground text-xs">
       {initials}
     </div>
   );
@@ -62,8 +62,8 @@ export function AccountLabel() {
     <>
       <UserAvatar />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-left *:leading-4">
-        <span className="truncate text-sm trackint-tight">{person}</span>
-        <OpenBotVersion className="text-right text-[10px] leading-3 text-muted-foreground" />
+        <span className="truncate font-medium text-sm">{person}</span>
+        <OpenBotVersion className="text-right text-muted-foreground text-xs leading-3 tabular-nums" />
         {organization ? (
           <span className="col-span-2 truncate text-muted-foreground text-xs">
             {organization}
@@ -100,7 +100,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
             <DropdownMenuTrigger
               ref={ref}
               render={
-                <SidebarMenuButton className="hover:bg-foreground/5 h-10" />
+                <SidebarMenuButton className="h-11 gap-2.5 max-md:h-12" />
               }
             />
           }

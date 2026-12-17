@@ -57,7 +57,7 @@ export function CheckInsSwitchSection() {
           onRetry={() => preferences.refetch()}
           retrying={preferences.isFetching}
         >
-          Couldn't load your check-ins. Reload the page.
+          Couldn't load your check-ins. Try again in a moment.
         </InlineNotice>
       ) : (
         <PageRows className="liquid-fade-in">

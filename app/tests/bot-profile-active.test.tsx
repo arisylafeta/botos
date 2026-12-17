@@ -164,7 +164,9 @@ test("a paused Bot's banner resumes it", async () => {
   const writes: SentRequest[] = [];
   serving(true, writes);
   const view = draw(BOT);
-  fireEvent.click(await view.findByRole("button", { name: "Paused. Resume" }));
+  // The banner says the Bot is paused, and its one button resumes it.
+  expect(await view.findByText("Paused.")).toBeTruthy();
+  fireEvent.click(await view.findByRole("button", { name: "Resume" }));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(writes).toEqual([
     {

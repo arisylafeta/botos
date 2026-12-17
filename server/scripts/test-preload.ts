@@ -21,14 +21,16 @@
  * Bun global cache path during tests. These tests do not exercise Vertex, so the provider is stubbed
  * at the same preload boundary and fails loudly if a server test tries to use it.
  *
- * And `./test-network-guard` closes the process's egress, for the same reason this file exists at
- * all: it has to run before any test file is imported, because a vendor client binds its transport
- * when it is constructed and a stub installed afterwards is one the client never sees.
+ * And the repository's network guard (`tests/support/network-guard.ts`) closes the process's egress,
+ * for the same reason this file exists at all: it has to run before any test file is imported,
+ * because a vendor client binds its transport when it is constructed and a stub installed afterwards
+ * is one the client never sees. It is the same module the bunfig.toml files preload, so it is
+ * evaluated once however this file is reached (a bunfig, or `--preload` on its own).
  */
 
 import { mock } from "bun:test";
 import "eventsource";
-import "./test-network-guard";
+import "../../tests/support/network-guard";
 
 mock.module("@ai-sdk/google-vertex", () => ({
   createVertex: () => () => {

@@ -28,7 +28,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reservePort } from "./support/reserved-port";
 import {
   applyLocalUpdate,
   type CommandRunner,
@@ -38,6 +37,7 @@ import {
 import targetFixture from "../shared/fixtures/releases/candidate.json";
 import currentFixture from "../shared/fixtures/releases/installed.json";
 import { parseReleaseManifest } from "../shared/release-manifest";
+import { reservePort } from "./support/reserved-port";
 
 setDefaultTimeout(180_000);
 const id = randomUUID().slice(0, 8);
@@ -75,14 +75,14 @@ function directory(prefix: string) {
 }
 /** A checkout on its accepted commit, with the candidate one commit ahead, both carrying this
  * repository's real docker-compose.yml. */
-function installation(dotenv: string, compose = composeFile) {
+function installation(dotenv: string) {
   const root = directory("openbot-real-update-");
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git("init", "--quiet");
   git("config", "user.email", "update@example.test");
   git("config", "user.name", "Update fixture");
-  writeFileSync(join(root, "docker-compose.yml"), compose);
+  writeFileSync(join(root, "docker-compose.yml"), composeFile);
   writeFileSync(join(root, "runtime.txt"), "old runtime\n");
   git("add", ".");
   git("commit", "--quiet", "-m", "accepted");
@@ -242,9 +242,7 @@ describe.skipIf(!docker)(
       expect(result.phase).toBe("accepted");
       expect(available(["docker", "image", "inspect", reference])).toBe(true);
       const pull = calls.findIndex((call) =>
-        // The real Compose file says its server does the scheduled work, so nothing is pulled
-        // for its worker or migrate service by name.
-        call.endsWith(" pull server"),
+        call.includes(" pull server worker migrate"),
       );
       const stop = calls.findIndex((call) => call.includes(" stop "));
       expect(pull).toBeGreaterThan(-1);
@@ -278,7 +276,7 @@ describe.skipIf(!docker)(
       const f = installation(
         "DATABASE_URL=postgres://openbot:openbot@127.0.0.1:5432/openbot\n",
       );
-      // start.sh runs `up --build` on the real Compose file. Each service built here is
+      // start.sh runs `up --build` and `run --build migrate` on the real Compose file. Each service is
       // pointed at a one-file Dockerfile, and its default tag is made unique so no real local
       // `openbot-*:latest` image is replaced; the `${VARIABLE:-...}` each one reads stays the real one.
       const project = directory("openbot-real-build-");
@@ -445,18 +443,8 @@ describe.skipIf(!docker)("image migration with real Docker Compose", () => {
     "executes the image without building and propagates migration exit %s",
     async (exitCode) => {
       const project = `fix979-migrate-${id}-${exitCode}`;
-      // A release whose Compose file uses a `migrate` service: 1.0.2's own file, which is 1.0.3's too. The real file
-      // says its server applies its own migrations, and is never asked to run one.
       const f = installation(
         `COMPOSE_PROJECT_NAME=${project}\nCOMPOSE_PROFILES=openbot\n`,
-        readFileSync(
-          join(
-            import.meta.dir,
-            "..",
-            "desktop/src-tauri/test-fixtures/compose/docker-compose-v1.0.2.yml",
-          ),
-          "utf8",
-        ),
       );
       const reference = sh([
         "docker",

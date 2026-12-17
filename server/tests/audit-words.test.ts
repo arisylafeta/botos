@@ -17,15 +17,49 @@ import { DATA_FUNCTIONS } from "../src/components/functions";
  * an entry there, so the next one added reaches the screen in words the day it lands.
  */
 
+/**
+ * Events `shared/audit-words.ts` has words for that this server does not record. `shared/` is the
+ * upstream OpenBot contract, and these come from upstream's server (organizations, a Bot's agents,
+ * idle computers being suspended, replacing the AI connection, delegation), which this fork's server
+ * does not have. Named one by one, so any other word with no event here still fails as stale, and an
+ * event this server starts recording must be taken off the list.
+ */
+const UPSTREAM_ONLY_EVENTS = [
+  "ai_connection.replaced",
+  "computer.suspended",
+  "computer.resumed",
+  "bot_agent.created",
+  "bot_agent.updated",
+  "bot_agent.deleted",
+  "bot_agent.callback_token_issued",
+  "bot_agent.callback_token_revoked",
+  "bot.delegation_changed",
+  "organization.created",
+  "organization.renamed",
+  "organization.member_invited",
+  "organization.invitation_canceled",
+  "organization.member_joined",
+  "organization.member_removed",
+  "organization.member_role_changed",
+];
+
 test("every registered audit event has words, and nothing else does", () => {
   const missing = auditEventTypes.filter(
     (type) => !Object.hasOwn(AUDIT_EVENT_WORDS, type),
   );
   expect(missing).toEqual([]);
   const stale = Object.keys(AUDIT_EVENT_WORDS).filter(
-    (type) => !(auditEventTypes as readonly string[]).includes(type),
+    (type) =>
+      !(auditEventTypes as readonly string[]).includes(type) &&
+      !UPSTREAM_ONLY_EVENTS.includes(type),
   );
   expect(stale).toEqual([]);
+  const recordedHere = UPSTREAM_ONLY_EVENTS.filter((type) =>
+    (auditEventTypes as readonly string[]).includes(type),
+  );
+  expect(recordedHere).toEqual([]);
+  for (const type of UPSTREAM_ONLY_EVENTS)
+    expect(Object.hasOwn(AUDIT_EVENT_WORDS, type)).toBe(true);
 });
 
 test("every data function a component can read has words, so a grant or a read names it", () => {

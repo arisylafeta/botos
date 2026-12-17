@@ -333,12 +333,6 @@ export const ALLOWED: Allowed[] = [
     rule: "sign-in-protocol",
     why: "the window enters the OpenBot on this computer once with its install's token",
   },
-  {
-    file: "scripts/start.sh",
-    what: /^\/api\/install\/enter\?token=/,
-    rule: "sign-in-protocol",
-    why: "the start script prints the address a single-user OpenBot is opened at, with its install's token",
-  },
   // Desktop connecting to an OpenBot that runs somewhere else.
   {
     file: "desktop/src-tauri/src/connected/address.rs",
@@ -435,16 +429,19 @@ export const ALLOWED: Allowed[] = [
     rule: "runtime",
     why: "whether the port answers as OpenBot before stopping it",
   },
-  {
-    file: "scripts/start.sh",
-    what: "/api/agent-tools/call",
-    rule: "machine-credential",
-    why: "the tool callback address start gives a Bot's harness",
-  },
 ];
 
 /**
  * Today's calls made by hand that are moving onto the API. Each change that moves one deletes its
  * entry here; the test then fails if the call is still made by hand.
  */
-export const TEMPORARY: Temporary[] = [];
+export const TEMPORARY: Temporary[] = [
+  {
+    file: "scripts/start.sh",
+    what: "/api/browser",
+    rule: "temporary",
+    why: "whether a personal-edition server already running has its person's browser, asked without signing in by this fork's start.sh, which runs this fork's server from source",
+    until:
+      "this fork's server serving GET /api/v2/organizations/{organizationId}/people/{personId}/browser, and start.sh asking that instead",
+  },
+];

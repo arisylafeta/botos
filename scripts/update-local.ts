@@ -1212,9 +1212,23 @@ export async function applyLocalUpdate(
     // (backend-images.env), so its migrations are that image's, run as the image topology runs them.
     if (options.topology === "host" && !candidateEnv.OPENBOT_BACKEND_TAG)
       candidateEnv.OPENBOT_BACKEND_TAG = backendTag(root);
-    // A release whose Compose file uses a `migrate` service is migrated by running it. Any other
-    // is migrated by its server, when it starts below.
-    if (uses(activatedConfiguration, "migrate"))
+    // A host install whose tree carries the server's source (this fork's Compose file builds the
+    // server from server/Dockerfile) runs the candidate's own migrator from that source, as the
+    // server on the host will. The `migrate` service's image is the accepted release's until
+    // start.sh rebuilds it, so running it here would apply the old migrations, not these.
+    const hostMigrator = join(root, "server", "scripts", "migrate.ts");
+    if (
+      options.topology === "host" &&
+      uses(activatedConfiguration, "migrate") &&
+      existsSync(hostMigrator)
+    )
+      await run(["bun", "--env-file=../.env", "scripts/migrate.ts"], {
+        cwd: join(root, "server"),
+        env: candidateEnv,
+      });
+    // Otherwise a release whose Compose file uses a `migrate` service is migrated by running it.
+    // Any other is migrated by its server, when it starts below.
+    else if (uses(activatedConfiguration, "migrate"))
       await run(
         compose(
           [

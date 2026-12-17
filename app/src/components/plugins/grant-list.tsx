@@ -320,7 +320,7 @@ function ConsentNotice({
 const GRANT_TONE = {
   authorized: "success",
   "needs-consent": "neutral",
-  "needs-operator": "warning",
+  "needs-admin": "warning",
   unknown: "warning",
 } as const;
 

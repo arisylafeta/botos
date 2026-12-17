@@ -12,7 +12,12 @@
  * over, because it has to name what it looks for.
  */
 
-export type Marker = { pattern: RegExp; why: string };
+export type Marker = {
+  pattern: RegExp;
+  why: string;
+  /** Only files whose path matches this are read for the marker. Every file when absent. */
+  in?: RegExp;
+};
 
 /** Where such a copy would sit. A path matching any of these is refused whatever it holds. */
 export const PATHS: Marker[] = [
@@ -48,16 +53,18 @@ export const OPERATION_IDS = [
   "getProjectSkillBundle",
 ];
 
+const TITLE: Marker = {
+  pattern: /Intelligence Product API/i,
+  why: "the title of Intelligence's API description",
+};
+
 /** Text that only Intelligence's own description, or what is generated from it, contains. */
 export const TEXT: Marker[] = [
   {
     pattern: /x-cpki-/i,
     why: "an extension key of Intelligence's API description",
   },
-  {
-    pattern: /Intelligence Product API/i,
-    why: "the title of Intelligence's API description",
-  },
+  TITLE,
   ...OPERATION_IDS.map((operationId) => {
     const capitalised = `${operationId.charAt(0).toUpperCase()}${operationId.slice(1)}`;
     return {
@@ -68,4 +75,26 @@ export const TEXT: Marker[] = [
       why: `${operationId}, an operation of Intelligence's API description`,
     };
   }),
+];
+
+/**
+ * This fork's own server, its toolkit and intelligence-lite, which reach Intelligence through the
+ * published `@copilotkit/runtime` and `@copilotkit/core` packages rather than a description of their
+ * own. There, an operation id is the name of that package's method
+ * (`CopilotKitIntelligence["experimental"]["learning"].listLearningRuns`), and `x-cpki-` begins the
+ * HTTP headers it sends (`x-cpki-user-id`, `X-Cpki-Channel-Delivery-Id`). Neither is a copy, so in
+ * these trees a file is read for what a copied description still gives away: its title, and, in a
+ * YAML or JSON file, an `x-cpki-` key written as a key at the start of a line.
+ */
+export const SDK_CONSUMERS = /^(server|toolkit|intelligence-lite)\//;
+
+/** What gives a copy away in a file under {@link SDK_CONSUMERS}. */
+export const SDK_CONSUMER_TEXT: Marker[] = [
+  {
+    pattern: /^[ \t-]*["']?x-cpki-[\w-]+["']?[ \t]*:/m,
+    why: "an extension key of Intelligence's API description",
+    // A description is YAML or JSON. In code, a key like this is a header the SDK sends.
+    in: /\.(ya?ml|json)$/i,
+  },
+  TITLE,
 ];

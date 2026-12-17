@@ -15,6 +15,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { deploymentKeys } from "@/lib/deployment/queries";
 import {
   currentOrganizationId,
@@ -27,7 +28,7 @@ import { settleReactWork } from "./settle-react-work";
 
 /*
  * Admin, People: a person's role is one of the organization's member roles. The list reads admin or
- * member, and the admin switch gives a person admin or member, as the API names them; it never sends
+ * member, and the role select gives a person admin or member, as the API names them; it never sends
  * today's `user`. The server is faked at the fetch boundary with the API's own answers.
  */
 
@@ -129,39 +130,42 @@ async function draw() {
   );
 }
 
-test("the admin switch gives a member admin and back, by the member role names", async () => {
+test("the role select gives a member admin and back, by the member role names", async () => {
   const view = await draw();
-  const switchFor = () =>
-    view.findByRole("switch", { name: "Admin: sam@acme.test" });
+  const person = userEvent.setup({ document });
+  const roleFor = () =>
+    view.findByRole("combobox", { name: "Role: sam@acme.test" });
 
-  expect((await switchFor()).getAttribute("aria-checked")).toBe("false");
-  fireEvent.click(await switchFor());
+  expect((await roleFor()).textContent).toContain("Member");
+  await person.click(await roleFor());
+  await person.click(await view.findByRole("option", { name: "Admin" }));
   await waitFor(() => expect(sent).toEqual([{ role: "admin" }]));
   await waitFor(async () =>
-    expect((await switchFor()).getAttribute("aria-checked")).toBe("true"),
+    expect((await roleFor()).textContent).toContain("Admin"),
   );
 
-  fireEvent.click(await switchFor());
+  await person.click(await roleFor());
+  await person.click(await view.findByRole("option", { name: "Member" }));
   await waitFor(() =>
     expect(sent).toEqual([{ role: "admin" }, { role: "member" }]),
   );
   await waitFor(async () =>
-    expect((await switchFor()).getAttribute("aria-checked")).toBe("false"),
+    expect((await roleFor()).textContent).toContain("Member"),
   );
 });
 
 /*
  * Found in testing: an organization's owner showed with the Admin switch off. An owner governs the
- * organization as an admin does, and their role is not one this switch changes (only the owner
+ * organization as an admin does, and their role is not one the role select changes (only the owner
  * gives ownership away, in Organization settings), so it reads on and can't be changed here.
  */
-test("an owner's admin switch reads on and can't be changed, and nothing is sent", async () => {
+test("an owner's role reads Admin and can't be changed, and nothing is sent", async () => {
   roles.sam = "owner";
   const view = await draw();
-  const owner = await view.findByRole("switch", {
-    name: "Admin: sam@acme.test",
+  const owner = await view.findByRole("combobox", {
+    name: "Role: sam@acme.test",
   });
-  await waitFor(() => expect(owner.getAttribute("aria-checked")).toBe("true"));
+  await waitFor(() => expect(owner.textContent).toContain("Admin"));
   expect(
     owner.hasAttribute("disabled") ||
       owner.getAttribute("aria-disabled") === "true" ||
@@ -180,7 +184,7 @@ test("an owner's admin switch reads on and can't be changed, and nothing is sent
  */
 const ownerHint = async () => {
   const view = await draw();
-  await view.findByRole("switch", { name: "Admin: sam@acme.test" });
+  await view.findByRole("combobox", { name: "Role: sam@acme.test" });
   return view;
 };
 
