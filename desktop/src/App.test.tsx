@@ -732,6 +732,18 @@ test("the first screen offers OpenBot (Self-Contained), then OpenBot for Busines
   expect(buttons(view)).toEqual(["Connect to it", "Install"]);
   expectPlain(view);
   expect(localCliCalls()).toEqual([]);
+  // Under the address it leads to: straight to a BotOS server the person runs themselves, with no sign-in relay.
+  await userEvent.click(connect);
+  await userEvent.click(
+    view.getByRole("button", {
+      name: "Connect straight to your own BotOS server instead",
+    }),
+  );
+  expect(
+    view.getByRole("heading", { name: "Connect to your BotOS server" }),
+  ).toBeTruthy();
+  expect(view.getByLabelText("Server address")).toBeTruthy();
+  expect(localCliCalls()).toEqual([]);
 });
 
 /*
@@ -1044,6 +1056,7 @@ test("Connect to it asks for an address in place of Install, and going back brin
   // What Self-Contained asks of this computer, and its Install, are not this choice's.
   expect(buttons(view)).toEqual([
     "Connect",
+    "Connect straight to your own BotOS server instead",
     "Use OpenBot on this computer instead",
   ]);
   expect(
@@ -1165,6 +1178,7 @@ for (const { kind, said, at, offer } of CONNECT_PROBLEMS) {
       expect(field.getAttribute("aria-invalid")).toBe("true");
       expect(buttons(view)).toEqual([
         "Connect",
+        "Connect straight to your own BotOS server instead",
         "Use OpenBot on this computer instead",
       ]);
       // A sentence about the address goes once the address changes.
@@ -1357,6 +1371,7 @@ test("asked from Settings to choose where OpenBot runs, the first screen opens o
   expect(view.queryByRole("alert")).toBeNull();
   expect(buttons(view)).toEqual([
     "Connect",
+    "Connect straight to your own BotOS server instead",
     "Use OpenBot on this computer instead",
   ]);
   // Nothing of an install on this computer has been asked for yet.

@@ -8,7 +8,7 @@ import { useLoad } from "../src/use-load";
 
 /** Every Bot this person can reach, each opening its profile. */
 export default function BotsScreen() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const load = useCallback(() => everyBot(), []);
   const bots = useLoad(load, Boolean(session));
   if (!session && !isPending) return <Redirect href="/" />;

@@ -93,7 +93,10 @@ function inOrganization(url: string, cookie: string | null): Promise<string> {
  * the organization, starting with a slash.
  */
 export async function organizationAddress(rest: string): Promise<string> {
-  return inOrganization(`${ORGANIZATION}${rest}`, await authClient.getCookie());
+  return inOrganization(
+    `${ORGANIZATION}${rest}`,
+    await authClient().getCookie(),
+  );
 }
 
 /** The person asking, as the API addresses them in its `people/{personId}` operations. */
@@ -137,10 +140,10 @@ export async function apiRequest<T>(
   if (apiWrite(url, method) && !headers["idempotency-key"])
     headers["idempotency-key"] = Crypto.randomUUID();
   Object.assign(headers, clientHeaders());
-  const cookie = await authClient.getCookie();
+  const cookie = await authClient().getCookie();
   if (cookie) headers.cookie = cookie;
   const address = await inOrganization(url, cookie);
-  const response = await fetch(`${serverUrl}${address}`, {
+  const response = await fetch(`${serverUrl()}${address}`, {
     ...init,
     method,
     headers,

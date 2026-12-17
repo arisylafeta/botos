@@ -83,7 +83,7 @@ const describe = (rule: ApprovalRule) =>
 /** Custom rules: what a Bot may do without asking, and the ask-first switches. */
 export default function RulesScreen() {
   const { botId = "*" } = useLocalSearchParams<{ botId?: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const [toolRef, setToolRef] = useState("");
   const [behaviour, setBehaviour] = useState<RuleBehaviour>("ask");

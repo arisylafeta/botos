@@ -84,10 +84,12 @@ const server = Bun.serve({
 const serverUrl = `http://127.0.0.1:${server.port}`;
 
 mock.module("../src/auth", () => ({
-  serverUrl,
+  serverUrl: () => serverUrl,
   // A session of its own: the mutator keeps each session's organizations, and this server's are not
   // generated-client.test.ts's.
-  authClient: { getCookie: () => "better-auth.session_token=tolerant-reader" },
+  authClient: () => ({
+    getCookie: () => "better-auth.session_token=tolerant-reader",
+  }),
 }));
 mock.module("expo-crypto", () => ({
   randomUUID: () => crypto.randomUUID(),

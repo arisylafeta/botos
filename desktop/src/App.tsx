@@ -31,6 +31,14 @@ import {
   updateRoomShort,
 } from "./localReadiness";
 import { PausePodman, PodmanGoAhead } from "./PodmanGoAhead";
+import { RemoteServer } from "./RemoteServer";
+import {
+  keepRemoteServer,
+  reachRemoteServer,
+  remoteServerFrom,
+  savedRemoteServer,
+  THIS_COMPUTER,
+} from "./remoteServerUrl";
 import { asProblem, Failure, InlineFailure, type Problem } from "./Problem";
 import {
   type HeldConfiguration,
@@ -133,6 +141,24 @@ export function App() {
   return <Setup />;
 }
 
+/** The BotOS server this launcher was built for, if any: `BOTOS_SERVER_URL` as `vite.config.ts` read it. */
+const BUILT_REMOTE_SERVER: string | undefined =
+  import.meta.env.BOTOS_SERVER_URL || import.meta.env.VITE_BOTOS_SERVER_URL;
+
+/** The setup page's localStorage, where a chosen remote server is kept. Absent where storage is refused. */
+function choiceStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sends this window to a self-hosted BotOS server's own web app, where the person signs in. */
+function openRemoteServer(origin: string) {
+  window.location.replace(origin);
+}
+
 /** Where OpenBot runs, as the shell has it saved (`connection`). */
 type Connection = {
   mode: "local" | "connected";
@@ -159,7 +185,11 @@ type Launch =
       address: string;
       problem: Problem | null;
       reopen: boolean;
-    };
+    }
+  /** A self-hosted BotOS server is chosen, and the window is on its way there (`RemoteServer`). */
+  | { at: "opening-remote"; address: string }
+  /** The address of a self-hosted BotOS server: asked for, or one that didn't answer. */
+  | { at: "remote"; address: string; problem: string | null };
 
 /**
  * Asks where OpenBot runs before anything else. On this computer, setup carries on exactly as it
@@ -174,69 +204,137 @@ function Setup() {
   // Asked once, the development double mount included: the shell answers its notice only once.
   const asked = useRef(false);
   const alive = useRef(true);
+  const notice = useRef<Promise<ConnectionNotice | null> | null>(null);
+  // The shell gives its notice once, so every path that asks shares that one answer.
+  const takeNotice = useCallback(
+    () =>
+      (notice.current ??= invoke<ConnectionNotice | null>(
+        "take_connection_notice",
+      ).catch(() => null)),
+    [],
+  );
+  const askConnection = useCallback(async () => {
+    const found = await invoke<Connection>("connection").catch(() => null);
+    if (!alive.current) return;
+    const address = found?.address ?? "";
+    // An older shell knows neither question: OpenBot on this computer, with nothing to say.
+    if (!found) {
+      setLaunch({ at: "local", address, choose: false });
+      return;
+    }
+    if (found.mode === "connected" && found.signedIn) {
+      setLaunch({ at: "opening" });
+      try {
+        await invoke("show_connected");
+      } catch (error) {
+        if (alive.current)
+          setLaunch({
+            at: "connect",
+            address,
+            problem: asProblem(error),
+            reopen: true,
+          });
+      }
+      return;
+    }
+    const notice = await takeNotice();
+    if (!alive.current) return;
+    if (found.mode !== "connected") {
+      setLaunch({
+        at: "local",
+        address,
+        choose: notice?.kind === "choose",
+      });
+      return;
+    }
+    setLaunch({
+      at: "connect",
+      address,
+      // `choose` is the person asking to pick again from Settings: nothing went wrong.
+      problem: notice?.message
+        ? { said: notice.message, kind: notice.kind }
+        : null,
+      reopen: false,
+    });
+  }, [takeNotice]);
   useEffect(() => {
     alive.current = true;
     if (!asked.current) {
       asked.current = true;
       void (async () => {
-        const found = await invoke<Connection>("connection").catch(() => null);
-        if (!alive.current) return;
-        const address = found?.address ?? "";
-        // An older shell knows neither question: OpenBot on this computer, with nothing to say.
-        if (!found) {
-          setLaunch({ at: "local", address, choose: false });
-          return;
-        }
-        if (found.mode === "connected" && found.signedIn) {
-          setLaunch({ at: "opening" });
-          try {
-            await invoke("show_connected");
-          } catch (error) {
-            if (alive.current)
-              setLaunch({
-                at: "connect",
-                address,
-                problem: asProblem(error),
-                reopen: true,
-              });
-          }
-          return;
-        }
-        const notice = await invoke<ConnectionNotice | null>(
-          "take_connection_notice",
-        ).catch(() => null);
-        if (!alive.current) return;
-        if (found.mode !== "connected") {
-          setLaunch({
-            at: "local",
-            address,
-            choose: notice?.kind === "choose",
-          });
-          return;
-        }
-        setLaunch({
-          at: "connect",
-          address,
-          // `choose` is the person asking to pick again from Settings: nothing went wrong.
-          problem: notice?.message
-            ? { said: notice.message, kind: notice.kind }
-            : null,
-          reopen: false,
+        /*
+         * A self-hosted BotOS server comes first: chosen on this computer, or the one the launcher was built for.
+         * Then nothing of this computer's own installation is asked for, downloaded or started. Asked from
+         * Settings to choose where it runs, the address shows instead of the server opening by itself.
+         */
+        const remote = remoteServerFrom({
+          saved: savedRemoteServer(choiceStorage()),
+          env: BUILT_REMOTE_SERVER,
         });
+        if (!remote) {
+          await askConnection();
+          return;
+        }
+        if ((await takeNotice())?.kind === "choose") {
+          if (alive.current)
+            setLaunch({ at: "remote", address: remote, problem: null });
+          return;
+        }
+        if (!alive.current) return;
+        setLaunch({ at: "opening-remote", address: remote });
+        const answered = await reachRemoteServer(remote);
+        if (!alive.current) return;
+        if (answered.ok) openRemoteServer(remote);
+        else
+          setLaunch({
+            at: "remote",
+            address: remote,
+            problem: answered.reason,
+          });
       })();
     }
     return () => {
       alive.current = false;
     };
-  }, []);
+  }, [askConnection, takeNotice]);
+  const chooseRemoteServer = () =>
+    setLaunch({
+      at: "remote",
+      address: BUILT_REMOTE_SERVER?.trim() ?? "",
+      problem: null,
+    });
   const connecting = launch.at === "connect";
   useEffect(() => {
     if (connecting)
       recordSetupEvent({ kind: "step_viewed", step: "connect_openbot" });
   }, [connecting]);
 
+  if (launch.at === "remote")
+    return (
+      <RemoteServer
+        address={launch.address}
+        problem={launch.problem}
+        onOpen={(origin) => {
+          keepRemoteServer(choiceStorage(), origin);
+          setLaunch({ at: "opening-remote", address: origin });
+          openRemoteServer(origin);
+        }}
+        onThisComputer={() => {
+          // Kept, so a server the launcher was built for doesn't open by itself next time either.
+          keepRemoteServer(choiceStorage(), THIS_COMPUTER);
+          setLaunch({ at: "asking" });
+          void askConnection();
+        }}
+      />
+    );
   if (launch.at === "local")
-    return <LocalSetup address={launch.address} choose={launch.choose} />;
+    return (
+      <LocalSetup
+        address={launch.address}
+        choose={launch.choose}
+        onRemoteServer={chooseRemoteServer}
+      />
+    );
   if (launch.at === "connect") {
     const { address } = launch;
     return (
@@ -257,10 +355,20 @@ function Setup() {
               : undefined,
           }}
           onInstall={() => {}}
+          onRemoteServer={chooseRemoteServer}
         />
       </main>
     );
   }
+  if (launch.at === "opening-remote")
+    return (
+      <main>
+        <div className="sheet connection-sheet">
+          <h1>Opening your BotOS server</h1>
+          <StatusLine>Connecting to {launch.address}…</StatusLine>
+        </div>
+      </main>
+    );
   return (
     <main>
       <div className="sheet connection-sheet">
@@ -281,7 +389,16 @@ function Setup() {
  * Setup of OpenBot on this computer. `address`: an OpenBot connected to before, if any. `choose`:
  * open at the first screen, the choice of where OpenBot runs, whatever is already installed.
  */
-function LocalSetup({ address, choose }: { address: string; choose: boolean }) {
+function LocalSetup({
+  address,
+  choose,
+  onRemoteServer,
+}: {
+  address: string;
+  choose: boolean;
+  /** Connecting straight to a self-hosted BotOS server was picked on the first screen. */
+  onRemoteServer?: () => void;
+}) {
   /*
    * The choice the person asked for from Settings, shown over wherever setup would have resumed:
    * nothing starts by itself while it shows. Continue with Self-hosted drops it, and setup goes on
@@ -1355,6 +1472,7 @@ function LocalSetup({ address, choose }: { address: string; choose: boolean }) {
           saved={{ address }}
           resumes
           onInstall={() => setChoosing(null)}
+          onRemoteServer={onRemoteServer}
         />
       </main>
     );
@@ -1371,6 +1489,7 @@ function LocalSetup({ address, choose }: { address: string; choose: boolean }) {
           saved={{ address }}
           startDownloads={startEarlyDownloads}
           onInstall={() => void chooseThisComputer()}
+          onRemoteServer={onRemoteServer}
           failure={displayedFailure && <Failure problem={displayedFailure} />}
         />
       </main>

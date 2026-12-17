@@ -27,7 +27,7 @@ import { useLoad } from "../src/use-load";
 /** One routine: Active, schedule, next run, instruction, Run now, and its run history. */
 export default function RoutineScreen() {
   const { routineId = "" } = useLocalSearchParams<{ routineId: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const loadRoutines = useCallback(
     () =>

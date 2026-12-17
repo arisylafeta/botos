@@ -86,7 +86,7 @@ export function VersionGate({
               <Text style={styles.sentence}>{verdict.detail}</Text>
             </>
           )}
-          <Text style={muted}>{serverUrl}</Text>
+          <Text style={muted}>{serverUrl()}</Text>
           <View style={styles.action}>
             <Button title="Try again" onPress={onRetry} />
           </View>

@@ -23,7 +23,7 @@ import { useLoad } from "../src/use-load";
 /** What a Bot can use: skills switched on and off here, connected tools listed. */
 export default function PluginsScreen() {
   const { botId = "" } = useLocalSearchParams<{ botId: string }>();
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending } = authClient().useSession();
   const action = useAction();
   const loadGranted = useCallback(async () => {
     const grants = await everyPage(

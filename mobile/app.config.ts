@@ -9,12 +9,19 @@ const openbotRelease = (
     version: string;
   }
 ).version;
+// The name people see is BotOS. The slug, scheme and bundle identifiers stay as they are, so EAS projects, sign-in
+// callbacks (openbotmobile://) and installed apps keep working.
 const config: ExpoConfig = {
-  name: "OpenBot",
+  name: "BotOS",
   slug: "openbot",
   version: "0.0.1",
   scheme: "openbotmobile",
-  ios: { bundleIdentifier: "ai.openbot.mobile", supportsTablet: true },
+  ios: {
+    bundleIdentifier: "ai.openbot.mobile",
+    supportsTablet: true,
+    // A self-hosted BotOS on your own network (http://192.168.x.x:3200) is reachable without HTTPS; the internet is not.
+    infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } },
+  },
   android: { package: "ai.openbot.mobile" },
   plugins: [
     "expo-router",

@@ -186,8 +186,8 @@ const serverUrl = `http://127.0.0.1:${server.port}`;
 const COOKIE = "better-auth.session_token=signed-in";
 
 mock.module("../src/auth", () => ({
-  serverUrl,
-  authClient: { getCookie: () => COOKIE },
+  serverUrl: () => serverUrl,
+  authClient: () => ({ getCookie: () => COOKIE }),
 }));
 mock.module("expo-crypto", () => ({
   randomUUID: () => crypto.randomUUID(),
