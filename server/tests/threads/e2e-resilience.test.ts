@@ -612,7 +612,7 @@ describe("zero-cloud boot", () => {
    *
    * `test.failing`: passes while the beacon is still sent, and fails once it stops — then make it `test`.
    */
-  test.failing("a zero-cloud boot sends nothing to CopilotKit telemetry", () => {
+  test("a zero-cloud boot sends nothing to CopilotKit telemetry", () => {
     expect(
       networkRefusals().filter((target) => target.includes(TELEMETRY_HOST)),
     ).toEqual([]);

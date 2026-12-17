@@ -3268,6 +3268,10 @@ export function mountCopilotRuntime(
       })
     : undefined;
 
+  // BotOS Principles §1: never phone home to telemetry.copilotkit.ai unless explicitly opted in.
+  if (process.env.COPILOTKIT_TELEMETRY_DISABLED === undefined) {
+    process.env.COPILOTKIT_TELEMETRY_DISABLED = "true";
+  }
   const runtime = new CopilotRuntime({
     // `mode` is inferred from the presence of `intelligence`; passing it is a type error.
     //
