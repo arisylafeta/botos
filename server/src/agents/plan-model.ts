@@ -37,6 +37,18 @@ export function planModelForEnvironment(
   if (claude && chatgpt)
     throw new Error("Choose one model plan for built-in Bots.");
   const image = environment.PICKED_HARNESS_IMAGE?.trim() ?? "";
+  const address = environment.PICKED_HARNESS_URL?.trim();
+  // When no external harness is configured, BotOS's built-in Pi runtime handles
+  // CLAUDE_CODE_OAUTH_TOKEN natively without requiring an external agent-claude-sdk container.
+  if (
+    claude &&
+    !image &&
+    !address &&
+    environment.PICKED_HARNESS_SOURCE?.trim() !== "byo" &&
+    environment.BOTOS_RUNTIME?.trim().toLowerCase() !== "copilotkit"
+  ) {
+    return undefined;
+  }
   const harness = claude ? "agent-claude-sdk" : "agent-langgraph-agui";
   if (
     environment.PICKED_HARNESS_SOURCE?.trim() === "byo" ||
@@ -46,7 +58,6 @@ export function planModelForEnvironment(
       `The selected plan requires the installed ${harness} harness for built-in Bots.`,
     );
   }
-  const address = environment.PICKED_HARNESS_URL?.trim();
   const token = environment.MANAGED_AGENT_TOKEN?.trim();
   if (!address || !token)
     throw new Error(

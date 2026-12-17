@@ -486,7 +486,10 @@ export function runtimeModelForEnvironment(
       ? "anthropic"
       : selectedProvider === "openai" || selectedProvider === ""
         ? "openai"
-        : packageModel.provider;
+        : environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() &&
+            !environment.OPENAI_API_KEY?.trim()
+          ? "anthropic"
+          : packageModel.provider;
   const defaultModel =
     provider === packageModel.provider
       ? packageModel.defaultModel
