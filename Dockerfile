@@ -60,11 +60,17 @@ WORKDIR /src
 # Manifests first, so editing a source file does not reinstall the world.
 COPY package.json bun.lock ./
 COPY tsconfig.base.json bunfig.toml ./
+# Read by `shared/client-version.ts` (`import policy from "../release-policy.json"`), which both the
+# app and the server import, so the app build and the runtime each need it at the repository root.
+COPY release-policy.json release-policy.json
 COPY app/package.json app/package.json
 COPY server/package.json server/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
+COPY management-agent/package.json management-agent/package.json
+COPY cli/package.json cli/package.json
+COPY packages/avatars/package.json packages/avatars/package.json
 RUN bun install --frozen-lockfile
 
 # The lockfile travels with the manifest, because `--frozen-lockfile` with no lockfile in the context
@@ -78,12 +84,15 @@ RUN cd agent-computer && bun install --frozen-lockfile
 # A second tree with the build-time dependencies left out, for the runtime stage to take. Vite,
 # biome and the test tooling are a gigabyte that nothing in a running container imports.
 RUN mkdir -p /prod && cp package.json bun.lock /prod/ \
-  && cd /prod && mkdir -p app server shared toolkit extension \
+  && cd /prod && mkdir -p app server shared toolkit extension management-agent cli packages/avatars \
   && cp /src/app/package.json app/package.json \
   && cp /src/server/package.json server/package.json \
   && cp /src/shared/package.json shared/package.json \
   && cp /src/toolkit/package.json toolkit/package.json \
   && cp /src/extension/package.json extension/package.json \
+  && cp /src/management-agent/package.json management-agent/package.json \
+  && cp /src/cli/package.json cli/package.json \
+  && cp /src/packages/avatars/package.json packages/avatars/package.json \
   && bun install --frozen-lockfile --production
 
 
@@ -97,7 +106,8 @@ COPY toolkit toolkit
 # `server/src/tenant-package`, so the app cannot be built without it.
 COPY server server
 COPY examples examples
-RUN bun run --cwd app build
+COPY packages/avatars packages/avatars
+RUN bun run --filter botos-avatars build && bun run --cwd app build
 
 
 FROM base AS runtime
@@ -170,6 +180,7 @@ COPY --from=deps /prod/toolkit/node_modules toolkit/node_modules
 COPY --from=deps /prod/shared/node_modules shared/node_modules
 COPY --from=deps /src/package.json package.json
 COPY --from=deps /src/bun.lock bun.lock
+COPY --from=deps /src/release-policy.json release-policy.json
 # The browser's tree is a separate install root with its own lockfile rather than a workspace of the
 # one above, so there is no /prod half of it to take and it ships as resolved, `typescript` included.
 # Pruning it would mean a second `--production` install in the stage above.

@@ -29,6 +29,8 @@ COPY server/package.json server/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
+COPY management-agent/package.json management-agent/package.json
+COPY cli/package.json cli/package.json
 COPY packages/avatars/package.json packages/avatars/package.json
 RUN bun install --frozen-lockfile
 
