@@ -1,7 +1,7 @@
 import { IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { GlassIconButton } from "@/components/liquid";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DURATION, EASE_IN, EASE_OUT, smooth } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -172,15 +172,11 @@ function DetailDrawer({
           >
             {title}
           </div>
-          <Button
+          <GlassIconButton
             aria-label="Close details"
-            className="text-muted-foreground hover:text-foreground"
+            icon={<IconX className="size-4" stroke={1.75} />}
             onClick={onClose}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <IconX stroke={1.75} />
-          </Button>
+          />
         </div>
         {/*
          * Unmount while closed so dismissed form state and detail queries do not remain active.

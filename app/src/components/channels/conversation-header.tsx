@@ -1,6 +1,8 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import type { ComponentProps, ReactNode } from "react";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
+import { GlassButton } from "@/components/liquid-glass";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,6 +29,7 @@ export function ConversationHeader({
   pillPressed?: boolean;
   pillLabel?: string;
 }) {
+  const glassTheme = useGlassTheme();
   return (
     <header
       className={cn(
@@ -41,26 +44,27 @@ export function ConversationHeader({
       </div>
       {children ? (
         onPillClick ? (
-          <button
+          <GlassButton
             aria-label={pillLabel}
             aria-pressed={pillPressed}
-            className={cn(
-              "chat-glass flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md transition-[background-color,transform,border-color] duration-fast ease-out hover:border-foreground/15 active:scale-[0.98] outline-none",
-              pillPressed && "border-foreground/20",
-            )}
+            className="h-9 max-w-full px-3! font-medium text-sm"
+            key={glassTheme}
+            material="clear"
             onClick={onPillClick}
-            type="button"
+            size="sm"
           >
-            {children}
-            <IconChevronRight
-              aria-hidden="true"
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
-                pillPressed && "rotate-90 text-foreground",
-              )}
-              stroke={2}
-            />
-          </button>
+            <span className="flex min-w-0 items-center gap-2">
+              {children}
+              <IconChevronRight
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
+                  pillPressed && "rotate-90 text-foreground",
+                )}
+                stroke={2}
+              />
+            </span>
+          </GlassButton>
         ) : (
           <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
             {children}

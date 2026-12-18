@@ -14,8 +14,8 @@ import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { GlassIconButton } from "@/components/liquid";
 import { TaskDetails } from "@/components/tasks/task-details";
-import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
@@ -171,9 +171,9 @@ function RouteComponent() {
         }
         pillPressed={isSettingsOpen}
         actions={
-          <Button
+          <GlassIconButton
             aria-label="Share conversation"
-            className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+            icon={<IconUpload className="size-4" stroke={1.75} />}
             onClick={() => {
               const url = window.location.href;
               if (navigator.clipboard?.writeText) {
@@ -185,11 +185,7 @@ function RouteComponent() {
                 });
               }
             }}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <IconUpload className="size-4" stroke={1.75} />
-          </Button>
+          />
         }
       >
         {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
