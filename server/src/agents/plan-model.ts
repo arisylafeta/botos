@@ -265,10 +265,14 @@ export class PlanModel implements PlanLanguageModel {
     const texts = new Map<string, { type: "text"; text: string }>();
     let finish: Extract<Part, { type: "finish" }> | undefined;
     const reader = stream.getReader();
+    let streamDone = false;
     try {
       while (true) {
         const { done, value: part } = await reader.read();
-        if (done) break;
+        if (done) {
+          streamDone = true;
+          break;
+        }
         if (part.type === "text-start") {
           const text = { type: "text" as const, text: "" };
           texts.set(part.id, text);
@@ -283,6 +287,7 @@ export class PlanModel implements PlanLanguageModel {
         if (part.type === "error") throw part.error;
       }
     } finally {
+      if (!streamDone) await reader.cancel().catch(() => {});
       reader.releaseLock();
     }
     if (!finish) throw new Error("The plan model ended without a result.");
