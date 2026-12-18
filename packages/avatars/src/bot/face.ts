@@ -1,7 +1,7 @@
-import { createElement, type ReactNode } from 'react';
-import type { BotFrame, RenderedEye } from './engine';
-import { clamp, createRng, loopNoise, r2 } from './math';
-import { capsulePath } from './shape';
+import { createElement, type ReactNode } from "react";
+import type { BotFrame, RenderedEye } from "./engine";
+import { clamp, createRng, loopNoise, r2 } from "./math";
+import { capsulePath } from "./shape";
 
 /**
  * Les yeux sont peints sur une sphere, pas poses a plat.
@@ -70,7 +70,7 @@ function spin(u: Vec3, v: Vec3, angle: number): [Vec3, Vec3] {
 export function eyePoses(
   gaze: HeadGaze,
   scale: number,
-  split = EYE_SPLIT
+  split = EYE_SPLIT,
 ): [EyePose, EyePose] {
   let f: Vec3 = [0, 0, 1];
   let right: Vec3 = [1, 0, 0];
@@ -138,8 +138,7 @@ const BLINKS: number[] = (() => {
 const BLINK_DUR = 0.18;
 
 function blinkLid(t: number): number {
-  for (let i = 0; i < BLINKS.length; i++) {
-    const start = BLINKS[i]!;
+  for (const start of BLINKS) {
     if (t < start) break;
     const k = (t - start) / BLINK_DUR;
     if (k >= 0 && k <= 1) {
@@ -188,16 +187,16 @@ export function blinkScale(lid: number): number {
 }
 
 /** Supported face rendering styles painted directly over the body surface. */
-export type FaceStyleId = 'oval' | 'kaomoji' | 'terminal' | 'glossy';
+export type FaceStyleId = "oval" | "kaomoji" | "terminal" | "glossy";
 
 export const FACE_STYLES: readonly FaceStyleId[] = [
-  'oval',
-  'kaomoji',
-  'terminal',
-  'glossy',
+  "oval",
+  "kaomoji",
+  "terminal",
+  "glossy",
 ] as const;
 
-export const DEFAULT_FACE_STYLE: FaceStyleId = 'oval';
+export const DEFAULT_FACE_STYLE: FaceStyleId = "oval";
 
 export interface FaceLayerProps {
   frame: BotFrame;
@@ -225,11 +224,10 @@ interface EyePairMetrics {
  */
 function eyePairMetrics(
   eyes: RenderedEye[],
-  fallbackRoll: number
+  fallbackRoll: number,
 ): EyePairMetrics | null {
-  if (eyes.length < 2) return null;
-  const e0 = eyes[0]!;
-  const e1 = eyes[1]!;
+  const [e0, e1] = eyes;
+  if (!e0 || !e1) return null;
   const left = e0.x <= e1.x ? e0 : e1;
   const right = e0.x <= e1.x ? e1 : e0;
   const dx = right.x - left.x;
@@ -252,24 +250,24 @@ function renderCurvedEye(
   eye: RenderedEye,
   index: number,
   inkColor: string,
-  scale: number
+  scale: number,
 ): ReactNode {
   const rx = clamp(eye.w * 0.62, scale * 0.1, scale * 0.22);
   const ry = clamp(eye.h * 0.26, scale * 0.04, scale * 0.12);
   const strokeWidth = clamp(scale * 0.056, 4.2, 7.2);
   const d = `M ${r2(-rx)} ${r2(ry * 0.55)} Q 0 ${r2(-ry * 1.15)} ${r2(rx)} ${r2(ry * 0.55)}`;
 
-  return createElement('path', {
+  return createElement("path", {
     key: `eye-${index}`,
-    'data-part': 'curved-eye',
+    "data-part": "curved-eye",
     d,
     transform: eye.matrix,
     opacity: eye.alpha,
-    fill: 'none',
+    fill: "none",
     stroke: inkColor,
     strokeWidth: r2(strokeWidth),
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
   });
 }
 
@@ -278,7 +276,7 @@ function renderGlossyEye(
   eye: RenderedEye,
   index: number,
   inkColor: string,
-  simplify: boolean
+  simplify: boolean,
 ): ReactNode {
   const wideW = eye.w * 1.16;
   const d = capsulePath(wideW, eye.h);
@@ -288,35 +286,35 @@ function renderGlossyEye(
   const cy = -eye.h * 0.21;
 
   return createElement(
-    'g',
+    "g",
     {
       key: `eye-${index}`,
       transform: eye.matrix,
       opacity: eye.alpha,
     },
-    createElement('path', {
+    createElement("path", {
       d,
       fill: inkColor,
     }),
     showCatchlight
-      ? createElement('circle', {
-          'data-part': 'catchlight',
+      ? createElement("circle", {
+          "data-part": "catchlight",
           cx: r2(cx),
           cy: r2(cy),
           r: r2(catchR),
-          fill: '#ffffff',
+          fill: "#ffffff",
         })
       : null,
     showCatchlight && !simplify
-      ? createElement('circle', {
-          'data-part': 'catchlight-secondary',
+      ? createElement("circle", {
+          "data-part": "catchlight-secondary",
           cx: r2(-wideW * 0.15),
           cy: r2(eye.h * 0.18),
           r: r2(catchR * 0.44),
-          fill: '#ffffff',
+          fill: "#ffffff",
           opacity: 0.62,
         })
-      : null
+      : null,
   );
 }
 
@@ -336,22 +334,22 @@ export function renderFaceLayer(props: FaceLayerProps): ReactNode {
   const { frame, faceStyle, expression, inkColor, simplify } = props;
   if (!frame.eyes.length) return null;
 
-  if (faceStyle === 'glossy') {
+  if (faceStyle === "glossy") {
     return createElement(
-      'g',
-      { 'data-layer': 'face', 'data-face-style': 'glossy' },
-      frame.eyes.map((eye, i) => renderGlossyEye(eye, i, inkColor, simplify))
+      "g",
+      { "data-layer": "face", "data-face-style": "glossy" },
+      frame.eyes.map((eye, i) => renderGlossyEye(eye, i, inkColor, simplify)),
     );
   }
 
-  if (faceStyle === 'kaomoji') {
+  if (faceStyle === "kaomoji") {
     const pair = eyePairMetrics(frame.eyes, frame.gaze.roll);
-    const useWideDots = expression === 'surpris' || expression === 'excite';
+    const useWideDots = expression === "surpris" || expression === "excite";
 
     const eyeNodes = frame.eyes.map((eye, i) =>
       useWideDots || eye.w > frame.scale * 0.34
         ? renderGlossyEye(eye, i, inkColor, simplify)
-        : renderCurvedEye(eye, i, inkColor, frame.scale)
+        : renderCurvedEye(eye, i, inkColor, frame.scale),
     );
 
     let mouthNode: ReactNode = null;
@@ -364,32 +362,32 @@ export function renderFaceLayer(props: FaceLayerProps): ReactNode {
       const strokeWidth = clamp(mw * 0.34, 3.2, 5.2);
       const d = `M ${r2(-mw)} ${r2(-mh * 0.25)} Q ${r2(-mw * 0.5)} ${r2(mh)} 0 ${r2(-mh * 0.1)} Q ${r2(mw * 0.5)} ${r2(mh)} ${r2(mw)} ${r2(-mh * 0.25)}`;
 
-      mouthNode = createElement('path', {
-        key: 'kaomoji-mouth',
-        'data-part': 'kaomoji-mouth',
+      mouthNode = createElement("path", {
+        key: "kaomoji-mouth",
+        "data-part": "kaomoji-mouth",
         d,
         transform: `translate(${r2(cx)} ${r2(cy)}) rotate(${r2(pair.angleDeg)})`,
-        fill: 'none',
+        fill: "none",
         stroke: inkColor,
         strokeWidth: r2(strokeWidth),
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
         opacity: pair.alpha,
       });
     }
 
     return createElement(
-      'g',
-      { 'data-layer': 'face', 'data-face-style': 'kaomoji' },
+      "g",
+      { "data-layer": "face", "data-face-style": "kaomoji" },
       eyeNodes,
-      mouthNode
+      mouthNode,
     );
   }
 
-  if (faceStyle === 'terminal') {
+  if (faceStyle === "terminal") {
     const pair = eyePairMetrics(frame.eyes, frame.gaze.roll);
     const eyeNodes = frame.eyes.map((eye, i) =>
-      renderCurvedEye(eye, i, inkColor, frame.scale)
+      renderCurvedEye(eye, i, inkColor, frame.scale),
     );
 
     let promptNode: ReactNode = null;
@@ -402,40 +400,40 @@ export function renderFaceLayer(props: FaceLayerProps): ReactNode {
       // Crisp `>_` chevron + underscore centered at (0, 0)
       const d = `M ${r2(-u * 1.05)} ${r2(-u * 0.48)} L ${r2(-u * 0.22)} 0 L ${r2(-u * 1.05)} ${r2(u * 0.48)} M ${r2(u * 0.12)} ${r2(u * 0.48)} L ${r2(u * 1.1)} ${r2(u * 0.48)}`;
 
-      promptNode = createElement('path', {
-        key: 'terminal-prompt',
-        'data-part': 'terminal-prompt',
+      promptNode = createElement("path", {
+        key: "terminal-prompt",
+        "data-part": "terminal-prompt",
         d,
         transform: `translate(${r2(cx)} ${r2(cy)}) rotate(${r2(pair.angleDeg)})`,
-        fill: 'none',
+        fill: "none",
         stroke: inkColor,
         strokeWidth: r2(strokeWidth),
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
         opacity: pair.alpha,
       });
     }
 
     return createElement(
-      'g',
-      { 'data-layer': 'face', 'data-face-style': 'terminal' },
+      "g",
+      { "data-layer": "face", "data-face-style": "terminal" },
       eyeNodes,
-      promptNode
+      promptNode,
     );
   }
 
   // Default: 'oval'
   return createElement(
-    'g',
-    { 'data-layer': 'face', 'data-face-style': 'oval' },
+    "g",
+    { "data-layer": "face", "data-face-style": "oval" },
     frame.eyes.map((eye, i) =>
-      createElement('path', {
+      createElement("path", {
         key: i,
         d: eye.d,
         transform: eye.matrix,
         opacity: eye.alpha,
         fill: inkColor,
-      })
-    )
+      }),
+    ),
   );
 }

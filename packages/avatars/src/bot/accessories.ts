@@ -1,30 +1,30 @@
-import { createElement, type ReactNode } from 'react';
-import type { BotFrame } from './engine';
-import { clamp, r2 } from './math';
-import { DEMI_VIEWBOX } from './repere';
+import { createElement, type ReactNode } from "react";
+import type { BotFrame } from "./engine";
+import { clamp, r2 } from "./math";
+import { DEMI_VIEWBOX } from "./repere";
 
-export type EyewearId = 'none' | 'shades' | 'round-glasses';
+export type EyewearId = "none" | "shades" | "round-glasses";
 
 export const EYEWEAR_OPTIONS: readonly EyewearId[] = [
-  'none',
-  'shades',
-  'round-glasses',
+  "none",
+  "shades",
+  "round-glasses",
 ] as const;
 
-export const DEFAULT_EYEWEAR: EyewearId = 'none';
+export const DEFAULT_EYEWEAR: EyewearId = "none";
 
-export type TopperId = 'none' | 'tuft' | 'antenna' | 'headphones';
+export type TopperId = "none" | "tuft" | "antenna" | "headphones";
 
 export const TOPPER_OPTIONS: readonly TopperId[] = [
-  'none',
-  'tuft',
-  'antenna',
-  'headphones',
+  "none",
+  "tuft",
+  "antenna",
+  "headphones",
 ] as const;
 
-export const DEFAULT_TOPPER: TopperId = 'none';
+export const DEFAULT_TOPPER: TopperId = "none";
 
-export type AvatarTheme = 'light' | 'dark';
+export type AvatarTheme = "light" | "dark";
 
 export interface EyewearProps {
   frame: BotFrame;
@@ -60,23 +60,23 @@ interface LocalPoint {
 export function resolveEffectiveEyewear(
   eyewear: EyewearId,
   theme: AvatarTheme,
-  darkModeGlasses: boolean
+  darkModeGlasses: boolean,
 ): EyewearId {
-  if (eyewear !== 'none') return eyewear;
-  if (darkModeGlasses && theme === 'dark') return 'shades';
-  return 'none';
+  if (eyewear !== "none") return eyewear;
+  if (darkModeGlasses && theme === "dark") return "shades";
+  return "none";
 }
 
 /** Derive high-contrast ink color for topper strokes/elements against `bodyColor`. */
 function topperInkForBody(hex: string): string {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
-  if (clean.length !== 6) return '#18181b';
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
+  if (clean.length !== 6) return "#18181b";
   const r = parseInt(clean.slice(0, 2), 16) / 255;
   const g = parseInt(clean.slice(2, 4), 16) / 255;
   const b = parseInt(clean.slice(4, 6), 16) / 255;
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return '#18181b';
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return "#18181b";
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.35 ? '#18181b' : '#e4e4e7';
+  return lum > 0.35 ? "#18181b" : "#e4e4e7";
 }
 
 /**
@@ -88,11 +88,9 @@ function topperInkForBody(hex: string): string {
 export function renderEyewear(props: EyewearProps): ReactNode {
   const { frame, eyewear, theme, darkModeGlasses, size } = props;
   const effective = resolveEffectiveEyewear(eyewear, theme, darkModeGlasses);
-  if (effective === 'none') return null;
-  if (frame.eyes.length < 2 || frame.bodyAlpha < 0.2) return null;
-
-  const e0 = frame.eyes[0]!;
-  const e1 = frame.eyes[1]!;
+  if (effective === "none") return null;
+  const [e0, e1] = frame.eyes;
+  if (!e0 || !e1 || frame.bodyAlpha < 0.2) return null;
   const left = e0.x <= e1.x ? e0 : e1;
   const right = e0.x <= e1.x ? e1 : e0;
   const dx = right.x - left.x;
@@ -109,7 +107,7 @@ export function renderEyewear(props: EyewearProps): ReactNode {
 
   const transform = `translate(${r2(mx)} ${r2(my)}) rotate(${r2(angleDeg)})`;
 
-  if (effective === 'shades') {
+  if (effective === "shades") {
     // Sleek dark angular Wayfarer sunglasses
     const lw = clamp(dist * 0.72, 16, 46);
     const lh = lw * 0.64;
@@ -135,63 +133,63 @@ export function renderEyewear(props: EyewearProps): ReactNode {
         `Q ${r2(botInner)} ${r2(hh)} ${r2(botInner)} ${r2(hh - r)}`,
         `L ${r2(topInner)} ${r2(-hh + r)}`,
         `Q ${r2(topInner)} ${r2(-hh)} ${r2(topInner + side * r * 0.5)} ${r2(-hh)}`,
-        'Z',
-      ].join(' ');
+        "Z",
+      ].join(" ");
     };
 
     const sheenPath = (cx: number) =>
       `M ${r2(cx - hw * 0.45)} ${r2(hh * 0.45)} L ${r2(cx + hw * 0.15)} ${r2(-hh * 0.58)}`;
 
     return createElement(
-      'g',
+      "g",
       {
-        'data-layer': 'eyewear',
-        'data-eyewear': 'shades',
+        "data-layer": "eyewear",
+        "data-eyewear": "shades",
         transform,
         opacity,
       },
       // Left & right temple tips
-      createElement('path', {
+      createElement("path", {
         d: `M ${r2(-half - hw)} ${r2(browY)} L ${r2(-templeEnd)} ${r2(browY + 1.5)} M ${r2(half + hw)} ${r2(browY)} L ${r2(templeEnd)} ${r2(browY + 1.5)}`,
-        fill: 'none',
-        stroke: '#141418',
+        fill: "none",
+        stroke: "#141418",
         strokeWidth: r2(clamp(dist * 0.085, 3, 5.2)),
-        strokeLinecap: 'round',
+        strokeLinecap: "round",
       }),
       // Nose bridge / brow bar
-      createElement('path', {
+      createElement("path", {
         d: `M ${r2(-bridgeGap - 2)} ${r2(browY)} Q 0 ${r2(browY - 2.2)} ${r2(bridgeGap + 2)} ${r2(browY)}`,
-        fill: 'none',
-        stroke: '#141418',
+        fill: "none",
+        stroke: "#141418",
         strokeWidth: r2(clamp(dist * 0.09, 3.2, 5.5)),
-        strokeLinecap: 'round',
+        strokeLinecap: "round",
       }),
       // Left Wayfarer lens
-      createElement('path', {
+      createElement("path", {
         d: lensPath(-half, -1),
-        fill: '#141418',
-        stroke: '#09090b',
+        fill: "#141418",
+        stroke: "#09090b",
         strokeWidth: 1.5,
       }),
       // Right Wayfarer lens
-      createElement('path', {
+      createElement("path", {
         d: lensPath(half, 1),
-        fill: '#141418',
-        stroke: '#09090b',
+        fill: "#141418",
+        stroke: "#09090b",
         strokeWidth: 1.5,
       }),
       // Subtle dark-glass highlight sheen
       !simplify
-        ? createElement('path', {
-            'data-part': 'lens-highlight',
+        ? createElement("path", {
+            "data-part": "lens-highlight",
             d: `${sheenPath(-half)} ${sheenPath(half)}`,
-            fill: 'none',
-            stroke: '#ffffff',
+            fill: "none",
+            stroke: "#ffffff",
             strokeWidth: r2(clamp(lw * 0.11, 2.2, 4.0)),
-            strokeLinecap: 'round',
+            strokeLinecap: "round",
             opacity: 0.24,
           })
-        : null
+        : null,
     );
   }
 
@@ -200,91 +198,93 @@ export function renderEyewear(props: EyewearProps): ReactNode {
   const strokeWidth = clamp(dist * 0.068, 2.4, 4.2);
   const bridgeHalf = Math.max(1.5, half - lr);
   const templeEnd = half + lr + clamp(dist * 0.14, 4, 10);
-  const frameColor = '#1c1c22';
+  const frameColor = "#1c1c22";
 
   return createElement(
-    'g',
+    "g",
     {
-      'data-layer': 'eyewear',
-      'data-eyewear': 'round-glasses',
+      "data-layer": "eyewear",
+      "data-eyewear": "round-glasses",
       transform,
       opacity,
     },
     // Subtle translucent lens tint
-    createElement('circle', {
+    createElement("circle", {
       cx: r2(-half),
       cy: 0,
       r: r2(lr),
-      fill: '#ffffff',
+      fill: "#ffffff",
       fillOpacity: 0.12,
       stroke: frameColor,
       strokeWidth: r2(strokeWidth),
     }),
-    createElement('circle', {
+    createElement("circle", {
       cx: r2(half),
       cy: 0,
       r: r2(lr),
-      fill: '#ffffff',
+      fill: "#ffffff",
       fillOpacity: 0.12,
       stroke: frameColor,
       strokeWidth: r2(strokeWidth),
     }),
     // Curved nose bridge
-    createElement('path', {
+    createElement("path", {
       d: `M ${r2(-bridgeHalf)} ${r2(-lr * 0.12)} Q 0 ${r2(-lr * 0.36)} ${r2(bridgeHalf)} ${r2(-lr * 0.12)}`,
-      fill: 'none',
+      fill: "none",
       stroke: frameColor,
       strokeWidth: r2(strokeWidth),
-      strokeLinecap: 'round',
+      strokeLinecap: "round",
     }),
     // Temple tips
-    createElement('path', {
+    createElement("path", {
       d: `M ${r2(-half - lr)} ${r2(-lr * 0.12)} L ${r2(-templeEnd)} ${r2(-lr * 0.04)} M ${r2(half + lr)} ${r2(-lr * 0.12)} L ${r2(templeEnd)} ${r2(-lr * 0.04)}`,
-      fill: 'none',
+      fill: "none",
       stroke: frameColor,
       strokeWidth: r2(strokeWidth),
-      strokeLinecap: 'round',
+      strokeLinecap: "round",
     }),
     // Delicate specular glints on round lenses
     !simplify
-      ? createElement('path', {
-          'data-part': 'lens-highlight',
+      ? createElement("path", {
+          "data-part": "lens-highlight",
           d: `M ${r2(-half - lr * 0.45)} ${r2(-lr * 0.35)} A ${r2(lr * 0.6)} ${r2(lr * 0.6)} 0 0 1 ${r2(-half - lr * 0.1)} ${r2(-lr * 0.55)} M ${r2(half - lr * 0.45)} ${r2(-lr * 0.35)} A ${r2(lr * 0.6)} ${r2(lr * 0.6)} 0 0 1 ${r2(half - lr * 0.1)} ${r2(-lr * 0.55)}`,
-          fill: 'none',
-          stroke: '#ffffff',
+          fill: "none",
+          stroke: "#ffffff",
           strokeWidth: r2(Math.max(1.6, strokeWidth * 0.55)),
-          strokeLinecap: 'round',
+          strokeLinecap: "round",
           opacity: 0.5,
         })
-      : null
+      : null,
   );
 }
 
 /** Local bounding control points (with stroke/radius padding) per topper. */
-const TOPPER_EXTENTS: Record<Exclude<TopperId, 'none'>, readonly LocalPoint[]> =
-  {
-    tuft: [
-      { x: -14, y: -15, pad: 2.5 },
-      { x: 1, y: -24, pad: 2.5 },
-      { x: 15, y: -14, pad: 2.5 },
-      { x: 0, y: 3, pad: 2.5 },
-    ],
-    antenna: [
-      { x: 0, y: -21, pad: 6.5 },
-      { x: -5.5, y: -21, pad: 2 },
-      { x: 5.5, y: -21, pad: 2 },
-      { x: 0, y: 3, pad: 2.2 },
-    ],
-    headphones: [
-      { x: 0, y: -20, pad: 4 },
-      { x: -64, y: 0, pad: 4 },
-      { x: 64, y: 0, pad: 4 },
-      { x: -98, y: 36, pad: 2 },
-      { x: -98, y: 70, pad: 2 },
-      { x: 98, y: 36, pad: 2 },
-      { x: 98, y: 70, pad: 2 },
-    ],
-  };
+const TOPPER_EXTENTS: Record<
+  Exclude<TopperId, "none">,
+  readonly LocalPoint[]
+> = {
+  tuft: [
+    { x: -14, y: -15, pad: 2.5 },
+    { x: 1, y: -24, pad: 2.5 },
+    { x: 15, y: -14, pad: 2.5 },
+    { x: 0, y: 3, pad: 2.5 },
+  ],
+  antenna: [
+    { x: 0, y: -21, pad: 6.5 },
+    { x: -5.5, y: -21, pad: 2 },
+    { x: 5.5, y: -21, pad: 2 },
+    { x: 0, y: 3, pad: 2.2 },
+  ],
+  headphones: [
+    { x: 0, y: -20, pad: 4 },
+    { x: -64, y: 0, pad: 4 },
+    { x: 64, y: 0, pad: 4 },
+    { x: -98, y: 36, pad: 2 },
+    { x: -98, y: 70, pad: 2 },
+    { x: 98, y: 36, pad: 2 },
+    { x: 98, y: 70, pad: 2 },
+  ],
+};
 
 export interface TopperPlacement {
   /** Clamped anchor X in viewBox units. */
@@ -310,7 +310,7 @@ export interface TopperPlacement {
  */
 export function computeTopperPlacement(
   frame: BotFrame,
-  topper: Exclude<TopperId, 'none'>
+  topper: Exclude<TopperId, "none">,
 ): TopperPlacement {
   const extents = TOPPER_EXTENTS[topper];
   // Smooth periodic rock with silhouette rotation (stays gentle even during orbit spins)
@@ -323,7 +323,7 @@ export function computeTopperPlacement(
   const bodyCenterY = frame.silhouette.cy * frame.scale;
   const rTop = Math.hypot(
     frame.topVertex.x - bodyCenterX,
-    frame.topVertex.y - bodyCenterY
+    frame.topVertex.y - bodyCenterY,
   );
   let s = clamp(rTop / Math.max(frame.scale, 1), 0.35, 1);
   let ax = frame.topVertex.x;
@@ -374,7 +374,7 @@ export function computeTopperPlacement(
  */
 export function renderTopper(props: TopperProps): ReactNode {
   const { frame, topper, bodyColor, size } = props;
-  if (topper === 'none') return null;
+  if (topper === "none") return null;
   if (size < 24) return null;
   if (frame.bodyAlpha < 0.2) return null;
 
@@ -382,43 +382,43 @@ export function renderTopper(props: TopperProps): ReactNode {
   const ink = topperInkForBody(bodyColor);
   const transform = `translate(${r2(placement.ax)} ${r2(placement.ay)}) rotate(${r2(placement.rotDeg)}) scale(${r2(placement.scale)})`;
 
-  if (topper === 'tuft') {
+  if (topper === "tuft") {
     // Cute 3-spike minimal ink hair tuft
     return createElement(
-      'g',
+      "g",
       {
-        'data-layer': 'topper',
-        'data-topper': 'tuft',
+        "data-layer": "topper",
+        "data-topper": "tuft",
         transform,
       },
-      createElement('path', {
-        d: 'M -2 3 Q -9 -7 -14 -15 M 0 3 Q 0 -11 1 -24 M 2 3 Q 9 -6 15 -14',
-        fill: 'none',
+      createElement("path", {
+        d: "M -2 3 Q -9 -7 -14 -15 M 0 3 Q 0 -11 1 -24 M 2 3 Q 9 -6 15 -14",
+        fill: "none",
         stroke: ink,
         strokeWidth: 4.5,
-        strokeLinecap: 'round',
-        strokeLinejoin: 'round',
-      })
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      }),
     );
   }
 
-  if (topper === 'antenna') {
+  if (topper === "antenna") {
     // Sleek minimal stem + small rounded ball tip
     return createElement(
-      'g',
+      "g",
       {
-        'data-layer': 'topper',
-        'data-topper': 'antenna',
+        "data-layer": "topper",
+        "data-topper": "antenna",
         transform,
       },
-      createElement('path', {
-        d: 'M 0 3 L 0 -16',
-        fill: 'none',
+      createElement("path", {
+        d: "M 0 3 L 0 -16",
+        fill: "none",
         stroke: ink,
         strokeWidth: 4,
-        strokeLinecap: 'round',
+        strokeLinecap: "round",
       }),
-      createElement('circle', {
+      createElement("circle", {
         cx: 0,
         cy: -21,
         r: 5.2,
@@ -426,33 +426,33 @@ export function renderTopper(props: TopperProps): ReactNode {
         stroke: ink,
         strokeWidth: 2.4,
       }),
-      createElement('circle', {
+      createElement("circle", {
         cx: 1.7,
         cy: -22.7,
         r: 1.5,
-        fill: '#ffffff',
+        fill: "#ffffff",
         opacity: 0.85,
-      })
+      }),
     );
   }
 
   // 'headphones': minimal sleek headband arch + two subtle ear cups hugging the sides
   return createElement(
-    'g',
+    "g",
     {
-      'data-layer': 'topper',
-      'data-topper': 'headphones',
+      "data-layer": "topper",
+      "data-topper": "headphones",
       transform,
     },
-    createElement('path', {
-      d: 'M -88 52 A 92 72 0 0 1 88 52',
-      fill: 'none',
+    createElement("path", {
+      d: "M -88 52 A 92 72 0 0 1 88 52",
+      fill: "none",
       stroke: ink,
       strokeWidth: 7,
-      strokeLinecap: 'round',
+      strokeLinecap: "round",
     }),
     // Left ear cup
-    createElement('rect', {
+    createElement("rect", {
       x: -98,
       y: 36,
       width: 16,
@@ -460,7 +460,7 @@ export function renderTopper(props: TopperProps): ReactNode {
       rx: 8,
       fill: ink,
     }),
-    createElement('rect', {
+    createElement("rect", {
       x: -94,
       y: 44,
       width: 4,
@@ -470,7 +470,7 @@ export function renderTopper(props: TopperProps): ReactNode {
       opacity: 0.75,
     }),
     // Right ear cup
-    createElement('rect', {
+    createElement("rect", {
       x: 82,
       y: 36,
       width: 16,
@@ -478,7 +478,7 @@ export function renderTopper(props: TopperProps): ReactNode {
       rx: 8,
       fill: ink,
     }),
-    createElement('rect', {
+    createElement("rect", {
       x: 90,
       y: 44,
       width: 4,
@@ -486,6 +486,6 @@ export function renderTopper(props: TopperProps): ReactNode {
       rx: 2,
       fill: bodyColor,
       opacity: 0.75,
-    })
+    }),
   );
 }

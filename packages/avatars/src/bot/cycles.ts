@@ -1,4 +1,4 @@
-import { SEQUENCE, STATE_BY_ID, type StateId, STATES } from './states';
+import { SEQUENCE, STATE_BY_ID, STATES, type StateId } from "./states";
 
 /**
  * Un cycle est un montage : une suite de blocs, chacun un etat tenu pendant une
@@ -36,7 +36,7 @@ export const MAX_BLOCK = 10;
 /** Pas de duree, en secondes. */
 export const STEP = 0.1;
 
-const DEFAULT_CYCLE_ID = 'defaut';
+const DEFAULT_CYCLE_ID = "defaut";
 
 /** Duree minimale d'un bloc : le plancher moteur, ou la mesure de l'etat. */
 export function minDurationOf(state: StateId): number {
@@ -63,7 +63,7 @@ export function makeBlock(state: StateId): Block {
  */
 export function defaultCycle(): Cycle {
   return {
-    name: '',
+    name: "",
     id: DEFAULT_CYCLE_ID,
     blocks: SEQUENCE.map(makeBlock),
   };
@@ -76,8 +76,10 @@ export function totalDuration(blocks: Block[]): number {
 /** Date de debut d'un bloc dans le montage. */
 export function offsetOf(blocks: Block[], index: number): number {
   let acc = 0;
-  for (let i = 0; i < index && i < blocks.length; i++)
-    acc += blocks[i]!.duration;
+  for (let i = 0; i < index && i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b) acc += b.duration;
+  }
   return acc;
 }
 
@@ -87,14 +89,16 @@ export function offsetOf(blocks: Block[], index: number): number {
  */
 export function blockAt(
   blocks: Block[],
-  t: number
+  t: number,
 ): { index: number; elapsed: number } {
   const total = totalDuration(blocks);
   if (!blocks.length || total <= 0) return { index: 0, elapsed: 0 };
   const wrapped = t >= 0 && t < total ? t : ((t % total) + total) % total;
   let acc = 0;
   for (let i = 0; i < blocks.length; i++) {
-    const end = acc + blocks[i]!.duration;
+    const b = blocks[i];
+    if (!b) continue;
+    const end = acc + b.duration;
     if (wrapped < end) return { index: i, elapsed: wrapped - acc };
     acc = end;
   }

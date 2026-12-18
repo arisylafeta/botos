@@ -38,11 +38,11 @@
  * donc sans effet sur la purete de `engine.sample(t)`.
  */
 
-import { type BotExpression, EXPRESSIONS } from './expressions';
-import { eyePoses } from './face';
-import { type Point, radiusAtAngle, toPoints } from './shape';
-import { SHAPES } from './skins';
-import { type Pose, type StateDef, type StateId, STATES } from './states';
+import { type BotExpression, EXPRESSIONS } from "./expressions";
+import { eyePoses } from "./face";
+import { type Point, radiusAtAngle, toPoints } from "./shape";
+import { SHAPES } from "./skins";
+import { type Pose, STATES, type StateDef, type StateId } from "./states";
 
 /** Rayon de reference du solveur. Le decalage rendu est en unites de ce rayon. */
 const R = 100;
@@ -65,9 +65,9 @@ const DERIVE_Y = 0.007;
 
 /** Le visage d'une pose, ce dont le solveur a besoin pour placer ses gelules. */
 interface Visage {
-  gaze: Pose['gaze'];
+  gaze: Pose["gaze"];
   split: number;
-  eyes: Pose['eyes'];
+  eyes: Pose["eyes"];
 }
 
 /**
@@ -109,15 +109,16 @@ interface Empreinte {
  */
 function empreintes(
   visage: Visage,
-  sil: Pose['sil'],
-  radii: number[]
+  sil: Pose["sil"],
+  radii: number[],
 ): Empreinte[] {
   const out: Empreinte[] = [];
   const poses = eyePoses(visage.gaze, R, visage.split);
   for (let i = 0; i < 2; i++) {
-    const e = poses[i]!;
-    if (e.depth <= 0.02) continue;
-    const cfg = visage.eyes[i]!;
+    const e = poses[i];
+    if (!e || e.depth <= 0.02) continue;
+    const cfg = visage.eyes[i];
+    if (!cfg) continue;
     const phi = ((cfg.tilt ?? 0) * Math.PI) / 180;
     const cp = Math.cos(phi);
     const sp = Math.sin(phi);
@@ -158,7 +159,7 @@ function approche(
   x0: number,
   y0: number,
   x1: number,
-  y1: number
+  y1: number,
 ) {
   const sx = x1 - x0;
   const sy = y1 - y0;
@@ -166,8 +167,7 @@ function approche(
   let best = Infinity;
   let vx = 0;
   let vy = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]!;
+  for (const p of pts) {
     let t = len2 > 0 ? ((p.x - x0) * sx + (p.y - y0) * sy) / len2 : 0;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     const ex = x0 + t * sx - p.x;
@@ -275,7 +275,7 @@ function resous(epreuves: Epreuve[]): { x: number; y: number } {
    */
   let mx = 0;
   let my = 0;
-  const emps = epreuves[0]!.empreintes;
+  const emps = epreuves[0]?.empreintes ?? [];
   for (const e of emps) {
     mx -= e.x / emps.length;
     my -= e.y / emps.length;
@@ -359,7 +359,7 @@ function resous(epreuves: Epreuve[]): { x: number; y: number } {
 function visageDe(
   def: StateDef,
   pose: Pose,
-  expr: BotExpression | null
+  expr: BotExpression | null,
 ): Visage {
   if (def.baseFace && expr)
     return { gaze: expr.gaze, split: expr.split, eyes: expr.eyes };
@@ -389,7 +389,7 @@ function dates(def: StateDef): number[] {
 function decalagePour(
   def: StateDef,
   radii: number[],
-  expr: BotExpression | null
+  expr: BotExpression | null,
 ): { x: number; y: number } {
   const epreuves: Epreuve[] = [];
   for (const t of dates(def)) {
@@ -428,7 +428,7 @@ function decalagePour(
 const NUL = { x: 0, y: 0 } as const;
 
 /** Clef d'une entree : l'etat, et l'expression quand l'etat l'accepte. */
-const clef = (state: StateId, expr: string | null) => `${state}|${expr ?? ''}`;
+const clef = (state: StateId, expr: string | null) => `${state}|${expr ?? ""}`;
 
 /**
  * Table des decalages, batie a l'import : une entree par (forme, etat a corps de base,
@@ -451,12 +451,12 @@ function batir(): Map<number[], Map<string, { x: number; y: number }>> {
         for (const expr of expressions) {
           par.set(
             clef(def.id, expr?.id ?? null),
-            decalagePour(def, forme.radii, expr)
+            decalagePour(def, forme.radii, expr),
           );
         }
       }
       return [forme.radii, par];
-    })
+    }),
   );
 }
 
@@ -474,7 +474,7 @@ const DECALAGES = batir();
 export function decalageDesYeux(
   radii: number[] | null,
   state: StateId,
-  expr: string | null
+  expr: string | null,
 ): { x: number; y: number } {
   if (!radii) return NUL;
   const par = DECALAGES.get(radii);

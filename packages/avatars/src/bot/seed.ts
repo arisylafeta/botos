@@ -1,8 +1,8 @@
-import type { EyewearId, TopperId } from './accessories';
-import { type Block, clampDuration } from './cycles';
-import { DEFAULT_EXPRESSION, type ExpressionId } from './expressions';
-import { FACE_STYLES, type FaceStyleId } from './face';
-import type { FinishId } from './finishes';
+import type { EyewearId, TopperId } from "./accessories";
+import { type Block, clampDuration } from "./cycles";
+import { DEFAULT_EXPRESSION, type ExpressionId } from "./expressions";
+import { FACE_STYLES, type FaceStyleId } from "./face";
+import type { FinishId } from "./finishes";
 import {
   COLOR_BY_ID,
   COLORS,
@@ -12,17 +12,17 @@ import {
   SHAPE_BY_ID,
   SHAPES,
   type ShapeId,
-} from './skins';
-import type { StateId } from './states';
+} from "./skins";
+import type { StateId } from "./states";
 
 /** High-level BotOS agent lifecycle status mapped to live animation cycles. */
 export type AgentStatus =
-  | 'idle'
-  | 'thinking'
-  | 'working'
-  | 'speaking'
-  | 'error'
-  | 'sleeping';
+  | "idle"
+  | "thinking"
+  | "working"
+  | "speaking"
+  | "error"
+  | "sleeping";
 
 /** Complete deterministic avatar appearance derived from a seed string. */
 export interface BotAvatarStyle {
@@ -41,41 +41,41 @@ export interface BotAvatarStyle {
  * stays type-safe and merges cleanly with AV-2's expanded skin catalog.
  */
 const PREFERRED_BOTOS_SHAPES: readonly string[] = [
-  'squircle',
-  'dome',
-  'hexagon',
-  'diamond',
-  'cloud',
-  'circle',
+  "squircle",
+  "dome",
+  "hexagon",
+  "diamond",
+  "cloud",
+  "circle",
 ];
 
 const PREFERRED_BOTOS_COLORS: readonly string[] = [
-  'cream',
-  'mint',
-  'apricot',
-  'lilac',
-  'sky',
-  'butter',
-  'coral',
+  "cream",
+  "mint",
+  "apricot",
+  "lilac",
+  "sky",
+  "butter",
+  "coral",
 ];
 
 /** Weighted topper pool: ~57% clean silhouette, ~43% playful topper. */
 const TOPPER_POOL: readonly TopperId[] = [
-  'none',
-  'none',
-  'none',
-  'none',
-  'tuft',
-  'antenna',
-  'headphones',
+  "none",
+  "none",
+  "none",
+  "none",
+  "tuft",
+  "antenna",
+  "headphones",
 ];
 
 /** Friendly resting expressions for seeded bots. */
 const EXPRESSION_POOL: readonly ExpressionId[] = [
-  'neutre',
-  'neutre',
-  'attentif',
-  'curieux',
+  "neutre",
+  "neutre",
+  "attentif",
+  "curieux",
 ];
 
 /** FNV-1a 32-bit hash with avalanche finalizer for well-distributed bit slices. */
@@ -96,15 +96,15 @@ function hashSeed(seed: string): number {
 
 function resolveShapePool(): ShapeId[] {
   const preferred = PREFERRED_BOTOS_SHAPES.map(
-    (id) => SHAPE_BY_ID.get(id)?.id
-  ).filter((id): id is ShapeId => Boolean(id) && id !== 'capsule');
+    (id) => SHAPE_BY_ID.get(id)?.id,
+  ).filter((id): id is ShapeId => Boolean(id) && id !== "capsule");
   if (preferred.length >= 4) return preferred;
-  return SHAPES.filter((s) => s.id !== 'capsule').map((s) => s.id);
+  return SHAPES.filter((s) => s.id !== "capsule").map((s) => s.id);
 }
 
 function resolveColorPool(): ColorId[] {
   const preferred = PREFERRED_BOTOS_COLORS.map(
-    (id) => COLOR_BY_ID.get(id)?.id
+    (id) => COLOR_BY_ID.get(id)?.id,
   ).filter((id): id is ColorId => Boolean(id));
   if (preferred.length >= 4) return preferred;
   return COLORS.map((c) => c.id);
@@ -121,9 +121,9 @@ function resolveColorPool(): ColorId[] {
  */
 export function avatarFromSeed(
   seed: string,
-  overrides?: Partial<BotAvatarStyle>
+  overrides?: Partial<BotAvatarStyle>,
 ): BotAvatarStyle {
-  const normalized = seed || 'botos';
+  const normalized = seed || "botos";
   const h1 = hashSeed(normalized);
   const h2 = hashSeed(`${normalized}:face`);
 
@@ -133,8 +133,8 @@ export function avatarFromSeed(
   const shape = shapePool[h1 % shapePool.length] ?? (DEFAULT_SHAPE as ShapeId);
   const color =
     colorPool[(h1 >>> 8) % colorPool.length] ?? (DEFAULT_COLOR as ColorId);
-  const faceStyle = FACE_STYLES[h2 % FACE_STYLES.length] ?? 'oval';
-  const topper = TOPPER_POOL[(h2 >>> 6) % TOPPER_POOL.length] ?? 'none';
+  const faceStyle = FACE_STYLES[h2 % FACE_STYLES.length] ?? "oval";
+  const topper = TOPPER_POOL[(h2 >>> 6) % TOPPER_POOL.length] ?? "none";
   const expression =
     EXPRESSION_POOL[(h2 >>> 12) % EXPRESSION_POOL.length] ??
     (DEFAULT_EXPRESSION as ExpressionId);
@@ -142,10 +142,10 @@ export function avatarFromSeed(
   const base: BotAvatarStyle = {
     shape,
     color,
-    finish: 'matte-3d',
+    finish: "matte-3d",
     faceStyle,
     expression,
-    eyewear: 'none',
+    eyewear: "none",
     topper,
   };
 
@@ -171,23 +171,22 @@ function block(state: StateId, seconds: number): Block {
  */
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
-    case 'working':
+    case "working":
       return [
-        block('swirl', 1.4),
-        block('wide', 1.4),
-        block('wink', 1.2),
-        block('idle', 1.4),
+        block("swirl", 1.4),
+        block("wide", 1.4),
+        block("wink", 1.2),
+        block("idle", 1.4),
       ];
-    case 'thinking':
-      return [block('thinking', 2.6), block('wide', 1.5), block('swirl', 1.3)];
-    case 'speaking':
-      return [block('play', 2.0), block('wink', 1.4), block('wide', 1.4)];
-    case 'error':
-      return [block('alert', 2.4), block('wide', 1.6)];
-    case 'sleeping':
-      return [block('sleep', 2.8)];
-    case 'idle':
+    case "thinking":
+      return [block("thinking", 2.6), block("wide", 1.5), block("swirl", 1.3)];
+    case "speaking":
+      return [block("play", 2.0), block("wink", 1.4), block("wide", 1.4)];
+    case "error":
+      return [block("alert", 2.4), block("wide", 1.6)];
+    case "sleeping":
+      return [block("sleep", 2.8)];
     default:
-      return [block('idle', 3.6), block('wink', 1.4), block('idle', 4.0)];
+      return [block("idle", 3.6), block("wink", 1.4), block("idle", 4.0)];
   }
 }
