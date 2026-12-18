@@ -501,9 +501,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <Sidebar variant="inset" {...props}>
-      <SidebarHeader className="h-12 justify-center px-2 py-1.5">
+      <SidebarHeader className="gap-0 px-2 py-1.5">
         <SidebarMenu>
-          <SidebarMenuItem className="flex flex-row items-center gap-1.5">
+          <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
             {/* Compact top bar: quiet brand mark on the left, circular filter & new-chat actions on the right. */}
             <SidebarMenuButton
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
@@ -546,6 +546,52 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </Button>
           </SidebarMenuItem>
         </SidebarMenu>
+        {/*
+         * Search lives in SidebarHeader (outside SidebarContent's scroll/layout group) so expanding
+         * it shifts the entire clipped list down in lockstep with zero row overlap.
+         */}
+        <AnimatePresence initial={false}>
+          {searchOpen || searching ? (
+            <motion.div
+              animate={{ height: "auto", opacity: 1 }}
+              className="overflow-hidden"
+              exit={{ height: 0, opacity: 0 }}
+              initial={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+            >
+              <div className="pt-2 pb-0.5" ref={searchWrapRef}>
+                <GlassInput
+                  aria-describedby={
+                    searching ? "conversation-search-scope" : undefined
+                  }
+                  aria-label="Search conversations"
+                  className="w-full"
+                  clearLabel="Clear filter"
+                  key={glassTheme}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setSearchOpen(false);
+                      changeSearch("");
+                    }
+                  }}
+                  onValueChange={(value) => changeSearch(value)}
+                  placeholder="Filter bots & chats…"
+                  size="sm"
+                  start={<IconSearch />}
+                  value={search}
+                />
+              </div>
+              {searching ? (
+                <p
+                  id="conversation-search-scope"
+                  className="px-2 pt-1.5 text-muted-foreground text-xs"
+                >
+                  {searchable ? SEARCH_SCOPE : SEARCH_HINT}
+                </p>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </SidebarHeader>
       <SidebarContent
         // The list dissolves into the navigation under it instead of being cut by it.
@@ -554,46 +600,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       >
         <SidebarMenu>
           <SidebarGroup className="gap-0.5 py-0">
-            {searchOpen || searching ? (
-              <SidebarMenuItem className="pb-1.5">
-                <div ref={searchWrapRef}>
-                  <GlassInput
-                    aria-describedby={
-                      searching ? "conversation-search-scope" : undefined
-                    }
-                    aria-label="Search conversations"
-                    className="w-full"
-                    clearLabel="Clear filter"
-                    key={glassTheme}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        setSearchOpen(false);
-                        changeSearch("");
-                      }
-                    }}
-                    onValueChange={(value) => changeSearch(value)}
-                    placeholder="Filter bots & chats…"
-                    size="sm"
-                    start={<IconSearch />}
-                    value={search}
-                  />
-                </div>
-              </SidebarMenuItem>
-            ) : null}
-            {/*
-             * What is searched, said while somebody types: names and the recent lines the rows
-             * show, not every message of every conversation. One character is not searched at
-             * all, and says how many it takes, so a box that does nothing never looks broken.
-             */}
-            {searching ? (
-              <p
-                id="conversation-search-scope"
-                className="px-2.5 pt-2 text-muted-foreground text-xs"
-              >
-                {searchable ? SEARCH_SCOPE : SEARCH_HINT}
-              </p>
-            ) : null}
-            <div className="w-full h-2" />
+            <div className="w-full h-1" />
             {searching ? (
               searchable ? (
                 <SearchResults
