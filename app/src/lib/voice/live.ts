@@ -388,6 +388,9 @@ export async function connectLiveVoice(
               }
             }
           }
+          if (!closed && !sseAbort.signal.aborted) {
+            fail("The live voice stream ended unexpectedly.");
+          }
         } finally {
           reader.releaseLock();
         }
