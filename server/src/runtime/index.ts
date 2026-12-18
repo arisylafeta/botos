@@ -44,6 +44,8 @@ export type {
 /**
  * Factory creating a configured `PiAgUiAgent` instance for BotOS's native Pi → AG-UI runtime.
  */
-export function createPiRuntimeAgent(options: PiAgUiAgentOptions = {}): PiAgUiAgent {
+export function createPiRuntimeAgent(
+  options: PiAgUiAgentOptions = {},
+): PiAgUiAgent {
   return new PiAgUiAgent(options);
 }

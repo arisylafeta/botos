@@ -83,9 +83,7 @@ export function startInProcessRoutineSweep(
           olderThanMs: purgeOlderThanMs,
         });
         if (purged > 0) {
-          console.info(
-            JSON.stringify({ type: "routine-sweep-purge", purged }),
-          );
+          console.info(JSON.stringify({ type: "routine-sweep-purge", purged }));
         }
       } catch (error) {
         console.warn(

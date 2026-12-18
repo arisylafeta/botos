@@ -62,7 +62,10 @@ export interface PiRuntimeTool {
 
 export interface PiAgUiAgentHooks {
   /** Optional message inliner (e.g. attachments / tool images) applied before sending to Pi. */
-  inline?: (messages: AgUiMessage[], threadId: string) => Promise<AgUiMessage[]>;
+  inline?: (
+    messages: AgUiMessage[],
+    threadId: string,
+  ) => Promise<AgUiMessage[]>;
   /** Optional message attribution transform applied after sanitization & inlining. */
   attribute?: (messages: AgUiMessage[]) => AgUiMessage[];
   /** Optional stream observer (e.g. connection failure / provider refusal wrappers). */
@@ -87,7 +90,9 @@ export interface PiAgUiAgentOptions extends AgentConfig {
   /** Custom Pi `streamFn` (useful for deterministic unit/contract tests). */
   streamFn?: StreamFn;
   /** Custom auth resolver override (for tests or custom vaults). */
-  resolveAuth?: (input: PiProviderAuthInput) => Promise<ResolvedPiRuntimeConfig>;
+  resolveAuth?: (
+    input: PiProviderAuthInput,
+  ) => Promise<ResolvedPiRuntimeConfig>;
   /** Optional external abort signal to cancel a run. */
   signal?: AbortSignal;
   /** Optional lifecycle hooks matching BotOS's built-in agent seams. */
@@ -136,7 +141,10 @@ function toTypeBoxSchema(parameters: unknown): TSchema {
   }
 
   // Zod v4 schema detection
-  if ("_zod" in parameters || typeof (parameters as { safeParse?: unknown }).safeParse === "function") {
+  if (
+    "_zod" in parameters ||
+    typeof (parameters as { safeParse?: unknown }).safeParse === "function"
+  ) {
     try {
       const jsonSchema = z.toJSONSchema(parameters as z.ZodType);
       return Type.Unsafe(jsonSchema as Record<string, unknown>);
@@ -532,7 +540,11 @@ export class PiAgUiAgent extends AbstractAgent {
 
       const closeOpenToolCalls = () => {
         for (const tracked of openToolCalls.values()) {
-          if (tracked.emittedStart && !tracked.emittedEnd && tracked.toolCallId) {
+          if (
+            tracked.emittedStart &&
+            !tracked.emittedEnd &&
+            tracked.toolCallId
+          ) {
             emit({
               type: EventType.TOOL_CALL_END,
               toolCallId: tracked.toolCallId,
@@ -601,7 +613,11 @@ export class PiAgUiAgent extends AbstractAgent {
         if (blockId) tracked.toolCallId = blockId;
         if (blockName) tracked.toolCallName = blockName;
 
-        if (!tracked.emittedStart && tracked.toolCallId && tracked.toolCallName) {
+        if (
+          !tracked.emittedStart &&
+          tracked.toolCallId &&
+          tracked.toolCallName
+        ) {
           closeReasoningSpan();
           closeTextSpan();
           emit({
@@ -706,7 +722,9 @@ export class PiAgUiAgent extends AbstractAgent {
               messages: seedMessages,
             },
             sessionId: input.threadId,
-            ...(this.options.streamFn ? { streamFn: this.options.streamFn } : {}),
+            ...(this.options.streamFn
+              ? { streamFn: this.options.streamFn }
+              : {}),
             onPayload: (payload, model) => {
               // Newer Anthropic models (e.g. claude-sonnet-5-5) reject thinking: { type: "disabled" }
               // with HTTP 400. Omitting `thinking` when off lets the API use the model's native default.

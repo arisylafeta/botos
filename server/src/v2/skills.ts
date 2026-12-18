@@ -347,9 +347,7 @@ function mapGrants(data: V1Granted): BotGrant[] {
 }
 
 /** `action:<app>:<name>` → v1 `mcp` + `<app>/<name>`; `skill:<slug>`; `bot:<Bot id>`. */
-function parseGrantId(
-  grantId: string,
-): {
+function parseGrantId(grantId: string): {
   kind: "mcp" | "skill" | "bot";
   ref: string;
   v2Kind: BotGrant["kind"];

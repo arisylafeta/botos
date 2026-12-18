@@ -473,7 +473,9 @@ export function runtimeModelForEnvironment(
   packageModel: RuntimeModel,
   environment: Record<string, string | undefined> = process.env,
 ): RuntimeModel {
-  const selectedModel = (environment.BOTOS_MODEL ?? environment.BOT_MODEL)?.trim();
+  const selectedModel = (
+    environment.BOTOS_MODEL ?? environment.BOT_MODEL
+  )?.trim();
   const selectedProvider = (
     environment.BOTOS_PROVIDER ?? environment.BOT_PROVIDER
   )
@@ -1784,7 +1786,8 @@ async function buildAgent(
     };
 
     if (usePiRuntime && !("factory" in configuration)) {
-      const piApiKey = runModel.provider === model.provider ? apiKey : undefined;
+      const piApiKey =
+        runModel.provider === model.provider ? apiKey : undefined;
       return createPiRuntimeAgent({
         agentId: agent.id,
         description: agent.name,

@@ -652,9 +652,7 @@ export async function resolvePiProviderAuth(
     const keyEnv = readEnv(env, "OLLAMA_API_KEY", "OPENAI_API_KEY");
     apiKey = explicitKey ?? keyEnv?.value ?? "ollama";
     authMethod = "local";
-    authSource = explicitKey
-      ? "explicit"
-      : (keyEnv?.key ?? "ollama:local");
+    authSource = explicitKey ? "explicit" : (keyEnv?.key ?? "ollama:local");
   }
 
   const modelId = parsed.modelId || defaultPiModelFor(provider);

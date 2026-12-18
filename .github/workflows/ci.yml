@@ -15,6 +15,51 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    name: Quality (Biome lint/format + guardrails)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Biome lint (BotOS source)
+        run: >-
+          bunx biome lint --error-on-warnings
+          server/src
+          app/src
+          cli/src
+          packages/avatars/src
+          tests/botos-guardrails.test.ts
+      - name: Biome format check (BotOS source)
+        run: >-
+          bunx biome format
+          server/src
+          app/src
+          cli/src
+          packages/avatars/src
+          tests/botos-guardrails.test.ts
+      - name: Architectural & Dockerfile sync guardrails
+        run: bun test tests/botos-guardrails.test.ts tests/workspace.test.ts
+
+  avatars:
+    name: Avatars (botos-avatars npm package)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter botos-avatars typecheck
+      - run: bun run --filter botos-avatars build
+      - run: bun test packages/avatars/tests/
+      - run: cd packages/avatars && npm pack --dry-run
+
   server:
     name: Server (typecheck + tests + pgvector)
     runs-on: ubuntu-latest
@@ -59,7 +104,20 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
+      - run: bun run --filter botos-avatars build
       - run: bun run --filter app build
+
+  app-typecheck:
+    name: Web App (typecheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter botos-avatars build
+      - run: bun run --filter app typecheck
 
   cli:
     name: CLI (botos npm package)

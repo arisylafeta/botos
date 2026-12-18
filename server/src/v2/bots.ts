@@ -64,12 +64,10 @@ export function createV2BotRoutes(deps: V2Deps) {
   // POST /bots/test-connection (before /:botId)
   routes.post("/bots/test-connection", async (c) => {
     const body = await c.req.json().catch(() => null);
-    const res = await delegateV1Json(
-      c,
-      deps,
-      "/api/agents/test-connection",
-      { method: "POST", body },
-    );
+    const res = await delegateV1Json(c, deps, "/api/agents/test-connection", {
+      method: "POST",
+      body,
+    });
     if (!res.ok) return res.response;
     return c.json(res.data);
   });

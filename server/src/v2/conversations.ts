@@ -37,13 +37,8 @@ type V1Channel = {
 };
 
 function mapConversation(raw: V1Channel) {
-  const {
-    agentIds,
-    lastMessageAgentId,
-    botIds,
-    lastMessageBotId,
-    ...rest
-  } = raw;
+  const { agentIds, lastMessageAgentId, botIds, lastMessageBotId, ...rest } =
+    raw;
   return {
     ...rest,
     botIds: botIds ?? agentIds ?? [],
@@ -64,7 +59,8 @@ export function createV2ConversationRoutes(deps: V2Deps) {
   // GET /conversations
   routes.get("/conversations", async (c) => {
     const query = new URL(c.req.url).searchParams;
-    const hasSearch = query.has("q") && (query.get("q") ?? "").trim().length > 0;
+    const hasSearch =
+      query.has("q") && (query.get("q") ?? "").trim().length > 0;
     const v1Path = hasSearch ? "/api/channels/search" : "/api/channels";
     const res = await delegateV1Json<{
       channels: V1Channel[];
