@@ -587,25 +587,24 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     background: var(--glass-card-surface-hover);
   }
 
-  /* A person's own chat bubble (`Bubble variant="mine"`): the accent in glass. */
+  /* A person's own chat bubble (`Bubble variant="mine"`): crisp Grok Bot-style neutral card. */
   [data-slot="bubble"][data-variant="mine"] > [data-slot="bubble-content"] {
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--ring) 17%, var(--card)),
-      color-mix(in oklab, var(--ring) 11%, var(--card))
-    );
-    border-color: color-mix(in oklab, var(--ring) 24%, transparent);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+    background: #18181b;
+    border-color: rgb(0 0 0 / 0.08);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 1px 2px rgb(0 0 0 / 0.08);
   }
   .dark
     [data-slot="bubble"][data-variant="mine"]
     > [data-slot="bubble-content"] {
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--ring) 32%, var(--card)),
-      color-mix(in oklab, var(--ring) 22%, var(--card))
-    );
-    border-color: rgb(255 255 255 / 0.09);
+    background: #26262b;
+    border-color: rgb(255 255 255 / 0.08);
+    color: #f4f4f6;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      0 1px 2px rgb(0 0 0 / 0.24);
   }
 
   /*

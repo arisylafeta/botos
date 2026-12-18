@@ -27,13 +27,13 @@ function RouteComponent() {
 
   return (
     /*
-     * The window is the backdrop: calm washes that the sidebar sits on directly. The page is a
-     * frosted panel inset 8px from the window's edge, so the sidebar and the edge read as one frame
-     * and the page as the thing floating in it. On a phone the panel is the whole screen.
+     * Full-bleed edge-to-edge split layout: seamless sidebar separated from the full-height
+     * content canvas by a single subtle hairline. Floating controls (header pills, composer,
+     * popovers, dropdowns) carry Liquid Glass over the calm neutral canvas.
      *
-     * One viewport, never scrolls: panes scroll inside the panel, which is also what keeps its
-     * rounded corners on screen. A growable shell lets the transcript's scroller size against the
-     * page, grow it, and grow again. Admin and settings use the same panel.
+     * One viewport, never scrolls: panes scroll inside the shell. A growable shell lets the
+     * transcript's scroller size against the page, grow it, and grow again. Admin and settings
+     * share the same split shell.
      */
     <SidebarShell className="h-svh overflow-hidden">
       <MobileTabBarShell>

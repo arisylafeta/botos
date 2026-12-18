@@ -280,7 +280,7 @@ function Sidebar({
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=left]:border-sidebar-border/60 group-data-[side=right]:border-l group-data-[side=right]:border-sidebar-border/60",
           className,
         )}
         {...props}
@@ -480,7 +480,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       data-slot="sidebar-inset"
       className={cn(
-        "liquid-pane relative flex w-full flex-1 flex-col max-md:border-0 max-md:shadow-none md:m-2 md:ml-0 md:rounded-panel md:peer-data-[state=collapsed]:ml-2",
+        "relative flex w-full flex-1 flex-col bg-background",
         className,
       )}
       {...props}
@@ -518,14 +518,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      /*
-       * The navigation's own tray of glass at the foot of the rail, so the list above ends at an
-       * edge instead of running into it. 6px in from the rail's 18px corner, so 12px itself.
-       */
-      className={cn(
-        "liquid-card m-1.5 flex flex-col gap-2 rounded-lg p-1",
-        className,
-      )}
+      className={cn("flex flex-col gap-2 p-2", className)}
       {...props}
     />
   );

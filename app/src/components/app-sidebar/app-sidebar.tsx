@@ -1,17 +1,14 @@
 import {
   IconChevronDown,
+  IconLayoutGrid,
   IconLogout,
   IconPlus,
   IconSearch,
+  IconSettings,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import {
-  Link,
-  type LinkOptions,
-  useParams,
-  useRouterState,
-} from "@tanstack/react-router";
+import { Link, type LinkOptions, useParams } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -22,8 +19,11 @@ import { openNewOrganization } from "@/components/organizations/new-organization
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
 import {
+  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -62,11 +62,7 @@ import {
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
 import { BotsNavBadge } from "../bot-profile/attention";
-import {
-  RecordingDot,
-  recordingTooltip,
-  useLiveRecording,
-} from "../browser/browser-nav-item";
+import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
 import { AccountMenu, accountMenuClassName } from "./account-label";
 import { Channel } from "./channel";
@@ -333,101 +329,73 @@ function SearchResults({
 }
 
 /**
- * Whether the pointer has stayed where it was since the page last changed.
- *
- * The account menu opens upwards, over the rows above it, and Invitations sits right over Bots. Chosen
- * from there, the menu goes and leaves the pointer resting on Bots, which took its hover fill: the
- * same fill the open page's row has, so on /invitations Bots read as the page that was open. Until
- * the pointer moves, a row it happens to be over is not filled. A browser can tell the page what is
- * under a pointer that did not move, with no distance moved; only a real move counts.
+ * Compact circular Workspace / Apps button in the sidebar footer. Opens a dense Liquid Glass
+ * dropdown with all primary workspace destinations while keeping Bots attention notifications and
+ * live recording status visible via a corner indicator on the button.
  */
-function usePointerRestingSinceNavigation(): boolean {
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  const [movedOn, setMovedOn] = useState<string | null>(null);
-  const last = useRef<{ x: number; y: number } | null>(null);
-  useEffect(() => {
-    const moved = (event: PointerEvent) => {
-      // By the distance the event reports, or, where a browser reports none, by where it lands.
-      const before = last.current;
-      last.current = { x: event.clientX, y: event.clientY };
-      if (
-        event.movementX !== 0 ||
-        event.movementY !== 0 ||
-        (before !== null &&
-          (before.x !== event.clientX || before.y !== event.clientY))
-      )
-        setMovedOn(pathname);
-    };
-    window.addEventListener("pointermove", moved);
-    return () => window.removeEventListener("pointermove", moved);
-  }, [pathname]);
-  return movedOn !== pathname;
-}
-
-/** One of the main menu's own destinations, in the sidebar's footer, with what goes at the end of its row. */
-function PrimaryNavItem({
-  item,
-  tooltip,
-  children,
-}: {
-  item: NavigationItem;
-  tooltip?: React.ComponentProps<typeof SidebarMenuButton>["tooltip"];
-  children?: React.ReactNode;
-}) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        // No hover fill under a pointer that has not moved since the page changed (see
-        // usePointerRestingSinceNavigation); the open page's row keeps its own.
-        className="h-9 gap-2.5 text-sidebar-foreground/85 max-md:h-11 group-data-[pointer-resting]/footer-menu:hover:bg-transparent group-data-[pointer-resting]/footer-menu:data-[status=active]:hover:bg-surface-selected"
-        render={(props) => (
-          <Link
-            {...props}
-            to={item.to}
-            activeProps={{
-              className:
-                "bg-surface-selected font-medium text-foreground hover:bg-surface-selected [&_[data-nav-icon]]:text-foreground",
-            }}
-          />
-        )}
-        tooltip={tooltip}
-      >
-        <div
-          className="flex size-7 items-center justify-center text-muted-foreground transition-colors duration-fast group-hover/menu-button:text-foreground [&_svg]:size-5! [&_svg]:stroke-[1.75]"
-          data-nav-icon
-        >
-          <item.icon />
-        </div>
-        <span className="text-sm">{item.label}</span>
-        {/*
-         * What the row carries at its end (a count, a dot), centred on the label's line: a count
-         * is a 20px capsule with its digit dead centre, whatever line-height it arrived with.
-         */}
-        {children ? (
-          <span className="ml-auto flex shrink-0 items-center *:ml-0 [&>.tabular-nums]:grid [&>.tabular-nums]:h-5 [&>.tabular-nums]:min-w-5 [&>.tabular-nums]:place-items-center [&>.tabular-nums]:leading-none">
-            {children}
-          </span>
-        ) : null}
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-}
-
-/**
- * The Skills entry. While any of the person's Recorders records, it carries a red dot named for the recording, and a
- * tooltip saying the same, as the Teach a Bot entry once did. Nothing extra otherwise.
- */
-function SkillsNavItem({ item }: { item: NavigationItem }) {
+function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
   return (
-    <PrimaryNavItem
-      item={item}
-      tooltip={recordingTooltip(recording, item.label)}
-    >
-      {recording ? <RecordingDot {...recording} /> : null}
-    </PrimaryNavItem>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            aria-label="Workspace navigation"
+            className="relative size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground data-popup-open:bg-surface-selected data-popup-open:text-foreground"
+            size="icon-sm"
+            variant="ghost"
+          />
+        }
+      >
+        <IconLayoutGrid className="size-4" stroke={1.75} />
+        {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
+        <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
+          <BotsNavBadge onIcon />
+        </span>
+        {recording ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+          />
+        ) : null}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-52 p-1.5"
+        side="top"
+        sideOffset={8}
+      >
+        <DropdownMenuLabel>Workspace</DropdownMenuLabel>
+        {items.map((item) => (
+          <DropdownMenuItem
+            className="gap-2.5"
+            key={item.id}
+            render={
+              <Link
+                to={item.to}
+                activeProps={{
+                  className:
+                    "bg-surface-selected font-medium text-foreground [&_svg]:text-foreground",
+                }}
+              />
+            }
+          >
+            <item.icon stroke={1.75} />
+            <span>{item.label}</span>
+            {item.id === "bots" ? (
+              <span className="ml-auto flex shrink-0 items-center">
+                <BotsNavBadge />
+              </span>
+            ) : null}
+            {item.id === "skills" && recording ? (
+              <span className="ml-auto flex shrink-0 items-center">
+                <RecordingDot {...recording} />
+              </span>
+            ) : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -439,12 +407,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const organizationChoices = useOrganizationChoices();
   const invitationsWaiting = useWaitingInvitationCount();
   const switchOrganization = useSwitchOrganization();
-  const pointerResting = usePointerRestingSinceNavigation();
   const channels = useInfiniteQuery(channelListQueryOptions());
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
   const [hiddenExpanded, setHiddenExpanded] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const glassTheme = useGlassTheme();
@@ -499,8 +467,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     });
   };
 
+  const primaryNavigation = navigation.filter(
+    (item) => item.section === "primary",
+  );
+  const searchVisible = searchOpen || searching;
+
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="sidebar" {...props}>
       <SidebarHeader className="gap-0 px-2 py-1.5">
         <SidebarMenu>
           <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
@@ -514,14 +487,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               )}
             />
             <Button
-              aria-expanded={searchOpen || searching}
+              aria-expanded={searchVisible}
               aria-label="Filter conversations"
               className="size-8 rounded-full text-muted-foreground hover:text-foreground"
               onClick={toggleSearch}
               size="icon-sm"
-              variant={searchOpen || searching ? "secondary" : "ghost"}
+              variant={searchVisible ? "secondary" : "ghost"}
             >
-              {searchOpen || searching ? (
+              {searchVisible ? (
                 <IconX className="size-4" stroke={1.75} />
               ) : (
                 <IconSearch className="size-4" stroke={1.75} />
@@ -548,18 +521,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
         {/*
          * Search lives in SidebarHeader (outside SidebarContent's scroll/layout group) so expanding
-         * it shifts the entire clipped list down in lockstep with zero row overlap.
+         * it shifts the entire clipped list down in lockstep with zero row overlap. Clip only while
+         * height animates so GlassInput's WebGL pill shadow renders completely unclipped once open.
          */}
         <AnimatePresence initial={false}>
-          {searchOpen || searching ? (
+          {searchVisible ? (
             <motion.div
               animate={{ height: "auto", opacity: 1 }}
-              className="overflow-hidden"
+              className={
+                searchOverflowVisible ? "overflow-visible" : "overflow-hidden"
+              }
               exit={{ height: 0, opacity: 0 }}
               initial={{ height: 0, opacity: 0 }}
+              onAnimationComplete={() => {
+                if (searchVisible) {
+                  setSearchOverflowVisible(true);
+                }
+              }}
+              onAnimationStart={() => setSearchOverflowVisible(false)}
               transition={{ duration: 0.16, ease: EASE_OUT }}
             >
-              <div className="pt-2 pb-0.5" ref={searchWrapRef}>
+              <div className="px-0.5 pt-2 pb-3" ref={searchWrapRef}>
                 <GlassInput
                   aria-describedby={
                     searching ? "conversation-search-scope" : undefined
@@ -584,7 +566,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               {searching ? (
                 <p
                   id="conversation-search-scope"
-                  className="px-2 pt-1.5 text-muted-foreground text-xs"
+                  className="px-2 pb-1 text-muted-foreground text-xs"
                 >
                   {searchable ? SEARCH_SCOPE : SEARCH_HINT}
                 </p>
@@ -682,25 +664,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         </SidebarMenu>
       </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu
-          className="group/footer-menu gap-0.5"
-          data-pointer-resting={pointerResting || undefined}
-        >
-          {navigation
-            .filter((item) => item.section === "primary")
-            .map((item) =>
-              // Skills says when a recording is live: teaching a Bot a task is how a skill is recorded.
-              item.id === "skills" ? (
-                <SkillsNavItem item={item} key={item.id} />
-              ) : (
-                <PrimaryNavItem item={item} key={item.id}>
-                  {/* What waits on you across every Bot; Bots lists them first. */}
-                  {item.id === "bots" ? <BotsNavBadge /> : null}
-                </PrimaryNavItem>
-              ),
-            )}
-          <SidebarMenuItem>
+      <SidebarFooter className="px-2 py-2">
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
             <AccountMenu>
               <DropdownMenuContent
                 align="start"
@@ -747,8 +713,26 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 ) : null}
               </DropdownMenuContent>
             </AccountMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
+          </div>
+          <WorkspaceAppsMenu items={primaryNavigation} />
+          <Button
+            aria-label="Settings"
+            className="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+            size="icon-sm"
+            variant="ghost"
+            render={(props) => (
+              <Link
+                {...props}
+                to="/settings"
+                activeProps={{
+                  className: "bg-surface-selected text-foreground",
+                }}
+              />
+            )}
+          >
+            <IconSettings className="size-4" stroke={1.75} />
+          </Button>
+        </div>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
