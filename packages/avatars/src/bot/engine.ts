@@ -1,8 +1,8 @@
-import { type ArcRender, arcRender, type DotRender } from './decor';
-import { blendExpression, type BotExpression } from './expressions';
-import { decalageDesYeux } from './eyefit';
-import { blinkScale, eyePoses, type HeadGaze, liveliness } from './face';
-import { clamp, easings, lerp, r2 } from './math';
+import { type ArcRender, arcRender, type DotRender } from "./decor";
+import { type BotExpression, blendExpression } from "./expressions";
+import { decalageDesYeux } from "./eyefit";
+import { blinkScale, eyePoses, type HeadGaze, liveliness } from "./face";
+import { clamp, easings, lerp, r2 } from "./math";
 import {
   blend,
   capsulePath,
@@ -11,8 +11,8 @@ import {
   radiusAtAngle,
   type Silhouette,
   toPoints,
-} from './shape';
-import { type Pose, STATE_BY_ID, type StateDef, type StateId } from './states';
+} from "./shape";
+import { type Pose, STATE_BY_ID, type StateDef, type StateId } from "./states";
 
 export interface RenderedEye {
   d: string;
@@ -107,9 +107,9 @@ const lerpLook = (a: Look, b: Look, t: number): Look => ({
 });
 
 const lerpEye = (
-  a: Pose['eyes'][number],
-  b: Pose['eyes'][number],
-  t: number
+  a: Pose["eyes"][number],
+  b: Pose["eyes"][number],
+  t: number,
 ) => ({
   w: lerp(a.w, b.w, t),
   h: lerp(a.h, b.h, t),
@@ -197,9 +197,9 @@ export class BotEngine {
 
   constructor(
     scale = 100,
-    initial: StateId = 'idle',
+    initial: StateId = "idle",
     shape: number[] | null = null,
-    expression: BotExpression | null = null
+    expression: BotExpression | null = null,
   ) {
     this.scale = scale;
     this.cur = initial;
@@ -285,7 +285,7 @@ export class BotEngine {
     if (
       look &&
       !Number.isFinite(
-        look.yaw + look.pitch + look.mix + look.spin + look.wander
+        look.yaw + look.pitch + look.mix + look.spin + look.wander,
       )
     ) {
       return;
@@ -307,7 +307,7 @@ export class BotEngine {
     def: StateDef,
     t: number,
     shape: number[] | null,
-    expr: BotExpression | null
+    expr: BotExpression | null,
   ): Pose {
     let pose = def.pose(t);
     if (def.baseBody && shape) {
@@ -334,7 +334,7 @@ export class BotEngine {
    */
   private decalageAtTime(
     now: number,
-    state: StateId
+    state: StateId,
   ): { x: number; y: number } {
     /**
      * Un axe de morph : on lit la table sur ses deux BORNES et on interpole avec sa
@@ -346,7 +346,7 @@ export class BotEngine {
       debut: number,
       duree: number,
       a: { x: number; y: number },
-      b: { x: number; y: number }
+      b: { x: number; y: number },
     ) => {
       if (a === b) return b;
       const k = (now - debut) / duree;
@@ -361,7 +361,7 @@ export class BotEngine {
         this.exprAt,
         BotEngine.SHAPE_MORPH,
         decalageDesYeux(radii, state, this.exprPrev?.id ?? null),
-        decalageDesYeux(radii, state, this.expr?.id ?? null)
+        decalageDesYeux(radii, state, this.expr?.id ?? null),
       );
 
     // puis axe de la forme
@@ -369,7 +369,7 @@ export class BotEngine {
       this.shapeAt,
       BotEngine.SHAPE_MORPH,
       parForme(this.shapePrev),
-      parForme(this.shape)
+      parForme(this.shape),
     );
   }
 
@@ -398,6 +398,12 @@ export class BotEngine {
     this.blinkAt = -10;
   }
 
+  private stateDef(id: StateId): StateDef {
+    const def = STATE_BY_ID.get(id);
+    if (!def) throw new Error(`Unknown bot state: ${id}`);
+    return def;
+  }
+
   /**
    * Origine du fondu en cours : la pose figee s'il y en a une, sinon l'etat quitte evalue
    * a son propre temps ecoule — donc encore en train de s'animer, ce qui est voulu.
@@ -405,11 +411,11 @@ export class BotEngine {
   private origine(
     now: number,
     shape: number[] | null,
-    expr: BotExpression | null
+    expr: BotExpression | null,
   ): Pose | null {
     if (this.departFige) return this.departFige;
     if (!this.prev) return null;
-    const prevDef = STATE_BY_ID.get(this.prev)!;
+    const prevDef = this.stateDef(this.prev);
     return this.posed(prevDef, Math.max(0, now - this.tPrev), shape, expr);
   }
 
@@ -419,7 +425,7 @@ export class BotEngine {
    * puisse la figer.
    */
   private poseComposee(now: number): Pose {
-    const def = STATE_BY_ID.get(this.cur)!;
+    const def = this.stateDef(this.cur);
     const shape = this.shapeAtTime(now);
     const expr = this.exprAtTime(now);
     const pose = this.posed(def, Math.max(0, now - this.tCur), shape, expr);
@@ -430,7 +436,7 @@ export class BotEngine {
     return blendPose(
       origine,
       pose,
-      easings.easeOutQuint(clamp(since / def.morph))
+      easings.easeOutQuint(clamp(since / def.morph)),
     );
   }
 
@@ -454,7 +460,7 @@ export class BotEngine {
    */
   setState(id: StateId, now: number) {
     if (id === this.cur) return;
-    const morph = STATE_BY_ID.get(this.cur)!.morph;
+    const morph = this.stateDef(this.cur).morph;
     const enPleinFondu = this.prev !== null && now - this.tCur < morph;
     this.departFige = enPleinFondu ? this.poseComposee(now) : null;
     this.prev = this.cur;
@@ -467,7 +473,7 @@ export class BotEngine {
 
   sample(now: number): BotFrame {
     const R = this.scale;
-    const def = STATE_BY_ID.get(this.cur)!;
+    const def = this.stateDef(this.cur);
     const shape = this.shapeAtTime(now);
     const expr = this.exprAtTime(now);
     let pose = this.posed(def, Math.max(0, now - this.tCur), shape, expr);
@@ -549,9 +555,10 @@ export class BotEngine {
     if (pose.eyeAlpha > 0.01) {
       const poses = eyePoses(gaze, R, pose.split);
       for (let i = 0; i < 2; i++) {
-        const e = poses[i]!;
-        if (e.depth <= 0.02) continue;
-        const cfg = pose.eyes[i]!;
+        const e = poses[i];
+        if (!e || e.depth <= 0.02) continue;
+        const cfg = pose.eyes[i];
+        if (!cfg) continue;
         const fit = bodyRadius(e.x, e.y);
         // Inclinaison propre de l'oeil : on compose le repere tangent avec une
         // rotation dans le plan de l'oeil (Basis x Rot). C'est ce qui permet des

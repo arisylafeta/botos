@@ -1,11 +1,11 @@
-import { PROFILE_SAMPLES } from './profiles';
+import { PROFILE_SAMPLES } from "./profiles";
 import {
   hullOfCircles,
   profileFromPolygon,
   regularPolygonProfile,
   superellipseProfile,
   unionOfCirclesProfile,
-} from './shape';
+} from "./shape";
 
 /**
  * Analytical base shapes and BotOS 5B color palette.
@@ -16,21 +16,21 @@ import {
  */
 
 export type BotOSShapeId =
-  | 'squircle'
-  | 'dome'
-  | 'hexagon'
-  | 'diamond'
-  | 'cloud'
-  | 'circle';
+  | "squircle"
+  | "dome"
+  | "hexagon"
+  | "diamond"
+  | "cloud"
+  | "circle";
 
 export type LegacyShapeId =
-  | 'cercle'
-  | 'galet'
-  | 'capsule'
-  | 'triangle'
-  | 'hexagone'
-  | 'nuage'
-  | 'goutte';
+  | "cercle"
+  | "galet"
+  | "capsule"
+  | "triangle"
+  | "hexagone"
+  | "nuage"
+  | "goutte";
 
 export type ShapeId = BotOSShapeId | LegacyShapeId;
 
@@ -49,7 +49,7 @@ function normalize(radii: number[], max = 1): number[] {
 
 const ANGLES = Array.from(
   { length: PROFILE_SAMPLES },
-  (_, i) => (i / PROFILE_SAMPLES) * Math.PI * 2
+  (_, i) => (i / PROFILE_SAMPLES) * Math.PI * 2,
 );
 
 /**
@@ -75,7 +75,7 @@ const domeProfile = normalize(
     const term = Math.abs(ca / sx) ** n + Math.abs(sa / sy) ** n;
     return term ** (-1 / n);
   }),
-  1.02
+  1.02,
 );
 
 /**
@@ -100,7 +100,7 @@ const cloudProfile = normalize(
       return { x: Math.cos(a) * 0.48, y: Math.sin(a) * 0.48, r: 0.52 };
     }),
   ]),
-  1.02
+  1.02,
 );
 
 /** Clean unit circle. */
@@ -109,35 +109,35 @@ const circleProfile = new Array<number>(PROFILE_SAMPLES).fill(1);
 /** Legacy pebble: gently organic low-harmonic circle. */
 const pebbleProfile = normalize(
   ANGLES.map(
-    (a) => 1 + 0.075 * Math.cos(2 * a + 0.5) + 0.035 * Math.cos(3 * a + 2.1)
+    (a) => 1 + 0.075 * Math.cos(2 * a + 0.5) + 0.035 * Math.cos(3 * a + 2.1),
   ),
-  1.02
+  1.02,
 );
 
 /** Legacy droplet: round base tapering softly to a top point. */
 const dropletProfile = normalize(
   profileFromPolygon(hullOfCircles(0, 0.28, 0.66, 0, -0.96, 0.05), 0, 0),
-  1.02
+  1.02,
 );
 
 /** Legacy horizontal pill/capsule (excluded from BotOS seed pool). */
 const capsuleProfile = normalize(
   profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0),
-  1.02
+  1.02,
 );
 
 /** Legacy rounded triangle with top vertex. */
 const triangleProfile = normalize(
   regularPolygonProfile(3, 1.02, 0.3, -90),
-  1.02
+  1.02,
 );
 
-const SHAPE_CIRCLE: BotShape = { id: 'circle', radii: circleProfile };
-const SHAPE_SQUIRCLE: BotShape = { id: 'squircle', radii: squircleProfile };
-const SHAPE_DOME: BotShape = { id: 'dome', radii: domeProfile };
-const SHAPE_HEXAGON: BotShape = { id: 'hexagon', radii: hexagonProfile };
-const SHAPE_DIAMOND: BotShape = { id: 'diamond', radii: diamondProfile };
-const SHAPE_CLOUD: BotShape = { id: 'cloud', radii: cloudProfile };
+const SHAPE_CIRCLE: BotShape = { id: "circle", radii: circleProfile };
+const SHAPE_SQUIRCLE: BotShape = { id: "squircle", radii: squircleProfile };
+const SHAPE_DOME: BotShape = { id: "dome", radii: domeProfile };
+const SHAPE_HEXAGON: BotShape = { id: "hexagon", radii: hexagonProfile };
+const SHAPE_DIAMOND: BotShape = { id: "diamond", radii: diamondProfile };
+const SHAPE_CLOUD: BotShape = { id: "cloud", radii: cloudProfile };
 
 export const SHAPES: BotShape[] = [
   SHAPE_SQUIRCLE,
@@ -147,22 +147,22 @@ export const SHAPES: BotShape[] = [
   SHAPE_CLOUD,
   SHAPE_CIRCLE,
   // Legacy bloub-react shapes retained for backwards compatibility
-  { id: 'galet', radii: pebbleProfile },
-  { id: 'triangle', radii: triangleProfile },
-  { id: 'goutte', radii: dropletProfile },
-  { id: 'capsule', radii: capsuleProfile },
+  { id: "galet", radii: pebbleProfile },
+  { id: "triangle", radii: triangleProfile },
+  { id: "goutte", radii: dropletProfile },
+  { id: "capsule", radii: capsuleProfile },
 ];
 
 /**
  * Curated BotOS 5B seed shape pool (excludes `capsule`/pill and legacy shapes).
  */
 export const BOTOS_SEED_SHAPES: readonly BotOSShapeId[] = [
-  'squircle',
-  'dome',
-  'hexagon',
-  'diamond',
-  'cloud',
-  'circle',
+  "squircle",
+  "dome",
+  "hexagon",
+  "diamond",
+  "cloud",
+  "circle",
 ] as const;
 
 // Keyed by `string` so callers can pass unvalidated props or persisted values.
@@ -170,36 +170,36 @@ export const BOTOS_SEED_SHAPES: readonly BotOSShapeId[] = [
 // BotShape reference so `eyefit.ts` offset lookups match by `radii` identity.
 export const SHAPE_BY_ID = new Map<string, BotShape>([
   ...SHAPES.map((s): [string, BotShape] => [s.id, s]),
-  ['cercle', SHAPE_CIRCLE],
-  ['hexagone', SHAPE_HEXAGON],
-  ['nuage', SHAPE_CLOUD],
+  ["cercle", SHAPE_CIRCLE],
+  ["hexagone", SHAPE_HEXAGON],
+  ["nuage", SHAPE_CLOUD],
 ]);
 
-export const DEFAULT_SHAPE: ShapeId = 'circle';
+export const DEFAULT_SHAPE: ShapeId = "circle";
 
 export type BotOSColorId =
-  | 'cream'
-  | 'mint'
-  | 'apricot'
-  | 'lilac'
-  | 'sky'
-  | 'butter'
-  | 'coral'
-  | 'ink';
+  | "cream"
+  | "mint"
+  | "apricot"
+  | "lilac"
+  | "sky"
+  | "butter"
+  | "coral"
+  | "ink";
 
 export type LegacyColorId =
-  | 'encre'
-  | 'creme'
-  | 'brun'
-  | 'rouge'
-  | 'orange'
-  | 'ambre'
-  | 'vert'
-  | 'turquoise'
-  | 'bleu'
-  | 'violet'
-  | 'rose'
-  | 'gris';
+  | "encre"
+  | "creme"
+  | "brun"
+  | "rouge"
+  | "orange"
+  | "ambre"
+  | "vert"
+  | "turquoise"
+  | "bleu"
+  | "violet"
+  | "rose"
+  | "gris";
 
 export type ColorId = BotOSColorId | LegacyColorId;
 
@@ -211,53 +211,56 @@ export interface BotColor {
 /** BotOS 5B pastel/editorial palette + backwards-compatible upstream colors. */
 export const COLORS: BotColor[] = [
   // BotOS 5B palette
-  { id: 'cream', hex: '#FAF6EA' },
-  { id: 'mint', hex: '#A8F0D1' },
-  { id: 'apricot', hex: '#FFC9A3' },
-  { id: 'lilac', hex: '#D7C2FF' },
-  { id: 'sky', hex: '#B4C8FF' },
-  { id: 'butter', hex: '#FFE89E' },
-  { id: 'coral', hex: '#FFAD99' },
-  { id: 'ink', hex: '#181A24' },
+  { id: "cream", hex: "#FAF6EA" },
+  { id: "mint", hex: "#A8F0D1" },
+  { id: "apricot", hex: "#FFC9A3" },
+  { id: "lilac", hex: "#D7C2FF" },
+  { id: "sky", hex: "#B4C8FF" },
+  { id: "butter", hex: "#FFE89E" },
+  { id: "coral", hex: "#FFAD99" },
+  { id: "ink", hex: "#181A24" },
   // Legacy bloub-react palette retained for backwards compatibility
-  { id: 'encre', hex: '#0a0a0c' },
-  { id: 'creme', hex: '#f1efe9' },
-  { id: 'brun', hex: '#8b5e3c' },
-  { id: 'rouge', hex: '#e8483f' },
-  { id: 'orange', hex: '#f08a24' },
-  { id: 'ambre', hex: '#f0b429' },
-  { id: 'vert', hex: '#3ecf8e' },
-  { id: 'turquoise', hex: '#2fbfa0' },
-  { id: 'bleu', hex: '#3b93f0' },
-  { id: 'violet', hex: '#8b5cf6' },
-  { id: 'rose', hex: '#e152b0' },
-  { id: 'gris', hex: '#a3a3a3' },
+  { id: "encre", hex: "#0a0a0c" },
+  { id: "creme", hex: "#f1efe9" },
+  { id: "brun", hex: "#8b5e3c" },
+  { id: "rouge", hex: "#e8483f" },
+  { id: "orange", hex: "#f08a24" },
+  { id: "ambre", hex: "#f0b429" },
+  { id: "vert", hex: "#3ecf8e" },
+  { id: "turquoise", hex: "#2fbfa0" },
+  { id: "bleu", hex: "#3b93f0" },
+  { id: "violet", hex: "#8b5cf6" },
+  { id: "rose", hex: "#e152b0" },
+  { id: "gris", hex: "#a3a3a3" },
 ];
 
 /** Curated BotOS 5B seed color pool (light tactile pastels). */
-export const BOTOS_SEED_COLORS: readonly Exclude<BotOSColorId, 'ink'>[] = [
-  'cream',
-  'mint',
-  'apricot',
-  'lilac',
-  'sky',
-  'butter',
-  'coral',
+export const BOTOS_SEED_COLORS: readonly Exclude<BotOSColorId, "ink">[] = [
+  "cream",
+  "mint",
+  "apricot",
+  "lilac",
+  "sky",
+  "butter",
+  "coral",
 ] as const;
 
 export const COLOR_BY_ID = new Map<string, BotColor>(
-  COLORS.map((c) => [c.id, c])
+  COLORS.map((c) => [c.id, c]),
 );
 
-export const DEFAULT_COLOR: ColorId = 'encre';
+export const DEFAULT_COLOR: ColorId = "encre";
 
 /** Parse a 3- or 6-digit hex string into RGB `[0..255]` channels. */
 function parseHexChannels(hex: string): [number, number, number] {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
   if (clean.length === 3) {
-    const r = parseInt(clean[0]! + clean[0]!, 16);
-    const g = parseInt(clean[1]! + clean[1]!, 16);
-    const b = parseInt(clean[2]! + clean[2]!, 16);
+    const c0 = clean.charAt(0);
+    const c1 = clean.charAt(1);
+    const c2 = clean.charAt(2);
+    const r = parseInt(c0 + c0, 16);
+    const g = parseInt(c1 + c1, 16);
+    const b = parseInt(c2 + c2, 16);
     if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
       return [r, g, b];
     }
@@ -275,8 +278,8 @@ function parseHexChannels(hex: string): [number, number, number] {
 function formatHexChannels(r: number, g: number, b: number): string {
   const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   return `#${[clampByte(r), clampByte(g), clampByte(b)]
-    .map((x) => x.toString(16).padStart(2, '0'))
-    .join('')}`;
+    .map((x) => x.toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 /**
@@ -290,6 +293,6 @@ export function mixHex(from: string, to: string, t: number): string {
   return formatHexChannels(
     a[0] + (b[0] - a[0]) * k,
     a[1] + (b[1] - a[1]) * k,
-    a[2] + (b[2] - a[2]) * k
+    a[2] + (b[2] - a[2]) * k,
   );
 }

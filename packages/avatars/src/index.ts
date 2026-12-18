@@ -7,5 +7,5 @@ export {
   type BotAvatarProps,
   contrastInkForColor,
   default,
-} from './BotAvatar';
-export * from './bot';
+} from "./BotAvatar";
+export * from "./bot";

@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   type CSSProperties,
@@ -10,7 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
-} from 'react';
+} from "react";
 import {
   type AvatarTheme,
   DEFAULT_EYEWEAR,
@@ -19,38 +19,38 @@ import {
   renderEyewear,
   renderTopper,
   type TopperId,
-} from './bot/accessories';
-import { type Block, blockAt, defaultCycle, offsetOf } from './bot/cycles';
-import { NOTIF_BLUE } from './bot/decor';
-import { BotEngine, type BotFrame } from './bot/engine';
+} from "./bot/accessories";
+import { type Block, blockAt, defaultCycle, offsetOf } from "./bot/cycles";
+import { NOTIF_BLUE } from "./bot/decor";
+import { BotEngine, type BotFrame } from "./bot/engine";
 import {
   type BotExpression,
   DEFAULT_EXPRESSION,
   EXPRESSION_BY_ID,
-} from './bot/expressions';
+} from "./bot/expressions";
 import {
   DEFAULT_FACE_STYLE,
   type FaceStyleId,
   renderFaceLayer,
-} from './bot/face';
+} from "./bot/face";
 import {
   DEFAULT_FINISH,
   type FinishId,
   renderBodySurface,
   renderFinishDefs,
-} from './bot/finishes';
-import { type GazeScript, lookTarget, TURN_TIME } from './bot/gaze';
-import { clamp, easings } from './bot/math';
-import { DEMI_VIEWBOX, RAYON } from './bot/repere';
-import { type AgentStatus, statusToCycle } from './bot/seed';
+} from "./bot/finishes";
+import { type GazeScript, lookTarget, TURN_TIME } from "./bot/gaze";
+import { clamp, easings } from "./bot/math";
+import { DEMI_VIEWBOX, RAYON } from "./bot/repere";
+import { type AgentStatus, statusToCycle } from "./bot/seed";
 import {
   COLOR_BY_ID,
   DEFAULT_COLOR,
   DEFAULT_SHAPE,
   mixHex,
   SHAPE_BY_ID,
-} from './bot/skins';
-import { STATE_BY_ID, type StateId } from './bot/states';
+} from "./bot/skins";
+import { STATE_BY_ID, type StateId } from "./bot/states";
 
 /**
  * Props for the animated BotOS SVG avatar (`BotAvatar` / `BloubBot`).
@@ -150,7 +150,7 @@ export type BotAvatarProps = {
    * Accessible name for the root SVG (`role="img"`).
    * @default `"Animated bot avatar"`
    */
-  'aria-label'?: string;
+  "aria-label"?: string;
 
   /**
    * Freeze rendering at this time (seconds since the current state started).
@@ -251,15 +251,15 @@ const R = RAYON;
 const VB = DEMI_VIEWBOX;
 const SCRIPT_MORPH = 1 / 60;
 
-const DARK_INK = '#141418';
-const LIGHT_INK = '#fafafa';
+const DARK_INK = "#141418";
+const LIGHT_INK = "#fafafa";
 
 /**
  * Compute contrasting face ink color from a 6-digit hex body color.
  * Returns dark ink on light bodies and crisp light ink on dark bodies.
  */
 export function contrastInkForColor(hex: string): string {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
   if (clean.length !== 6) return LIGHT_INK;
   const r = parseInt(clean.slice(0, 2), 16) / 255;
   const g = parseInt(clean.slice(2, 4), 16) / 255;
@@ -273,12 +273,12 @@ function usePrefersReducedMotion(override?: boolean): boolean {
   const [prefers, setPrefers] = useState<boolean>(() => {
     if (override !== undefined) return override;
     if (
-      typeof window === 'undefined' ||
-      typeof window.matchMedia !== 'function'
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
     ) {
       return false;
     }
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
 
   useEffect(() => {
@@ -287,24 +287,24 @@ function usePrefersReducedMotion(override?: boolean): boolean {
       return;
     }
     if (
-      typeof window === 'undefined' ||
-      typeof window.matchMedia !== 'function'
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
     ) {
       return;
     }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setPrefers(mq.matches);
     const onChange = (event: MediaQueryListEvent) => setPrefers(event.matches);
-    mq.addEventListener?.('change', onChange);
+    mq.addEventListener?.("change", onChange);
     return () => {
-      mq.removeEventListener?.('change', onChange);
+      mq.removeEventListener?.("change", onChange);
     };
   }, [override]);
 
   return override ?? prefers;
 }
 
-type Dot = BotFrame['dots'][number];
+type Dot = BotFrame["dots"][number];
 
 function dotAttrs(dot: Dot, ink: string, paper: string) {
   const fill =
@@ -340,11 +340,11 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       inkColor: inkColorProp,
       eyewear = DEFAULT_EYEWEAR,
       topper = DEFAULT_TOPPER,
-      theme = 'light',
+      theme = "light",
       darkModeGlasses = false,
       agentStatus,
-      paper = '#f9f9f9',
-      'aria-label': ariaLabel = 'Animated bot avatar',
+      paper = "#f9f9f9",
+      "aria-label": ariaLabel = "Animated bot avatar",
       frozenAt,
       reducedMotion: reducedMotionProp,
       cycle: cycleProp,
@@ -366,9 +366,9 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       () =>
         cycleProp ??
         (agentStatus ? statusToCycle(agentStatus) : defaultCycle().blocks),
-      [cycleProp, agentStatus]
+      [cycleProp, agentStatus],
     );
-    const effectiveState: StateId = stateProp ?? cycle[0]?.state ?? 'idle';
+    const effectiveState: StateId = stateProp ?? cycle[0]?.state ?? "idle";
     const effectivePlaying = playingProp ?? Boolean(agentStatus);
     const reducedMotion = usePrefersReducedMotion(reducedMotionProp);
     const isStatic = frozenAt !== undefined || reducedMotion;
@@ -376,14 +376,14 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
     const shapeRadii = SHAPE_BY_ID.get(shape)?.radii ?? null;
     const bodyHex =
       COLOR_BY_ID.get(color)?.hex ??
-      (color.startsWith('#') ? color : '#0a0a0c');
+      (color.startsWith("#") ? color : "#0a0a0c");
     const resolvedInkColor = inkColorProp ?? contrastInkForColor(bodyHex);
     const expression =
       EXPRESSION_BY_ID.get(expressionId) ?? (null as BotExpression | null);
 
     const svgRef = useRef<SVGSVGElement | null>(null);
     // useId is stable across SSR/hydration and scopes all SVG <defs> uniquely.
-    const uid = useId().replace(/:/g, '');
+    const uid = useId().replace(/:/g, "");
 
     const engineRef = useRef<BotEngine | null>(null);
     if (!engineRef.current) {
@@ -391,16 +391,19 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
         R,
         effectiveState,
         shapeRadii,
-        expression
+        expression,
       );
     }
-    const engine = engineRef.current;
 
-    const [frame, setFrame] = useState<BotFrame>(() =>
-      engine.sample(frozenAt ?? 0)
-    );
+    const [frame, setFrame] = useState<BotFrame>(() => {
+      const engine = engineRef.current;
+      if (!engine) {
+        throw new Error("BotEngine failed to initialize");
+      }
+      return engine.sample(frozenAt ?? 0);
+    });
 
-    const clock = useRef({
+    const clockRef = useRef({
       raf: 0,
       nextAt: Infinity,
       last: 0,
@@ -415,6 +418,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       scripted: false,
       block: blockProp,
       state: effectiveState,
+      stateProp,
       playing: effectivePlaying,
       elapsed: elapsedProp,
       cycle,
@@ -425,148 +429,193 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       shapeRadii,
       expression,
       paper,
+      onBlockChange,
+      onStateChange,
+      onElapsedChange,
     });
 
-    const c = clock.current;
-    c.block = blockProp;
-    c.playing = effectivePlaying;
-    c.elapsed = elapsedProp;
-    c.cycle = cycle;
-    c.follow = follow;
-    c.gaze = gaze;
-    c.frozenAt = frozenAt;
-    c.isStatic = isStatic;
-    c.paper = paper;
+    clockRef.current.block = blockProp;
+    clockRef.current.stateProp = stateProp;
+    clockRef.current.playing = effectivePlaying;
+    clockRef.current.elapsed = elapsedProp;
+    clockRef.current.cycle = cycle;
+    clockRef.current.follow = follow;
+    clockRef.current.gaze = gaze;
+    clockRef.current.frozenAt = frozenAt;
+    clockRef.current.isStatic = isStatic;
+    clockRef.current.paper = paper;
+    clockRef.current.onBlockChange = onBlockChange;
+    clockRef.current.onStateChange = onStateChange;
+    clockRef.current.onElapsedChange = onElapsedChange;
 
-    const setBlock = (i: number) => {
-      c.block = i;
-      onBlockChange?.(i);
-    };
-    const setState = (id: StateId) => {
-      c.state = id;
-      onStateChange?.(id);
-    };
-    const setElapsed = (v: number) => {
-      c.elapsed = v;
-      onElapsedChange?.(v);
-    };
+    const ctrl = useMemo(() => {
+      const setBlock = (i: number) => {
+        clockRef.current.block = i;
+        clockRef.current.onBlockChange?.(i);
+      };
+      const setState = (id: StateId) => {
+        clockRef.current.state = id;
+        clockRef.current.onStateChange?.(id);
+      };
+      const setElapsed = (v: number) => {
+        clockRef.current.elapsed = v;
+        clockRef.current.onElapsedChange?.(v);
+      };
 
-    function apply(i: number, from = 0) {
-      const b = c.cycle[i];
-      if (!b) {
-        c.nextAt = Infinity;
-        return;
-      }
-      c.blockStart = c.clock - from;
-      setElapsed(from);
-      setState(b.state);
-      engine.setState(b.state, c.clock);
-      c.nextAt = c.playing ? c.blockStart + b.duration : Infinity;
-    }
-
-    function goToBlock(i: number) {
-      setBlock(i);
-      apply(i);
-    }
-
-    function seek(index: number, offset = 0) {
-      if (c.block === index) {
-        apply(index, offset);
-        return;
-      }
-      c.pendingOffset = offset;
-      setBlock(index);
-    }
-
-    function rendAt(t: number) {
-      const blocs = c.cycle;
-      if (!blocs.length) return;
-      const { index } = blockAt(blocs, t);
-      if (index !== c.dernierBloc) {
-        const b = blocs[index]!;
+      const apply = (i: number, from = 0) => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        const b = c.cycle[i];
+        if (!b || !engine) {
+          c.nextAt = Infinity;
+          return;
+        }
+        c.blockStart = c.clock - from;
+        setElapsed(from);
         setState(b.state);
-        if (index < c.dernierBloc)
-          engine.reset(b.state, offsetOf(blocs, index));
-        else engine.setState(b.state, offsetOf(blocs, index));
-        c.dernierBloc = index;
-      }
-      setFrame(engine.sample(t));
-    }
+        engine.setState(b.state, c.clock);
+        c.nextAt = c.playing ? c.blockStart + b.duration : Infinity;
+      };
 
-    useImperativeHandle(ref, () => ({ seek, rendAt }), []);
+      const goToBlock = (i: number) => {
+        setBlock(i);
+        apply(i);
+      };
 
-    function onPointerMove(event: PointerEvent) {
-      if (event.pointerType === 'touch') return;
-      c.pointer = { x: event.clientX, y: event.clientY };
-    }
+      const seek = (index: number, offset = 0) => {
+        const c = clockRef.current;
+        if (c.block === index) {
+          apply(index, offset);
+          return;
+        }
+        c.pendingOffset = offset;
+        setBlock(index);
+      };
 
-    function onPointerLeave() {
-      c.pointer = null;
-    }
+      const rendAt = (t: number) => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        const blocs = c.cycle;
+        if (!blocs.length || !engine) return;
+        const { index } = blockAt(blocs, t);
+        if (index !== c.dernierBloc) {
+          const b = blocs[index];
+          if (b) {
+            setState(b.state);
+            if (index < c.dernierBloc)
+              engine.reset(b.state, offsetOf(blocs, index));
+            else engine.setState(b.state, offsetOf(blocs, index));
+            c.dernierBloc = index;
+          }
+        }
+        setFrame(engine.sample(t));
+      };
 
-    function release() {
-      if (!c.aiming) return;
-      engine.setLook(null, c.clock, TURN_TIME);
-      c.aiming = false;
-    }
+      const onPointerMove = (event: PointerEvent) => {
+        if (event.pointerType === "touch") return;
+        clockRef.current.pointer = { x: event.clientX, y: event.clientY };
+      };
 
-    function aim() {
-      if (!STATE_BY_ID.get(c.state)?.baseFace) {
-        release();
-        return;
-      }
-      const box = svgRef.current?.getBoundingClientRect();
-      if (!box || box.width === 0 || box.height === 0) return;
-      if (!c.aiming) c.turnSince = c.clock;
-      const demiLargeur = Math.max(1, window.innerWidth / 2);
-      const demiHauteur = Math.max(1, window.innerHeight / 2);
-      const pointer = c.pointer;
-      engine.setLook(
-        lookTarget({
-          nx: pointer
-            ? clamp(
-                (pointer.x - (box.left + box.width / 2)) / demiLargeur,
-                -1,
-                1
-              )
-            : 0,
-          ny: pointer
-            ? clamp(
-                (pointer.y - (box.top + box.height / 2)) / demiHauteur,
-                -1,
-                1
-              )
-            : 0,
-          tour: easings.easeOutQuint(
-            clamp((c.clock - c.turnSince) / TURN_TIME)
-          ),
-          pointer: pointer !== null,
-        }),
-        c.clock
-      );
-      c.aiming = true;
-    }
+      const onPointerLeave = () => {
+        clockRef.current.pointer = null;
+      };
 
-    function scriptedGaze(run: GazeScript) {
-      engine.setLook(run(c.clock - c.gazeSince), c.clock, SCRIPT_MORPH);
-    }
+      const release = () => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        if (!c.aiming || !engine) return;
+        engine.setLook(null, c.clock, TURN_TIME);
+        c.aiming = false;
+      };
 
-    function redrawStatic() {
-      if (!c.isStatic) return;
-      setFrame(engine.sample(c.frozenAt ?? 0));
-    }
+      const aim = () => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        if (!engine) return;
+        if (!STATE_BY_ID.get(c.state)?.baseFace) {
+          release();
+          return;
+        }
+        const box = svgRef.current?.getBoundingClientRect();
+        if (!box || box.width === 0 || box.height === 0) return;
+        if (!c.aiming) c.turnSince = c.clock;
+        const demiLargeur = Math.max(1, window.innerWidth / 2);
+        const demiHauteur = Math.max(1, window.innerHeight / 2);
+        const pointer = c.pointer;
+        engine.setLook(
+          lookTarget({
+            nx: pointer
+              ? clamp(
+                  (pointer.x - (box.left + box.width / 2)) / demiLargeur,
+                  -1,
+                  1,
+                )
+              : 0,
+            ny: pointer
+              ? clamp(
+                  (pointer.y - (box.top + box.height / 2)) / demiHauteur,
+                  -1,
+                  1,
+                )
+              : 0,
+            tour: easings.easeOutQuint(
+              clamp((c.clock - c.turnSince) / TURN_TIME),
+            ),
+            pointer: pointer !== null,
+          }),
+          c.clock,
+        );
+        c.aiming = true;
+      };
 
-    function detach() {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('pointermove', onPointerMove);
-      }
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('pointerleave', onPointerLeave);
-      }
-    }
+      const scriptedGaze = (run: GazeScript) => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        if (!engine) return;
+        engine.setLook(run(c.clock - c.gazeSince), c.clock, SCRIPT_MORPH);
+      };
+
+      const redrawStatic = () => {
+        const c = clockRef.current;
+        const engine = engineRef.current;
+        if (!c.isStatic || !engine) return;
+        setFrame(engine.sample(c.frozenAt ?? 0));
+      };
+
+      const detach = () => {
+        if (typeof window !== "undefined") {
+          window.removeEventListener("pointermove", onPointerMove);
+        }
+        if (typeof document !== "undefined") {
+          document.removeEventListener("pointerleave", onPointerLeave);
+        }
+      };
+
+      return {
+        setElapsed,
+        apply,
+        goToBlock,
+        seek,
+        rendAt,
+        onPointerMove,
+        onPointerLeave,
+        release,
+        aim,
+        scriptedGaze,
+        redrawStatic,
+        detach,
+      };
+    }, []);
+
+    useImperativeHandle(ref, () => ({ seek: ctrl.seek, rendAt: ctrl.rendAt }), [
+      ctrl,
+    ]);
 
     // Gaze script attach / release
     useLayoutEffect(() => {
+      const c = clockRef.current;
+      const engine = engineRef.current;
+      if (!engine) return;
       if (gaze) {
         c.gazeSince = c.clock;
         c.scripted = true;
@@ -580,91 +629,115 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
 
     // External block cursor
     useLayoutEffect(() => {
+      const c = clockRef.current;
       const from = c.pendingOffset;
       c.pendingOffset = 0;
-      apply(blockProp, from);
-      redrawStatic();
-    }, [blockProp]);
+      ctrl.apply(blockProp, from);
+      ctrl.redrawStatic();
+    }, [blockProp, ctrl]);
 
     // External state (frozen tiles / controlled state)
     useLayoutEffect(() => {
-      if (engine.state === effectiveState) return;
+      const c = clockRef.current;
+      const engine = engineRef.current;
+      if (!engine || engine.state === effectiveState) return;
       engine.setState(effectiveState, c.clock);
       c.state = effectiveState;
-      redrawStatic();
-    }, [effectiveState]);
+      ctrl.redrawStatic();
+    }, [effectiveState, ctrl]);
 
     // Playing toggle
     useLayoutEffect(() => {
-      if (effectivePlaying) apply(c.block, c.elapsed);
+      const c = clockRef.current;
+      if (effectivePlaying) ctrl.apply(c.block, c.elapsed);
       else c.nextAt = Infinity;
-    }, [effectivePlaying]);
+    }, [effectivePlaying, ctrl]);
 
     // Cycle changed
     useLayoutEffect(() => {
+      const c = clockRef.current;
+      const engine = engineRef.current;
       const blocks = cycle;
-      if (!blocks.length) {
+      if (!blocks.length || !engine) {
         c.nextAt = Infinity;
         return;
       }
       const i = Math.min(c.block, blocks.length - 1);
       if (i !== c.block) {
-        goToBlock(i);
-        redrawStatic();
+        ctrl.goToBlock(i);
+        ctrl.redrawStatic();
         return;
       }
-      if (blocks[i] && blocks[i]!.state !== engine.state && !stateProp) {
-        apply(i, 0);
-        redrawStatic();
+      const block = blocks[i];
+      if (!block) {
+        c.nextAt = Infinity;
         return;
       }
-      c.nextAt = c.playing ? c.blockStart + blocks[i]!.duration : Infinity;
-    }, [cycle]);
+      if (block.state !== engine.state && !c.stateProp) {
+        ctrl.apply(i, 0);
+        ctrl.redrawStatic();
+        return;
+      }
+      c.nextAt = c.playing ? c.blockStart + block.duration : Infinity;
+    }, [cycle, ctrl]);
 
     // Shape morph
     useLayoutEffect(() => {
-      if (c.shapeRadii === shapeRadii) return;
+      const c = clockRef.current;
+      const engine = engineRef.current;
+      if (!engine || c.shapeRadii === shapeRadii) return;
       c.shapeRadii = shapeRadii;
       engine.setShape(shapeRadii, c.clock);
-      redrawStatic();
-    }, [shapeRadii]);
+      ctrl.redrawStatic();
+    }, [shapeRadii, ctrl]);
 
     // Expression morph
     useLayoutEffect(() => {
-      if (c.expression === expression) return;
+      const c = clockRef.current;
+      const engine = engineRef.current;
+      if (!engine || c.expression === expression) return;
       c.expression = expression;
       engine.setExpression(expression, c.clock);
-      redrawStatic();
-    }, [expression]);
+      ctrl.redrawStatic();
+    }, [expression, ctrl]);
 
     // frozenAt / reducedMotion scrubbing
     useLayoutEffect(() => {
-      redrawStatic();
-    }, [frozenAt, reducedMotion]);
+      const engine = engineRef.current;
+      if (!isStatic || !engine) return;
+      setFrame(engine.sample(frozenAt ?? 0));
+    }, [isStatic, frozenAt]);
 
     // Pointer follow listeners
     useEffect(() => {
       const on = follow && !isStatic;
-      if (on && typeof window !== 'undefined' && typeof document !== 'undefined') {
-        window.addEventListener('pointermove', onPointerMove);
-        document.addEventListener('pointerleave', onPointerLeave);
+      if (
+        on &&
+        typeof window !== "undefined" &&
+        typeof document !== "undefined"
+      ) {
+        window.addEventListener("pointermove", ctrl.onPointerMove);
+        document.addEventListener("pointerleave", ctrl.onPointerLeave);
         return () => {
-          detach();
-          release();
+          ctrl.detach();
+          ctrl.release();
         };
       }
-      detach();
-      release();
+      ctrl.detach();
+      ctrl.release();
       return undefined;
-    }, [follow, isStatic]);
+    }, [follow, isStatic, ctrl]);
 
     // Animation loop (disabled in frozenAt still mode or prefers-reduced-motion)
     useEffect(() => {
+      const c = clockRef.current;
+      const engine = engineRef.current;
+      if (!engine) return;
       if (isStatic) {
-        setFrame(engine.sample(frozenAt ?? 0));
+        setFrame(engine.sample(c.frozenAt ?? 0));
         return;
       }
-      apply(c.block, c.elapsed);
+      ctrl.apply(c.block, c.elapsed);
 
       const tick = (ms: number) => {
         c.raf = requestAnimationFrame(tick);
@@ -674,28 +747,33 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
 
         if (c.playing) {
           if (c.clock >= c.nextAt && c.cycle.length) {
-            goToBlock((c.block + 1) % c.cycle.length);
+            ctrl.goToBlock((c.block + 1) % c.cycle.length);
           } else {
-            setElapsed(c.clock - c.blockStart);
+            ctrl.setElapsed(c.clock - c.blockStart);
           }
         }
 
-        if (c.follow) aim();
-        else if (c.gaze) scriptedGaze(c.gaze);
+        if (c.follow) ctrl.aim();
+        else if (c.gaze) ctrl.scriptedGaze(c.gaze);
 
         setFrame(engine.sample(c.clock));
       };
       c.raf = requestAnimationFrame(tick);
       return () => {
         cancelAnimationFrame(c.raf);
-        detach();
+        ctrl.detach();
       };
-    }, [isStatic]);
+    }, [isStatic, ctrl]);
 
     const simplify = size < 24;
 
-    const dots = frame.dots.map((dot, i) => (
-      <DotEl key={i} dot={dot} ink={bodyHex} paper={paper} />
+    const dots = frame.dots.map((dot) => (
+      <DotEl
+        key={`${dot.d ? "p" : "c"}-${dot.x}-${dot.y}-${dot.r}-${dot.color ?? ""}`}
+        dot={dot}
+        ink={bodyHex}
+        paper={paper}
+      />
     ));
 
     return (
@@ -723,13 +801,16 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
               x2={arc.grad.x2}
               y2={arc.grad.y2}
             >
-              {arc.grad.stops.map((stopColor, i) => (
-                <stop
-                  key={i}
-                  offset={i / (arc.grad.stops.length - 1)}
-                  stopColor={stopColor}
-                />
-              ))}
+              {arc.grad.stops.map((stopColor, i) => {
+                const offset = i / (arc.grad.stops.length - 1);
+                return (
+                  <stop
+                    key={`${arc.id}-stop-${offset}-${stopColor}`}
+                    offset={offset}
+                    stopColor={stopColor}
+                  />
+                );
+              })}
             </linearGradient>
           ))}
         </defs>
@@ -756,7 +837,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
             bodyHex,
             frame.bodyPath,
             uid,
-            frame.silhouette
+            frame.silhouette,
           )}
 
           {renderFaceLayer({
@@ -789,7 +870,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
 
         {frame.notif ? (
           <g data-layer="notif">
-            {frame.notch && finish !== 'liquid-glass' ? (
+            {frame.notch && finish !== "liquid-glass" ? (
               <circle
                 cx={frame.notch.x}
                 cy={frame.notch.y}
@@ -819,7 +900,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
         </g>
       </svg>
     );
-  }
+  },
 );
 
 /** Backwards-compatible alias for `BotAvatar`. */

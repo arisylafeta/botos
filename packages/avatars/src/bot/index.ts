@@ -14,34 +14,34 @@ export {
   TOPPER_OPTIONS,
   type TopperId,
   type TopperProps,
-} from './accessories';
+} from "./accessories";
 export {
   type Block,
   blockAt,
-  clampDuration,
   type Cycle,
+  clampDuration,
   defaultCycle,
-  makeBlock,
   MAX_BLOCK,
   MIN_BLOCK,
+  makeBlock,
   minDurationOf,
   offsetOf,
   STEP,
   totalDuration,
-} from './cycles';
+} from "./cycles";
 export {
   BotEngine,
   type BotFrame,
   type Look,
   type RenderedEye,
-} from './engine';
+} from "./engine";
 export {
   type BotExpression,
   DEFAULT_EXPRESSION,
   EXPRESSION_BY_ID,
-  type ExpressionId,
   EXPRESSIONS,
-} from './expressions';
+  type ExpressionId,
+} from "./expressions";
 export {
   DEFAULT_FACE_STYLE,
   FACE_STYLES,
@@ -49,34 +49,34 @@ export {
   type FaceStyleId,
   type HeadGaze,
   renderFaceLayer,
-} from './face';
+} from "./face";
 export {
   DEFAULT_FINISH,
   FINISHES,
   type FinishId,
   renderBodySurface,
   renderFinishDefs,
-} from './finishes';
-export type { GazeScript } from './gaze';
-export { DEMI_VIEWBOX, RAYON } from './repere';
+} from "./finishes";
+export type { GazeScript } from "./gaze";
+export { DEMI_VIEWBOX, RAYON } from "./repere";
 export {
   type AgentStatus,
   avatarFromSeed,
   type BotAvatarStyle,
   statusToCycle,
-} from './seed';
-export type { Silhouette } from './shape';
+} from "./seed";
+export type { Silhouette } from "./shape";
 export {
   type BotColor,
   type BotShape,
   COLOR_BY_ID,
-  type ColorId,
   COLORS,
+  type ColorId,
   DEFAULT_COLOR,
   DEFAULT_SHAPE,
   mixHex,
   SHAPE_BY_ID,
-  type ShapeId,
   SHAPES,
-} from './skins';
-export { POSES, SEQUENCE, STATE_BY_ID, type StateId, STATES } from './states';
+  type ShapeId,
+} from "./skins";
+export { POSES, SEQUENCE, STATE_BY_ID, STATES, type StateId } from "./states";

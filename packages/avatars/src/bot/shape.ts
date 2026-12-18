@@ -1,5 +1,5 @@
-import { lerp, r2, TAU } from './math';
-import { PROFILE_SAMPLES, type ProfileName, PROFILES } from './profiles';
+import { lerp, r2, TAU } from "./math";
+import { PROFILE_SAMPLES, PROFILES, type ProfileName } from "./profiles";
 
 export interface Point {
   x: number;
@@ -28,14 +28,14 @@ export interface Silhouette {
 
 const ANGLES = Array.from(
   { length: PROFILE_SAMPLES },
-  (_, i) => (i / PROFILE_SAMPLES) * TAU
+  (_, i) => (i / PROFILE_SAMPLES) * TAU,
 );
 const COS = ANGLES.map(Math.cos);
 const SIN = ANGLES.map(Math.sin);
 
 export function silhouette(
   name: ProfileName,
-  pose: Partial<Silhouette> = {}
+  pose: Partial<Silhouette> = {},
 ): Silhouette {
   return {
     radii: [...PROFILES[name]],
@@ -51,7 +51,7 @@ export function silhouette(
 /** Cercle parfait : sert de base neutre (point, bulle, cible de fondu). */
 export function circle(
   radius: number,
-  pose: Partial<Silhouette> = {}
+  pose: Partial<Silhouette> = {},
 ): Silhouette {
   return {
     radii: new Array(PROFILE_SAMPLES).fill(radius),
@@ -69,7 +69,7 @@ export function blend(
   a: Silhouette,
   b: Silhouette,
   t: number,
-  out?: Silhouette
+  out?: Silhouette,
 ): Silhouette {
   const dst = out ?? {
     radii: new Array<number>(PROFILE_SAMPLES),
@@ -99,7 +99,7 @@ export function blend(
 export function toPoints(
   s: Silhouette,
   scale: number,
-  out: Point[] = []
+  out: Point[] = [],
 ): Point[] {
   const cr = Math.cos(s.rot);
   const sr = Math.sin(s.rot);
@@ -127,14 +127,15 @@ export function toPoints(
  */
 export function closedPath(pts: Point[], tension = 1 / 6): string {
   const n = pts.length;
-  if (n < 3) return '';
-  const first = pts[0]!;
+  const first = pts[0];
+  if (n < 3 || !first) return "";
   let d = `M${r2(first.x)} ${r2(first.y)}`;
   for (let i = 0; i < n; i++) {
-    const p0 = pts[(i - 1 + n) % n]!;
-    const p1 = pts[i]!;
-    const p2 = pts[(i + 1) % n]!;
-    const p3 = pts[(i + 2) % n]!;
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    if (!p0 || !p1 || !p2 || !p3) continue;
     const c1x = p1.x + (p2.x - p0.x) * tension;
     const c1y = p1.y + (p2.y - p0.y) * tension;
     const c2x = p2.x - (p3.x - p1.x) * tension;
@@ -154,7 +155,7 @@ export function closedPath(pts: Point[], tension = 1 / 6): string {
 export function profileFromPolygon(
   poly: Point[],
   cx: number,
-  cy: number
+  cy: number,
 ): number[] {
   const radii = new Array<number>(PROFILE_SAMPLES).fill(0);
   const n = poly.length;
@@ -163,8 +164,9 @@ export function profileFromPolygon(
     const dy = SIN[k] ?? 0;
     let best = 0;
     for (let i = 0; i < n; i++) {
-      const a = poly[i]!;
-      const b = poly[(i + 1) % n]!;
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      if (!a || !b) continue;
       const ex = b.x - a.x;
       const ey = b.y - a.y;
       const den = dx * ey - dy * ex;
@@ -188,7 +190,7 @@ export function hullOfCircles(
   x2: number,
   y2: number,
   r2v: number,
-  steps = 96
+  steps = 96,
 ): Point[] {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -244,7 +246,7 @@ export function superellipseProfile(n: number, sx = 1, sy = 1): number[] {
  * ce qui donne les bosses du nuage sans booleen de path.
  */
 export function unionOfCirclesProfile(
-  circles: Array<{ x: number; y: number; r: number }>
+  circles: Array<{ x: number; y: number; r: number }>,
 ): number[] {
   const out = new Array<number>(PROFILE_SAMPLES).fill(0);
   for (let i = 0; i < PROFILE_SAMPLES; i++) {
@@ -280,9 +282,10 @@ function roundedPolygon(verts: Point[], rc: number, arcSteps = 10): Point[] {
     return Math.atan2(-dx / len, dy / len);
   };
   for (let i = 0; i < n; i++) {
-    const prev = verts[(i - 1 + n) % n]!;
-    const cur = verts[i]!;
-    const next = verts[(i + 1) % n]!;
+    const prev = verts[(i - 1 + n) % n];
+    const cur = verts[i];
+    const next = verts[(i + 1) % n];
+    if (!prev || !cur || !next) continue;
     const a0 = normal(prev, cur);
     const a1 = normal(cur, next);
     let d = a1 - a0;
@@ -301,7 +304,7 @@ export function regularPolygonProfile(
   sides: number,
   radius: number,
   rc: number,
-  rotationDeg = 0
+  rotationDeg = 0,
 ): number[] {
   const rot = (rotationDeg * Math.PI) / 180;
   const verts = Array.from({ length: sides }, (_, i) => {
@@ -314,11 +317,12 @@ export function regularPolygonProfile(
 
 /** Polyligne fermee exacte : garde les segments droits (contrairement a closedPath). */
 export function polyPath(pts: Point[], scale = 1): string {
-  if (pts.length < 3) return '';
-  let d = '';
+  if (pts.length < 3) return "";
+  let d = "";
   for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]!;
-    d += `${i === 0 ? 'M' : 'L'}${r2(p.x * scale)} ${r2(p.y * scale)}`;
+    const p = pts[i];
+    if (!p) continue;
+    d += `${i === 0 ? "M" : "L"}${r2(p.x * scale)} ${r2(p.y * scale)}`;
   }
   return `${d}Z`;
 }
