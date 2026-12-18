@@ -272,6 +272,8 @@ export function startHttpServer(deps: {
       }
       if (url.pathname === "/api/voice/calls") server.timeout(request, 30);
       if (url.pathname === "/api/voice/sessions") server.timeout(request, 30);
+      if (url.pathname === "/api/voice/live/calls") server.timeout(request, 30);
+      if (url.pathname === "/api/voice/live/events") server.timeout(request, 0);
       // The person's browser's routes wait on its computer for longer than Bun's 10 s: a cold open, a slow page. Kept
       // open for each route's own budget, so its answer, or its sentence, reaches the person (browser/routes.ts). A
       // Bot's browser's routes the same, for a start, a Stop waiting on the last of a recording, a slow page

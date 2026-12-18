@@ -241,9 +241,12 @@ if (import.meta.main) {
         // The API's addresses for dictation and voice, which wait on a provider.
         const dictation = TRANSCRIPTIONS.test(url.pathname);
         const voiceCall = VOICE_CALLS.test(url.pathname);
+        const liveVoiceCall = url.pathname === "/api/voice/live/calls";
+        const liveVoiceEvents = url.pathname === "/api/voice/live/events";
         if (dictation) server.timeout(request, DICTATION_HTTP_IDLE_SECONDS);
-        if (voiceCall || VOICE_SESSIONS.test(url.pathname))
+        if (voiceCall || VOICE_SESSIONS.test(url.pathname) || liveVoiceCall)
           server.timeout(request, 30);
+        if (liveVoiceEvents) server.timeout(request, 0);
 
         if (isApiCall(url.pathname)) {
           const target = SERVER + url.pathname + url.search;
@@ -278,7 +281,9 @@ if (import.meta.main) {
             headers: request.headers,
             body: request.body,
             redirect: "manual",
-            ...(dictation || voiceCall ? { signal: request.signal } : {}),
+            ...(dictation || voiceCall || liveVoiceCall || liveVoiceEvents
+              ? { signal: request.signal }
+              : {}),
             // @ts-expect-error duplex is required by fetch for a streamed body and is not yet typed.
             duplex: "half",
           });

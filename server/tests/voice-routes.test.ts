@@ -1,14 +1,20 @@
 import { expect, test } from "bun:test";
 import type { MiddlewareHandler } from "hono";
+import { WebSocketServer } from "ws";
 import type { AgentProfile } from "../src/agents/profile-types";
 import type { AppVariables } from "../src/auth/guards";
 import type { AgentChannel, ChannelStore } from "../src/channels/routes";
+import type { VoiceConfig } from "../src/voice/config";
+import { LiveSidebandRegistry } from "../src/voice/live-sideband";
 import {
   type VoiceConnection,
   VoiceError,
   type VoiceProvider,
 } from "../src/voice/provider";
-import { createVoiceRoutes as voiceRoutes } from "../src/voice/routes";
+import {
+  type LiveVoiceRouteDeps,
+  createVoiceRoutes as voiceRoutes,
+} from "../src/voice/routes";
 
 const profile: AgentProfile = {
   id: "agent-1",
@@ -391,4 +397,365 @@ test("voice resolves Learning for its authorized selected Bot before creating th
   );
   expect((await app.request("/calls", request())).status).toBe(200);
   expect(selected).toEqual(["agent-1"]);
+});
+
+const liveVoiceConfig: VoiceConfig = {
+  provider: "openai-live",
+  model: "gpt-live-1.1",
+  apiKey: "sk-live-secret",
+  voice: "marin",
+};
+
+async function startMockSidebandServer() {
+  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await new Promise<void>((resolve) => {
+    wss.once("listening", () => resolve());
+  });
+  const address = wss.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Failed to bind mock WebSocketServer");
+  }
+  const sockets: Array<import("ws").WebSocket> = [];
+  wss.on("connection", (ws) => {
+    sockets.push(ws);
+  });
+  return {
+    wsBaseUrl: `ws://127.0.0.1:${address.port}`,
+    sockets,
+    async close() {
+      for (const client of wss.clients) {
+        try {
+          client.terminate();
+        } catch {
+          // Ignore close errors in test teardown.
+        }
+      }
+      for (const socket of sockets) {
+        try {
+          socket.terminate();
+        } catch {
+          // Ignore close errors in test teardown.
+        }
+      }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 250);
+        wss.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    },
+  };
+}
+
+function liveRequest(
+  body: unknown = { botId: profile.id, sdp },
+  extraHeaders: Record<string, string> = {},
+): RequestInit {
+  return {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-openbot-voice": "1",
+      ...extraHeaders,
+    },
+    body: JSON.stringify(body),
+  };
+}
+
+test("GET /live/config reports disabled when unconfigured and model metadata when configured", async () => {
+  const disabledApp = voiceRoutes(user, undefined, channels, {
+    get: async () => profile,
+  });
+  const disabledRes = await disabledApp.request("/live/config");
+  expect(disabledRes.status).toBe(200);
+  expect(disabledRes.headers.get("cache-control")).toBe("no-store");
+  expect(await disabledRes.json()).toEqual({ enabled: false });
+
+  const enabledApp = voiceRoutes(
+    user,
+    undefined,
+    channels,
+    { get: async () => profile },
+    undefined,
+    undefined,
+    {
+      config: liveVoiceConfig,
+      brainModel: "google/gemini-2.5-flash",
+      createBrainRunner: () => async () => "ok",
+    },
+  );
+  const enabledRes = await enabledApp.request("/live/config");
+  expect(enabledRes.status).toBe(200);
+  expect(enabledRes.headers.get("cache-control")).toBe("no-store");
+  expect(await enabledRes.json()).toEqual({
+    enabled: true,
+    model: "gpt-live-1.1",
+    brainModel: "google/gemini-2.5-flash",
+  });
+});
+
+test("POST /live/calls connects, never leaks sessionId, rejects missing bot with 404, and guards concurrent handshakes with 409", async () => {
+  const server = await startMockSidebandServer();
+  const registry = new LiveSidebandRegistry();
+  const firstStarted = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
+  let connectCount = 0;
+
+  const liveProvider: VoiceProvider = {
+    transport: "webrtc",
+    connect: async (input) => {
+      connectCount += 1;
+      expect(input.sdp).toBe(sdp);
+      expect(input.agentName).toBe(profile.name);
+      if (connectCount === 1) {
+        firstStarted.resolve();
+        await releaseFirst.promise;
+      }
+      return {
+        transport: "webrtc",
+        sdp,
+        sessionId: `upstream-secret-session-${connectCount}`,
+      };
+    },
+  };
+
+  const liveDeps: LiveVoiceRouteDeps = {
+    config: liveVoiceConfig,
+    provider: liveProvider,
+    registry,
+    wsBaseUrl: server.wsBaseUrl,
+    createBrainRunner: () => async () => "Done.",
+  };
+
+  try {
+    // Missing bot returns 404 before touching provider.
+    const missingBotApp = voiceRoutes(
+      user,
+      undefined,
+      channels,
+      { get: async () => null },
+      undefined,
+      undefined,
+      liveDeps,
+    );
+    expect(
+      (await missingBotApp.request("/live/calls", liveRequest())).status,
+    ).toBe(404);
+    expect(connectCount).toBe(0);
+
+    const app = voiceRoutes(
+      user,
+      undefined,
+      channels,
+      { get: async () => profile },
+      undefined,
+      undefined,
+      liveDeps,
+    );
+
+    const firstCallPromise = app.request("/live/calls", liveRequest());
+    await firstStarted.promise;
+
+    // Second concurrent handshake for the same user gets 409.
+    const concurrentRes = await app.request("/live/calls", liveRequest());
+    expect(concurrentRes.status).toBe(409);
+
+    releaseFirst.resolve();
+    const firstRes = await firstCallPromise;
+    expect(firstRes.status).toBe(200);
+    expect(firstRes.headers.get("cache-control")).toBe("no-store");
+    const rawText = await firstRes.text();
+    expect(rawText).not.toContain("upstream-secret-session");
+    const body = JSON.parse(rawText) as {
+      transport: string;
+      sdp: string;
+      callId: string;
+    };
+    expect(body.transport).toBe("webrtc");
+    expect(body.sdp).toBe(sdp);
+    expect(typeof body.callId).toBe("string");
+    expect(body.callId.length).toBeGreaterThan(0);
+
+    // After the first handshake finishes, the slot is released.
+    const secondRes = await app.request("/live/calls", liveRequest());
+    expect(secondRes.status).toBe(200);
+    expect(registry.size).toBe(1);
+  } finally {
+    registry.closeAll();
+    await server.close();
+  }
+});
+
+test("DELETE /live/calls/:callId returns 204 for owner and 404 for non-owner or missing callId", async () => {
+  const server = await startMockSidebandServer();
+  const registry = new LiveSidebandRegistry();
+  const dynamicUser: MiddlewareHandler<{ Variables: AppVariables }> = async (
+    context,
+    next,
+  ) => {
+    const userId = context.req.header("x-test-user") ?? actor.id;
+    context.set("actor", { ...actor, id: userId });
+    await next();
+  };
+
+  const app = voiceRoutes(
+    dynamicUser,
+    undefined,
+    channels,
+    { get: async () => profile },
+    undefined,
+    undefined,
+    {
+      config: liveVoiceConfig,
+      registry,
+      wsBaseUrl: server.wsBaseUrl,
+      provider: {
+        transport: "webrtc",
+        connect: async () => ({
+          transport: "webrtc",
+          sdp,
+          sessionId: "sess-delete-test",
+        }),
+      },
+      createBrainRunner: () => async () => "ok",
+    },
+  );
+
+  try {
+    const createRes = await app.request(
+      "/live/calls",
+      liveRequest({ botId: profile.id, sdp }, { "x-test-user": "user-1" }),
+    );
+    expect(createRes.status).toBe(200);
+    const { callId } = (await createRes.json()) as { callId: string };
+
+    // Non-owner gets 404 (no enumeration).
+    const otherDelete = await app.request(`/live/calls/${callId}`, {
+      method: "DELETE",
+      headers: { "x-openbot-voice": "1", "x-test-user": "user-2" },
+    });
+    expect(otherDelete.status).toBe(404);
+    expect(registry.size).toBe(1);
+
+    // Missing callId gets 404.
+    const missingDelete = await app.request("/live/calls/does-not-exist", {
+      method: "DELETE",
+      headers: { "x-openbot-voice": "1", "x-test-user": "user-1" },
+    });
+    expect(missingDelete.status).toBe(404);
+
+    // Owner gets 204 and tears down session.
+    const ownerDelete = await app.request(`/live/calls/${callId}`, {
+      method: "DELETE",
+      headers: { "x-openbot-voice": "1", "x-test-user": "user-1" },
+    });
+    expect(ownerDelete.status).toBe(204);
+    expect(registry.size).toBe(0);
+  } finally {
+    registry.closeAll();
+    await server.close();
+  }
+});
+
+test("GET /live/events streams initial state snapshot, delivers live events, and returns 404 for non-owner", async () => {
+  const server = await startMockSidebandServer();
+  const registry = new LiveSidebandRegistry();
+  const dynamicUser: MiddlewareHandler<{ Variables: AppVariables }> = async (
+    context,
+    next,
+  ) => {
+    const userId = context.req.header("x-test-user") ?? actor.id;
+    context.set("actor", { ...actor, id: userId });
+    await next();
+  };
+
+  const app = voiceRoutes(
+    dynamicUser,
+    undefined,
+    channels,
+    { get: async () => profile },
+    undefined,
+    undefined,
+    {
+      config: liveVoiceConfig,
+      registry,
+      wsBaseUrl: server.wsBaseUrl,
+      provider: {
+        transport: "webrtc",
+        connect: async () => ({
+          transport: "webrtc",
+          sdp,
+          sessionId: "sess-sse-test",
+        }),
+      },
+      createBrainRunner: () => async () => "Final spoken answer.",
+    },
+  );
+
+  try {
+    const createRes = await app.request(
+      "/live/calls",
+      liveRequest({ botId: profile.id, sdp }, { "x-test-user": "user-1" }),
+    );
+    expect(createRes.status).toBe(200);
+    const { callId } = (await createRes.json()) as { callId: string };
+
+    // Non-owner gets 404.
+    const forbiddenSse = await app.request(`/live/events?callId=${callId}`, {
+      headers: { "x-test-user": "user-2" },
+    });
+    expect(forbiddenSse.status).toBe(404);
+
+    // Owner receives SSE stream with immediate initial state snapshot.
+    const abort = new AbortController();
+    const sseRes = await app.request(`/live/events?callId=${callId}`, {
+      headers: { "x-test-user": "user-1" },
+      signal: abort.signal,
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get("content-type")).toBe(
+      "text/event-stream; charset=utf-8",
+    );
+    expect(sseRes.headers.get("cache-control")).toBe("no-store");
+    expect(sseRes.headers.get("x-accel-buffering")).toBe("no");
+
+    const reader = sseRes.body?.getReader();
+    expect(reader).toBeDefined();
+    const decoder = new TextDecoder();
+
+    const firstChunk = await reader?.read();
+    const firstText = decoder.decode(firstChunk?.value);
+    expect(firstText).toContain('data: {"kind":"state","state":"LISTENING"}');
+
+    // Trigger a live delegation event from the mock sideband WS.
+    const ws = server.sockets[0];
+    expect(ws).toBeDefined();
+    ws?.send(
+      JSON.stringify({
+        type: "session.delegation.created",
+        delegation: { id: "del-1", transcript: "Summarize status" },
+      }),
+    );
+
+    let collected = "";
+    const deadline = Date.now() + 2_000;
+    while (
+      Date.now() < deadline &&
+      !collected.includes("Final spoken answer.")
+    ) {
+      const next = await reader?.read();
+      if (!next || next.done) break;
+      collected += decoder.decode(next.value, { stream: true });
+    }
+    expect(collected).toContain('"state":"THINKING"');
+    expect(collected).toContain('"kind":"commentary"');
+    expect(collected).toContain("Final spoken answer.");
+
+    abort.abort();
+    await reader?.cancel();
+  } finally {
+    registry.closeAll();
+    await server.close();
+  }
 });

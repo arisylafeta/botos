@@ -27,12 +27,11 @@ import {
 import type { BotAccessCheck } from "./agents/profile-policy";
 import type { AgentProfileStore } from "./agents/profile-store";
 import { createAgentRoutes } from "./agents/routes";
-import { createApprovalRoutes } from "./approvals/routes";
 import { createReviewerGuidanceRoutes } from "./approvals/reviewer-guidance";
+import { createApprovalRoutes } from "./approvals/routes";
 import { createApprovalRuleDraftRoutes } from "./approvals/rule-translate";
 import type { RuleVocabulary } from "./approvals/rule-vocabulary";
 import type { ApprovalService } from "./approvals/service";
-import { type AuditVocabulary, createAuditAskRoutes } from "./audit-ask";
 import {
   type AuditEvent,
   type AuditEventType,
@@ -46,6 +45,7 @@ import {
   readAuditExportRows,
   recordAuditEvent,
 } from "./audit";
+import { type AuditVocabulary, createAuditAskRoutes } from "./audit-ask";
 import { createDevRequireUser } from "./auth/dev-actor";
 import {
   type AppVariables,
@@ -111,13 +111,13 @@ import type { IdentityStore } from "./identity/store";
 import { createIntelligenceClient } from "./intelligence-client";
 import { createCapturePassOrigin } from "./intelligence-gateway-proxy";
 import {
-  createLearningRoutes,
-  type LearningAdminDependencies,
-} from "./learning/routes";
-import {
   type LearningModelEndpoint,
   mountLearningModelEndpoint,
 } from "./learning/model-endpoint";
+import {
+  createLearningRoutes,
+  type LearningAdminDependencies,
+} from "./learning/routes";
 import {
   createPersonalLearningRoutes,
   type PersonalLearningRouteDeps,
@@ -192,9 +192,9 @@ import {
 } from "./user-instructions";
 import type { UserPreferencesStore } from "./user-preferences";
 import { userPreferencesRoutes } from "./user-preferences-routes";
-import { createVoiceProvider } from "./voice/provider";
-import { createVoiceRoutes } from "./voice/routes";
 import { createV2Routes } from "./v2";
+import { createVoiceProvider } from "./voice/provider";
+import { createVoiceRoutes, type LiveVoiceBrainFactory } from "./voice/routes";
 import type { VoiceSessionServices } from "./voice/session-routes";
 import {
   DIRECTORY_PATH as WEB_BOT_AUTH_DIRECTORY_PATH,
@@ -557,6 +557,14 @@ export function createApp(
       readers: GovernanceReaders;
       event: (id: string) => Promise<AuditEvent | null>;
     };
+    /**
+     * Live voice (`/api/voice/live/*`): Pi brain runner factory and model label injected from
+     * `server/src/index.ts` so `app.ts` never imports the runtime directly.
+     */
+    liveVoice?: {
+      createBrainRunner: LiveVoiceBrainFactory;
+      brainModel?: string;
+    };
   },
   /**
    * Whether to offer help self-hosting, which also hides it from a deployment that pays for
@@ -835,6 +843,15 @@ export function createApp(
       learning?.status
         ? async (agentId) =>
             (await learning.status?.(agentId))?.configured ?? false
+        : undefined,
+      config.voice?.provider === "openai-live" && coworker?.liveVoice
+        ? {
+            config: config.voice,
+            createBrainRunner: coworker.liveVoice.createBrainRunner,
+            ...(coworker.liveVoice.brainModel
+              ? { brainModel: coworker.liveVoice.brainModel }
+              : {}),
+          }
         : undefined,
     ),
   );

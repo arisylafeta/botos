@@ -1,0 +1,420 @@
+import { tryClient } from "@/lib/client";
+
+export type LiveVoiceState =
+  | "IDLE"
+  | "LISTENING"
+  | "THINKING"
+  | "PARTIAL"
+  | "INTERRUPTED"
+  | "ERROR";
+
+export type LiveVisualArtifact = {
+  type: "svg" | "html";
+  payload: string;
+};
+
+export type LiveVoiceEvent =
+  | {
+      kind: "state";
+      state: LiveVoiceState;
+      message?: string;
+      terminal?: boolean;
+    }
+  | {
+      kind: "commentary";
+      text: string;
+      final: boolean;
+      delegationId: string;
+    }
+  | {
+      kind: "visual";
+      artifact: LiveVisualArtifact;
+    };
+
+export type LiveVoiceConfig = {
+  enabled: boolean;
+  model?: string;
+  brainModel?: string;
+};
+
+export type ConnectLiveVoiceOptions = {
+  botId: string;
+  signal?: AbortSignal;
+  onEvent: (event: LiveVoiceEvent) => void;
+  onMicLevel?: (level: number) => void;
+  onError?: (error: Error) => void;
+};
+
+export type LiveVoiceSessionHandle = {
+  callId: string;
+  mute: (muted: boolean) => void;
+  close: () => void;
+};
+
+const ICE_GATHERING_TIMEOUT_MS = 2_000;
+
+export async function fetchLiveVoiceConfig(
+  signal?: AbortSignal,
+): Promise<LiveVoiceConfig> {
+  const response = await tryClient("/api/voice/live/config", {
+    method: "GET",
+    ...(signal ? { signal } : {}),
+  });
+  if (!response.ok) {
+    return { enabled: false };
+  }
+  const data = (await response.json().catch(() => null)) as {
+    enabled?: unknown;
+    model?: unknown;
+    brainModel?: unknown;
+  } | null;
+  if (data?.enabled !== true) {
+    return { enabled: false };
+  }
+  return {
+    enabled: true,
+    ...(typeof data.model === "string" ? { model: data.model } : {}),
+    ...(typeof data.brainModel === "string"
+      ? { brainModel: data.brainModel }
+      : {}),
+  };
+}
+
+async function readErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: unknown;
+    detail?: unknown;
+  } | null;
+  if (typeof body?.error === "string" && body.error.trim().length > 0) {
+    return body.error;
+  }
+  if (typeof body?.detail === "string" && body.detail.trim().length > 0) {
+    return body.detail;
+  }
+  return fallback;
+}
+
+async function waitForIceGathering(
+  peer: RTCPeerConnection,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (peer.iceGatheringState === "complete") return;
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      peer.removeEventListener("icegatheringstatechange", onStateChange);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    };
+    const onStateChange = () => {
+      if (peer.iceGatheringState === "complete") finish();
+    };
+    const timer = setTimeout(finish, ICE_GATHERING_TIMEOUT_MS);
+    peer.addEventListener("icegatheringstatechange", onStateChange);
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
+function parseSseData(block: string): LiveVoiceEvent | null {
+  const dataLines: string[] = [];
+  for (const rawLine of block.split(/\r?\n/)) {
+    if (!rawLine || rawLine.startsWith(":")) continue;
+    if (rawLine.startsWith("data:")) {
+      dataLines.push(rawLine.slice(5).trimStart());
+    }
+  }
+  if (dataLines.length === 0) return null;
+  try {
+    const parsed = JSON.parse(dataLines.join("\n")) as unknown;
+    if (!parsed || typeof parsed !== "object" || !("kind" in parsed)) {
+      return null;
+    }
+    const kind = (parsed as { kind?: unknown }).kind;
+    if (kind === "state" || kind === "commentary" || kind === "visual") {
+      return parsed as LiveVoiceEvent;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function connectLiveVoice(
+  options: ConnectLiveVoiceOptions,
+): Promise<LiveVoiceSessionHandle> {
+  if (typeof RTCPeerConnection === "undefined") {
+    throw new Error("This browser does not support WebRTC voice calls.");
+  }
+  options.signal?.throwIfAborted();
+
+  let stream: MediaStream | undefined;
+  let peer: RTCPeerConnection | undefined;
+  let audio: HTMLAudioElement | undefined;
+  let audioContext: AudioContext | undefined;
+  let meterRaf: number | undefined;
+  let muted = false;
+  let closed = false;
+  let callId: string | undefined;
+  let deleteSent = false;
+  const sseAbort = new AbortController();
+
+  const sendTeardownDelete = () => {
+    if (!callId || deleteSent) return;
+    deleteSent = true;
+    const targetCallId = callId;
+    void tryClient(
+      `/api/voice/live/calls/${encodeURIComponent(targetCallId)}`,
+      {
+        method: "DELETE",
+        keepalive: true,
+        headers: { "x-openbot-voice": "1" },
+      },
+    ).catch(() => {});
+  };
+
+  const onPageHide = () => {
+    sendTeardownDelete();
+  };
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener("pagehide", onPageHide);
+    options.signal?.removeEventListener("abort", onAbort);
+    sseAbort.abort();
+    sendTeardownDelete();
+    if (meterRaf !== undefined) {
+      cancelAnimationFrame(meterRaf);
+      meterRaf = undefined;
+    }
+    if (audioContext) {
+      void audioContext.close().catch(() => {});
+      audioContext = undefined;
+    }
+    peer?.close();
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    if (audio) {
+      audio.pause();
+      audio.srcObject = null;
+    }
+    options.onMicLevel?.(0);
+  };
+
+  const fail = (message: string) => {
+    if (closed) return;
+    close();
+    options.onError?.(new Error(message));
+  };
+
+  const onAbort = () => close();
+  options.signal?.addEventListener("abort", onAbort, { once: true });
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    if (closed || options.signal?.aborted) {
+      for (const track of stream.getTracks()) track.stop();
+      throw new DOMException("Call ended", "AbortError");
+    }
+
+    if (options.onMicLevel && typeof AudioContext !== "undefined") {
+      try {
+        audioContext = new AudioContext();
+        const source = audioContext.createMediaStreamSource(stream);
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        const tick = () => {
+          if (closed) return;
+          if (muted) {
+            options.onMicLevel?.(0);
+          } else {
+            analyser.getByteTimeDomainData(samples);
+            let sumSq = 0;
+            for (const sample of samples) {
+              const normalized = (sample - 128) / 128;
+              sumSq += normalized * normalized;
+            }
+            const rms = Math.sqrt(sumSq / samples.length);
+            options.onMicLevel?.(Math.min(1, rms * 4));
+          }
+          meterRaf = requestAnimationFrame(tick);
+        };
+        meterRaf = requestAnimationFrame(tick);
+      } catch {
+        // Audio meter is purely visual; never block the voice call.
+      }
+    }
+
+    peer = new RTCPeerConnection();
+    audio = new Audio();
+    audio.autoplay = true;
+    const player = audio;
+
+    peer.ontrack = ({ track, streams }) => {
+      if (closed) return;
+      const output = streams[0] ?? new MediaStream([track]);
+      player.srcObject = output;
+      void player
+        .play()
+        .catch(() =>
+          fail(
+            "Audio playback was blocked. Allow sound in your browser, then call again.",
+          ),
+        );
+    };
+
+    peer.onconnectionstatechange = () => {
+      if (
+        peer?.connectionState === "failed" ||
+        peer?.connectionState === "disconnected"
+      ) {
+        fail("The voice connection was lost. Tap call to reconnect.");
+      }
+    };
+
+    for (const track of stream.getAudioTracks()) {
+      peer.addTrack(track, stream);
+      track.onended = () =>
+        fail("The microphone disconnected. Check it and call again.");
+    }
+
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    await waitForIceGathering(peer, options.signal);
+
+    if (closed || options.signal?.aborted) {
+      throw new DOMException("Call ended", "AbortError");
+    }
+
+    const localSdp = peer.localDescription?.sdp ?? offer.sdp;
+    if (!localSdp) {
+      throw new Error("Could not prepare audio offer. Please try again.");
+    }
+
+    const callResponse = await tryClient("/api/voice/live/calls", {
+      method: "POST",
+      headers: { "x-openbot-voice": "1" },
+      body: { botId: options.botId, sdp: localSdp },
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+
+    if (!callResponse.ok) {
+      throw new Error(
+        await readErrorMessage(
+          callResponse,
+          "Could not connect the voice call. Please try again.",
+        ),
+      );
+    }
+
+    const answer = (await callResponse.json().catch(() => null)) as {
+      transport?: unknown;
+      sdp?: unknown;
+      callId?: unknown;
+    } | null;
+
+    if (
+      answer?.transport !== "webrtc" ||
+      typeof answer.sdp !== "string" ||
+      typeof answer.callId !== "string" ||
+      !answer.callId.trim()
+    ) {
+      throw new Error(
+        "The voice service returned an invalid connection. Please try again.",
+      );
+    }
+
+    callId = answer.callId;
+    window.addEventListener("pagehide", onPageHide);
+
+    if (closed || options.signal?.aborted) {
+      throw new DOMException("Call ended", "AbortError");
+    }
+
+    await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp });
+
+    const activeCallId = callId;
+    void (async () => {
+      try {
+        const eventsResponse = await tryClient(
+          `/api/voice/live/events?callId=${encodeURIComponent(activeCallId)}`,
+          {
+            method: "GET",
+            headers: { Accept: "text/event-stream" },
+            signal: sseAbort.signal,
+          },
+        );
+        if (!eventsResponse.ok || !eventsResponse.body) {
+          if (!closed) {
+            fail(
+              await readErrorMessage(
+                eventsResponse,
+                "Lost the live voice event stream.",
+              ),
+            );
+          }
+          return;
+        }
+        const reader = eventsResponse.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        try {
+          while (!closed) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const blocks = buffer.split(/\r?\n\r?\n/);
+            buffer = blocks.pop() ?? "";
+            for (const block of blocks) {
+              const event = parseSseData(block);
+              if (!event) continue;
+              options.onEvent(event);
+              if (event.kind === "state" && event.terminal) {
+                close();
+                return;
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      } catch (err) {
+        if (closed || sseAbort.signal.aborted) return;
+        fail(
+          err instanceof Error
+            ? err.message
+            : "The live voice stream ended unexpectedly.",
+        );
+      }
+    })();
+
+    const microphone = stream;
+    return {
+      callId: activeCallId,
+      mute(nextMuted: boolean) {
+        muted = nextMuted;
+        for (const track of microphone.getAudioTracks()) {
+          track.enabled = !nextMuted;
+        }
+        if (nextMuted) options.onMicLevel?.(0);
+      },
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
