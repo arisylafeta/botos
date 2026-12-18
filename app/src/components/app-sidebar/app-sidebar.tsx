@@ -16,6 +16,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
@@ -24,11 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import {
   Sidebar,
   SidebarContent,
@@ -41,6 +37,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
 import { untitledLine } from "@/lib/channels/label";
 import {
@@ -449,7 +446,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [hiddenExpanded, setHiddenExpanded] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const glassTheme = useGlassTheme();
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const term = normalizeChannelSearch(search);
@@ -491,7 +489,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     setSearchOpen((prev) => {
       const next = !prev;
       if (next) {
-        requestAnimationFrame(() => searchInputRef.current?.focus());
+        requestAnimationFrame(() =>
+          searchWrapRef.current?.querySelector("input")?.focus(),
+        );
       } else {
         changeSearch("");
       }
@@ -556,27 +556,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarGroup className="gap-0.5 py-0">
             {searchOpen || searching ? (
               <SidebarMenuItem className="pb-1.5">
-                <InputGroup className="h-8 rounded-full bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
-                  <InputGroupInput
-                    aria-label="Search conversations"
+                <div ref={searchWrapRef}>
+                  <GlassInput
                     aria-describedby={
                       searching ? "conversation-search-scope" : undefined
                     }
-                    onChange={(event) => changeSearch(event.target.value)}
+                    aria-label="Search conversations"
+                    className="w-full"
+                    clearLabel="Clear filter"
+                    key={glassTheme}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") {
                         setSearchOpen(false);
                         changeSearch("");
                       }
                     }}
+                    onValueChange={(value) => changeSearch(value)}
                     placeholder="Filter bots & chats…"
-                    ref={searchInputRef}
+                    size="sm"
+                    start={<IconSearch />}
                     value={search}
                   />
-                  <InputGroupAddon>
-                    <IconSearch className="size-3.5" />
-                  </InputGroupAddon>
-                </InputGroup>
+                </div>
               </SidebarMenuItem>
             ) : null}
             {/*

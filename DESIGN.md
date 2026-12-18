@@ -37,6 +37,7 @@ BotOS is a self-hosted, multi-agent workspace for builders and power users. The 
 - Check both Light and Dark themes at `1440px` and `390px` before finishing any UI slice.
 
 ## Do not
+- **No harsh blue focus borders on inputs:** Use liquid specular rim highlights + subtle glass lift (`liquid-field` / `chat-glass-focus`) instead of a hard blue outline ring.
 - **No big ambient background gradients** by default. Heavy 4-corner radial washes muddy dark mode and distract from avatars and content.
 - **No low-opacity (`<80%`) dropdowns or popovers** over scrolling text.
 - **No rectangular buttons** where circles or pills belong.

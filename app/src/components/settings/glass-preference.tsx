@@ -1,5 +1,5 @@
 import { IconDroplet, IconSparkles } from "@tabler/icons-react";
-import { SegmentedTabs } from "@/components/liquid";
+import { GlassTabs } from "@/components/liquid-glass";
 import {
   Item,
   ItemActions,
@@ -9,6 +9,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import {
   type GlassLevel,
   type ShimmerLevel,
@@ -30,6 +31,7 @@ const SHIMMER_LEVELS = [
 export function GlassPreference() {
   const { glassLevel, shimmerLevel, setGlassLevel, setShimmerLevel } =
     useGlassPreferences();
+  const glassTheme = useGlassTheme();
 
   return (
     <>
@@ -44,10 +46,12 @@ export function GlassPreference() {
           </ItemDescription>
         </ItemContent>
         <ItemActions className="max-sm:basis-full max-sm:pl-11">
-          <SegmentedTabs
+          <GlassTabs
             aria-label="Glass finish"
+            key={`glass-${glassTheme}`}
             onValueChange={setGlassLevel}
             options={GLASS_LEVELS}
+            size="sm"
             value={glassLevel}
           />
         </ItemActions>
@@ -64,10 +68,12 @@ export function GlassPreference() {
           </ItemDescription>
         </ItemContent>
         <ItemActions className="max-sm:basis-full max-sm:pl-11">
-          <SegmentedTabs
+          <GlassTabs
             aria-label="Shimmer and sheen"
+            key={`shimmer-${glassTheme}`}
             onValueChange={setShimmerLevel}
             options={SHIMMER_LEVELS}
+            size="sm"
             value={shimmerLevel}
           />
         </ItemActions>
