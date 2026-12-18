@@ -230,7 +230,7 @@ test("Cmd/Ctrl+K opens it, and empty it lists pages, Bots and five recent conver
   expect(document.activeElement).toBe(box());
 });
 
-test("a member never sees Admin; an admin does; the personal edition has no Memory or Admin", async () => {
+test("a member never sees Admin; an admin does; the personal edition has Memory and no Admin", async () => {
   await openMenu();
   expect(options("Pages")).not.toContain("Admin");
   cleanup();
@@ -244,7 +244,7 @@ test("a member never sees Admin; an admin does; the personal edition has no Memo
   await draw({ edition: "personal" });
   await pressShortcut();
   await within(document.body).findByRole("dialog", { name: "Command palette" });
-  expect(options("Pages")).not.toContain("Memory");
+  expect(options("Pages")).toContain("Memory");
   expect(options("Pages")).not.toContain("Admin");
 });
 

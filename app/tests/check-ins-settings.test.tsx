@@ -150,7 +150,6 @@ test("turning check-ins off for all Bots saves it and says so", async () => {
 
 test("in the personal edition, the switch reads the same and names no page", async () => {
   serving();
-  // No memory there, so no Memory page: see `offersMemory`.
   queryClient.setQueryData(deploymentKeys.capabilities(), {
     generativeUi: true,
     selfHostBanner: false,

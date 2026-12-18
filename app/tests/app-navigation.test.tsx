@@ -350,11 +350,12 @@ test("the owner of an organization is offered Admin and let into it, as an admin
 test("the personal edition has Admin, and nothing the team edition lacks", () => {
   const personal = navigationFor("admin", "personal");
   expect(personal.some((item) => item.to === "/admin")).toBe(true);
-  // Routines and Skills are in the main menu, as in the team edition. Memory isn't offered.
+  // Routines, Memory and Skills are in the main menu, as in the team edition.
   expect(personal.map((item) => item.id)).toEqual([
     "bots",
     "agents",
     "routines",
+    "memory",
     "skills",
     "connections",
     "admin",
@@ -365,6 +366,7 @@ test("the personal edition has Admin, and nothing the team edition lacks", () =>
     "bots",
     "agents",
     "routines",
+    "memory",
     "skills",
     "connections",
     "settings",

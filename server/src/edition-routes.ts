@@ -12,11 +12,10 @@ import type { Edition } from "./edition";
  * Team Bots, which a person's own screens read; the capability switches refuse what the edition
  * turns off.
  *
- * Memory is closed too: the personal edition has none (`editionHasMemory`), and its screens never
- * ask for it.
+ * Memory stays open in the personal edition too (`editionHasMemory`), backed by BotOS's own
+ * Postgres tables.
  */
 export const PERSONAL_CLOSED_ROUTES: readonly RegExp[] = [
-  "/api/memory",
   "/api/admin/people",
   "/api/admin/identity-providers",
   "/api/admin/enterprise",

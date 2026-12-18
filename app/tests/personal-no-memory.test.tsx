@@ -32,9 +32,8 @@ import { CHECK_INS_PATH, pathOf } from "./schedules-api";
 import { settleReactWork } from "./settle-react-work";
 
 /*
- * The personal edition offers no memory: OpenBot Desktop's local Intelligence is not licensed for
- * it. So no screen, row or link there leads to memory, and an address that used to open one opens
- * the nearest page that is there. The team edition keeps every one of them.
+ * BotOS offers Postgres-backed memory in both the personal and team editions, so every memory
+ * route, screen, and link opens memory in both editions.
  */
 
 beforeAll(() => GlobalRegistrator.register());
@@ -125,19 +124,16 @@ describe("an address that opened memory", () => {
     return { view, path: () => router.state.location.pathname };
   }
 
-  test("goes to the Bots page in the personal edition", async () => {
+  test("opens memory on its own page in the personal edition too", async () => {
     for (const at of ["/capabilities/memory", "/memory", "/settings/memory"]) {
       const { view, path } = await land("personal", at);
-      await waitFor(() => expect(path()).toBe("/bots"));
-      expect(await view.findByText("Bots")).toBeTruthy();
+      await waitFor(() => expect(path()).toBe("/memory"));
+      expect(await view.findByText("Memory")).toBeTruthy();
       cleanup();
     }
-  });
-
-  test("goes to the Bot's Routines, where its check-ins are, in the personal edition", async () => {
     const { view, path } = await land("personal", "/bots/expenses/memory");
-    await waitFor(() => expect(path()).toBe("/bots/expenses/routines"));
-    expect(await view.findByText("Routines")).toBeTruthy();
+    expect(await view.findByText("Bot memory")).toBeTruthy();
+    expect(path()).toBe("/bots/expenses/memory");
   });
 
   test("still opens memory in the team edition, on its own page", async () => {
@@ -178,7 +174,7 @@ function drawPage(edition: Edition, Page: ComponentType, at: string) {
 }
 
 describe("the Bots page", () => {
-  test("has Skills and no Memory under What your Bots learn in the personal edition", async () => {
+  test("has both Memory and Skills under What your Bots learn in the personal edition", async () => {
     servingNothing();
     // The page reads its search and navigates through its own route, mounted here at `$`.
     const search = spyOn(BotsRoute, "useSearch").mockImplementation(
@@ -194,8 +190,9 @@ describe("the Bots page", () => {
       expect(view.getByText("Skills").closest("a")?.getAttribute("href")).toBe(
         "/skills",
       );
-      expect(view.queryByText("Memory")).toBeNull();
-      expect(view.container.querySelector('a[href="/memory"]')).toBeNull();
+      expect(view.getByText("Memory").closest("a")?.getAttribute("href")).toBe(
+        "/memory",
+      );
     } finally {
       search.mockRestore();
     }

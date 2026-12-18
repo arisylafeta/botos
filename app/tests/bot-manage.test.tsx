@@ -260,20 +260,19 @@ test("Reset counts what it would delete, then deletes it when asked", async () =
 });
 
 /*
- * The personal edition has no memory (see `offersMemory`), so Reset promises none: neither the row
- * nor the notice it opens says the Bot remembers anything for you.
+ * BotOS offers memory in both personal and team editions (see `offersMemory`), so Reset names what
+ * a Bot remembers for you in both.
  */
-test("Reset promises no memory in the personal edition", async () => {
+test("Reset names what a Bot remembers for you in the personal edition too", async () => {
   servingResetPlan();
   const view = draw(BOT, {}, "personal");
   const row = view.getByRole("button", { name: /^Reset/ });
-  expect(row.textContent).toContain(
-    "Delete your conversations with it and its scheduled work.",
-  );
-  expect(row.textContent).not.toMatch(/remember|memor/i);
+  expect(row.textContent).toContain("what it remembers for you");
   fireEvent.click(row);
   expect(await view.findByText("1 conversation")).toBeTruthy();
-  expect(document.body.textContent).not.toMatch(/remember|memor/i);
+  expect(
+    view.getByText("Memories you told a Bot yourself are kept."),
+  ).toBeTruthy();
 });
 
 test("Reset still names what a Bot remembers for you in the team edition", async () => {

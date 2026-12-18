@@ -7,8 +7,8 @@ import {
   quoteMemoryContext,
 } from "../src/memory/ingestion";
 import { createMemoryRoutes } from "../src/memory/routes";
-import type { MemoryStore } from "../src/memory/store";
 import { createMemoryRuntime } from "../src/memory/runtime";
+import type { MemoryStore } from "../src/memory/store";
 import { memoryTools, offeredMemoryTools } from "../src/memory/tools";
 import {
   parseMemoryInput,
@@ -144,24 +144,29 @@ test("every memory tool can be offered to a remote Bot as JSON Schema", async ()
   ]);
 });
 
-test("a Bot in the personal edition is offered no memory tools, and in the team edition all four", () => {
-  // OpenBot Desktop's local Intelligence isn't licensed for memory, and its screens show none.
+test("a Bot is offered all four memory tools in both personal and team editions", () => {
+  // BotOS backs memory with its own Postgres tables in both editions.
   const options = {
     store: {} as MemoryStore,
     ingestion: {} as MemoryIngestion,
     ownerUserId: "u1",
     agentId: "bot",
   };
-  expect(offeredMemoryTools("personal", options)).toEqual([]);
-  expect(offeredMemoryTools("team", options).map((tool) => tool.name)).toEqual([
+  const expected = [
     "recall_personal_memory",
     "remember_personal_fact",
     "save_observed_memory",
     "forget_personal_memory",
-  ]);
+  ];
+  expect(
+    offeredMemoryTools("personal", options).map((tool) => tool.name),
+  ).toEqual(expected);
+  expect(offeredMemoryTools("team", options).map((tool) => tool.name)).toEqual(
+    expected,
+  );
 });
 
-test("the personal edition puts no memory in a Bot's turn and its sweep reads no source", async () => {
+test("both personal and team editions load memory for a Bot's turn and run the sweep", async () => {
   const calls: string[] = [];
   const parts = {
     defaults: {
@@ -186,10 +191,11 @@ test("the personal edition puts no memory in a Bot's turn and its sweep reads no
   } as unknown as Omit<Parameters<typeof createMemoryRuntime>[0], "edition">;
 
   const personal = createMemoryRuntime({ edition: "personal", ...parts });
-  expect(personal.loadForActor).toBeUndefined();
+  expect(await personal.loadForActor?.("u1")("bot")).toBe("Prefers mornings");
   await personal.sweep();
-  expect(calls).toEqual([]);
+  expect(calls).toEqual(["adopt u1 bot", "context", "sync", "mirror"]);
 
+  calls.length = 0;
   const team = createMemoryRuntime({ edition: "team", ...parts });
   expect(await team.loadForActor?.("u1")("bot")).toBe("Prefers mornings");
   await team.sweep();
