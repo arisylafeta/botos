@@ -14,11 +14,11 @@
 import "./chat-liquid.css";
 
 export const MINE_BUBBLE =
-  "chat-bubble-mine rounded-card! rounded-br-xs! px-3.5! py-2! text-base! leading-[1.6]!";
+  "chat-bubble-mine rounded-card! rounded-br-xs! px-3.5! py-2! text-sm! leading-[1.55]!";
 
 /** Somebody else's message in a group: soft neutral matte card, tight corner on their side. */
 export const THEIRS_BUBBLE =
-  "chat-bubble-bot rounded-card! rounded-bl-xs! px-3.5! py-2! text-base! leading-[1.6]!";
+  "chat-bubble-bot rounded-card! rounded-bl-xs! px-3.5! py-2! text-sm! leading-[1.55]!";
 
 /**
  * What Streamdown draws inside a Bot's prose, on the liquid surfaces.
@@ -55,8 +55,8 @@ const STREAMDOWN_SKIN = [
   "[&_[data-streamdown=code-block]_button]:rounded-xs [&_[data-streamdown=code-block]_button]:outline-none [&_[data-streamdown=code-block]_button]:focus-visible:ring-[3px] [&_[data-streamdown=code-block]_button]:focus-visible:ring-(--focus-ring)",
 ].join(" ");
 
-/** A Bot's prose in a soft neutral matte card with clean typography. */
-export const BOT_PROSE = `chat-bubble-bot text-base! leading-[1.6]! ${STREAMDOWN_SKIN}`;
+/** A Bot's prose rendered directly on the canvas (no bubble) at a compact 14px chat scale. */
+export const BOT_PROSE = `text-sm! leading-[1.6]! ${STREAMDOWN_SKIN}`;
 
 /** A small tag set inside a sentence: which app a message came through, which skill it used. */
 export const INLINE_TAG =
