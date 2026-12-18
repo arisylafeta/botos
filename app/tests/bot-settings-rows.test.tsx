@@ -190,7 +190,7 @@ test("someone who neither owns the Bot nor administers the deployment does not s
   expect(view.queryByText("Sharing")).toBeNull();
 });
 
-test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Setup and Agents, in that order", async () => {
+test("the personal edition shows Routines, Memory, Skills, Apps, Computer, Approvals, Setup and Agents, in that order", async () => {
   serving("admin");
   const served = global.fetch;
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
@@ -204,9 +204,10 @@ test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Se
   const titles = [
     ...view.container.querySelectorAll('[data-slot="item-title"]'),
   ].map((title) => title.textContent);
-  // Nothing else: no Memory (not offered), no Sharing (nobody to share with), no Reaching you.
+  // Nothing else: no Sharing (nobody to share with), no Reaching you.
   expect(titles).toEqual([
     "Routines",
+    "Memory",
     "Skills",
     "Apps",
     "Computer",
@@ -214,7 +215,7 @@ test("the personal edition shows Routines, Skills, Apps, Computer, Approvals, Se
     "Setup",
     "Agents",
   ]);
-  expect(view.container.querySelector('a[href$="/memory"]')).toBeNull();
+  expect(view.container.querySelector('a[href$="/memory"]')).toBeTruthy();
 });
 
 test("the team edition keeps the order, with Memory, then Sharing and Reaching you after Setup", async () => {

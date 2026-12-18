@@ -608,25 +608,20 @@ describe("OpenDots screens", () => {
   });
 });
 
-/** The personal edition has no memory: OpenBot Desktop's local Intelligence isn't licensed for it. */
+/** BotOS offers Postgres-backed memory in the personal edition too. */
 describe("OpenDots in the personal edition", () => {
-  test("has no Memories row", async () => {
+  test("keeps the Memories row", async () => {
     edition = "personal";
     const { view } = draw("/");
     const workspace = await view.findByRole("navigation", {
       name: "Workspace",
     });
     await within(workspace).findByText("Routines");
-    await waitFor(() =>
-      expect(within(workspace).queryByText("Memories")).toBeNull(),
-    );
-    expect(hrefs(view.container)).not.toContain("/s/memories");
-    expect(requests.some((request) => request.path === "/api/memory")).toBe(
-      false,
-    );
+    expect(await within(workspace).findByText("Memories")).toBeTruthy();
+    expect(hrefs(view.container)).toContain("/s/memories");
   });
 
-  test("sends the Memories screen home", async () => {
+  test("opens the Memories screen", async () => {
     edition = "personal";
     const Screen = opendots.screens?.memories;
     if (!Screen) throw new Error("OpenDots has no memories screen");
@@ -651,8 +646,8 @@ describe("OpenDots in the personal edition", () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    expect(await view.findByText("OpenBot home")).toBeTruthy();
-    expect(router.state.location.pathname).toBe("/");
+    expect(await view.findByRole("heading", { name: "Memories" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/s/memories");
     expect(view.queryByRole("heading", { name: "Memories" })).toBeNull();
   });
 });

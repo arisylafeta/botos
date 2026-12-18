@@ -266,24 +266,19 @@ export async function askWhetherOpenBotAnswers(): Promise<void> {
  * Whether this deployment offers memory: what a person's Bots remember about them, and the apps a
  * Bot learns it from. Every memory screen, row and link reads this.
  *
- * NOT IN THE PERSONAL EDITION. OpenBot Desktop runs a local Intelligence whose licence leaves memory
- * out, so the personal edition has no memory to show. Read from the edition, not from Intelligence's
- * entitlement: the server's entitlement read only chooses where memory is kept (Intelligence, or
- * OpenBot's own tables when Intelligence is unlicensed or unreachable), and it changes from one
- * minute to the next while Intelligence starts. A screen gated on it would come and go, and a team
- * deployment that keeps memory in its own tables would lose screens that work.
- *
- * An edition that could not be read is the team edition, as everywhere else.
+ * Enabled in both `team` and `personal` editions: BotOS stores memory in its own open-source
+ * Postgres tables rather than gating it on a desktop Intelligence licence. Matches
+ * `editionHasMemory` on the server (`server/src/edition.ts`).
  */
 export function offersMemory(
-  capabilities: Pick<DeploymentCapabilities, "edition"> | undefined,
+  _capabilities: Pick<DeploymentCapabilities, "edition"> | undefined,
 ): boolean {
-  return capabilities?.edition !== "personal";
+  return true;
 }
 
 /**
- * {@link offersMemory} for a component. False until the edition is known, so the personal edition
- * never draws a memory row for a moment or asks the server for memory it doesn't have.
+ * {@link offersMemory} for a component. Waits until deployment capabilities have loaded before
+ * showing memory UI or issuing memory requests.
  */
 export function useOffersMemory(): boolean {
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());

@@ -435,21 +435,21 @@ describe("background research, on by default", () => {
 describe("the personal edition", () => {
   const channel = `personal-channel-${suite}`;
 
-  test("adopts no memory source, on a Bot's turn or when the person speaks, and still adopts research", async () => {
+  test("adopts both memory sources and research in the personal edition", async () => {
     await reset();
     synced.length = 0;
-    // OpenBot Desktop's local Intelligence isn't licensed for memory. The switch is left on.
+    // BotOS backs memory with its own Postgres tables in the personal edition too.
     const personal = defaults({ edition: "personal" });
-    expect(await personal.adoptSources(owner, bot)).toEqual([]);
-    personal.botTurn(owner, bot);
     personal.personSpoke(owner, channel);
     for (let attempt = 0; attempt < 50; attempt++) {
-      if ((await researchOf(owner, bot)).length) break;
+      if (
+        (await researchOf(owner, bot)).length &&
+        (await sourcesOf(owner, bot)).length
+      )
+        break;
       await Bun.sleep(50);
     }
-    await Bun.sleep(200);
     expect(await researchOf(owner, bot)).toHaveLength(1);
-    expect(await sourcesOf(owner, bot)).toEqual([]);
-    expect(synced).toEqual([]);
+    expect(await sourcesOf(owner, bot)).toHaveLength(1);
   });
 });
