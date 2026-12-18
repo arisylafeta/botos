@@ -54,3 +54,11 @@ Check every change against:
 - Report **Blocker** and **Major** findings only. No praise, no style nitpicks, no filler.
 - Every finding MUST cite exact `file:line` and symbol/function name, state the concrete problem, and give the smallest clean fix.
 - End with a 1-line verdict: `APPROVE` or `REQUEST CHANGES (N blockers, M majors)`.
+
+## Second-Opinion CLI Review Protocol (Principal Engineer Escalation)
+- **Default:** The Principal Engineer reviews plans and PRs directly against this rubric.
+- **When to escalate:** Spin up external CLI reviewers when (a) the Principal Engineer judges a second opinion is warranted (high-risk architecture, security, concurrency, or subtle contract changes), or (b) the requesting agent specifies that Ari flagged the review as important.
+- **Required external reviewers when escalating:**
+  1. **Codex CLI (`codex exec --sandbox read-only`):** Always pass the **Astra 6.3** model flag (`-m <astra-6.3-model-slug>`). Never fall back silently to another model without flagging it.
+  2. **Claude CLI (`claude -p` read-only):** Run **Opus 5.5** (`--model <opus-5.5-model-id>`) alongside Codex for an independent cross-family critique. If either CLI is logged out or unavailable, report the gap explicitly instead of silently skipping it.
+
