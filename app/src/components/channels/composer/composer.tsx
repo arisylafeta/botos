@@ -153,7 +153,7 @@ const MAX_HEIGHT_PX = 220;
  * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
  * behind it; Home lays a wash of colour under the box and frosts it there.
  */
-const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-panel";
+const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-[26px]";
 
 /** The quiet controls in the box's bottom row: muted until pointed at. */
 const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";

@@ -31,11 +31,11 @@ export function ChannelItemContent({
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
-      {/* One 32px slot for every row so free-floating BotOS avatars sit cleanly without circular frames. */}
-      <div className="flex size-8 shrink-0 items-center justify-center">
+      {/* Compact 28px slot matching Grok Bot sidebar density so free-floating avatars stay crisp. */}
+      <div className="flex size-7 shrink-0 items-center justify-center">
         <ChannelAvatar
           participantIds={participantIds}
-          size={32}
+          size={28}
           typing={busy}
         />
       </div>

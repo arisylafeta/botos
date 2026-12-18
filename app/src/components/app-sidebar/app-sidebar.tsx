@@ -1,4 +1,10 @@
-import { IconLogout, IconPlus, IconSearch } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconLogout,
+  IconPlus,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -53,6 +59,7 @@ import {
   useWaitingInvitationCount,
 } from "@/lib/organizations/queries";
 import { relativeTimeShort } from "@/lib/relative-time";
+import { useHiddenChannels } from "@/lib/settings/hidden-channels";
 import {
   type MessageListEmphasis,
   useMessageListEmphasis,
@@ -440,12 +447,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [hiddenExpanded, setHiddenExpanded] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const term = normalizeChannelSearch(search);
   const debouncedTerm = normalizeChannelSearch(debouncedSearch);
   const searching = term.length > 0;
   const searchable = isChannelSearchable(term);
+  const { isHidden } = useHiddenChannels();
   /*
    * WHILE SEARCHING, THE ROSTER IS NOT ON SCREEN. Its rows and its pagination unmount, so nothing
    * pages through recent history looking for a match: the server searches all of it. Clearing the
@@ -465,32 +476,61 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     scrollRoot.current.scrollTop = rosterScroll.current;
     rosterScroll.current = null;
   }, [searching]);
-  const visibleChannels = pinnedFirst(channels.data ?? []);
+  const allChannels = pinnedFirst(channels.data ?? []);
+  const visibleChannels = allChannels.filter(
+    (channel) => !isHidden(channel.id),
+  );
+  const hiddenChannels = allChannels.filter((channel) => isHidden(channel.id));
   const animateOrder = (channels.data?.length ?? 0) <= MAX_ANIMATED_ROWS;
   const navigation = useNavigationItems();
   const { setOpenMobile } = useSidebar();
   // Opened with Cmd/Ctrl+K over the phone sidebar, the menu closes it before it navigates.
   useBeforeCommandNavigate(() => setOpenMobile(false));
 
+  const toggleSearch = () => {
+    setSearchOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        requestAnimationFrame(() => searchInputRef.current?.focus());
+      } else {
+        changeSearch("");
+      }
+      return next;
+    });
+  };
+
   return (
     <Sidebar variant="inset" {...props}>
-      <SidebarHeader className="h-13 justify-center p-2">
+      <SidebarHeader className="h-12 justify-center px-2 py-1.5">
         <SidebarMenu>
-          <SidebarMenuItem className="flex flex-row gap-1.5">
-            {/* The same hover as every other row in the sidebar, not the menu button's accent tint. */}
+          <SidebarMenuItem className="flex flex-row items-center gap-1.5">
+            {/* Compact top bar: quiet brand mark on the left, circular filter & new-chat actions on the right. */}
             <SidebarMenuButton
-              className="h-9 font-semibold text-base leading-tight tracking-[-0.02em]"
+              className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
                   <BrandName>{appConfig.brand.productName}</BrandName>
                 </Link>
               )}
             />
-            {/* A round 36px button as tall as the name beside it. */}
+            <Button
+              aria-expanded={searchOpen || searching}
+              aria-label="Filter conversations"
+              className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+              onClick={toggleSearch}
+              size="icon-sm"
+              variant={searchOpen || searching ? "secondary" : "ghost"}
+            >
+              {searchOpen || searching ? (
+                <IconX className="size-4" stroke={1.75} />
+              ) : (
+                <IconSearch className="size-4" stroke={1.75} />
+              )}
+            </Button>
             <Button
               aria-label="New conversation"
-              className="text-muted-foreground hover:text-foreground"
-              size="icon"
+              className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+              size="icon-sm"
               variant="ghost"
               render={(props) => (
                 <Link
@@ -502,7 +542,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 />
               )}
             >
-              <IconPlus className="size-[18px]" stroke={1.75} />
+              <IconPlus className="size-4" stroke={1.75} />
             </Button>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -513,23 +553,32 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ref={scrollRoot}
       >
         <SidebarMenu>
-          <SidebarGroup className="gap-px">
-            <SidebarMenuItem>
-              <InputGroup className="h-9 bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
-                <InputGroupInput
-                  aria-label="Search conversations"
-                  aria-describedby={
-                    searching ? "conversation-search-scope" : undefined
-                  }
-                  onChange={(event) => changeSearch(event.target.value)}
-                  placeholder="Search…"
-                  value={search}
-                />
-                <InputGroupAddon>
-                  <IconSearch />
-                </InputGroupAddon>
-              </InputGroup>
-            </SidebarMenuItem>
+          <SidebarGroup className="gap-0.5 py-0">
+            {searchOpen || searching ? (
+              <SidebarMenuItem className="pb-1.5">
+                <InputGroup className="h-8 rounded-full bg-[color-mix(in_oklch,var(--card)_50%,transparent)] text-sm dark:bg-(--glass-field-fill)">
+                  <InputGroupInput
+                    aria-label="Search conversations"
+                    aria-describedby={
+                      searching ? "conversation-search-scope" : undefined
+                    }
+                    onChange={(event) => changeSearch(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setSearchOpen(false);
+                        changeSearch("");
+                      }
+                    }}
+                    placeholder="Filter bots & chats…"
+                    ref={searchInputRef}
+                    value={search}
+                  />
+                  <InputGroupAddon>
+                    <IconSearch className="size-3.5" />
+                  </InputGroupAddon>
+                </InputGroup>
+              </SidebarMenuItem>
+            ) : null}
             {/*
              * What is searched, said while somebody types: names and the recent lines the rows
              * show, not every message of every conversation. One character is not searched at
@@ -582,6 +631,38 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     />
                   ))}
                 </AnimatePresence>
+                {hiddenChannels.length > 0 ? (
+                  <div className="mt-2 pt-1">
+                    <button
+                      aria-expanded={hiddenExpanded}
+                      className="flex w-full items-center justify-between rounded-full px-2.5 py-1.5 text-muted-foreground text-xs transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
+                      onClick={() => setHiddenExpanded((prev) => !prev)}
+                      type="button"
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <IconChevronDown
+                          className={`size-3.5 transition-transform duration-fast ${hiddenExpanded ? "rotate-0" : "-rotate-90"}`}
+                        />
+                        Hidden Bots
+                      </span>
+                      <span className="tabular-nums">
+                        {hiddenChannels.length}
+                      </span>
+                    </button>
+                    {hiddenExpanded ? (
+                      <div className="mt-0.5 flex flex-col gap-0.5">
+                        {hiddenChannels.map((channel) => (
+                          <ChannelRow
+                            emphasis={emphasis}
+                            key={channel.id}
+                            animateOrder={false}
+                            channel={channel}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {/* Never searching here: a search unmounts the roster, this with it. */}
                 <ChannelPagination
                   query={channels}

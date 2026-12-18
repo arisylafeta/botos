@@ -8,6 +8,7 @@ import {
 } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
 import { AiModelSection } from "@/components/settings/ai-connection";
+import { GlassPreference } from "@/components/settings/glass-preference";
 import { MessageListPreference } from "@/components/settings/message-list-preference";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
@@ -102,6 +103,8 @@ function RouteComponent() {
           </Item>
           <Separator />
           <SkinPicker />
+          <Separator />
+          <GlassPreference />
           <Separator />
           <MessageListPreference />
         </PageRows>

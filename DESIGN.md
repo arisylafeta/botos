@@ -1,0 +1,57 @@
+# Design Contract: BotOS
+
+## Product and feel
+BotOS is a self-hosted, multi-agent workspace for builders and power users. The mood is **calm, tactile, restrained, and crisp**, closer to **Grok Bot**'s quiet high-contrast dark workspace elevated with subtle Apple Liquid Glass chrome on floating controls. Avatars and conversation content carry the screen; chrome stays quiet.
+
+## Surfaces
+- **Web workspace (`app/`):** Tokens in [app/src/theme.css](app/src/theme.css) and [app/src/liquid.css](app/src/liquid.css); conversation surfaces in [app/src/components/channels/chat-liquid.css](app/src/components/channels/chat-liquid.css).
+- **Vendored WebGL kit (`app/src/components/liquid-glass/`):** Untouched MIT upstream. Customize only via props, `className`, CSS variables, or wrappers in `app/src/components/liquid/`.
+- **Avatars (`packages/avatars/`):** Free-floating 5B matte-3D / Liquid Glass SVGs (no circular avatar frames).
+
+## Shape and type
+- **Buttons:** Strictly **circles** (icon-only, `rounded-full`) or **pills** (labeled buttons, header chips, composer, `rounded-full`). No rectangular `rounded-xl` buttons.
+- **Surfaces:** Concentric radii from `--radius` (`10px`) in `liquid.css`: rows `10px–14px`, cards/bubbles `14px–16px`, popovers/menus `16px–20px`, dialogs `22px`.
+- **Typography:** Clean geometric sans for UI, tabular numerals for timestamps/counts, tight tracking on headings. Primary row titles `14px` medium; secondary previews and group labels `12px` muted.
+
+## Colour
+- **Tokens only:** Use semantic CSS tokens (`--background`, `--card`, `--popover`, `--foreground`, `--muted-foreground`, `--ring`, `--destructive`). Never hard-code hex colors in components.
+- **Calm neutral canvas:** Dark mode sits on a deep neutral charcoal canvas (not heavy multi-corner colour washes). Light mode sits on clean soft off-white.
+- **Single accent (`--ring`, `#3291FF` default):** Reserved for active/primary actions, unread dots, working indicators, and focus rings.
+- **Contrast floor:** Minimum `4.5:1` for all body and menu text in both light and dark modes.
+
+## Liquid Glass & Dropdown Legibility Rules
+1. **Glass only on floating chrome:** Apply blur, specular edge highlights (`inset 0 1px 0`), and depth shadows to floating controls (top header pills, composer, popovers, dropdowns, dialogs). Never smear glass across static content panes or stack glass-on-glass.
+2. **Dense Regular glass for text menus:** Popovers and dropdowns over text must use **high tint opacity** (`86%–92%` in dark, `84%–88%` in light) + strong blur (`24px–32px`) + `saturate(160%–180%)` + `1px` specular rim + deep shadow (`0 16px 40px rgb(0 0 0 / 0.55)`). Background text must never bleed through or visually collide with menu labels.
+3. **Scroll fade under floating chrome:** Scrolling transcripts and lists must use a soft `mask-image` fade under floating header/footer pills so text dissolves cleanly instead of clipping hard behind glass.
+4. **User-controllable Glass & Shimmer:** Expose Appearance settings for **Glass intensity** (`Matte`, `Subtle` default, `Liquid`) and **Shimmer / ambient glow** (off to high) via root CSS variables, and honor `prefers-reduced-transparency` / `prefers-reduced-motion`.
+
+## Components & Layout
+- **Sidebar top bar:** Clean, compact single row with circular `Search` (inline filter) and `+` (new conversation) buttons. No oversized hero header or redundant person block.
+- **Sidebar roster:** Dense rows (`~44–48px` height, `32px` free-floating avatar, 1-line name + 1-line truncated preview). Active row uses a quiet tonal pill fill (`--surface-selected`), no loud border.
+- **Hidden Bots:** Collapsible `Hidden Bots` section with count at the bottom of the sidebar so muted/archived bots stay out of the main list.
+- **Chat chrome:** Floating pill header (`[avatar] Name`), floating pill actions (`Share`, etc.), and a full-pill bottom composer with circular icon controls.
+
+## Do
+- Use curved splits, tonal contrast, and spacing instead of edge-to-edge `border-b` / `divide-y` rules.
+- Keep one primary action per view; make secondary actions quiet ghost/glass pills.
+- Check both Light and Dark themes at `1440px` and `390px` before finishing any UI slice.
+
+## Do not
+- **No big ambient background gradients** by default. Heavy 4-corner radial washes muddy dark mode and distract from avatars and content.
+- **No low-opacity (`<80%`) dropdowns or popovers** over scrolling text.
+- **No rectangular buttons** where circles or pills belong.
+- **No oversized sidebar rows or stacked glass-on-glass.**
+- **No edits inside `app/src/components/liquid-glass/`.**
+
+## Approved reference screens
+- **Grok Bot dark desktop workspace** (saved in design session): Reference for neutral dark canvas, compact sidebar density, `Hidden Bots` footer section, floating pill header with scroll fade, pill composer, and circular icon buttons.
+
+## Gates (checked by evaluator)
+1. **Zero text collision:** Open dropdowns/popovers over chat text have crisp, unobstructed legibility (`>= 4.5:1`).
+2. **Calm canvas:** No loud multi-corner gradient washes behind the sidebar or chat transcript in default mode.
+3. **Button geometry:** Every visible button is either a circle (`rounded-full`, 1:1) or a pill (`rounded-full`).
+4. **Sidebar density:** Rows are compact (`<= 52px`), top bar is single-row compact, and `Hidden Bots` collapses cleanly.
+5. **Responsive & dual-theme:** Clean layout with zero clipping or overflow at `1440px` and `390px` in both Light and Dark modes.
+
+## Decisions log
+- **2026-12-18:** Adopted Grok Bot restraint + Apple Liquid Glass floating-chrome principles; dropped heavy 4-corner default gradients; standardized circle/pill buttons; added dense-glass dropdown rule and user-controllable Glass/Shimmer settings.

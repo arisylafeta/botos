@@ -86,7 +86,7 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "liquid-float liquid-pop relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl data-[side=none]:data-starting-style:transform-none data-[side=none]:data-starting-style:opacity-100",
+            "liquid-float liquid-pop relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl p-1 data-[side=none]:data-starting-style:transform-none data-[side=none]:data-starting-style:opacity-100",
             className,
           )}
           {...props}

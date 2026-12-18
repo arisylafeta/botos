@@ -146,7 +146,7 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    --chat-wash-a: 34%;
+    --chat-wash-a: calc(14% * var(--glass-ambient-strength, 0));
     background: radial-gradient(
       30rem 15rem at 50% 42%,
       color-mix(in oklab, var(--ring) var(--chat-wash-a), transparent),
@@ -154,7 +154,7 @@
     );
   }
   .dark .chat-aurora {
-    --chat-wash-a: 40%;
+    --chat-wash-a: calc(16% * var(--glass-ambient-strength, 0));
   }
   @media (max-width: 767px) {
     .chat-aurora {
@@ -174,8 +174,8 @@
     inset: -4.5rem -6rem;
     z-index: -1;
     pointer-events: none;
-    --chat-wash-b: 24%;
-    --chat-wash-c: 19%;
+    --chat-wash-b: calc(12% * var(--glass-ambient-strength, 0));
+    --chat-wash-c: calc(10% * var(--glass-ambient-strength, 0));
     background:
       radial-gradient(
         46% 52% at 30% 50%,
@@ -197,8 +197,8 @@
       );
   }
   .dark .chat-aurora-tiles {
-    --chat-wash-b: 28%;
-    --chat-wash-c: 22%;
+    --chat-wash-b: calc(14% * var(--glass-ambient-strength, 0));
+    --chat-wash-c: calc(11% * var(--glass-ambient-strength, 0));
   }
   @media (max-width: 767px) {
     .chat-aurora-tiles {

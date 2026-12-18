@@ -22,21 +22,29 @@ export function ConversationHeader({
   return (
     <header
       className={cn(
-        "relative z-10 flex min-h-14 shrink-0 flex-row items-center justify-between gap-2 px-3 py-2 md:px-4",
+        "relative z-10 grid min-h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 md:grid-cols-[1fr_auto_1fr] md:px-4",
         className,
       )}
       data-slot="conversation-header"
       {...props}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center justify-start gap-2">
         <SidebarToggle />
-        {children}
       </div>
+      {children ? (
+        <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
+          {children}
+        </div>
+      ) : (
+        <div />
+      )}
       {actions ? (
-        <div className="flex shrink-0 flex-row items-center gap-2">
+        <div className="flex shrink-0 flex-row items-center justify-end gap-1.5">
           {actions}
         </div>
-      ) : null}
+      ) : (
+        <div />
+      )}
     </header>
   );
 }

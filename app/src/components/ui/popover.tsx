@@ -44,7 +44,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "liquid-float liquid-pop z-50 flex w-72 origin-(--transform-origin) flex-col gap-3 rounded-xl p-4 text-sm outline-hidden",
+            "liquid-float liquid-pop z-50 flex w-72 origin-(--transform-origin) flex-col gap-3 rounded-2xl p-4 text-sm outline-hidden",
             className,
           )}
           {...props}
