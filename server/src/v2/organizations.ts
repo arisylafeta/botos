@@ -10,10 +10,7 @@ import {
   type V2Variables,
 } from "./org";
 
-function defaultOrganization(
-  deps: V2Deps,
-  role: readonly string[] | string,
-) {
+function defaultOrganization(deps: V2Deps, role: readonly string[] | string) {
   const personal = deps.config.edition === "personal";
   return {
     id: DEFAULT_ORGANIZATION_ID,
@@ -313,9 +310,14 @@ export function createV2OrganizationRoutes(deps: V2Deps) {
 
   // POST /invitations
   routes.post("/invitations", async (c) =>
-    problem(c, 501, "Organization invitations are not enabled on this deployment.", {
-      code: "invitations_unavailable",
-    }),
+    problem(
+      c,
+      501,
+      "Organization invitations are not enabled on this deployment.",
+      {
+        code: "invitations_unavailable",
+      },
+    ),
   );
 
   // DELETE /invitations/:invitationId

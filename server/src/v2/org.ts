@@ -338,7 +338,9 @@ export function resolvePersonId(
 }
 
 /** Maps a v1 role (`"admin" | "user"`) to OpenAPI `PersonRoleAnswer`. */
-export function toPersonRole(roles: readonly string[] | string): "admin" | "member" {
+export function toPersonRole(
+  roles: readonly string[] | string,
+): "admin" | "member" {
   if (typeof roles === "string") {
     return roles === "admin" ? "admin" : "member";
   }

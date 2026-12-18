@@ -114,9 +114,7 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
   routes.get("/model-catalogue", async (c) => {
     const query = new URL(c.req.url).searchParams;
     const v1Path =
-      query.get("view") === "all"
-        ? "/api/models/available"
-        : "/api/models";
+      query.get("view") === "all" ? "/api/models/available" : "/api/models";
     const res = await delegateV1Json(c, deps, v1Path);
     if (!res.ok) return res.response;
     return c.json(res.data);
