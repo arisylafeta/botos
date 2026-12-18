@@ -72,6 +72,8 @@ export type ClientOptions = {
    * runtime's addresses (lib/organizations/current.ts, `organizationHeaders`).
    */
   headers?: Record<string, string>;
+  /** Keeps teardown requests alive during page unload (`pagehide`). */
+  keepalive?: boolean;
 };
 
 /**
@@ -116,6 +118,7 @@ async function send(path: string, options: ClientOptions): Promise<Response> {
     headers: Object.keys(headers).length === 0 ? undefined : headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.keepalive ? { keepalive: true } : {}),
   });
 }
 

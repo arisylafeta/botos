@@ -1,8 +1,18 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AgentProfileStore } from "../agents/profile-store";
+import type { AgentProfile } from "../agents/profile-types";
 import type { AppVariables } from "../auth/guards";
 import type { ChannelStore } from "../channels/routes";
+import type { VoiceConfig } from "./config";
+import { createOpenAiLiveProvider } from "./live-provider";
+import {
+  type LiveSidebandEvent,
+  LiveSidebandRegistry,
+  LiveSidebandSession,
+  type LiveSidebandSessionOptions,
+  type VoiceBrainRunner,
+} from "./live-sideband";
 import {
   isVoiceSdp,
   MAX_VOICE_SDP_BYTES,
@@ -16,9 +26,27 @@ import {
 } from "./session-routes";
 
 const VOICE_HANDSHAKE_TIMEOUT_MS = 20_000;
+const LIVE_SSE_KEEPALIVE_MS = 8_000;
 const ATTEMPT_WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const MAX_TRACKED_USERS = 1024;
+
+export type LiveVoiceBrainFactory = (input: {
+  actor: AppVariables["actor"];
+  botId: string;
+  profile: AgentProfile;
+}) => VoiceBrainRunner;
+
+export type LiveVoiceRouteDeps = {
+  config: VoiceConfig;
+  provider?: VoiceProvider;
+  registry?: LiveSidebandRegistry;
+  createBrainRunner: LiveVoiceBrainFactory;
+  brainModel?: string;
+  wsBaseUrl?: string;
+  createSession?: (options: LiveSidebandSessionOptions) => LiveSidebandSession;
+  keepaliveMs?: number;
+};
 
 export function createVoiceRoutes(
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>,
@@ -27,6 +55,7 @@ export function createVoiceRoutes(
   profiles?: Pick<AgentProfileStore, "get">,
   sessions?: VoiceSessionServices,
   learningForAgent?: (agentId: string) => Promise<boolean>,
+  live?: LiveVoiceRouteDeps,
 ) {
   const app = new Hono<{ Variables: AppVariables }>();
   const active = new Set<string>();
@@ -213,6 +242,340 @@ export function createVoiceRoutes(
       }
     },
   );
+  const liveRegistry = live?.registry ?? new LiveSidebandRegistry();
+  const liveProvider =
+    live && live.config.provider === "openai-live"
+      ? (live.provider ?? createOpenAiLiveProvider(live.config))
+      : undefined;
+  const liveEnabled = Boolean(liveProvider && live && profiles);
+  const keepaliveMs = live?.keepaliveMs ?? LIVE_SSE_KEEPALIVE_MS;
+
+  app.get("/live/config", (context) => {
+    context.header("Cache-Control", "no-store");
+    if (!liveEnabled || !live) {
+      return context.json({ enabled: false });
+    }
+    return context.json({
+      enabled: true,
+      model: live.config.model,
+      ...(live.brainModel ? { brainModel: live.brainModel } : {}),
+    });
+  });
+
+  app.post(
+    "/live/calls",
+    async (context, next) => {
+      context.header("Cache-Control", "no-store");
+      if (context.req.header("x-openbot-voice") !== "1") {
+        return context.json({ error: "Invalid voice request." }, 403);
+      }
+      if (!liveEnabled || !live || !liveProvider || !profiles) {
+        return context.json(
+          {
+            error:
+              "Live voice calls aren't set up yet. Ask an admin to turn them on.",
+          },
+          503,
+        );
+      }
+      await next();
+    },
+    bodyLimit({
+      maxSize: MAX_VOICE_SDP_BYTES,
+      onError: (context) =>
+        context.json({ error: "Voice connection request is too large." }, 413),
+    }),
+    async (context) => {
+      if (!liveEnabled || !live || !liveProvider || !profiles) {
+        return context.json(
+          {
+            error:
+              "Live voice calls aren't set up yet. Ask an admin to turn them on.",
+          },
+          503,
+        );
+      }
+      if (
+        context.req.header("content-type")?.split(";")[0]?.trim() !==
+        "application/json"
+      ) {
+        return context.json(
+          { error: "A JSON voice connection request is required." },
+          400,
+        );
+      }
+      const body: unknown = await context.req.json().catch(() => null);
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("botId" in body) ||
+        typeof body.botId !== "string" ||
+        !body.botId.trim() ||
+        body.botId.length > 256
+      ) {
+        return context.json(
+          { error: "A Bot and valid audio SDP are required." },
+          400,
+        );
+      }
+      const offer = "sdp" in body ? body.sdp : undefined;
+      if (!isVoiceSdp(offer)) {
+        return context.json(
+          { error: "A valid audio SDP offer is required." },
+          400,
+        );
+      }
+      const botId = body.botId.trim();
+      let profile: Awaited<ReturnType<AgentProfileStore["get"]>>;
+      try {
+        profile = await profiles.get(context.var.actor, botId);
+      } catch {
+        return context.json(
+          { error: "Couldn't load this Bot. Try again." },
+          503,
+        );
+      }
+      if (!profile || profile.deletedAt) {
+        return context.json({ error: "Couldn't find that Bot." }, 404);
+      }
+
+      const actor = context.var.actor;
+      if (!liveRegistry.reserveUser(actor.id)) {
+        return context.json(
+          {
+            error:
+              "A voice call is already connecting. Wait a moment and try again.",
+          },
+          409,
+        );
+      }
+
+      const timeout = new AbortController();
+      const timer = setTimeout(
+        () => timeout.abort(),
+        VOICE_HANDSHAKE_TIMEOUT_MS,
+      );
+      const signal = AbortSignal.any([context.req.raw.signal, timeout.signal]);
+      let session: LiveSidebandSession | undefined;
+      let registered = false;
+      try {
+        signal.throwIfAborted();
+        const connection = await connectWithCancellation(liveProvider, {
+          sdp: offer,
+          agentName: profile.name,
+          agentTitle: profile.title,
+          agentRole: profile.roleDescription,
+          userId: actor.id,
+          signal,
+        });
+        if (
+          connection.transport !== "webrtc" ||
+          !isVoiceSdp(connection.sdp) ||
+          typeof connection.sessionId !== "string" ||
+          connection.sessionId.trim().length === 0
+        ) {
+          throw new VoiceError(
+            "The voice service returned an invalid response.",
+          );
+        }
+        signal.throwIfAborted();
+        const brainRunner = live.createBrainRunner({ actor, botId, profile });
+        const sessionOptions: LiveSidebandSessionOptions = {
+          ownerUserId: actor.id,
+          sessionId: connection.sessionId,
+          apiKey: live.config.apiKey,
+          profile: {
+            agentName: profile.name,
+            agentTitle: profile.title,
+            agentRole: profile.roleDescription,
+          },
+          brainRunner,
+          ...(live.wsBaseUrl ? { wsBaseUrl: live.wsBaseUrl } : {}),
+        };
+        session = live.createSession
+          ? live.createSession(sessionOptions)
+          : new LiveSidebandSession(sessionOptions);
+        await session.attach();
+        signal.throwIfAborted();
+
+        let callId: string;
+        try {
+          callId = liveRegistry.register(session);
+          registered = true;
+        } catch (registerError) {
+          session.close();
+          return context.json(
+            {
+              error:
+                registerError instanceof VoiceError
+                  ? registerError.message
+                  : "The voice service is at capacity. Please try again shortly.",
+            },
+            429,
+          );
+        }
+
+        return context.json({
+          transport: "webrtc" as const,
+          sdp: connection.sdp,
+          callId,
+        });
+      } catch (error) {
+        if (session && !registered) {
+          session.close();
+        }
+        return signal.aborted
+          ? context.json(
+              {
+                error: "The call timed out or was cancelled. Try again.",
+              },
+              504,
+            )
+          : context.json(
+              {
+                error:
+                  error instanceof VoiceError
+                    ? error.message
+                    : "Couldn't start the call. Try again.",
+              },
+              502,
+            );
+      } finally {
+        clearTimeout(timer);
+        liveRegistry.releaseUser(actor.id);
+      }
+    },
+  );
+
+  app.delete("/live/calls/:callId", (context) => {
+    context.header("Cache-Control", "no-store");
+    if (context.req.header("x-openbot-voice") !== "1") {
+      return context.json({ error: "Invalid voice request." }, 403);
+    }
+    const callId = context.req.param("callId");
+    if (
+      !liveEnabled ||
+      !callId ||
+      !liveRegistry.close(callId, context.var.actor.id)
+    ) {
+      return context.json({ error: "Voice call not found." }, 404);
+    }
+    return context.body(null, 204);
+  });
+
+  app.get("/live/events", (context) => {
+    const callId = context.req.query("callId")?.trim();
+    if (!liveEnabled || !callId) {
+      return context.json({ error: "Voice call not found." }, 404);
+    }
+
+    const queued: LiveSidebandEvent[] = [];
+    let emitToStream: ((event: LiveSidebandEvent) => void) | null = null;
+    const sub = liveRegistry.subscribe(
+      callId,
+      context.var.actor.id,
+      (event) => {
+        if (emitToStream) {
+          emitToStream(event);
+        } else {
+          queued.push(event);
+        }
+      },
+    );
+
+    if (!sub.ok) {
+      if (sub.reason === "too_many_listeners") {
+        return context.json(
+          { error: "Too many active listeners for this voice call." },
+          429,
+        );
+      }
+      return context.json({ error: "Voice call not found." }, 404);
+    }
+
+    const encoder = new TextEncoder();
+    let closed = false;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      sub.unsubscribe();
+      context.req.raw.signal.removeEventListener("abort", onAbort);
+      if (streamController) {
+        try {
+          streamController.close();
+        } catch {
+          // Stream may already be closed or errored.
+        }
+        streamController = null;
+      }
+    };
+
+    const onAbort = () => cleanup();
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        streamController = controller;
+        const sendEvent = (event: LiveSidebandEvent) => {
+          if (closed) return;
+          try {
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+            );
+          } catch {
+            cleanup();
+            return;
+          }
+          if (event.kind === "state" && event.terminal) {
+            cleanup();
+          }
+        };
+
+        emitToStream = sendEvent;
+        for (const pending of queued.splice(0)) {
+          sendEvent(pending);
+        }
+
+        if (closed || context.req.raw.signal.aborted) {
+          cleanup();
+          return;
+        }
+
+        pingTimer = setInterval(() => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(": ping\n\n"));
+          } catch {
+            cleanup();
+          }
+        }, keepaliveMs);
+
+        context.req.raw.signal.addEventListener("abort", onAbort, {
+          once: true,
+        });
+      },
+      cancel() {
+        cleanup();
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  });
+
   return app;
 }
 

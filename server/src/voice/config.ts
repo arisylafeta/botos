@@ -1,5 +1,5 @@
 export type VoiceConfig = {
-  provider: "openai-realtime" | "xai-realtime";
+  provider: "openai-live" | "openai-realtime" | "xai-realtime";
   model: string;
   apiKey: string;
   voice: string;
@@ -9,21 +9,39 @@ export type VoiceConfig = {
 export function voiceConfig(
   environment: Record<string, string | undefined>,
 ): VoiceConfig | undefined {
-  const provider = environment.VOICE_PROVIDER?.trim();
-  const model = environment.VOICE_MODEL?.trim();
-  const apiKey = environment.VOICE_API_KEY?.trim();
-  const voice = environment.VOICE_NAME?.trim();
+  const provider =
+    environment.BOTOS_VOICE_PROVIDER?.trim() ||
+    environment.VOICE_PROVIDER?.trim();
+  const model =
+    environment.BOTOS_VOICE_MODEL?.trim() || environment.VOICE_MODEL?.trim();
+  const apiKey =
+    environment.BOTOS_VOICE_API_KEY?.trim() ||
+    environment.VOICE_API_KEY?.trim();
+  const voice =
+    environment.BOTOS_VOICE_NAME?.trim() || environment.VOICE_NAME?.trim();
   if (!provider && !model && !apiKey && !voice) return undefined;
-  if (provider !== "openai-realtime" && provider !== "xai-realtime") {
-    throw new Error("VOICE_PROVIDER must be openai-realtime or xai-realtime.");
+  if (
+    provider !== "openai-live" &&
+    provider !== "openai-realtime" &&
+    provider !== "xai-realtime"
+  ) {
+    throw new Error(
+      "VOICE_PROVIDER must be openai-live, openai-realtime, or xai-realtime.",
+    );
   }
-  if (!model || !apiKey) {
-    throw new Error("VOICE_MODEL and VOICE_API_KEY are required.");
+  const resolvedModel =
+    model || (provider === "openai-live" ? "gpt-live-1.1" : undefined);
+  if (!resolvedModel || !apiKey) {
+    throw new Error(
+      provider === "openai-live"
+        ? "VOICE_API_KEY is required."
+        : "VOICE_MODEL and VOICE_API_KEY are required.",
+    );
   }
   return {
     provider,
-    model,
+    model: resolvedModel,
     apiKey,
-    voice: voice || (provider === "openai-realtime" ? "marin" : "ara"),
+    voice: voice || (provider === "xai-realtime" ? "ara" : "marin"),
   };
 }

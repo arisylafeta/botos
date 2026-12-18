@@ -34,7 +34,6 @@ import {
   readRunAssertion,
 } from "./agents/callback-token";
 import { canUseComputer } from "./agents/computer-access";
-import { isUnattended, runModeOf } from "./agents/run-mode";
 import { wireCoordination } from "./agents/coordination-wiring";
 import { createAgentFetch } from "./agents/endpoint";
 import { createHandoffDesk } from "./agents/handoff";
@@ -48,6 +47,7 @@ import {
 import { createBotReset } from "./agents/lifecycle-reset";
 import { createAgentProfileStore } from "./agents/profile-store";
 import type { AgentActor } from "./agents/profile-types";
+import { isUnattended, runModeOf } from "./agents/run-mode";
 import { createRuntimeAgentLoader } from "./agents/runtime-agents";
 import { createSubagents, SUBAGENT_HANDED_BACK } from "./agents/subagent";
 import { toolLimitRecorder } from "./agents/tool-limit";
@@ -162,6 +162,7 @@ import {
   createCredentialStore,
   resolveModelApiKey,
 } from "./credentials";
+import { applyMigrations } from "./db/apply-migrations";
 import { createDatabase } from "./db/client";
 import {
   brokeredConnections,
@@ -215,12 +216,12 @@ import {
   createLearningModelCalls,
   learningModelEndpointFor,
 } from "./learning/model-endpoint";
-import { learningModelUnavailable } from "./learning/routes";
 import { createLearningPeople } from "./learning/people";
 import {
   createPersonalLearningSpaces,
   createPersonSpaceStore,
 } from "./learning/personal-space";
+import { learningModelUnavailable } from "./learning/routes";
 import { clearLearningRevisionFallback } from "./learning/runtime";
 import { learningScopes } from "./learning/scopes";
 import {
@@ -327,7 +328,6 @@ import { useTriggerTools } from "./responsibilities/trigger-tools";
 import { createTriggerStore } from "./responsibilities/triggers";
 import type { Responsibility } from "./responsibilities/types";
 import { createServerResponsibilityEngine } from "./responsibilities/wiring";
-import { applyMigrations } from "./db/apply-migrations";
 import { startInProcessRoutineSweep } from "./routines/in-process-sweep";
 import { createRoutineRunner } from "./routines/runner";
 import { createRoutineStore } from "./routines/store";
@@ -337,6 +337,7 @@ import {
   createSkillChooser,
   routingModelFor,
 } from "./routing/model";
+import { PiAgUiAgent, resolvePiProviderAuth } from "./runtime";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
 import { createComputerCheck } from "./setup/computer-check";
@@ -358,6 +359,7 @@ import {
 import { startEmbeddedThreads } from "./threads";
 import { createUserInstructionsStore } from "./user-instructions";
 import { createUserPreferencesStore } from "./user-preferences";
+import { createPiVoiceBrainRunner } from "./voice/live-sideband";
 import { createVoiceSessionStore } from "./voice/sessions";
 import { createVoiceSummarizer } from "./voice/summary";
 import { readAuditEvent, readWhatIfVocabulary } from "./what-if";
@@ -3227,6 +3229,45 @@ const app = createApp(
   },
   {
     productTelemetry,
+    liveVoice: (() => {
+      const explicitVoiceBrainModel =
+        process.env.BOTOS_VOICE_BRAIN_MODEL?.trim() || undefined;
+      const voiceBrainModel =
+        explicitVoiceBrainModel || runtimeModel.defaultModel;
+      return {
+        brainModel: voiceBrainModel,
+        createBrainRunner: () =>
+          createPiVoiceBrainRunner(
+            ({ systemPrompt, signal }) =>
+              new PiAgUiAgent({
+                systemPrompt,
+                model: voiceBrainModel,
+                provider: explicitVoiceBrainModel
+                  ? undefined
+                  : runtimeModel.provider,
+                signal,
+                resolveAuth: async (authInput) => {
+                  const targetProvider =
+                    authInput.provider ??
+                    (typeof authInput.model === "string" &&
+                    authInput.model.includes("/")
+                      ? authInput.model.split("/")[0]
+                      : runtimeModel.provider);
+                  const vaultKey =
+                    targetProvider === runtimeModel.provider
+                      ? await resolveRuntimeModelApiKey().catch(() => undefined)
+                      : undefined;
+                  return resolvePiProviderAuth({
+                    ...authInput,
+                    ...(vaultKey && !authInput.apiKey
+                      ? { apiKey: vaultKey }
+                      : {}),
+                  });
+                },
+              }),
+          ),
+      };
+    })(),
     approvals: approvalService,
     shared: { modes: accountModes, use: sharedUseStore },
     ...(signInService ? { passwords: signInService } : {}),

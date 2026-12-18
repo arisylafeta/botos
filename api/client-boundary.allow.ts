@@ -444,4 +444,20 @@ export const TEMPORARY: Temporary[] = [
     until:
       "this fork's server serving GET /api/v2/organizations/{organizationId}/people/{personId}/browser, and start.sh asking that instead",
   },
+  {
+    file: "app/src/lib/voice/live.ts",
+    what: /^\/api\/voice\/live\/(config|calls(\/\{\})?|events\?callId=\{\})$/,
+    rule: "temporary",
+    why: "Phase 1 /lab MVP live voice handshake, SSE events stream, and keepalive teardown via tryClient before OpenAPI v2 promotion",
+    until:
+      "promoting /api/voice/live/* into api/openapi.yaml and the generated client in Phase 2",
+  },
+  {
+    file: "app/serve.ts",
+    what: /^\/api\/voice\/live\/(calls|events)$/,
+    rule: "temporary",
+    why: "Phase 1 /lab MVP Bun idle-timeout override for live voice handshake and SSE event stream in the installed app proxy",
+    until:
+      "promoting /api/voice/live/* into api/openapi.yaml and updating app/serve.ts to match the v2 paths",
+  },
 ];

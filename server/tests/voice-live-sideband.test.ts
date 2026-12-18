@@ -1,0 +1,869 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { IncomingMessage } from "node:http";
+import { type BaseEvent, EventType } from "@ag-ui/client";
+import { Observable } from "rxjs";
+import { type WebSocket, WebSocketServer } from "ws";
+import {
+  createPiVoiceBrainRunner,
+  type LiveSidebandEvent,
+  LiveSidebandRegistry,
+  LiveSidebandSession,
+  MAX_COMMENTARY_CHARS,
+  MAX_TRANSCRIPT_CHARS,
+  MAX_TRANSCRIPT_TURNS,
+  splitCommentaryChunks,
+  TranscriptRingBuffer,
+  type VoiceBrainInput,
+} from "../src/voice/live-sideband";
+
+type ReceivedMessage = {
+  type: string;
+  delegation_id?: string;
+  content?: string;
+};
+
+interface MockSidebandServer {
+  url: string;
+  sockets: WebSocket[];
+  headers: IncomingMessage["headers"][];
+  paths: string[];
+  received: ReceivedMessage[];
+  waitForSocket: (index?: number, timeoutMs?: number) => Promise<WebSocket>;
+  waitForReceived: (
+    predicate: (msgs: ReceivedMessage[]) => boolean,
+    timeoutMs?: number,
+  ) => Promise<ReceivedMessage[]>;
+  sendTo: (socket: WebSocket, payload: Record<string, unknown>) => void;
+  close: () => Promise<void>;
+}
+
+async function createMockSidebandServer(options?: {
+  rejectConnections?: boolean;
+}): Promise<MockSidebandServer> {
+  const sockets: WebSocket[] = [];
+  const headers: IncomingMessage["headers"][] = [];
+  const paths: string[] = [];
+  const received: ReceivedMessage[] = [];
+  const socketWaiters: Array<() => void> = [];
+  const msgWaiters: Array<() => void> = [];
+
+  const wss = new WebSocketServer({
+    host: "127.0.0.1",
+    port: 0,
+    verifyClient: options?.rejectConnections ? () => false : undefined,
+  });
+
+  await new Promise<void>((resolve) => {
+    wss.once("listening", () => resolve());
+  });
+
+  wss.on("connection", (ws, req) => {
+    sockets.push(ws);
+    headers.push(req.headers);
+    paths.push(req.url ?? "");
+    for (const wake of socketWaiters.splice(0)) wake();
+
+    ws.on("message", (data) => {
+      const parsed = JSON.parse(data.toString("utf8")) as ReceivedMessage;
+      received.push(parsed);
+      for (const wake of msgWaiters.splice(0)) wake();
+    });
+  });
+
+  const addr = wss.address();
+  if (!addr || typeof addr === "string") {
+    throw new Error("Expected numeric port from WebSocketServer");
+  }
+
+  let closed = false;
+
+  return {
+    url: `ws://127.0.0.1:${addr.port}`,
+    sockets,
+    headers,
+    paths,
+    received,
+    async waitForSocket(index = 0, timeoutMs = 2_000): Promise<WebSocket> {
+      const deadline = Date.now() + timeoutMs;
+      while (sockets.length <= index) {
+        if (Date.now() > deadline) {
+          throw new Error(`Timed out waiting for WS socket #${index}`);
+        }
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 25);
+          socketWaiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
+      return sockets[index]!;
+    },
+    async waitForReceived(
+      predicate: (msgs: ReceivedMessage[]) => boolean,
+      timeoutMs = 2_000,
+    ): Promise<ReceivedMessage[]> {
+      const deadline = Date.now() + timeoutMs;
+      while (!predicate(received)) {
+        if (Date.now() > deadline) {
+          throw new Error(
+            `Timed out waiting for WS messages. Got: ${JSON.stringify(received)}`,
+          );
+        }
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 25);
+          msgWaiters.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+      }
+      return received;
+    },
+    sendTo(socket: WebSocket, payload: Record<string, unknown>) {
+      socket.send(JSON.stringify(payload));
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      for (const client of wss.clients) {
+        try {
+          client.terminate();
+        } catch {
+          // ignore
+        }
+      }
+      for (const sock of sockets) {
+        try {
+          sock.terminate();
+        } catch {
+          // ignore
+        }
+      }
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 250);
+        wss.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    },
+  };
+}
+
+async function waitForCondition(
+  predicate: () => boolean,
+  timeoutMs = 2_000,
+  label = "condition",
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${label}`);
+    }
+    await new Promise((r) => setTimeout(r, 15));
+  }
+}
+
+const cleanupFns: Array<() => Promise<void> | void> = [];
+
+afterEach(async () => {
+  while (cleanupFns.length > 0) {
+    const fn = cleanupFns.pop();
+    if (fn) await fn();
+  }
+});
+
+describe("TranscriptRingBuffer", () => {
+  test("coalesces consecutive deltas by role with monotonic seq IDs and fresh seq after delegation", () => {
+    const buf = new TranscriptRingBuffer();
+    buf.appendDelta("user", "Compare ");
+    buf.appendDelta("user", "Slack and Linear.");
+    buf.appendDelta("assistant", "Checking ");
+    buf.appendDelta("assistant", "now.");
+
+    expect(buf.snapshot()).toEqual([
+      { seq: 1, role: "user", text: "Compare Slack and Linear." },
+      { seq: 2, role: "assistant", text: "Checking now." },
+    ]);
+
+    expect(buf.markDelegated()).toBe(2);
+    expect(buf.getSinceLastDelegation()).toEqual([]);
+
+    // Another user turn after delegation gets a new monotonic seq.
+    buf.appendDelta("user", "Focus on pricing.");
+    expect(buf.snapshot().map((e) => e.seq)).toEqual([1, 2, 3]);
+    expect(buf.getSinceLastDelegation()).toEqual([
+      { seq: 3, role: "user", text: "Focus on pricing." },
+    ]);
+    expect(buf.latestUserTurn()).toBe("Focus on pricing.");
+  });
+
+  test("enforces MAX_TURNS and MAX_CHARS via FIFO eviction while preserving monotonic seq", () => {
+    const buf = new TranscriptRingBuffer(
+      MAX_TRANSCRIPT_TURNS,
+      MAX_TRANSCRIPT_CHARS,
+    );
+    for (let i = 1; i <= 30; i += 1) {
+      buf.appendDelta(i % 2 === 0 ? "assistant" : "user", `turn-${i}`);
+    }
+    const snap = buf.snapshot();
+    expect(snap).toHaveLength(MAX_TRANSCRIPT_TURNS);
+    expect(snap[0]!.seq).toBe(7);
+    expect(snap[snap.length - 1]!.seq).toBe(30);
+
+    const charBuf = new TranscriptRingBuffer(24, 50);
+    charBuf.appendDelta("user", "a".repeat(30));
+    charBuf.appendDelta("assistant", "b".repeat(30));
+    const charSnap = charBuf.snapshot();
+    expect(charSnap).toHaveLength(1);
+    expect(charSnap[0]!.role).toBe("assistant");
+    expect(charSnap[0]!.text).toBe("b".repeat(30));
+  });
+});
+
+describe("createPiVoiceBrainRunner", () => {
+  test("instantiates fresh agent per run, emits intermediate findings, and aborts via unsubscribe + abortRun", async () => {
+    let createdCount = 0;
+    let unsubscribed = false;
+    let abortRunCalled = false;
+
+    const runner = createPiVoiceBrainRunner(({ systemPrompt }) => {
+      createdCount += 1;
+      expect(systemPrompt).toContain("system");
+      if (createdCount === 1) {
+        return {
+          run: () =>
+            new Observable<BaseEvent>((subscriber) => {
+              subscriber.next({
+                type: EventType.TEXT_MESSAGE_CONTENT,
+                messageId: "m1",
+                delta: "Found Slack Pro is $8.75/seat.",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.TEXT_MESSAGE_END,
+                messageId: "m1",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.TOOL_CALL_START,
+                toolCallId: "tc1",
+                toolCallName: "web_search",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.TEXT_MESSAGE_CONTENT,
+                messageId: "m2",
+                delta: "Slack Pro is $8.75 and Linear is $8.",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.RUN_FINISHED,
+                threadId: "t1",
+                runId: "r1",
+              } as BaseEvent);
+              subscriber.complete();
+            }),
+        };
+      }
+
+      return {
+        abortRun() {
+          abortRunCalled = true;
+        },
+        run: () =>
+          new Observable<BaseEvent>(() => {
+            return () => {
+              unsubscribed = true;
+            };
+          }),
+      };
+    });
+
+    const findings: string[] = [];
+    const result = await runner({
+      systemPrompt: "system prompt",
+      userPrompt: "compare",
+      signal: new AbortController().signal,
+      onFinding: (text) => findings.push(text),
+    });
+
+    expect(result).toBe("Slack Pro is $8.75 and Linear is $8.");
+    expect(findings).toEqual(["Found Slack Pro is $8.75/seat."]);
+
+    // Second run: verify abort triggers RxJS unsubscribe + abortRun.
+    const abort2 = new AbortController();
+    const pending = runner({
+      systemPrompt: "system prompt",
+      userPrompt: "long task",
+      signal: abort2.signal,
+      onFinding: () => {},
+    });
+    abort2.abort("barge-in");
+
+    await expect(pending).rejects.toThrow("Delegation aborted");
+    expect(createdCount).toBe(2);
+    expect(unsubscribed).toBe(true);
+    expect(abortRunCalled).toBe(true);
+  });
+});
+
+describe("LiveSidebandSession", () => {
+  test("S1 (Think-and-Talk): coalesces transcript, sends zero t=0 commentary, throttles PARTIAL, splits final <= 1600 chars", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    let clock = 10_000;
+    let resolveBrain!: (value: string) => void;
+    let capturedInput: VoiceBrainInput | undefined;
+
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_s1_123",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas", agentTitle: "Researcher" },
+      wsBaseUrl: server.url,
+      midFlightThrottleMs: 4_000,
+      now: () => clock,
+      brainRunner: (input) => {
+        capturedInput = input;
+        return new Promise<string>((resolve) => {
+          resolveBrain = resolve;
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    expect(server.paths[0]).toBe("/v1/live/sessions/sess_s1_123/attach");
+    expect(server.headers[0]?.authorization).toBe("Bearer sk-live-secret");
+
+    const events: LiveSidebandEvent[] = [];
+    const unsub = session.subscribe((ev) => events.push(ev));
+    expect(unsub).not.toBeNull();
+    expect(events).toEqual([{ kind: "state", state: "LISTENING" }]);
+
+    // Send coalesced transcript deltas.
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Compare Slack ",
+    });
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "and Linear pricing.",
+    });
+    server.sendTo(ws, {
+      type: "session.output_transcript.delta",
+      delta: "On it, checking now.",
+    });
+
+    // Trigger delegation.
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-s1" },
+    });
+
+    await waitForCondition(
+      () => capturedInput !== undefined,
+      2_000,
+      "brain start",
+    );
+
+    // t = 0s: ZERO backend commentary appended.
+    expect(server.received).toHaveLength(0);
+    expect(capturedInput!.systemPrompt).toContain('"Atlas"');
+    expect(capturedInput!.userPrompt).toContain("<recent_transcript>");
+    expect(capturedInput!.userPrompt).toContain(
+      "Compare Slack and Linear pricing.",
+    );
+
+    // Mid-flight finding #1 -> emitted immediately (first finding).
+    capturedInput!.onFinding("Found Slack Pro is $8.75/seat.");
+    await server.waitForReceived((msgs) => msgs.length === 1);
+    expect(server.received[0]).toEqual({
+      type: "session.commentary.append",
+      delegation_id: "del-s1",
+      content: "Found Slack Pro is $8.75/seat.",
+    });
+
+    // Mid-flight finding #2 within 4s throttle -> suppressed on WS.
+    clock += 1_500;
+    capturedInput!.onFinding("Linear Standard is $8/seat.");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(server.received).toHaveLength(1);
+
+    // Mid-flight finding #3 after 4s throttle -> emitted.
+    clock += 3_000;
+    capturedInput!.onFinding("Checking enterprise tiers now.");
+    await server.waitForReceived((msgs) => msgs.length === 2);
+    expect(server.received[1]?.content).toBe("Checking enterprise tiers now.");
+
+    // Final synthesis > 1600 chars: dispatched immediately (never throttled) and split at sentence boundaries.
+    const sentence =
+      "Slack Pro costs eight seventy-five per user monthly while Linear Standard costs eight dollars. ";
+    const longFinal = sentence.repeat(24).trim();
+    expect(longFinal.length).toBeGreaterThan(MAX_COMMENTARY_CHARS);
+    const expectedChunks = splitCommentaryChunks(
+      longFinal,
+      MAX_COMMENTARY_CHARS,
+    );
+    expect(expectedChunks.length).toBeGreaterThanOrEqual(2);
+    for (const chunk of expectedChunks) {
+      expect(chunk.length).toBeLessThanOrEqual(MAX_COMMENTARY_CHARS);
+    }
+
+    clock += 100; // Well within 4s throttle — final synthesis must NOT be throttled.
+    resolveBrain(longFinal);
+
+    await server.waitForReceived(
+      (msgs) => msgs.length === 2 + expectedChunks.length,
+    );
+    const finalMsgs = server.received.slice(2);
+    expect(finalMsgs.map((m) => m.content)).toEqual(expectedChunks);
+    for (const msg of finalMsgs) {
+      expect(msg.delegation_id).toBe("del-s1");
+      expect(msg.content!.length).toBeLessThanOrEqual(MAX_COMMENTARY_CHARS);
+    }
+
+    await waitForCondition(
+      () => session.currentState === "LISTENING",
+      2_000,
+      "return to LISTENING",
+    );
+
+    const states = events
+      .filter(
+        (e): e is Extract<LiveSidebandEvent, { kind: "state" }> =>
+          e.kind === "state",
+      )
+      .map((e) => e.state);
+    expect(states).toEqual([
+      "LISTENING",
+      "THINKING",
+      "PARTIAL",
+      "PARTIAL",
+      "LISTENING",
+    ]);
+
+    const commentaryEvents = events.filter(
+      (e): e is Extract<LiveSidebandEvent, { kind: "commentary" }> =>
+        e.kind === "commentary",
+    );
+    expect(commentaryEvents.map((e) => e.final)).toEqual([false, false, true]);
+  });
+
+  test("S2 (Barge-In & Steer): aborts gen 1, drops stale writes, carries partialFindings to gen 2, and respects speech_started Option A", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const inputs: VoiceBrainInput[] = [];
+    const resolvers: Array<(v: string) => void> = [];
+    const rejecters: Array<(err: Error) => void> = [];
+
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_s2",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      midFlightThrottleMs: 10,
+      brainRunner: (input) => {
+        inputs.push(input);
+        return new Promise<string>((resolve, reject) => {
+          resolvers.push(resolve);
+          rejecters.push(reject);
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    // Generation 1 starts.
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Compare all project trackers.",
+    });
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-1" },
+    });
+    await waitForCondition(() => inputs.length === 1, 2_000, "gen 1 start");
+
+    inputs[0]!.onFinding("Found Jira is $8.15/seat and Linear is $8/seat.");
+    await server.waitForReceived((msgs) => msgs.length === 1);
+
+    // speech_started (Option A): transitions UI to INTERRUPTED without cancelling Pi yet.
+    server.sendTo(ws, { type: "input_audio_buffer.speech_started" });
+    await waitForCondition(
+      () => session.currentState === "INTERRUPTED",
+      2_000,
+      "speech_started INTERRUPTED",
+    );
+    expect(inputs[0]!.signal.aborted).toBe(false);
+
+    // User steers -> new delegation.created (Generation 2).
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Skip Jira, only compare Linear and Asana.",
+    });
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-2" },
+    });
+    await waitForCondition(() => inputs.length === 2, 2_000, "gen 2 start");
+
+    // Gen 1 signal is aborted, and Gen 2 receives Gen 1's partialFindings.
+    expect(inputs[0]!.signal.aborted).toBe(true);
+    expect(inputs[1]!.userPrompt).toContain("<prior_partial_findings>");
+    expect(inputs[1]!.userPrompt).toContain(
+      "Found Jira is $8.15/seat and Linear is $8/seat.",
+    );
+
+    // Stale mid-flight, stale final, and stale error from Gen 1 must all be dropped.
+    inputs[0]!.onFinding("STALE finding from gen 1");
+    resolvers[0]!("STALE final from gen 1");
+    rejecters[0]!(new Error("STALE error from gen 1"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(server.received).toHaveLength(1);
+
+    // Gen 2 completes steered answer cleanly.
+    resolvers[1]!("Linear is $8/seat and Asana Starter is $10.99/seat.");
+    await server.waitForReceived((msgs) => msgs.length === 2);
+
+    expect(server.received[1]).toEqual({
+      type: "session.commentary.append",
+      delegation_id: "del-2",
+      content: "Linear is $8/seat and Asana Starter is $10.99/seat.",
+    });
+    await waitForCondition(
+      () => session.currentState === "LISTENING",
+      2_000,
+      "gen 2 LISTENING",
+    );
+  });
+
+  test("session.delegation.cancelled aborts active run and drops stale writes without starting a second run", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    let runs = 0;
+    let activeInput!: VoiceBrainInput;
+    let resolveRun!: (v: string) => void;
+
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_cancel",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: (input) => {
+        runs += 1;
+        activeInput = input;
+        return new Promise<string>((resolve) => {
+          resolveRun = resolve;
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-cancel" },
+    });
+    await waitForCondition(() => runs === 1, 2_000, "run start");
+
+    server.sendTo(ws, {
+      type: "session.delegation.cancelled",
+      delegation: { id: "del-cancel" },
+    });
+
+    await waitForCondition(() => activeInput.signal.aborted, 2_000, "abort");
+    activeInput.onFinding("stale after cancel");
+    resolveRun("stale final after cancel");
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(runs).toBe(1);
+    expect(server.received).toHaveLength(0);
+    expect(session.currentState).toBe("LISTENING");
+
+    const states = events
+      .filter(
+        (e): e is Extract<LiveSidebandEvent, { kind: "state" }> =>
+          e.kind === "state",
+      )
+      .map((e) => e.state);
+    expect(states).toEqual([
+      "LISTENING",
+      "THINKING",
+      "INTERRUPTED",
+      "LISTENING",
+    ]);
+  });
+
+  test("RUN_ERROR emits fenced plain-English commentary + ERROR state without leaking internal details", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_err",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: async () => {
+        throw new Error("SECRET_UPSTREAM_STACK_TRACE_XYZ");
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-err" },
+    });
+
+    await server.waitForReceived((msgs) => msgs.length === 1);
+    expect(server.received[0]).toEqual({
+      type: "session.commentary.append",
+      delegation_id: "del-err",
+      content: "I hit a snag working on that. Want me to try again?",
+    });
+
+    await waitForCondition(
+      () => session.currentState === "ERROR",
+      2_000,
+      "ERROR state",
+    );
+    const errorEvent = events.find(
+      (e) => e.kind === "state" && e.state === "ERROR",
+    );
+    expect(errorEvent).toBeDefined();
+    expect(JSON.stringify(errorEvent)).not.toContain(
+      "SECRET_UPSTREAM_STACK_TRACE_XYZ",
+    );
+  });
+
+  test("abnormal WS close (1006) reconnects and flushes buffered final synthesis while respecting generation fence", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    let resolveBrain!: (v: string) => void;
+    let brainStarted = false;
+
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_reconnect",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      reconnectDelaysMs: [40, 80],
+      brainRunner: () => {
+        brainStarted = true;
+        return new Promise<string>((resolve) => {
+          resolveBrain = resolve;
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws1 = await server.waitForSocket(0);
+
+    server.sendTo(ws1, {
+      type: "session.delegation.created",
+      delegation: { id: "del-rc" },
+    });
+    await waitForCondition(() => brainStarted, 2_000, "brain started");
+
+    // Simulate abnormal 1006 disconnect before brain finishes.
+    ws1.terminate();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Brain finishes while WS is down -> final synthesis is buffered in outbox.
+    resolveBrain("Buffered final synthesis delivered after reconnect.");
+
+    // Wait for reconnect socket (#1) and flushed commentary.
+    await server.waitForSocket(1, 2_000);
+    await server.waitForReceived((msgs) => msgs.length === 1, 2_000);
+
+    expect(server.received[0]).toEqual({
+      type: "session.commentary.append",
+      delegation_id: "del-rc",
+      content: "Buffered final synthesis delivered after reconnect.",
+    });
+    expect(session.isClosed).toBe(false);
+  });
+
+  test("exhausted reconnects and TTL expiry emit terminal ERROR and remove registry entry", async () => {
+    // 1. Exhausted reconnects
+    const server1 = await createMockSidebandServer();
+    cleanupFns.push(() => server1.close());
+
+    const registry = new LiveSidebandRegistry();
+    const events1: LiveSidebandEvent[] = [];
+
+    const session1 = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_exhaust",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server1.url,
+      reconnectDelaysMs: [20, 20],
+      brainRunner: async () => "ok",
+    });
+    cleanupFns.push(() => session1.close());
+
+    await session1.attach();
+    const callId1 = registry.register(session1);
+    const sub1 = registry.subscribe(callId1, "user-1", (ev) =>
+      events1.push(ev),
+    );
+    expect(sub1.ok).toBe(true);
+
+    // Shut down the server completely so both reconnect attempts fail.
+    await server1.close();
+
+    await waitForCondition(
+      () => session1.isClosed,
+      2_000,
+      "exhausted teardown",
+    );
+    expect(registry.size).toBe(0);
+    expect(events1[events1.length - 1]).toEqual({
+      kind: "state",
+      state: "ERROR",
+      message: "Lost connection to the voice service.",
+      terminal: true,
+    });
+
+    // 2. Hard TTL expiry
+    const server2 = await createMockSidebandServer();
+    cleanupFns.push(() => server2.close());
+
+    const events2: LiveSidebandEvent[] = [];
+    const session2 = new LiveSidebandSession({
+      ownerUserId: "user-2",
+      sessionId: "sess_ttl",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server2.url,
+      ttlMs: 60,
+      brainRunner: async () => "ok",
+    });
+    cleanupFns.push(() => session2.close());
+
+    await session2.attach();
+    const callId2 = registry.register(session2);
+    registry.subscribe(callId2, "user-2", (ev) => events2.push(ev));
+
+    await waitForCondition(() => session2.isClosed, 2_000, "TTL teardown");
+    expect(registry.size).toBe(0);
+    expect(events2[events2.length - 1]).toEqual({
+      kind: "state",
+      state: "ERROR",
+      message: "Voice call reached the maximum session duration.",
+      terminal: true,
+    });
+  });
+});
+
+describe("LiveSidebandRegistry", () => {
+  test("enforces per-user cap (max 1 replaces prior), in-flight slot reservation, owner isolation, and max 4 listeners", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const registry = new LiveSidebandRegistry(2);
+    cleanupFns.push(() => registry.closeAll());
+
+    // Synchronous in-flight slot reservation.
+    expect(registry.reserveUser("user-a")).toBe(true);
+    expect(registry.reserveUser("user-a")).toBe(false);
+    expect(registry.isUserInFlight("user-a")).toBe(true);
+    registry.releaseUser("user-a");
+    expect(registry.reserveUser("user-a")).toBe(true);
+    registry.releaseUser("user-a");
+
+    const makeSession = async (ownerUserId: string, sessionId: string) => {
+      const s = new LiveSidebandSession({
+        ownerUserId,
+        sessionId,
+        apiKey: "sk-live-secret",
+        profile: { agentName: "Atlas" },
+        wsBaseUrl: server.url,
+        brainRunner: async () => "ok",
+      });
+      await s.attach();
+      return s;
+    };
+
+    const s1 = await makeSession("user-a", "sess-1");
+    const callId1 = registry.register(s1);
+    expect(registry.size).toBe(1);
+
+    // Owner isolation on subscribe & close.
+    expect(registry.subscribe(callId1, "user-b", () => {})).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(registry.close(callId1, "user-b")).toBe(false);
+    expect(registry.size).toBe(1);
+
+    // Max 4 SSE listeners per callId + immediate state snapshot.
+    const snapshots: LiveSidebandEvent[][] = [];
+    const unsubs: Array<() => void> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const received: LiveSidebandEvent[] = [];
+      snapshots.push(received);
+      const res = registry.subscribe(callId1, "user-a", (ev) =>
+        received.push(ev),
+      );
+      expect(res.ok).toBe(true);
+      if (res.ok) unsubs.push(res.unsubscribe);
+      expect(received).toEqual([{ kind: "state", state: "LISTENING" }]);
+    }
+    expect(registry.subscribe(callId1, "user-a", () => {})).toEqual({
+      ok: false,
+      reason: "too_many_listeners",
+    });
+    // Unsubscribing frees a slot.
+    unsubs[0]!();
+    const res5 = registry.subscribe(callId1, "user-a", () => {});
+    expect(res5.ok).toBe(true);
+
+    // Replacing user-a's active session cleanly closes prior session.
+    const s2 = await makeSession("user-a", "sess-2");
+    const callId2 = registry.register(s2);
+    expect(callId2).not.toBe(callId1);
+    expect(s1.isClosed).toBe(true);
+    expect(registry.size).toBe(1);
+
+    // Global cap enforcement (cap = 2).
+    const s3 = await makeSession("user-b", "sess-3");
+    registry.register(s3);
+    expect(registry.size).toBe(2);
+
+    const s4 = await makeSession("user-c", "sess-4");
+    expect(() => registry.register(s4)).toThrow("at capacity");
+    s4.close();
+
+    // Owner-scoped close succeeds.
+    expect(registry.close(callId2, "user-a")).toBe(true);
+    expect(s2.isClosed).toBe(true);
+    expect(registry.size).toBe(1);
+  });
+});

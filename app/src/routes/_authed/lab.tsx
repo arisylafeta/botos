@@ -1,0 +1,568 @@
+import {
+  IconArrowLeft,
+  IconChevronDown,
+  IconLoader2,
+  IconMicrophone,
+  IconMicrophoneOff,
+  IconPhone,
+  IconPhoneOff,
+  IconRotateClockwise,
+} from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  type AgentStatus,
+  avatarFromSeed,
+  BotAvatar,
+  type ExpressionId,
+  type StateId,
+} from "botos-avatars";
+import { useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GlassIconButton, Pill, type PillTone } from "@/components/liquid";
+import { useThemeKey } from "@/components/states/use-theme-key";
+import { agentListQueryOptions } from "@/lib/agents/queries";
+import { cn } from "@/lib/utils";
+import {
+  connectLiveVoice,
+  fetchLiveVoiceConfig,
+  type LiveVisualArtifact,
+  type LiveVoiceEvent,
+  type LiveVoiceSessionHandle,
+  type LiveVoiceState,
+} from "@/lib/voice/live";
+
+export const Route = createFileRoute("/_authed/lab")({
+  component: LabVoicePage,
+});
+
+const PARTIAL_BEAT_MS = 600;
+const INTERRUPTED_WIDE_MS = 400;
+const INTERRUPTED_PILL_MS = 600;
+const ERROR_ALERT_MS = 1_200;
+
+function formatBrainLabel(brainModel: string | undefined): string {
+  if (!brainModel) return "Gemini / Neon";
+  const parts = brainModel.split("/");
+  const short = parts[parts.length - 1] ?? brainModel;
+  return short.length > 26 ? `${short.slice(0, 25)}…` : short;
+}
+
+type AvatarPresentation = {
+  agentStatus?: AgentStatus;
+  state?: StateId;
+  expression?: ExpressionId;
+  follow?: boolean;
+  playing?: boolean;
+};
+
+function LabVoicePage() {
+  const navigate = useNavigate();
+  const theme = useThemeKey();
+  const reducedMotion = useReducedMotion();
+
+  const { data: bots = [], isLoading: botsLoading } = useQuery(
+    agentListQueryOptions(),
+  );
+  const { data: liveConfig } = useQuery({
+    queryKey: ["voice", "live", "config"] as const,
+    queryFn: ({ signal }) => fetchLiveVoiceConfig(signal),
+    staleTime: 30_000,
+  });
+
+  const [selectedBotId, setSelectedBotId] = useState<string>("");
+  const [voiceState, setVoiceState] = useState<LiveVoiceState>("IDLE");
+  const [connecting, setConnecting] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [caption, setCaption] = useState<string>("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [visualArtifact, setVisualArtifact] =
+    useState<LiveVisualArtifact | null>(null);
+
+  // Timed sub-beats for the 6 expressive states.
+  const [partialBeat, setPartialBeat] = useState(false);
+  const [interruptedWide, setInterruptedWide] = useState(false);
+  const [steeringPill, setSteeringPill] = useState(false);
+  const [errorAlert, setErrorAlert] = useState(false);
+
+  const sessionRef = useRef<LiveVoiceSessionHandle | null>(null);
+  const connectAbortRef = useRef<AbortController | null>(null);
+  const partialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const interruptWideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const steeringPillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const errorAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearBeatTimers = useCallback(() => {
+    if (partialTimerRef.current) {
+      clearTimeout(partialTimerRef.current);
+      partialTimerRef.current = null;
+    }
+    if (interruptWideTimerRef.current) {
+      clearTimeout(interruptWideTimerRef.current);
+      interruptWideTimerRef.current = null;
+    }
+    if (steeringPillTimerRef.current) {
+      clearTimeout(steeringPillTimerRef.current);
+      steeringPillTimerRef.current = null;
+    }
+    if (errorAlertTimerRef.current) {
+      clearTimeout(errorAlertTimerRef.current);
+      errorAlertTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedBotId && bots.length > 0) {
+      const firstBot = bots[0];
+      if (firstBot) setSelectedBotId(firstBot.id);
+    }
+  }, [bots, selectedBotId]);
+
+  const selectedBot = useMemo(
+    () => bots.find((bot) => bot.id === selectedBotId) ?? bots[0],
+    [bots, selectedBotId],
+  );
+
+  const derivedAvatar = useMemo(
+    () => avatarFromSeed(selectedBot?.avatarSeed ?? "botos-lab"),
+    [selectedBot?.avatarSeed],
+  );
+
+  const triggerPartialBeat = useCallback(() => {
+    setPartialBeat(true);
+    if (partialTimerRef.current) clearTimeout(partialTimerRef.current);
+    partialTimerRef.current = setTimeout(() => {
+      partialTimerRef.current = null;
+      setPartialBeat(false);
+    }, PARTIAL_BEAT_MS);
+  }, []);
+
+  const triggerInterruptedBeat = useCallback(() => {
+    setInterruptedWide(true);
+    setSteeringPill(true);
+    if (interruptWideTimerRef.current) {
+      clearTimeout(interruptWideTimerRef.current);
+    }
+    if (steeringPillTimerRef.current) {
+      clearTimeout(steeringPillTimerRef.current);
+    }
+    interruptWideTimerRef.current = setTimeout(() => {
+      interruptWideTimerRef.current = null;
+      setInterruptedWide(false);
+    }, INTERRUPTED_WIDE_MS);
+    steeringPillTimerRef.current = setTimeout(() => {
+      steeringPillTimerRef.current = null;
+      setSteeringPill(false);
+    }, INTERRUPTED_PILL_MS);
+  }, []);
+
+  const triggerErrorBeat = useCallback((message: string) => {
+    setVoiceState("ERROR");
+    setErrorMessage(message);
+    setErrorAlert(true);
+    if (errorAlertTimerRef.current) clearTimeout(errorAlertTimerRef.current);
+    errorAlertTimerRef.current = setTimeout(() => {
+      errorAlertTimerRef.current = null;
+      setErrorAlert(false);
+    }, ERROR_ALERT_MS);
+  }, []);
+
+  const endCall = useCallback(() => {
+    connectAbortRef.current?.abort();
+    connectAbortRef.current = null;
+    sessionRef.current?.close();
+    sessionRef.current = null;
+    clearBeatTimers();
+    setConnecting(false);
+    setMuted(false);
+    setMicLevel(0);
+    setPartialBeat(false);
+    setInterruptedWide(false);
+    setSteeringPill(false);
+    setErrorAlert(false);
+    setErrorMessage(null);
+    setVisualArtifact(null);
+    setVoiceState("IDLE");
+  }, [clearBeatTimers]);
+
+  useEffect(() => {
+    return () => {
+      connectAbortRef.current?.abort();
+      sessionRef.current?.close();
+      clearBeatTimers();
+    };
+  }, [clearBeatTimers]);
+
+  const handleSidebandEvent = useCallback(
+    (event: LiveVoiceEvent) => {
+      if (event.kind === "visual") {
+        setVisualArtifact(event.artifact);
+        return;
+      }
+      if (event.kind === "commentary") {
+        setCaption(event.text);
+        if (!event.final) {
+          setVoiceState("PARTIAL");
+          triggerPartialBeat();
+        }
+        return;
+      }
+      if (event.kind === "state") {
+        if (event.terminal) {
+          sessionRef.current = null;
+          setConnecting(false);
+          setMuted(false);
+          setMicLevel(0);
+          if (event.state === "ERROR") {
+            triggerErrorBeat(
+              event.message ?? "The voice session ended unexpectedly.",
+            );
+          } else {
+            setVoiceState("IDLE");
+            setErrorMessage(null);
+          }
+          return;
+        }
+        if (event.state === "ERROR") {
+          triggerErrorBeat(
+            event.message ?? "Something went wrong while thinking.",
+          );
+          return;
+        }
+        setErrorMessage(null);
+        setVoiceState(event.state);
+        if (event.state === "PARTIAL") {
+          triggerPartialBeat();
+        } else if (event.state === "INTERRUPTED") {
+          triggerInterruptedBeat();
+        }
+      }
+    },
+    [triggerErrorBeat, triggerInterruptedBeat, triggerPartialBeat],
+  );
+
+  const startCall = useCallback(async () => {
+    if (!selectedBot || connecting) return;
+    sessionRef.current?.close();
+    sessionRef.current = null;
+    clearBeatTimers();
+
+    const abort = new AbortController();
+    connectAbortRef.current = abort;
+    setConnecting(true);
+    setMuted(false);
+    setCaption("");
+    setErrorMessage(null);
+    setErrorAlert(false);
+    setVisualArtifact(null);
+
+    try {
+      const handle = await connectLiveVoice({
+        botId: selectedBot.id,
+        signal: abort.signal,
+        onEvent: handleSidebandEvent,
+        onMicLevel: setMicLevel,
+        onError: (err) => {
+          sessionRef.current = null;
+          setConnecting(false);
+          setMuted(false);
+          setMicLevel(0);
+          triggerErrorBeat(err.message);
+        },
+      });
+      if (abort.signal.aborted) {
+        handle.close();
+        return;
+      }
+      sessionRef.current = handle;
+      setConnecting(false);
+      setVoiceState((prev) => (prev === "IDLE" ? "LISTENING" : prev));
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      setConnecting(false);
+      triggerErrorBeat(
+        error instanceof Error
+          ? error.message
+          : "Could not start the voice call. Please try again.",
+      );
+    } finally {
+      if (connectAbortRef.current === abort) {
+        connectAbortRef.current = null;
+      }
+    }
+  }, [
+    clearBeatTimers,
+    connecting,
+    handleSidebandEvent,
+    selectedBot,
+    triggerErrorBeat,
+  ]);
+
+  const toggleMute = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const next = !muted;
+    session.mute(next);
+    setMuted(next);
+  }, [muted]);
+
+  const isCallActive =
+    connecting ||
+    (voiceState !== "IDLE" &&
+      voiceState !== "ERROR" &&
+      sessionRef.current !== null);
+
+  const avatarPresentation: AvatarPresentation = useMemo(() => {
+    switch (voiceState) {
+      case "IDLE":
+        return {
+          agentStatus: "idle",
+          expression: "attentif",
+          follow: true,
+        };
+      case "LISTENING":
+        return {
+          state: "idle",
+          expression: "curieux",
+          playing: false,
+          follow: true,
+        };
+      case "THINKING":
+        return {
+          agentStatus: "thinking",
+        };
+      case "PARTIAL":
+        return partialBeat
+          ? { state: "notify", playing: false }
+          : { agentStatus: "working" };
+      case "INTERRUPTED":
+        return interruptedWide
+          ? { state: "wide", playing: false }
+          : { state: "idle", expression: "attentif", playing: false };
+      case "ERROR":
+        return errorAlert
+          ? { state: "alert", playing: false }
+          : { state: "idle", expression: "confus", playing: false };
+    }
+  }, [errorAlert, interruptedWide, partialBeat, voiceState]);
+
+  const statusPill: { label: string; tone: PillTone; shimmer?: boolean } =
+    useMemo(() => {
+      if (connecting) {
+        return { label: "Connecting…", tone: "accent", shimmer: true };
+      }
+      if (steeringPill) {
+        return { label: "Steering…", tone: "accent" };
+      }
+      switch (voiceState) {
+        case "IDLE":
+          return liveConfig?.enabled === false
+            ? { label: "Live voice unavailable", tone: "neutral" }
+            : { label: "Ready", tone: "neutral" };
+        case "LISTENING":
+          return muted
+            ? { label: "Muted", tone: "warning" }
+            : { label: "Listening", tone: "success" };
+        case "THINKING":
+          return { label: "Thinking…", tone: "accent", shimmer: true };
+        case "PARTIAL":
+          return { label: "Working…", tone: "accent" };
+        case "INTERRUPTED":
+          return { label: "Listening", tone: "success" };
+        case "ERROR":
+          return {
+            label: errorMessage ?? "Connection interrupted",
+            tone: "danger",
+          };
+      }
+    }, [
+      connecting,
+      errorMessage,
+      liveConfig?.enabled,
+      muted,
+      steeringPill,
+      voiceState,
+    ]);
+
+  const micScale =
+    !reducedMotion && voiceState === "LISTENING" && !muted
+      ? 1 + micLevel * 0.06
+      : 1;
+
+  const brainBadgeLabel = formatBrainLabel(liveConfig?.brainModel);
+  const canCall =
+    Boolean(selectedBot) && liveConfig?.enabled !== false && !botsLoading;
+
+  return (
+    <main className="glass-backdrop relative flex min-h-dvh w-full flex-col items-center justify-between overflow-hidden px-4 py-6 sm:px-6 sm:py-8">
+      {/* Top Floating Pill */}
+      <header className="z-10 flex w-full max-w-xl items-center justify-center">
+        <div className="flex items-center gap-2 rounded-full border border-border/60 bg-card/75 px-2 py-1.5 shadow-sm backdrop-blur-xl">
+          <GlassIconButton
+            aria-label="Back to workspace"
+            icon={<IconArrowLeft />}
+            onClick={() => {
+              endCall();
+              void navigate({ to: "/" });
+            }}
+            size="sm"
+          />
+
+          <div className="relative flex items-center">
+            <select
+              aria-label="Choose a Bot"
+              className="h-8 appearance-none rounded-full bg-transparent pr-7 pl-3 font-medium text-foreground text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+              disabled={isCallActive || botsLoading || bots.length === 0}
+              onChange={(event) => setSelectedBotId(event.target.value)}
+              value={selectedBot?.id ?? ""}
+            >
+              {bots.length === 0 ? (
+                <option value="">
+                  {botsLoading ? "Loading Bots…" : "No Bots"}
+                </option>
+              ) : (
+                bots.map((bot) => (
+                  <option key={bot.id} value={bot.id}>
+                    {bot.name}
+                  </option>
+                ))
+              )}
+            </select>
+            <IconChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground"
+            />
+          </div>
+
+          <Pill className="h-7 px-2.5 text-xs" dot tone="accent">
+            {brainBadgeLabel}
+          </Pill>
+        </div>
+      </header>
+
+      {/* Center Stage */}
+      <section
+        aria-live="polite"
+        className="z-10 flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 py-8"
+      >
+        <div
+          className={cn(
+            "relative flex items-center justify-center transition-transform duration-150 ease-out",
+            !reducedMotion &&
+              voiceState === "THINKING" &&
+              "-translate-y-1 animate-pulse",
+          )}
+          style={{
+            transform:
+              micScale !== 1 ? `scale(${micScale.toFixed(3)})` : undefined,
+          }}
+        >
+          <BotAvatar
+            agentStatus={avatarPresentation.agentStatus}
+            aria-label={selectedBot?.name ?? "Bot voice avatar"}
+            color={derivedAvatar.color}
+            darkModeGlasses
+            expression={avatarPresentation.expression}
+            eyewear={derivedAvatar.eyewear}
+            faceStyle={derivedAvatar.faceStyle}
+            finish="liquid-glass"
+            follow={avatarPresentation.follow}
+            playing={avatarPresentation.playing}
+            reducedMotion={Boolean(reducedMotion)}
+            shape={derivedAvatar.shape}
+            size={220}
+            state={avatarPresentation.state}
+            theme={theme}
+            topper={derivedAvatar.topper}
+          />
+        </div>
+
+        {/* 1-line status pill */}
+        <Pill
+          className={cn(
+            "h-7 max-w-[90vw] truncate px-3 text-xs",
+            statusPill.shimmer && !reducedMotion && "animate-pulse",
+          )}
+          dot
+          tone={statusPill.tone}
+        >
+          {statusPill.label}
+        </Pill>
+
+        {/* Soft-masked 2-line fading caption strip */}
+        <div className="flex min-h-12 w-full max-w-md items-start justify-center px-2 text-center">
+          {caption ? (
+            <p className="line-clamp-2 text-balance text-muted-foreground text-sm leading-relaxed [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
+              {caption}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Phase 2 visual artifact hook (always null in Phase 1) */}
+        {visualArtifact ? (
+          <output
+            aria-label="Live visual artifact"
+            className="w-full max-w-md rounded-2xl border border-border/60 bg-card/75 p-4 text-muted-foreground text-xs shadow-sm backdrop-blur-xl"
+            data-artifact-type={visualArtifact.type}
+          />
+        ) : null}
+      </section>
+
+      {/* Bottom Floating Dock */}
+      <footer className="z-10 flex items-center justify-center pb-2">
+        <div className="flex items-center gap-3 rounded-full border border-border/60 bg-card/75 p-2 shadow-sm backdrop-blur-xl">
+          <GlassIconButton
+            aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+            disabled={!isCallActive || connecting}
+            icon={muted ? <IconMicrophoneOff /> : <IconMicrophone />}
+            onClick={toggleMute}
+            size="md"
+            tone={muted ? "danger" : "default"}
+          />
+
+          <button
+            aria-label={isCallActive ? "End call" : "Start voice call"}
+            className={cn(
+              "inline-flex size-12 shrink-0 items-center justify-center rounded-full font-medium shadow-sm transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+              isCallActive
+                ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                : "bg-primary text-primary-foreground hover:bg-primary/90",
+            )}
+            disabled={!isCallActive && !canCall}
+            onClick={() => {
+              if (isCallActive) {
+                endCall();
+              } else {
+                void startCall();
+              }
+            }}
+            type="button"
+          >
+            {connecting ? (
+              <IconLoader2 className="size-5 animate-spin" />
+            ) : isCallActive ? (
+              <IconPhoneOff className="size-5" />
+            ) : (
+              <IconPhone className="size-5" />
+            )}
+          </button>
+
+          {voiceState === "ERROR" ? (
+            <GlassIconButton
+              aria-label="Retry voice call"
+              disabled={!canCall}
+              icon={<IconRotateClockwise />}
+              onClick={() => void startCall()}
+              size="md"
+            />
+          ) : null}
+        </div>
+      </footer>
+    </main>
+  );
+}

@@ -1,7 +1,8 @@
 import type { VoiceConfig } from "./config";
+import { createOpenAiLiveProvider } from "./live-provider";
 
 export type VoiceConnection =
-  | { transport: "webrtc"; sdp: string }
+  | { transport: "webrtc"; sdp: string; sessionId?: string }
   | {
       transport: "websocket";
       url: string;
@@ -35,7 +36,12 @@ export function isVoiceSdp(value: unknown): value is string {
   );
 }
 
-type Transport = (url: string, init: RequestInit) => Promise<Response>;
+export type VoiceTransport = (
+  url: string,
+  init: RequestInit,
+) => Promise<Response>;
+
+type Transport = VoiceTransport;
 
 async function readBoundedResponse(response: Response): Promise<string> {
   if (!response.body)
@@ -200,6 +206,8 @@ export function createVoiceProvider(
   config: VoiceConfig,
   transport: Transport = fetch,
 ): VoiceProvider {
+  if (config.provider === "openai-live")
+    return createOpenAiLiveProvider(config, transport);
   if (config.provider === "xai-realtime")
     return createXaiVoiceProvider(config, transport);
   return {
