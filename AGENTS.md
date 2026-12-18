@@ -3,11 +3,12 @@
 Read this before modifying code, proposing architecture, or running experiments in this repository.
 
 ## 1. Required Reading (In Order)
-1. **[docs/MISSION.md](docs/MISSION.md)** — Why BotOS exists, the HAI (Human-Agent Interaction) thesis, and product principles.
-2. **[docs/ROADMAP.md](docs/ROADMAP.md)** — Current phase, weekend/weekly deadlines, "good enough" test scenarios, and launch demos.
-3. **[docs/DISCOVERY-TAKEAWAYS.md](docs/DISCOVERY-TAKEAWAYS.md)** — Product discovery guardrails, 6-state awkward-state map, and anti-patterns.
-4. **[docs/PRINCIPLES.md](docs/PRINCIPLES.md)** — Engineering architecture, contract-first rules, and verification standards.
-5. **[DESIGN.md](DESIGN.md)** — Liquid Glass UI contract (mandatory before touching anything in `app/src/`).
+1. **[docs/MISSION.md](docs/MISSION.md)** — Why BotOS exists, the HAI (Human-Agent Interaction) thesis, the flagship Voice-Facilitated Design Sprint ("The Sketchbook"), and product principles.
+2. **[docs/plans/design-sprint-primitives.md](docs/plans/design-sprint-primitives.md)** — The core Sketchbook & Design Sprint primitives (Together Alone swarm, Art Museum, Heat Map, Voice Facilitator, Human Decider).
+3. **[docs/ROADMAP.md](docs/ROADMAP.md)** — Current phase, weekend/weekly deadlines, "good enough" test scenarios, and launch demos.
+4. **[docs/DISCOVERY-TAKEAWAYS.md](docs/DISCOVERY-TAKEAWAYS.md)** — Product discovery guardrails, 6-state awkward-state map, and anti-patterns.
+5. **[docs/PRINCIPLES.md](docs/PRINCIPLES.md)** — Engineering architecture, contract-first rules, and verification standards.
+6. **[DESIGN.md](DESIGN.md)** — Liquid Glass UI contract (mandatory before touching anything in `app/src/`).
 
 ## 2. Hard Rules for Bot Workers
 - **Serve the current phase first.** Check `docs/ROADMAP.md` before inventing abstractions. During discovery/MVP phases, prefer thin, throwaway experiments (`/lab`) over heavy modular frameworks.

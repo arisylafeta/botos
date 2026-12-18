@@ -90,3 +90,7 @@ Every demo should contrast **the old way (walls of text / closed lock-in)** with
 ### Demo 4 (Bonus / Viral Character Clip): *"Meet the Crew"*
 - **Setup:** Quick 15-second visual teaser of the `botos-avatars` crew (light mode → dark mode sunglasses Easter egg, reactive floating & gaze tracking during a voice call) + releasing `botos-avatars` as a standalone open-source npm package.
 - **Hook:** *"Open-source bots shouldn't look like boring terminals. We open-sourced our animated bot avatar engine too."*
+
+### Demo 5 (Killer Use Case): *"A 10-Minute Google Design Sprint by Voice"*
+- **Setup:** Drop a real problem into BotOS. Three isolated agents sketch anonymous solutions onto **The Sketchbook** and silently dot-vote each other's SVGs into a live **Heat Map**. Your `gpt-live-1.1` **Voice Facilitator** walks you through the wall in 30 seconds while highlighting clusters, and you drop a **Supervote** by voice to spin up a live interactive prototype.
+- **Hook:** *"We turned Jake Knapp's 5-day Google Design Sprint into a 10-minute voice call. Silent swarm behind the scenes, Voice Facilitator narrating the Heat Map, you just Supervote."*

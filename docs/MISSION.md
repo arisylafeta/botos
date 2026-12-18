@@ -28,6 +28,19 @@ We treat BotOS as a live experiment in **Human-Agent Interaction (HAI)**:
 
 ---
 
+## 2.5 Flagship Use Case: Voice-Facilitated Design Sprint ("The Sketchbook")
+
+BotOS's visual artifact window is **The Sketchbook**. Our signature open-source use case unites voice HAI and multi-agent intelligence by mapping Jake Knapp's Google Ventures **Design Sprint** directly onto BotOS:
+
+- **Background Swarm = "Together Alone" Team** (isolated personas with different goals, memories, and tools generating anonymous visual maps & sketches).
+- **Artifact Window = The Sketchbook / Art Museum** (SVGs, cross-agent Heat Map circles/dot-votes, and live interactive HTML prototypes).
+- **`gpt-live-1.1` Voice Bot = The Facilitator** (absorbs the noise, runs a 30-second spoken **Speed Critique** highlighting clusters on the Sketchbook so the human is never overloaded).
+- **Human = The Decider** (drops **Supervotes** by voice or tap to pick the target problem and winning solution).
+
+We start faithful to the *Sprint* book, built on composable primitives ([docs/plans/design-sprint-primitives.md](./plans/design-sprint-primitives.md)) so the community can configure and extend it freely.
+
+---
+
 ## 3. Product Principles (For Humans & Bot Workers)
 
 Every contributor and autonomous agent working on BotOS must optimize for these rules:
