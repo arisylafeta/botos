@@ -355,18 +355,22 @@ export function createV2ConversationRoutes(deps: V2Deps) {
       }>;
     }>(c, deps, `/api/groups/${encodeURIComponent(id)}`);
     if (!res.ok) return res.response;
-    const messages = (res.data?.messages ?? []).map((msg) => {
-      const { ownerUserId, agentId, personId, botId, role, ...rest } = msg;
-      const resolvedBotId = botId !== undefined ? botId : (agentId ?? null);
-      const resolvedPersonId =
-        personId !== undefined ? personId : (ownerUserId ?? null);
-      return {
-        ...rest,
-        personId: resolvedPersonId,
-        botId: resolvedBotId,
-        role: role ?? (resolvedBotId ? "bot" : "person"),
-      };
-    });
+    // v1 `/api/groups/:id` returns messages oldest-first; v2 `/conversations/:id/messages`
+    // is defined newest-first (the app reverses the page to render oldest-first).
+    const messages = (res.data?.messages ?? [])
+      .map((msg) => {
+        const { ownerUserId, agentId, personId, botId, role, ...rest } = msg;
+        const resolvedBotId = botId !== undefined ? botId : (agentId ?? null);
+        const resolvedPersonId =
+          personId !== undefined ? personId : (ownerUserId ?? null);
+        return {
+          ...rest,
+          personId: resolvedPersonId,
+          botId: resolvedBotId,
+          role: role ?? (resolvedBotId ? "bot" : "person"),
+        };
+      })
+      .reverse();
     return c.json({
       messages,
       nextCursor: null,

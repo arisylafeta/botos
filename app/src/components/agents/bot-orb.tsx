@@ -31,7 +31,7 @@ export function BotOrb({
   return (
     <span
       aria-label={name}
-      className="inline-flex shrink-0 items-center justify-center rounded-full"
+      className="inline-flex shrink-0 items-center justify-center"
       data-variant={isLive ? "live" : "static"}
       role="img"
       style={

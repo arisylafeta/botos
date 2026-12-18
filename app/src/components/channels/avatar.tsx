@@ -58,18 +58,18 @@ export const ChannelAvatar = memo(function ChannelAvatar({
 /** Where each face sits in a group's avatar, as fractions of its size, back to front. */
 const LAYOUTS = {
   2: {
-    diameter: 0.68,
+    diameter: 0.72,
     at: [
       [0, 0],
-      [0.32, 0.32],
+      [0.28, 0.28],
     ],
   },
   3: {
-    diameter: 0.56,
+    diameter: 0.62,
     at: [
-      [0.22, 0],
-      [0, 0.44],
-      [0.44, 0.44],
+      [0.19, 0],
+      [0, 0.38],
+      [0.38, 0.38],
     ],
   },
 } as const;
@@ -79,12 +79,12 @@ type Layout = {
   at: readonly (readonly [number, number])[];
 };
 
-/** The orbs' group: the first two Bots side by side, overlapping by a third of an avatar. */
+/** The orbs' group: the first two Bots side by side, overlapping cleanly. */
 const ORB_PAIR: Layout = {
-  diameter: 0.6,
+  diameter: 0.68,
   at: [
-    [0, 0.2],
-    [0.4, 0.2],
+    [0, 0.16],
+    [0.32, 0.16],
   ],
 };
 
@@ -127,9 +127,8 @@ function BotFace({
 }
 
 /**
- * A group's first Bots, as many as the layout places, overlapping inside the avatar's own square so
- * the row around it keeps its layout. Each face is cut out where a later one covers it, leaving a gap that reads
- * on any background — selected, hovered, or the conversation's header.
+ * A group's first Bots, floating freely and overlapping directly inside the avatar's own square
+ * without circular frames or radial cutouts, so the organic BotOS shapes read as a crew.
  */
 function GroupFaces({
   face,
@@ -145,49 +144,35 @@ function GroupFaces({
   const layout: Layout = typeof chosen === "number" ? LAYOUTS[chosen] : chosen;
   const shown = participantIds.slice(0, layout.at.length);
   const diameter = Math.round(size * layout.diameter);
-  const gap = Math.max(1, size * 0.05);
   const at = layout.at.map(([x, y]) => [x * size, y * size]);
   return (
     <div className="relative size-full">
-      {shown.map((id, i) => {
-        const cuts = at.slice(i + 1).map(([x, y]) => {
-          const cx = x - at[i][0] + diameter / 2;
-          const cy = y - at[i][1] + diameter / 2;
-          const r = diameter / 2 + gap;
-          return `radial-gradient(circle at ${cx}px ${cy}px, transparent ${r}px, #000 ${r + 0.5}px)`;
-        });
-        const mask = cuts.length > 0 ? cuts.join(", ") : undefined;
-        return (
-          <div
-            className="absolute overflow-hidden rounded-full"
-            key={id}
-            style={{
-              left: at[i][0],
-              top: at[i][1],
-              height: diameter,
-              width: diameter,
-              maskImage: mask,
-              WebkitMaskImage: mask,
-              maskComposite: "intersect",
-              WebkitMaskComposite: "source-in",
-            }}
-          >
-            {face(id, diameter)}
-          </div>
-        );
-      })}
+      {shown.map((id, i) => (
+        <div
+          className="absolute"
+          key={id}
+          style={{
+            left: at[i][0],
+            top: at[i][1],
+            height: diameter,
+            width: diameter,
+            zIndex: i + 1,
+          }}
+        >
+          {face(id, diameter)}
+        </div>
+      ))}
     </div>
   );
 }
 
 /**
- * Three bouncing dots in a small badge, ringed in the sidebar's own colour so it sits on the
- * avatar as a badge rather than floating over it. The staggered negative delays start each dot at
- * a different point in the same bounce, which is what makes the three read as one wave.
+ * Three free-floating glass bouncing dots with no background pill. The staggered negative delays
+ * start each dot at a different point in the same bounce so the three read as one wave.
  */
 function TypingBadge() {
   return (
-    <div className="absolute -bottom-0.5 -right-0.5 flex items-center gap-0.5 rounded-full bg-sidebar p-0.5 ring-2 ring-sidebar">
+    <div className="pointer-events-none absolute -bottom-0.5 -right-0.5 z-10 flex items-center gap-[2.5px]">
       <span className="sr-only">Working…</span>
       <Dot className="[animation-delay:-0.3s]" />
       <Dot className="[animation-delay:-0.15s]" />
@@ -200,7 +185,7 @@ function Dot({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "size-1 rounded-full bg-primary motion-safe:animate-bounce",
+        "size-[5px] rounded-full bg-white/70 ring-[0.75px] ring-white/85 backdrop-blur-[3px] shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.95),0_1px_2.5px_rgba(0,0,0,0.28)] dark:bg-white/45 dark:ring-white/55 motion-safe:animate-bounce",
         className,
       )}
     />

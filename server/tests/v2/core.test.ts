@@ -1129,18 +1129,18 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
     expect(await msgRes.json()).toEqual({
       messages: [
         {
-          id: "m1",
-          text: "Hi",
-          personId: "user-1",
-          botId: null,
-          role: "person",
-        },
-        {
           id: "m2",
           text: "Hello!",
           personId: null,
           botId: "bot-1",
           role: "bot",
+        },
+        {
+          id: "m1",
+          text: "Hi",
+          personId: "user-1",
+          botId: null,
+          role: "person",
         },
       ],
       nextCursor: null,

@@ -28,7 +28,7 @@ export function AbstractAvatar({
   return (
     <span
       aria-label={name}
-      className="inline-flex shrink-0 overflow-hidden rounded-full"
+      className="inline-flex shrink-0 items-center justify-center"
       role="img"
       style={{ height: size, width: size }}
     >

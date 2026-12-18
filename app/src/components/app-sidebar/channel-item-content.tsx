@@ -31,14 +31,8 @@ export function ChannelItemContent({
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
-      {/* One 32px slot for every row, with a fine ring so an orb reads as an object on the glass. */}
-      <div
-        className={
-          participantIds.length === 1
-            ? "flex size-8 shrink-0 items-center justify-center rounded-full shadow-[0_0_0_1px_var(--glass-hairline),0_1px_3px_rgb(0_0_0/0.12)]"
-            : "flex size-8 shrink-0 items-center justify-center"
-        }
-      >
+      {/* One 32px slot for every row so free-floating BotOS avatars sit cleanly without circular frames. */}
+      <div className="flex size-8 shrink-0 items-center justify-center">
         <ChannelAvatar
           participantIds={participantIds}
           size={32}
