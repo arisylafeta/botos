@@ -21,6 +21,7 @@ import { useSwitchOrganization } from "@/components/organizations/use-switch-org
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -365,35 +366,37 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
         side="top"
         sideOffset={8}
       >
-        <DropdownMenuLabel>Workspace</DropdownMenuLabel>
-        {items.map((item) => (
-          <DropdownMenuItem
-            className="gap-2.5"
-            key={item.id}
-            render={
-              <Link
-                to={item.to}
-                activeProps={{
-                  className:
-                    "bg-surface-selected font-medium text-foreground [&_svg]:text-foreground",
-                }}
-              />
-            }
-          >
-            <item.icon stroke={1.75} />
-            <span>{item.label}</span>
-            {item.id === "bots" ? (
-              <span className="ml-auto flex shrink-0 items-center">
-                <BotsNavBadge />
-              </span>
-            ) : null}
-            {item.id === "skills" && recording ? (
-              <span className="ml-auto flex shrink-0 items-center">
-                <RecordingDot {...recording} />
-              </span>
-            ) : null}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Workspace</DropdownMenuLabel>
+          {items.map((item) => (
+            <DropdownMenuItem
+              className="gap-2.5"
+              key={item.id}
+              render={
+                <Link
+                  to={item.to}
+                  activeProps={{
+                    className:
+                      "bg-surface-selected font-medium text-foreground [&_svg]:text-foreground",
+                  }}
+                />
+              }
+            >
+              <item.icon stroke={1.75} />
+              <span>{item.label}</span>
+              {item.id === "bots" ? (
+                <span className="ml-auto flex shrink-0 items-center">
+                  <BotsNavBadge />
+                </span>
+              ) : null}
+              {item.id === "skills" && recording ? (
+                <span className="ml-auto flex shrink-0 items-center">
+                  <RecordingDot {...recording} />
+                </span>
+              ) : null}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
