@@ -189,7 +189,7 @@ export function SettingsSidebar({
       (!option.setup || canSetUp) && (!option.organization || hasOrganization),
   );
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="sidebar" {...props}>
       {/* Matched to the app sidebar's header, as Admin's is. See admin-sidebar.tsx. */}
       <SidebarHeader className="h-12 p-2">
         <SidebarMenu>
