@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AbstractAgent } from "@ag-ui/client";
+import type { AbstractAgent, Message } from "@ag-ui/client";
 import {
   CopilotKitIntelligence,
   IntelligenceAgentRunner,
@@ -7,7 +7,9 @@ import {
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { workOwner } from "@openbot/shared/work-owner";
+import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { createTurnRunner } from "@openbot/toolkit/run-turn";
+import { historyOrEmpty } from "@openbot/toolkit/thread-history";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
@@ -337,7 +339,6 @@ import {
   createSkillChooser,
   routingModelFor,
 } from "./routing/model";
-import { PiAgUiAgent, resolvePiProviderAuth } from "./runtime";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
 import { createComputerCheck } from "./setup/computer-check";
@@ -3230,42 +3231,116 @@ const app = createApp(
   {
     productTelemetry,
     liveVoice: (() => {
+      const MAX_VOICE_THREAD_HISTORY = 20;
       const explicitVoiceBrainModel =
         process.env.BOTOS_VOICE_BRAIN_MODEL?.trim() || undefined;
       const voiceBrainModel =
         explicitVoiceBrainModel || runtimeModel.defaultModel;
       return {
         brainModel: voiceBrainModel,
-        createBrainRunner: () =>
-          createPiVoiceBrainRunner(
-            ({ systemPrompt, signal }) =>
-              new PiAgUiAgent({
-                systemPrompt,
-                model: voiceBrainModel,
-                provider: explicitVoiceBrainModel
-                  ? undefined
-                  : runtimeModel.provider,
-                signal,
-                resolveAuth: async (authInput) => {
-                  const targetProvider =
-                    authInput.provider ??
-                    (typeof authInput.model === "string" &&
-                    authInput.model.includes("/")
-                      ? authInput.model.split("/")[0]
-                      : runtimeModel.provider);
-                  const vaultKey =
-                    targetProvider === runtimeModel.provider
-                      ? await resolveRuntimeModelApiKey().catch(() => undefined)
-                      : undefined;
-                  return resolvePiProviderAuth({
-                    ...authInput,
-                    ...(vaultKey && !authInput.apiKey
-                      ? { apiKey: vaultKey }
-                      : {}),
-                  });
-                },
-              }),
-          ),
+        createBrainRunner: ({ actor, botId, profile }) =>
+          createPiVoiceBrainRunner(async ({ signal, spokenUserText }) => {
+            if (signal.aborted) {
+              const err = new Error("Delegation aborted");
+              err.name = "AbortError";
+              throw err;
+            }
+
+            // 1. Resolve the full Bot for (actor, botId) — includes all tools, skills,
+            //    memory, routines, subagents, approvals, and configured Pi provider/model.
+            const agent = await actorAgentResolver.resolveAgentForActor(
+              actor,
+              botId,
+              {
+                initiator: PERSON_INITIATOR,
+                ...(explicitVoiceBrainModel
+                  ? { modelOverride: explicitVoiceBrainModel }
+                  : {}),
+              },
+            );
+            if (signal.aborted) {
+              const err = new Error("Delegation aborted");
+              err.name = "AbortError";
+              throw err;
+            }
+
+            // 2. Attach headless computer tools when computerGateway is enabled and permitted.
+            const headlessTools =
+              computerGateway && canUseComputer(profile, actor)
+                ? createHeadlessComputerTools({
+                    gateway: computerGateway,
+                    seat: await computerGateway.seatFor(botId, actor.id),
+                    actor: {
+                      id: actor.id,
+                      userId: actor.id,
+                      initiator: PERSON_INITIATOR,
+                    },
+                    auditStore: bootAuditStore,
+                    ...(signInService ? { signIn: signInService } : {}),
+                  })
+                : [];
+            if (headlessTools.length > 0) {
+              agent.use(
+                new HeadlessToolsMiddleware(headlessTools, PERSON_INITIATOR),
+              );
+            }
+
+            // 3. Shared Voice <-> Chat Thread: find or create the user's 1-on-1 channel
+            //    for this Bot, load bounded recent chat history, and persist completed turns.
+            const channel = await channelStore
+              .direct(actor, botId)
+              .catch(() => undefined);
+            const loadedHistory = channel
+              ? await historyOrEmpty(
+                  () =>
+                    routineIntelligence.getThreadMessages({
+                      threadId: channel.threadId,
+                      userId: actor.id,
+                    }),
+                  { messages: [] },
+                ).catch(() => ({ messages: [] }))
+              : { messages: [] };
+            const priorMessages: Message[] = loadedHistory.messages
+              .slice(-MAX_VOICE_THREAD_HISTORY)
+              .flatMap((msg): Message[] => {
+                if (msg.role !== "user" && msg.role !== "assistant") return [];
+                const content =
+                  typeof msg.content === "string" ? msg.content : "";
+                if (!content.trim()) return [];
+                return [{ id: msg.id, role: msg.role, content }];
+              });
+
+            return {
+              agent,
+              threadId: channel?.threadId,
+              priorMessages,
+              tools: headlessTools
+                .filter((tool) => !tool.hidden)
+                .map((tool) => tool.definition),
+              onComplete: async (finalText) => {
+                if (!channel || signal.aborted) return;
+                const userText = spokenUserText?.trim() ?? "";
+                if (embeddedThreads) {
+                  await embeddedThreads.store
+                    .appendCompletedExchange({
+                      threadId: channel.threadId,
+                      userId: actor.id,
+                      agentId: botId,
+                      userText,
+                      assistantText: finalText,
+                    })
+                    .catch(() => {});
+                }
+                await channelStore
+                  .recordActivity(actor, channel.id, {
+                    text: finalText,
+                    agentId: botId,
+                    at: new Date(),
+                  })
+                  .catch(() => {});
+              },
+            };
+          }),
       };
     })(),
     approvals: approvalService,

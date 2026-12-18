@@ -144,7 +144,7 @@ import {
   holdsWebSearch,
 } from "./plugins/tools";
 import { corsOrigin } from "./request-trust";
-import { createPiRuntimeAgent } from "./runtime";
+import { createPiRuntimeAgent, parseProviderAndModel } from "./runtime";
 import type { ProductTelemetry } from "./telemetry/product";
 import { productRuntimeHook } from "./telemetry/product-boundaries";
 import { inlineToolImages } from "./tool-images";
@@ -1786,14 +1786,18 @@ async function buildAgent(
     };
 
     if (usePiRuntime && !("factory" in configuration)) {
+      const parsedOverride = runModel.defaultModel.includes("/")
+        ? parseProviderAndModel(runModel.defaultModel)
+        : undefined;
+      const effectiveProvider = parsedOverride?.provider ?? runModel.provider;
       const piApiKey =
-        runModel.provider === model.provider ? apiKey : undefined;
+        effectiveProvider === model.provider ? apiKey : undefined;
       return createPiRuntimeAgent({
         agentId: agent.id,
         description: agent.name,
         systemPrompt: configuration.prompt,
-        provider: runModel.provider,
-        model: runModel.defaultModel,
+        provider: effectiveProvider,
+        model: parsedOverride?.modelId ?? runModel.defaultModel,
         apiKey: piApiKey,
         thinkingLevel: runModel.effort,
         tools: (configuration.tools ?? []).map((tool) => ({

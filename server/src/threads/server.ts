@@ -13,6 +13,7 @@ export type Started = {
   wsUrl: string;
   port: number;
   apiKey: string;
+  store: Store;
   close: () => Promise<void>;
 };
 
@@ -90,6 +91,7 @@ export async function startServer(config: Config): Promise<Started> {
     wsUrl: `ws://${host}:${port}`,
     port,
     apiKey: config.apiKey,
+    store,
     async close() {
       try {
         phoenix.close();

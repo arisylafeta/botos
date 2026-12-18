@@ -838,6 +838,137 @@ export class Store {
     });
   }
 
+  /**
+   * Lock-free persistence for a completed voice↔chat exchange.
+   *
+   * Live voice runs bypass `acquireLock` so rapid barge-ins never hit 409 lock contention,
+   * then persist the completed user + assistant exchange directly into the shared thread's
+   * event log and projected messages table so opening the Bot's chat shows the conversation.
+   */
+  async appendCompletedExchange(input: {
+    threadId: string;
+    userId: string;
+    agentId: string;
+    userText: string;
+    assistantText: string;
+  }): Promise<void> {
+    const userText = input.userText.trim();
+    const assistantText = input.assistantText.trim();
+    if (!input.threadId || !input.userId || !input.agentId) return;
+    if (!userText && !assistantText) return;
+
+    await this.tx(async (tx) => {
+      await tx`
+        INSERT INTO threads (id, user_id, agent_id)
+        VALUES (${input.threadId}, ${input.userId}, ${input.agentId})
+        ON CONFLICT (id) DO NOTHING
+      `;
+      await tx`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
+
+      const runId = randomUUID();
+      const userMessageId = `msg-${randomUUID()}`;
+      const assistantMessageId = `msg-${randomUUID()}`;
+
+      const events: Record<string, unknown>[] = [
+        {
+          type: "RUN_STARTED",
+          threadId: input.threadId,
+          runId,
+          input: {
+            threadId: input.threadId,
+            runId,
+            messages: userText
+              ? [{ id: userMessageId, role: "user", content: userText }]
+              : [],
+          },
+        },
+        ...(assistantText
+          ? [
+              {
+                type: "TEXT_MESSAGE_START",
+                messageId: assistantMessageId,
+                role: "assistant",
+              },
+              {
+                type: "TEXT_MESSAGE_CONTENT",
+                messageId: assistantMessageId,
+                delta: assistantText,
+              },
+              {
+                type: "TEXT_MESSAGE_END",
+                messageId: assistantMessageId,
+              },
+            ]
+          : []),
+        {
+          type: "RUN_FINISHED",
+          threadId: input.threadId,
+          runId,
+        },
+      ];
+
+      const fresh: Record<string, unknown>[] = [];
+      for (let seq = 0; seq < events.length; seq += 1) {
+        const event = events[seq];
+        if (!event) continue;
+        const eventId = randomUUID();
+        const type = typeof event.type === "string" ? event.type : "UNKNOWN";
+        const inserted = await tx<{ payload: Record<string, unknown> }[]>`
+          INSERT INTO events (thread_id, run_id, event_id, seq, type, payload)
+          VALUES (
+            ${input.threadId},
+            ${runId},
+            ${eventId},
+            ${seq},
+            ${type},
+            ${tx.json(event as postgres.JSONValue)}
+          )
+          ON CONFLICT (thread_id, event_id) DO NOTHING
+          RETURNING payload
+        `;
+        const row = inserted[0];
+        if (row) fresh.push(row.payload);
+      }
+
+      if (fresh.length > 0) {
+        const current = await tx<StoredMessage[]>`
+          SELECT id, role, content, activity_type AS "activityType",
+                 tool_calls AS "toolCalls", tool_call_id AS "toolCallId", position
+          FROM messages WHERE thread_id = ${input.threadId}
+          ORDER BY position ASC
+        `;
+        const projected = projectMessages(current, fresh);
+        for (const message of projected.messages) {
+          await tx`
+            INSERT INTO messages (
+              thread_id, id, role, content, activity_type, tool_calls, tool_call_id, position
+            )
+            VALUES (
+              ${input.threadId},
+              ${message.id},
+              ${message.role},
+              ${tx.json(message.content as postgres.JSONValue)},
+              ${message.activityType},
+              ${message.toolCalls ? tx.json(message.toolCalls as postgres.JSONValue) : null},
+              ${message.toolCallId},
+              ${message.position}
+            )
+            ON CONFLICT (thread_id, id) DO UPDATE
+            SET role = EXCLUDED.role,
+                content = EXCLUDED.content,
+                activity_type = EXCLUDED.activity_type,
+                tool_calls = EXCLUDED.tool_calls,
+                tool_call_id = EXCLUDED.tool_call_id,
+                position = EXCLUDED.position
+          `;
+        }
+        await tx`
+          UPDATE threads SET updated_at = now(), last_run_at = now() WHERE id = ${input.threadId}
+        `;
+      }
+    });
+  }
+
   async eventsForThread(threadId: string): Promise<Record<string, unknown>[]> {
     const rows = await this.sql<{ payload: Record<string, unknown> }[]>`
       SELECT payload FROM events WHERE thread_id = ${threadId} ORDER BY id ASC

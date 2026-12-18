@@ -6,9 +6,9 @@ import {
   type HandoffForRun,
   type HoldsTools,
   type LoadAgentsForActor,
+  type LoadAppsForBot,
   type LoadAttachment,
   type LoadInstructions,
-  type LoadAppsForBot,
   type LoadToolsForBot,
   type MarkAttachmentsSent,
   onOpenBotRunner,
@@ -39,6 +39,11 @@ export type AgentResolutionContext = {
    * runtime's own map, which it also runs for itself (`isAskedRun` in copilot.ts).
    */
   holdsTools?: HoldsTools;
+  /**
+   * Explicit model override (e.g. `BOTOS_VOICE_BRAIN_MODEL`). When set, takes precedence over the
+   * channel's picked model and deployment default while preserving all Bot tools, skills, and memory.
+   */
+  modelOverride?: string;
 };
 
 export class CoworkerUnavailableError extends Error {}
@@ -150,9 +155,16 @@ export function createActorAgentResolver(
      */
     const checkIn = isProactiveInitiator(context?.initiator);
     const runnable = checkIn ? registered.map(onOpenBotRunner) : registered;
+    const effectiveModel = context?.modelOverride
+      ? {
+          ...deps.model,
+          defaultModel: context.modelOverride,
+          plan: undefined,
+        }
+      : deps.model;
     return resolveRuntimeAgents(
       () => Promise.resolve(runnable),
-      deps.model,
+      effectiveModel,
       deps.resolveModelApiKey,
       deps.stallGuard,
       deps.loadToolsForActor?.(actor.id, context?.initiator),
@@ -173,7 +185,9 @@ export function createActorAgentResolver(
       deps.loadPersonalMemoryForActor?.(actor.id),
       deps.recordToolLimitRefusalForActor?.(actor.id, context?.initiator),
       context?.holdsTools,
-      deps.pickedModelForActor?.(actor.id, context?.initiator),
+      context?.modelOverride
+        ? undefined
+        : deps.pickedModelForActor?.(actor.id, context?.initiator),
       deps.loadAppsForActor?.(actor.id),
     ).then((agents) => {
       const loadName = deps.loadNameForActor;

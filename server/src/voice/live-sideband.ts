@@ -1,4 +1,10 @@
-import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
+import {
+  type BaseEvent,
+  EventType,
+  type Message,
+  type RunAgentInput,
+  type Tool,
+} from "@ag-ui/client";
 import type { Observable } from "rxjs";
 import WebSocket, { type RawData } from "ws";
 import { loadVoicePrompt, type VoicePromptVars } from "./prompts";
@@ -35,8 +41,12 @@ export type LiveSidebandListener = (event: LiveSidebandEvent) => void;
 export type VoiceBrainInput = {
   systemPrompt: string;
   userPrompt: string;
+  /** Raw spoken user request (without XML framing) for shared thread persistence. */
+  spokenUserText?: string;
   signal: AbortSignal;
   onFinding: (text: string) => void;
+  /** Optional hook called when the brain starts a tool call (for structured trace logging). */
+  onToolStart?: (toolName: string) => void;
 };
 
 export type VoiceBrainRunner = (input: VoiceBrainInput) => Promise<string>;
@@ -46,10 +56,22 @@ export interface PiVoiceAgentLike {
   abortRun?: () => void;
 }
 
+export type PiVoicePreparedRun = {
+  agent: PiVoiceAgentLike;
+  threadId?: string;
+  priorMessages?: Message[];
+  tools?: Tool[];
+  onComplete?: (finalText: string) => Promise<void> | void;
+};
+
 export type CreatePiVoiceAgent = (params: {
   systemPrompt: string;
   signal: AbortSignal;
-}) => PiVoiceAgentLike;
+  spokenUserText?: string;
+}) =>
+  | PiVoiceAgentLike
+  | PiVoicePreparedRun
+  | Promise<PiVoiceAgentLike | PiVoicePreparedRun>;
 
 export type TranscriptRole = "user" | "assistant";
 
@@ -85,6 +107,44 @@ function createAbortError(message = "Aborted"): Error {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+function isPreparedRun(
+  value: PiVoiceAgentLike | PiVoicePreparedRun,
+): value is PiVoicePreparedRun {
+  return "agent" in value && typeof value.agent?.run === "function";
+}
+
+function formatToolStartProgress(toolName: string): string {
+  const normalized = toolName
+    .replace(/^[a-z0-9]+[:.]/i, "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!normalized) return "";
+  return `Using ${normalized}…`;
+}
+
+function sanitizeTraceError(error: unknown): string {
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "Unexpected error";
+  const redacted = raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(/sk-[A-Za-z0-9_-]{8,}/g, "[REDACTED]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!redacted) return "Unexpected error";
+  return redacted.length > 200 ? `${redacted.slice(0, 199)}…` : redacted;
+}
+
+function emitVoiceTrace(payload: Record<string, unknown>): void {
+  console.info(JSON.stringify(payload));
 }
 
 function rawDataToString(data: RawData): string {
@@ -283,6 +343,9 @@ export function createPiVoiceBrainRunner(
 
     return new Promise<string>((resolve, reject) => {
       let settled = false;
+      let activeAgent: PiVoiceAgentLike | undefined;
+      let subscription: { unsubscribe: () => void } | undefined;
+
       const finish = (fn: () => void) => {
         if (settled) return;
         settled = true;
@@ -290,115 +353,207 @@ export function createPiVoiceBrainRunner(
         fn();
       };
 
-      const agent = createAgent({
-        systemPrompt: input.systemPrompt,
-        signal: input.signal,
-      });
-
-      const runInput: RunAgentInput = {
-        threadId: `voice-${crypto.randomUUID()}`,
-        runId: `run-${crypto.randomUUID()}`,
-        state: {},
-        messages: [
-          {
-            id: `msg-${crypto.randomUUID()}`,
-            role: "user",
-            content: input.userPrompt,
-          },
-        ],
-        tools: [],
-        context: [],
-        forwardedProps: {},
-      };
-
-      let currentSpan = "";
-      const completedSpans: string[] = [];
-      let reportedSpanCount = 0;
-
-      const reportPendingFindings = () => {
-        while (reportedSpanCount < completedSpans.length) {
-          const span = completedSpans[reportedSpanCount];
-          reportedSpanCount += 1;
-          if (span && !input.signal.aborted) {
-            input.onFinding(span);
-          }
-        }
-      };
-
-      let subscription: { unsubscribe: () => void } | undefined;
-
       const onAbort = () => {
         subscription?.unsubscribe();
-        agent.abortRun?.();
+        activeAgent?.abortRun?.();
         finish(() => reject(createAbortError("Delegation aborted")));
       };
 
       input.signal.addEventListener("abort", onAbort, { once: true });
 
-      try {
-        subscription = agent.run(runInput).subscribe({
-          next: (event: BaseEvent) => {
-            if (settled || input.signal.aborted) return;
+      const startRun = (created: PiVoiceAgentLike | PiVoicePreparedRun) => {
+        if (settled || input.signal.aborted) {
+          finish(() => reject(createAbortError("Delegation aborted")));
+          return;
+        }
 
-            switch (event.type) {
-              case EventType.TEXT_MESSAGE_CONTENT: {
-                const delta = (event as { delta?: unknown }).delta;
-                if (typeof delta === "string" && delta.length > 0) {
-                  currentSpan += delta;
-                }
-                break;
-              }
-              case EventType.TEXT_MESSAGE_END: {
-                const trimmed = currentSpan.trim();
-                if (trimmed.length > 0) {
-                  completedSpans.push(trimmed);
-                }
-                currentSpan = "";
-                break;
-              }
-              case EventType.TOOL_CALL_START: {
-                if (currentSpan.trim().length > 0) {
-                  completedSpans.push(currentSpan.trim());
-                  currentSpan = "";
-                }
-                reportPendingFindings();
-                break;
-              }
-              case EventType.RUN_ERROR: {
-                const message = (event as { message?: unknown }).message;
-                const safeMsg =
-                  typeof message === "string" && message.trim().length > 0
-                    ? message
-                    : "Pi brain run failed";
-                subscription?.unsubscribe();
-                finish(() => reject(new Error(safeMsg)));
-                break;
-              }
-              case EventType.RUN_FINISHED: {
-                const finalText =
-                  currentSpan.trim() ||
-                  completedSpans[completedSpans.length - 1] ||
-                  "";
-                subscription?.unsubscribe();
-                finish(() => resolve(finalText));
-                break;
-              }
+        const prepared: PiVoicePreparedRun = isPreparedRun(created)
+          ? created
+          : { agent: created };
+        const agent = prepared.agent;
+        activeAgent = agent;
+
+        const includeVoiceSystemMessage =
+          prepared.threadId !== undefined ||
+          prepared.priorMessages !== undefined;
+
+        const messages: Message[] = [
+          ...(includeVoiceSystemMessage
+            ? [
+                {
+                  id: `voice-sys-${crypto.randomUUID()}`,
+                  role: "system" as const,
+                  content: input.systemPrompt,
+                },
+              ]
+            : []),
+          ...(prepared.priorMessages ?? []),
+          {
+            id: `msg-${crypto.randomUUID()}`,
+            role: "user" as const,
+            content: input.userPrompt,
+          },
+        ];
+
+        const runInput: RunAgentInput = {
+          threadId: prepared.threadId ?? `voice-${crypto.randomUUID()}`,
+          runId: `run-${crypto.randomUUID()}`,
+          state: {},
+          messages,
+          tools: prepared.tools ?? [],
+          context: [],
+          forwardedProps: {},
+        };
+
+        let currentSpan = "";
+        const completedSpans: string[] = [];
+        let reportedSpanCount = 0;
+
+        const reportPendingFindings = () => {
+          while (reportedSpanCount < completedSpans.length) {
+            const span = completedSpans[reportedSpanCount];
+            reportedSpanCount += 1;
+            if (span && !input.signal.aborted) {
+              input.onFinding(span);
             }
-          },
-          error: (err: unknown) => {
-            subscription?.unsubscribe();
-            finish(() =>
-              reject(err instanceof Error ? err : new Error(String(err))),
-            );
-          },
-          complete: () => {
-            const finalText =
-              currentSpan.trim() ||
-              completedSpans[completedSpans.length - 1] ||
-              "";
-            finish(() => resolve(finalText));
-          },
+          }
+        };
+
+        let resolving = false;
+        const resolveFinal = (finalText: string) => {
+          if (settled || resolving) return;
+          resolving = true;
+          const trimmed = finalText.trim();
+          if (
+            !input.signal.aborted &&
+            trimmed.length > 0 &&
+            prepared.onComplete
+          ) {
+            void Promise.resolve(prepared.onComplete(trimmed))
+              .catch(() => {})
+              .finally(() => {
+                finish(() => resolve(finalText));
+              });
+            return;
+          }
+          finish(() => resolve(finalText));
+        };
+
+        try {
+          subscription = agent.run(runInput).subscribe({
+            next: (event: BaseEvent) => {
+              if (settled || input.signal.aborted) return;
+
+              switch (event.type) {
+                case EventType.TEXT_MESSAGE_CONTENT: {
+                  const delta = (event as { delta?: unknown }).delta;
+                  if (typeof delta === "string" && delta.length > 0) {
+                    currentSpan += delta;
+                  }
+                  break;
+                }
+                case EventType.TEXT_MESSAGE_END: {
+                  const trimmed = currentSpan.trim();
+                  if (trimmed.length > 0) {
+                    completedSpans.push(trimmed);
+                  }
+                  currentSpan = "";
+                  break;
+                }
+                case EventType.TOOL_CALL_START: {
+                  const rawToolName = (event as { toolCallName?: unknown })
+                    .toolCallName;
+                  const cleanToolName =
+                    typeof rawToolName === "string" &&
+                    rawToolName.trim().length > 0
+                      ? rawToolName.trim()
+                      : undefined;
+                  if (cleanToolName) {
+                    input.onToolStart?.(cleanToolName);
+                  }
+                  if (currentSpan.trim().length > 0) {
+                    completedSpans.push(currentSpan.trim());
+                    currentSpan = "";
+                  }
+                  const reportedBefore = reportedSpanCount;
+                  reportPendingFindings();
+                  if (
+                    cleanToolName &&
+                    reportedSpanCount === reportedBefore &&
+                    !input.signal.aborted
+                  ) {
+                    const progress = formatToolStartProgress(cleanToolName);
+                    if (progress) {
+                      input.onFinding(progress);
+                    }
+                  }
+                  break;
+                }
+                case EventType.RUN_ERROR: {
+                  const message = (event as { message?: unknown }).message;
+                  const safeMsg =
+                    typeof message === "string" && message.trim().length > 0
+                      ? message
+                      : "Pi brain run failed";
+                  subscription?.unsubscribe();
+                  finish(() => reject(new Error(safeMsg)));
+                  break;
+                }
+                case EventType.RUN_FINISHED: {
+                  const finalText =
+                    currentSpan.trim() ||
+                    completedSpans[completedSpans.length - 1] ||
+                    "";
+                  subscription?.unsubscribe();
+                  resolveFinal(finalText);
+                  break;
+                }
+              }
+            },
+            error: (err: unknown) => {
+              subscription?.unsubscribe();
+              finish(() =>
+                reject(err instanceof Error ? err : new Error(String(err))),
+              );
+            },
+            complete: () => {
+              const finalText =
+                currentSpan.trim() ||
+                completedSpans[completedSpans.length - 1] ||
+                "";
+              resolveFinal(finalText);
+            },
+          });
+        } catch (err) {
+          finish(() =>
+            reject(err instanceof Error ? err : new Error(String(err))),
+          );
+        }
+      };
+
+      try {
+        const created = createAgent({
+          systemPrompt: input.systemPrompt,
+          signal: input.signal,
+          ...(input.spokenUserText !== undefined
+            ? { spokenUserText: input.spokenUserText }
+            : {}),
         });
+        if (
+          created &&
+          typeof (created as Promise<unknown>).then === "function"
+        ) {
+          void (created as Promise<PiVoiceAgentLike | PiVoicePreparedRun>).then(
+            startRun,
+            (err: unknown) => {
+              finish(() =>
+                reject(err instanceof Error ? err : new Error(String(err))),
+              );
+            },
+          );
+        } else {
+          startRun(created as PiVoiceAgentLike | PiVoicePreparedRun);
+        }
       } catch (err) {
         finish(() =>
           reject(err instanceof Error ? err : new Error(String(err))),
@@ -565,6 +720,10 @@ export class LiveSidebandSession {
 
     if (this.tornDown) return;
 
+    emitVoiceTrace({
+      type: "live-voice-attached",
+      callId: this.callId,
+    });
     this.setState("LISTENING");
     this.startTtlTimer();
   }
@@ -900,6 +1059,11 @@ export class LiveSidebandSession {
         break;
       }
       case "session.delegation.created": {
+        emitVoiceTrace({
+          type: "live-voice-ws-event",
+          callId: this.callId,
+          eventType: type,
+        });
         const delegation =
           msg.delegation && typeof msg.delegation === "object"
             ? (msg.delegation as Record<string, unknown>)
@@ -925,6 +1089,11 @@ export class LiveSidebandSession {
         break;
       }
       case "session.delegation.cancelled": {
+        emitVoiceTrace({
+          type: "live-voice-ws-event",
+          callId: this.callId,
+          eventType: type,
+        });
         const delegation =
           msg.delegation && typeof msg.delegation === "object"
             ? (msg.delegation as Record<string, unknown>)
@@ -942,11 +1111,35 @@ export class LiveSidebandSession {
       }
       case "input_audio_buffer.speech_started":
       case "session.input_audio.speech_started": {
+        emitVoiceTrace({
+          type: "live-voice-ws-event",
+          callId: this.callId,
+          eventType: type,
+        });
         // Option A: transition UI to INTERRUPTED without cancelling Pi unless
         // delegation.cancelled or a new delegation.created arrives.
         if (this.active) {
           this.setState("INTERRUPTED");
         }
+        break;
+      }
+      case "error": {
+        const errObj =
+          msg.error && typeof msg.error === "object"
+            ? (msg.error as Record<string, unknown>)
+            : null;
+        const errorCode =
+          typeof errObj?.code === "string"
+            ? errObj.code
+            : typeof msg.code === "string"
+              ? msg.code
+              : undefined;
+        emitVoiceTrace({
+          type: "live-voice-ws-event",
+          callId: this.callId,
+          eventType: type,
+          ...(errorCode ? { errorCode } : {}),
+        });
         break;
       }
     }
@@ -1027,19 +1220,60 @@ export class LiveSidebandSession {
       });
     };
 
+    const startedAt = this.now();
+    const spokenUserText = latestUserTurn || fallbackPrompt?.trim() || "";
+
+    emitVoiceTrace({
+      type: "live-voice-delegation-start",
+      callId: this.callId,
+      delegationId,
+      generation: gen,
+    });
+
     void this.brainRunner({
       systemPrompt,
       userPrompt,
+      spokenUserText,
       signal: abort.signal,
       onFinding,
+      onToolStart: (toolName) => {
+        if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
+          return;
+        }
+        emitVoiceTrace({
+          type: "live-voice-tool-start",
+          callId: this.callId,
+          delegationId,
+          generation: gen,
+          toolName,
+        });
+      },
     }).then(
       (finalText) => {
+        const durationMs = Math.max(0, this.now() - startedAt);
         if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
+          emitVoiceTrace({
+            type: "live-voice-delegation-done",
+            callId: this.callId,
+            delegationId,
+            generation: gen,
+            durationMs,
+            aborted: true,
+          });
           return;
         }
         if (this.active?.generation === gen) {
           this.active = undefined;
         }
+
+        emitVoiceTrace({
+          type: "live-voice-delegation-done",
+          callId: this.callId,
+          delegationId,
+          generation: gen,
+          durationMs,
+          aborted: false,
+        });
 
         const trimmed = finalText.trim();
         if (trimmed.length > 0) {
@@ -1063,15 +1297,35 @@ export class LiveSidebandSession {
         this.setState("LISTENING");
       },
       (error: unknown) => {
-        if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
-          return;
-        }
-        if (isAbortError(error)) {
+        const durationMs = Math.max(0, this.now() - startedAt);
+        if (
+          this.tornDown ||
+          gen !== this.generation ||
+          abort.signal.aborted ||
+          isAbortError(error)
+        ) {
+          emitVoiceTrace({
+            type: "live-voice-delegation-done",
+            callId: this.callId,
+            delegationId,
+            generation: gen,
+            durationMs,
+            aborted: true,
+          });
           return;
         }
         if (this.active?.generation === gen) {
           this.active = undefined;
         }
+
+        emitVoiceTrace({
+          type: "live-voice-delegation-error",
+          callId: this.callId,
+          delegationId,
+          generation: gen,
+          durationMs,
+          message: sanitizeTraceError(error),
+        });
 
         this.sendCommentary({
           generation: gen,
