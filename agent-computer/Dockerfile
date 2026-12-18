@@ -13,17 +13,21 @@ FROM oven/bun:1.4.3@sha256:ec06c3b6cea04192ae6770c434f668ca41d343ad19fa6472216c7
 FROM bun-toolchain AS recorder-build
 WORKDIR /src
 COPY package.json bun.lock ./
-COPY tsconfig.base.json bunfig.toml ./
+COPY tsconfig.base.json bunfig.toml release-policy.json ./
 COPY app/package.json app/package.json
 COPY server/package.json server/package.json
 COPY shared/package.json shared/package.json
 COPY toolkit/package.json toolkit/package.json
 COPY extension/package.json extension/package.json
+COPY management-agent/package.json management-agent/package.json
+COPY cli/package.json cli/package.json
+COPY packages/avatars/package.json packages/avatars/package.json
 RUN bun install --frozen-lockfile
+COPY packages/avatars packages/avatars
 COPY app/src app/src
 COPY shared shared
 COPY extension extension
-RUN bun run --cwd extension build
+RUN bun run --filter botos-avatars build && bun run --cwd extension build
 
 FROM ubuntu:24.04
 

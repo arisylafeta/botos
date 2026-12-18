@@ -8,8 +8,8 @@
 
 ## 1. Phased Roadmap & Deadlines
 
-### Phase 1 — Weekend MVP Sprint: Voice + Reasoning Core
-- **Target Deadline:** **Sunday, December 20, 2026 (EOD)**
+### Phase 1 — Weekend MVP Sprint: Voice + Reasoning Core *(DONE — Shipped Dec 18)*
+- **Target Deadline:** **Sunday, December 20, 2026 (EOD)** — **Completed early** (`VL-1`..`VL-5` live on `https://bots.arisylafeta.com/lab`).
 - **Goal:** Prove the core engine works smoothly in a live call — **OpenAI Live 1** (voice front-end) + **Gemini / Neon** (reasoning engine, with optional subagent dispatch).
 - **Scope (Strict `SCOPE REDUCTION`):**
   - Ephemeral `/lab` page inside BotOS (fast to iterate, zero risk to main chat).
@@ -44,10 +44,11 @@
   - Drop the flagship X launch thread + 30–60s comparison demo videos.
   - Collect early contributor feedback and open the public roadmap board.
 
-### Phase 5 — Post-MVP / North Star: Proactive Bot-Initiated Calls
+### Phase 5 — Post-MVP / North Star: Proactive Calls & Screen Context
 - **Target Timing:** **Post-launch (after Phase 4)**
-- **Goal:** Flip the direction of interaction — the bot can **call you** (web push / mobile call / phone) when a routine fires, a long-running swarm finishes, or a reminder needs a real decision, instead of passively waiting in a tab.
-- **Why parked after MVP:** Requires reliable outbound signaling + routines/triggers + strong core call quality first; keep Phase 1–4 laser-focused on proving the live HAI loop.
+- **Proactive Bot-Initiated Calls:** Flip the direction of interaction — the bot can **call you** (web push / mobile call / phone) when a routine fires, a long-running swarm finishes, or a reminder needs a real decision, instead of passively waiting in a tab.
+- **Ask About the Screen (`Option+Space` / Desktop + Web):** Grab a screen region, circle or mark it up with a pencil, and immediately talk to your Bot about what you circled (sends only the marked selection into your live voice/chat session).
+- **Why parked after MVP:** Requires desktop/OS hooks, reliable outbound signaling, and rock-solid core HAI quality first; keep Phases 2–4 laser-focused on proving the live visual collaboration loop and launching on X.
 
 ---
 
