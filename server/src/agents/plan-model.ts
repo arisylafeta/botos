@@ -264,19 +264,31 @@ export class PlanModel implements PlanLanguageModel {
     const content: GenerateResult["content"] = [];
     const texts = new Map<string, { type: "text"; text: string }>();
     let finish: Extract<Part, { type: "finish" }> | undefined;
-    for await (const part of stream) {
-      if (part.type === "text-start") {
-        const text = { type: "text" as const, text: "" };
-        texts.set(part.id, text);
-        content.push(text);
+    const reader = stream.getReader();
+    let streamDone = false;
+    try {
+      while (true) {
+        const { done, value: part } = await reader.read();
+        if (done) {
+          streamDone = true;
+          break;
+        }
+        if (part.type === "text-start") {
+          const text = { type: "text" as const, text: "" };
+          texts.set(part.id, text);
+          content.push(text);
+        }
+        if (part.type === "text-delta") {
+          const text = texts.get(part.id);
+          if (text) text.text += part.delta;
+        }
+        if (part.type === "tool-call") content.push(part);
+        if (part.type === "finish") finish = part;
+        if (part.type === "error") throw part.error;
       }
-      if (part.type === "text-delta") {
-        const text = texts.get(part.id);
-        if (text) text.text += part.delta;
-      }
-      if (part.type === "tool-call") content.push(part);
-      if (part.type === "finish") finish = part;
-      if (part.type === "error") throw part.error;
+    } finally {
+      if (!streamDone) await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
     if (!finish) throw new Error("The plan model ended without a result.");
     return {
