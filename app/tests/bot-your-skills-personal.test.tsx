@@ -14,7 +14,7 @@ import {
 import { cleanup, render } from "@testing-library/react";
 import { AppsSections, SkillsSections } from "@/components/bot-profile/access";
 import type { AgentProfile } from "@/lib/agents/queries";
-import { saveSkillMutationOptions } from "@/lib/plugins/mutations";
+import { saveSkillMutationOptions } from "@/lib/skills/mutations";
 import { DEV_ACTOR } from "../../server/src/auth/dev-actor";
 import { setEdition } from "../../server/src/edition";
 import {

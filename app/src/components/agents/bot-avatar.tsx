@@ -60,11 +60,7 @@ export function BotOSAvatar({
     agentStatus ?? (isWorking ? "working" : "idle");
   const isSmallIdle = !isWorking && size < LIVE_MIN_SIZE;
   const effectiveFrozenAt =
-    frozenAt !== undefined
-      ? frozenAt
-      : isSmallIdle && !hovered
-        ? 0
-        : undefined;
+    frozenAt !== undefined ? frozenAt : isSmallIdle && !hovered ? 0 : undefined;
 
   const derived = useMemo(() => avatarFromSeed(seed), [seed]);
 
@@ -74,8 +70,8 @@ export function BotOSAvatar({
         "inline-flex shrink-0 items-center justify-center",
         className,
       )}
-      onMouseEnter={isSmallIdle ? () => setHovered(true) : undefined}
-      onMouseLeave={isSmallIdle ? () => setHovered(false) : undefined}
+      onPointerEnter={isSmallIdle ? () => setHovered(true) : undefined}
+      onPointerLeave={isSmallIdle ? () => setHovered(false) : undefined}
       style={{ height: size, width: size, ...style }}
     >
       <BotAvatar
