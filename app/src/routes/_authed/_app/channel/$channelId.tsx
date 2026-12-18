@@ -1,4 +1,4 @@
-import { IconListDetails, IconSettings } from "@tabler/icons-react";
+import { IconUpload } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -14,12 +14,12 @@ import {
   HEADER_GLASS,
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
-import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
 import { GlassIconButton } from "@/components/liquid";
 import { TaskDetails } from "@/components/tasks/task-details";
+import { toast } from "@/components/ui/toast";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import {
@@ -29,7 +29,6 @@ import {
 } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
-import { useNoBotComputers } from "@/lib/deployment/queries";
 import { useConnectionLost } from "@/lib/desktop/connection-lost";
 import { EASE_OUT } from "@/lib/motion";
 import { useOrganizationChoices } from "@/lib/organizations/queries";
@@ -90,7 +89,6 @@ function RouteComponent() {
   const isShowingDetails = details === true && task !== undefined;
   /** Channel routing currently supports one coworker. */
   const agentId = channel.data?.agentIds[0];
-  const noComputers = useNoBotComputers() === true;
 
   useMarkOpenChannelRead(channelId);
 
@@ -166,39 +164,33 @@ function RouteComponent() {
       }
     >
       <ConversationHeader
+        onPillClick={
+          agentId !== undefined
+            ? () => show(isSettingsOpen ? null : "settings")
+            : undefined
+        }
+        pillLabel={
+          named?.name ? `Open ${named.name} details` : "Open Bot details"
+        }
+        pillPressed={isSettingsOpen}
         actions={
-          <>
-            {task ? (
-              <GlassIconButton
-                aria-label="Task details"
-                aria-pressed={isShowingDetails}
-                className={cn(
-                  HEADER_GLASS,
-                  isShowingDetails && "text-foreground",
-                )}
-                material="tinted"
-                icon={<IconListDetails className="size-4.5" stroke={1.75} />}
-                onClick={() => show(isShowingDetails ? null : "details")}
-              />
-            ) : null}
-            <ComputerChatControls
-              computerId={agentId}
-              noComputers={noComputers}
-              open={isWatching}
-              onOpenChange={(open) => show(open ? "watch" : null)}
-            />
-            <GlassIconButton
-              aria-label="This conversation's Bot"
-              aria-pressed={isSettingsOpen}
-              // Tinted, not clear: the panel behind the header is one flat colour, so there is
-              // nothing for clear glass to bend, and clear glass pictures the page on every frame.
-              className={cn(HEADER_GLASS, isSettingsOpen && "text-foreground")}
-              material="tinted"
-              disabled={agentId === undefined}
-              icon={<IconSettings className="size-4.5" stroke={1.75} />}
-              onClick={() => show(isSettingsOpen ? null : "settings")}
-            />
-          </>
+          <GlassIconButton
+            aria-label="Share conversation"
+            className={HEADER_GLASS}
+            icon={<IconUpload className="size-4" stroke={1.75} />}
+            material="tinted"
+            onClick={() => {
+              const url = window.location.href;
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(url).then(() => {
+                  toast.add({
+                    title: "Link copied",
+                    type: "success",
+                  });
+                });
+              }
+            }}
+          />
         }
       >
         {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}

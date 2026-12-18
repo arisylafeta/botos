@@ -14,10 +14,17 @@ export function ConversationHeader({
   className,
   children,
   actions,
+  onPillClick,
+  pillPressed,
+  pillLabel,
   ...props
 }: ComponentProps<"header"> & {
-  /** The controls at the right end: 32px icon buttons, at most three. */
+  /** The controls at the right end: 32px icon buttons. */
   actions?: ReactNode;
+  /** When set, the centered header pill acts as a button (e.g. toggling the Bot detail pane). */
+  onPillClick?: () => void;
+  pillPressed?: boolean;
+  pillLabel?: string;
 }) {
   return (
     <header
@@ -32,9 +39,24 @@ export function ConversationHeader({
         <SidebarToggle />
       </div>
       {children ? (
-        <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
-          {children}
-        </div>
+        onPillClick ? (
+          <button
+            aria-label={pillLabel}
+            aria-pressed={pillPressed}
+            className={cn(
+              "chat-glass flex min-w-0 max-w-full cursor-pointer items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md transition-[background-color,transform,border-color] duration-fast ease-out hover:border-foreground/15 active:scale-[0.98] outline-none",
+              pillPressed && "border-foreground/20",
+            )}
+            onClick={onPillClick}
+            type="button"
+          >
+            {children}
+          </button>
+        ) : (
+          <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
+            {children}
+          </div>
+        )
       ) : (
         <div />
       )}

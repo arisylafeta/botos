@@ -22,10 +22,8 @@ import { cn } from "@/lib/utils";
  * person thought to close it. Beside the main pane it is already in view, and is not repeated.
  */
 
-const DEFAULT_DETAIL_WIDTH = 400;
+const DEFAULT_DETAIL_WIDTH = 360;
 const MIN_MAIN_WIDTH = 400;
-/** The pane floats this far in from the content panel's top, right and bottom edges. */
-const PANE_INSET = 8;
 
 /** The pane slides this far as it fades. Small: it arrives, it does not travel. */
 const PANE_OFFSET = "translateX(16px)";
@@ -77,14 +75,8 @@ export function DetailPanel({
           }}
         >
           <SheetContent
-            // The close button is centred in the 48px title row, 8px from the sheet's corner.
-            /*
-             * On a phone the sheet takes the whole width it may, whatever `detailWidth` asks for: a
-             * sheet 14px narrower than the window reads as a mistake. Important, to outrank the
-             * inline width below.
-             */
-            className="gap-0 overflow-hidden max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2"
-            // The sheet floats 8px in from the window's edges, so it is never wider than that leaves.
+            // Solid opaque sheet on narrow screens so chat text never bleeds through.
+            className="gap-0 overflow-hidden bg-background! backdrop-blur-none! max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2"
             style={{
               width: `min(${detailWidth}px, calc(100vw - 1rem))`,
               maxWidth: "calc(100vw - 1rem)",
@@ -138,10 +130,10 @@ function DetailDrawer({
   if (open && gone) setGone(false);
 
   return (
-    // The room the drawer takes from the main pane. Never animated: one layout per open or close.
+    // Full-bleed opaque right-hand split pane (Grok Bot style): never transparent, never overlaps chat.
     <div
-      className="relative shrink-0"
-      style={{ width: open ? width + PANE_INSET : 0 }}
+      className="relative shrink-0 overflow-hidden"
+      style={{ width: open ? width : 0 }}
     >
       <motion.div
         animate={{
@@ -150,7 +142,7 @@ function DetailDrawer({
             open || shouldReduceMotion ? "translateX(0px)" : PANE_OFFSET,
         }}
         className={cn(
-          "liquid-pane absolute inset-y-2 right-2 flex flex-col overflow-hidden rounded-pane",
+          "absolute inset-y-0 right-0 flex flex-col overflow-hidden border-l border-sidebar-border/60 bg-background",
           gone && "invisible",
         )}
         data-slot="detail-pane"
