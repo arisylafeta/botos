@@ -75,8 +75,8 @@ export function DetailPanel({
           }}
         >
           <SheetContent
-            // Solid opaque sheet on narrow screens so chat text never bleeds through.
-            className="gap-0 overflow-hidden bg-background! backdrop-blur-none! max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2"
+            // Solid opaque sheet matching sidebar surface so chat text never bleeds through.
+            className="gap-0 overflow-hidden bg-sidebar! backdrop-blur-none! max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2"
             style={{
               width: `min(${detailWidth}px, calc(100vw - 1rem))`,
               maxWidth: "calc(100vw - 1rem)",
@@ -142,7 +142,7 @@ function DetailDrawer({
             open || shouldReduceMotion ? "translateX(0px)" : PANE_OFFSET,
         }}
         className={cn(
-          "absolute inset-y-0 right-0 flex flex-col overflow-hidden border-l border-sidebar-border/60 bg-background",
+          "absolute inset-y-0 right-0 flex flex-col overflow-hidden border-l border-sidebar-border/60 bg-sidebar",
           gone && "invisible",
         )}
         data-slot="detail-pane"

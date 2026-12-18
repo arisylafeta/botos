@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import type { ComponentProps, ReactNode } from "react";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,14 @@ export function ConversationHeader({
             type="button"
           >
             {children}
+            <IconChevronRight
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
+                pillPressed && "rotate-90 text-foreground",
+              )}
+              stroke={2}
+            />
           </button>
         ) : (
           <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">

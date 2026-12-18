@@ -1,54 +1,56 @@
 import type { ReactNode } from "react";
-import type { GlassButtonProps } from "@/components/liquid-glass";
-import { Button } from "@/components/ui/button";
+import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { cn } from "@/lib/utils";
 
 export interface GlassIconButtonProps
-  extends Omit<
-    GlassButtonProps,
-    "children" | "icon" | "iconPosition" | "size"
-  > {
-  icon: ReactNode;
+  extends Omit<GlassButtonProps, "icon" | "iconPosition" | "size"> {
+  icon?: ReactNode;
+  children?: ReactNode;
   "aria-label": string;
   size?: "sm" | "md";
   tone?: "default" | "danger";
 }
 
 /**
- * A round, icon-only glass button: 32px (`sm`) or 40px (`md`).
- *
- * CSS glass, for the same reason as `PrimaryButton`. `material="clear"` (the default) is the clear
- * glass of `Button variant="secondary"`; `material="tinted"` is the tinted glass of the default
- * button, and a `bg-*` class on it still sets its colour (the composer's send button).
+ * Shared round glossy WebGL2 glass icon button primitive (ReBattery Command Center style):
+ * 32px (`sm`) or 40px (`md`), real refractive `GlassButton` keyed on theme.
  */
 export function GlassIconButton({
   icon,
+  children,
   material = "clear",
   size = "sm",
   tone = "default",
   className,
-  tint: _tint,
-  pull: _pull,
-  tempo: _tempo,
-  asChild: _asChild,
+  asChild = false,
   ...rest
 }: GlassIconButtonProps) {
+  const glassTheme = useGlassTheme();
+  const sizing = size === "md" ? "size-10" : "size-8";
+
   return (
-    <Button
+    <GlassButton
+      asChild={asChild}
       className={cn(
-        "shrink-0 px-0 [&_svg:not([class*='size-'])]:size-[18px]",
-        size === "md" ? "size-10" : "size-8",
-        tone === "danger" &&
-          "hover:border-destructive/35 hover:bg-destructive/15 hover:text-destructive",
+        sizing,
+        "shrink-0 rounded-full px-0! [&_svg:not([class*='size-'])]:size-4",
+        tone === "danger" && "hover:text-destructive",
         className,
       )}
-      data-slot="glass-icon-button"
-      size={size === "md" ? "icon-lg" : "icon-sm"}
-      variant={material === "tinted" ? "default" : "secondary"}
-      // The kit button's native props are a button's own; only its glass knobs were dropped.
-      {...(rest as React.ComponentProps<typeof Button>)}
+      key={glassTheme}
+      material={material}
+      size={size}
+      {...rest}
     >
-      {icon}
-    </Button>
+      {asChild ? (
+        children
+      ) : (
+        <>
+          {icon}
+          {children}
+        </>
+      )}
+    </GlassButton>
   );
 }

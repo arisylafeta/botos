@@ -5,6 +5,8 @@ import {
 } from "@copilotkit/react-core/v2";
 import {
   IconArrowUp,
+  IconFileUpload,
+  IconPhoto,
   IconPlayerStopFilled,
   IconPlus,
 } from "@tabler/icons-react";
@@ -28,7 +30,13 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
-import { RoutineComposerButton } from "@/components/routines/new-routine-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   attachmentAddress,
   classifyAttachment,
@@ -168,8 +176,8 @@ const CONTROL_HIT =
  * Two `text-base` lines: the compact composer's message box sits on its own row above the controls,
  * so it opens two lines tall and grows from there.
  */
-const COMPACT_MIN_HEIGHT_PX = 44;
-const COMPACT_MAX_HEIGHT_PX = 160;
+const COMPACT_MIN_HEIGHT_PX = 24;
+const COMPACT_MAX_HEIGHT_PX = 140;
 
 export type ComposerProps = {
   className?: string;
@@ -429,7 +437,7 @@ export function Composer({
   droppedAttachments,
   // Nothing parked is the right answer for every caller without a queue, which is most of them.
   queuedAttachmentCount = 0,
-  routine,
+  routine: _routine,
 }: ComposerProps) {
   const [value, setValue] = useState<Segment[]>(
     initialValue ? [{ type: "text", text: initialValue }] : [],
@@ -437,6 +445,7 @@ export function Composer({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
   const promptAreaRef = useRef<PromptAreaHandle>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   /**
    * The composer's outer element, and the reason the hook's own `containerRef` is left on the
    * floor.
@@ -1686,17 +1695,65 @@ export function Composer({
    * which helps nobody. Two names, two jobs.
    */
   const filePicker = attachmentsEnabled ? (
-    <input
-      accept={FILE_PICKER_ACCEPT}
-      className="sr-only"
-      // The input the `+` button clicks, shut along with it: a `click()` on a disabled input opens
-      // no dialog, so the door is closed even to a caller that reaches past the button for the ref.
-      disabled={disabled}
-      multiple
-      onChange={handlePickedFiles}
-      ref={fileInputRef}
-      type="file"
-    />
+    <>
+      <input
+        accept={FILE_PICKER_ACCEPT}
+        className="sr-only"
+        // The input the `+` menu clicks, shut along with it: a `click()` on a disabled input opens
+        // no dialog, so the door is closed even to a caller that reaches past the button for the ref.
+        disabled={disabled}
+        multiple
+        onChange={handlePickedFiles}
+        ref={fileInputRef}
+        type="file"
+      />
+      <input
+        accept="image/*"
+        className="sr-only"
+        disabled={disabled}
+        multiple
+        onChange={handlePickedFiles}
+        ref={imageInputRef}
+        type="file"
+      />
+    </>
+  ) : null;
+
+  const attachMenu = attachmentsEnabled ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            aria-label="Add attachment"
+            className={cn("-ml-1", CONTROL_QUIET, CONTROL_HIT)}
+            data-slot="composer-attach"
+            disabled={disabled}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          />
+        }
+      >
+        <IconPlus className="size-4.5" stroke={1.75} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-44"
+        side="top"
+        sideOffset={8}
+      >
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
+            <IconPhoto stroke={1.75} />
+            Add image
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+            <IconFileUpload stroke={1.75} />
+            Add file
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   ) : null;
 
   /**
@@ -1749,7 +1806,7 @@ export function Composer({
              * controls row at the bottom.
              */
             COMPOSER_SURFACE,
-            "flex flex-col px-3 pt-3 pb-2.5",
+            "flex flex-col px-3 pt-2 pb-1.5",
             className,
           )}
           onSubmit={handleFormSubmit}
@@ -1770,7 +1827,7 @@ export function Composer({
               <PromptArea
                 aria-label="Message"
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-base shadow-none",
+                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
@@ -1785,34 +1842,9 @@ export function Composer({
                 value={value}
               />
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="mt-1 flex items-center justify-between gap-2">
               <div className="-ml-1 flex min-w-0 items-center gap-1">
-                {attachmentsEnabled ? (
-                  <Button
-                    aria-label="Attach a file"
-                    className={cn(CONTROL_QUIET, CONTROL_HIT)}
-                    data-slot="composer-attach"
-                    // The button stays, and stays labelled: a conversation that cannot take another
-                    // message has not lost the ability to attach, it has lost the message.
-                    disabled={disabled}
-                    onClick={() => fileInputRef.current?.click()}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <IconPlus className="size-4.5" stroke={1.75} />
-                  </Button>
-                ) : null}
-                {/* No attachments and nothing else behind a plus, so no plus: a disabled one that
-                    explained nothing read as broken. */}
-                {routine ? (
-                  // Dressed from here to match the row (32px, muted until pointed at, an 18px
-                  // icon): the button is `components/routines`' own and came 36px and full
-                  // strength. Asked of its owner in STATUS.md; this wrapper goes when it lands.
-                  <span className="contents [&_[data-slot=composer-routine]]:size-8 [&_[data-slot=composer-routine]]:text-muted-foreground [&_[data-slot=composer-routine]]:hover:text-foreground [&_svg]:size-4.5!">
-                    <RoutineComposerButton {...routine} />
-                  </span>
-                ) : null}
+                {attachMenu}
                 {modelPicker}
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -1858,11 +1890,11 @@ export function Composer({
         <DictationSurface
           dictation={dictation}
           canSend={canSendRecording}
-          className="px-4 pt-4 pb-3"
+          className="px-3.5 pt-2.5 pb-2"
         >
           {filePicker}
 
-          <div className="grow pb-2">
+          <div className="grow pb-1">
             <AttachmentStrip
               files={files}
               images={images}
@@ -1873,7 +1905,7 @@ export function Composer({
                 aria-label="Message"
                 autoGrow
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-base shadow-none",
+                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
@@ -1890,22 +1922,7 @@ export function Composer({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            {attachmentsEnabled ? (
-              <Button
-                aria-label="Attach a file"
-                className={cn("-ml-1", CONTROL_QUIET, CONTROL_HIT)}
-                data-slot="composer-attach"
-                disabled={disabled}
-                onClick={() => fileInputRef.current?.click()}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <IconPlus className="size-4.5" stroke={1.75} />
-              </Button>
-            ) : (
-              <div />
-            )}
+            {attachMenu ?? <div />}
 
             <div className="flex items-center gap-2">
               {modelPicker}

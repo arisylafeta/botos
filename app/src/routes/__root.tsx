@@ -11,7 +11,6 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster, toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDesktopOpenRequests } from "@/lib/desktop/open-requests";
-import { useGlassPreferencesSync } from "@/lib/settings/glass";
 import type { RouterContext } from "../router-context";
 import "@fontsource-variable/inter/wght.css";
 
@@ -146,7 +145,6 @@ function useOfflineNotice() {
 function RootComponent() {
   useUnclaimedDropGuard();
   useOfflineNotice();
-  useGlassPreferencesSync();
   // OpenBot Desktop opens a notice's page here, as a route change. See `lib/desktop/open-requests.ts`.
   useDesktopOpenRequests();
   return (

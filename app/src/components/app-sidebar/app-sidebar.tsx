@@ -13,6 +13,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
+import { GlassIconButton } from "@/components/liquid";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
@@ -340,11 +341,9 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
+          <GlassIconButton
             aria-label="Workspace navigation"
-            className="relative size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground data-popup-open:bg-surface-selected data-popup-open:text-foreground"
-            size="icon-sm"
-            variant="ghost"
+            className="relative data-popup-open:text-foreground"
           />
         }
       >
@@ -489,37 +488,30 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </Link>
               )}
             />
-            <Button
+            <GlassIconButton
               aria-expanded={searchVisible}
               aria-label="Filter conversations"
-              className="size-8 rounded-full text-muted-foreground hover:text-foreground"
+              className={searchVisible ? "text-foreground" : undefined}
+              icon={
+                searchVisible ? (
+                  <IconX className="size-4" stroke={1.75} />
+                ) : (
+                  <IconSearch className="size-4" stroke={1.75} />
+                )
+              }
               onClick={toggleSearch}
-              size="icon-sm"
-              variant={searchVisible ? "secondary" : "ghost"}
-            >
-              {searchVisible ? (
-                <IconX className="size-4" stroke={1.75} />
-              ) : (
-                <IconSearch className="size-4" stroke={1.75} />
-              )}
-            </Button>
-            <Button
-              aria-label="New conversation"
-              className="size-8 rounded-full text-muted-foreground hover:text-foreground"
-              size="icon-sm"
-              variant="ghost"
-              render={(props) => (
-                <Link
-                  {...props}
-                  to="/channel/new"
-                  activeProps={{
-                    className: "bg-surface-selected text-foreground",
-                  }}
-                />
-              )}
-            >
-              <IconPlus className="size-4" stroke={1.75} />
-            </Button>
+            />
+            <GlassIconButton aria-label="New conversation" asChild>
+              <Link
+                aria-label="New conversation"
+                to="/channel/new"
+                activeProps={{
+                  className: "text-foreground",
+                }}
+              >
+                <IconPlus className="size-4" stroke={1.75} />
+              </Link>
+            </GlassIconButton>
           </SidebarMenuItem>
         </SidebarMenu>
         {/*
@@ -718,23 +710,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </AccountMenu>
           </div>
           <WorkspaceAppsMenu items={primaryNavigation} />
-          <Button
-            aria-label="Settings"
-            className="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-            size="icon-sm"
-            variant="ghost"
-            render={(props) => (
-              <Link
-                {...props}
-                to="/settings"
-                activeProps={{
-                  className: "bg-surface-selected text-foreground",
-                }}
-              />
-            )}
-          >
-            <IconSettings className="size-4" stroke={1.75} />
-          </Button>
+          <GlassIconButton aria-label="Settings" asChild>
+            <Link
+              aria-label="Settings"
+              to="/settings"
+              activeProps={{
+                className: "text-foreground",
+              }}
+            >
+              <IconSettings className="size-4" stroke={1.75} />
+            </Link>
+          </GlassIconButton>
         </div>
       </SidebarFooter>
       <SidebarRail />
