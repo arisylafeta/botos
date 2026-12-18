@@ -867,3 +867,223 @@ describe("LiveSidebandRegistry", () => {
     expect(registry.size).toBe(1);
   });
 });
+
+describe("VL-5: full Bot prepared run, tool progress, and structured voice trace logs", () => {
+  test("async prepared run passes shared threadId, prior chat history, voice system prompt, tools, tool progress, and persists only when not aborted", async () => {
+    const capturedInputs: Array<{
+      threadId: string;
+      roles: string[];
+      toolNames: string[];
+    }> = [];
+    const persisted: string[] = [];
+    const toolStarts: string[] = [];
+    const findings: string[] = [];
+
+    const runner = createPiVoiceBrainRunner(async ({ spokenUserText }) => {
+      expect(spokenUserText).toBe("Check my calendar");
+      return {
+        threadId: "thread-shared-123",
+        priorMessages: [
+          { id: "chat-1", role: "user", content: "Earlier chat question" },
+          { id: "chat-2", role: "assistant", content: "Earlier chat answer" },
+        ],
+        tools: [
+          {
+            name: "browser_open",
+            description: "Open a URL",
+            parameters: { type: "object", properties: {} },
+          },
+        ],
+        onComplete: async (finalText) => {
+          persisted.push(finalText);
+        },
+        agent: {
+          run: (runInput) => {
+            capturedInputs.push({
+              threadId: runInput.threadId,
+              roles: runInput.messages.map((m) => m.role),
+              toolNames: runInput.tools.map((t) => t.name),
+            });
+            return new Observable<BaseEvent>((subscriber) => {
+              subscriber.next({
+                type: EventType.TOOL_CALL_START,
+                toolCallId: "tc-cal",
+                toolCallName: "google_calendar_list",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.TEXT_MESSAGE_CONTENT,
+                messageId: "m-final",
+                delta: "You have two meetings today.",
+              } as BaseEvent);
+              subscriber.next({
+                type: EventType.RUN_FINISHED,
+                threadId: runInput.threadId,
+                runId: runInput.runId,
+              } as BaseEvent);
+              subscriber.complete();
+            });
+          },
+        },
+      };
+    });
+
+    const answer = await runner({
+      systemPrompt: "Voice brain framing prompt",
+      userPrompt: "<latest_user_turn>Check my calendar</latest_user_turn>",
+      spokenUserText: "Check my calendar",
+      signal: new AbortController().signal,
+      onFinding: (text) => findings.push(text),
+      onToolStart: (name) => toolStarts.push(name),
+    });
+
+    expect(answer).toBe("You have two meetings today.");
+    expect(capturedInputs).toEqual([
+      {
+        threadId: "thread-shared-123",
+        roles: ["system", "user", "assistant", "user"],
+        toolNames: ["browser_open"],
+      },
+    ]);
+    expect(toolStarts).toEqual(["google_calendar_list"]);
+    expect(findings).toEqual(["Using google calendar list…"]);
+    expect(persisted).toEqual(["You have two meetings today."]);
+
+    // Verify aborted runs never invoke onComplete persistence.
+    let abortCompleteCalled = false;
+    const abortRunner = createPiVoiceBrainRunner(async () => ({
+      threadId: "thread-shared-123",
+      onComplete: () => {
+        abortCompleteCalled = true;
+      },
+      agent: {
+        run: () => new Observable<BaseEvent>(() => {}),
+      },
+    }));
+    const abort = new AbortController();
+    const pending = abortRunner({
+      systemPrompt: "Voice brain framing prompt",
+      userPrompt: "slow task",
+      spokenUserText: "slow task",
+      signal: abort.signal,
+      onFinding: () => {},
+    });
+    abort.abort("barge-in");
+    await expect(pending).rejects.toThrow("Delegation aborted");
+    expect(abortCompleteCalled).toBe(false);
+  });
+
+  test("emits structured JSON voice trace logs with zero secrets, sessionId, or noisy transcript deltas", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const capturedLogs: string[] = [];
+    const originalInfo = console.info;
+    console.info = (...args: unknown[]) => {
+      capturedLogs.push(args.map(String).join(" "));
+    };
+    cleanupFns.push(() => {
+      console.info = originalInfo;
+    });
+
+    let clock = 50_000;
+    const session = new LiveSidebandSession({
+      callId: "call-trace-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_secret_must_never_log",
+      apiKey: "sk-live-secret-must-never-log",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      now: () => clock,
+      brainRunner: async (input) => {
+        input.onToolStart?.("web_search");
+        clock += 250;
+        if (input.userPrompt.includes("boom")) {
+          throw new Error("Upstream failed with Bearer sk-secret-token-123456");
+        }
+        return "Done.";
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    // Send noisy transcript delta (must NOT emit live-voice-ws-event)
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Check weather",
+    });
+    // Send delegation created
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-trace-1", transcript: "Check weather" },
+    });
+    await server.waitForReceived((msgs) => msgs.length >= 1);
+
+    // Trigger an error delegation to verify error trace sanitization
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "boom",
+    });
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-trace-2", transcript: "boom" },
+    });
+    await server.waitForReceived((msgs) => msgs.length >= 2);
+
+    const parsed = capturedLogs
+      .map((line) => {
+        try {
+          return JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry): entry is Record<string, unknown> => entry !== null);
+
+    // Verify no secrets or sessionId leaked in any log line
+    const joined = capturedLogs.join("\n");
+    expect(joined).not.toContain("sess_secret_must_never_log");
+    expect(joined).not.toContain("sk-live-secret-must-never-log");
+    expect(joined).not.toContain("sk-secret-token-123456");
+    expect(joined).not.toContain("session.input_transcript.delta");
+
+    expect(parsed).toContainEqual({
+      type: "live-voice-attached",
+      callId: "call-trace-1",
+    });
+    expect(parsed).toContainEqual({
+      type: "live-voice-ws-event",
+      callId: "call-trace-1",
+      eventType: "session.delegation.created",
+    });
+    expect(parsed).toContainEqual({
+      type: "live-voice-delegation-start",
+      callId: "call-trace-1",
+      delegationId: "del-trace-1",
+      generation: 1,
+    });
+    expect(parsed).toContainEqual({
+      type: "live-voice-tool-start",
+      callId: "call-trace-1",
+      delegationId: "del-trace-1",
+      generation: 1,
+      toolName: "web_search",
+    });
+    expect(parsed).toContainEqual({
+      type: "live-voice-delegation-done",
+      callId: "call-trace-1",
+      delegationId: "del-trace-1",
+      generation: 1,
+      durationMs: 250,
+      aborted: false,
+    });
+    const errorLog = parsed.find(
+      (entry) => entry.type === "live-voice-delegation-error",
+    );
+    expect(errorLog).toBeDefined();
+    expect(errorLog?.callId).toBe("call-trace-1");
+    expect(errorLog?.delegationId).toBe("del-trace-2");
+    expect(errorLog?.message).toBe("Upstream failed with Bearer [REDACTED]");
+  });
+});

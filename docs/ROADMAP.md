@@ -34,6 +34,7 @@
   - **OpenBot & Ecosystem Audit:** Review what upstream OpenBot already includes (routines, memories, approvals, computer use, mobile) and scan competing bot platforms; keep only what amplifies HAI.
   - **"Watch, Don't Demo" Tests:** Run 2–3 real users through the MVP without coaching them. Fix the top 3 confusion/drop-off points.
   - Tighten one-command self-hosting (`botos` CLI + `botos-avatars` npm publish) so anyone who sees the launch can try it in under 2 minutes.
+  - **Agent Tracing & Trace-Driven Learning (Langfuse / OpenTelemetry)** *(Phase 3 / Post-MVP Backlog)*: Capture full end-to-end voice + Pi reasoning + tool call + subagent traces so we can inspect real runs, measure latency/tool accuracy, and drive systematic skill & prompt learning from production traces.
 
 ### Phase 4 — Scream It on X (Public Open-Source Launch)
 - **Target Deadline:** **Wednesday, January 6 – Friday, January 8, 2027**

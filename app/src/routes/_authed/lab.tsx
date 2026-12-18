@@ -395,6 +395,7 @@ function LabVoicePage() {
       : 1;
 
   const brainBadgeLabel = formatBrainLabel(liveConfig?.brainModel);
+  const isBrainActive = voiceState === "THINKING" || voiceState === "PARTIAL";
   const canCall =
     Boolean(selectedBot) && liveConfig?.enabled !== false && !botsLoading;
 
@@ -439,7 +440,23 @@ function LabVoicePage() {
             />
           </div>
 
-          <Pill className="h-7 px-2.5 text-xs" dot tone="accent">
+          <Pill
+            className={cn(
+              "h-7 px-2.5 text-xs transition-all",
+              isBrainActive && "ring-1 ring-ring/60 shadow-sm",
+            )}
+            data-brain-active={isBrainActive ? "true" : "false"}
+            tone={isBrainActive ? "accent" : "neutral"}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-1.5 rounded-full transition-colors",
+                isBrainActive
+                  ? cn("bg-ring", !reducedMotion && "animate-pulse")
+                  : "bg-current opacity-60",
+              )}
+            />
             {brainBadgeLabel}
           </Pill>
         </div>
