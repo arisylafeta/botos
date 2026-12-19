@@ -64,7 +64,7 @@ export function VoiceCallWidget({
       ? "Connecting…"
       : state.speaking
         ? `${name} is speaking`
-        : taskRunning
+        : taskRunning || state.working
           ? "Working on your request"
           : state.muted
             ? "Your microphone is muted"
