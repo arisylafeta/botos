@@ -7,7 +7,7 @@ import {
 } from "@openbot/shared/recorder-api";
 import type { MiddlewareHandler } from "hono";
 import { DEV_ACTOR } from "../auth/dev-actor";
-import { emailDomainAllowed } from "../auth/email-domain";
+import { emailAllowed } from "../auth/email-domain";
 import type { AuthenticatedActor, RoleRepository } from "../auth/guards";
 import {
   AuthorityUnavailable,
@@ -41,6 +41,7 @@ export type RecorderMode =
       kind: "better-auth";
       roles: RoleRepository;
       isRevoked(email: string): Promise<boolean>;
+      allowedEmails?: readonly string[];
       allowedEmailDomains: readonly string[];
     }
   | {
@@ -168,7 +169,11 @@ export function createRecorderResolver(deps: {
     if (mode.kind === "better-auth") {
       if (
         (await mode.isRevoked(user.email)) ||
-        !emailDomainAllowed(user.email, mode.allowedEmailDomains)
+        !emailAllowed(
+          user.email,
+          mode.allowedEmails ?? [],
+          mode.allowedEmailDomains,
+        )
       ) {
         return { refused: "removed", userId };
       }

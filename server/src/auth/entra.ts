@@ -10,7 +10,7 @@ import {
 import type { Database } from "../db/client";
 import { sessions } from "../db/schema";
 import { OAUTH_REQUEST_TIMEOUT_MS } from "../timeouts";
-import { emailDomainAllowed } from "./email-domain";
+import { emailAllowed } from "./email-domain";
 import { type EntraRefusal, EntraTokenRefusedError } from "./entra-refusal";
 import type { AuthService } from "./guards";
 import { type createAuth, decideSignInMethod } from "./index";
@@ -172,7 +172,13 @@ export function createEntra(options: {
       initialAdminEmails: authConfig.initialAdminEmails,
     });
     if (verdict === "refuse") return false;
-    if (!emailDomainAllowed(email, authConfig.allowedEmailDomains))
+    if (
+      !emailAllowed(
+        email,
+        authConfig.allowedEmails ?? [],
+        authConfig.allowedEmailDomains,
+      )
+    )
       return false;
     return !(await options.isRevoked?.(email));
   }

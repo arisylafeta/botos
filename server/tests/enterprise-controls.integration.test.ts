@@ -970,6 +970,7 @@ describe("SCIM 2.0 through Better Auth", () => {
           secret: "x".repeat(40),
           trustedOrigins: [],
           initialAdminEmails: [],
+          allowedEmails: [],
           allowedEmailDomains: [],
           google: { clientId: "id", clientSecret: "secret" },
         },

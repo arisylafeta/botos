@@ -260,6 +260,26 @@ describe("the recorder bearer guard", () => {
     expect((await call(bearer())).status).toBe(200);
   });
 
+  test("a person whose exact email is not in allowedEmails is signed out as removed", async () => {
+    const { call, bearer, refusals } = fixture(
+      betterAuth({ allowedEmails: ["other@openbot.test"] }),
+    );
+
+    const response = await call(bearer());
+
+    expect(response.status).toBe(401);
+    expect((await response.json()).reason).toBe("removed");
+    expect(refusals.map((refusal) => refusal.reason)).toEqual(["removed"]);
+  });
+
+  test("a person whose exact email is in allowedEmails is admitted", async () => {
+    const { call, bearer } = fixture(
+      betterAuth({ allowedEmails: ["OWNER@OPENBOT.TEST"] }),
+    );
+
+    expect((await call(bearer())).status).toBe(200);
+  });
+
   test("a person with no role is forbidden", async () => {
     const { call, bearer, refusals } = fixture(
       betterAuth({ roles: { rolesForUser: async () => [] } }),

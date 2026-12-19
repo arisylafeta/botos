@@ -426,10 +426,57 @@ describe("deployment configuration", () => {
         "http://localhost:3010",
       ],
       initialAdminEmails: ["admin@openbot.test", "owner@openbot.test"],
+      allowedEmails: [],
       // Nothing set, so no opinion and everybody is admitted: the shape a deployment that has not
       // heard of SIGNIN_ALLOWED_EMAIL_DOMAINS has, which is every deployment running today.
       allowedEmailDomains: [],
     });
+  });
+
+  test("parses BOTOS_ALLOWED_EMAILS and SIGNIN_ALLOWED_EMAILS with precedence", () => {
+    const fromBotos = loadConfig({
+      ...baseEnvironment,
+      BOTOS_ALLOWED_EMAILS:
+        " Ari.Sylafeta@Gmail.COM. , , teammate@EXAMPLE.com ",
+    });
+    expect(fromBotos.auth?.allowedEmails).toEqual([
+      "ari.sylafeta@gmail.com",
+      "teammate@example.com",
+    ]);
+
+    const fromFallback = loadConfig({
+      ...baseEnvironment,
+      SIGNIN_ALLOWED_EMAILS: "Fallback@Example.COM",
+    });
+    expect(fromFallback.auth?.allowedEmails).toEqual(["fallback@example.com"]);
+
+    const precedence = loadConfig({
+      ...baseEnvironment,
+      BOTOS_ALLOWED_EMAILS: "ari.sylafeta@gmail.com",
+      SIGNIN_ALLOWED_EMAILS: "other@example.com",
+    });
+    expect(precedence.auth?.allowedEmails).toEqual(["ari.sylafeta@gmail.com"]);
+  });
+
+  test.each([",", "@", "not-an-email", "@gmail.com", "user@", "a@b@c.com"])(
+    "refuses to start when BOTOS_ALLOWED_EMAILS is invalid (%p)",
+    (value) => {
+      expect(() =>
+        loadConfig({
+          ...baseEnvironment,
+          BOTOS_ALLOWED_EMAILS: value,
+        }),
+      ).toThrow("names no valid email address");
+    },
+  );
+
+  test("refuses to start when SIGNIN_ALLOWED_EMAILS has no valid email", () => {
+    expect(() =>
+      loadConfig({
+        ...baseEnvironment,
+        SIGNIN_ALLOWED_EMAILS: "not-an-email",
+      }),
+    ).toThrow("names no valid email address");
   });
 
   test("names domains the way somebody writes them", () => {

@@ -17,7 +17,7 @@ import {
   isLoopbackHost,
 } from "@openbot/shared/this-machine";
 import { singleUserEnabled } from "./auth/dev-actor";
-import { normalizeDomain } from "./auth/email-domain";
+import { normalizeDomain, normalizeEmail } from "./auth/email-domain";
 import { organizationAuthority } from "./auth/organization";
 import type { ActionPolicy } from "./computer/policy";
 import { parseActionPolicy } from "./computer/policy-store";
@@ -138,6 +138,12 @@ export type AuthConfig = {
   secret: string;
   trustedOrigins: string[];
   initialAdminEmails: string[];
+  /**
+   * Exact email addresses this deployment admits, on top of whatever the provider decided.
+   *
+   * Empty means no opinion. When set, only listed addresses may sign up or sign in.
+   */
+  allowedEmails: string[];
   /**
    * Email domains this deployment admits, on top of whatever the provider decided.
    *
@@ -1048,6 +1054,24 @@ function authConfig(
     );
   }
 
+  const rawAllowedEmails = firstOf(
+    environment,
+    "BOTOS_ALLOWED_EMAILS",
+    "SIGNIN_ALLOWED_EMAILS",
+  );
+  const allowedEmails = (rawAllowedEmails ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map(normalizeEmail)
+    .filter((email): email is string => email !== undefined);
+
+  if (rawAllowedEmails !== undefined && allowedEmails.length === 0) {
+    throw new Error(
+      "BOTOS_ALLOWED_EMAILS / SIGNIN_ALLOWED_EMAILS is set but names no valid email address, so every sign-in would be refused. Write it as alice@example.com,bob@example.com",
+    );
+  }
+
   /**
    * Who may sign in, as distinct from who is an administrator once they have.
    *
@@ -1122,6 +1146,7 @@ function authConfig(
          */
         ["http://127.0.0.1:3010", "http://[::1]:3010", "http://localhost:3010"],
     initialAdminEmails,
+    allowedEmails,
     allowedEmailDomains,
     ...(google ? { google } : {}),
     ...(microsoft ? { microsoft } : {}),
