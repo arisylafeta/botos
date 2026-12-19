@@ -24,6 +24,12 @@ export type LiveVisualArtifact = {
   updatedAt: string;
 };
 
+export type LiveTranscriptEntry = {
+  seq: number;
+  role: "user" | "assistant";
+  text: string;
+};
+
 export type LiveVoiceEvent =
   | {
       kind: "state";
@@ -45,6 +51,10 @@ export type LiveVoiceEvent =
       kind: "tool";
       toolName: string;
       delegationId: string;
+    }
+  | {
+      kind: "transcript";
+      entry: LiveTranscriptEntry;
     };
 
 export type LiveVoiceConfig = {
@@ -279,6 +289,29 @@ function parseSseData(block: string): LiveVoiceEvent | null {
           kind: "tool",
           toolName: record.toolName,
           delegationId: record.delegationId,
+        };
+      }
+      case "transcript": {
+        if (!record.entry || typeof record.entry !== "object") {
+          return null;
+        }
+        const entry = record.entry as Record<string, unknown>;
+        if (
+          typeof entry.seq !== "number" ||
+          !Number.isInteger(entry.seq) ||
+          entry.seq < 1 ||
+          (entry.role !== "user" && entry.role !== "assistant") ||
+          typeof entry.text !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "transcript",
+          entry: {
+            seq: entry.seq,
+            role: entry.role,
+            text: entry.text,
+          },
         };
       }
       default:

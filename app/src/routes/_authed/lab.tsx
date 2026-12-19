@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import {
   connectLiveVoice,
   fetchLiveVoiceConfig,
+  type LiveTranscriptEntry,
   type LiveVisualArtifact,
   type LiveVoiceEvent,
   type LiveVoiceSessionHandle,
@@ -106,7 +107,11 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
     useState<LiveVisualArtifact | null>(null);
   const [stageHistory, setStageHistory] = useState<LiveVisualArtifact[]>([]);
   const [activity, setActivity] = useState<StageActivityEntry[]>([]);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [transcript, setTranscript] = useState<LiveTranscriptEntry[]>([]);
+  const [isPresentingTool, setIsPresentingTool] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 1024,
+  );
   const [hasUnreadSidebar, setHasUnreadSidebar] = useState(false);
 
   // Timed sub-beats for the 6 expressive states.
@@ -118,6 +123,8 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
   const sessionRef = useRef<LiveVoiceSessionHandle | null>(null);
   const connectAbortRef = useRef<AbortController | null>(null);
   const sidebarOpenRef = useRef(sidebarOpen);
+  const transcriptRef = useRef<LiveTranscriptEntry[]>(transcript);
+  const callSeqOffsetRef = useRef(0);
   const activitySeqRef = useRef(0);
   const partialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptWideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -134,6 +141,10 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
       setHasUnreadSidebar(false);
     }
   }, [sidebarOpen]);
+
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
 
   const clearBeatTimers = useCallback(() => {
     if (partialTimerRef.current) {
@@ -242,6 +253,7 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
     setSteeringPill(false);
     setErrorAlert(false);
     setErrorMessage(null);
+    setIsPresentingTool(false);
     setVoiceState("IDLE");
   }, [clearBeatTimers]);
 
@@ -255,7 +267,35 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
 
   const handleSidebandEvent = useCallback(
     (event: LiveVoiceEvent) => {
+      if (event.kind === "transcript") {
+        const shiftedEntry: LiveTranscriptEntry = {
+          ...event.entry,
+          seq: event.entry.seq + callSeqOffsetRef.current,
+        };
+        setTranscript((prev) => {
+          const idx = prev.findIndex((item) => item.seq === shiftedEntry.seq);
+          if (idx !== -1) {
+            const existing = prev[idx];
+            if (
+              existing &&
+              existing.text === shiftedEntry.text &&
+              existing.role === shiftedEntry.role
+            ) {
+              return prev;
+            }
+            const next = [...prev];
+            next[idx] = shiftedEntry;
+            return next;
+          }
+          return [...prev, shiftedEntry].sort((a, b) => a.seq - b.seq);
+        });
+        if (!sidebarOpenRef.current) {
+          setHasUnreadSidebar(true);
+        }
+        return;
+      }
       if (event.kind === "visual") {
+        setIsPresentingTool(false);
         setVisualArtifact(event.artifact);
         setStageHistory((prev) => {
           const withoutDup = prev.filter(
@@ -269,6 +309,9 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
         return;
       }
       if (event.kind === "tool") {
+        if (event.toolName === "present_on_stage") {
+          setIsPresentingTool(true);
+        }
         appendActivity({
           kind: "tool",
           label: formatToolLabel(event.toolName),
@@ -294,6 +337,7 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
           setConnecting(false);
           setMuted(false);
           setMicLevel(0);
+          setIsPresentingTool(false);
           if (event.state === "ERROR") {
             triggerErrorBeat(
               event.message ?? "The voice session ended unexpectedly.",
@@ -305,10 +349,14 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
           return;
         }
         if (event.state === "ERROR") {
+          setIsPresentingTool(false);
           triggerErrorBeat(
             event.message ?? "Something went wrong while thinking.",
           );
           return;
+        }
+        if (event.state === "LISTENING" || event.state === "IDLE") {
+          setIsPresentingTool(false);
         }
         setErrorMessage(null);
         setVoiceState(event.state);
@@ -335,11 +383,16 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
 
     const abort = new AbortController();
     connectAbortRef.current = abort;
+    callSeqOffsetRef.current = transcriptRef.current.reduce(
+      (max, item) => Math.max(max, item.seq),
+      0,
+    );
     setConnecting(true);
     setMuted(false);
     setCaption("");
     setErrorMessage(null);
     setErrorAlert(false);
+    setIsPresentingTool(false);
     setHasUnreadSidebar(false);
 
     try {
@@ -391,6 +444,26 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
     session.mute(next);
     setMuted(next);
   }, [muted]);
+
+  const handleSelectBot = useCallback(
+    (nextBotId: string) => {
+      if (nextBotId === selectedBotId) return;
+      setSelectedBotId(nextBotId);
+      setTranscript([]);
+      setVisualArtifact(null);
+      setStageHistory([]);
+      setActivity([]);
+      setCaption("");
+      setIsPresentingTool(false);
+      callSeqOffsetRef.current = 0;
+    },
+    [selectedBotId],
+  );
+
+  const handleClearTranscript = useCallback(() => {
+    setTranscript([]);
+    callSeqOffsetRef.current = 0;
+  }, []);
 
   const handleOpenSharedChat = useCallback(() => {
     endCall();
@@ -482,6 +555,7 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
 
   const brainBadgeLabel = formatBrainLabel(liveConfig?.brainModel);
   const isBrainActive = voiceState === "THINKING" || voiceState === "PARTIAL";
+  const isStageUpdating = isBrainActive || isPresentingTool;
   const canCall =
     Boolean(selectedBot) && liveConfig?.enabled !== false && !botsLoading;
 
@@ -515,7 +589,7 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
                 aria-label="Choose a Bot"
                 className="h-8 max-w-[11rem] appearance-none truncate rounded-full bg-transparent pr-7 pl-3 font-medium text-foreground text-sm outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70 sm:max-w-[14rem]"
                 disabled={isCallActive || botsLoading || bots.length === 0}
-                onChange={(event) => setSelectedBotId(event.target.value)}
+                onChange={(event) => handleSelectBot(event.target.value)}
                 value={selectedBot?.id ?? ""}
               >
                 {bots.length === 0 ? (
@@ -538,82 +612,28 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
           </div>
         </header>
 
-        {/* Main Stage Area */}
+        {/* Main Stage Area — always visible, zero layout jump */}
         <section
           aria-live="polite"
           className="relative flex min-h-0 flex-1 flex-col items-center justify-center"
         >
-          {visualArtifact ? (
-            <div className="flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 lg:flex-row lg:items-stretch">
-              <StageCanvas
-                artifact={visualArtifact}
-                className="min-h-0 min-w-0 flex-1"
-                theme={theme}
-              />
+          <div className="flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 lg:flex-row lg:items-stretch">
+            <StageCanvas
+              artifact={visualArtifact}
+              botName={selectedBot?.name}
+              className="min-h-0 min-w-0 flex-1"
+              isUpdating={isStageUpdating}
+              theme={theme}
+            />
 
-              {/* Side presenter rail: free-floating BotAvatar beside the stage (never covering visuals) */}
-              <aside className="flex shrink-0 flex-row items-center justify-center gap-3 px-1 lg:w-44 lg:flex-col lg:justify-center lg:gap-4">
-                <div
-                  className={cn(
-                    "shrink-0 transition-transform duration-150 ease-out",
-                    !reducedMotion &&
-                      voiceState === "THINKING" &&
-                      "-translate-y-0.5 animate-pulse",
-                  )}
-                  style={{
-                    transform:
-                      micScale !== 1
-                        ? `scale(${micScale.toFixed(3)})`
-                        : undefined,
-                  }}
-                >
-                  <BotAvatar
-                    agentStatus={avatarPresentation.agentStatus}
-                    aria-label={selectedBot?.name ?? "Bot voice avatar"}
-                    color={derivedAvatar.color}
-                    darkModeGlasses
-                    expression={avatarPresentation.expression}
-                    eyewear={derivedAvatar.eyewear}
-                    faceStyle={derivedAvatar.faceStyle}
-                    finish="liquid-glass"
-                    follow={avatarPresentation.follow}
-                    playing={avatarPresentation.playing}
-                    reducedMotion={Boolean(reducedMotion)}
-                    shape={derivedAvatar.shape}
-                    size={112}
-                    state={avatarPresentation.state}
-                    theme={theme}
-                    topper={derivedAvatar.topper}
-                  />
-                </div>
-
-                <div className="flex min-w-0 flex-col items-start gap-1.5 lg:items-center">
-                  <Pill
-                    className={cn(
-                      "h-6 max-w-full truncate px-2.5 text-xs shadow-sm backdrop-blur-md",
-                      statusPill.shimmer && !reducedMotion && "animate-pulse",
-                    )}
-                    dot
-                    tone={statusPill.tone}
-                  >
-                    {statusPill.label}
-                  </Pill>
-                  {caption ? (
-                    <p className="line-clamp-3 max-w-xs text-muted-foreground text-xs leading-relaxed lg:max-w-full lg:text-center">
-                      {caption}
-                    </p>
-                  ) : null}
-                </div>
-              </aside>
-            </div>
-          ) : (
-            <div className="flex w-full max-w-lg flex-col items-center justify-center gap-6 py-4">
+            {/* Side presenter rail: free-floating BotAvatar beside the stage at all times (never covering visuals) */}
+            <aside className="flex shrink-0 flex-row items-center justify-center gap-3 px-1 lg:w-44 lg:flex-col lg:justify-center lg:gap-4">
               <div
                 className={cn(
-                  "relative flex items-center justify-center transition-transform duration-150 ease-out",
+                  "shrink-0 transition-transform duration-150 ease-out",
                   !reducedMotion &&
                     voiceState === "THINKING" &&
-                    "-translate-y-1 animate-pulse",
+                    "-translate-y-0.5 animate-pulse",
                 )}
                 style={{
                   transform:
@@ -635,35 +655,32 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
                   playing={avatarPresentation.playing}
                   reducedMotion={Boolean(reducedMotion)}
                   shape={derivedAvatar.shape}
-                  size={220}
+                  size={112}
                   state={avatarPresentation.state}
                   theme={theme}
                   topper={derivedAvatar.topper}
                 />
               </div>
 
-              {/* 1-line status pill */}
-              <Pill
-                className={cn(
-                  "h-7 max-w-[90vw] truncate px-3 text-xs",
-                  statusPill.shimmer && !reducedMotion && "animate-pulse",
-                )}
-                dot
-                tone={statusPill.tone}
-              >
-                {statusPill.label}
-              </Pill>
-
-              {/* Soft-masked 2-line fading caption strip */}
-              <div className="flex min-h-12 w-full max-w-md items-start justify-center px-2 text-center">
+              <div className="flex min-w-0 flex-col items-start gap-1.5 lg:items-center">
+                <Pill
+                  className={cn(
+                    "h-6 max-w-full truncate px-2.5 text-xs shadow-sm backdrop-blur-md",
+                    statusPill.shimmer && !reducedMotion && "animate-pulse",
+                  )}
+                  dot
+                  tone={statusPill.tone}
+                >
+                  {statusPill.label}
+                </Pill>
                 {caption ? (
-                  <p className="line-clamp-2 text-balance text-muted-foreground text-sm leading-relaxed [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
+                  <p className="line-clamp-3 max-w-xs text-muted-foreground text-xs leading-relaxed lg:max-w-full lg:text-center">
                     {caption}
                   </p>
                 ) : null}
               </div>
-            </div>
-          )}
+            </aside>
+          </div>
         </section>
 
         {/* Phase 2B reserved slot: horizontal scrollable peer-bot preview strip */}
@@ -756,20 +773,23 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
       <StageSidebar
         activeArtifactId={visualArtifact?.id ?? null}
         activity={activity}
+        botName={selectedBot?.name}
         bots={sidebarBots}
         botsLoading={botsLoading}
         brainModelLabel={brainBadgeLabel}
         isBrainActive={isBrainActive}
         isCallActive={isCallActive}
         muted={muted}
+        onClearTranscript={handleClearTranscript}
         onClose={() => setSidebarOpen(false)}
         onOpenSharedChat={handleOpenSharedChat}
         onSelectArtifact={(artifact) => setVisualArtifact(artifact)}
-        onSelectBot={setSelectedBotId}
+        onSelectBot={handleSelectBot}
         open={sidebarOpen}
         reducedMotion={Boolean(reducedMotion)}
         selectedBotId={selectedBot?.id ?? ""}
         stageHistory={stageHistory}
+        transcript={transcript}
         voiceState={voiceState}
       />
     </main>

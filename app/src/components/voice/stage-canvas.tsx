@@ -1,11 +1,15 @@
+import { IconPresentation } from "@tabler/icons-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useMemo } from "react";
 import { Pill, type PillTone } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 import type { LiveVisualArtifact, LiveVisualHighlight } from "@/lib/voice/live";
 
 export type StageCanvasProps = {
-  artifact: LiveVisualArtifact;
+  artifact: LiveVisualArtifact | null;
   theme: "light" | "dark";
+  botName?: string;
+  isUpdating?: boolean;
   className?: string;
 };
 
@@ -447,87 +451,182 @@ function MarkdownStageView({ content }: { content: string }) {
   );
 }
 
-export function StageCanvas({ artifact, theme, className }: StageCanvasProps) {
+const STAGE_EASE = [0.22, 1, 0.36, 1] as const;
+
+export function StageCanvas({
+  artifact,
+  theme,
+  botName,
+  isUpdating = false,
+  className,
+}: StageCanvasProps) {
+  const reducedMotion = useReducedMotion();
+
   const srcDoc = useMemo(() => {
-    if (artifact.kind !== "svg" && artifact.kind !== "html") {
+    if (!artifact || (artifact.kind !== "svg" && artifact.kind !== "html")) {
       return null;
     }
     const themeVars = readStageThemeVars();
     return artifact.kind === "svg"
       ? buildSvgDoc(artifact.payload, themeVars, theme)
       : buildHtmlDoc(artifact.payload, themeVars, theme);
-  }, [artifact.kind, artifact.payload, theme]);
+  }, [artifact, theme]);
 
-  const kindLabel =
-    artifact.kind === "code" && artifact.language
+  const kindLabel = artifact
+    ? artifact.kind === "code" && artifact.language
       ? `${KIND_LABELS.code} · ${artifact.language}`
-      : KIND_LABELS[artifact.kind];
+      : KIND_LABELS[artifact.kind]
+    : "Ready";
+
+  const stageKey = artifact?.id ?? "empty";
+  const displayBotName = botName?.trim() || "your Bot";
 
   return (
     <div
       className={cn(
-        "flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/60",
+        "relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-border/60 bg-card/60",
         className,
       )}
-      data-stage-artifact-id={artifact.id}
-      data-stage-kind={artifact.kind}
+      data-stage-artifact-id={artifact?.id ?? "empty"}
+      data-stage-kind={artifact?.kind ?? "empty"}
     >
+      {/* Subtle top progress/shimmer bar while stage is updating */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden transition-opacity duration-200",
+          isUpdating ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {isUpdating ? (
+          reducedMotion ? (
+            <div className="h-full w-full bg-ring/60" />
+          ) : (
+            <motion.div
+              animate={{ x: ["-100%", "260%"] }}
+              className="h-full w-2/5 rounded-full bg-ring/85"
+              initial={{ x: "-100%" }}
+              transition={{
+                duration: 1.35,
+                ease: "easeInOut",
+                repeat: Number.POSITIVE_INFINITY,
+              }}
+            />
+          )
+        ) : null}
+      </div>
+
       {/* Subtle, crisp stage header bar */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-border/50 border-b px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="truncate font-medium text-foreground text-sm tracking-tight">
-            {artifact.title}
+            {artifact ? artifact.title : "Stage"}
           </h2>
           <Pill className="h-5 px-2 text-[11px]" tone="neutral">
             {kindLabel}
           </Pill>
         </div>
 
-        {artifact.highlights && artifact.highlights.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {artifact.highlights.map((highlight) => (
-              <Pill
-                className="h-5 max-w-[14rem] truncate px-2 text-[11px]"
-                dot
-                key={highlight.id}
-                tone={HIGHLIGHT_TONE_MAP[highlight.tone ?? "info"]}
-              >
-                {highlight.label}
-              </Pill>
-            ))}
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isUpdating ? (
+            <Pill
+              className={cn(
+                "h-5 px-2.5 text-[11px]",
+                !reducedMotion && "animate-pulse",
+              )}
+              dot
+              tone="accent"
+            >
+              Updating stage…
+            </Pill>
+          ) : null}
+
+          {artifact?.highlights && artifact.highlights.length > 0
+            ? artifact.highlights.map((highlight) => (
+                <Pill
+                  className="h-5 max-w-[14rem] truncate px-2 text-[11px]"
+                  dot
+                  key={highlight.id}
+                  tone={HIGHLIGHT_TONE_MAP[highlight.tone ?? "info"]}
+                >
+                  {highlight.label}
+                </Pill>
+              ))
+            : null}
+        </div>
       </div>
 
-      {/* Sandboxed / native stage body */}
+      {/* Sandboxed / native / empty stage body with fluid crossfade */}
       <div className="relative min-h-0 flex-1 overflow-hidden bg-background/50">
-        {artifact.kind === "svg" && srcDoc !== null ? (
-          <iframe
-            className="h-full w-full border-0 bg-transparent"
-            key={artifact.id}
-            referrerPolicy="no-referrer"
-            sandbox=""
-            srcDoc={srcDoc}
-            title={artifact.title}
-          />
-        ) : artifact.kind === "html" && srcDoc !== null ? (
-          <iframe
-            className="h-full w-full border-0 bg-transparent"
-            key={artifact.id}
-            referrerPolicy="no-referrer"
-            sandbox="allow-scripts"
-            srcDoc={srcDoc}
-            title={artifact.title}
-          />
-        ) : artifact.kind === "markdown" ? (
-          <MarkdownStageView content={artifact.payload} />
-        ) : (
-          <div className="h-full w-full overflow-auto px-5 py-4 pb-24">
-            <pre className="font-mono text-foreground text-xs leading-relaxed">
-              <code>{artifact.payload}</code>
-            </pre>
-          </div>
-        )}
+        <AnimatePresence initial={false} mode="wait">
+          <motion.div
+            animate={
+              reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }
+            }
+            className="h-full w-full"
+            exit={
+              reducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.99, y: -4 }
+            }
+            initial={
+              reducedMotion
+                ? { opacity: 0 }
+                : { opacity: 0, scale: 0.985, y: 6 }
+            }
+            key={stageKey}
+            transition={
+              reducedMotion
+                ? { duration: 0.12 }
+                : { duration: 0.28, ease: STAGE_EASE }
+            }
+          >
+            {artifact === null ? (
+              <div
+                className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(circle, color-mix(in oklab, var(--border) 55%, transparent) 1px, transparent 1px)",
+                  backgroundSize: "20px 20px",
+                }}
+              >
+                <div className="flex size-10 items-center justify-center rounded-full border border-border/60 bg-card/80 text-muted-foreground/70">
+                  <IconPresentation className="size-5" />
+                </div>
+                <p className="max-w-md text-balance text-muted-foreground text-sm leading-relaxed">
+                  Stage ready — ask {displayBotName} to sketch a diagram,
+                  compare options, or walk through a plan.
+                </p>
+              </div>
+            ) : artifact.kind === "svg" && srcDoc !== null ? (
+              <iframe
+                className="h-full w-full border-0 bg-transparent"
+                key={artifact.id}
+                referrerPolicy="no-referrer"
+                sandbox=""
+                srcDoc={srcDoc}
+                title={artifact.title}
+              />
+            ) : artifact.kind === "html" && srcDoc !== null ? (
+              <iframe
+                className="h-full w-full border-0 bg-transparent"
+                key={artifact.id}
+                referrerPolicy="no-referrer"
+                sandbox="allow-scripts"
+                srcDoc={srcDoc}
+                title={artifact.title}
+              />
+            ) : artifact.kind === "markdown" ? (
+              <MarkdownStageView content={artifact.payload} />
+            ) : (
+              <div className="h-full w-full overflow-auto px-5 py-4 pb-24">
+                <pre className="font-mono text-foreground text-xs leading-relaxed">
+                  <code>{artifact.payload}</code>
+                </pre>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

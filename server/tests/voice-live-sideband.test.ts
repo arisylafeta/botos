@@ -1467,4 +1467,116 @@ describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool ev
     expect(received).toHaveLength(1);
     expect(received[0]!.id).toBe("art-7");
   });
+
+  test("emits user and assistant transcript deltas over SSE, flushes on role change and delegation, and replays on subscribe()", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const capturedLogs: string[] = [];
+    const origInfo = console.info;
+    console.info = (...args: unknown[]) => {
+      capturedLogs.push(args.map(String).join(" "));
+    };
+    cleanupFns.push(() => {
+      console.info = origInfo;
+    });
+
+    const session = new LiveSidebandSession({
+      callId: "call-transcript-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_transcript_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: async () => "Done.",
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    // Rapid user deltas within 120ms throttle window: first emits immediately,
+    // second is coalesced and flushed when role switches to assistant.
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Sketch a ",
+    });
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "SECRET_USER_PLAN",
+    });
+    // Role change flushes buffered user delta immediately, then emits assistant turn.
+    server.sendTo(ws, {
+      type: "session.output_transcript.delta",
+      delta: "Sure, drawing ",
+    });
+    server.sendTo(ws, {
+      type: "session.output_transcript.delta",
+      delta: "SECRET_BOT_REPLY now.",
+    });
+    // Delegation flushes buffered assistant delta before THINKING state.
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-tr-1" },
+    });
+
+    await waitForCondition(
+      () =>
+        events.some(
+          (e) =>
+            e.kind === "transcript" &&
+            e.entry.role === "assistant" &&
+            e.entry.text === "Sure, drawing SECRET_BOT_REPLY now.",
+        ),
+      2_000,
+      "flushed assistant transcript",
+    );
+
+    const transcriptEvents = events.filter(
+      (e): e is Extract<LiveSidebandEvent, { kind: "transcript" }> =>
+        e.kind === "transcript",
+    );
+    expect(transcriptEvents).toContainEqual({
+      kind: "transcript",
+      entry: { seq: 1, role: "user", text: "Sketch a SECRET_USER_PLAN" },
+    });
+    expect(transcriptEvents).toContainEqual({
+      kind: "transcript",
+      entry: {
+        seq: 2,
+        role: "assistant",
+        text: "Sure, drawing SECRET_BOT_REPLY now.",
+      },
+    });
+
+    // Reconnecting subscriber receives state + full transcript snapshot.
+    const replayed: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => replayed.push(ev));
+    const replayedTranscripts = replayed.filter(
+      (e): e is Extract<LiveSidebandEvent, { kind: "transcript" }> =>
+        e.kind === "transcript",
+    );
+    expect(replayedTranscripts).toEqual([
+      {
+        kind: "transcript",
+        entry: { seq: 1, role: "user", text: "Sketch a SECRET_USER_PLAN" },
+      },
+      {
+        kind: "transcript",
+        entry: {
+          seq: 2,
+          role: "assistant",
+          text: "Sure, drawing SECRET_BOT_REPLY now.",
+        },
+      },
+    ]);
+
+    // Raw transcript text must never be logged in emitVoiceTrace.
+    const joinedLogs = capturedLogs.join("\n");
+    expect(joinedLogs).not.toContain("SECRET_USER_PLAN");
+    expect(joinedLogs).not.toContain("SECRET_BOT_REPLY");
+  });
 });
