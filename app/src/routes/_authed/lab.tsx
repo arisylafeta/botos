@@ -242,7 +242,6 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
     setSteeringPill(false);
     setErrorAlert(false);
     setErrorMessage(null);
-    setVisualArtifact(null);
     setVoiceState("IDLE");
   }, [clearBeatTimers]);
 
@@ -341,9 +340,6 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
     setCaption("");
     setErrorMessage(null);
     setErrorAlert(false);
-    setVisualArtifact(null);
-    setStageHistory([]);
-    setActivity([]);
     setHasUnreadSidebar(false);
 
     try {
@@ -485,7 +481,6 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
       : 1;
 
   const brainBadgeLabel = formatBrainLabel(liveConfig?.brainModel);
-  const isBrainActive = voiceState === "THINKING" || voiceState === "PARTIAL";
   const canCall =
     Boolean(selectedBot) && liveConfig?.enabled !== false && !botsLoading;
 
@@ -539,26 +534,6 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
                 className="pointer-events-none absolute right-2 size-3.5 text-muted-foreground"
               />
             </div>
-
-            <Pill
-              className={cn(
-                "h-7 px-2.5 text-xs transition-all",
-                isBrainActive && "shadow-sm ring-1 ring-ring/60",
-              )}
-              data-brain-active={isBrainActive ? "true" : "false"}
-              tone={isBrainActive ? "accent" : "neutral"}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full transition-colors",
-                  isBrainActive
-                    ? cn("bg-ring", !reducedMotion && "animate-pulse")
-                    : "bg-current opacity-60",
-                )}
-              />
-              {brainBadgeLabel}
-            </Pill>
           </div>
         </header>
 
@@ -568,15 +543,15 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
           className="relative flex min-h-0 flex-1 flex-col items-center justify-center"
         >
           {visualArtifact ? (
-            <div className="relative h-full min-h-0 w-full max-w-6xl">
+            <div className="flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 lg:flex-row lg:items-stretch">
               <StageCanvas
                 artifact={visualArtifact}
-                className="h-full w-full"
+                className="min-h-0 min-w-0 flex-1"
                 theme={theme}
               />
 
-              {/* Docked free-floating 84px BotAvatar + compact status/caption */}
-              <div className="pointer-events-none absolute right-4 bottom-4 left-4 z-10 flex items-end gap-3">
+              {/* Side presenter rail: free-floating BotAvatar beside the stage (never covering visuals) */}
+              <aside className="flex shrink-0 flex-row items-center justify-center gap-3 px-1 lg:w-44 lg:flex-col lg:justify-center lg:gap-4">
                 <div
                   className={cn(
                     "shrink-0 transition-transform duration-150 ease-out",
@@ -604,14 +579,14 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
                     playing={avatarPresentation.playing}
                     reducedMotion={Boolean(reducedMotion)}
                     shape={derivedAvatar.shape}
-                    size={84}
+                    size={112}
                     state={avatarPresentation.state}
                     theme={theme}
                     topper={derivedAvatar.topper}
                   />
                 </div>
 
-                <div className="mb-1 flex min-w-0 max-w-md flex-col items-start gap-1">
+                <div className="flex min-w-0 flex-col items-start gap-1.5 lg:items-center">
                   <Pill
                     className={cn(
                       "h-6 max-w-full truncate px-2.5 text-xs shadow-sm backdrop-blur-md",
@@ -623,12 +598,12 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
                     {statusPill.label}
                   </Pill>
                   {caption ? (
-                    <p className="max-w-full truncate rounded-full bg-popover/85 px-3 py-1 text-foreground text-xs shadow-sm ring-1 ring-white/10 backdrop-blur-md">
+                    <p className="line-clamp-3 max-w-xs text-muted-foreground text-xs leading-relaxed lg:max-w-full lg:text-center">
                       {caption}
                     </p>
                   ) : null}
                 </div>
-              </div>
+              </aside>
             </div>
           ) : (
             <div className="flex w-full max-w-lg flex-col items-center justify-center gap-6 py-4">
