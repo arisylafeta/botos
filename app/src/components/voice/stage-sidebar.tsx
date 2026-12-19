@@ -15,12 +15,16 @@ import {
   IconVolume,
   IconX,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pill, type PillTone } from "@/components/liquid";
 import { cn } from "@/lib/utils";
-import type { LiveVisualArtifact, LiveVoiceState } from "@/lib/voice/live";
+import type {
+  LiveTranscriptEntry,
+  LiveVisualArtifact,
+  LiveVoiceState,
+} from "@/lib/voice/live";
 
-export type StageSidebarTab = "stage" | "activity" | "settings";
+export type StageSidebarTab = "chat" | "stage" | "activity" | "settings";
 
 export type StageActivityEntry = {
   id: string;
@@ -38,6 +42,10 @@ export type StageSidebarProps = {
   open: boolean;
   onClose: () => void;
   reducedMotion?: boolean;
+  // Chat (live transcript) tab
+  transcript: LiveTranscriptEntry[];
+  botName?: string;
+  onClearTranscript?: () => void;
   // Stage tab
   stageHistory: LiveVisualArtifact[];
   activeArtifactId: string | null;
@@ -97,6 +105,9 @@ export function StageSidebar({
   open,
   onClose,
   reducedMotion = false,
+  transcript,
+  botName,
+  onClearTranscript,
   stageHistory,
   activeArtifactId,
   onSelectArtifact,
@@ -112,15 +123,38 @@ export function StageSidebar({
   muted,
   onOpenSharedChat,
 }: StageSidebarProps) {
-  const [activeTab, setActiveTab] = useState<StageSidebarTab>("stage");
+  const [activeTab, setActiveTab] = useState<StageSidebarTab>("chat");
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+
+  const lastEntry = transcript[transcript.length - 1];
+  const lastTranscriptKey = lastEntry
+    ? `${lastEntry.seq}:${lastEntry.text.length}`
+    : "empty";
+
+  useEffect(() => {
+    if (activeTab !== "chat" || !open) return;
+    if (lastTranscriptKey === "empty") return;
+    const container = scrollBodyRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }, [activeTab, lastTranscriptKey, open, reducedMotion]);
 
   const audioStatus = getAudioStatus(isCallActive, muted, voiceState);
+  const displayBotName = botName?.trim() || "Bot";
 
   const tabs: Array<{
     id: StageSidebarTab;
     label: string;
     count?: number;
   }> = [
+    {
+      id: "chat",
+      label: "Chat",
+      ...(transcript.length > 0 ? { count: transcript.length } : {}),
+    },
     {
       id: "stage",
       label: "Stage",
@@ -161,11 +195,11 @@ export function StageSidebar({
             : "pointer-events-none translate-x-[calc(100%+1.5rem)] opacity-0",
         )}
       >
-        {/* Header: 3 pill tabs + circular close */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-border/60 border-b px-3 py-2.5">
+        {/* Header: 4 pill tabs + circular close */}
+        <div className="flex shrink-0 items-center justify-between gap-1.5 border-border/60 border-b px-2.5 py-2.5">
           <div
             aria-label="Details sections"
-            className="flex min-w-0 items-center gap-1"
+            className="flex min-w-0 items-center gap-0.5"
             role="tablist"
           >
             {tabs.map((tab) => {
@@ -174,7 +208,7 @@ export function StageSidebar({
                 <button
                   aria-selected={selected}
                   className={cn(
-                    "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-medium text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex h-7 items-center gap-1 rounded-full px-2 font-medium text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? "bg-surface-selected text-foreground"
                       : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
@@ -208,7 +242,66 @@ export function StageSidebar({
         </div>
 
         {/* Tab body */}
-        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3" ref={scrollBodyRef}>
+          {activeTab === "chat" ? (
+            transcript.length === 0 ? (
+              <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 px-4 text-center">
+                <IconMessageCircle className="size-6 text-muted-foreground/60" />
+                <p className="font-medium text-foreground text-sm">
+                  Live transcript
+                </p>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  Start a call — live conversation will appear here as you talk.
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {onClearTranscript ? (
+                  <div className="flex items-center justify-end">
+                    <button
+                      className="inline-flex h-6 items-center rounded-full px-2.5 font-medium text-[11px] text-muted-foreground transition-colors outline-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={onClearTranscript}
+                      tabIndex={open ? 0 : -1}
+                      type="button"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : null}
+
+                <ol className="flex flex-col gap-2.5 pb-2">
+                  {transcript.map((entry) => {
+                    const isUser = entry.role === "user";
+                    return (
+                      <li
+                        className={cn(
+                          "flex flex-col gap-1",
+                          isUser ? "items-end" : "items-start",
+                        )}
+                        key={entry.seq}
+                      >
+                        {!isUser ? (
+                          <span className="px-1 font-medium text-[11px] text-muted-foreground">
+                            {displayBotName}
+                          </span>
+                        ) : null}
+                        <div
+                          className={cn(
+                            "max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-foreground text-sm leading-relaxed",
+                            isUser
+                              ? "rounded-br-sm bg-primary/15"
+                              : "rounded-bl-sm bg-muted/60",
+                          )}
+                        >
+                          {entry.text}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )
+          ) : null}
           {activeTab === "stage" ? (
             stageHistory.length === 0 ? (
               <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 px-4 text-center">

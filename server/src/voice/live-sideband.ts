@@ -57,6 +57,10 @@ export type LiveSidebandEvent =
       kind: "tool";
       toolName: string;
       delegationId: string;
+    }
+  | {
+      kind: "transcript";
+      entry: TranscriptEntry;
     };
 
 export type LiveSidebandListener = (event: LiveSidebandEvent) => void;
@@ -126,6 +130,7 @@ export const MAX_PARTIAL_FINDINGS_CHARS = 2_000;
 export const MAX_MID_FLIGHT_CHARS = 320;
 export const MAX_COMMENTARY_CHARS = 1_600;
 export const DEFAULT_MID_FLIGHT_THROTTLE_MS = 4_000;
+export const DEFAULT_TRANSCRIPT_THROTTLE_MS = 120;
 export const DEFAULT_OPEN_TIMEOUT_MS = 10_000;
 export const DEFAULT_TTL_MS = 15 * 60 * 1_000;
 export const DEFAULT_RECONNECT_DELAYS_MS = [250, 1_000] as const;
@@ -295,20 +300,24 @@ export class TranscriptRingBuffer {
     return this._lastDelegatedSeq;
   }
 
-  appendDelta(role: TranscriptRole, delta: string): void {
-    if (delta.length === 0) return;
+  appendDelta(role: TranscriptRole, delta: string): TranscriptEntry | null {
+    if (delta.length === 0) return null;
 
     const last = this.entries[this.entries.length - 1];
+    let target: TranscriptEntry;
     if (last && last.role === role && last.seq > this._lastDelegatedSeq) {
       last.text += delta;
       this.totalChars += delta.length;
+      target = last;
     } else {
       this.nextSeq += 1;
-      this.entries.push({ seq: this.nextSeq, role, text: delta });
+      target = { seq: this.nextSeq, role, text: delta };
+      this.entries.push(target);
       this.totalChars += delta.length;
     }
 
     this.evictIfNeeded();
+    return { ...target };
   }
 
   snapshot(): TranscriptEntry[] {
@@ -719,6 +728,7 @@ export interface LiveSidebandSessionOptions {
   wsBaseUrl?: string;
   openTimeoutMs?: number;
   midFlightThrottleMs?: number;
+  transcriptThrottleMs?: number;
   reconnectDelaysMs?: readonly number[];
   ttlMs?: number;
   now?: () => number;
@@ -736,6 +746,7 @@ export class LiveSidebandSession {
   private readonly wsBaseUrl: string;
   private readonly openTimeoutMs: number;
   private readonly midFlightThrottleMs: number;
+  private readonly transcriptThrottleMs: number;
   private readonly reconnectDelaysMs: readonly number[];
   private readonly ttlMs: number;
   private readonly now: () => number;
@@ -756,6 +767,10 @@ export class LiveSidebandSession {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
   private ttlTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingTranscriptEntry: TranscriptEntry | null = null;
+  private transcriptFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastTranscriptEmitAt = 0;
+  private lastTranscriptSeq = 0;
 
   constructor(options: LiveSidebandSessionOptions) {
     this.callId = options.callId ?? crypto.randomUUID();
@@ -771,6 +786,8 @@ export class LiveSidebandSession {
     this.openTimeoutMs = options.openTimeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS;
     this.midFlightThrottleMs =
       options.midFlightThrottleMs ?? DEFAULT_MID_FLIGHT_THROTTLE_MS;
+    this.transcriptThrottleMs =
+      options.transcriptThrottleMs ?? DEFAULT_TRANSCRIPT_THROTTLE_MS;
     this.reconnectDelaysMs =
       options.reconnectDelaysMs ?? DEFAULT_RECONNECT_DELAYS_MS;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
@@ -826,7 +843,7 @@ export class LiveSidebandSession {
     if (this.listeners.size >= MAX_LISTENERS_PER_CALL) return null;
     this.listeners.add(listener);
 
-    // Push current state snapshot immediately on subscribe, followed by latest visual if any.
+    // Push current state snapshot immediately on subscribe, followed by latest visual and transcript snapshot.
     try {
       listener({
         kind: "state",
@@ -838,6 +855,12 @@ export class LiveSidebandSession {
         listener({
           kind: "visual",
           artifact: latestVisual,
+        });
+      }
+      for (const entry of this.transcript.snapshot()) {
+        listener({
+          kind: "transcript",
+          entry,
         });
       }
     } catch {
@@ -1121,6 +1144,61 @@ export class LiveSidebandSession {
     );
   }
 
+  private handleTranscriptDelta(role: TranscriptRole, delta: string): void {
+    const entry = this.transcript.appendDelta(role, delta);
+    if (!entry) return;
+
+    // Flush any pending entry from the previous turn immediately on role/turn change.
+    if (
+      this.pendingTranscriptEntry &&
+      this.pendingTranscriptEntry.seq !== entry.seq
+    ) {
+      this.flushPendingTranscript();
+    }
+
+    const now = this.now();
+    const isNewTurn = entry.seq !== this.lastTranscriptSeq;
+    const elapsed = now - this.lastTranscriptEmitAt;
+
+    if (
+      isNewTurn ||
+      this.transcriptThrottleMs <= 0 ||
+      elapsed >= this.transcriptThrottleMs
+    ) {
+      if (this.transcriptFlushTimer) {
+        clearTimeout(this.transcriptFlushTimer);
+        this.transcriptFlushTimer = null;
+      }
+      this.pendingTranscriptEntry = null;
+      this.lastTranscriptEmitAt = now;
+      this.lastTranscriptSeq = entry.seq;
+      this.emit({ kind: "transcript", entry });
+      return;
+    }
+
+    this.pendingTranscriptEntry = entry;
+    if (!this.transcriptFlushTimer) {
+      const delayMs = Math.max(0, this.transcriptThrottleMs - elapsed);
+      this.transcriptFlushTimer = setTimeout(() => {
+        this.transcriptFlushTimer = null;
+        this.flushPendingTranscript();
+      }, delayMs);
+    }
+  }
+
+  private flushPendingTranscript(): void {
+    if (this.transcriptFlushTimer) {
+      clearTimeout(this.transcriptFlushTimer);
+      this.transcriptFlushTimer = null;
+    }
+    const entry = this.pendingTranscriptEntry;
+    this.pendingTranscriptEntry = null;
+    if (!entry || this.tornDown) return;
+    this.lastTranscriptEmitAt = this.now();
+    this.lastTranscriptSeq = entry.seq;
+    this.emit({ kind: "transcript", entry });
+  }
+
   private handleInboundRaw(raw: string): void {
     let parsed: unknown;
     try {
@@ -1142,7 +1220,7 @@ export class LiveSidebandSession {
               ? msg.text
               : "";
         if (delta.length > 0) {
-          this.transcript.appendDelta("user", delta);
+          this.handleTranscriptDelta("user", delta);
         }
         break;
       }
@@ -1154,7 +1232,7 @@ export class LiveSidebandSession {
               ? msg.text
               : "";
         if (delta.length > 0) {
-          this.transcript.appendDelta("assistant", delta);
+          this.handleTranscriptDelta("assistant", delta);
         }
         break;
       }
@@ -1249,6 +1327,7 @@ export class LiveSidebandSession {
     delegationId: string,
     fallbackPrompt?: string,
   ): void {
+    this.flushPendingTranscript();
     this.generation += 1;
     const gen = this.generation;
 
@@ -1527,6 +1606,11 @@ export class LiveSidebandSession {
       clearTimeout(this.openTimer);
       this.openTimer = null;
     }
+    if (this.transcriptFlushTimer) {
+      clearTimeout(this.transcriptFlushTimer);
+      this.transcriptFlushTimer = null;
+    }
+    this.pendingTranscriptEntry = null;
 
     this.generation += 1;
     if (this.active) {
