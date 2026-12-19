@@ -8,9 +8,20 @@ export type LiveVoiceState =
   | "INTERRUPTED"
   | "ERROR";
 
+export type LiveVisualHighlight = {
+  id: string;
+  label: string;
+  tone?: "info" | "amber" | "green";
+};
+
 export type LiveVisualArtifact = {
-  type: "svg" | "html";
+  id: string;
+  kind: "html" | "svg" | "markdown" | "code";
+  title: string;
   payload: string;
+  language?: string;
+  highlights?: LiveVisualHighlight[];
+  updatedAt: string;
 };
 
 export type LiveVoiceEvent =
@@ -29,6 +40,11 @@ export type LiveVoiceEvent =
   | {
       kind: "visual";
       artifact: LiveVisualArtifact;
+    }
+  | {
+      kind: "tool";
+      toolName: string;
+      delegationId: string;
     };
 
 export type LiveVoiceConfig = {
@@ -121,6 +137,79 @@ async function waitForIceGathering(
   });
 }
 
+const LIVE_VOICE_STATES = new Set<LiveVoiceState>([
+  "IDLE",
+  "LISTENING",
+  "THINKING",
+  "PARTIAL",
+  "INTERRUPTED",
+  "ERROR",
+]);
+
+const VISUAL_ARTIFACT_KINDS = new Set<LiveVisualArtifact["kind"]>([
+  "html",
+  "svg",
+  "markdown",
+  "code",
+]);
+
+const VISUAL_HIGHLIGHT_TONES = new Set<
+  NonNullable<LiveVisualHighlight["tone"]>
+>(["info", "amber", "green"]);
+
+function parseVisualArtifact(raw: unknown): LiveVisualArtifact | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Record<string, unknown>;
+  if (
+    typeof candidate.id !== "string" ||
+    !candidate.id.trim() ||
+    typeof candidate.kind !== "string" ||
+    !VISUAL_ARTIFACT_KINDS.has(candidate.kind as LiveVisualArtifact["kind"]) ||
+    typeof candidate.title !== "string" ||
+    typeof candidate.payload !== "string" ||
+    typeof candidate.updatedAt !== "string"
+  ) {
+    return null;
+  }
+
+  let highlights: LiveVisualHighlight[] | undefined;
+  if (Array.isArray(candidate.highlights)) {
+    const parsedHighlights: LiveVisualHighlight[] = [];
+    for (const item of candidate.highlights) {
+      if (!item || typeof item !== "object") continue;
+      const h = item as Record<string, unknown>;
+      if (typeof h.id !== "string" || typeof h.label !== "string") continue;
+      const tone =
+        typeof h.tone === "string" &&
+        VISUAL_HIGHLIGHT_TONES.has(
+          h.tone as NonNullable<LiveVisualHighlight["tone"]>,
+        )
+          ? (h.tone as LiveVisualHighlight["tone"])
+          : undefined;
+      parsedHighlights.push({
+        id: h.id,
+        label: h.label,
+        ...(tone ? { tone } : {}),
+      });
+    }
+    if (parsedHighlights.length > 0) {
+      highlights = parsedHighlights;
+    }
+  }
+
+  return {
+    id: candidate.id,
+    kind: candidate.kind as LiveVisualArtifact["kind"],
+    title: candidate.title,
+    payload: candidate.payload,
+    ...(typeof candidate.language === "string" && candidate.language.trim()
+      ? { language: candidate.language }
+      : {}),
+    ...(highlights ? { highlights } : {}),
+    updatedAt: candidate.updatedAt,
+  };
+}
+
 function parseSseData(block: string): LiveVoiceEvent | null {
   const dataLines: string[] = [];
   for (const rawLine of block.split(/\r?\n/)) {
@@ -135,11 +224,66 @@ function parseSseData(block: string): LiveVoiceEvent | null {
     if (!parsed || typeof parsed !== "object" || !("kind" in parsed)) {
       return null;
     }
-    const kind = (parsed as { kind?: unknown }).kind;
-    if (kind === "state" || kind === "commentary" || kind === "visual") {
-      return parsed as LiveVoiceEvent;
+    const record = parsed as Record<string, unknown>;
+    switch (record.kind) {
+      case "state": {
+        if (
+          typeof record.state !== "string" ||
+          !LIVE_VOICE_STATES.has(record.state as LiveVoiceState)
+        ) {
+          return null;
+        }
+        return {
+          kind: "state",
+          state: record.state as LiveVoiceState,
+          ...(typeof record.message === "string"
+            ? { message: record.message }
+            : {}),
+          ...(typeof record.terminal === "boolean"
+            ? { terminal: record.terminal }
+            : {}),
+        };
+      }
+      case "commentary": {
+        if (
+          typeof record.text !== "string" ||
+          typeof record.final !== "boolean" ||
+          typeof record.delegationId !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "commentary",
+          text: record.text,
+          final: record.final,
+          delegationId: record.delegationId,
+        };
+      }
+      case "visual": {
+        const artifact = parseVisualArtifact(record.artifact);
+        if (!artifact) return null;
+        return {
+          kind: "visual",
+          artifact,
+        };
+      }
+      case "tool": {
+        if (
+          typeof record.toolName !== "string" ||
+          !record.toolName.trim() ||
+          typeof record.delegationId !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "tool",
+          toolName: record.toolName,
+          delegationId: record.delegationId,
+        };
+      }
+      default:
+        return null;
     }
-    return null;
   } catch {
     return null;
   }

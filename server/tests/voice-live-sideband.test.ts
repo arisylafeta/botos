@@ -8,9 +8,11 @@ import {
   type LiveSidebandEvent,
   LiveSidebandRegistry,
   LiveSidebandSession,
+  type LiveVisualArtifact,
   MAX_COMMENTARY_CHARS,
   MAX_TRANSCRIPT_CHARS,
   MAX_TRANSCRIPT_TURNS,
+  MAX_VISUAL_HISTORY,
   splitCommentaryChunks,
   TranscriptRingBuffer,
   type VoiceBrainInput,
@@ -1085,5 +1087,257 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
     expect(errorLog?.callId).toBe("call-trace-1");
     expect(errorLog?.delegationId).toBe("del-trace-2");
     expect(errorLog?.message).toBe("Upstream failed with Bearer [REDACTED]");
+  });
+});
+
+describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool events", () => {
+  const makeArtifact = (
+    index: number,
+    overrides?: Partial<LiveVisualArtifact>,
+  ): LiveVisualArtifact => ({
+    id: `art-${index}`,
+    kind: "html",
+    title: `Visual #${index}`,
+    payload: `<div>SECRET_PAYLOAD_${index}</div>`,
+    updatedAt: `2026-12-19T20:00:0${index % 10}.000Z`,
+    ...overrides,
+  });
+
+  test("emits visual SSE + live-voice-visual trace log (without payload) and tool SSE events", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const capturedLogs: string[] = [];
+    const originalInfo = console.info;
+    console.info = (...args: unknown[]) => {
+      capturedLogs.push(args.map(String).join(" "));
+    };
+    cleanupFns.push(() => {
+      console.info = originalInfo;
+    });
+
+    const artifact = makeArtifact(1, {
+      kind: "svg",
+      payload: "<svg><text>NEVER_LOG_THIS_SVG</text></svg>",
+    });
+
+    const session = new LiveSidebandSession({
+      callId: "call-visual-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_visual_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: async (input) => {
+        input.onToolStart?.("present_on_stage");
+        input.onVisual?.(artifact);
+        return "Here is the architecture diagram on stage.";
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-vis-1", transcript: "Draw the architecture" },
+    });
+    await server.waitForReceived((msgs) => msgs.length >= 1);
+
+    expect(events).toContainEqual({
+      kind: "tool",
+      toolName: "present_on_stage",
+      delegationId: "del-vis-1",
+    });
+    expect(events).toContainEqual({
+      kind: "visual",
+      artifact,
+    });
+
+    const joined = capturedLogs.join("\n");
+    expect(joined).not.toContain("NEVER_LOG_THIS_SVG");
+
+    const parsed = capturedLogs
+      .map((line) => {
+        try {
+          return JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          return null;
+        }
+      })
+      .filter((entry): entry is Record<string, unknown> => entry !== null);
+
+    expect(parsed).toContainEqual({
+      type: "live-voice-visual",
+      callId: "call-visual-1",
+      delegationId: "del-vis-1",
+      generation: 1,
+      artifactKind: "svg",
+      bytes: Buffer.byteLength(artifact.payload, "utf8"),
+    });
+  });
+
+  test("generation fence drops stale onVisual and onToolStart from a superseded S2 turn", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const inputs: VoiceBrainInput[] = [];
+    const resolvers: Array<(v: string) => void> = [];
+
+    const session = new LiveSidebandSession({
+      callId: "call-fence-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_fence_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: (input) => {
+        inputs.push(input);
+        return new Promise<string>((resolve) => {
+          resolvers.push(resolve);
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    // Gen 1 starts.
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-g1" },
+    });
+    await waitForCondition(() => inputs.length === 1, 2_000, "gen 1");
+
+    // Gen 2 supersedes Gen 1.
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-g2" },
+    });
+    await waitForCondition(() => inputs.length === 2, 2_000, "gen 2");
+
+    // Stale Gen 1 visual + tool events must be dropped.
+    inputs[0]!.onToolStart?.("stale_tool");
+    inputs[0]!.onVisual?.(makeArtifact(99, { title: "Stale Gen 1" }));
+
+    // Gen 2 visual + tool events must be delivered.
+    const freshArtifact = makeArtifact(2, { title: "Fresh Gen 2" });
+    inputs[1]!.onToolStart?.("present_on_stage");
+    inputs[1]!.onVisual?.(freshArtifact);
+    resolvers[1]!("Updated stage.");
+
+    await server.waitForReceived((msgs) => msgs.length >= 1);
+
+    const toolEvents = events.filter(
+      (e): e is Extract<LiveSidebandEvent, { kind: "tool" }> =>
+        e.kind === "tool",
+    );
+    expect(toolEvents).toEqual([
+      { kind: "tool", toolName: "present_on_stage", delegationId: "del-g2" },
+    ]);
+
+    const visualEvents = events.filter(
+      (e): e is Extract<LiveSidebandEvent, { kind: "visual" }> =>
+        e.kind === "visual",
+    );
+    expect(visualEvents).toEqual([{ kind: "visual", artifact: freshArtifact }]);
+  });
+
+  test("subscribe() replays latest visual artifact on reconnect and bounds visualHistory at 8", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const totalArtifacts = MAX_VISUAL_HISTORY + 4; // 12 > 8
+    const session = new LiveSidebandSession({
+      callId: "call-replay-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_replay_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: async (input) => {
+        for (let i = 1; i <= totalArtifacts; i += 1) {
+          input.onVisual?.(makeArtifact(i));
+        }
+        return "Done presenting.";
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-replay-1" },
+    });
+    await server.waitForReceived((msgs) => msgs.length >= 1);
+    await waitForCondition(
+      () => session.currentState === "LISTENING",
+      2_000,
+      "LISTENING after delegation",
+    );
+
+    // Inspect internal history cap (max 8, FIFO evicted 1..4, retains 5..12).
+    const history = (
+      session as unknown as { visualHistory: LiveVisualArtifact[] }
+    ).visualHistory;
+    expect(history).toHaveLength(MAX_VISUAL_HISTORY);
+    expect(history[0]!.id).toBe("art-5");
+    expect(history[history.length - 1]!.id).toBe(`art-${totalArtifacts}`);
+
+    // Reconnecting subscriber receives current state snapshot followed immediately by latest visual.
+    const replayed: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => replayed.push(ev));
+    expect(replayed).toEqual([
+      { kind: "state", state: "LISTENING" },
+      { kind: "visual", artifact: makeArtifact(totalArtifacts) },
+    ]);
+  });
+
+  test("createPiVoiceBrainRunner forwards onVisual callback to createAgent", async () => {
+    let forwardedOnVisual: ((artifact: LiveVisualArtifact) => void) | undefined;
+    const received: LiveVisualArtifact[] = [];
+
+    const runner = createPiVoiceBrainRunner(({ onVisual }) => {
+      forwardedOnVisual = onVisual;
+      return {
+        run: () =>
+          new Observable<BaseEvent>((subscriber) => {
+            forwardedOnVisual?.(makeArtifact(7));
+            subscriber.next({
+              type: EventType.TEXT_MESSAGE_CONTENT,
+              messageId: "m1",
+              delta: "Shown on stage.",
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.RUN_FINISHED,
+              threadId: "t1",
+              runId: "r1",
+            } as BaseEvent);
+            subscriber.complete();
+          }),
+      };
+    });
+
+    const out = await runner({
+      systemPrompt: "sys",
+      userPrompt: "show chart",
+      signal: new AbortController().signal,
+      onFinding: () => {},
+      onVisual: (artifact) => received.push(artifact),
+    });
+
+    expect(out).toBe("Shown on stage.");
+    expect(received).toHaveLength(1);
+    expect(received[0]!.id).toBe("art-7");
   });
 });
