@@ -1797,6 +1797,7 @@ export function ChannelChat({
 
   const call = useVoiceCall({
     channelId: channel.id,
+    botId: runtimeAgentId,
     disabled: !channel.active,
     context: async () =>
       [

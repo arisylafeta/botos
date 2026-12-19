@@ -68,11 +68,13 @@ export type ConnectLiveVoiceOptions = {
   signal?: AbortSignal;
   onEvent: (event: LiveVoiceEvent) => void;
   onMicLevel?: (level: number) => void;
+  onOutput?: (stream: MediaStream) => void;
   onError?: (error: Error) => void;
 };
 
 export type LiveVoiceSessionHandle = {
   callId: string;
+  stream?: MediaStream;
   mute: (muted: boolean) => void;
   close: () => void;
 };
@@ -444,6 +446,7 @@ export async function connectLiveVoice(
       if (closed) return;
       const output = streams[0] ?? new MediaStream([track]);
       player.srcObject = output;
+      options.onOutput?.(output);
       void player
         .play()
         .catch(() =>
@@ -584,6 +587,7 @@ export async function connectLiveVoice(
     const microphone = stream;
     return {
       callId: activeCallId,
+      stream: microphone,
       mute(nextMuted: boolean) {
         muted = nextMuted;
         for (const track of microphone.getAudioTracks()) {
