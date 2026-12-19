@@ -153,6 +153,7 @@ export function createRecorderExtension(deps: {
           kind: "better-auth",
           roles: deps.roleRepository,
           isRevoked: (email) => deps.peopleStore.isRevoked(email),
+          allowedEmails: config.auth?.allowedEmails ?? [],
           allowedEmailDomains: config.auth?.allowedEmailDomains ?? [],
         };
 

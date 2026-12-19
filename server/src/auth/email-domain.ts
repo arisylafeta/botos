@@ -96,6 +96,70 @@ export function emailDomainAllowed(
   return allowedDomains.some((allowed) => normalizeDomain(allowed) === domain);
 }
 
+/**
+ * One email address, in the single spelling both sides of the comparison are reduced to.
+ *
+ * Trims surrounding whitespace, splits on the last `@` (rejecting an unquoted `@` in the local
+ * part, matching `emailDomain`), lower-cases the local part, and normalises the domain with
+ * `normalizeDomain`. Returns `undefined` when the input is not a usable email address.
+ */
+export function normalizeEmail(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  const at = trimmed.lastIndexOf("@");
+  if (at <= 0) return undefined;
+
+  const local = trimmed.slice(0, at);
+  if (local.includes("@") && !(local.startsWith('"') && local.endsWith('"'))) {
+    return undefined;
+  }
+
+  const domain = normalizeDomain(trimmed.slice(at + 1));
+  if (!domain) return undefined;
+
+  return `${local.toLowerCase()}@${domain}`;
+}
+
+/**
+ * May this exact email address sign in?
+ *
+ * An empty list is "no opinion" and admits. Once a list exists, only an exact normalized match is
+ * admitted; addresses that cannot be normalized are refused.
+ */
+export function emailAddressAllowed(
+  email: string | null | undefined,
+  allowedEmails: readonly string[],
+): boolean {
+  if (allowedEmails.length === 0) return true;
+  if (typeof email !== "string") return false;
+
+  const normalized = normalizeEmail(email);
+  if (!normalized) return false;
+
+  return allowedEmails.some(
+    (allowed) => normalizeEmail(allowed) === normalized,
+  );
+}
+
+/**
+ * May this address sign in under both the exact-email and domain allowlists?
+ *
+ * When both lists are set, both must pass.
+ */
+export function emailAllowed(
+  email: string | null | undefined,
+  allowedEmails: readonly string[],
+  allowedDomains: readonly string[],
+): boolean {
+  return (
+    emailAddressAllowed(email, allowedEmails) &&
+    emailDomainAllowed(email, allowedDomains)
+  );
+}
+
 /** What a refused person is told. Names the rule, not the list, which is nobody else's business. */
 export const DOMAIN_REFUSAL_MESSAGE =
   "OpenBot doesn't accept that email domain. Sign in with your work account, or ask an admin to add your domain.";
+
+/** What a refused person is told when exact-email invite-only mode is enabled. */
+export const EMAIL_REFUSAL_MESSAGE =
+  "BotOS is invite-only on this server. Ask the owner to add your email address.";

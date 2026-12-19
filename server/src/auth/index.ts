@@ -26,7 +26,12 @@ import {
   users,
   verifications,
 } from "../db/schema";
-import { DOMAIN_REFUSAL_MESSAGE, emailDomainAllowed } from "./email-domain";
+import {
+  DOMAIN_REFUSAL_MESSAGE,
+  EMAIL_REFUSAL_MESSAGE,
+  emailAddressAllowed,
+  emailDomainAllowed,
+} from "./email-domain";
 import { encryptSsoConfig } from "./encrypt-sso-config";
 import { SIGN_OUT_UNFINISHED } from "./organization";
 import { applyConfiguredAdmin, isConfiguredAdmin, seedRole } from "./roles";
@@ -456,6 +461,21 @@ export function createAuth(
              * because an address this deployment does not admit must not leave a user row behind.
              */
             if (
+              !emailAddressAllowed(user.email, authConfig.allowedEmails ?? [])
+            ) {
+              await record(auditStore, {
+                eventType: "session.refused",
+                targetType: "person",
+                payload: {
+                  email: user.email,
+                  reason: "email address not admitted by this deployment",
+                },
+              });
+              throw new APIError("FORBIDDEN", {
+                message: EMAIL_REFUSAL_MESSAGE,
+              });
+            }
+            if (
               !emailDomainAllowed(user.email, authConfig.allowedEmailDomains)
             ) {
               await record(auditStore, {
@@ -522,6 +542,24 @@ export function createAuth(
              * twice: the user hook fires only for a new one, so a domain later removed from the
              * list would otherwise keep admitting everybody who had already signed in once.
              */
+            if (
+              user &&
+              !emailAddressAllowed(user.email, authConfig.allowedEmails ?? [])
+            ) {
+              await record(auditStore, {
+                eventType: "session.refused",
+                targetType: "person",
+                targetId: session.userId,
+                actorUserId: session.userId,
+                payload: {
+                  email: user.email,
+                  reason: "email address not admitted by this deployment",
+                },
+              });
+              throw new APIError("FORBIDDEN", {
+                message: EMAIL_REFUSAL_MESSAGE,
+              });
+            }
             if (
               user &&
               !emailDomainAllowed(user.email, authConfig.allowedEmailDomains)

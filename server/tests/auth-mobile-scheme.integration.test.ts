@@ -16,6 +16,7 @@ const config = {
     secret: "x".repeat(40),
     trustedOrigins: [],
     initialAdminEmails: [],
+    allowedEmails: [],
     allowedEmailDomains: [],
     google: { clientId: "id", clientSecret: "secret" },
   },
