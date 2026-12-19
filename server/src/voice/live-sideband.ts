@@ -1,5 +1,7 @@
 import {
+  type AgentSubscriber,
   type BaseEvent,
+  type Context,
   EventType,
   type Message,
   type RunAgentInput,
@@ -75,7 +77,18 @@ export type VoiceBrainInput = {
 export type VoiceBrainRunner = (input: VoiceBrainInput) => Promise<string>;
 
 export interface PiVoiceAgentLike {
+  threadId?: string;
   run(input: RunAgentInput): Observable<BaseEvent>;
+  setMessages?: (messages: Message[]) => void;
+  runAgent?: (
+    parameters?: {
+      runId?: string;
+      tools?: Tool[];
+      context?: Context[];
+      forwardedProps?: Record<string, unknown>;
+    },
+    subscriber?: AgentSubscriber,
+  ) => Promise<unknown>;
   abortRun?: () => void;
 }
 
@@ -464,91 +477,144 @@ export function createPiVoiceBrainRunner(
           finish(() => resolve(finalText));
         };
 
-        try {
-          subscription = agent.run(runInput).subscribe({
-            next: (event: BaseEvent) => {
-              if (settled || input.signal.aborted) return;
+        const handleEvent = (event: BaseEvent) => {
+          if (settled || input.signal.aborted) return;
 
-              switch (event.type) {
-                case EventType.TEXT_MESSAGE_CONTENT: {
-                  const delta = (event as { delta?: unknown }).delta;
-                  if (typeof delta === "string" && delta.length > 0) {
-                    currentSpan += delta;
-                  }
-                  break;
-                }
-                case EventType.TEXT_MESSAGE_END: {
-                  const trimmed = currentSpan.trim();
-                  if (trimmed.length > 0) {
-                    completedSpans.push(trimmed);
-                  }
-                  currentSpan = "";
-                  break;
-                }
-                case EventType.TOOL_CALL_START: {
-                  const rawToolName = (event as { toolCallName?: unknown })
-                    .toolCallName;
-                  const cleanToolName =
-                    typeof rawToolName === "string" &&
-                    rawToolName.trim().length > 0
-                      ? rawToolName.trim()
-                      : undefined;
-                  if (cleanToolName) {
-                    input.onToolStart?.(cleanToolName);
-                  }
-                  if (currentSpan.trim().length > 0) {
-                    completedSpans.push(currentSpan.trim());
-                    currentSpan = "";
-                  }
-                  const reportedBefore = reportedSpanCount;
-                  reportPendingFindings();
-                  if (
-                    cleanToolName &&
-                    reportedSpanCount === reportedBefore &&
-                    !input.signal.aborted
-                  ) {
-                    const progress = formatToolStartProgress(cleanToolName);
-                    if (progress) {
-                      input.onFinding(progress);
-                    }
-                  }
-                  break;
-                }
-                case EventType.RUN_ERROR: {
-                  const message = (event as { message?: unknown }).message;
-                  const safeMsg =
-                    typeof message === "string" && message.trim().length > 0
-                      ? message
-                      : "Pi brain run failed";
-                  subscription?.unsubscribe();
-                  finish(() => reject(new Error(safeMsg)));
-                  break;
-                }
-                case EventType.RUN_FINISHED: {
-                  const finalText =
-                    currentSpan.trim() ||
-                    completedSpans[completedSpans.length - 1] ||
-                    "";
-                  subscription?.unsubscribe();
-                  resolveFinal(finalText);
-                  break;
+          switch (event.type) {
+            case EventType.TEXT_MESSAGE_CONTENT: {
+              const delta = (event as { delta?: unknown }).delta;
+              if (typeof delta === "string" && delta.length > 0) {
+                currentSpan += delta;
+              }
+              break;
+            }
+            case EventType.TEXT_MESSAGE_END: {
+              const trimmed = currentSpan.trim();
+              if (trimmed.length > 0) {
+                completedSpans.push(trimmed);
+              }
+              currentSpan = "";
+              break;
+            }
+            case EventType.TOOL_CALL_START: {
+              const rawToolName = (event as { toolCallName?: unknown })
+                .toolCallName;
+              const cleanToolName =
+                typeof rawToolName === "string" && rawToolName.trim().length > 0
+                  ? rawToolName.trim()
+                  : undefined;
+              if (cleanToolName) {
+                input.onToolStart?.(cleanToolName);
+              }
+              if (currentSpan.trim().length > 0) {
+                completedSpans.push(currentSpan.trim());
+                currentSpan = "";
+              }
+              const reportedBefore = reportedSpanCount;
+              reportPendingFindings();
+              if (
+                cleanToolName &&
+                reportedSpanCount === reportedBefore &&
+                !input.signal.aborted
+              ) {
+                const progress = formatToolStartProgress(cleanToolName);
+                if (progress) {
+                  input.onFinding(progress);
                 }
               }
-            },
-            error: (err: unknown) => {
+              break;
+            }
+            case EventType.RUN_ERROR: {
+              const message = (event as { message?: unknown }).message;
+              const safeMsg =
+                typeof message === "string" && message.trim().length > 0
+                  ? message
+                  : "Pi brain run failed";
               subscription?.unsubscribe();
-              finish(() =>
-                reject(err instanceof Error ? err : new Error(String(err))),
-              );
-            },
-            complete: () => {
+              finish(() => reject(new Error(safeMsg)));
+              break;
+            }
+            case EventType.RUN_FINISHED: {
               const finalText =
                 currentSpan.trim() ||
                 completedSpans[completedSpans.length - 1] ||
                 "";
+              subscription?.unsubscribe();
               resolveFinal(finalText);
-            },
-          });
+              break;
+            }
+          }
+        };
+
+        try {
+          if (typeof agent.runAgent === "function") {
+            try {
+              agent.threadId = runInput.threadId;
+            } catch {
+              // Ignore read-only threadId getters on custom agent subclasses.
+            }
+            agent.setMessages?.(messages);
+
+            const subscriber: AgentSubscriber = {
+              onTextMessageContentEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onTextMessageEndEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onToolCallStartEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onRunErrorEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onRunFinishedEvent: ({ event }) => {
+                handleEvent(event);
+              },
+            };
+
+            void agent
+              .runAgent(
+                {
+                  runId: runInput.runId,
+                  tools: prepared.tools ?? [],
+                  context: [],
+                  forwardedProps: {},
+                },
+                subscriber,
+              )
+              .then(
+                () => {
+                  const finalText =
+                    currentSpan.trim() ||
+                    completedSpans[completedSpans.length - 1] ||
+                    "";
+                  resolveFinal(finalText);
+                },
+                (err: unknown) => {
+                  finish(() =>
+                    reject(err instanceof Error ? err : new Error(String(err))),
+                  );
+                },
+              );
+          } else {
+            subscription = agent.run(runInput).subscribe({
+              next: handleEvent,
+              error: (err: unknown) => {
+                subscription?.unsubscribe();
+                finish(() =>
+                  reject(err instanceof Error ? err : new Error(String(err))),
+                );
+              },
+              complete: () => {
+                const finalText =
+                  currentSpan.trim() ||
+                  completedSpans[completedSpans.length - 1] ||
+                  "";
+                resolveFinal(finalText);
+              },
+            });
+          }
         } catch (err) {
           finish(() =>
             reject(err instanceof Error ? err : new Error(String(err))),

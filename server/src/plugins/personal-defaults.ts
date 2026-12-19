@@ -309,7 +309,9 @@ export async function ensurePersonalDefaultApps(
   if (currentEdition() !== "personal") return [];
   const remembered = await memory.added();
   const waiting: string[] = [];
+  const tinyfishConfigured = Boolean(process.env.TINYFISH_API_KEY?.trim());
   for (const app of PERSONAL_DEFAULT_APPS) {
+    if (app === "parallel" && tinyfishConfigured) continue;
     // Adding asks the vendor for the tools already, so a fresh add is not asked a second time.
     let asked = false;
     if (!remembered.has(app)) {

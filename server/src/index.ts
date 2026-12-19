@@ -364,6 +364,7 @@ import { createPiVoiceBrainRunner } from "./voice/live-sideband";
 import { createVoiceSessionStore } from "./voice/sessions";
 import { createPresentOnStageTool } from "./voice/stage-tool";
 import { createVoiceSummarizer } from "./voice/summary";
+import { createTinyFishGrantedTools } from "./web/tinyfish-tools";
 import { readAuditEvent, readWhatIfVocabulary } from "./what-if";
 import { repeatAfterEach } from "./work/loop";
 import { createWorkQueue, type WorkOfferedListener } from "./work/queue";
@@ -1851,9 +1852,15 @@ const memorySweep = repeatAfterEach(memoryRuntime.sweep, 60_000);
 // Follow-ups a Bot schedules for itself, on the shared work queue. See agents/wake-up.ts.
 const wakeUpStore = createWakeUpStore(database, { auditStore: bootAuditStore });
 
+const tinyfishApiKey = process.env.TINYFISH_API_KEY?.trim() || undefined;
+const tinyfishTools = tinyfishApiKey
+  ? createTinyFishGrantedTools(tinyfishApiKey)
+  : [];
+
 const loadToolsForActor =
   (actorId: string, initiator: AuditInitiator = PERSON_INITIATOR) =>
   async (botId: string) => [
+    ...tinyfishTools,
     ...wakeUpTools({
       store: wakeUpStore,
       ownerUserId: actorId,

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { IncomingMessage } from "node:http";
-import { type BaseEvent, EventType } from "@ag-ui/client";
+import {
+  AbstractAgent,
+  type BaseEvent,
+  EventType,
+  type RunAgentInput,
+} from "@ag-ui/client";
+import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { Observable } from "rxjs";
 import { type WebSocket, WebSocketServer } from "ws";
 import {
@@ -17,6 +23,7 @@ import {
   TranscriptRingBuffer,
   type VoiceBrainInput,
 } from "../src/voice/live-sideband";
+import { createPresentOnStageTool } from "../src/voice/stage-tool";
 
 type ReceivedMessage = {
   type: string;
@@ -304,6 +311,126 @@ describe("createPiVoiceBrainRunner", () => {
     expect(createdCount).toBe(2);
     expect(unsubscribed).toBe(true);
     expect(abortRunCalled).toBe(true);
+  });
+
+  test("executes .use() HeadlessToolsMiddleware via runAgent so present_on_stage fires onVisual and returns result to model", async () => {
+    let segmentCalls = 0;
+    let capturedThreadId: string | undefined;
+    let capturedToolResult: string | undefined;
+    const seenVisuals: LiveVisualArtifact[] = [];
+    const seenTools: string[] = [];
+
+    class StageTestAgent extends AbstractAgent {
+      run(input: RunAgentInput): Observable<BaseEvent> {
+        segmentCalls += 1;
+        capturedThreadId = input.threadId;
+        const toolResultMsg = input.messages.find(
+          (m) => m.role === "tool" && m.toolCallId === "tc-stage",
+        );
+
+        return new Observable<BaseEvent>((subscriber) => {
+          subscriber.next({
+            type: EventType.RUN_STARTED,
+            threadId: input.threadId,
+            runId: input.runId,
+          } as BaseEvent);
+
+          if (!toolResultMsg) {
+            expect(input.tools.some((t) => t.name === "present_on_stage")).toBe(
+              true,
+            );
+            subscriber.next({
+              type: EventType.TOOL_CALL_START,
+              toolCallId: "tc-stage",
+              toolCallName: "present_on_stage",
+              parentMessageId: "assistant-1",
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.TOOL_CALL_ARGS,
+              toolCallId: "tc-stage",
+              delta: JSON.stringify({
+                kind: "markdown",
+                title: "Pricing Summary",
+                payload: "| Plan | Price |\n|---|---|\n| Pro | $8.75 |",
+              }),
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.TOOL_CALL_END,
+              toolCallId: "tc-stage",
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.RUN_FINISHED,
+              threadId: input.threadId,
+              runId: input.runId,
+            } as BaseEvent);
+            subscriber.complete();
+            return;
+          }
+
+          capturedToolResult =
+            typeof toolResultMsg.content === "string"
+              ? toolResultMsg.content
+              : JSON.stringify(toolResultMsg.content);
+
+          subscriber.next({
+            type: EventType.TEXT_MESSAGE_START,
+            messageId: "assistant-2",
+            role: "assistant",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: "assistant-2",
+            delta:
+              "I've put the pricing summary up on stage — Pro is $8.75 per seat.",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.TEXT_MESSAGE_END,
+            messageId: "assistant-2",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.RUN_FINISHED,
+            threadId: input.threadId,
+            runId: input.runId,
+          } as BaseEvent);
+          subscriber.complete();
+        });
+      }
+    }
+
+    const runner = createPiVoiceBrainRunner(({ onVisual }) => {
+      const agent = new StageTestAgent();
+      const stageTool = createPresentOnStageTool((artifact) => {
+        onVisual?.(artifact);
+      });
+      agent.use(new HeadlessToolsMiddleware([stageTool]));
+      return {
+        agent,
+        threadId: "thread-stage-1",
+        tools: [stageTool.definition],
+      };
+    });
+
+    const findings: string[] = [];
+    const walkthrough = await runner({
+      systemPrompt: "voice system prompt",
+      userPrompt: "Show me a pricing summary table",
+      signal: new AbortController().signal,
+      onFinding: (text) => findings.push(text),
+      onToolStart: (toolName) => seenTools.push(toolName),
+      onVisual: (artifact) => seenVisuals.push(artifact),
+    });
+
+    expect(segmentCalls).toBe(2);
+    expect(capturedThreadId).toBe("thread-stage-1");
+    expect(seenTools).toEqual(["present_on_stage"]);
+    expect(seenVisuals).toHaveLength(1);
+    expect(seenVisuals[0]?.kind).toBe("markdown");
+    expect(seenVisuals[0]?.title).toBe("Pricing Summary");
+    expect(seenVisuals[0]?.payload).toContain("$8.75");
+    expect(capturedToolResult).toContain("Pricing Summary");
+    expect(walkthrough).toBe(
+      "I've put the pricing summary up on stage — Pro is $8.75 per seat.",
+    );
   });
 });
 
