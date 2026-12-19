@@ -1038,7 +1038,6 @@ export class LiveSidebandSession {
     }
     const pending = this.outbox;
     this.outbox = [];
-    this.visualHistory = [];
 
     for (const entry of pending) {
       if (entry.generation !== this.generation) continue;
