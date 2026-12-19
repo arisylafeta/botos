@@ -481,6 +481,7 @@ function LabVoicePage({ peerStrip }: LabStageLayoutProps = {}) {
       : 1;
 
   const brainBadgeLabel = formatBrainLabel(liveConfig?.brainModel);
+  const isBrainActive = voiceState === "THINKING" || voiceState === "PARTIAL";
   const canCall =
     Boolean(selectedBot) && liveConfig?.enabled !== false && !botsLoading;
 
