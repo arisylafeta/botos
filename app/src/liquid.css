@@ -643,6 +643,20 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     }
   }
 
+  /* Antigravity-style selected sidebar chat pill: crisp 1px edge + subtle top specular highlight. */
+  .liquid-chat-selected,
+  .liquid-chat-selected:hover {
+    background: rgb(0 0 0 / 0.045);
+    border-color: rgb(0 0 0 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.85);
+  }
+  .dark .liquid-chat-selected,
+  .dark .liquid-chat-selected:hover {
+    background: rgb(255 255 255 / 0.06);
+    border-color: rgb(255 255 255 / 0.11);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+
   /* A group inside a card. Never a second card: a quiet tonal fill and no border. */
   .liquid-inset {
     background: var(--glass-inset-fill);

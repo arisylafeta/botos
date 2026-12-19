@@ -1,5 +1,6 @@
 import { IconPalette } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import {
   Item,
   ItemActions,
@@ -8,13 +9,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { appConfig } from "@/lib/generated/application-config";
 import {
   saveSkinMutationOptions,
@@ -31,6 +26,7 @@ import { SKIN_IDS } from "./types";
  */
 export function SkinPicker() {
   const skin = useSkinId();
+  const glassTheme = useGlassTheme();
   const preferences = useUserPreferences();
   const queryClient = useQueryClient();
   const save = useMutation(
@@ -53,36 +49,22 @@ export function SkinPicker() {
         </ItemContent>
         {/* On a phone the select takes its own line, so the sentence beside it is never cut. */}
         <ItemActions className="max-sm:basis-full max-sm:pl-11">
-          <Select
+          <GlassSelect
+            className="w-44! gap-0! [&_button]:h-9! [&_button]:text-sm!"
             disabled={!preferences.data || save.isPending}
-            value={skin}
+            key={glassTheme}
+            label={<span className="sr-only">Skin</span>}
             onValueChange={(value) => {
               const id = SKIN_IDS.find((known) => known === value);
               if (id && id !== skin) save.mutate(id);
             }}
-          >
-            <SelectTrigger aria-label="Skin" size="sm">
-              <SelectValue>{SKINS[skin].name}</SelectValue>
-            </SelectTrigger>
-            {/* Wider than the trigger, so each skin's description has room to wrap. */}
-            <SelectContent
-              align="end"
-              alignItemWithTrigger={false}
-              className="w-72"
-            >
-              {SKIN_IDS.map((id) => (
-                <SelectItem className="py-1.5" key={id} value={id}>
-                  <span className="flex min-w-0 flex-col gap-0.5 whitespace-normal">
-                    <span>{SKINS[id].name}</span>
-                    {/* 13px at the least on a phone, where 12px is too small to read. */}
-                    <span className="text-muted-foreground text-xs max-sm:text-[13px]">
-                      {SKINS[id].description}
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={SKIN_IDS.map((id) => ({
+              value: id,
+              label: SKINS[id].name,
+            }))}
+            tempo="quick"
+            value={skin}
+          />
         </ItemActions>
       </Item>
       {save.isError ? (

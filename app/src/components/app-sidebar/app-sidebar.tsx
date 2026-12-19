@@ -8,24 +8,31 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link, type LinkOptions, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  type LinkOptions,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
 import { GlassIconButton } from "@/components/liquid";
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
 import {
-  DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -337,15 +344,13 @@ function SearchResults({
  */
 function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
+  const navigate = useNavigate();
+  const glassTheme = useGlassTheme();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <GlassIconButton
-            aria-label="Workspace navigation"
-            className="relative data-popup-open:text-foreground"
-          />
-        }
+    <GlassDropdownMenu key={glassTheme} tempo="quick">
+      <GlassDropdownMenuTrigger
+        aria-label="Workspace navigation"
+        className="relative size-8! shrink-0 px-0! bg-card text-muted-foreground hover:text-foreground dark:bg-secondary"
       >
         <IconLayoutGrid className="size-4" stroke={1.75} />
         {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
@@ -358,46 +363,36 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
             className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
           />
         ) : null}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+      </GlassDropdownMenuTrigger>
+      <GlassDropdownMenuContent
         align="end"
-        className="w-52 p-1.5"
+        className="min-w-48 text-sm"
         side="top"
-        sideOffset={8}
       >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Workspace</DropdownMenuLabel>
-          {items.map((item) => (
-            <DropdownMenuItem
-              className="gap-2.5"
-              key={item.id}
-              render={
-                <Link
-                  to={item.to}
-                  activeProps={{
-                    className:
-                      "bg-surface-selected font-medium text-foreground [&_svg]:text-foreground",
-                  }}
-                />
-              }
-            >
-              <item.icon stroke={1.75} />
-              <span>{item.label}</span>
-              {item.id === "bots" ? (
-                <span className="ml-auto flex shrink-0 items-center">
-                  <BotsNavBadge />
-                </span>
-              ) : null}
-              {item.id === "skills" && recording ? (
-                <span className="ml-auto flex shrink-0 items-center">
-                  <RecordingDot {...recording} />
-                </span>
-              ) : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {items.map((item) => (
+          <GlassDropdownMenuItem
+            className="gap-2.5"
+            key={item.id}
+            onSelect={() => {
+              void navigate({ to: item.to });
+            }}
+          >
+            <item.icon className="size-4 shrink-0" stroke={1.75} />
+            <span>{item.label}</span>
+            {item.id === "bots" ? (
+              <span className="ml-auto flex shrink-0 items-center">
+                <BotsNavBadge />
+              </span>
+            ) : null}
+            {item.id === "skills" && recording ? (
+              <span className="ml-auto flex shrink-0 items-center">
+                <RecordingDot {...recording} />
+              </span>
+            ) : null}
+          </GlassDropdownMenuItem>
+        ))}
+      </GlassDropdownMenuContent>
+    </GlassDropdownMenu>
   );
 }
 

@@ -14,12 +14,13 @@ export interface GlassIconButtonProps
 
 /**
  * Shared round glossy WebGL2 glass icon button primitive (ReBattery Command Center style):
- * 32px (`sm`) or 40px (`md`), real refractive `GlassButton` keyed on theme.
+ * 32px (`sm`) or 40px (`md`), real refractive `GlassButton` with `material="tinted"` default
+ * so background text never bleeds through.
  */
 export function GlassIconButton({
   icon,
   children,
-  material = "clear",
+  material = "tinted",
   size = "sm",
   tone = "default",
   className,
@@ -35,6 +36,8 @@ export function GlassIconButton({
       className={cn(
         sizing,
         "shrink-0 rounded-full px-0! [&_svg:not([class*='size-'])]:size-4",
+        material === "tinted" &&
+          "bg-card text-muted-foreground hover:text-foreground dark:bg-secondary",
         tone === "danger" && "hover:text-destructive",
         className,
       )}

@@ -99,9 +99,9 @@ export const Channel = memo(function Channel({
             }
             params={{ channelId }}
             type="button"
-            className="flex w-full flex-row items-center gap-2 rounded-2xl px-2 py-1.5 outline-none transition-[background-color] duration-fast ease-out [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
+            className="flex w-full flex-row items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 outline-none transition-[background-color,border-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
             activeProps={{
-              className: "bg-surface-selected hover:bg-surface-selected",
+              className: "liquid-chat-selected",
             }}
           >
             <ChannelItemContent

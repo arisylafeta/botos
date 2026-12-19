@@ -3,9 +3,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { InlineError, LIQUID_INSET } from "@/components/bots/liquid";
-import { Loading, Pill, PrimaryButton, ShimmerBar } from "@/components/liquid";
-import { GlassButton } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  Loading,
+  Pill,
+  PrimaryButton,
+  SecondaryGlassButton,
+  ShimmerBar,
+} from "@/components/liquid";
 import { agentQueryOptions } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { cn } from "@/lib/utils";
@@ -51,7 +55,6 @@ export function AgentProfile({
 }) {
   /** The full dialog, opened over the chat rather than navigating away from it. */
   const navigate = useNavigate();
-  const glassTheme = useGlassTheme();
   const agent = useQuery(agentQueryOptions(agentId));
 
   if (agent.isPending) {
@@ -118,17 +121,11 @@ export function AgentProfile({
         >
           New conversation
         </PrimaryButton>
-        <GlassButton
-          asChild
-          className="w-full font-medium"
-          key={glassTheme}
-          material="clear"
-          size="sm"
-        >
+        <SecondaryGlassButton asChild className="w-full" size="sm">
           <Link params={{ agentId }} to="/bots/$agentId">
             Open {profile.name}
           </Link>
-        </GlassButton>
+        </SecondaryGlassButton>
       </div>
       {footer ? (
         // Space, not a rule: what follows is about the conversation and stands apart by its gap.

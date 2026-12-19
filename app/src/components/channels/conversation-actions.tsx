@@ -5,8 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { GlassButton } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { SecondaryGlassButton } from "@/components/liquid";
 import { conversationTitle } from "@/lib/channels/label";
 import { setChannelPinnedMutationOptions } from "@/lib/channels/mutations";
 import { channelListQueryOptions } from "@/lib/channels/queries";
@@ -50,8 +49,6 @@ export function ConversationActions({
   const setPinned = useMutation(setChannelPinnedMutationOptions(queryClient));
   const [confirming, setConfirming] = useState(false);
 
-  const glassTheme = useGlassTheme();
-
   return (
     <section className="grid gap-2">
       {/* Headed like the profile's own sections, so it reads as about the conversation, not the Bot. */}
@@ -60,31 +57,28 @@ export function ConversationActions({
       </h2>
       <div className="flex flex-col gap-2">
         {/* The heading names the conversation, so the labels drop it; screen readers still hear it. */}
-        <GlassButton
+        <SecondaryGlassButton
           aria-label={pinned ? "Unpin conversation" : "Pin conversation"}
-          className="w-full font-medium"
+          className="w-full"
           disabled={pinned === undefined || setPinned.isPending}
           icon={pinned ? <IconPinnedOff /> : <IconPin />}
           iconPosition="start"
-          key={`pin-${glassTheme}`}
-          material="clear"
           onClick={() => setPinned.mutate({ channelId, pinned: !pinned })}
           size="sm"
         >
           {pinned ? "Unpin" : "Pin"}
-        </GlassButton>
-        <GlassButton
+        </SecondaryGlassButton>
+        <SecondaryGlassButton
           aria-label="Delete conversation…"
-          className="w-full font-medium text-destructive!"
+          className="w-full"
           icon={<IconTrash />}
           iconPosition="start"
-          key={`del-${glassTheme}`}
-          material="clear"
           onClick={() => setConfirming(true)}
           size="sm"
+          tone="danger"
         >
           Delete…
-        </GlassButton>
+        </SecondaryGlassButton>
       </div>
       {/* No toast in this app: why a pin did not take is said where it was asked for. */}
       {setPinned.error ? (

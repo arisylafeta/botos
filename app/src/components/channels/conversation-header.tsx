@@ -1,8 +1,7 @@
 import { IconChevronRight } from "@tabler/icons-react";
 import type { ComponentProps, ReactNode } from "react";
 import { SidebarToggle } from "@/components/layout/sidebar-toggle";
-import { GlassButton } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { SecondaryGlassButton } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,7 +28,6 @@ export function ConversationHeader({
   pillPressed?: boolean;
   pillLabel?: string;
 }) {
-  const glassTheme = useGlassTheme();
   return (
     <header
       className={cn(
@@ -44,12 +42,10 @@ export function ConversationHeader({
       </div>
       {children ? (
         onPillClick ? (
-          <GlassButton
+          <SecondaryGlassButton
             aria-label={pillLabel}
             aria-pressed={pillPressed}
             className="h-9 max-w-full px-3! font-medium text-sm"
-            key={glassTheme}
-            material="clear"
             onClick={onPillClick}
             size="sm"
           >
@@ -64,7 +60,7 @@ export function ConversationHeader({
                 stroke={2}
               />
             </span>
-          </GlassButton>
+          </SecondaryGlassButton>
         ) : (
           <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
             {children}

@@ -11,48 +11,60 @@
 // - Tabs between two to five views: `SegmentedTabs`, `sm` (32px) in a top bar or drawer header,
 //   `md` (40px, the default) in a page; `lg` only beside other 48px controls.
 export { type ConfirmOptions, type UseConfirm, useConfirm } from "./confirm";
-export { type GlassIconButtonProps, GlassIconButton } from "./icon-button";
 export {
-  type SegmentedTabOption,
-  type SegmentedTabsProps,
-  SegmentedTabs,
-} from "./segmented-tabs";
-export {
-  type LoadingProps,
-  Loading,
-  type ShimmerBarProps,
-  ShimmerBar,
-  type ShimmerTextProps,
-  ShimmerText,
-} from "./shimmer";
-export { type SurfacePaneProps, SurfacePane } from "./surface-pane";
-export { type NoticeProps, type NoticeTone, Notice } from "./notice";
-export { type PillProps, type PillTone, Pill } from "./pill";
-export { type PrimaryButtonProps, PrimaryButton } from "./primary-button";
-export {
-  type GlassCheckboxProps,
   GlassCheckbox,
-  type GlassSliderProps,
+  type GlassCheckboxProps,
   GlassSlider,
-  type GlassSwitchProps,
+  type GlassSliderProps,
   GlassSwitch,
+  type GlassSwitchProps,
 } from "./glass-controls";
-export { type ListRowProps, ListRow } from "./list-row";
-export {
-  type RowActionProps,
-  RowAction,
-  type RowActionsProps,
-  RowActions,
-  type SwitchFieldProps,
-  SwitchField,
-} from "./row-actions";
+export { GlassIconButton, type GlassIconButtonProps } from "./icon-button";
+export { ListRow, type ListRowProps } from "./list-row";
 // The names C, D, E and F drew their own versions under; the same components.
 export {
+  Notice,
   Notice as InlineNotice,
+  type NoticeProps,
   type NoticeProps as InlineNoticeProps,
+  type NoticeTone,
 } from "./notice";
-export { Pill as StatusPill, type PillProps as StatusPillProps } from "./pill";
 export {
+  Pill,
+  Pill as StatusPill,
+  type PillProps,
+  type PillProps as StatusPillProps,
+  type PillTone,
+} from "./pill";
+export {
+  PrimaryButton,
   PrimaryButton as PrimaryAction,
+  type PrimaryButtonProps,
   type PrimaryButtonProps as PrimaryActionProps,
 } from "./primary-button";
+export {
+  RowAction,
+  type RowActionProps,
+  RowActions,
+  type RowActionsProps,
+  SwitchField,
+  type SwitchFieldProps,
+} from "./row-actions";
+export {
+  SecondaryGlassButton,
+  type SecondaryGlassButtonProps,
+} from "./secondary-button";
+export {
+  type SegmentedTabOption,
+  SegmentedTabs,
+  type SegmentedTabsProps,
+} from "./segmented-tabs";
+export {
+  Loading,
+  type LoadingProps,
+  ShimmerBar,
+  type ShimmerBarProps,
+  ShimmerText,
+  type ShimmerTextProps,
+} from "./shimmer";
+export { SurfacePane, type SurfacePaneProps } from "./surface-pane";
