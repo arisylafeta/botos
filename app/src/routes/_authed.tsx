@@ -4,7 +4,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { useEffect } from "react";
 import { BotLookProvider } from "../components/agents/bot-look";
 import { OpenFromApp } from "../components/desktop/open-from-app";
 import { systemStates } from "../components/layout/system-states";
@@ -28,7 +28,6 @@ import { rememberInvitationLink } from "../lib/organizations/invitation-link";
 import { learnShortenedToolNames } from "../lib/plugins/tool-names";
 import { clearSwrBootCache } from "../query-client";
 import { SkinAccountSync } from "../skins/account-sync";
-import { useActiveSkin } from "../skins/registry";
 
 export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ context, location }) => {
@@ -83,16 +82,16 @@ export const Route = createFileRoute("/_authed")({
          * Around everything, the command palette included. It sat outside, so it drew every Bot as a
          * face in the colors of another palette while the sidebar and the Bots list drew its orb.
          */}
-        <SkinBotLook>
+        <BotLookProvider value="orb">
           <AppHotkeys />
           {/* The skin saved on the account, drawn over the browser's cached one once it loads. */}
           <SkinAccountSync />
           {/* Opened by New organization in the account menu, for somebody who may create one. */}
           <NewOrganizationDialog />
-          {/* The command palette, from Cmd/Ctrl+K and from the skins' menus. */}
+          {/* The command palette, from Cmd/Ctrl+K. */}
           <CommandMenu />
           <Outlet />
-        </SkinBotLook>
+        </BotLookProvider>
       </CopilotProvider>
     </OrganizationBoundary>
   ),
@@ -106,13 +105,4 @@ function AuthedRouteError(props: ErrorComponentProps) {
   }, [error]);
   const Shown = systemStates.RouteError;
   return Shown ? <Shown {...props} /> : <ReportedErrorComponent {...props} />;
-}
-
-/** Bots are drawn the way the active skin asks for, on every authed page and in every dialog over one. */
-function SkinBotLook({ children }: { children: ReactNode }) {
-  return (
-    <BotLookProvider value={useActiveSkin().botLook ?? "face"}>
-      {children}
-    </BotLookProvider>
-  );
 }

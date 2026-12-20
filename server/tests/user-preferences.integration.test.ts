@@ -91,11 +91,11 @@ test("a dismissed notice is added to the ones in the database, once each, beside
   await Promise.all([
     store.patch(id, { dismissedNotices: ["another-notice"] }),
     store.patch(id, { dismissedNotices: ["star-on-github"] }),
-    store.patch(id, { skin: "openduet" }),
+    store.patch(id, { skin: "synthwave84" }),
   ]);
   const read = await createUserPreferencesStore(database).read(id);
   expect(read.dismissedNotices).toEqual(["star-on-github", "another-notice"]);
-  expect(read.skin).toBe("openduet");
+  expect(read.skin).toBe("synthwave84");
 });
 
 test("missing users do not appear successfully saved", async () => {
@@ -122,34 +122,32 @@ test("the narration choice is kept in the database beside the others", async () 
 
 test("the skin is saved on the account and survives a new store", async () => {
   const id = await person();
-  expect(await store.patch(id, { skin: "openfuse" })).toEqual({
+  expect(await store.patch(id, { skin: "dracula" })).toEqual({
     messageListEmphasis: "thread",
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
-    skin: "openfuse",
+    skin: "dracula",
     proactive: "on",
   });
   expect((await createUserPreferencesStore(database).read(id)).skin).toBe(
-    "openfuse",
+    "dracula",
   );
 });
 
-test("an account saved with OpenMuse's id reads as OpenFuse, and the row is left as it was", async () => {
-  // The skin was renamed; accounts that chose it before still hold the old id.
+test("an account saved with a retired legacy skin id reads as the default, and the row is left as it was", async () => {
   const id = await person();
   await database
     .update(users)
-    .set({ preferences: sql`'{"skin":"openmuse"}'::jsonb` })
+    .set({ preferences: sql`'{"skin":"openfuse"}'::jsonb` })
     .where(eq(users.id, id));
-  expect((await store.read(id)).skin).toBe("openfuse");
-  expect((await store.patch(id, { proactive: "off" })).skin).toBe("openfuse");
-  // Kept as saved, so a build from before the rename still finds the skin it knows.
+  expect((await store.read(id)).skin).toBe("openbot");
+  expect((await store.patch(id, { proactive: "off" })).skin).toBe("openbot");
   const [row] = await database
     .select({ preferences: users.preferences })
     .from(users)
     .where(eq(users.id, id));
-  expect<string | undefined>(row?.preferences.skin).toBe("openmuse");
+  expect<string | undefined>(row?.preferences.skin).toBe("openfuse");
 });
 
 test("a stored skin this build does not ship reads as the default", async () => {
@@ -166,7 +164,7 @@ test("check-ins are on for a person who never chose, and their off is kept in th
   const id = await person();
   await database
     .update(users)
-    .set({ preferences: sql`'{"skin":"openduet"}'::jsonb` })
+    .set({ preferences: sql`'{"skin":"synthwave84"}'::jsonb` })
     .where(eq(users.id, id));
   expect((await store.read(id)).proactive).toBe("on");
   await store.patch(id, { proactive: "off" });
@@ -175,7 +173,7 @@ test("check-ins are on for a person who never chose, and their off is kept in th
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
-    skin: "openduet",
+    skin: "synthwave84",
     proactive: "off",
   });
   // The jsonb key the check-in claim filters on, as Postgres holds it.
@@ -192,7 +190,7 @@ test("concurrent starter claims across pools keep one winner and unrelated prefe
   await database
     .update(users)
     .set({
-      preferences: sql`'{"futurePreference":true,"skin":"openduet"}'::jsonb`,
+      preferences: sql`'{"futurePreference":true,"skin":"synthwave84"}'::jsonb`,
     })
     .where(eq(users.id, id));
   const secondDatabase = createDatabase(testDatabaseUrl(), TEST_POOL);
@@ -206,7 +204,7 @@ test("concurrent starter claims across pools keep one winner and unrelated prefe
     const saved = await secondStore.read(id);
     expect(["first", "second"]).toContain(saved.starterTourChannelId ?? "");
     expect(saved).toMatchObject({
-      skin: "openduet",
+      skin: "synthwave84",
       narration: "on",
     });
     expect(saved).toHaveProperty("futurePreference", true);
@@ -244,14 +242,14 @@ test.each([
       await store.claimStarterTour(id, matching ? channelId : "different");
       await store.claimStarterTour(other, channelId);
       await store.patch(id, {
-        skin: "openduet",
+        skin: "synthwave84",
       });
       await channelStore.softDelete({ id, role: "user" }, channelId, discard);
       const saved = await store.read(id);
       expect(saved.starterTourChannelId).toBe(
         released ? undefined : matching ? channelId : "different",
       );
-      expect(saved.skin).toBe("openduet");
+      expect(saved.skin).toBe("synthwave84");
       expect((await store.read(other)).starterTourChannelId).toBe(channelId);
       await store.claimStarterTour(id, "retry");
       expect((await store.read(id)).starterTourChannelId).toBe(

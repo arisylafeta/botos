@@ -77,7 +77,6 @@ import { Route as AuthedAppGroupNewRouteImport } from './routes/_authed/_app/gro
 import { Route as AuthedAppInvitationsIndexRouteImport } from './routes/_authed/_app/invitations.index'
 import { Route as AuthedAppInvitationsInvitationIdRouteImport } from './routes/_authed/_app/invitations.$invitationId'
 import { Route as AuthedAppRoutinesNewRouteImport } from './routes/_authed/_app/routines_.new'
-import { Route as AuthedAppSScreenRouteImport } from './routes/_authed/_app/s/$screen'
 import { Route as AuthedAppSkillsSlugRouteImport } from './routes/_authed/_app/skills_.$slug'
 import { Route as AuthedAppSkillsNewRouteImport } from './routes/_authed/_app/skills_.new'
 import { Route as AuthedAppStartStartIdRouteImport } from './routes/_authed/_app/start.$startId'
@@ -483,11 +482,6 @@ const AuthedAppRoutinesNewRoute = AuthedAppRoutinesNewRouteImport.update({
   path: '/routines/new',
   getParentRoute: () => AuthedAppRoute,
 } as any)
-const AuthedAppSScreenRoute = AuthedAppSScreenRouteImport.update({
-  id: '/s/$screen',
-  path: '/s/$screen',
-  getParentRoute: () => AuthedAppRoute,
-} as any)
 const AuthedAppSkillsSlugRoute = AuthedAppSkillsSlugRouteImport.update({
   id: '/skills_/$slug',
   path: '/skills/$slug',
@@ -863,7 +857,6 @@ export interface FileRoutesByFullPath {
   '/group/new': typeof AuthedAppGroupNewRoute
   '/invitations/$invitationId': typeof AuthedAppInvitationsInvitationIdRoute
   '/routines/new': typeof AuthedAppRoutinesNewRoute
-  '/s/$screen': typeof AuthedAppSScreenRoute
   '/skills/$slug': typeof AuthedAppSkillsSlugRoute
   '/skills/new': typeof AuthedAppSkillsNewRoute
   '/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -983,7 +976,6 @@ export interface FileRoutesByTo {
   '/group/new': typeof AuthedAppGroupNewRoute
   '/invitations/$invitationId': typeof AuthedAppInvitationsInvitationIdRoute
   '/routines/new': typeof AuthedAppRoutinesNewRoute
-  '/s/$screen': typeof AuthedAppSScreenRoute
   '/skills/$slug': typeof AuthedAppSkillsSlugRoute
   '/skills/new': typeof AuthedAppSkillsNewRoute
   '/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -1109,7 +1101,6 @@ export interface FileRoutesById {
   '/_authed/_app/group/new': typeof AuthedAppGroupNewRoute
   '/_authed/_app/invitations/$invitationId': typeof AuthedAppInvitationsInvitationIdRoute
   '/_authed/_app/routines_/new': typeof AuthedAppRoutinesNewRoute
-  '/_authed/_app/s/$screen': typeof AuthedAppSScreenRoute
   '/_authed/_app/skills_/$slug': typeof AuthedAppSkillsSlugRoute
   '/_authed/_app/skills_/new': typeof AuthedAppSkillsNewRoute
   '/_authed/_app/start/$startId': typeof AuthedAppStartStartIdRoute
@@ -1233,7 +1224,6 @@ export interface FileRouteTypes {
     | '/group/new'
     | '/invitations/$invitationId'
     | '/routines/new'
-    | '/s/$screen'
     | '/skills/$slug'
     | '/skills/new'
     | '/start/$startId'
@@ -1353,7 +1343,6 @@ export interface FileRouteTypes {
     | '/group/new'
     | '/invitations/$invitationId'
     | '/routines/new'
-    | '/s/$screen'
     | '/skills/$slug'
     | '/skills/new'
     | '/start/$startId'
@@ -1478,7 +1467,6 @@ export interface FileRouteTypes {
     | '/_authed/_app/group/new'
     | '/_authed/_app/invitations/$invitationId'
     | '/_authed/_app/routines_/new'
-    | '/_authed/_app/s/$screen'
     | '/_authed/_app/skills_/$slug'
     | '/_authed/_app/skills_/new'
     | '/_authed/_app/start/$startId'
@@ -2023,13 +2011,6 @@ declare module '@tanstack/react-router' {
       path: '/routines/new'
       fullPath: '/routines/new'
       preLoaderRoute: typeof AuthedAppRoutinesNewRouteImport
-      parentRoute: typeof AuthedAppRoute
-    }
-    '/_authed/_app/s/$screen': {
-      id: '/_authed/_app/s/$screen'
-      path: '/s/$screen'
-      fullPath: '/s/$screen'
-      preLoaderRoute: typeof AuthedAppSScreenRouteImport
       parentRoute: typeof AuthedAppRoute
     }
     '/_authed/_app/skills_/$slug': {
@@ -2593,7 +2574,6 @@ interface AuthedAppRouteChildren {
   AuthedAppGroupNewRoute: typeof AuthedAppGroupNewRoute
   AuthedAppInvitationsInvitationIdRoute: typeof AuthedAppInvitationsInvitationIdRoute
   AuthedAppRoutinesNewRoute: typeof AuthedAppRoutinesNewRoute
-  AuthedAppSScreenRoute: typeof AuthedAppSScreenRoute
   AuthedAppSkillsSlugRoute: typeof AuthedAppSkillsSlugRoute
   AuthedAppSkillsNewRoute: typeof AuthedAppSkillsNewRoute
   AuthedAppStartStartIdRoute: typeof AuthedAppStartStartIdRoute
@@ -2649,7 +2629,6 @@ const AuthedAppRouteChildren: AuthedAppRouteChildren = {
   AuthedAppGroupNewRoute: AuthedAppGroupNewRoute,
   AuthedAppInvitationsInvitationIdRoute: AuthedAppInvitationsInvitationIdRoute,
   AuthedAppRoutinesNewRoute: AuthedAppRoutinesNewRoute,
-  AuthedAppSScreenRoute: AuthedAppSScreenRoute,
   AuthedAppSkillsSlugRoute: AuthedAppSkillsSlugRoute,
   AuthedAppSkillsNewRoute: AuthedAppSkillsNewRoute,
   AuthedAppStartStartIdRoute: AuthedAppStartStartIdRoute,

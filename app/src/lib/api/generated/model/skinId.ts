@@ -9,7 +9,11 @@ export type SkinId = (typeof SkinId)[keyof typeof SkinId];
 
 export const SkinId = {
   openbot: "openbot",
-  openduet: "openduet",
-  opendots: "opendots",
-  openfuse: "openfuse",
+  synthwave84: "synthwave84",
+  "tokyo-night": "tokyo-night",
+  "catppuccin-mocha": "catppuccin-mocha",
+  dracula: "dracula",
+  nord: "nord",
+  "one-dark-pro": "one-dark-pro",
+  gruvbox: "gruvbox",
 } as const;

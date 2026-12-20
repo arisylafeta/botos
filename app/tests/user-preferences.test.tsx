@@ -106,7 +106,7 @@ test("successful writes update only the current account cache; failures preserve
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
-    skin: "opendots",
+    skin: "tokyo-night",
     proactive: "on",
   });
   const mutation = client
@@ -137,7 +137,7 @@ test("successful writes update only the current account cache; failures preserve
     selfHostBannerDismissed: false,
     dismissedNotices: [],
     narration: null,
-    skin: "opendots",
+    skin: "tokyo-night",
     proactive: "on",
   });
   response = async () =>

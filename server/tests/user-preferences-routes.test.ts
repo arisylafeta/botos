@@ -203,7 +203,7 @@ test("saves the skin on the account without touching the other preferences", asy
   const { appFor } = fixture();
   const alice = appFor("alice");
   await alice.request(path, patch({ messageListEmphasis: "agent" }));
-  const saved = await alice.request(path, patch({ skin: "opendots" }));
+  const saved = await alice.request(path, patch({ skin: "tokyo-night" }));
   expect(saved.status).toBe(200);
   expect(await saved.json()).toEqual({
     preferences: {
@@ -211,7 +211,7 @@ test("saves the skin on the account without touching the other preferences", asy
       selfHostBannerDismissed: false,
       dismissedNotices: [],
       narration: null,
-      skin: "opendots",
+      skin: "tokyo-night",
       proactive: "on",
     },
   });
@@ -222,7 +222,7 @@ test("saves the skin on the account without touching the other preferences", asy
       selfHostBannerDismissed: false,
       dismissedNotices: [],
       narration: null,
-      skin: "opendots",
+      skin: "tokyo-night",
       proactive: "on",
     },
   });
@@ -243,27 +243,17 @@ test("a skin OpenBot does not ship is refused with the skins it does", async () 
   );
   expect(refused.status).toBe(400);
   expect(((await refused.json()) as { error: string }).error).toContain(
-    "openbot, openduet, opendots, openfuse",
+    "openbot, synthwave84, tokyo-night, catppuccin-mocha, dracula, nord, one-dark-pro, gruvbox",
   );
 });
 
-test("a tab opened before OpenMuse was renamed still saves it, under OpenFuse's id", async () => {
+test("retired legacy skins are refused with the skins OpenBot ships", async () => {
   const { appFor } = fixture();
-  const saved = await appFor("alice").request(
+  const refused = await appFor("alice").request(
     path,
-    patch({ skin: "openmuse" }),
+    patch({ skin: "openfuse" }),
   );
-  expect(saved.status).toBe(200);
-  expect(
-    ((await saved.json()) as { preferences: UserPreferences }).preferences.skin,
-  ).toBe("openfuse");
-  expect(
-    (
-      (await (await appFor("alice").request(path)).json()) as {
-        preferences: UserPreferences;
-      }
-    ).preferences.skin,
-  ).toBe("openfuse");
+  expect(refused.status).toBe(400);
 });
 
 test("check-ins start on, and a person's off is kept without touching the others", async () => {
@@ -273,7 +263,7 @@ test("check-ins start on, and a person's off is kept without touching the others
   expect((await (await alice.request(path)).json()).preferences.proactive).toBe(
     "on",
   );
-  await alice.request(path, patch({ skin: "openduet" }));
+  await alice.request(path, patch({ skin: "synthwave84" }));
   const saved = await alice.request(path, patch({ proactive: "off" }));
   expect(saved.status).toBe(200);
   expect(await (await appFor("alice").request(path)).json()).toEqual({
@@ -282,7 +272,7 @@ test("check-ins start on, and a person's off is kept without touching the others
       selfHostBannerDismissed: false,
       dismissedNotices: [],
       narration: null,
-      skin: "openduet",
+      skin: "synthwave84",
       proactive: "off",
     },
   });
@@ -310,14 +300,14 @@ test("a dismissed notice is added to the ones already answered, and never taken 
   ).toEqual(["star-on-github"]);
   await alice.request(path, patch({ dismissedNotices: ["another-notice"] }));
   await alice.request(path, patch({ dismissedNotices: ["star-on-github"] }));
-  await alice.request(path, patch({ skin: "openduet" }));
+  await alice.request(path, patch({ skin: "synthwave84" }));
   expect(await (await appFor("alice").request(path)).json()).toEqual({
     preferences: {
       messageListEmphasis: "thread",
       selfHostBannerDismissed: false,
       dismissedNotices: ["star-on-github", "another-notice"],
       narration: null,
-      skin: "openduet",
+      skin: "synthwave84",
       proactive: "on",
     },
   });

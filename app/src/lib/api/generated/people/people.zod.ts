@@ -964,7 +964,16 @@ export const GetPreferencesResponse = zod
         "Whether they narrate their recordings in OpenBot's browser, which opens the microphone only when on. Null until they choose, which the browser asks before their first recording.",
       ),
     skin: zod
-      .enum(["openbot", "openduet", "opendots", "openfuse"])
+      .enum([
+        "openbot",
+        "synthwave84",
+        "tokyo-night",
+        "catppuccin-mocha",
+        "dracula",
+        "nord",
+        "one-dark-pro",
+        "gruvbox",
+      ])
       .describe(
         "How OpenBot looks. openbot is OpenBot as it is without a skin.",
       ),
@@ -1056,7 +1065,16 @@ export const UpdatePreferencesBody = zod
       ),
     narration: zod.enum(["on", "off"]).optional(),
     skin: zod
-      .enum(["openbot", "openduet", "opendots", "openfuse"])
+      .enum([
+        "openbot",
+        "synthwave84",
+        "tokyo-night",
+        "catppuccin-mocha",
+        "dracula",
+        "nord",
+        "one-dark-pro",
+        "gruvbox",
+      ])
       .optional()
       .describe(
         "How OpenBot looks. openbot is OpenBot as it is without a skin.",
@@ -1130,7 +1148,16 @@ export const UpdatePreferencesResponse = zod
         "Whether they narrate their recordings in OpenBot's browser, which opens the microphone only when on. Null until they choose, which the browser asks before their first recording.",
       ),
     skin: zod
-      .enum(["openbot", "openduet", "opendots", "openfuse"])
+      .enum([
+        "openbot",
+        "synthwave84",
+        "tokyo-night",
+        "catppuccin-mocha",
+        "dracula",
+        "nord",
+        "one-dark-pro",
+        "gruvbox",
+      ])
       .describe(
         "How OpenBot looks. openbot is OpenBot as it is without a skin.",
       ),

@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -26,12 +26,6 @@ import { BotRoster } from "@/components/bots/bot-roster";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { taskKeys } from "@/lib/tasks/queries";
 import { queryClient } from "@/query-client";
-import {
-  TASKS_VIEW_STORAGE_KEY,
-  TasksScreen,
-  type TasksView,
-} from "@/skins/openduet/tasks-screen";
-import { NotificationsSheet } from "@/skins/openfuse/notifications-sheet";
 import { APPROVALS_PATH, approvalInboxResponse } from "./approvals-api";
 import {
   activityOf,
@@ -57,10 +51,10 @@ import { settleReactWork } from "./settle-react-work";
 
 /*
  * What a Bot's check-ins found and the tasks started from them, where the person meets them: the
- * Bots page's Needs you, the Bot's own page, and the OpenDuet skin's Tasks. All three are drawn at
- * once, in one cache, against a fake of OpenBot's API that keeps state the way the real routes do:
- * Dismiss takes an item off the open list, Work on it takes it off and opens a task, and a task's actions
- * move its status. The fake answers in the shapes `server/src/proactive/contracts.ts` promises.
+ * Bots page's Needs you and the Bot's own page. Both are drawn at once, in one cache, against a
+ * fake of OpenBot's API that keeps state the way the real routes do: Dismiss takes an item off the
+ * open list, Work on it takes it off and opens a task, and a task's actions move its status. The
+ * fake answers in the shapes `server/src/proactive/contracts.ts` promises.
  */
 
 beforeAll(() => GlobalRegistrator.register());
@@ -304,12 +298,8 @@ beforeEach(() => {
   queryClient.clear();
 });
 
-/**
- * The Bots page, the Inbox Bot's page and OpenDuet's Tasks, side by side, OpenDuet on its Up next
- * list unless a test opens Active.
- */
-async function drawAll(duet: TasksView = "up_next") {
-  window.localStorage.setItem(TASKS_VIEW_STORAGE_KEY, duet);
+/** The Bots page and the Inbox Bot's page, side by side. */
+async function drawAll() {
   const rootRoute = createRootRoute();
   const routeTree = rootRoute.addChildren([
     createRoute({
@@ -322,9 +312,6 @@ async function drawAll(duet: TasksView = "up_next") {
           </section>
           <section aria-label="Bot page">
             <BotNeedsYou agentId="inbox" />
-          </section>
-          <section aria-label="OpenDuet">
-            <TasksScreen />
           </section>
         </>
       ),
@@ -353,30 +340,6 @@ async function drawAll(duet: TasksView = "up_next") {
   );
   const region = (name: string) => within(view.getByRole("region", { name }));
   return { view, region };
-}
-
-/** OpenFuse's bell, opened: its sheet of what every Bot waits on the person for. */
-async function drawBell() {
-  const rootRoute = createRootRoute({
-    component: () => <NotificationsSheet onClose={() => {}} />,
-  });
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      createRoute({
-        getParentRoute: () => rootRoute,
-        path: "/channel/$channelId",
-        component: () => null,
-      }),
-    ]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
-  });
-  await router.load();
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router as never} />
-    </QueryClientProvider>,
-  );
-  return within(await within(document.body).findByRole("dialog"));
 }
 
 test("an item says what it is, why, which Bot found it and where, with Work on it and Dismiss", async () => {
@@ -422,7 +385,7 @@ test("Open names the site its link goes to, never the app the Bot read it with",
   expect(open.getAttribute("href")).toBe("https://www.bun.com/blog/bun-v1.4.4");
 });
 
-test("Dismiss takes an item off the Bots page, the Bot's page and OpenDuet at once", async () => {
+test("Dismiss takes an item off the Bots page and the Bot's page at once", async () => {
   items = [
     item({ id: "s1", title: "Send Dana the Q3 numbers" }),
     item({ id: "s2", title: "Renew the studio insurance" }),
@@ -430,7 +393,7 @@ test("Dismiss takes an item off the Bots page, the Bot's page and OpenDuet at on
   serving();
   const { view, region } = await drawAll();
   await waitFor(() =>
-    expect(view.getAllByText("Send Dana the Q3 numbers")).toHaveLength(3),
+    expect(view.getAllByText("Send Dana the Q3 numbers")).toHaveLength(2),
   );
   const row = region("Bot page")
     .getByText("Send Dana the Q3 numbers")
@@ -447,8 +410,8 @@ test("Dismiss takes an item off the Bots page, the Bot's page and OpenDuet at on
     method: "POST",
     path: `${CHECK_IN_ITEMS_PATH}/s1/dismiss`,
   });
-  // The other item stays on all three.
-  expect(view.getAllByText("Renew the studio insurance")).toHaveLength(3);
+  // The other item stays on both.
+  expect(view.getAllByText("Renew the studio insurance")).toHaveLength(2);
 });
 
 test("Work on it takes the item off and shows its task, Working, opening its own conversation", async () => {
@@ -1021,10 +984,10 @@ test("a board with nothing waiting on the person never says it is waiting", asyn
 /*
  * A delegated task that has finished waits on nobody: its result line is already in the conversation
  * that asked for it, and it is listed on its Bot's Activity page under Done. So it leaves every list
- * of what needs the person, the board on the Bots page and on the Bot's page, OpenDuet's Tasks and
- * OpenFuse's bell, and they all agree. One that still waits on the person stays on each.
+ * of what needs the person, the board on the Bots page and on the Bot's page, and they both agree.
+ * One that still waits on the person stays on each.
  */
-test("a finished delegated task leaves the board, OpenDuet's Tasks and the bell; one still waiting stays", async () => {
+test("a finished delegated task leaves the board; one still waiting stays", async () => {
   tasks = [
     task({
       id: "q",
@@ -1046,26 +1009,18 @@ test("a finished delegated task leaves the board, OpenDuet's Tasks and the bell;
     }),
   ];
   serving();
-  const { region, view } = await drawAll("active");
-  for (const name of ["Bots page", "Bot page", "OpenDuet"]) {
+  const { region } = await drawAll();
+  for (const name of ["Bots page", "Bot page"]) {
     const surface = region(name);
     await surface.findByText("Order Fernhill seeds");
     expect(surface.queryByText("Check the venue's doors time")).toBeNull();
     expect(surface.queryByText("Doors open at 7:00 p.m.")).toBeNull();
   }
-  // OpenDuet has no Ready for review group for it to sit under either.
-  expect(
-    region("OpenDuet").queryByRole("region", { name: "Ready for review" }),
-  ).toBeNull();
-  view.unmount();
-  const bell = await drawBell();
-  await bell.findByText("Order Fernhill seeds");
-  expect(bell.queryByText("Check the venue's doors time")).toBeNull();
 });
 
 /*
  * A Bot whose only task has finished has nothing waiting on the person: its page draws no board, as
- * when nothing ever waited, and the bell says the person is all caught up.
+ * when nothing ever waited.
  */
 test("a Bot whose only task has finished has nothing on the board", async () => {
   tasks = [
@@ -1077,20 +1032,16 @@ test("a Bot whose only task has finished has nothing on the board", async () => 
     }),
   ];
   serving();
-  const { region, view } = await drawAll("active");
+  const { region } = await drawAll();
   // Looked at once the tasks have loaded, so nothing is missing only because it is still coming.
   await waitFor(() =>
     expect(queryClient.getQueryState(taskKeys.list)?.status).toBe("success"),
   );
-  for (const name of ["Bots page", "Bot page", "OpenDuet"]) {
+  for (const name of ["Bots page", "Bot page"]) {
     const surface = region(name);
     expect(surface.queryByText("Check the venue's doors time")).toBeNull();
     expect(surface.queryByRole("heading", { name: "Needs you" })).toBeNull();
   }
-  view.unmount();
-  const bell = await drawBell();
-  expect(await bell.findByText("You're all caught up")).toBeTruthy();
-  expect(bell.queryByText("Check the venue's doors time")).toBeNull();
 });
 
 test("a task whose conversation is running a turn reads Working, whatever the server last said", async () => {
@@ -1100,44 +1051,6 @@ test("a task whose conversation is running a turn reads Working, whatever the se
   const { region } = await drawAll();
   const bots = region("Bots page");
   await waitFor(() => expect(bots.getByText("Working")).toBeTruthy());
-});
-
-test("OpenDuet's Active lists the tasks under OpenDuet's headings, in its order", async () => {
-  window.localStorage.setItem(TASKS_VIEW_STORAGE_KEY, "active");
-  tasks = [
-    task({ id: "w", title: "Draft the board update", status: "working" }),
-    task({ id: "r", title: "Reply to the landlord" }),
-  ];
-  serving();
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  const rootRoute = createRootRoute({ component: TasksScreen });
-  const router = createRouter({
-    routeTree: rootRoute.addChildren([
-      createRoute({
-        getParentRoute: () => rootRoute,
-        path: "/channel/$channelId",
-        component: () => null,
-      }),
-    ]),
-    history: createMemoryHistory({ initialEntries: ["/"] }),
-  });
-  const view = render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router as never} />
-    </QueryClientProvider>,
-  );
-  const ready = await view.findByRole("region", { name: "Ready for review" });
-  expect(within(ready).getByText("Reply to the landlord")).toBeTruthy();
-  const working = view.getByRole("region", { name: "Working" });
-  expect(within(working).getByText("Draft the board update")).toBeTruthy();
-  const order = [...view.container.querySelectorAll("section[aria-label]")].map(
-    (section) => section.getAttribute("aria-label"),
-  );
-  expect(order.indexOf("Ready for review")).toBeLessThan(
-    order.indexOf("Working"),
-  );
 });
 
 /*

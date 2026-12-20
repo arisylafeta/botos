@@ -52,7 +52,7 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
     selfHostBannerDismissed: false,
     dismissedNotices: [] as string[],
     narration: "off" as const,
-    skin: "opendots",
+    skin: "tokyo-night",
     proactive: "on" as const,
   };
   let modelChoice: { model: string | null; effort: string | null } = {

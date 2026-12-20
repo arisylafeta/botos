@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { RENAMED_SKIN_IDS } from "@openbot/shared/user-preferences";
 import { SKINS } from "../src/skins/registry";
 import {
   applySkin,
@@ -8,7 +9,6 @@ import {
   reconcileSkin,
   SKIN_STORAGE_KEY,
 } from "../src/skins/store";
-import { RENAMED_SKIN_IDS } from "@openbot/shared/user-preferences";
 import { SKIN_IDS } from "../src/skins/types";
 
 const read = (path: string) =>
@@ -32,15 +32,15 @@ describe("skin preference", () => {
       setRootSkin: (id: string | null) => roots.push(id),
     };
 
-    applySkin("opendots", effects);
+    applySkin("tokyo-night", effects);
     applySkin(DEFAULT_SKIN, effects);
 
     expect(writes).toEqual([
-      [SKIN_STORAGE_KEY, "opendots"],
+      [SKIN_STORAGE_KEY, "tokyo-night"],
       [SKIN_STORAGE_KEY, DEFAULT_SKIN],
     ]);
     // The default clears the attribute, so no skin's rules can match OpenBot's own look.
-    expect(roots).toEqual(["opendots", null]);
+    expect(roots).toEqual(["tokyo-night", null]);
   });
 
   test("a skin this build no longer ships is cleared from the document on load", () => {
@@ -48,11 +48,12 @@ describe("skin preference", () => {
     const setRootSkin = (id: string | null) => roots.push(id);
 
     expect(reconcileSkin("retired-skin", { setRootSkin })).toBe(DEFAULT_SKIN);
-    expect(reconcileSkin("openfuse", { setRootSkin })).toBe("openfuse");
-    expect(roots).toEqual([null, "openfuse"]);
+    expect(reconcileSkin("openfuse", { setRootSkin })).toBe(DEFAULT_SKIN);
+    expect(reconcileSkin("synthwave84", { setRootSkin })).toBe("synthwave84");
+    expect(roots).toEqual([null, null, "synthwave84"]);
   });
 
-  test("a skin saved under the id it was renamed from is drawn as its new skin", () => {
+  test("a skin saved under a retired legacy id falls back to the default skin", () => {
     const roots: Array<string | null> = [];
     const setRootSkin = (id: string | null) => roots.push(id);
 
@@ -60,7 +61,9 @@ describe("skin preference", () => {
       expect(parseStoredSkin(old)).toBe(now);
       expect(reconcileSkin(old, { setRootSkin })).toBe(now);
     }
-    expect(parseStoredSkin("openmuse")).toBe("openfuse");
+    for (const retired of ["openduet", "opendots", "openfuse", "openmuse"]) {
+      expect(parseStoredSkin(retired)).toBe(DEFAULT_SKIN);
+    }
     expect(roots).toEqual(Object.values(RENAMED_SKIN_IDS));
   });
 
@@ -161,26 +164,43 @@ function declaredTokens(css: string, selector: string) {
   return tokens;
 }
 
+function splitTopLevelCommas(selector: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    if (selector[i] === "(") depth++;
+    else if (selector[i] === ")") depth--;
+    else if (selector[i] === "," && depth === 0) {
+      parts.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selector.slice(start));
+  return parts;
+}
+
 describe("skin stylesheets", () => {
   const index = read("../src/skins/skins.css");
+  const themes = read("../src/skins/vscode-themes.css");
 
-  test.each(skinned)("%s is loaded", (id) => {
-    expect(index).toContain(`./${id}/skin.css`);
+  test("vscode-themes.css is loaded by skins.css", () => {
+    expect(index).toContain("./vscode-themes.css");
   });
 
-  test.each(skinned)("%s styles nothing while another skin is active", (id) => {
-    const css = read(`../src/skins/${id}/skin.css`);
-    for (const selector of selectors(css)) {
-      for (const part of selector.split(",")) {
-        expect(part).toContain(`[data-skin="${id}"]`);
+  test("theme rules never style the default skin", () => {
+    for (const selector of selectors(themes)) {
+      for (const part of splitTopLevelCommas(selector)) {
+        expect(part).toMatch(/\[data-skin(=["'][^"']+["'])?\]/);
       }
     }
   });
 
-  test.each(skinned)("%s sets every light token for dark too", (id) => {
-    const css = read(`../src/skins/${id}/skin.css`);
-    const light = declaredTokens(css, `:root[data-skin="${id}"]`);
-    const dark = declaredTokens(css, `:root[data-skin="${id}"].dark`);
+  test.each(skinned)("%s defines light and dark token blocks", (id) => {
+    const light = declaredTokens(themes, `:root[data-skin="${id}"]`);
+    const dark = declaredTokens(themes, `:root[data-skin="${id}"].dark`);
+    expect(light.size).toBeGreaterThan(0);
+    expect(dark.size).toBeGreaterThan(0);
     expect([...light].filter((token) => !dark.has(token))).toEqual([]);
   });
 });

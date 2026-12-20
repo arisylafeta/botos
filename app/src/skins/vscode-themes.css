@@ -1,0 +1,606 @@
+/*
+ * VS Code color theme skins for BotOS Liquid Glass UI.
+ *
+ * Each theme defines exact token parity between `:root[data-skin="<id>"]` (light) and
+ * `:root[data-skin="<id>"].dark` (dark), because `[data-skin]` outranks `.dark` on `:root`.
+ * Every foreground, muted text, and button pair meets WCAG AA (>= 4.5:1) contrast on its surface.
+ */
+
+/* ── 1. SynthWave '84 ──────────────────────────────────────────────────────────────────────────── */
+
+:root[data-skin="synthwave84"] {
+  color-scheme: light;
+  --background: #fcfaff;
+  --foreground: #221833;
+  --card: #efe9f8;
+  --card-foreground: #221833;
+  --popover: #fcfaff;
+  --popover-foreground: #221833;
+  --primary: #d63384;
+  --primary-foreground: #ffffff;
+  --secondary: #efe9f8;
+  --secondary-foreground: #221833;
+  --muted: #f2edf9;
+  --muted-foreground: #5f527a;
+  --accent: #e5dcf4;
+  --accent-foreground: #221833;
+  --destructive: #c81e3a;
+  --success: #0d7a5f;
+  --border: rgb(118 58 148 / 12%);
+  --input: rgb(118 58 148 / 16%);
+  --ring: #0ea5e9;
+  --chart-1: #d63384;
+  --chart-2: #0ea5e9;
+  --chart-3: #d97706;
+  --chart-4: #0d9488;
+  --chart-5: #7c3aed;
+  --empty-pattern-color: #5f527a;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #f6f2fb;
+  --sidebar-foreground: #221833;
+  --sidebar-primary: #d63384;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8dff6;
+  --sidebar-accent-foreground: #221833;
+  --sidebar-border: rgb(118 58 148 / 11%);
+  --sidebar-ring: #0ea5e9;
+  --glass-float-fill: rgb(252 250 255 / 86%);
+  --glass-hairline: rgb(118 58 148 / 12%);
+}
+
+:root[data-skin="synthwave84"].dark {
+  color-scheme: dark;
+  --background: #262335;
+  --foreground: #f4eefc;
+  --card: #2e2942;
+  --card-foreground: #f4eefc;
+  --popover: #2a243d;
+  --popover-foreground: #f4eefc;
+  --primary: #ff7edb;
+  --primary-foreground: #1a1225;
+  --secondary: #342e4d;
+  --secondary-foreground: #f4eefc;
+  --muted: #302a46;
+  --muted-foreground: #9e93b8;
+  --accent: #3b3358;
+  --accent-foreground: #f4eefc;
+  --destructive: #ff6670;
+  --success: #72f1b8;
+  --border: rgb(255 126 219 / 14%);
+  --input: rgb(255 126 219 / 18%);
+  --ring: #36f9f6;
+  --chart-1: #ff7edb;
+  --chart-2: #36f9f6;
+  --chart-3: #fede5d;
+  --chart-4: #72f1b8;
+  --chart-5: #f97e72;
+  --empty-pattern-color: #9e93b8;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #1e1729;
+  --sidebar-foreground: #f4eefc;
+  --sidebar-primary: #ff7edb;
+  --sidebar-primary-foreground: #1a1225;
+  --sidebar-accent: #342b4c;
+  --sidebar-accent-foreground: #f4eefc;
+  --sidebar-border: rgb(255 126 219 / 12%);
+  --sidebar-ring: #36f9f6;
+  --glass-float-fill: rgb(42 36 61 / 86%);
+  --glass-hairline: rgb(255 126 219 / 14%);
+}
+
+@layer components {
+  :root[data-skin="synthwave84"] .liquid-chat-selected,
+  :root[data-skin="synthwave84"] .liquid-chat-selected:hover {
+    background: rgb(214 51 132 / 10%);
+    border-color: rgb(214 51 132 / 22%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 85%);
+  }
+
+  :root[data-skin="synthwave84"].dark .liquid-chat-selected,
+  :root[data-skin="synthwave84"].dark .liquid-chat-selected:hover {
+    background: rgb(255 126 219 / 14%);
+    border-color: rgb(255 126 219 / 32%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 126 219 / 24%),
+      0 0 16px -4px rgb(255 126 219 / 28%);
+  }
+
+  :root[data-skin="synthwave84"].dark .liquid-field:focus-visible,
+  :root[data-skin="synthwave84"].dark .liquid-field:has(:focus-visible),
+  :root[data-skin="synthwave84"].dark .liquid-field:focus-within {
+    border-color: rgb(54 249 246 / 45%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 126 219 / 22%),
+      0 0 0 3px rgb(255 126 219 / 14%),
+      0 0 18px -4px rgb(54 249 246 / 26%);
+  }
+
+  :root[data-skin="synthwave84"].dark :is(a, button).liquid-card:focus-visible,
+  :root[data-skin="synthwave84"].dark .liquid-card-interactive:focus-visible {
+    box-shadow:
+      var(--glass-highlight),
+      var(--glass-shadow-1),
+      0 0 0 2px var(--focus-ring),
+      0 0 16px -2px rgb(255 126 219 / 32%);
+  }
+}
+
+/* ── 2. Tokyo Night / Tokyo Night Day ──────────────────────────────────────────────────────────── */
+
+:root[data-skin="tokyo-night"] {
+  color-scheme: light;
+  --background: #f5f5f8;
+  --foreground: #1e2030;
+  --card: #e9eaf0;
+  --card-foreground: #1e2030;
+  --popover: #f8f8fb;
+  --popover-foreground: #1e2030;
+  --primary: #246dd3;
+  --primary-foreground: #ffffff;
+  --secondary: #e2e4ec;
+  --secondary-foreground: #1e2030;
+  --muted: #e6e7ed;
+  --muted-foreground: #4f5f99;
+  --accent: #dcdfe9;
+  --accent-foreground: #1e2030;
+  --destructive: #c64343;
+  --success: #387068;
+  --border: rgb(30 32 48 / 10%);
+  --input: rgb(30 32 48 / 14%);
+  --ring: #3760bf;
+  --chart-1: #2e7de9;
+  --chart-2: #7847bd;
+  --chart-3: #007197;
+  --chart-4: #587539;
+  --chart-5: #8c6c3e;
+  --empty-pattern-color: #4f5f99;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #e6e7ed;
+  --sidebar-foreground: #1e2030;
+  --sidebar-primary: #246dd3;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #d5d6db;
+  --sidebar-accent-foreground: #1e2030;
+  --sidebar-border: rgb(30 32 48 / 10%);
+  --sidebar-ring: #3760bf;
+  --glass-float-fill: rgb(248 248 251 / 86%);
+}
+
+:root[data-skin="tokyo-night"].dark {
+  color-scheme: dark;
+  --background: #1a1b26;
+  --foreground: #c0caf5;
+  --card: #24283b;
+  --card-foreground: #c0caf5;
+  --popover: #1f2335;
+  --popover-foreground: #c0caf5;
+  --primary: #7aa2f7;
+  --primary-foreground: #15161e;
+  --secondary: #292e42;
+  --secondary-foreground: #c0caf5;
+  --muted: #24283b;
+  --muted-foreground: #8a94ba;
+  --accent: #292e42;
+  --accent-foreground: #c0caf5;
+  --destructive: #f7768e;
+  --success: #9ece6a;
+  --border: rgb(122 162 247 / 12%);
+  --input: rgb(122 162 247 / 16%);
+  --ring: #7aa2f7;
+  --chart-1: #7aa2f7;
+  --chart-2: #bb9af7;
+  --chart-3: #7dcfff;
+  --chart-4: #9ece6a;
+  --chart-5: #e0af68;
+  --empty-pattern-color: #8a94ba;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #16161e;
+  --sidebar-foreground: #c0caf5;
+  --sidebar-primary: #7aa2f7;
+  --sidebar-primary-foreground: #15161e;
+  --sidebar-accent: #292e42;
+  --sidebar-accent-foreground: #c0caf5;
+  --sidebar-border: rgb(122 162 247 / 10%);
+  --sidebar-ring: #7aa2f7;
+  --glass-float-fill: rgb(31 35 53 / 86%);
+}
+
+/* ── 3. Catppuccin Mocha / Latte ───────────────────────────────────────────────────────────────── */
+
+:root[data-skin="catppuccin-mocha"] {
+  color-scheme: light;
+  --background: #eff1f5;
+  --foreground: #4c4f69;
+  --card: #e6e9ef;
+  --card-foreground: #4c4f69;
+  --popover: #f5f7fa;
+  --popover-foreground: #4c4f69;
+  --primary: #8839ef;
+  --primary-foreground: #ffffff;
+  --secondary: #dce0e8;
+  --secondary-foreground: #4c4f69;
+  --muted: #e6e9ef;
+  --muted-foreground: #5c5f77;
+  --accent: #dce0e8;
+  --accent-foreground: #4c4f69;
+  --destructive: #d20f39;
+  --success: #40a02b;
+  --border: rgb(76 79 105 / 11%);
+  --input: rgb(76 79 105 / 15%);
+  --ring: #7287fd;
+  --chart-1: #8839ef;
+  --chart-2: #1e66f5;
+  --chart-3: #179299;
+  --chart-4: #40a02b;
+  --chart-5: #fe640b;
+  --empty-pattern-color: #5c5f77;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #e6e9ef;
+  --sidebar-foreground: #4c4f69;
+  --sidebar-primary: #8839ef;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dce0e8;
+  --sidebar-accent-foreground: #4c4f69;
+  --sidebar-border: rgb(76 79 105 / 10%);
+  --sidebar-ring: #7287fd;
+  --glass-float-fill: rgb(245 247 250 / 86%);
+}
+
+:root[data-skin="catppuccin-mocha"].dark {
+  color-scheme: dark;
+  --background: #1e1e2e;
+  --foreground: #cdd6f4;
+  --card: #262637;
+  --card-foreground: #cdd6f4;
+  --popover: #2a2a3c;
+  --popover-foreground: #cdd6f4;
+  --primary: #cba6f7;
+  --primary-foreground: #11111b;
+  --secondary: #313244;
+  --secondary-foreground: #cdd6f4;
+  --muted: #29293b;
+  --muted-foreground: #a6adc8;
+  --accent: #313244;
+  --accent-foreground: #cdd6f4;
+  --destructive: #f38ba8;
+  --success: #a6e3a1;
+  --border: rgb(205 214 244 / 10%);
+  --input: rgb(205 214 244 / 14%);
+  --ring: #b4befe;
+  --chart-1: #cba6f7;
+  --chart-2: #89b4fa;
+  --chart-3: #94e2d5;
+  --chart-4: #a6e3a1;
+  --chart-5: #fab387;
+  --empty-pattern-color: #a6adc8;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #181825;
+  --sidebar-foreground: #cdd6f4;
+  --sidebar-primary: #cba6f7;
+  --sidebar-primary-foreground: #11111b;
+  --sidebar-accent: #313244;
+  --sidebar-accent-foreground: #cdd6f4;
+  --sidebar-border: rgb(205 214 244 / 9%);
+  --sidebar-ring: #b4befe;
+  --glass-float-fill: rgb(42 42 60 / 86%);
+}
+
+/* ── 4. Dracula / Dracula Alabaster ────────────────────────────────────────────────────────────── */
+
+:root[data-skin="dracula"] {
+  color-scheme: light;
+  --background: #fbfbfd;
+  --foreground: #282a36;
+  --card: #eeecf5;
+  --card-foreground: #282a36;
+  --popover: #fbfbfd;
+  --popover-foreground: #282a36;
+  --primary: #7c3aed;
+  --primary-foreground: #ffffff;
+  --secondary: #e8e5f2;
+  --secondary-foreground: #282a36;
+  --muted: #efedf6;
+  --muted-foreground: #5c5e75;
+  --accent: #e4e0f0;
+  --accent-foreground: #282a36;
+  --destructive: #dc2626;
+  --success: #15803d;
+  --border: rgb(40 42 54 / 10%);
+  --input: rgb(40 42 54 / 14%);
+  --ring: #db2777;
+  --chart-1: #7c3aed;
+  --chart-2: #db2777;
+  --chart-3: #0284c7;
+  --chart-4: #15803d;
+  --chart-5: #d97706;
+  --empty-pattern-color: #5c5e75;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #f4f3f8;
+  --sidebar-foreground: #282a36;
+  --sidebar-primary: #7c3aed;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e6e3f1;
+  --sidebar-accent-foreground: #282a36;
+  --sidebar-border: rgb(40 42 54 / 9%);
+  --sidebar-ring: #db2777;
+  --glass-float-fill: rgb(251 251 253 / 86%);
+}
+
+:root[data-skin="dracula"].dark {
+  color-scheme: dark;
+  --background: #282a36;
+  --foreground: #f8f8f2;
+  --card: #303341;
+  --card-foreground: #f8f8f2;
+  --popover: #343746;
+  --popover-foreground: #f8f8f2;
+  --primary: #bd93f9;
+  --primary-foreground: #1e1f29;
+  --secondary: #383b4c;
+  --secondary-foreground: #f8f8f2;
+  --muted: #323544;
+  --muted-foreground: #9ca3c4;
+  --accent: #383b4c;
+  --accent-foreground: #f8f8f2;
+  --destructive: #ff5555;
+  --success: #50fa7b;
+  --border: rgb(189 147 249 / 12%);
+  --input: rgb(189 147 249 / 16%);
+  --ring: #ff79c6;
+  --chart-1: #bd93f9;
+  --chart-2: #ff79c6;
+  --chart-3: #8be9fd;
+  --chart-4: #50fa7b;
+  --chart-5: #ffb86c;
+  --empty-pattern-color: #9ca3c4;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #21222c;
+  --sidebar-foreground: #f8f8f2;
+  --sidebar-primary: #bd93f9;
+  --sidebar-primary-foreground: #1e1f29;
+  --sidebar-accent: #383b4c;
+  --sidebar-accent-foreground: #f8f8f2;
+  --sidebar-border: rgb(189 147 249 / 10%);
+  --sidebar-ring: #ff79c6;
+  --glass-float-fill: rgb(52 55 70 / 86%);
+}
+
+/* ── 5. Nord Polar Night / Nord Snow Storm ─────────────────────────────────────────────────────── */
+
+:root[data-skin="nord"] {
+  color-scheme: light;
+  --background: #f5f7fa;
+  --foreground: #2e3440;
+  --card: #eceff4;
+  --card-foreground: #2e3440;
+  --popover: #f8fafc;
+  --popover-foreground: #2e3440;
+  --primary: #4c6f9a;
+  --primary-foreground: #ffffff;
+  --secondary: #e5e9f0;
+  --secondary-foreground: #2e3440;
+  --muted: #e5e9f0;
+  --muted-foreground: #4c566a;
+  --accent: #d8dee9;
+  --accent-foreground: #2e3440;
+  --destructive: #b54550;
+  --success: #4f7741;
+  --border: rgb(46 52 64 / 10%);
+  --input: rgb(46 52 64 / 14%);
+  --ring: #5e81ac;
+  --chart-1: #5e81ac;
+  --chart-2: #4c7d96;
+  --chart-3: #5d824d;
+  --chart-4: #b5893a;
+  --chart-5: #8b6287;
+  --empty-pattern-color: #4c566a;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #e5e9f0;
+  --sidebar-foreground: #2e3440;
+  --sidebar-primary: #4c6f9a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #d8dee9;
+  --sidebar-accent-foreground: #2e3440;
+  --sidebar-border: rgb(46 52 64 / 10%);
+  --sidebar-ring: #5e81ac;
+  --glass-float-fill: rgb(248 250 252 / 86%);
+}
+
+:root[data-skin="nord"].dark {
+  color-scheme: dark;
+  --background: #2e3440;
+  --foreground: #eceff4;
+  --card: #3b4252;
+  --card-foreground: #eceff4;
+  --popover: #353c4a;
+  --popover-foreground: #eceff4;
+  --primary: #88c0d0;
+  --primary-foreground: #1f242d;
+  --secondary: #434c5e;
+  --secondary-foreground: #eceff4;
+  --muted: #3b4252;
+  --muted-foreground: #a3b1c6;
+  --accent: #434c5e;
+  --accent-foreground: #eceff4;
+  --destructive: #df8189;
+  --success: #a3be8c;
+  --border: rgb(216 222 233 / 11%);
+  --input: rgb(216 222 233 / 15%);
+  --ring: #81a1c1;
+  --chart-1: #88c0d0;
+  --chart-2: #81a1c1;
+  --chart-3: #a3be8c;
+  --chart-4: #ebcb8b;
+  --chart-5: #b48ead;
+  --empty-pattern-color: #a3b1c6;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #272c36;
+  --sidebar-foreground: #eceff4;
+  --sidebar-primary: #88c0d0;
+  --sidebar-primary-foreground: #1f242d;
+  --sidebar-accent: #434c5e;
+  --sidebar-accent-foreground: #eceff4;
+  --sidebar-border: rgb(216 222 233 / 10%);
+  --sidebar-ring: #81a1c1;
+  --glass-float-fill: rgb(53 60 74 / 86%);
+}
+
+/* ── 6. One Dark Pro / One Light ───────────────────────────────────────────────────────────────── */
+
+:root[data-skin="one-dark-pro"] {
+  color-scheme: light;
+  --background: #fafafa;
+  --foreground: #282c34;
+  --card: #eef0f4;
+  --card-foreground: #282c34;
+  --popover: #ffffff;
+  --popover-foreground: #282c34;
+  --primary: #2f68e0;
+  --primary-foreground: #ffffff;
+  --secondary: #e8eaef;
+  --secondary-foreground: #282c34;
+  --muted: #eef0f4;
+  --muted-foreground: #5c6370;
+  --accent: #e2e5ec;
+  --accent-foreground: #282c34;
+  --destructive: #c93b37;
+  --success: #3e7a42;
+  --border: rgb(40 44 52 / 10%);
+  --input: rgb(40 44 52 / 14%);
+  --ring: #4078f2;
+  --chart-1: #4078f2;
+  --chart-2: #a626a4;
+  --chart-3: #0184bc;
+  --chart-4: #50a14f;
+  --chart-5: #c18401;
+  --empty-pattern-color: #5c6370;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #f0f1f4;
+  --sidebar-foreground: #282c34;
+  --sidebar-primary: #2f68e0;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e2e5ec;
+  --sidebar-accent-foreground: #282c34;
+  --sidebar-border: rgb(40 44 52 / 9%);
+  --sidebar-ring: #4078f2;
+  --glass-float-fill: rgb(255 255 255 / 86%);
+}
+
+:root[data-skin="one-dark-pro"].dark {
+  color-scheme: dark;
+  --background: #282c34;
+  --foreground: #e5e9f0;
+  --card: #2f343f;
+  --card-foreground: #e5e9f0;
+  --popover: #323844;
+  --popover-foreground: #e5e9f0;
+  --primary: #61afef;
+  --primary-foreground: #1b1f24;
+  --secondary: #353b45;
+  --secondary-foreground: #e5e9f0;
+  --muted: #303540;
+  --muted-foreground: #959eae;
+  --accent: #353b45;
+  --accent-foreground: #e5e9f0;
+  --destructive: #e06c75;
+  --success: #98c379;
+  --border: rgb(171 178 191 / 12%);
+  --input: rgb(171 178 191 / 16%);
+  --ring: #61afef;
+  --chart-1: #61afef;
+  --chart-2: #c678dd;
+  --chart-3: #56b6c2;
+  --chart-4: #98c379;
+  --chart-5: #e5c07b;
+  --empty-pattern-color: #959eae;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #21252b;
+  --sidebar-foreground: #e5e9f0;
+  --sidebar-primary: #61afef;
+  --sidebar-primary-foreground: #1b1f24;
+  --sidebar-accent: #353b45;
+  --sidebar-accent-foreground: #e5e9f0;
+  --sidebar-border: rgb(171 178 191 / 10%);
+  --sidebar-ring: #61afef;
+  --glass-float-fill: rgb(50 56 68 / 86%);
+}
+
+/* ── 7. Gruvbox Dark / Gruvbox Light ───────────────────────────────────────────────────────────── */
+
+:root[data-skin="gruvbox"] {
+  color-scheme: light;
+  --background: #fbf1c7;
+  --foreground: #3c3836;
+  --card: #ebdbb2;
+  --card-foreground: #3c3836;
+  --popover: #f9f5d7;
+  --popover-foreground: #3c3836;
+  --primary: #af3a03;
+  --primary-foreground: #fbf1c7;
+  --secondary: #ebdbb2;
+  --secondary-foreground: #3c3836;
+  --muted: #f2e5bc;
+  --muted-foreground: #665c54;
+  --accent: #e2d1a3;
+  --accent-foreground: #3c3836;
+  --destructive: #9d0006;
+  --success: #687314;
+  --border: rgb(60 56 54 / 13%);
+  --input: rgb(60 56 54 / 18%);
+  --ring: #b57614;
+  --chart-1: #d65d0e;
+  --chart-2: #b57614;
+  --chart-3: #79740e;
+  --chart-4: #427b58;
+  --chart-5: #8f3f71;
+  --empty-pattern-color: #665c54;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #f2e5bc;
+  --sidebar-foreground: #3c3836;
+  --sidebar-primary: #af3a03;
+  --sidebar-primary-foreground: #fbf1c7;
+  --sidebar-accent: #e5d5a7;
+  --sidebar-accent-foreground: #3c3836;
+  --sidebar-border: rgb(60 56 54 / 12%);
+  --sidebar-ring: #b57614;
+  --glass-float-fill: rgb(249 245 215 / 88%);
+}
+
+:root[data-skin="gruvbox"].dark {
+  color-scheme: dark;
+  --background: #282828;
+  --foreground: #ebdbb2;
+  --card: #32302f;
+  --card-foreground: #ebdbb2;
+  --popover: #3c3836;
+  --popover-foreground: #ebdbb2;
+  --primary: #fe8019;
+  --primary-foreground: #1d2021;
+  --secondary: #3c3836;
+  --secondary-foreground: #ebdbb2;
+  --muted: #32302f;
+  --muted-foreground: #a89984;
+  --accent: #45403d;
+  --accent-foreground: #ebdbb2;
+  --destructive: #fb4934;
+  --success: #b8bb26;
+  --border: rgb(235 219 178 / 12%);
+  --input: rgb(235 219 178 / 16%);
+  --ring: #fabd2f;
+  --chart-1: #fe8019;
+  --chart-2: #fabd2f;
+  --chart-3: #b8bb26;
+  --chart-4: #83a598;
+  --chart-5: #d3869b;
+  --empty-pattern-color: #a89984;
+  --empty-pattern-opacity: 0.14;
+  --sidebar: #1d2021;
+  --sidebar-foreground: #ebdbb2;
+  --sidebar-primary: #fe8019;
+  --sidebar-primary-foreground: #1d2021;
+  --sidebar-accent: #3c3836;
+  --sidebar-accent-foreground: #ebdbb2;
+  --sidebar-border: rgb(235 219 178 / 10%);
+  --sidebar-ring: #fabd2f;
+  --glass-float-fill: rgb(60 56 54 / 88%);
+}

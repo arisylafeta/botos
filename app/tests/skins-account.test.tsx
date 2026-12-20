@@ -9,14 +9,6 @@ import {
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { UserPreferences } from "@openbot/shared/user-preferences";
 import { QueryClientProvider } from "@tanstack/react-query";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from "@tanstack/react-router";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { signOutMutationOptions } from "@/lib/auth/mutations";
@@ -24,11 +16,7 @@ import { authKeys } from "@/lib/auth/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import { userPreferencesQueryOptions } from "@/lib/settings/message-list";
 import { queryClient } from "@/query-client";
-import { Route as AppRoute } from "@/routes/_authed/_app";
-import { Route as HomeRoute } from "@/routes/_authed/_app/index";
-import { Route as ScreenRoute } from "@/routes/_authed/_app/s/$screen";
 import { SkinAccountSync } from "@/skins/account-sync";
-import { SKINS } from "@/skins/registry";
 import { SkinPicker } from "@/skins/skin-picker";
 import {
   clearSkin,
@@ -38,15 +26,13 @@ import {
   useSkinId,
 } from "@/skins/store";
 import { PREFERENCES_PATH, preferencesResponse } from "./accounts-api";
-import { BOT_ATTENTION_PATH, BOTS_PATH } from "./bots-api";
-import { CONVERSATIONS_PATH } from "./conversations-api";
 import { settleReactWork } from "./settle-react-work";
 
 /*
  * The skin is saved on the person's account. These drive it the way a person does: the picker on
- * Settings, a reload whose cached skin is not the account's, signing out on a shared machine, and
- * the account's skin changing under a screen only the old skin had. The API is a fake that answers
- * in the shapes OpenBot's endpoints send; the store, the sync, the picker and the routes are real.
+ * Settings, a reload whose cached skin is not the account's, and signing out on a shared machine.
+ * The API is a fake that answers in the shapes OpenBot's endpoints send; the store, the sync, and
+ * the picker are real.
  */
 
 class OfflineWebSocket extends EventTarget {
@@ -168,40 +154,40 @@ test("picking a skin draws it at once and saves it on the account", async () => 
   expect(picker.textContent).toContain(appConfig.brand.productName);
 
   await user.click(picker);
-  const option = await view.findByRole("option", { name: /^OpenDots/ });
-  // Each choice says what it is.
-  expect(option.textContent).toContain(SKINS.opendots.description);
+  const option = await view.findByRole("option", { name: /^Tokyo Night/ });
   await user.click(option);
 
   // Drawn before the server has answered.
   await waitFor(() =>
-    expect(view.getByLabelText("Drawn skin").textContent).toBe("opendots"),
+    expect(view.getByLabelText("Drawn skin").textContent).toBe("tokyo-night"),
   );
-  expect(document.documentElement.dataset.skin).toBe("opendots");
-  expect(cachedSkin()).toBe("opendots");
+  expect(document.documentElement.dataset.skin).toBe("tokyo-night");
+  expect(cachedSkin()).toBe("tokyo-night");
   expect(sent).toEqual([
     {
       method: "PATCH",
       path: PREFERENCES_PATH,
-      body: { skin: "opendots" },
+      body: { skin: "tokyo-night" },
     },
   ]);
 
   await act(async () => {
-    save.resolve(preferencesResponse({ preferences: preferences("opendots") }));
+    save.resolve(
+      preferencesResponse({ preferences: preferences("tokyo-night") }),
+    );
   });
   await waitFor(() =>
     expect(
       queryClient.getQueryData<UserPreferences>(
         userPreferencesQueryOptions("alice").queryKey,
       )?.skin,
-    ).toBe("opendots"),
+    ).toBe("tokyo-night"),
   );
-  expect(getSkinId()).toBe("opendots");
+  expect(getSkinId()).toBe("tokyo-night");
   expect(view.queryByRole("alert")).toBeNull();
 });
 
-test("the picker lists OpenFuse, and never OpenMuse", async () => {
+test("the picker lists the VS Code themes and never retired legacy skins", async () => {
   signedIn();
   serve(`GET ${PREFERENCES_PATH}`, preferences("openbot"));
   const { view, user } = renderSettings();
@@ -211,35 +197,33 @@ test("the picker lists OpenFuse, and never OpenMuse", async () => {
   await user.click(picker);
   const options = await view.findAllByRole("option");
   const names = options.map((option) => option.textContent ?? "");
-  expect(names.some((name) => name.startsWith("OpenFuse"))).toBe(true);
-  expect(names.join("\n")).not.toMatch(/openmuse/i);
+  expect(names.some((name) => name.startsWith("SynthWave '84"))).toBe(true);
+  expect(names.some((name) => name.startsWith("Catppuccin Mocha"))).toBe(true);
+  expect(names.join("\n")).not.toMatch(/openduet|opendots|openfuse|openmuse/i);
 });
 
-test("an account still holding OpenMuse's id draws OpenFuse, and saves nothing", async () => {
+test("an account still holding a retired legacy skin id falls back to the default, and saves nothing", async () => {
   signedIn();
-  // The id the skin had before it was renamed. The server answers with the new id, and the app reads
-  // the old one the same way, so an account is never dropped to the default by the rename.
   serve(
     `GET ${PREFERENCES_PATH}`,
-    preferences("openmuse" as UserPreferences["skin"]),
+    preferences("openfuse" as UserPreferences["skin"]),
   );
   const { view } = renderSettings();
 
   const picker = view.getByRole("combobox", { name: "Skin" });
   await waitFor(() => expect(picker.getAttribute("data-disabled")).toBeNull());
   await waitFor(() =>
-    expect(view.getByLabelText("Drawn skin").textContent).toBe("openfuse"),
+    expect(view.getByLabelText("Drawn skin").textContent).toBe("openbot"),
   );
-  expect(document.documentElement.dataset.skin).toBe("openfuse");
-  expect(picker.textContent).toContain("OpenFuse");
-  expect(picker.textContent).not.toMatch(/openmuse/i);
+  expect(document.documentElement.dataset.skin).toBeUndefined();
+  expect(picker.textContent).toContain(appConfig.brand.productName);
   expect(sent).toEqual([]);
 });
 
 test("a skin the account could not save is put back, and the picker says so", async () => {
   signedIn();
-  setSkin("openduet");
-  serve(`GET ${PREFERENCES_PATH}`, preferences("openduet"));
+  setSkin("synthwave84");
+  serve(`GET ${PREFERENCES_PATH}`, preferences("synthwave84"));
   const save = Promise.withResolvers<Response>();
   answers.set(`PATCH ${PREFERENCES_PATH}`, () => save.promise);
   const { view, user } = renderSettings();
@@ -247,54 +231,55 @@ test("a skin the account could not save is put back, and the picker says so", as
   const picker = view.getByRole("combobox", { name: "Skin" });
   await waitFor(() => expect(picker.getAttribute("data-disabled")).toBeNull());
   await user.click(picker);
-  await user.click(await view.findByRole("option", { name: /^OpenFuse/ }));
-  await waitFor(() => expect(getSkinId()).toBe("openfuse"));
+  await user.click(await view.findByRole("option", { name: /^Dracula/ }));
+  await waitFor(() => expect(getSkinId()).toBe("dracula"));
 
   await act(async () => {
     save.resolve(Response.json({ error: "Storage down" }, { status: 503 }));
   });
   expect((await view.findByRole("alert")).textContent).toContain(
-    "Couldn't save that skin to your account, so OpenDuet is back.",
+    "Couldn't save that skin to your account, so SynthWave '84 is back.",
   );
-  expect(view.getByLabelText("Drawn skin").textContent).toBe("openduet");
-  expect(document.documentElement.dataset.skin).toBe("openduet");
-  expect(cachedSkin()).toBe("openduet");
+  expect(view.getByLabelText("Drawn skin").textContent).toBe("synthwave84");
+  expect(document.documentElement.dataset.skin).toBe("synthwave84");
+  expect(cachedSkin()).toBe("synthwave84");
   expect(
     queryClient.getQueryData<UserPreferences>(
       userPreferencesQueryOptions("alice").queryKey,
     )?.skin,
-  ).toBe("openduet");
+  ).toBe("synthwave84");
 });
 
 test("the account's skin wins over a different one this browser cached", async () => {
   signedIn();
   // What a reload paints first: the cached skin, before the preferences have answered.
-  setSkin("openfuse");
+  setSkin("dracula");
   const read = Promise.withResolvers<Response>();
   answers.set(`GET ${PREFERENCES_PATH}`, () => read.promise);
   const { view } = renderSettings();
-  expect(view.getByLabelText("Drawn skin").textContent).toBe("openfuse");
+  expect(view.getByLabelText("Drawn skin").textContent).toBe("dracula");
 
   await act(async () => {
-    read.resolve(preferencesResponse({ preferences: preferences("opendots") }));
+    read.resolve(
+      preferencesResponse({ preferences: preferences("tokyo-night") }),
+    );
   });
   await waitFor(() =>
-    expect(view.getByLabelText("Drawn skin").textContent).toBe("opendots"),
+    expect(view.getByLabelText("Drawn skin").textContent).toBe("tokyo-night"),
   );
-  expect(document.documentElement.dataset.skin).toBe("opendots");
+  expect(document.documentElement.dataset.skin).toBe("tokyo-night");
   // And the cache now holds the account's skin, so the next reload paints it straight away.
-  expect(cachedSkin()).toBe("opendots");
+  expect(cachedSkin()).toBe("tokyo-night");
   // Applying what the account holds saves nothing back to it.
   expect(sent).toEqual([]);
 });
 
 test("signing out forgets the cached skin, so the next person starts from the default", async () => {
   signedIn();
-  setSkin("openduet");
-  expect(cachedSkin()).toBe("openduet");
+  setSkin("synthwave84");
+  expect(cachedSkin()).toBe("synthwave84");
   serve("POST /api/auth/sign-out", { success: true });
 
-  // The one sign-out every menu uses: OpenBot's sidebar and each skin's own.
   await queryClient
     .getMutationCache()
     .build(queryClient, signOutMutationOptions(queryClient))
@@ -308,7 +293,7 @@ test("signing out forgets the cached skin, so the next person starts from the de
 
 test("a sign-out the server refused keeps the skin", async () => {
   signedIn();
-  setSkin("openduet");
+  setSkin("synthwave84");
   serve("POST /api/auth/sign-out", { error: "Try again" }, 500);
 
   await expect(
@@ -317,103 +302,6 @@ test("a sign-out the server refused keeps the skin", async () => {
       .build(queryClient, signOutMutationOptions(queryClient))
       .execute(undefined),
   ).rejects.toThrow();
-  expect(cachedSkin()).toBe("openduet");
-  expect(getSkinId()).toBe("openduet");
-});
-
-/*
- * `_authed/_app` and `/s/$screen` exactly as the app registers them: the active skin's Frame around
- * the page, and its own screen at `/s/<key>`. The route ids match the file routes', so the screen
- * route's own `Route.useParams()` resolves here as it does in the app.
- */
-function renderApp(path: string) {
-  const root = createRootRoute({
-    component: () => (
-      <>
-        <SkinAccountSync />
-        <Outlet />
-      </>
-    ),
-  });
-  const authed = createRoute({
-    id: "_authed",
-    getParentRoute: () => root,
-    component: Outlet,
-  });
-  const app = createRoute({
-    id: "_app",
-    getParentRoute: () => authed,
-    component: AppRoute.options.component,
-  });
-  const home = createRoute({
-    path: "/",
-    getParentRoute: () => app,
-    component: HomeRoute.options.component,
-  });
-  const screen = createRoute({
-    path: "s/$screen",
-    getParentRoute: () => app,
-    component: ScreenRoute.options.component,
-  });
-  const router = createRouter({
-    routeTree: root.addChildren([
-      authed.addChildren([app.addChildren([home, screen])]),
-    ]),
-    history: createMemoryHistory({ initialEntries: [path] }),
-  });
-  const view = render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router as never} />
-    </QueryClientProvider>,
-  );
-  return { view, router };
-}
-
-/** `/` mounts the rich-text composer; see `agent-roster-error.test.tsx` on why it needs headroom. */
-const HOME = { timeout: 5000 };
-
-test("a skin switched while on a screen only the old skin has lands on home, drawn", async () => {
-  const from = SKINS.openduet;
-  const to = SKINS.opendots;
-  const key = Object.keys(from.screens ?? {}).find(
-    (screen) => !to.screens?.[screen],
-  );
-  if (!key) throw new Error("OpenDuet has no screen OpenDots lacks");
-
-  signedIn();
-  setSkin("openduet");
-  queryClient.setQueryData(
-    userPreferencesQueryOptions("alice").queryKey,
-    preferences("openduet"),
-  );
-  serve(`GET ${BOTS_PATH}`, { bots: [], nextCursor: null });
-  serve(`GET ${CONVERSATIONS_PATH}`, { conversations: [], nextCursor: null });
-  serve(`GET ${BOT_ATTENTION_PATH}`, {
-    attention: [],
-    lastPingId: null,
-    nextCursor: null,
-  });
-  const { view, router } = renderApp(`/s/${key}`);
-  await waitFor(() =>
-    expect(document.querySelector("[data-openduet-frame]")).not.toBeNull(),
-  );
-  expect(router.state.location.pathname).toBe(`/s/${key}`);
-
-  // The person switched skins on another device; this tab's preferences catch up.
-  act(() => {
-    queryClient.setQueryData(
-      userPreferencesQueryOptions("alice").queryKey,
-      preferences("opendots"),
-    );
-  });
-
-  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
-  expect(getSkinId()).toBe("opendots");
-  expect(document.querySelector("[data-openduet-frame]")).toBeNull();
-  // Home, inside the new skin's frame, with something on it.
-  expect(
-    // Home draws its composer; its greeting is personal, so it is not what this waits for.
-    await view.findByRole("textbox", { name: "Message" }, HOME),
-  ).toBeTruthy();
-  expect(document.querySelector("[data-opendots-main]")).not.toBeNull();
+  expect(cachedSkin()).toBe("synthwave84");
+  expect(getSkinId()).toBe("synthwave84");
 });

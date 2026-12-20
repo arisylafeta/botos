@@ -42,15 +42,14 @@ export function SkinPicker() {
         <ItemContent>
           <ItemTitle>Skin</ItemTitle>
           <ItemDescription className="line-clamp-none">
-            Change how {appConfig.brand.productName} looks for you, on every
-            device. Every skin keeps everything {appConfig.brand.productName}{" "}
-            does.
+            Change the color theme for {appConfig.brand.productName} on every
+            device while keeping the same layout.
           </ItemDescription>
         </ItemContent>
         {/* On a phone the select takes its own line, so the sentence beside it is never cut. */}
         <ItemActions className="max-sm:basis-full max-sm:pl-11">
           <GlassSelect
-            className="w-44! gap-0! [&_button]:h-9! [&_button]:text-sm!"
+            className="w-48! gap-0! [&_button]:h-9! [&_button]:text-sm!"
             disabled={!preferences.data || save.isPending}
             key={glassTheme}
             label={<span className="sr-only">Skin</span>}

@@ -8,23 +8,12 @@ import {
   MobileTabBarShell,
 } from "@/components/navigation/mobile-tab-bar";
 import { SidebarInset } from "@/components/ui/sidebar";
-import { useActiveSkin } from "@/skins/registry";
 
 export const Route = createFileRoute("/_authed/_app")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  const { Frame } = useActiveSkin();
-
-  if (Frame) {
-    return (
-      <Frame>
-        <Outlet />
-      </Frame>
-    );
-  }
-
   return (
     /*
      * Full-bleed edge-to-edge split layout: seamless sidebar separated from the full-height

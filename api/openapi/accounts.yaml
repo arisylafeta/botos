@@ -530,7 +530,7 @@ paths:
             examples:
               skin:
                 value:
-                  skin: opendots
+                  skin: tokyo-night
       responses:
         '200':
           description: Every preference, as saved.
@@ -1344,7 +1344,15 @@ components:
       enum: ['on', 'off']
     SkinId:
       type: string
-      enum: [openbot, openduet, opendots, openfuse]
+      enum:
+        - openbot
+        - synthwave84
+        - tokyo-night
+        - catppuccin-mocha
+        - dracula
+        - nord
+        - one-dark-pro
+        - gruvbox
       description: How OpenBot looks. openbot is OpenBot as it is without a skin.
     Preferences:
       type: object
