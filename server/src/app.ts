@@ -194,7 +194,11 @@ import type { UserPreferencesStore } from "./user-preferences";
 import { userPreferencesRoutes } from "./user-preferences-routes";
 import { createV2Routes } from "./v2";
 import { createVoiceProvider } from "./voice/provider";
-import { createVoiceRoutes, type LiveVoiceBrainFactory } from "./voice/routes";
+import {
+  createVoiceRoutes,
+  type LiveVoiceBrainFactory,
+  type LiveVoiceRecentChatLoader,
+} from "./voice/routes";
 import type { VoiceSessionServices } from "./voice/session-routes";
 import {
   DIRECTORY_PATH as WEB_BOT_AUTH_DIRECTORY_PATH,
@@ -563,6 +567,7 @@ export function createApp(
      */
     liveVoice?: {
       createBrainRunner: LiveVoiceBrainFactory;
+      loadRecentChat?: LiveVoiceRecentChatLoader;
       brainModel?: string;
     };
   },
@@ -848,6 +853,9 @@ export function createApp(
         ? {
             config: config.voice,
             createBrainRunner: coworker.liveVoice.createBrainRunner,
+            ...(coworker.liveVoice.loadRecentChat
+              ? { loadRecentChat: coworker.liveVoice.loadRecentChat }
+              : {}),
             ...(coworker.liveVoice.brainModel
               ? { brainModel: coworker.liveVoice.brainModel }
               : {}),

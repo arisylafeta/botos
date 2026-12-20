@@ -47,6 +47,29 @@ export interface ResolvedPiRuntimeConfig {
   updatedOAuthCredentials?: OAuthCredentials;
 }
 
+/**
+ * Newer Anthropic models (e.g. claude-sonnet-5-5) reject `thinking: { type: "disabled" }` with
+ * HTTP 400. Omitting `thinking` when off lets the API use the model's native default. Shaped as a
+ * pi-ai `onPayload` hook, shared by the agent loop and one-shot calls.
+ */
+export function omitDisabledThinking(
+  payload: unknown,
+  model: Model<Api>,
+): unknown {
+  if (
+    model.api === "anthropic-messages" &&
+    payload &&
+    typeof payload === "object" &&
+    "thinking" in payload &&
+    (payload as { thinking?: { type?: string } }).thinking?.type === "disabled"
+  ) {
+    const next = { ...(payload as Record<string, unknown>) };
+    delete next.thinking;
+    return next;
+  }
+  return undefined;
+}
+
 export class PiProviderAuthError extends Error {
   readonly code = "PI_PROVIDER_AUTH_MISSING";
   readonly provider: PiProviderId;

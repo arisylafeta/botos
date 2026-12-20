@@ -8,6 +8,7 @@ import {
 import {
   defaultPiModelFor,
   normalizePiProvider,
+  omitDisabledThinking,
   type PiAuthMethod,
   type PiProviderAuthInput,
   PiProviderAuthError,
@@ -22,6 +23,7 @@ import {
 export {
   defaultPiModelFor,
   normalizePiProvider,
+  omitDisabledThinking,
   parseProviderAndModel,
   PiAgUiAgent,
   PiProviderAuthError,

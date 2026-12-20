@@ -587,6 +587,67 @@ test("POST /live/calls connects, never leaks sessionId, rejects missing bot with
   }
 });
 
+test("POST /live/calls hands the voice model recent 1-on-1 chat, and a failing or empty history never blocks the call", async () => {
+  const server = await startMockSidebandServer();
+  const registry = new LiveSidebandRegistry();
+  const seen: Parameters<VoiceProvider["connect"]>[0][] = [];
+  const liveProvider: VoiceProvider = {
+    transport: "webrtc",
+    connect: async (input) => {
+      seen.push(input);
+      return { transport: "webrtc", sdp, sessionId: `s-${seen.length}` };
+    },
+  };
+  const loads: { actorId: string; botId: string }[] = [];
+  let history: () => Promise<{ role: "user" | "assistant"; text: string }[]> =
+    async () => [
+      { role: "user", text: "Compare the two pricing pages." },
+      { role: "assistant", text: "Option A charges per seat." },
+    ];
+  const app = voiceRoutes(
+    user,
+    undefined,
+    channels,
+    { get: async () => profile },
+    undefined,
+    undefined,
+    {
+      config: liveVoiceConfig,
+      provider: liveProvider,
+      registry,
+      wsBaseUrl: server.wsBaseUrl,
+      createBrainRunner: () => async () => "Done.",
+      loadRecentChat: async ({ actor: caller, botId }) => {
+        loads.push({ actorId: caller.id, botId });
+        return history();
+      },
+    },
+  );
+  try {
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(loads).toEqual([{ actorId: actor.id, botId: profile.id }]);
+    expect(seen[0]?.recentChat).toEqual([
+      { role: "user", text: "Compare the two pricing pages." },
+      { role: "assistant", text: "Option A charges per seat." },
+    ]);
+
+    registry.closeAll();
+    history = async () => {
+      throw new Error("thread store down");
+    };
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(seen[1]?.recentChat).toBeUndefined();
+
+    registry.closeAll();
+    history = async () => [];
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(seen[2]?.recentChat).toBeUndefined();
+  } finally {
+    registry.closeAll();
+    await server.close();
+  }
+});
+
 test("DELETE /live/calls/:callId returns 204 for owner and 404 for non-owner or missing callId", async () => {
   const server = await startMockSidebandServer();
   const registry = new LiveSidebandRegistry();

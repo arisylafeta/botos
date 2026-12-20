@@ -13,6 +13,7 @@ import {
   type LiveSidebandSessionOptions,
   type VoiceBrainRunner,
 } from "./live-sideband";
+import type { RecentChatMessage } from "./prompts";
 import {
   isVoiceSdp,
   MAX_VOICE_SDP_BYTES,
@@ -37,11 +38,23 @@ export type LiveVoiceBrainFactory = (input: {
   profile: AgentProfile;
 }) => VoiceBrainRunner;
 
+/**
+ * Recent turns of the caller's 1-on-1 chat thread with this Bot, oldest first, so the voice model
+ * knows what was just discussed in text. Best-effort: a failure or empty thread starts the call
+ * without chat context.
+ */
+export type LiveVoiceRecentChatLoader = (input: {
+  actor: AppVariables["actor"];
+  botId: string;
+  signal: AbortSignal;
+}) => Promise<readonly RecentChatMessage[]>;
+
 export type LiveVoiceRouteDeps = {
   config: VoiceConfig;
   provider?: VoiceProvider;
   registry?: LiveSidebandRegistry;
   createBrainRunner: LiveVoiceBrainFactory;
+  loadRecentChat?: LiveVoiceRecentChatLoader;
   brainModel?: string;
   wsBaseUrl?: string;
   createSession?: (options: LiveSidebandSessionOptions) => LiveSidebandSession;
@@ -360,11 +373,18 @@ export function createVoiceRoutes(
       let registered = false;
       try {
         signal.throwIfAborted();
+        const recentChat = await loadRecentChatSafely(live.loadRecentChat, {
+          actor,
+          botId,
+          signal,
+        });
+        signal.throwIfAborted();
         const connection = await connectWithCancellation(liveProvider, {
           sdp: offer,
           agentName: profile.name,
           agentTitle: profile.title,
           agentRole: profile.roleDescription,
+          ...(recentChat.length ? { recentChat } : {}),
           userId: actor.id,
           signal,
         });
@@ -580,6 +600,31 @@ export function createVoiceRoutes(
   });
 
   return app;
+}
+
+const RECENT_CHAT_LOAD_TIMEOUT_MS = 3_000;
+
+/** Chat context is a nicety: a slow or failing history load must never block or fail the call. */
+async function loadRecentChatSafely(
+  load: LiveVoiceRecentChatLoader | undefined,
+  input: Parameters<LiveVoiceRecentChatLoader>[0],
+): Promise<readonly RecentChatMessage[]> {
+  if (!load) return [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const messages = await Promise.race([
+      load(input),
+      new Promise<readonly RecentChatMessage[]>((resolve) => {
+        timer = setTimeout(() => resolve([]), RECENT_CHAT_LOAD_TIMEOUT_MS);
+      }),
+    ]);
+    return Array.isArray(messages) ? messages : [];
+  } catch {
+    console.warn(JSON.stringify({ type: "live-voice-recent-chat-failed" }));
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A misbehaving adapter must not retain the user's handshake slot after cancellation. */

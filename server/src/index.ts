@@ -3245,8 +3245,46 @@ const app = createApp(
         process.env.BOTOS_VOICE_BRAIN_MODEL?.trim() || undefined;
       const voiceBrainModel =
         explicitVoiceBrainModel || runtimeModel.defaultModel;
+      // Shared Voice <-> Chat Thread: the user's 1-on-1 channel with this Bot and its bounded,
+      // text-only recent history. Never throws: no channel or no history reads as empty.
+      const directThreadHistory = async (
+        actor: Parameters<typeof channelStore.direct>[0],
+        botId: string,
+      ) => {
+        const channel = await channelStore
+          .direct(actor, botId)
+          .catch(() => undefined);
+        const loadedHistory = channel
+          ? await historyOrEmpty(
+              () =>
+                routineIntelligence.getThreadMessages({
+                  threadId: channel.threadId,
+                  userId: actor.id,
+                }),
+              { messages: [] },
+            ).catch(() => ({ messages: [] }))
+          : { messages: [] };
+        const messages: Message[] = loadedHistory.messages
+          .slice(-MAX_VOICE_THREAD_HISTORY)
+          .flatMap((msg): Message[] => {
+            if (msg.role !== "user" && msg.role !== "assistant") return [];
+            const content = typeof msg.content === "string" ? msg.content : "";
+            if (!content.trim()) return [];
+            return [{ id: msg.id, role: msg.role, content }];
+          });
+        return { channel, messages };
+      };
       return {
         brainModel: voiceBrainModel,
+        // What the user and Bot were just saying in chat, for the voice model's opening instructions.
+        loadRecentChat: async ({ actor, botId }) =>
+          (await directThreadHistory(actor, botId)).messages.flatMap(
+            (message) =>
+              (message.role === "user" || message.role === "assistant") &&
+              typeof message.content === "string"
+                ? [{ role: message.role, text: message.content }]
+                : [],
+          ),
         createBrainRunner: ({ actor, botId, profile }) =>
           createPiVoiceBrainRunner(async ({ signal, spokenUserText }) => {
             if (signal.aborted) {
@@ -3296,28 +3334,8 @@ const app = createApp(
 
             // 3. Shared Voice <-> Chat Thread: find or create the user's 1-on-1 channel
             //    for this Bot, load bounded recent chat history, and persist completed turns.
-            const channel = await channelStore
-              .direct(actor, botId)
-              .catch(() => undefined);
-            const loadedHistory = channel
-              ? await historyOrEmpty(
-                  () =>
-                    routineIntelligence.getThreadMessages({
-                      threadId: channel.threadId,
-                      userId: actor.id,
-                    }),
-                  { messages: [] },
-                ).catch(() => ({ messages: [] }))
-              : { messages: [] };
-            const priorMessages: Message[] = loadedHistory.messages
-              .slice(-MAX_VOICE_THREAD_HISTORY)
-              .flatMap((msg): Message[] => {
-                if (msg.role !== "user" && msg.role !== "assistant") return [];
-                const content =
-                  typeof msg.content === "string" ? msg.content : "";
-                if (!content.trim()) return [];
-                return [{ id: msg.id, role: msg.role, content }];
-              });
+            const { channel, messages: priorMessages } =
+              await directThreadHistory(actor, botId);
 
             return {
               agent,

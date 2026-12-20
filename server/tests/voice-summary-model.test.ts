@@ -363,3 +363,128 @@ test.each(["claude", "chatgpt"] as const)(
   },
   5000,
 );
+
+test("voice summaries fall back to the Pi runtime's Claude OAuth credential when no API key is stored", async () => {
+  const seen: {
+    path: string;
+    authorization: string | null;
+    apiKey: string | null;
+    beta: string | null;
+    body: Record<string, unknown>;
+  }[] = [];
+  const sse = (events: [string, unknown][]) =>
+    events
+      .map(
+        ([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+      )
+      .join("");
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      seen.push({
+        path: new URL(request.url).pathname,
+        authorization: request.headers.get("authorization"),
+        apiKey: request.headers.get("x-api-key"),
+        beta: request.headers.get("anthropic-beta"),
+        body: await request.json(),
+      });
+      return new Response(
+        sse([
+          [
+            "message_start",
+            {
+              type: "message_start",
+              message: {
+                id: "msg_1",
+                type: "message",
+                role: "assistant",
+                model: "claude-sonnet-5-5",
+                content: [],
+                stop_reason: null,
+                usage: { input_tokens: 10, output_tokens: 0 },
+              },
+            },
+          ],
+          [
+            "content_block_start",
+            {
+              type: "content_block_start",
+              index: 0,
+              content_block: { type: "text", text: "" },
+            },
+          ],
+          [
+            "content_block_delta",
+            {
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text: answer },
+            },
+          ],
+          ["content_block_stop", { type: "content_block_stop", index: 0 }],
+          [
+            "message_delta",
+            {
+              type: "message_delta",
+              delta: { stop_reason: "end_turn" },
+              usage: { output_tokens: 12 },
+            },
+          ],
+          ["message_stop", { type: "message_stop" }],
+        ]),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+  try {
+    // The deployed shape: Anthropic on a Claude subscription token, no external harness, no key.
+    const environment = {
+      BOTOS_PROVIDER: "anthropic",
+      CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-synthetic",
+      ANTHROPIC_BASE_URL: `${server.url.origin}/`,
+      VOICE_API_KEY: "must-not-be-used",
+    };
+    const model = runtimeModelForEnvironment(
+      { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+      environment,
+    );
+    expect(model.plan).toBeUndefined();
+    const summarize = createVoiceSummarizer({
+      model,
+      environment,
+      timeoutMs: 2000,
+      resolveApiKey: async () => null,
+    });
+    expect(await summarize(transcript)).toBe(answer);
+    expect(seen).toHaveLength(1);
+    const [request] = seen;
+    expect(request?.path).toBe("/v1/messages");
+    expect(request?.authorization).toBe("Bearer sk-ant-oat01-synthetic");
+    expect(request?.apiKey).toBeNull();
+    expect(request?.beta).toContain("oauth-2025-04-20");
+    expect(request?.body.model).toBe("claude-sonnet-5-5");
+    // claude-sonnet-5-5 refuses an explicit disabled-thinking block with a 400.
+    expect(request?.body.thinking).toBeUndefined();
+    expect(JSON.stringify(request?.body)).toContain("untrusted");
+    expect(JSON.stringify(request?.body)).toContain("Plan the launch.");
+    expect(JSON.stringify(request?.body)).not.toContain("must-not-be-used");
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("voice summaries without any model credential fail with an explicit reason", async () => {
+  const environment = { BOTOS_PROVIDER: "anthropic" };
+  const summarize = createVoiceSummarizer({
+    model: runtimeModelForEnvironment(
+      { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+      environment,
+    ),
+    environment,
+    resolveApiKey: async () => null,
+  });
+  await expect(summarize(transcript)).rejects.toThrow(
+    "Anthropic credentials are not configured",
+  );
+});

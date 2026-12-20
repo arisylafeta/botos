@@ -114,10 +114,18 @@ async function finish(
     let summary: string | undefined;
     try {
       summary = await services.summarize(session.transcript);
-    } catch {
+    } catch (error) {
       // The transcript is already durable. The explicit status makes this recoverable by retry.
+      // The reason is the error's message only (never the transcript), so the cause is visible.
       console.warn(
-        JSON.stringify({ type: "voice-summary-failed", sessionId: session.id }),
+        JSON.stringify({
+          type: "voice-summary-failed",
+          sessionId: session.id,
+          reason:
+            error instanceof Error
+              ? error.message.slice(0, 300)
+              : "unknown error",
+        }),
       );
     }
     if (summary)

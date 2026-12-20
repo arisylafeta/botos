@@ -115,7 +115,14 @@ export function createOpenAiLiveProvider(
 ): VoiceProvider {
   return {
     transport: "webrtc",
-    async connect({ sdp, agentName, agentTitle, agentRole, signal }) {
+    async connect({
+      sdp,
+      agentName,
+      agentTitle,
+      agentRole,
+      recentChat,
+      signal,
+    }) {
       signal.throwIfAborted();
       if (!isVoiceSdp(sdp)) {
         throw new VoiceError("The voice service requires an audio SDP offer.");
@@ -124,6 +131,7 @@ export function createOpenAiLiveProvider(
         agentName,
         agentTitle,
         agentRole,
+        recentChat,
       });
       try {
         const response = await transport(

@@ -1,5 +1,6 @@
 import type { VoiceConfig } from "./config";
 import { createOpenAiLiveProvider } from "./live-provider";
+import type { RecentChatMessage } from "./prompts";
 
 export type VoiceConnection =
   | { transport: "webrtc"; sdp: string; sessionId?: string }
@@ -18,6 +19,8 @@ export interface VoiceProvider {
     agentTitle?: string;
     agentRole?: string;
     learningEnabled?: boolean;
+    /** Recent turns from the shared 1-on-1 chat thread, oldest first (live voice only). */
+    recentChat?: readonly RecentChatMessage[];
     userId: string;
     signal: AbortSignal;
   }): Promise<VoiceConnection>;
