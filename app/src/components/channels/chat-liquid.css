@@ -298,35 +298,30 @@
  * the few properties that make the surface and nothing else.
  */
 
-/* A person's own message: crisp high-contrast neutral pill/card. */
+/*
+ * A person's own message: frosted card glass with a faint tint of the skin's accent, so it reads
+ * as "mine" in every skin and theme without a hard-coded fill. Text is the skin's own foreground
+ * over a mostly-card fill, which keeps body copy at AA in light and dark alike.
+ */
 .chat-bubble-mine {
-  background: #18181b;
-  border: 1px solid rgb(0 0 0 / 0.08);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.08);
-  color: #ffffff;
-}
-.dark .chat-bubble-mine {
-  background: #26262b;
-  border-color: rgb(255 255 255 / 0.08);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
-    0 1px 2px rgb(0 0 0 / 0.24);
-  color: #f4f4f6;
-}
-
-/* A Bot's message: soft neutral matte card with clean typography. */
-.chat-bubble-bot {
-  background: #f3f3f5;
-  border: 1px solid rgb(0 0 0 / 0.05);
-  border-radius: var(--radius-card);
-  padding: 0.75rem 1rem;
+  background: color-mix(
+    in oklab,
+    var(--primary) 10%,
+    color-mix(in oklab, var(--card) 76%, transparent)
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-1);
   color: var(--foreground);
 }
-.dark .chat-bubble-bot {
-  background: #18181c;
-  border-color: rgb(255 255 255 / 0.06);
+
+/* Somebody else's message in a group: the transcript's card glass, the skin's own text. */
+.chat-bubble-bot {
+  background: var(--glass-card-fill);
+  border: 1px solid var(--glass-hairline);
+  border-radius: var(--radius-card);
+  padding: 0.75rem 1rem;
   color: var(--foreground);
 }
 
@@ -386,85 +381,5 @@
   [role="listbox"][aria-label="@ suggestions"],
   [role="listbox"][aria-label="/ suggestions"] {
     animation: none;
-  }
-}
-
-/*
- * A live voice turn's work under way: one calm pill in the Bot's own avatar colour
- * (`--bot-accent`, set from `useBotAvatarColor` on the live turns), a soft dot breathing beside
- * what it is doing, and the tools it has finished as quieter chips. In the transcript's flow, so a
- * tint and a rim rather than blur: glass stays on floating chrome. The colour is mixed toward the
- * canvas and the text toward `--foreground`, so any avatar hue reads in both themes.
- */
-.live-voice-pill,
-.live-voice-chip {
-  --live-accent: var(--bot-accent, var(--ring));
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  border-radius: 9999px;
-  font-size: 12px;
-  line-height: 16px;
-}
-.live-voice-pill {
-  gap: 8px;
-  padding: 4px 12px 4px 10px;
-  border: 1px solid color-mix(in oklch, var(--live-accent) 28%, transparent);
-  background: color-mix(
-    in oklch,
-    var(--live-accent) 12%,
-    color-mix(in oklch, var(--background) 80%, transparent)
-  );
-  box-shadow: var(--glass-highlight);
-  color: color-mix(in oklch, var(--live-accent) 22%, var(--foreground));
-}
-.live-voice-chip {
-  gap: 4px;
-  padding: 2px 8px 2px 6px;
-  border: 1px solid color-mix(in oklch, var(--live-accent) 16%, transparent);
-  background: color-mix(in oklch, var(--live-accent) 6%, transparent);
-  color: var(--muted-foreground);
-}
-.live-voice-chip > svg {
-  color: color-mix(in oklch, var(--live-accent) 70%, var(--foreground));
-}
-.live-voice-chip[data-failed] > svg {
-  color: var(--destructive);
-}
-
-.live-voice-dot {
-  /* A touch of foreground keeps pastel avatar hues visible on the light canvas. */
-  --live-dot: color-mix(in oklch, var(--live-accent) 82%, var(--foreground));
-  position: relative;
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--live-dot);
-}
-/* The halo breathes out from the dot: transform and opacity only. */
-.live-voice-dot::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--live-dot);
-  animation: live-voice-breathe 1.6s cubic-bezier(0.23, 1, 0.32, 1) infinite;
-}
-@keyframes live-voice-breathe {
-  0% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.6);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live-voice-dot::after {
-    animation: none;
-    opacity: 0;
   }
 }
