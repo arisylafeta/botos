@@ -1428,3 +1428,200 @@ describe("LiveSidebandSession tool events, generation fence, and transcript repl
     expect(joinedLogs).not.toContain("SECRET_BOT_REPLY");
   });
 });
+
+describe("live chat streaming SSE events", () => {
+  test("createPiVoiceBrainRunner forwards visible text and reasoning deltas to their hooks", async () => {
+    const runner = createPiVoiceBrainRunner(() => ({
+      run: () =>
+        new Observable<BaseEvent>((subscriber) => {
+          subscriber.next({
+            type: EventType.REASONING_MESSAGE_CONTENT,
+            messageId: "r1",
+            delta: "Weighing sources",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: "m1",
+            delta: "Slack Pro ",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.TEXT_MESSAGE_CONTENT,
+            messageId: "m1",
+            delta: "is $8.75.",
+          } as BaseEvent);
+          subscriber.next({
+            type: EventType.RUN_FINISHED,
+            threadId: "t1",
+            runId: "r1",
+          } as BaseEvent);
+          subscriber.complete();
+        }),
+    }));
+
+    const textDeltas: string[] = [];
+    const thinkingDeltas: string[] = [];
+    const finalText = await runner({
+      systemPrompt: "system",
+      userPrompt: "user",
+      signal: new AbortController().signal,
+      onFinding: () => {},
+      onTextDelta: (delta) => textDeltas.push(delta),
+      onThinkingDelta: (delta) => thinkingDeltas.push(delta),
+    });
+
+    expect(finalText).toBe("Slack Pro is $8.75.");
+    expect(textDeltas).toEqual(["Slack Pro ", "is $8.75."]);
+    expect(thinkingDeltas).toEqual(["Weighing sources"]);
+  });
+
+  test("emits delegation_start, one thinking marker per burst, brain_delta, tool_end, and delegation_done in order", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const session = new LiveSidebandSession({
+      callId: "call-stream-1",
+      ownerUserId: "user-1",
+      sessionId: "sess_stream_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: async (input) => {
+        input.onThinkingDelta?.("let me think");
+        input.onThinkingDelta?.(" harder");
+        input.onToolStart?.("web_search");
+        input.onToolEnd?.({ toolName: "web_search", durationMs: 5 });
+        input.onThinkingDelta?.("reading results");
+        input.onTextDelta?.("Slack Pro ");
+        input.onTextDelta?.("is $8.75.");
+        return "Slack Pro is $8.75.";
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    server.sendTo(ws, {
+      type: "session.input_transcript.delta",
+      delta: "Compare Slack pricing",
+    });
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-stream-1" },
+    });
+    await waitForCondition(
+      () => events.some((e) => e.kind === "delegation_done"),
+      2_000,
+      "delegation_done",
+    );
+
+    const streamed = events.filter(
+      (e) =>
+        e.kind !== "state" &&
+        e.kind !== "transcript" &&
+        !(e.kind === "commentary" && !e.final),
+    );
+    expect(streamed).toEqual([
+      {
+        kind: "delegation_start",
+        delegationId: "del-stream-1",
+        userText: "Compare Slack pricing",
+      },
+      { kind: "thinking", delegationId: "del-stream-1" },
+      { kind: "tool", toolName: "web_search", delegationId: "del-stream-1" },
+      {
+        kind: "tool_end",
+        toolName: "web_search",
+        delegationId: "del-stream-1",
+      },
+      { kind: "thinking", delegationId: "del-stream-1" },
+      {
+        kind: "brain_delta",
+        delegationId: "del-stream-1",
+        delta: "Slack Pro ",
+      },
+      { kind: "brain_delta", delegationId: "del-stream-1", delta: "is $8.75." },
+      {
+        kind: "commentary",
+        text: "Slack Pro is $8.75.",
+        final: true,
+        delegationId: "del-stream-1",
+      },
+      {
+        kind: "delegation_done",
+        delegationId: "del-stream-1",
+        status: "done",
+      },
+    ]);
+  });
+
+  test("drops streaming events from a superseded delegation and reports brain errors as delegation_done error", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+
+    const inputs: VoiceBrainInput[] = [];
+    const rejecters: Array<(error: Error) => void> = [];
+    const session = new LiveSidebandSession({
+      callId: "call-stream-2",
+      ownerUserId: "user-1",
+      sessionId: "sess_stream_2",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner: (input) => {
+        inputs.push(input);
+        return new Promise<string>((_resolve, reject) => {
+          rejecters.push(reject);
+        });
+      },
+    });
+    cleanupFns.push(() => session.close());
+
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((ev) => events.push(ev));
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-old" },
+    });
+    await waitForCondition(() => inputs.length === 1, 2_000, "gen 1");
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-new" },
+    });
+    await waitForCondition(() => inputs.length === 2, 2_000, "gen 2");
+
+    inputs[0]!.onTextDelta?.("stale words");
+    inputs[0]!.onThinkingDelta?.("stale thought");
+    inputs[0]!.onToolEnd?.({ toolName: "web_search", durationMs: 1 });
+    inputs[1]!.onTextDelta?.("fresh words");
+    rejecters[1]!(new Error("upstream failed"));
+
+    await waitForCondition(
+      () => events.some((e) => e.kind === "delegation_done"),
+      2_000,
+      "delegation_done",
+    );
+
+    const stale = events.filter(
+      (e) => "delegationId" in e && e.delegationId === "del-old",
+    );
+    expect(stale).toEqual([
+      { kind: "delegation_start", delegationId: "del-old", userText: "" },
+    ]);
+    expect(events).toContainEqual({
+      kind: "brain_delta",
+      delegationId: "del-new",
+      delta: "fresh words",
+    });
+    expect(events).toContainEqual({
+      kind: "delegation_done",
+      delegationId: "del-new",
+      status: "error",
+    });
+  });
+});

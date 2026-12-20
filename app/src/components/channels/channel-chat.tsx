@@ -42,6 +42,7 @@ import {
   takeFirstMessage,
   transcriptMessages,
 } from "@/components/channels/transcript-messages";
+import { LiveVoiceTurns } from "@/components/channels/live-voice-turns";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import { HandoffResumeNotice } from "@/components/computer/handoff-resume-notice";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
@@ -130,6 +131,7 @@ import {
   voiceArchiveContext,
   withVoiceChats,
 } from "@/lib/voice/archive";
+import { visibleLiveTurns } from "@/lib/voice/live-turns";
 import { useVoiceCall } from "@/lib/voice/use-voice-call";
 import { queryClient } from "@/query-client";
 import { newId } from "../../lib/new-id";
@@ -1823,6 +1825,13 @@ export function ChannelChat({
       return answer;
     },
   });
+  // The running call's exchanges, at the end of the transcript while they happen. Only the newest
+  // thread messages are compared: a stored voice answer lands at the end, never further back.
+  const liveTurns = call.state.liveTurns
+    ? visibleLiveTurns(call.state.liveTurns, agent.messages.slice(-12))
+    : [];
+  const liveVoiceTurns =
+    liveTurns.length > 0 ? <LiveVoiceTurns turns={liveTurns} /> : null;
   const stopTask = () => {
     awaitingReply.current = false;
     stopEpoch.current++;
@@ -2139,8 +2148,11 @@ export function ChannelChat({
             }
             composerPlaceholder={workingStep ? STEER_PLACEHOLDER : undefined}
             working={
-              agent.isRunning || turnsInFlight > 0 ? null : (
+              agent.isRunning || turnsInFlight > 0 ? (
+                liveVoiceTurns
+              ) : (
                 <>
+                  {liveVoiceTurns}
                   {readingAnswer ? (
                     <ProgressRow
                       label={`${botName} is reading your answer…`}

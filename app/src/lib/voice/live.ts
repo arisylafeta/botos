@@ -35,6 +35,31 @@ export type LiveVoiceEvent =
   | {
       kind: "transcript";
       entry: LiveTranscriptEntry;
+    }
+  | {
+      kind: "delegation_start";
+      delegationId: string;
+      userText: string;
+    }
+  | {
+      kind: "thinking";
+      delegationId: string;
+    }
+  | {
+      kind: "brain_delta";
+      delegationId: string;
+      delta: string;
+    }
+  | {
+      kind: "tool_end";
+      toolName: string;
+      delegationId: string;
+      error?: boolean;
+    }
+  | {
+      kind: "delegation_done";
+      delegationId: string;
+      status: "done" | "error";
     };
 
 export type LiveVoiceConfig = {
@@ -138,7 +163,7 @@ const LIVE_VOICE_STATES = new Set<LiveVoiceState>([
   "ERROR",
 ]);
 
-function parseSseData(block: string): LiveVoiceEvent | null {
+export function parseSseData(block: string): LiveVoiceEvent | null {
   const dataLines: string[] = [];
   for (const rawLine of block.split(/\r?\n/)) {
     if (!rawLine || rawLine.startsWith(":")) continue;
@@ -222,6 +247,63 @@ function parseSseData(block: string): LiveVoiceEvent | null {
             role: entry.role,
             text: entry.text,
           },
+        };
+      }
+      case "delegation_start": {
+        if (
+          typeof record.delegationId !== "string" ||
+          typeof record.userText !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "delegation_start",
+          delegationId: record.delegationId,
+          userText: record.userText,
+        };
+      }
+      case "thinking": {
+        if (typeof record.delegationId !== "string") return null;
+        return { kind: "thinking", delegationId: record.delegationId };
+      }
+      case "brain_delta": {
+        if (
+          typeof record.delegationId !== "string" ||
+          typeof record.delta !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "brain_delta",
+          delegationId: record.delegationId,
+          delta: record.delta,
+        };
+      }
+      case "tool_end": {
+        if (
+          typeof record.toolName !== "string" ||
+          typeof record.delegationId !== "string"
+        ) {
+          return null;
+        }
+        return {
+          kind: "tool_end",
+          toolName: record.toolName,
+          delegationId: record.delegationId,
+          ...(record.error === true ? { error: true } : {}),
+        };
+      }
+      case "delegation_done": {
+        if (
+          typeof record.delegationId !== "string" ||
+          (record.status !== "done" && record.status !== "error")
+        ) {
+          return null;
+        }
+        return {
+          kind: "delegation_done",
+          delegationId: record.delegationId,
+          status: record.status,
         };
       }
       default:

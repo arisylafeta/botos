@@ -9,6 +9,7 @@ import type {
   LiveVoiceEvent,
   LiveVoiceSessionHandle,
 } from "./live";
+import { applyLiveTurnEvent } from "./live-turns";
 import type { VoiceState } from "./session";
 
 export type VoiceCallSession = {
@@ -224,6 +225,9 @@ export class LiveVoiceWidgetSession implements VoiceCallSession {
   };
 
   private handleEvent(event: LiveVoiceEvent) {
+    const turns = this.state.liveTurns ?? [];
+    const liveTurns = applyLiveTurnEvent(turns, event);
+    if (liveTurns !== turns) this.update({ liveTurns });
     switch (event.kind) {
       case "transcript": {
         this.entries.set(event.entry.seq, event.entry);

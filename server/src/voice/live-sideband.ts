@@ -46,6 +46,37 @@ export type LiveSidebandEvent =
   | {
       kind: "transcript";
       entry: TranscriptEntry;
+    }
+  /** A Pi brain turn started for the user's latest spoken request. */
+  | {
+      kind: "delegation_start";
+      delegationId: string;
+      userText: string;
+    }
+  /**
+   * Pi started (or resumed) reasoning. Deliberately carries no reasoning text: the chat only
+   * draws a "Thinking…" pill, so the raw chain of thought never leaves the server.
+   */
+  | {
+      kind: "thinking";
+      delegationId: string;
+    }
+  /** A streamed chunk of Pi's visible answer text. */
+  | {
+      kind: "brain_delta";
+      delegationId: string;
+      delta: string;
+    }
+  | {
+      kind: "tool_end";
+      toolName: string;
+      delegationId: string;
+      error?: boolean;
+    }
+  | {
+      kind: "delegation_done";
+      delegationId: string;
+      status: "done" | "error";
     };
 
 export type LiveSidebandListener = (event: LiveSidebandEvent) => void;
@@ -67,6 +98,10 @@ export type VoiceBrainInput = {
     durationMs: number;
     error?: string;
   }) => void;
+  /** Optional hook for each streamed chunk of the brain's visible answer text. */
+  onTextDelta?: (delta: string) => void;
+  /** Optional hook for each streamed chunk of the brain's reasoning (never forwarded verbatim). */
+  onThinkingDelta?: (delta: string) => void;
 };
 
 export type VoiceBrainRunner = (input: VoiceBrainInput) => Promise<string>;
@@ -501,6 +536,14 @@ export function createPiVoiceBrainRunner(
               const delta = (event as { delta?: unknown }).delta;
               if (typeof delta === "string" && delta.length > 0) {
                 currentSpan += delta;
+                input.onTextDelta?.(delta);
+              }
+              break;
+            }
+            case EventType.REASONING_MESSAGE_CONTENT: {
+              const delta = (event as { delta?: unknown }).delta;
+              if (typeof delta === "string" && delta.length > 0) {
+                input.onThinkingDelta?.(delta);
               }
               break;
             }
@@ -634,6 +677,9 @@ export function createPiVoiceBrainRunner(
                 handleEvent(event);
               },
               onTextMessageEndEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onReasoningMessageContentEvent: ({ event }) => {
                 handleEvent(event);
               },
               onToolCallStartEvent: ({ event }) => {
@@ -1491,6 +1537,11 @@ export class LiveSidebandSession {
     };
     this.active = activeDelegation;
 
+    this.emit({
+      kind: "delegation_start",
+      delegationId,
+      userText: spokenUserText,
+    });
     this.setState("THINKING");
 
     const systemPrompt = loadVoicePrompt("live-brain-system", this.profile);
@@ -1555,6 +1606,10 @@ export class LiveSidebandSession {
     };
 
     const pendingTools: Array<{ toolName: string; startedAt: number }> = [];
+    const isCurrent = () =>
+      !this.tornDown && gen === this.generation && !abort.signal.aborted;
+    // One `thinking` marker per reasoning burst: re-armed once visible text or a tool interrupts it.
+    let thinkingAnnounced = false;
 
     emitVoiceTrace({
       type: "live-voice-delegation-start",
@@ -1573,6 +1628,7 @@ export class LiveSidebandSession {
         if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
           return;
         }
+        thinkingAnnounced = false;
         pendingTools.push({ toolName, startedAt: this.now() });
         emitVoiceTrace({
           type: "live-voice-tool-start",
@@ -1595,6 +1651,23 @@ export class LiveSidebandSession {
           pendingTools.splice(idx, 1);
         }
         delegationTrace.recordToolCall(info);
+        if (!isCurrent()) return;
+        this.emit({
+          kind: "tool_end",
+          toolName: info.toolName,
+          delegationId,
+          ...(info.error ? { error: true } : {}),
+        });
+      },
+      onTextDelta: (delta) => {
+        if (!isCurrent()) return;
+        thinkingAnnounced = false;
+        this.emit({ kind: "brain_delta", delegationId, delta });
+      },
+      onThinkingDelta: () => {
+        if (!isCurrent() || thinkingAnnounced) return;
+        thinkingAnnounced = true;
+        this.emit({ kind: "thinking", delegationId });
       },
     }).then(
       (finalText) => {
@@ -1662,6 +1735,7 @@ export class LiveSidebandSession {
             delegationId,
           });
         }
+        this.emit({ kind: "delegation_done", delegationId, status: "done" });
 
         delegationTrace.end({
           ...(getTtfcMs() !== undefined ? { ttfcMs: getTtfcMs() } : {}),
@@ -1729,6 +1803,7 @@ export class LiveSidebandSession {
           durationMs,
           error: safeError,
         });
+        this.emit({ kind: "delegation_done", delegationId, status: "error" });
         this.emit({
           kind: "state",
           state: "ERROR",

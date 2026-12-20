@@ -135,6 +135,56 @@ describe("LiveVoiceWidgetSession", () => {
     ]);
   });
 
+  test("streams the live turn into liveTurns while connected and clears it when the call ends", async () => {
+    const fixture = setupFixture();
+    await fixture.session.start();
+    expect(fixture.session.getSnapshot().liveTurns).toBeUndefined();
+
+    let notified = 0;
+    const unsubscribe = fixture.session.subscribe(() => notified++);
+    fixture.emit({
+      kind: "transcript",
+      entry: { seq: 1, role: "user", text: "Find flights" },
+    });
+    fixture.emit({
+      kind: "delegation_start",
+      delegationId: "del-1",
+      userText: "Find flights",
+    });
+    fixture.emit({
+      kind: "tool",
+      toolName: "web_search",
+      delegationId: "del-1",
+    });
+    expect(fixture.session.getSnapshot().liveTurns).toMatchObject([
+      {
+        userText: "Find flights",
+        phase: "THINKING",
+        activity: "Using web search…",
+      },
+    ]);
+
+    fixture.emit({
+      kind: "brain_delta",
+      delegationId: "del-1",
+      delta: "Two options.",
+    });
+    expect(fixture.session.getSnapshot().liveTurns?.[0]).toMatchObject({
+      phase: "PARTIAL",
+      text: "Two options.",
+    });
+
+    // An event that changes no turn does not notify for liveTurns.
+    const before = notified;
+    fixture.emit({ kind: "thinking", delegationId: "stale" });
+    expect(notified).toBe(before);
+    unsubscribe();
+
+    fixture.session.end();
+    expect(fixture.session.getSnapshot().liveTurns).toBeUndefined();
+    expect(fixture.archived).toHaveLength(1);
+  });
+
   test("maps live voice states, commentary, and tool events", async () => {
     const fixture = setupFixture();
     try {

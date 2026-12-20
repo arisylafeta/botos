@@ -1,5 +1,6 @@
 import type { SaveVoiceSessionInput } from "@openbot/shared/voice-session";
 import { closingOf, openingOf } from "./cut";
+import type { LiveVoiceTurn } from "./live-turns";
 import { VOICE_CONTEXT_ITEM_ID, VoiceTranscript } from "./transcript";
 import type { ConnectVoice, VoiceConnection, VoiceEvent } from "./types";
 
@@ -15,6 +16,8 @@ export type VoiceState = {
   error?: string;
   stream?: MediaStream;
   output?: MediaStream;
+  /** Native live calls only: this call's exchanges, drawn into the chat as they happen. */
+  liveTurns?: readonly LiveVoiceTurn[];
 };
 const idle: VoiceState = {
   phase: "idle",
