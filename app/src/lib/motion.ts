@@ -57,3 +57,20 @@ export const gentle = {
 } as const;
 
 export const spring = { snappy, smooth, gentle } as const;
+
+/** The CSS `--ease-out` curve (`liquid.css`), for motion that must match a CSS transition beside it. */
+export const EASE_OUT_CSS = [0.22, 1, 0.36, 1] as const;
+
+/**
+ * A side panel arriving: the split track and the pane inside it. Damping ratio ≈ 0.98, so it settles
+ * without overshoot, and a spring retargets from the live value and velocity when interrupted.
+ */
+export const panelOpen = {
+  type: "spring",
+  stiffness: 420,
+  damping: 38,
+  mass: 0.9,
+} as const;
+
+/** A side panel leaving: crisper than its arrival, so the room goes back to the main pane quickly. */
+export const panelClose = { duration: 0.18, ease: EASE_OUT_CSS } as const;

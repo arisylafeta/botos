@@ -38,6 +38,11 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
 const INSET_CLASSES =
   "data-[variant=inset]:rounded-float data-[side=right]:data-[variant=inset]:inset-y-2 data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:h-auto data-[side=left]:data-[variant=inset]:inset-y-2 data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:h-auto data-[side=top]:data-[variant=inset]:inset-x-2 data-[side=top]:data-[variant=inset]:top-2 data-[side=bottom]:data-[variant=inset]:inset-x-2 data-[side=bottom]:data-[variant=inset]:bottom-2";
 
+/*
+ * Both ways on the strong `--ease-out` curve (`ease-out` here): 260ms in, 190ms out. A sheet that
+ * leaves with `ease-in` hangs on screen for the first half of its exit, exactly when the person has
+ * already moved on. CSS transitions retarget from the live value, so a reopen mid-close turns around.
+ */
 function SheetContent({
   className,
   children,
@@ -59,7 +64,7 @@ function SheetContent({
         data-side={side}
         data-variant={variant}
         className={cn(
-          "liquid-float-solid fixed z-50 flex flex-col gap-4 bg-clip-padding text-sm transition-[opacity,translate] duration-slow ease-out data-ending-style:opacity-0 data-ending-style:duration-exit data-ending-style:ease-in data-starting-style:opacity-0 motion-reduce:translate-none! motion-reduce:duration-[120ms]",
+          "liquid-float-solid fixed z-50 flex flex-col gap-4 bg-clip-padding text-sm transition-[opacity,translate] duration-[260ms] ease-out data-ending-style:opacity-0 data-ending-style:duration-[190ms] data-starting-style:opacity-0 motion-reduce:translate-none! motion-reduce:duration-[120ms]",
           "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[92svh] data-[side=bottom]:data-ending-style:translate-y-10 data-[side=bottom]:data-starting-style:translate-y-10",
           "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:data-ending-style:-translate-x-10 data-[side=left]:data-starting-style:-translate-x-10 data-[side=left]:sm:max-w-sm",
           "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:data-ending-style:translate-x-10 data-[side=right]:data-starting-style:translate-x-10 data-[side=right]:sm:max-w-sm",

@@ -264,7 +264,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-base ease-in-out motion-reduce:transition-none",
+          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-[260ms] ease-out motion-reduce:transition-none",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -276,7 +276,8 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-base ease-in-out motion-reduce:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          // Slides on `translate` rather than `left`/`right`, so the moving sheet never re-lays itself out.
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[translate,width] duration-[260ms] ease-out motion-reduce:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -293,7 +294,8 @@ function Sidebar({
            * the content panel: the same radius as the panel, so the two read as a pair.
            */
           className={cn(
-            "flex size-full flex-col overflow-hidden",
+            // Dissolves as it slides away, faster than it travels, so it never clips off hard at the edge.
+            "flex size-full flex-col overflow-hidden transition-opacity duration-[260ms] ease-out group-data-[collapsible=offcanvas]:opacity-0 group-data-[collapsible=offcanvas]:duration-[190ms] motion-reduce:transition-none",
             variant === "inset"
               ? "liquid-rail rounded-panel"
               : "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GlassIconButton } from "@/components/liquid";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { DURATION, EASE_IN, EASE_OUT, smooth } from "@/lib/motion";
+import { panelClose, panelOpen } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
  * The open/closed state belongs to the caller, in practice a search parameter, so opening a detail
  * is a real navigation: it survives a reload, it can be linked to, and Back closes it.
  *
- * Beside the main pane it is a frosted drawer, 8px in from the panel's edge. Its room is given and
- * taken back in one step, so the main pane is laid out once per open or close, and only the drawer's
- * opacity and transform animate. Closing, it fades over the main pane that has already grown back.
+ * Beside the main pane it is a split pane whose room springs open and closed, so the main pane glides
+ * aside in step with it. The pane itself keeps its open width throughout and slides in whole, so its
+ * content never reflows; it fades and settles from a slight offset and scale as it arrives.
  *
  * A SHEET COVERS THE MAIN PANE, so whatever there is waiting on the person (`waiting`, an approval
  * card) is drawn at the top of the sheet as well. A Bot's screen opens itself while the Bot works,
@@ -24,10 +24,6 @@ import { cn } from "@/lib/utils";
 
 const DEFAULT_DETAIL_WIDTH = 360;
 const MIN_MAIN_WIDTH = 400;
-
-/** The pane slides this far as it fades. Small: it arrives, it does not travel. */
-const PANE_OFFSET = "translateX(16px)";
-const CONTENT_OFFSET = "translateY(4px)";
 
 export function DetailPanel({
   open,
@@ -120,7 +116,7 @@ function DetailDrawer({
   detail?: ReactNode;
   width: number;
 }) {
-  // Reduced motion keeps the fade, which explains the change, and drops the movement.
+  // Reduced motion snaps between the two states: no travel, no fade.
   const shouldReduceMotion = useReducedMotion();
   /*
    * Hidden outright once the way out has finished, so a closed drawer costs no blur and nothing in
@@ -129,37 +125,54 @@ function DetailDrawer({
   const [gone, setGone] = useState(!open);
   if (open && gone) setGone(false);
 
+  /*
+   * What the pane showed while open, held through the way out. Callers derive `detail`, `title` and
+   * the width from the open state, so on close they can switch to something else (or to nothing),
+   * and the leaving pane would change its content, or squeeze, mid-slide.
+   */
+  const shown = useRef({ detail, title, width });
+  if (open) shown.current = { detail, title, width };
+  const pane = shown.current;
+
+  const transition = shouldReduceMotion
+    ? { duration: 0 }
+    : open
+      ? panelOpen
+      : panelClose;
+  const resting = open || shouldReduceMotion;
+
   return (
-    // Full-bleed opaque right-hand split pane (Grok Bot style): never transparent, never overlaps chat.
-    <div
+    /*
+     * Two layers. The track gives the main pane its room back a frame at a time, so the chat glides
+     * aside in step with the pane. The pane inside is fixed at its open width and pinned to the
+     * track's right edge, so it slides in whole: its content never reflows during the motion.
+     */
+    <motion.div
+      animate={{ width: open ? pane.width : 0 }}
       className="relative shrink-0 overflow-hidden"
-      style={{ width: open ? width : 0 }}
+      data-slot="detail-track"
+      // No entry animation on first paint: URL-opened panels should appear as initial state.
+      initial={false}
+      onAnimationComplete={() => {
+        if (!open) setGone(true);
+      }}
+      transition={transition}
     >
       <motion.div
         animate={{
           opacity: open ? 1 : 0,
-          transform:
-            open || shouldReduceMotion ? "translateX(0px)" : PANE_OFFSET,
+          x: resting ? 0 : 24,
+          scale: resting ? 1 : 0.985,
         }}
         className={cn(
-          "absolute inset-y-0 right-0 flex flex-col overflow-hidden border-l border-sidebar-border/60 bg-sidebar",
+          "absolute inset-y-0 right-0 flex origin-right flex-col overflow-hidden border-l border-sidebar-border/60 bg-sidebar",
           gone && "invisible",
         )}
         data-slot="detail-pane"
         inert={!open}
-        // No entry animation on first paint: URL-opened panels should appear as initial state.
         initial={false}
-        onAnimationComplete={() => {
-          if (!open) setGone(true);
-        }}
-        style={{ width }}
-        transition={
-          shouldReduceMotion
-            ? { duration: DURATION.fast, ease: EASE_OUT }
-            : open
-              ? smooth
-              : { duration: DURATION.exit, ease: EASE_IN }
-        }
+        style={{ width: pane.width }}
+        transition={transition}
       >
         {/* Rendered for the whole animation, so the way out is available immediately. */}
         <div
@@ -170,7 +183,7 @@ function DetailDrawer({
             className="flex w-full min-w-0 items-center gap-1.5 font-semibold text-sm"
             data-slot="detail-pane-title"
           >
-            {title}
+            {pane.title}
           </div>
           <GlassIconButton
             aria-label="Close details"
@@ -179,22 +192,13 @@ function DetailDrawer({
           />
         </div>
         {/*
-         * Unmount while closed so dismissed form state and detail queries do not remain active.
+         * Kept through the way out so the pane leaves with its content, then unmounted so dismissed
+         * form state and detail queries do not remain active.
          */}
-        {open ? (
-          <motion.div
-            animate={{ opacity: 1, transform: "translateY(0px)" }}
-            className="min-h-0 flex-1 overflow-y-auto"
-            initial={{
-              opacity: 0,
-              transform: shouldReduceMotion ? "none" : CONTENT_OFFSET,
-            }}
-            transition={{ duration: DURATION.base, ease: EASE_OUT }}
-          >
-            {detail}
-          </motion.div>
-        ) : null}
+        {gone ? null : (
+          <div className="min-h-0 flex-1 overflow-y-auto">{pane.detail}</div>
+        )}
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
