@@ -60,5 +60,7 @@ extension/**/*.pem
 # The folder scripts/start.sh mounts into the server's container for a model sign-in file.
 .openbot/
 
-# Local agent personas, sprint prompts, and reviewer overrides (untracked)
+# Local agent personas and sprint prompts (untracked; keep repo-level reviewers tracked)
 .agents/
+!.agents/reviewers/
+!.agents/reviewers/**

@@ -41,7 +41,7 @@ Clients (app/, desktop/, mobile/, extension/)
 - If the same agent mistake happens twice, fix it structurally via the `correct` skill (architecture → types → lint → test → docs).
 
 ## 7. UI Design & Liquid Glass Guardrails
-- **`DESIGN.md` is the UI contract:** Every agent touching `app/src/` must read [DESIGN.md](../DESIGN.md) and `.claude/skills/openbot-liquid-design/SKILL.md` before editing.
+- **`DESIGN.md` is the UI contract:** Every agent touching `app/src/` must read [DESIGN.md](../DESIGN.md) before editing.
 - **Restraint over decoration:** Keep the canvas calm and neutral (no heavy multi-corner background gradients by default). Reserve Liquid Glass for floating controls (header pills, composer, menus, popovers), never stack glass-on-glass, and keep buttons strictly **circles** or **pills** (`rounded-full`).
 - **Legible floating menus:** Text-heavy dropdowns and popovers must use dense tinted glass (`86%–92%` dark / `84%–88%` light + strong blur + specular rim + shadow) so underlying text never bleeds through.
 - **Never edit vendored `app/src/components/liquid-glass/`:** Customize only via CSS tokens, `app/src/liquid.css`, or wrappers in `app/src/components/liquid/`.
