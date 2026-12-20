@@ -28,12 +28,12 @@ import {
   GlassIconButton,
   Loading,
   PrimaryButton,
+  SearchField,
   SecondaryGlassButton,
   SegmentedTabs,
   ShimmerBar,
   ShimmerText,
 } from "@/components/liquid";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,7 +74,6 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { SKINS } from "@/skins/registry";
 import { setSkin, useSkinId } from "@/skins/store";
 import { SKIN_IDS, type SkinId } from "@/skins/types";
@@ -84,7 +83,6 @@ export const Route = createFileRoute("/_authed/settings/ui-kit")({
 });
 
 function UiKitShowcase() {
-  const glassTheme = useGlassTheme();
   const { theme, setTheme } = useTheme();
   const skin = useSkinId();
   const [tab, setTab] = useState("overview");
@@ -361,11 +359,10 @@ function UiKitShowcase() {
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <GlassInput
-              key={glassTheme}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Liquid Glass search..."
-              start={<IconSearch className="size-4" stroke={1.75} />}
+            <SearchField
+              aria-label="Search preview"
+              onValueChange={setSearch}
+              placeholder="Search…"
               value={search}
             />
             <Input placeholder="Frosted text field..." />

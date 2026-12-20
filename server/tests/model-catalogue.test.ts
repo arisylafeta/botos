@@ -551,6 +551,100 @@ describe("the default and the thinking levels, from the providers' own data", ()
     );
   });
 
+  /*
+   * A Claude sign-in on the built-in Pi runtime: CLAUDE_CODE_OAUTH_TOKEN and no harness, so no plan
+   * and the source is plain `anthropic`. Sent as `x-api-key` the token was refused with 401, nothing
+   * was listed, and the deployment had no model to pick.
+   */
+  const builtInClaude = { CLAUDE_CODE_OAUTH_TOKEN: OAUTH };
+
+  test("a Claude sign-in on the built-in runtime lists with its OAuth token as a bearer", async () => {
+    expect(planModelForEnvironment(builtInClaude)).toBeUndefined();
+    const { fetcher, calls } = await anthropicForPlan();
+    const lines: string[] = [];
+    const catalogue = createModelCatalogue({
+      model: { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+      apiKey: async () => null,
+      environment: builtInClaude,
+      fetch: fetcher,
+      log: (line) => lines.push(line),
+    });
+    const read = await catalogue.read();
+    expect(read.source).toBe("anthropic");
+    expect(read.choosable).toBe(true);
+    expect(read.models.length).toBeGreaterThan(1);
+    expect(lines.filter((line) => line.includes("model-list"))).toEqual([]);
+    const asked = calls.filter((call) => call.url.includes("anthropic.com"));
+    expect(asked.length).toBeGreaterThan(0);
+    for (const call of asked) {
+      expect(call.headers.authorization).toBe(`Bearer ${OAUTH}`);
+      expect(call.headers["anthropic-beta"]).toBe("oauth-2025-04-20");
+      expect(call.headers["x-api-key"]).toBeUndefined();
+    }
+  });
+
+  test("a resolved key that is a Claude OAuth token goes as a bearer, an API key as x-api-key", async () => {
+    const { fetcher, calls } = provider({ data: [] });
+    for (const key of ["sk-ant-oat01-synthetic", "sk-ant-api03-synthetic"]) {
+      calls.length = 0;
+      await createModelCatalogue({
+        model: { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+        apiKey: async () => key,
+        environment: {},
+        fetch: fetcher,
+        capabilitiesUrl: null,
+        log: () => undefined,
+      }).read();
+      const headers = calls[0]?.headers ?? {};
+      if (key.includes("oat")) {
+        expect(headers.authorization).toBe(`Bearer ${key}`);
+        expect(headers["anthropic-beta"]).toBe("oauth-2025-04-20");
+        expect(headers["x-api-key"]).toBeUndefined();
+      } else {
+        expect(headers["x-api-key"]).toBe(key);
+        expect(headers.authorization).toBeUndefined();
+      }
+    }
+  });
+
+  test("a Claude sign-in on the built-in runtime that Anthropic will not list still picks among Claude's models", async () => {
+    const { fetcher } = provider(
+      { type: "error", error: { type: "authentication_error" } },
+      401,
+    );
+    const lines: string[] = [];
+    const read = await createModelCatalogue({
+      model: { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+      apiKey: async () => null,
+      environment: builtInClaude,
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: (line) => lines.push(line),
+    }).read();
+    expect(read.choosable).toBe(true);
+    expect(read.models.map((model) => model.id).sort()).toEqual([
+      "claude-haiku-5-5",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+    ]);
+    expect(lines).toContain(
+      JSON.stringify({ type: "model-list-fallback", source: "anthropic" }),
+    );
+  });
+
+  test("an Anthropic API key that cannot list gets no Claude stand-ins", async () => {
+    const { fetcher } = provider({ error: "down" }, 503);
+    const read = await createModelCatalogue({
+      model: { provider: "anthropic", defaultModel: "claude-sonnet-5-5" },
+      apiKey: async () => "sk-ant-api03-synthetic",
+      environment: {},
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: () => undefined,
+    }).read();
+    expect(read.choosable).toBe(false);
+  });
+
   test("a model nothing describes yet is still listed, on its own default effort", async () => {
     const listing = await fixture("openai-models.json");
     listing.data.push({
@@ -1233,10 +1327,45 @@ describe("the catalogue a deployment offers", () => {
       "gpt-4o",
     ]);
     // An admin taking every model away leaves the default, and nothing to pick.
-    allowlist = { enabled: false, models: [] };
+    allowlist = { enabled: true, models: [] };
     const read = await catalogue.read();
     expect(read.models.map((model) => model.id)).toEqual(["gpt-5.5"]);
     expect(read.choosable).toBe(false);
+    expect(read.exposure).toBe("allowed");
+  });
+
+  test("a team whose admin enforces no allowlist picks from everything listed", async () => {
+    const { fetcher } = provider(
+      openAIListing(["gpt-4o", "gpt-5.5", "gpt-6-sol"]),
+    );
+    // The setting's default: off, nothing allowed yet. It once left every team on the default alone.
+    let allowlist = { enabled: false, models: [] as string[] };
+    const catalogue = createModelCatalogue({
+      model: { provider: "openai", defaultModel: "gpt-5.5" },
+      apiKey: async () => KEY,
+      environment: {},
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      allowlist: () => allowlist,
+    });
+    const off = await catalogue.read();
+    expect(off.models.map((model) => model.id)).toEqual([
+      "gpt-6-sol",
+      "gpt-5.5",
+      "gpt-4o",
+    ]);
+    expect(off.choosable).toBe(true);
+    expect(off.exposure).toBe("all");
+    expect(await catalogue.allows("gpt-4o")).toBe(true);
+    // The admin's page still shows the allowlist's controls for a team.
+    expect((await catalogue.available()).exposure).toBe("allowed");
+
+    // Turned on, it narrows at once: the default and what is allowed.
+    allowlist = { enabled: true, models: ["openai/gpt-4o"] };
+    const on = await catalogue.read();
+    expect(on.models.map((model) => model.id)).toEqual(["gpt-5.5", "gpt-4o"]);
+    expect(on.exposure).toBe("allowed");
+    expect(await catalogue.allows("gpt-6-sol")).toBe(false);
   });
 
   test("a team gets the default only until an admin allows a model, and then picks among those", async () => {
@@ -1250,8 +1379,7 @@ describe("the catalogue a deployment offers", () => {
       environment: {},
       fetch: fetcher,
       capabilitiesUrl: null,
-      // Whether "Only allowed models" is on is the gate's business; the picker reads the list.
-      allowlist: () => ({ enabled: false, models: allowed }),
+      allowlist: () => ({ enabled: true, models: allowed }),
     });
     const before = await catalogue.read();
     expect(before.exposure).toBe("allowed");

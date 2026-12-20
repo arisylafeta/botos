@@ -9,15 +9,44 @@ export interface SidebarSection {
   channelIds: string[];
 }
 
+/**
+ * Which part of the roster the sidebar shows: everything, one built-in view, or one custom section
+ * (`section:<id>`). A filter naming a section that no longer exists reads as `all`.
+ */
+export type SidebarFilter =
+  | "all"
+  | "direct"
+  | "groups"
+  | "pinned"
+  | `section:${string}`;
+
 export interface SidebarSectionsState {
   sections: SidebarSection[];
   collapsed: Record<string, boolean>;
+  filter: SidebarFilter;
 }
 
 const DEFAULT_STATE: SidebarSectionsState = {
   sections: [],
   collapsed: { hidden: true },
+  filter: "all",
 };
+
+function normalizeFilter(
+  value: unknown,
+  sections: SidebarSection[],
+): SidebarFilter {
+  if (value === "direct" || value === "groups" || value === "pinned") {
+    return value;
+  }
+  if (typeof value === "string" && value.startsWith("section:")) {
+    const id = value.slice("section:".length);
+    if (sections.some((section) => section.id === id)) {
+      return `section:${id}`;
+    }
+  }
+  return "all";
+}
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
@@ -69,7 +98,11 @@ function normalizeState(parsed: unknown): SidebarSectionsState {
     }
   }
 
-  return { sections, collapsed };
+  return {
+    sections,
+    collapsed,
+    filter: normalizeFilter(candidate.filter, sections),
+  };
 }
 
 function readState(): SidebarSectionsState {
@@ -147,8 +180,8 @@ export function useSidebarSections() {
       channelIds: [],
     };
     writeState({
+      ...current,
       sections: [...current.sections, created],
-      collapsed: current.collapsed,
     });
     return created;
   }, []);
@@ -157,7 +190,9 @@ export function useSidebarSections() {
     const current = readState();
     const nextCollapsed = { ...current.collapsed };
     delete nextCollapsed[id];
+    // normalizeState drops a filter that pointed at the deleted section.
     writeState({
+      ...current,
       sections: current.sections.filter((section) => section.id !== id),
       collapsed: nextCollapsed,
     });
@@ -167,7 +202,7 @@ export function useSidebarSections() {
     const current = readState();
     const isCurrentlyCollapsed = current.collapsed[key] ?? key === "hidden";
     writeState({
-      sections: current.sections,
+      ...current,
       collapsed: {
         ...current.collapsed,
         [key]: !isCurrentlyCollapsed,
@@ -194,16 +229,22 @@ export function useSidebarSections() {
         };
       });
       writeState({
+        ...current,
         sections: nextSections,
-        collapsed: current.collapsed,
       });
     },
     [],
   );
 
+  const setFilter = useCallback((filter: SidebarFilter) => {
+    writeState({ ...readState(), filter });
+  }, []);
+
   return {
     sections: state.sections,
     collapsed: state.collapsed,
+    filter: state.filter,
+    setFilter,
     createSection,
     deleteSection,
     toggleSectionCollapsed,

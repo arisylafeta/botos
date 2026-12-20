@@ -1,6 +1,5 @@
 import { Slider } from "@base-ui/react/slider";
 import { useId, useState } from "react";
-import type { RangeSliderProps as KitRangeSliderProps } from "@/components/liquid-glass/controls/RangeSlider";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -112,16 +111,20 @@ export function GlassCheckbox({
   );
 }
 
-export interface GlassSliderProps
-  extends Pick<
-    KitRangeSliderProps,
-    "value" | "min" | "max" | "step" | "label" | "name" | "size" | "showValue"
-  > {
+export interface GlassSliderProps {
+  value?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  label?: string;
+  name?: string;
+  size?: "sm" | "md" | "lg" | "xl";
+  showValue?: boolean;
   onValueChange?: (value: number) => void;
   /** The kit slider's glass knobs and icons: accepted so call sites keep compiling, not drawn. */
   color?: string;
-  startIcon?: KitRangeSliderProps["startIcon"];
-  endIcon?: KitRangeSliderProps["endIcon"];
+  startIcon?: string;
+  endIcon?: string;
   restFrost?: number;
   lensScale?: number;
   refraction?: number;

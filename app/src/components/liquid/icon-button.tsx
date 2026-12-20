@@ -5,8 +5,11 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { GlassMaterial, GlassTempo } from "@/components/liquid-glass";
 import { cn } from "@/lib/utils";
+
+/** Accepted for caller compatibility; CSS glass has one material. */
+type GlassMaterial = "clear" | "tinted";
+type GlassTempo = "default" | "quick";
 
 export interface GlassIconButtonProps
   extends Omit<ComponentProps<"button">, "children"> {

@@ -1,7 +1,7 @@
 /*
  * Liquid UI: the tokens and surface classes every screen is built from. They come from ReBattery's
  * Command Center (Ari's own) and are written here on OpenBot's shadcn tokens, so they follow `.dark`
- * and every skin. The WebGL glass itself is in components/liquid-glass.
+ * and every skin. All glass is pure CSS frosted material; there is no WebGL layer.
  * See docs/liquid-ui/PLAN.md §1 for which layer takes which class, and docs/liquid-ui/README.md.
  *
  * Five layers, back to front:

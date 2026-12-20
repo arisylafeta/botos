@@ -5,8 +5,11 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { GlassButtonSize, GlassTempo } from "@/components/liquid-glass";
 import { cn } from "@/lib/utils";
+
+type GlassButtonSize = "sm" | "md" | "lg" | "xl";
+/** Accepted for caller compatibility; CSS glass has no tempo. */
+type GlassTempo = "default" | "quick";
 
 const SIZES: Record<GlassButtonSize, string> = {
   sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",

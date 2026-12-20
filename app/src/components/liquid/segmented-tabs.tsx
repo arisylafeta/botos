@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
-import { GlassTabs } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { motion, useReducedMotion } from "motion/react";
+import { type KeyboardEvent, type ReactNode, useId, useRef } from "react";
+import { snappy } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 export interface SegmentedTabOption<T extends string> {
   value: T;
@@ -19,9 +20,16 @@ export interface SegmentedTabsProps<T extends string> {
   className?: string;
 }
 
+const SIZES = {
+  sm: "h-7 gap-1.5 px-3 text-[12.5px] [&_svg:not([class*='size-'])]:size-3.5",
+  md: "h-8 gap-1.5 px-3.5 text-[13px] [&_svg:not([class*='size-'])]:size-4",
+  lg: "h-10 gap-2 px-4 text-sm [&_svg:not([class*='size-'])]:size-4",
+} as const;
+
 /**
- * Shared segmented control backed by real WebGL2 `GlassTabs` (refractive travelling glass lens),
- * keyed on `useGlassTheme()` so dark/light switches redraw cleanly.
+ * Pure frosted macOS segmented control: a hairline track with a white pill that springs between
+ * segments (`layoutId`, scoped per instance). Radio-group semantics with roving focus — arrows,
+ * Home and End move and select, like a native segmented control. Reduced motion snaps the pill.
  */
 export function SegmentedTabs<T extends string>({
   options,
@@ -31,31 +39,90 @@ export function SegmentedTabs<T extends string>({
   size = "sm",
   className,
 }: SegmentedTabsProps<T>) {
-  const glassTheme = useGlassTheme();
+  const groupId = useId();
+  const reduceMotion = useReducedMotion();
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const focusableIndex = selectedIndex === -1 ? 0 : selectedIndex;
+
+  const select = (index: number) => {
+    const option = options[index];
+    if (!option) return;
+    buttons.current[index]?.focus();
+    if (option.value !== value) onValueChange(option.value);
+  };
+
+  const onKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const last = options.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    select(next);
+  };
+
   return (
-    <GlassTabs
+    <div
       aria-label={ariaLabel}
-      className={className}
-      key={glassTheme}
-      onValueChange={onValueChange}
-      options={options.map((option) => ({
-        value: option.value,
-        icon: option.icon,
-        "aria-label": option["aria-label"],
-        label:
-          option.count === undefined ? (
-            option.label
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{option.label}</span>
-              <span className="text-[11px] opacity-65 tabular-nums">
+      className={cn(
+        "inline-flex max-w-full items-center rounded-full border border-foreground/[0.08] bg-foreground/[0.05] p-0.5 dark:bg-white/[0.05]",
+        className,
+      )}
+      data-slot="segmented-tabs"
+      role="radiogroup"
+    >
+      {options.map((option, index) => {
+        const active = option.value === value;
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a segmented control drawn as buttons with roving focus, as ARIA radio groups allow.
+          <button
+            aria-checked={active}
+            aria-label={option["aria-label"]}
+            className={cn(
+              "relative isolate inline-flex min-w-0 flex-auto cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&_svg]:shrink-0",
+              active
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+              SIZES[size],
+            )}
+            data-state={active ? "active" : "inactive"}
+            key={option.value}
+            onClick={() => select(index)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            ref={(node) => {
+              buttons.current[index] = node;
+            }}
+            role="radio"
+            tabIndex={index === focusableIndex ? 0 : -1}
+            type="button"
+          >
+            {active ? (
+              <motion.span
+                aria-hidden
+                className="-z-10 absolute inset-0 rounded-full bg-background/95 shadow-[0_1px_3px_rgb(0_0_0/0.10),inset_0_1px_0_rgb(255_255_255/0.8)] dark:bg-white/[0.14] dark:shadow-[0_1px_3px_rgb(0_0_0/0.30),inset_0_1px_0_rgb(255_255_255/0.16)]"
+                layoutId={`${groupId}-pill`}
+                transition={reduceMotion ? { duration: 0 } : snappy}
+              />
+            ) : null}
+            {option.icon}
+            <span className="truncate">{option.label}</span>
+            {option.count === undefined ? null : (
+              <span className="text-[11px] tabular-nums opacity-65">
                 {option.count}
               </span>
-            </span>
-          ),
-      }))}
-      size={size}
-      value={value}
-    />
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }

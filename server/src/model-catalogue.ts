@@ -72,9 +72,9 @@ export type ModelSource =
   | "claude";
 
 /**
- * Who decides which models people may pick. `all`: one person on their own machine, who picks from
- * everything the credential lists. `allowed`: a team, where an admin allows models in Admin,
- * Providers, and people pick among those.
+ * Who decides which models people may pick. `all`: everything the credential lists, for one person
+ * on their own machine or a team whose admin enforces no allowlist. `allowed`: a team whose admin
+ * turned on "Only allowed models" (Admin, Providers), where people pick among those.
  */
 export type ModelExposure = "all" | "allowed";
 
@@ -90,8 +90,8 @@ export type ModelCatalogue = {
   /** Newest first. Always holds the default. */
   models: ModelOption[];
   /**
-   * Whether there is anything to pick: false until an admin allows a model in a team, or when the
-   * listing could not be read.
+   * Whether there is anything to pick: false while an enforced allowlist leaves only the default,
+   * or when the listing could not be read.
    */
   choosable: boolean;
 };
@@ -373,14 +373,27 @@ function listingRequest(
       },
     };
   }
-  if (source === "anthropic")
+  if (source === "anthropic") {
+    /*
+     * A Claude sign-in on the built-in runtime, with no harness: the Bots run on the OAuth token,
+     * which Anthropic refuses as `x-api-key` (401, nothing listed, no picker). It goes as a bearer
+     * under the OAuth beta, exactly as a Claude plan's does. An API key still goes as `x-api-key`.
+     */
+    const oauth = anthropicOAuthToken(key, environment);
     return {
       url: modelsUrl("anthropic", environment),
-      headers: {
-        ...(key ? { "x-api-key": key } : {}),
-        "anthropic-version": ANTHROPIC_VERSION,
-      },
+      headers: oauth
+        ? {
+            authorization: `Bearer ${oauth}`,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "anthropic-beta": ANTHROPIC_OAUTH_BETA,
+          }
+        : {
+            ...(key ? { "x-api-key": key } : {}),
+            "anthropic-version": ANTHROPIC_VERSION,
+          },
     };
+  }
   const url = modelsUrl("openai", environment);
   return {
     url:
@@ -389,6 +402,28 @@ function listingRequest(
         : url,
     headers: key ? { authorization: `Bearer ${key}` } : {},
   };
+}
+
+/** Anthropic's OAuth access tokens (`claude setup-token`, a Claude sign-in), never API keys. */
+const ANTHROPIC_OAUTH_PREFIX = "sk-ant-oat";
+
+/**
+ * The Claude OAuth token Anthropic's direct provider runs on, if that is its credential: the resolved
+ * key when it is one, otherwise the environment's, which the runtime falls back to the same way when
+ * no key is stored (`resolvePiProviderAuth`). Null for an API key.
+ */
+function anthropicOAuthToken(
+  key: string | null,
+  environment: Record<string, string | undefined>,
+): string | null {
+  const resolved = key?.trim();
+  if (resolved)
+    return resolved.includes(ANTHROPIC_OAUTH_PREFIX) ? resolved : null;
+  return (
+    environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+    environment.ANTHROPIC_OAUTH_TOKEN?.trim() ||
+    null
+  );
 }
 
 /** OpenBot's own sign-in proxy for Google and xAI, which the Desktop points `OPENAI_BASE_URL` at. */
@@ -426,7 +461,17 @@ function signInFallback(
   source: ModelSource,
   environment: Record<string, string | undefined>,
 ): Entry[] | undefined {
-  if (source === "claude")
+  /*
+   * A Claude sign-in on the built-in runtime, with no harness (no `plan`), is the same credential as
+   * a Claude plan and gets the same models when the listing refuses it.
+   */
+  const claudeSignIn =
+    source === "anthropic" &&
+    !!(
+      environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+      environment.ANTHROPIC_OAUTH_TOKEN?.trim()
+    );
+  if (source === "claude" || claudeSignIn)
     return [
       {
         id: "claude-haiku-5-5",
@@ -741,8 +786,9 @@ export function createModelCatalogue(options: {
   apiKey: () => Promise<string | null>;
   /**
    * The models an admin allowed people to pick, read on every call so a change applies at once.
-   * Given for a team: people pick among these, and until there are any they get the default only.
-   * Absent for one person on their own machine, who picks from everything the credential lists.
+   * Given for a team: while it is enabled people pick among these (the default only until there
+   * are any); while it is off they pick from everything the credential lists, as one person on
+   * their own machine (no allowlist at all) does.
    */
   allowlist?: () => Allowlist | undefined;
   environment?: Record<string, string | undefined>;
@@ -962,7 +1008,15 @@ export function createModelCatalogue(options: {
     return option(enrich({ id: defaultModel, created: 0 }));
   }
 
-  const exposure: ModelExposure = options.allowlist ? "allowed" : "all";
+  /**
+   * The admin's allowlist when one is enforced ("Only allowed models" on), read per call. Off, a
+   * team picks from everything the credential lists, as one person on their own machine does: the
+   * default setting is off, and narrowing on it left every new team with the default alone.
+   */
+  function enforced(): Allowlist | undefined {
+    const allowlist = options.allowlist?.();
+    return allowlist?.enabled ? allowlist : undefined;
+  }
 
   /**
    * The listing, newest first, and its default. In a team, narrowed to the models an admin allowed
@@ -1007,8 +1061,9 @@ export function createModelCatalogue(options: {
      * lists drops out of what is offered on its own, whatever the allowed list still says, and a
      * pick saved on it runs on the default.
      */
-    if (!everything && options.allowlist) {
-      const allowed = new Set(options.allowlist()?.models ?? []);
+    const allowlist = everything ? undefined : enforced();
+    if (allowlist) {
+      const allowed = new Set(allowlist.models);
       const kept = chosen;
       models = models.filter(
         (model) => model.id === kept || allowed.has(`${provider}/${model.id}`),
@@ -1018,6 +1073,7 @@ export function createModelCatalogue(options: {
   }
 
   async function read(): Promise<ModelCatalogue> {
+    const exposure: ModelExposure = enforced() ? "allowed" : "all";
     const found = await offered(false);
     if (!found)
       return {
@@ -1042,6 +1098,8 @@ export function createModelCatalogue(options: {
    * Every model the listing offers, whatever an admin allowed, for an admin to allow them from. Only the deployment's own model when the listing cannot be read.
    */
   async function available(): Promise<AvailableModels> {
+    // A team, enforced or not: the admin's Providers page shows the allowlist's controls on it.
+    const exposure: ModelExposure = options.allowlist ? "allowed" : "all";
     const found = await offered(true);
     return {
       provider,
