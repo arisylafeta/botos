@@ -53,6 +53,7 @@ export function SharedApprovalFields({
   value: SharedUseApproval;
   onChange: (next: SharedUseApproval) => void;
 }) {
+  const outsideId = useId();
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0 text-sm">
       <legend className="mb-1.5 p-0 font-medium">
@@ -82,14 +83,13 @@ export function SharedApprovalFields({
           ) : null}
         </Fragment>
       ))}
-      <label className={CHOICE}>
-        <input
-          className="size-4 shrink-0 accent-primary"
+      <label className={CHOICE} htmlFor={outsideId}>
+        <Checkbox
           checked={value.outsideInput}
-          onChange={(event) =>
-            onChange({ ...value, outsideInput: event.target.checked })
+          id={outsideId}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, outsideInput: checked })
           }
-          type="checkbox"
         />
         Messages from outside (email, Slack, webhooks) can use it
       </label>

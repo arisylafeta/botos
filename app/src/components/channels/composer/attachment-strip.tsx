@@ -2,6 +2,7 @@ import { IconPhoto, IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { kindLabel } from "@/lib/computers/sent-file";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { FileTypeIcon } from "../file-icon";
@@ -285,14 +286,16 @@ function RemoveButton({
   onRemove: () => void;
 }) {
   return (
-    <button
+    <Button
       aria-label={`Remove ${name}`}
-      className="absolute top-1 right-1 grid size-5 place-items-center rounded-full border border-hairline bg-background text-muted-foreground shadow-glass-1 transition-colors duration-fast ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+      className="absolute top-1 right-1 size-5 rounded-full border-hairline bg-background text-muted-foreground shadow-glass-1 hover:text-foreground"
       onClick={onRemove}
+      size="icon-xs"
       type="button"
+      variant="outline"
     >
       <IconX className="size-3" />
-    </button>
+    </Button>
   );
 }
 

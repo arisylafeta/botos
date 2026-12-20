@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFittedWidth } from "@/components/browser/fitted-window";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   botBrowserKeys,
   botBrowserStateQueryOptions,
@@ -22,8 +23,8 @@ import {
 import {
   readPageFrame,
   readScreenshot,
-  startComputer,
   type Screenshot,
+  startComputer,
 } from "@/lib/computers/screen";
 import { useComputerControl } from "@/lib/computers/use-control";
 import { cn } from "@/lib/utils";
@@ -1005,7 +1006,7 @@ export function ComputerView({
               <span>{control.secretWanted}</span>
             </label>
             <div className="mt-2 flex items-center gap-2">
-              <input
+              <Input
                 id="openbot-secret"
                 type="password"
                 value={secret}
@@ -1014,7 +1015,7 @@ export function ComputerView({
                 autoCorrect="off"
                 spellCheck={false}
                 placeholder="Never shown to the Bot"
-                className="liquid-field h-9 min-w-0 flex-1 px-3 text-sm"
+                className="h-9 min-w-0 flex-1 text-sm md:h-9"
               />
               <Button
                 type="submit"

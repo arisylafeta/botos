@@ -36,6 +36,7 @@ import {
   LIQUID_INSET,
 } from "@/components/bots/liquid";
 import { AppIcon } from "@/components/connections/app-icon";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import {
   Loading,
   PrimaryButton,
@@ -1121,15 +1122,11 @@ type AppCardItem = { key: string; name: string; logo?: string | null };
  * The one card surface both grids share: an 11px tile on a hairline, its icon badge 8px inside it.
  * Elevation is declared once, by the hairline and a faint fill; there is no shadow.
  */
-const TILE =
-  "rounded-[11px] border border-foreground/[0.08] bg-card/85 dark:border-white/[0.07] dark:bg-white/[0.04]";
-const TILE_INTERACTIVE = cn(
-  LIQUID_FOCUS,
-  "cursor-pointer transition-[background-color,border-color,transform] duration-150 ease-out motion-reduce:transition-none",
-  "hover:bg-card dark:hover:bg-white/[0.06] active:scale-[0.985] motion-reduce:active:scale-100",
+/** A compact app card: the app's own mark and its name, on the shared surface. */
+const APP_CARD = cn(
+  SURFACE_CARD_CLASSES.default,
+  "flex h-11 min-w-0 items-center gap-2.5 px-2.5",
 );
-/** A compact app card: the app's own mark and its name. */
-const APP_CARD = cn(TILE, "flex h-11 min-w-0 items-center gap-2.5 px-2.5");
 
 /**
  * The apps a new Bot can reach, as a two-column grid of compact cards with each vendor's real mark.
@@ -1173,7 +1170,7 @@ function AppsCapabilities({
             <Link
               className={cn(
                 APP_CARD,
-                TILE_INTERACTIVE,
+                SURFACE_CARD_CLASSES.interactive,
                 "font-medium text-[13px] text-muted-foreground hover:text-foreground",
               )}
               onClick={onConnections}
@@ -1292,8 +1289,7 @@ type StarterRoutineId = (typeof STARTER_ROUTINES)[number]["id"];
 
 /** A routine tile, Shortcuts-style: badge and indicator on top, title and schedule below. */
 const ROUTINE_CARD = cn(
-  TILE,
-  TILE_INTERACTIVE,
+  SURFACE_CARD_CLASSES.interactive,
   "flex min-w-0 flex-col gap-2 p-2.5 text-left",
 );
 const ROUTINE_BADGE =
@@ -1452,9 +1448,10 @@ function ModelRow({
         value={current?.id ?? catalogue.default}
       >
         <SelectTrigger
-          className="h-8 max-w-[220px] rounded-full pr-2.5 pl-3 text-[13px] font-medium"
+          className="max-w-[220px] pr-2.5"
           id="new-bot-model"
           size="sm"
+          variant="pill"
         >
           <SelectValue>
             {current ? (
@@ -1633,19 +1630,10 @@ function IsolatedRow({
  * Filled rather than outlined, so the list reads as a set of things to pick and not as a stack of
  * cards. An inset tile: it fills on hover, gives a little on press, and the chosen one takes the
  * selection fill, a ring in the accent and a check. The ring is drawn inside the tile, so choosing
- * one never shifts the rows.
+ * one never shifts the rows. An alias of the shared `SURFACE_CARD_CLASSES.option`, kept so callers in
+ * other features (Delegation, the Agents sheet) keep importing it from here.
  */
-export const OPTION_CLASSES = cn(
-  LIQUID_INSET,
-  LIQUID_FOCUS,
-  "group/option flex w-full items-center gap-3 rounded-[12px] p-3 text-left",
-  "transition-[background-color,transform] duration-150 ease-out motion-reduce:transition-none",
-  "hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-foreground/[0.08] motion-reduce:active:scale-100",
-  "dark:hover:bg-foreground/[0.08] dark:active:bg-foreground/[0.1]",
-  "disabled:pointer-events-none disabled:opacity-50",
-  "aria-pressed:bg-sidebar-accent aria-pressed:ring-[1.5px] aria-pressed:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] aria-pressed:ring-inset",
-  "aria-pressed:hover:bg-sidebar-accent dark:aria-pressed:bg-sidebar-accent dark:aria-pressed:hover:bg-sidebar-accent",
-);
+export const OPTION_CLASSES = SURFACE_CARD_CLASSES.option;
 
 /** The 32px tile an option's icon sits in: quiet until its option is the chosen one. */
 const OPTION_ICON =

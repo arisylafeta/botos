@@ -49,7 +49,7 @@ export function ThemeRow() {
             if (choice) setTheme(choice);
           }}
         >
-          <SelectTrigger aria-label="Theme">
+          <SelectTrigger aria-label="Theme" variant="pill">
             <SelectValue>{THEME_NAMES[theme]}</SelectValue>
           </SelectTrigger>
           {/* Under the trigger and inside the row's right edge, as the Skin menu is. */}

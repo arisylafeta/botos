@@ -20,6 +20,7 @@ import { heldFileOf } from "@/components/channels/composer/attachments";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { ShimmerBar } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
@@ -541,8 +542,8 @@ function ExploreSection({
 /**
  * One Bot to start a conversation with: its orb, its name on one line and what it is for on up to two.
  *
- * The app's own glass card (`.liquid-card`), the one every other list of cards uses, over the wash:
- * a single hairline, so it never reads as a bevelled double outline in light. Not the kit's WebGL glass, and that was measured, not
+ * The shared interactive surface (`SURFACE_CARD_CLASSES.interactive`), the one every other list of
+ * cards uses, over the wash: a single hairline, so it never reads as a bevelled double outline in light. Not the kit's WebGL glass, and that was measured, not
  * assumed: the kit wakes every piece of its glass on each key press anywhere on the page, and two
  * clear tiles beside the composer took typing from 60 frames a second to under 8 with 26 tasks over
  * 100ms (software renderer; docs/liquid-ui/reviews/B-round-4.md). The whole tile is the link; it
@@ -551,7 +552,10 @@ function ExploreSection({
 function ExploreBot({ agent }: { agent: AgentProfile }) {
   return (
     <Link
-      className="liquid-card liquid-card-interactive liquid-press group/tile flex min-h-16 w-full min-w-0 items-center gap-3 rounded-card px-3 py-2.5 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+      className={cn(
+        SURFACE_CARD_CLASSES.interactive,
+        "group/tile flex min-h-16 w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left text-sm",
+      )}
       search={{ agent: agent.id }}
       to="/channel/new"
     >

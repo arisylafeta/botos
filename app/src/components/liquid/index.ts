@@ -9,14 +9,7 @@
 // - Tabs between two to five views: `SegmentedTabs`, `sm` (32px) in a top bar or drawer header,
 //   `md` (40px, the default) in a page; `lg` only beside other 48px controls.
 export { type ConfirmOptions, type UseConfirm, useConfirm } from "./confirm";
-export {
-  GlassCheckbox,
-  type GlassCheckboxProps,
-  GlassSlider,
-  type GlassSliderProps,
-  GlassSwitch,
-  type GlassSwitchProps,
-} from "./glass-controls";
+export { GlassSwitch, type GlassSwitchProps } from "./glass-controls";
 export { GlassIconButton, type GlassIconButtonProps } from "./icon-button";
 export { ListRow, type ListRowProps } from "./list-row";
 // The names C, D, E and F drew their own versions under; the same components.
@@ -66,4 +59,3 @@ export {
   ShimmerText,
   type ShimmerTextProps,
 } from "./shimmer";
-export { SurfacePane, type SurfacePaneProps } from "./surface-pane";

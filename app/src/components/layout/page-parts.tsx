@@ -220,6 +220,65 @@ export function PageSection({
   );
 }
 
+/** The one focus ring, shared by every pressable surface. */
+const SURFACE_FOCUS =
+  "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
+
+/** The card itself: 12px macOS grouped radius, one hairline, a whisper of shadow in Light only. */
+const SURFACE_BASE =
+  "rounded-[12px] border border-foreground/[0.07] bg-card/85 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none";
+
+/**
+ * The canonical content surface, so `PageRows`, `PageCard` and feature screens draw one card.
+ *
+ * - `default` — a resting card: rows, a form, a notice-sized offer.
+ * - `interactive` — the same card pressed as a whole (a tile, a link card): fills on hover, gives a
+ *   little on press, takes the shared focus ring.
+ * - `option` — a filled inset choice in a picker list (no border, so a list of them reads as things
+ *   to pick rather than a stack of cards). `aria-pressed` marks the chosen one with the selection
+ *   fill and an inset accent ring, drawn inside so choosing never shifts the rows.
+ *
+ * Elevation is declared once here; never nest one of these inside another.
+ */
+export const SURFACE_CARD_CLASSES = {
+  default: SURFACE_BASE,
+  interactive: cn(
+    SURFACE_BASE,
+    SURFACE_FOCUS,
+    "cursor-pointer transition-[background-color,border-color,transform] duration-150 ease-out motion-reduce:transition-none",
+    "hover:bg-card active:scale-[0.985] motion-reduce:active:scale-100 dark:hover:bg-white/[0.06]",
+  ),
+  option: cn(
+    "liquid-inset",
+    SURFACE_FOCUS,
+    "group/option flex w-full items-center gap-3 rounded-[12px] p-3 text-left",
+    "transition-[background-color,transform] duration-150 ease-out motion-reduce:transition-none",
+    "hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-foreground/[0.08] motion-reduce:active:scale-100",
+    "dark:active:bg-foreground/[0.1] dark:hover:bg-foreground/[0.08]",
+    "disabled:pointer-events-none disabled:opacity-50",
+    "aria-pressed:bg-sidebar-accent aria-pressed:ring-[1.5px] aria-pressed:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] aria-pressed:ring-inset",
+    "aria-pressed:hover:bg-sidebar-accent dark:aria-pressed:bg-sidebar-accent dark:aria-pressed:hover:bg-sidebar-accent",
+  ),
+} as const;
+
+export type SurfaceCardVariant = keyof typeof SURFACE_CARD_CLASSES;
+
+/** A `div` drawn as the canonical surface. For a pressable card, put the classes on the element. */
+export function SurfaceCard({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<"div"> & { variant?: SurfaceCardVariant }) {
+  return (
+    <div
+      className={cn(SURFACE_CARD_CLASSES[variant], className)}
+      data-slot="surface-card"
+      data-variant={variant}
+      {...props}
+    />
+  );
+}
+
 /**
  * The card that rows live in.
  *
@@ -242,7 +301,8 @@ export function PageRows({
      */
     <div
       className={cn(
-        "mt-3 flex flex-col overflow-hidden rounded-[12px] border border-foreground/[0.07] bg-card/85 p-0 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
+        SURFACE_CARD_CLASSES.default,
+        "mt-3 flex flex-col overflow-hidden p-0",
         "[&_[data-slot=item]]:rounded-none",
         "[&_[data-slot=separator][data-orientation=horizontal]]:mr-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:ml-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-foreground/[0.08]",
         "[&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-[52px]",
@@ -273,12 +333,7 @@ export function PageCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-[12px] border border-foreground/[0.07] bg-card/85 p-4 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
-        className,
-      )}
-    >
+    <div className={cn(SURFACE_CARD_CLASSES.default, "p-4", className)}>
       {children}
       {footer ? (
         <div className="mt-6 flex justify-end gap-2">{footer}</div>

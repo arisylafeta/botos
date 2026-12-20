@@ -33,17 +33,27 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 function SelectTrigger({
   className,
   size = "default",
+  variant = "default",
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default";
+  /**
+   * `default`: a frosted form field (`ui/input`'s surface). `pill`: a compact 32px glass pill for
+   * a settings row's trailing control (theme, skin), matching the app's other pill buttons.
+   */
+  variant?: "default" | "pill";
 }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
+      data-variant={variant}
       className={cn(
-        "liquid-field flex h-10 w-fit items-center justify-between gap-2 px-3 text-sm whitespace-nowrap select-none disabled:cursor-not-allowed disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 data-placeholder:text-muted-foreground data-[size=sm]:h-8 data-[size=sm]:px-2.5 md:data-[size=default]:h-9 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex w-fit items-center justify-between gap-2 whitespace-nowrap select-none outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:cursor-not-allowed disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 data-placeholder:text-muted-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        variant === "pill"
+          ? "liquid-btn-glass liquid-press h-8 rounded-full px-3 font-medium text-[13px]"
+          : "liquid-field h-10 border border-foreground/[0.09] bg-card/65 px-3 text-sm shadow-[inset_0_1px_0_rgb(255_255_255/0.65),0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-md data-[size=sm]:h-8 data-[size=sm]:px-2.5 md:data-[size=default]:h-9 dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_3px_rgb(0_0_0/0.2)]",
         className,
       )}
       {...props}

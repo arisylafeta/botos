@@ -90,6 +90,7 @@ import { cn } from "@/lib/utils";
 import { BotsNavBadge } from "../bot-profile/attention";
 import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { AccountMenu, accountMenuClassName } from "./account-label";
 import { Channel } from "./channel";
 import { ChannelPagination } from "./channel-pagination";
@@ -212,17 +213,19 @@ function ChannelSectionMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <button
+          <Button
             aria-label="Move to section"
-            className="absolute top-1/2 right-1.5 z-10 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-sidebar/90 text-muted-foreground opacity-0 shadow-xs backdrop-blur-sm transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 data-[popup-open]:opacity-100"
+            className="absolute top-1/2 right-1.5 z-10 -translate-y-1/2 rounded-full bg-sidebar/90 text-muted-foreground opacity-0 shadow-xs backdrop-blur-sm transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 data-[popup-open]:opacity-100"
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
             }}
+            size="icon-xs"
             type="button"
+            variant="ghost"
           >
             <IconFolder className="size-3.5" stroke={1.75} />
-          </button>
+          </Button>
         }
       />
       <DropdownMenuContent
@@ -560,16 +563,18 @@ function SidebarFilterMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <button
+          <Button
             aria-label={
               filtered ? "Filter sections (filtered)" : "Filter sections"
             }
             className={cn(
-              "relative flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground",
+              "relative rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground",
               filtered && "text-foreground",
             )}
+            size="icon-xs"
             title="Filter sections"
             type="button"
+            variant="ghost"
           >
             <IconFilter className="size-3.5" stroke={1.9} />
             {filtered ? (
@@ -578,7 +583,7 @@ function SidebarFilterMenu({
                 className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-[var(--ring)]"
               />
             ) : null}
-          </button>
+          </Button>
         }
       />
       <DropdownMenuContent align="end" className="w-48" sideOffset={8}>
@@ -735,14 +740,16 @@ function SectionAccordion({
           <span className="min-w-0 truncate font-medium">{title}</span>
         </button>
         {onDelete ? (
-          <button
+          <Button
             aria-label={`Delete ${title} section`}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
+            className="rounded-full text-muted-foreground opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
             onClick={onDelete}
+            size="icon-xs"
             type="button"
+            variant="ghost"
           >
             <IconX className="size-3" stroke={2} />
-          </button>
+          </Button>
         ) : null}
         {trailing}
       </div>
@@ -1161,9 +1168,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           submitNewSection();
                         }}
                       >
-                        <input
+                        <Input
                           aria-label="New section name"
-                          className="h-7 min-w-0 flex-1 rounded-lg border border-border/60 bg-background/60 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-[var(--ring)] focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+                          className="h-7 min-w-0 flex-1 rounded-lg px-2 text-xs md:h-7 md:text-xs"
                           onBlur={submitNewSection}
                           onChange={(event) =>
                             setNewSectionName(event.target.value)
@@ -1234,15 +1241,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               onNewSection={openNewSectionInput}
                               sections={sections}
                             />
-                            <button
+                            <Button
                               aria-label="New section"
-                              className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground"
+                              className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
                               onClick={openNewSectionInput}
+                              size="icon-xs"
                               title="New section"
                               type="button"
+                              variant="ghost"
                             >
                               <IconPlus className="size-3.5" stroke={2} />
-                            </button>
+                            </Button>
                           </div>
                         }
                       >

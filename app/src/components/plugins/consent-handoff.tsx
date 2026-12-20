@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SurfaceCard } from "@/components/layout/page-parts";
 import { PluginLogo } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +15,6 @@ import {
   type ConsentHandoff,
   consentHandoffWords,
 } from "@/lib/plugins/consent-handoff";
-import { cn } from "@/lib/utils";
 
 /**
  * The step before an app's sign-in through Composio: what the next pages will say and why, held on
@@ -197,11 +197,7 @@ export function ConsentHandoffPage({
   }, [words]);
   return (
     <main className="grid min-h-svh place-items-center bg-background p-4 text-foreground sm:p-6">
-      <div
-        className={cn(
-          "flex w-full max-w-md flex-col gap-5 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm",
-        )}
-      >
+      <SurfaceCard className="flex w-full max-w-md flex-col gap-5 p-6 text-card-foreground">
         {handoff && words ? (
           <>
             <div className="flex items-center gap-3">
@@ -228,7 +224,7 @@ export function ConsentHandoffPage({
             </p>
           </>
         )}
-      </div>
+      </SurfaceCard>
     </main>
   );
 }
