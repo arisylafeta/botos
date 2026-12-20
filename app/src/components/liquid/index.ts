@@ -1,9 +1,7 @@
-// OpenBot's thin wrappers over the liquid-glass kit (../liquid-glass, MIT, used as installed).
-// Change these, never the kit. See docs/liquid-ui/README.md.
+// OpenBot's shared frosted-glass primitives (pure CSS + motion; no WebGL).
 //
 // Rules every screen follows with these:
-// - Anything pressed, typed into, switched or dragged is CSS glass from here or `@/components/ui`;
-//   the kit's canvas glass is for static, decorative surfaces only.
+// - Anything pressed, typed into, switched or dragged is CSS glass from here or `@/components/ui`.
 // - Cancel beside a primary is `Button variant="outline"` at the primary's size, placed first
 //   (in a form dialog: `<DialogCancel />` from `ui/dialog`). Never bare text, never a grey fill.
 // - One dialog design: `ui/dialog` for a form, `useConfirm()` for a question. Both have the
@@ -50,6 +48,7 @@ export {
   SwitchField,
   type SwitchFieldProps,
 } from "./row-actions";
+export { SearchField, type SearchFieldProps } from "./search-field";
 export {
   SecondaryGlassButton,
   type SecondaryGlassButtonProps,

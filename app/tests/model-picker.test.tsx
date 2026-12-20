@@ -168,12 +168,33 @@ async function openPicker(name: RegExp) {
   return { view, user, popup };
 }
 
-/** The labelled group of efforts in the open popup, or null when the model takes none. */
-function thinking(popup: HTMLElement) {
-  return within(popup).queryByRole("group", { name: "Thinking" });
+/** The thinking pill, or null when the model takes no effort. */
+function effortPill(view: ReturnType<typeof render>) {
+  return view.queryByRole("button", { name: /^Thinking:/ });
 }
 
-test("the trigger is a CPU icon, and names a model that takes no effort on its own", () => {
+/** Open the thinking pill's popover, and its radio group of levels. */
+async function openEffort(
+  view: ReturnType<typeof render>,
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  await user.click(effortPill(view) as HTMLElement);
+  const popup = await view.findByRole("dialog");
+  const levels = within(popup).getByRole("radiogroup", {
+    name: "Thinking effort",
+  });
+  return { popup, levels };
+}
+
+/** Draw a conversation's pills once its saved pick has loaded. */
+async function drawConversation() {
+  const view = render(<Conversation />, { wrapper });
+  const user = userEvent.setup({ document });
+  await view.findByRole("combobox", { name: /^Model:/ });
+  return { view, user };
+}
+
+test("the model pill shows the model's mark and name, with a chevron", () => {
   const { getByRole } = render(
     <ModelPicker
       catalogue={catalogue}
@@ -182,12 +203,12 @@ test("the trigger is a CPU icon, and names a model that takes no effort on its o
     />,
   );
   const trigger = getByRole("combobox", { name: "Model: GPT-4o" });
-  // No name and no maker's mark in the row: the CPU icon and a chevron, named for screen readers.
-  expect(trigger.textContent).toBe("");
-  expect(trigger.querySelector("img")).toBeNull();
-  expect(trigger.firstElementChild?.classList.contains("tabler-icon-cpu")).toBe(
-    true,
+  // The name is visible now, truncated inside the pill rather than hidden behind an icon.
+  expect(trigger.textContent).toBe("GPT-4o");
+  expect(trigger.querySelector("img")?.getAttribute("data-mark")).toBe(
+    "GPT-4o",
   );
+  expect(trigger.querySelector("svg.tabler-icon-chevron-down")).not.toBeNull();
 });
 
 /** The open popup of a picker drawn on its own. */
@@ -244,54 +265,72 @@ test("Google and xAI models carry their makers' marks in the list", async () => 
     ).toBe(label);
 });
 
-test("the trigger names the chosen effort beside the model", () => {
-  const { getByRole } = render(
+test("the thinking pill names the chosen effort", () => {
+  const view = render(
     <ModelPicker
       catalogue={catalogue}
       onChange={() => {}}
       value={{ model: "gpt-6.1-terra", effort: "xhigh" }}
     />,
   );
-  expect(
-    getByRole("combobox", {
-      name: "Model: GPT-6.1 Terra, thinking: Extra high",
-    }),
-  ).toBeTruthy();
+  expect(view.getByRole("combobox", { name: "Model: GPT-6.1 Terra" }));
+  expect(effortPill(view)?.getAttribute("aria-label")).toBe(
+    "Thinking: Extra high",
+  );
+  expect(effortPill(view)?.textContent).toBe("Extra high");
 });
 
-test("with no effort chosen, the trigger names the model's own default", () => {
-  const { getByRole } = render(
+test("with no effort chosen, the thinking pill names the model's own default", () => {
+  const view = render(
     <ModelPicker
       catalogue={catalogue}
       onChange={() => {}}
       value={{ model: "gpt-6.1-terra", effort: null }}
     />,
   );
-  expect(
-    getByRole("combobox", { name: "Model: GPT-6.1 Terra, thinking: Medium" }),
-  ).toBeTruthy();
+  expect(effortPill(view)?.getAttribute("aria-label")).toBe("Thinking: Medium");
 });
 
-test("with no effort chosen and no default known, the trigger names the model alone", () => {
-  const { getByRole } = render(
+test("with no effort chosen and no default known, the thinking pill says Default", () => {
+  const view = render(
     <ModelPicker
       catalogue={catalogue}
       onChange={() => {}}
       value={{ model: "gpt-6-sol", effort: null }}
     />,
   );
-  expect(getByRole("combobox", { name: "Model: GPT-6 Sol" })).toBeTruthy();
+  expect(view.getByRole("combobox", { name: "Model: GPT-6 Sol" }));
+  expect(effortPill(view)?.getAttribute("aria-label")).toBe(
+    "Thinking: Default",
+  );
 });
 
-test("there is no picker when there is nothing to pick", () => {
-  const { container } = render(
+test("with nothing to pick, the model shows as a quiet label that opens nothing", () => {
+  const view = render(
     <ModelPicker
       catalogue={{ ...catalogue, choosable: false }}
+      onChange={() => {}}
+      value={{ model: "gpt-6.1-terra", effort: null }}
+    />,
+  );
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(view.queryByRole("button")).toBeNull();
+  expect(view.container.textContent).toBe("Model: GPT-6.1 Terra");
+});
+
+test("with a single model, it shows as the same quiet label", () => {
+  const view = render(
+    <ModelPicker
+      catalogue={{
+        ...catalogue,
+        models: catalogue.models.filter((model) => model.id === "gpt-5.5"),
+      }}
       onChange={() => {}}
       value={{ model: "gpt-5.5", effort: null }}
     />,
   );
-  expect(container.innerHTML).toBe("");
+  expect(view.queryByRole("combobox")).toBeNull();
+  expect(view.container.textContent).toBe("Model: GPT-5.5");
 });
 
 test("there is no picker before the models have loaded", () => {
@@ -301,60 +340,59 @@ test("there is no picker before the models have loaded", () => {
   expect(container.innerHTML).toBe("");
 });
 
-test("the Default tag is the same quiet text on a model row and an effort row", async () => {
+test("the default model's row is tagged in quiet text, and the default effort is named as one", async () => {
   // The model row's tag used to share the highlight's fill and vanish on the row in use.
   saved["conversation-a"] = { model: "gpt-5.5", effort: null };
-  const { popup } = await openPicker(/GPT-5\.5/);
-  const tags = within(popup)
-    .getAllByText("Default")
-    .filter((tag) => tag.closest("[role=option]")?.textContent !== "Default");
-  // The default model's row, and its default effort's row.
-  expect(tags).toHaveLength(2);
-  const [model, effort] = tags.map((tag) => tag.className);
-  expect(model).toBe(effort);
-  // Muted text, which reads on the highlighted row too.
-  expect(model).toContain("text-muted-foreground");
+  const { popup, view, user } = await openPicker(/GPT-5\.5/);
+  const tag = within(popup).getByText("Default");
+  expect(tag.closest("[role=option]")?.textContent).toBe("GPT-5.5Default");
+  expect(tag.className).toContain("text-muted-foreground");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  const { levels } = await openEffort(view, user);
+  expect(
+    within(levels).getByRole("radio", { name: "Medium (default)" }),
+  ).toBeTruthy();
 });
 
-test("choosing an effort saves the model with it, and the trigger names it", async () => {
+test("choosing an effort saves the model with it, and the pill names it", async () => {
   saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
-  const { view, user, popup } = await openPicker(/GPT-6\.1 Terra/);
-
-  const efforts = thinking(popup);
-  expect(efforts).toBeTruthy();
+  const { view, user } = await drawConversation();
+  const { levels } = await openEffort(view, user);
   expect(
-    within(efforts as HTMLElement)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["None", "Low", "MediumDefault", "High", "Extra high"]);
+    within(levels)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("aria-label")),
+  ).toEqual(["None", "Low", "Medium (default)", "High", "Extra high"]);
   // Nothing chosen yet, so the model's own default is the one in use.
   expect(
-    within(efforts as HTMLElement)
-      .getByRole("option", { name: /^Medium/ })
-      .getAttribute("aria-selected"),
+    within(levels)
+      .getByRole("radio", { name: "Medium (default)" })
+      .getAttribute("aria-checked"),
   ).toBe("true");
 
-  await user.click(within(popup).getByRole("option", { name: "High" }));
+  await user.click(within(levels).getByRole("radio", { name: "High" }));
   await waitFor(() =>
     expect(writes).toEqual([
       { channelId: "conversation-a", model: "gpt-6.1-terra", effort: "high" },
     ]),
   );
-  expect(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-6.1 Terra, thinking: High",
-    }),
-  ).toBeTruthy();
+  await waitFor(() =>
+    expect(effortPill(view)?.getAttribute("aria-label")).toBe("Thinking: High"),
+  );
   expect(saved["conversation-a"]).toEqual({
     model: "gpt-6.1-terra",
     effort: "high",
   });
 });
 
-test("choosing the effort marked Default saves none, so the model's own default follows", async () => {
+test("choosing the effort marked default saves none, so the model's own default follows", async () => {
   saved["conversation-a"] = { model: "gpt-6.1-terra", effort: "high" };
-  const { user, popup } = await openPicker(/thinking: High/);
-  await user.click(within(popup).getByRole("option", { name: /^Medium/ }));
+  const { view, user } = await drawConversation();
+  const { levels } = await openEffort(view, user);
+  await user.click(
+    within(levels).getByRole("radio", { name: "Medium (default)" }),
+  );
   await waitFor(() =>
     expect(writes).toEqual([
       { channelId: "conversation-a", model: "gpt-6.1-terra", effort: null },
@@ -362,29 +400,52 @@ test("choosing the effort marked Default saves none, so the model's own default 
   );
 });
 
-test("a model whose default effort is unknown offers Default first, and it saves none", async () => {
+test("a model whose default effort is unknown offers a way back to it, and it saves none", async () => {
   saved["conversation-a"] = { model: "gpt-6-sol", effort: "high" };
-  const { view, user, popup } = await openPicker(/GPT-6 Sol, thinking: High/);
+  const { view, user } = await drawConversation();
+  const { popup, levels } = await openEffort(view, user);
   expect(
-    within(thinking(popup) as HTMLElement)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Default", "Low", "Medium", "High"]);
+    within(levels)
+      .getAllByRole("radio")
+      .map((radio) => radio.getAttribute("aria-label")),
+  ).toEqual(["Low", "Medium", "High"]);
 
-  await user.click(within(popup).getByRole("option", { name: "Default" }));
+  await user.click(within(popup).getByRole("button", { name: "Use default" }));
   await waitFor(() =>
     expect(writes).toEqual([
       { channelId: "conversation-a", model: "gpt-6-sol", effort: null },
     ]),
   );
-  expect(
-    await view.findByRole("combobox", { name: "Model: GPT-6 Sol" }),
-  ).toBeTruthy();
+  await waitFor(() =>
+    expect(effortPill(view)?.getAttribute("aria-label")).toBe(
+      "Thinking: Default",
+    ),
+  );
+});
+
+test("the arrow keys step through the levels and pick as they go", async () => {
+  saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
+  const { view, user } = await drawConversation();
+  const { levels } = await openEffort(view, user);
+  // Focus starts on the level in use.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(levels).getByRole("radio", { name: "Medium (default)" }),
+    ),
+  );
+  await user.keyboard("{ArrowRight}");
+  await waitFor(() =>
+    expect(writes).toEqual([
+      { channelId: "conversation-a", model: "gpt-6.1-terra", effort: "high" },
+    ]),
+  );
+  // Still open, for the next step.
+  expect(view.getByRole("dialog")).toBeTruthy();
 });
 
 test("switching to a model that does not take the effort resets it to the model's own", async () => {
   saved["conversation-a"] = { model: "gpt-6.1-terra", effort: "xhigh" };
-  const { view, user, popup } = await openPicker(/Extra high/);
+  const { view, user, popup } = await openPicker(/GPT-6\.1 Terra/);
   await user.click(within(popup).getByRole("option", { name: "GPT-6 Sol" }));
   // Sol takes no "xhigh", so none is sent: the server would refuse it.
   await waitFor(() =>
@@ -400,7 +461,7 @@ test("switching to a model that does not take the effort resets it to the model'
 
 test("switching to a model that takes the effort keeps it", async () => {
   saved["conversation-a"] = { model: "gpt-6.1-terra", effort: "high" };
-  const { view, user, popup } = await openPicker(/thinking: High/);
+  const { view, user, popup } = await openPicker(/GPT-6\.1 Terra/);
   await user.click(within(popup).getByRole("option", { name: /^GPT-5\.5/ }));
   // GPT-5.5 is OpenBot's own model, so it is saved as null; the effort goes with it.
   await waitFor(() =>
@@ -409,16 +470,15 @@ test("switching to a model that takes the effort keeps it", async () => {
     ]),
   );
   expect(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-5.5, thinking: High",
-    }),
+    await view.findByRole("combobox", { name: "Model: GPT-5.5" }),
   ).toBeTruthy();
+  expect(effortPill(view)?.getAttribute("aria-label")).toBe("Thinking: High");
 });
 
-test("a model that takes no effort shows no thinking control", async () => {
+test("a model that takes no effort shows no thinking pill", async () => {
   saved["conversation-a"] = { model: "gpt-4o", effort: null };
-  const { popup } = await openPicker(/^Model: GPT-4o$/);
-  expect(thinking(popup)).toBeNull();
+  const { view, popup } = await openPicker(/^Model: GPT-4o$/);
+  expect(effortPill(view)).toBeNull();
   expect(
     within(popup)
       .getAllByRole("option")
@@ -426,16 +486,17 @@ test("a model that takes no effort shows no thinking control", async () => {
   ).toEqual(["GPT-6.1 Terra", "GPT-6 Sol", "GPT-5.5Default", "GPT-4o"]);
 });
 
-test("a search looks only for models, and the efforts stay in their column", async () => {
+test("a search narrows the models", async () => {
   saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
   const { user, popup } = await openPicker(/GPT-6\.1 Terra/);
   await user.type(within(popup).getByPlaceholderText("Search models"), "sol");
-  const models = () =>
-    within(within(popup).getByRole("group", { name: "Models" }))
-      .getAllByRole("option")
-      .map((option) => option.textContent);
-  await waitFor(() => expect(models()).toEqual(["GPT-6 Sol"]));
-  expect(thinking(popup)).not.toBeNull();
+  await waitFor(() =>
+    expect(
+      within(popup)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["GPT-6 Sol"]),
+  );
 });
 
 test("a search no model matches says so", async () => {
@@ -635,9 +696,7 @@ test("a picked model an admin stops allowing is said in the composer when the ne
     "GPT-6 Sol isn't allowed any more, so this conversation now uses GPT-5.5. Pick another model to change it.",
   );
   expect(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-5.5, thinking: Medium",
-    }),
+    await view.findByRole("combobox", { name: "Model: GPT-5.5" }),
   ).toBeTruthy();
   // Nothing was written: the pick stays on the server for when Sol is allowed again.
   expect(writes).toEqual([]);
@@ -700,75 +759,37 @@ function InComposer() {
 }
 
 /*
- * Found on Windows by two testers: picking a model that thinks left the popup open on both
- * columns, for its efforts, and the next click, meant for the message box, landed on another
- * model in the list. Both ended up on a model they never chose. A model that takes no effort
- * closes the popup into the message box; one that does keeps it open on its efforts alone, with
- * no model left to click, and picking an effort closes it into the message box.
+ * Found on Windows by two testers: picking a model left the popup open, and the next click, meant
+ * for the message box, landed on another model in the list. Both ended up on a model they never
+ * chose. Picking any model now closes the popup into the message box; efforts have their own pill.
  */
-test("picking a model that takes no effort closes the popup and puts the person back in the message box", async () => {
-  saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
-  const view = render(<InComposer />, { wrapper });
-  const user = userEvent.setup({ document });
-  await user.click(
-    await view.findByRole("combobox", { name: /GPT-6\.1 Terra/ }),
-  );
-  const popup = await view.findByRole("dialog");
-  await user.click(within(popup).getByRole("option", { name: "GPT-4o" }));
-  await waitFor(() => expect(writes).toHaveLength(1));
-  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-  const message = view.getByRole("textbox", { name: "Message" });
-  await waitFor(() => expect(document.activeElement).toBe(message));
-  // The next click goes to the message box: nothing else is picked.
-  await user.click(message);
-  await act(async () => {});
-  expect(writes).toEqual([
-    { channelId: "conversation-a", model: "gpt-4o", effort: null },
-  ]);
-});
-
-test("picking a model that thinks keeps the popup on its efforts alone, so no other model can be picked", async () => {
-  saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
-  const view = render(<InComposer />, { wrapper });
-  const user = userEvent.setup({ document });
-  await user.click(
-    await view.findByRole("combobox", { name: /GPT-6\.1 Terra/ }),
-  );
-  const popup = await view.findByRole("dialog");
-  await user.click(within(popup).getByRole("option", { name: "GPT-6 Sol" }));
-  await waitFor(() => expect(writes).toHaveLength(1));
-  // Still open, on GPT-6 Sol's efforts and nothing else: no model is there to be clicked.
-  const open = view.getByRole("dialog");
-  expect(
-    within(open)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Default", "Low", "Medium", "High"]);
-  expect(within(open).queryByRole("group", { name: "Models" })).toBeNull();
-  // The search it keeps for the keys takes no room: kept in the popup's flow, it left a blank
-  // band under the last effort (50 px on Windows F).
-  const search = open.querySelector('[data-slot="input-group"]');
-  expect(search?.className).toMatch(/(^|\s)absolute!(\s|$)/);
-  expect(search?.className).toMatch(/(^|\s)h-0!(\s|$)/);
-
-  // Picking an effort closes it, into the message box.
-  await user.click(within(open).getByRole("option", { name: "High" }));
-  await waitFor(() => expect(writes).toHaveLength(2));
-  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
-  const message = view.getByRole("textbox", { name: "Message" });
-  await waitFor(() => expect(document.activeElement).toBe(message));
-  await user.click(message);
-  await act(async () => {});
-  expect(writes).toEqual([
-    { channelId: "conversation-a", model: "gpt-6-sol", effort: null },
-    { channelId: "conversation-a", model: "gpt-6-sol", effort: "high" },
-  ]);
-
-  // Reopened, both columns are back.
-  await user.click(view.getByRole("combobox", { name: /GPT-6 Sol/ }));
-  const again = await view.findByRole("dialog");
-  expect(within(again).getByRole("group", { name: "Models" })).toBeTruthy();
-  expect(thinking(again)).not.toBeNull();
+test("picking a model closes the popup and puts the person back in the message box", async () => {
+  for (const [model, label] of [
+    ["gpt-4o", "GPT-4o"],
+    ["gpt-6-sol", "GPT-6 Sol"],
+  ] as const) {
+    saved["conversation-a"] = { model: "gpt-6.1-terra", effort: null };
+    writes = [];
+    const view = render(<InComposer />, { wrapper });
+    const user = userEvent.setup({ document });
+    await user.click(
+      await view.findByRole("combobox", { name: /GPT-6\.1 Terra/ }),
+    );
+    const popup = await view.findByRole("dialog");
+    await user.click(within(popup).getByRole("option", { name: label }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    const message = view.getByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(document.activeElement).toBe(message));
+    // The next click goes to the message box: nothing else is picked.
+    await user.click(message);
+    await act(async () => {});
+    expect(writes).toEqual([
+      { channelId: "conversation-a", model, effort: null },
+    ]);
+    cleanup();
+    queryClient.clear();
+  }
 });
 
 test("Esc and a click outside close the popup without picking", async () => {

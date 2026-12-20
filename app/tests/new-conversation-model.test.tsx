@@ -326,31 +326,29 @@ test("a model and effort picked before the first message are both saved before i
 
   // OpenBot's own model, at its own default effort, until the person picks.
   await user.click(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-5.5, thinking: Medium",
-    }),
+    await view.findByRole("combobox", { name: "Model: GPT-5.5" }),
   );
+  expect(view.getByRole("button", { name: "Thinking: Medium" })).toBeTruthy();
   await user.click(
     within(await view.findByRole("dialog")).getByRole("option", {
       name: "GPT-6.1 Terra",
     }),
   );
-  // The popup stays open on the model's efforts, so the effort is picked in the same go.
+  // Picking a model closes its list; the effort is picked on the pill beside it.
   expect(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-6.1 Terra, thinking: Medium",
-    }),
+    await view.findByRole("combobox", { name: "Model: GPT-6.1 Terra" }),
   ).toBeTruthy();
+  await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+  await user.click(view.getByRole("button", { name: "Thinking: Medium" }));
   await user.click(
-    within(await view.findByRole("dialog")).getByRole("option", {
+    within(await view.findByRole("dialog")).getByRole("radio", {
       name: "Extra high",
     }),
   );
   expect(
-    await view.findByRole("combobox", {
-      name: "Model: GPT-6.1 Terra, thinking: Extra high",
-    }),
+    await view.findByRole("button", { name: "Thinking: Extra high" }),
   ).toBeTruthy();
+  await user.keyboard("{Escape}");
   // Nothing is saved while the conversation does not exist.
   expect(trail).toEqual([]);
 

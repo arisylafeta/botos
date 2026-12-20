@@ -18,6 +18,8 @@ import { OpenBotVersion } from "../layout/openbot-version";
 
 function UserAvatar() {
   const { data: currentUser, isPending } = useQuery(currentUserQueryOptions());
+  // The photo that failed to load, so a broken one falls back to initials and a new one is tried.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
   if (isPending && !currentUser) {
     return <ShimmerBar h={28} round w={28} />;
   }
@@ -28,10 +30,25 @@ function UserAvatar() {
       .slice(0, 2)
       .map((part) => part[0]?.toUpperCase())
       .join("") ?? currentUser?.email.slice(0, 2).toUpperCase();
+  const image =
+    currentUser?.image && currentUser.image !== failedImage
+      ? currentUser.image
+      : null;
 
   return (
     <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full font-medium text-muted-foreground text-xs">
-      {initials}
+      {image ? (
+        // no-referrer: Google's photo host refuses hotlinked requests that carry a Referer.
+        <img
+          alt={currentUser?.name ?? ""}
+          className="size-full object-cover"
+          onError={() => setFailedImage(image)}
+          referrerPolicy="no-referrer"
+          src={image}
+        />
+      ) : (
+        initials
+      )}
     </div>
   );
 }

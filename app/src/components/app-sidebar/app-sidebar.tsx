@@ -1,6 +1,7 @@
 import {
   IconCheck,
   IconChevronRight,
+  IconFilter,
   IconFolder,
   IconLayoutGrid,
   IconLogout,
@@ -26,10 +27,10 @@ import { BrandName } from "@/components/edition/brand-name";
 import {
   GlassIconButton,
   Loading,
+  SearchField,
   ShimmerBar,
   ShimmerText,
 } from "@/components/liquid";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
@@ -39,6 +40,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -54,7 +57,6 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
 import { untitledLine } from "@/lib/channels/label";
@@ -80,6 +82,7 @@ import {
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
 import {
+  type SidebarFilter,
   type SidebarSection,
   useSidebarSections,
 } from "@/lib/settings/sidebar-sections";
@@ -531,6 +534,91 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   );
 }
 
+/** A conversation with more than one Bot in it. Those get their own Groups section. */
+export function isGroupChannel(channel: ChannelSummary): boolean {
+  return channel.agentIds.length > 1;
+}
+
+/**
+ * The header's Filter button: which part of the roster the sidebar shows. One choice at a time,
+ * remembered across reloads; anything but "All sections" puts a small dot on the button, so a
+ * narrowed roster never reads as missing conversations.
+ */
+function SidebarFilterMenu({
+  filter,
+  sections,
+  onFilterChange,
+  onNewSection,
+}: {
+  filter: SidebarFilter;
+  sections: SidebarSection[];
+  onFilterChange: (filter: SidebarFilter) => void;
+  onNewSection: () => void;
+}) {
+  const filtered = filter !== "all";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            aria-label={
+              filtered ? "Filter sections (filtered)" : "Filter sections"
+            }
+            className={cn(
+              "relative flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground",
+              filtered && "text-foreground",
+            )}
+            title="Filter sections"
+            type="button"
+          >
+            <IconFilter className="size-3.5" stroke={1.9} />
+            {filtered ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-[var(--ring)]"
+              />
+            ) : null}
+          </button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-48" sideOffset={8}>
+        <DropdownMenuRadioGroup
+          onValueChange={(value) => onFilterChange(value as SidebarFilter)}
+          value={filter}
+        >
+          <DropdownMenuRadioItem closeOnClick value="all">
+            All sections
+          </DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuRadioItem closeOnClick value="direct">
+            Direct chats
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem closeOnClick value="groups">
+            Groups
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem closeOnClick value="pinned">
+            Pinned
+          </DropdownMenuRadioItem>
+          {sections.map((section) => (
+            <DropdownMenuRadioItem
+              closeOnClick
+              key={section.id}
+              value={`section:${section.id}`}
+            >
+              <span className="min-w-0 flex-1 truncate">{section.name}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onNewSection}>
+          <IconPlus stroke={1.75} />
+          New section…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function BotCarousel({
   bots,
   isPending,
@@ -686,7 +774,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [newSectionName, setNewSectionName] = useState("");
   const newSectionInputRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
-  const glassTheme = useGlassTheme();
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
   const term = normalizeChannelSearch(search);
@@ -701,6 +788,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     deleteSection,
     toggleSectionCollapsed,
     assignChannelToSection,
+    filter,
+    setFilter,
   } = useSidebarSections();
   const activeChannelId = useParams({
     strict: false,
@@ -763,10 +852,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       (channel) => channelToSectionId.get(channel.id) === section.id,
     ),
   }));
-  const chatChannels = visibleChannels.filter(
+  const unsortedChannels = visibleChannels.filter(
     (channel) =>
       !pinnedIds.has(channel.id) && !channelToSectionId.has(channel.id),
   );
+  const groupChannels = unsortedChannels.filter(isGroupChannel);
+  const chatChannels = unsortedChannels.filter(
+    (channel) => !isGroupChannel(channel),
+  );
+  // Each section shows under "All sections" or its own filter, and nowhere else.
+  const shows = (view: SidebarFilter) => filter === "all" || filter === view;
 
   const botList = agents.data ?? [];
   const activeChannel = activeChannelId
@@ -805,6 +900,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   };
 
   const openNewSectionInput = () => {
+    // A filtered roster hides the "All" section the new name appears above.
+    setFilter("all");
     setCreatingSection(true);
     requestAnimationFrame(() => newSectionInputRef.current?.focus());
   };
@@ -838,6 +935,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const searchVisible = searchOpen || searching;
   const pinnedOpen = !(collapsed.pinned ?? false);
   const chatsOpen = !(collapsed.chats ?? false);
+  const groupsOpen = !(collapsed.groups ?? false);
   const hiddenOpen = !(collapsed.hidden ?? true);
 
   return (
@@ -856,7 +954,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             />
             <GlassIconButton
               aria-expanded={searchVisible}
-              aria-label="Filter conversations"
+              aria-label="Search conversations"
               className={searchVisible ? "text-foreground" : undefined}
               icon={
                 searchVisible ? (
@@ -877,7 +975,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         {/*
          * Search lives in SidebarHeader (outside SidebarContent's scroll/layout group) so expanding
          * it shifts the entire clipped list down in lockstep with zero row overlap. Clip only while
-         * height animates so GlassInput's WebGL pill shadow renders completely unclipped once open.
+         * height animates so the search capsule's focus ring and shadow render unclipped once open.
          */}
         <AnimatePresence initial={false}>
           {searchVisible ? (
@@ -897,14 +995,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               transition={{ duration: 0.16, ease: EASE_OUT }}
             >
               <div className="px-0.5 pt-2 pb-3" ref={searchWrapRef}>
-                <GlassInput
+                <SearchField
                   aria-describedby={
                     searching ? "conversation-search-scope" : undefined
                   }
                   aria-label="Search conversations"
                   className="w-full"
                   clearLabel="Clear filter"
-                  key={glassTheme}
                   onKeyDown={(event) => {
                     if (event.key === "Escape") {
                       setSearchOpen(false);
@@ -913,8 +1010,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   }}
                   onValueChange={(value) => changeSearch(value)}
                   placeholder="Filter bots & chats…"
-                  size="sm"
-                  start={<IconSearch />}
                   value={search}
                 />
               </div>
@@ -976,26 +1071,46 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <ChannelRowSkeleton />
                 ) : (
                   <>
-                    {pinnedChannels.length > 0 ? (
+                    {shows("pinned") &&
+                    (pinnedChannels.length > 0 || filter === "pinned") ? (
                       <SectionAccordion
                         onToggle={() => toggleSectionCollapsed("pinned")}
                         open={pinnedOpen}
                         title="Pinned"
-                      >
-                        <AnimatePresence initial={false}>
-                          {pinnedChannels.map((channel) => (
-                            <ChannelRow
-                              animateOrder={animateOrder}
-                              channel={channel}
-                              emphasis={emphasis}
-                              key={channel.id}
+                        trailing={
+                          filter === "pinned" ? (
+                            <SidebarFilterMenu
+                              filter={filter}
+                              onFilterChange={setFilter}
+                              onNewSection={openNewSectionInput}
+                              sections={sections}
                             />
-                          ))}
-                        </AnimatePresence>
+                          ) : undefined
+                        }
+                      >
+                        {pinnedChannels.length > 0 ? (
+                          <AnimatePresence initial={false}>
+                            {pinnedChannels.map((channel) => (
+                              <ChannelRow
+                                animateOrder={animateOrder}
+                                channel={channel}
+                                emphasis={emphasis}
+                                key={channel.id}
+                              />
+                            ))}
+                          </AnimatePresence>
+                        ) : (
+                          <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
+                            Pin a chat to keep it here
+                          </p>
+                        )}
                       </SectionAccordion>
                     ) : null}
 
                     {customSectionRows.map(({ section, channels: rows }) => {
+                      if (!shows(`section:${section.id}`)) {
+                        return null;
+                      }
                       const isOpen = !(collapsed[section.id] ?? false);
                       return (
                         <SectionAccordion
@@ -1004,6 +1119,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           onToggle={() => toggleSectionCollapsed(section.id)}
                           open={isOpen}
                           title={section.name}
+                          trailing={
+                            filter === `section:${section.id}` ? (
+                              <SidebarFilterMenu
+                                filter={filter}
+                                onFilterChange={setFilter}
+                                onNewSection={openNewSectionInput}
+                                sections={sections}
+                              />
+                            ) : undefined
+                          }
                         >
                           {rows.length > 0 ? (
                             <AnimatePresence initial={false}>
@@ -1057,50 +1182,99 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       </form>
                     ) : null}
 
-                    <SectionAccordion
-                      onToggle={() => toggleSectionCollapsed("chats")}
-                      open={chatsOpen}
-                      title="All"
-                      trailing={
-                        <button
-                          aria-label="New section"
-                          className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground"
-                          onClick={openNewSectionInput}
-                          title="New section"
-                          type="button"
-                        >
-                          <IconPlus className="size-3.5" stroke={2} />
-                        </button>
-                      }
-                    >
-                      {channels.data?.length === 0 ? (
-                        <div className="px-2.5 py-2">
-                          <p className="font-medium text-sm">
-                            No conversations yet
-                          </p>
-                          <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-                            Start a conversation with a Bot and it shows up
-                            here.
-                          </p>
-                        </div>
-                      ) : (
-                        <AnimatePresence initial={false}>
-                          {chatChannels.map((channel) => (
-                            <ChannelRow
-                              animateOrder={animateOrder}
-                              channel={channel}
-                              currentSectionId={null}
-                              emphasis={emphasis}
-                              key={channel.id}
-                              onAssignSection={assignChannelToSection}
+                    {shows("groups") &&
+                    (groupChannels.length > 0 || filter === "groups") ? (
+                      <SectionAccordion
+                        onToggle={() => toggleSectionCollapsed("groups")}
+                        open={groupsOpen}
+                        title="Groups"
+                        trailing={
+                          filter === "groups" ? (
+                            <SidebarFilterMenu
+                              filter={filter}
+                              onFilterChange={setFilter}
+                              onNewSection={openNewSectionInput}
                               sections={sections}
                             />
-                          ))}
-                        </AnimatePresence>
-                      )}
-                    </SectionAccordion>
+                          ) : undefined
+                        }
+                      >
+                        {groupChannels.length > 0 ? (
+                          <AnimatePresence initial={false}>
+                            {groupChannels.map((channel) => (
+                              <ChannelRow
+                                animateOrder={animateOrder}
+                                channel={channel}
+                                currentSectionId={null}
+                                emphasis={emphasis}
+                                key={channel.id}
+                                onAssignSection={assignChannelToSection}
+                                sections={sections}
+                              />
+                            ))}
+                          </AnimatePresence>
+                        ) : (
+                          <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
+                            No group chats yet
+                          </p>
+                        )}
+                      </SectionAccordion>
+                    ) : null}
 
-                    {hiddenChannels.length > 0 ? (
+                    {shows("direct") ? (
+                      <SectionAccordion
+                        onToggle={() => toggleSectionCollapsed("chats")}
+                        open={chatsOpen}
+                        title="All"
+                        trailing={
+                          <div className="flex items-center gap-1">
+                            <SidebarFilterMenu
+                              filter={filter}
+                              onFilterChange={setFilter}
+                              onNewSection={openNewSectionInput}
+                              sections={sections}
+                            />
+                            <button
+                              aria-label="New section"
+                              className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground"
+                              onClick={openNewSectionInput}
+                              title="New section"
+                              type="button"
+                            >
+                              <IconPlus className="size-3.5" stroke={2} />
+                            </button>
+                          </div>
+                        }
+                      >
+                        {channels.data?.length === 0 ? (
+                          <div className="px-2.5 py-2">
+                            <p className="font-medium text-sm">
+                              No conversations yet
+                            </p>
+                            <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                              Start a conversation with a Bot and it shows up
+                              here.
+                            </p>
+                          </div>
+                        ) : (
+                          <AnimatePresence initial={false}>
+                            {chatChannels.map((channel) => (
+                              <ChannelRow
+                                animateOrder={animateOrder}
+                                channel={channel}
+                                currentSectionId={null}
+                                emphasis={emphasis}
+                                key={channel.id}
+                                onAssignSection={assignChannelToSection}
+                                sections={sections}
+                              />
+                            ))}
+                          </AnimatePresence>
+                        )}
+                      </SectionAccordion>
+                    ) : null}
+
+                    {filter === "all" && hiddenChannels.length > 0 ? (
                       <div className="pt-1">
                         <SectionAccordion
                           onToggle={() => toggleSectionCollapsed("hidden")}
