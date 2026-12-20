@@ -1,7 +1,5 @@
-import { IconCheck, IconMicrophone, IconX } from "@tabler/icons-react";
+import { IconMicrophone } from "@tabler/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { CSSProperties } from "react";
-import { useBotAvatarColor } from "@/components/agents/bot-avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   MessageContent,
@@ -16,6 +14,7 @@ import {
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import type { LiveVoiceTurn } from "@/lib/voice/live-turns";
+import { BotWorkingStrip } from "./bot-working-strip";
 import { BOT_PROSE, MINE_BUBBLE } from "./bubble-styles";
 
 /** The same settle the working strip above the composer uses: quick, no overshoot. */
@@ -31,19 +30,21 @@ const FADE = { duration: 0.16, ease: [0.23, 1, 0.32, 1] } as const;
  * or when the thread already holds the same answer (`visibleLiveTurns`), so nothing shows twice.
  *
  * The bubbles are the transcript's own: a person's words in their bubble, a Bot's as open prose.
- * Work under way is one small pill tinted in the Bot's own avatar colour (`--bot-accent`), with
- * the tools it has finished as chips beside it. Each turn glides up as it starts; with reduced
- * motion everything only fades.
+ * Work under way is the same working strip a typed turn shows (the Bot's avatar beside what it is
+ * doing), and nothing more: once the answer is stored, the thread's own "Used N tools" disclosure
+ * carries the trace. Each turn glides up as it starts; with reduced motion everything only fades.
  */
 export function LiveVoiceTurns({
   turns,
   accentSeed,
+  botName,
 }: {
   turns: readonly LiveVoiceTurn[];
-  /** The Bot's avatar seed: its colour tints the working pill and chips. */
+  /** The Bot's avatar seed, for the avatar in the working strip. */
   accentSeed: string;
+  /** The Bot's name, for the working strip's avatar. */
+  botName?: string;
 }) {
-  const accent = useBotAvatarColor(accentSeed);
   if (turns.length === 0) return null;
   return (
     <div
@@ -51,26 +52,37 @@ export function LiveVoiceTurns({
       data-testid="live-voice-turns"
       // Announced politely as it streams, the way a reply arriving in the log is.
       aria-live="polite"
-      style={{ "--bot-accent": accent } as CSSProperties}
     >
       {/* No exit: a finished turn leaves as its stored message arrives in the same place, and
           fading the old copy out under the new one would show the answer twice. */}
       {turns.map((turn) => (
-        <LiveVoiceTurnRows key={turn.id} turn={turn} />
+        <LiveVoiceTurnRows
+          accentSeed={accentSeed}
+          botName={botName ?? "Bot"}
+          key={turn.id}
+          turn={turn}
+        />
       ))}
     </div>
   );
 }
 
-function LiveVoiceTurnRows({ turn }: { turn: LiveVoiceTurn }) {
+function LiveVoiceTurnRows({
+  turn,
+  accentSeed,
+  botName,
+}: {
+  turn: LiveVoiceTurn;
+  accentSeed: string;
+  botName: string;
+}) {
   const reduced = useReducedMotion();
   const said = turn.userText.trim();
   const answer = turn.text.trim();
   const streaming = turn.phase === "PARTIAL" || turn.phase === "THINKING";
   const botShown =
     Boolean(answer) ||
-    Boolean(turn.activity) ||
-    turn.doneTools.length > 0 ||
+    turn.activity !== undefined ||
     turn.phase === "INTERRUPTED" ||
     turn.phase === "ERROR";
   return (
@@ -89,7 +101,7 @@ function LiveVoiceTurnRows({ turn }: { turn: LiveVoiceTurn }) {
                 <span className="whitespace-pre-wrap">{said}</span>
               </BubbleContent>
             </Bubble>
-            <MessageFooter className="justify-end text-muted-foreground text-xs">
+            <MessageFooter className="justify-end text-[11.5px] text-muted-foreground/75">
               <span className="inline-flex items-center gap-1">
                 <IconMicrophone aria-hidden="true" className="size-3" />
                 {turn.phase === "LISTENING" ? "Listening…" : "Said on call"}
@@ -128,7 +140,11 @@ function LiveVoiceTurnRows({ turn }: { turn: LiveVoiceTurn }) {
                     </BubbleContent>
                   </Bubble>
                 ) : null}
-                <LiveTurnStatus turn={turn} />
+                <LiveTurnStatus
+                  accentSeed={accentSeed}
+                  botName={botName}
+                  turn={turn}
+                />
               </MessageContent>
             </MessageRow>
           </motion.div>
@@ -138,79 +154,40 @@ function LiveVoiceTurnRows({ turn }: { turn: LiveVoiceTurn }) {
   );
 }
 
-function LiveTurnStatus({ turn }: { turn: LiveVoiceTurn }) {
-  const reduced = useReducedMotion();
-  const working = turn.activity !== undefined;
-  const settledNote =
-    turn.phase === "INTERRUPTED" ? (
-      <p className="text-muted-foreground text-xs" role="status">
-        Interrupted
-      </p>
-    ) : turn.phase === "ERROR" ? (
-      <p className="text-destructive text-sm" role="alert">
-        Something went wrong while thinking. Ask again to retry.
-      </p>
-    ) : null;
-  if (!working && turn.doneTools.length === 0) return settledNote;
+function LiveTurnStatus({
+  turn,
+  accentSeed,
+  botName,
+}: {
+  turn: LiveVoiceTurn;
+  accentSeed: string;
+  botName: string;
+}) {
+  const activity = turn.activity;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <AnimatePresence initial={false} mode="popLayout">
-          {working ? (
-            <motion.p
-              animate={{ opacity: 1, scale: 1 }}
-              className="live-voice-pill"
-              data-testid="live-voice-activity"
-              exit={{ opacity: 0, scale: reduced ? 1 : 0.96 }}
-              initial={{ opacity: 0, scale: reduced ? 1 : 0.96 }}
-              key="activity"
-              // `status` rather than `alert`: progress, not an interruption.
-              role="status"
-              transition={FADE}
-            >
-              <span aria-hidden="true" className="live-voice-dot" />
-              <span className="relative min-w-0 overflow-hidden">
-                <AnimatePresence initial={false} mode="wait">
-                  <motion.span
-                    animate={{ opacity: 1, y: 0 }}
-                    className="block truncate"
-                    exit={{ opacity: 0, y: reduced ? 0 : -3 }}
-                    initial={{ opacity: 0, y: reduced ? 0 : 3 }}
-                    key={turn.activity}
-                    transition={FADE}
-                  >
-                    {turn.activity}
-                  </motion.span>
-                </AnimatePresence>
-              </span>
-            </motion.p>
-          ) : null}
-          {/* Inline, not a component: `popLayout` measures each child through its own ref. Each
-              chip keys on its `seq`, which the turn never reuses. */}
-          {turn.doneTools.map((tool) => (
-            <motion.span
-              animate={{ opacity: 1, scale: 1 }}
-              className="live-voice-chip"
-              data-failed={tool.failed ? "" : undefined}
-              data-testid="live-voice-tool"
-              exit={{ opacity: 0 }}
-              initial={{ opacity: 0, scale: reduced ? 1 : 0.92 }}
-              key={tool.seq}
-              layout={reduced ? false : "position"}
-              transition={FADE}
-            >
-              {tool.failed ? (
-                <IconX aria-hidden="true" className="size-3" />
-              ) : (
-                <IconCheck aria-hidden="true" className="size-3" />
-              )}
-              <span className="truncate">{tool.name}</span>
-              {tool.failed ? <span className="sr-only">(failed)</span> : null}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-      {settledNote}
+      {activity !== undefined ? (
+        // The same strip a typed turn shows: the Bot's own avatar beside what it is doing. Flush
+        // with the prose above it rather than inset like the strip over the composer.
+        <div data-testid="live-voice-activity">
+          <BotWorkingStrip
+            avatarSeed={accentSeed}
+            className="px-0 pb-0"
+            label={activity}
+            name={botName}
+            status={activity === "Thinking…" ? "thinking" : "tool"}
+          />
+        </div>
+      ) : null}
+      {turn.phase === "INTERRUPTED" ? (
+        <p className="text-muted-foreground text-xs" role="status">
+          Interrupted
+        </p>
+      ) : turn.phase === "ERROR" ? (
+        <p className="text-destructive text-sm" role="alert">
+          Something went wrong while thinking. Ask again to retry.
+        </p>
+      ) : null}
     </>
   );
 }

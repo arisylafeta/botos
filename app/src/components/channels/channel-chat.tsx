@@ -36,13 +36,13 @@ import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { StillWorkingError } from "@/components/channels/composer/queue";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
+import { LiveVoiceTurns } from "@/components/channels/live-voice-turns";
 import { ProgressRow } from "@/components/channels/progress-row";
 import {
   seedMessage,
   takeFirstMessage,
   transcriptMessages,
 } from "@/components/channels/transcript-messages";
-import { LiveVoiceTurns } from "@/components/channels/live-voice-turns";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import { HandoffResumeNotice } from "@/components/computer/handoff-resume-notice";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
@@ -1848,7 +1848,11 @@ export function ChannelChat({
     : [];
   const liveVoiceTurns =
     liveTurns.length > 0 ? (
-      <LiveVoiceTurns accentSeed={botSeed} turns={liveTurns} />
+      <LiveVoiceTurns
+        accentSeed={botSeed}
+        botName={botName}
+        turns={liveTurns}
+      />
     ) : null;
   const stopTask = () => {
     awaitingReply.current = false;
