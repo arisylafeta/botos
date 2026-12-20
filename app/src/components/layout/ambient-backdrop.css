@@ -1,0 +1,234 @@
+/*
+ * Ambient backdrops: an opt-in layer behind the content panel, under the glass. Off by default
+ * (DESIGN.md: "No big ambient background gradients by default"). Motion is composite-only
+ * (transform/opacity) and the reading column is masked quieter, so foreground text keeps 4.5:1.
+ *
+ * The layer sits at z-index -1 inside an isolated `SidebarInset`, so it paints above the panel's
+ * own background and below every page without the pages having to know about it.
+ */
+
+.ambient-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  contain: strict;
+}
+
+.ambient-backdrop canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The glyph fields step back behind the reading column and come forward towards the edges. */
+.ambient-backdrop[data-backdrop="ascii-wave"] canvas,
+.ambient-backdrop[data-backdrop="ascii-rain"] canvas {
+  mask-image: radial-gradient(
+    42% 60% at 50% 52%,
+    rgb(0 0 0 / 0.28) 0%,
+    rgb(0 0 0 / 0.55) 55%,
+    black 100%
+  );
+}
+
+/* Snow is soft enough to fall across the middle; it only thins a little there. */
+.ambient-backdrop[data-backdrop="snowfall"] canvas {
+  mask-image: radial-gradient(
+    50% 60% at 50% 55%,
+    rgb(0 0 0 / 0.7) 0%,
+    black 100%
+  );
+}
+
+/* ---------- Ambient hues: northern lights ---------- */
+
+.ambient-backdrop {
+  /* Fallbacks for engines without relative colour: the skin's own accents. */
+  --aurora-1: var(--ring);
+  --aurora-2: color-mix(in oklch, var(--ring) 50%, var(--primary));
+  --aurora-3: var(--primary);
+  --aurora-4: color-mix(in oklch, var(--ring) 70%, var(--background));
+  --aurora-strength: 0.34;
+}
+
+@supports (color: oklch(from red l c h)) {
+  .ambient-backdrop {
+    /*
+     * Four hues walked around the skin's accent: green and teal below it, the accent itself, and
+     * a violet above. Lightness and chroma are pinned, so a neutral skin still gets real colour.
+     */
+    --aurora-1: oklch(from var(--ring) 0.78 0.17 calc(h - 95));
+    --aurora-2: oklch(from var(--ring) 0.74 0.14 calc(h - 60));
+    --aurora-3: oklch(from var(--ring) 0.7 max(c, 0.15) h);
+    --aurora-4: oklch(from var(--ring) 0.68 0.16 calc(h + 50));
+  }
+}
+
+.dark .ambient-backdrop {
+  --aurora-strength: 0.5;
+}
+
+.ambient-aurora-ribbon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  height: var(--ribbon-h, 20vmax);
+  margin-left: -75vmax;
+  margin-top: calc(var(--ribbon-h, 20vmax) / -2);
+  border-radius: 50%;
+  opacity: var(--aurora-strength);
+  /* A long curtain: brightest along a thin spine, feathering out above and below. */
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    var(--ribbon) 0%,
+    color-mix(in oklch, var(--ribbon) 55%, transparent) 35%,
+    transparent 100%
+  );
+  will-change: transform;
+  animation: ambient-ribbon var(--ribbon-duration, 24s) ease-in-out infinite
+    alternate;
+}
+
+.ambient-aurora-ribbon[data-ribbon="1"] {
+  --ribbon: var(--aurora-1);
+  --ribbon-h: 18vmax;
+  --ribbon-y: -32vh;
+  --ribbon-r: -14deg;
+  --ribbon-duration: 26s;
+}
+
+.ambient-aurora-ribbon[data-ribbon="2"] {
+  --ribbon: var(--aurora-2);
+  --ribbon-h: 12vmax;
+  --ribbon-y: -12vh;
+  --ribbon-r: -6deg;
+  --ribbon-duration: 21s;
+  animation-delay: -7s;
+}
+
+.ambient-aurora-ribbon[data-ribbon="3"] {
+  --ribbon: var(--aurora-3);
+  --ribbon-h: 22vmax;
+  --ribbon-y: 30vh;
+  --ribbon-r: 10deg;
+  --ribbon-duration: 29s;
+  animation-delay: -12s;
+}
+
+.ambient-aurora-ribbon[data-ribbon="4"] {
+  --ribbon: var(--aurora-4);
+  --ribbon-h: 14vmax;
+  --ribbon-y: 8vh;
+  --ribbon-r: 18deg;
+  --ribbon-duration: 23s;
+  animation-delay: -4s;
+}
+
+@keyframes ambient-ribbon {
+  0% {
+    transform: translate3d(-8vmax, var(--ribbon-y), 0) rotate(var(--ribbon-r))
+      scale(1, 0.8);
+  }
+  50% {
+    transform: translate3d(2vmax, calc(var(--ribbon-y) + 4vh), 0)
+      rotate(calc(var(--ribbon-r) + 5deg)) scale(1.06, 1.2);
+  }
+  100% {
+    transform: translate3d(9vmax, calc(var(--ribbon-y) - 3vh), 0)
+      rotate(calc(var(--ribbon-r) - 3deg)) scale(0.96, 0.9);
+  }
+}
+
+/* Fine star dust: a few tiled dot patterns at co-prime sizes, so no repeat lines up. */
+.ambient-aurora-stars {
+  position: absolute;
+  inset: 0;
+  --dust: color-mix(in oklch, var(--foreground) 70%, transparent);
+  background-image:
+    radial-gradient(1px 1px at 23px 41px, var(--dust), transparent),
+    radial-gradient(1px 1px at 151px 97px, var(--dust), transparent),
+    radial-gradient(1.4px 1.4px at 89px 173px, var(--dust), transparent),
+    radial-gradient(1px 1px at 211px 13px, var(--dust), transparent),
+    radial-gradient(1.2px 1.2px at 307px 229px, var(--dust), transparent);
+  background-size:
+    233px 199px,
+    263px 241px,
+    317px 281px,
+    389px 347px,
+    431px 383px;
+  opacity: 0.32;
+  mask-image: linear-gradient(to bottom, black, rgb(0 0 0 / 0.25) 85%);
+  will-change: opacity;
+  animation: ambient-twinkle 7s ease-in-out infinite alternate;
+}
+
+:root:not(.dark) .ambient-aurora-stars {
+  opacity: 0.16;
+  animation: none;
+}
+
+@keyframes ambient-twinkle {
+  from {
+    opacity: 0.32;
+  }
+  to {
+    opacity: 0.16;
+  }
+}
+
+/* ---------- Winter snowfall: a winter night with a hearth somewhere off-screen ---------- */
+
+.ambient-backdrop {
+  --winter-pine: oklch(0.52 0.1 165);
+  --winter-spruce: oklch(0.42 0.07 200);
+  --winter-crimson: oklch(0.55 0.17 22);
+  --winter-hearth: oklch(0.8 0.13 70);
+  --winter-moon: oklch(0.82 0.06 245);
+  --winter-strength: 0.26;
+}
+
+.dark .ambient-backdrop {
+  --winter-strength: 0.42;
+}
+
+.ambient-winter-glow {
+  position: absolute;
+  inset: -8%;
+  opacity: var(--winter-strength);
+  background:
+    /* moonlight high in the middle */
+    radial-gradient(38% 30% at 52% -4%, var(--winter-moon), transparent 72%),
+    /* hearth glow low right, crimson high right */
+    radial-gradient(42% 46% at 104% 104%, var(--winter-hearth), transparent 70%),
+    radial-gradient(34% 40% at 100% 8%, var(--winter-crimson), transparent 72%),
+    /* pine and spruce along the left */
+    radial-gradient(48% 56% at -4% 100%, var(--winter-pine), transparent 70%),
+    radial-gradient(30% 40% at -2% 18%, var(--winter-spruce), transparent 72%);
+  will-change: opacity;
+  animation: ambient-hearth 7s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-hearth {
+  from {
+    opacity: var(--winter-strength);
+  }
+  to {
+    opacity: calc(var(--winter-strength) * 0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-aurora-ribbon {
+    animation: none;
+    transform: translate3d(0, var(--ribbon-y), 0) rotate(var(--ribbon-r));
+  }
+  .ambient-aurora-stars,
+  .ambient-winter-glow {
+    animation: none;
+  }
+}

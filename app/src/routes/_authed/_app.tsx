@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
+import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
 import { ConnectionBanner } from "@/components/layout/connection-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
@@ -27,7 +28,9 @@ function RouteComponent() {
     <SidebarShell className="h-svh overflow-hidden">
       <MobileTabBarShell>
         <AppSidebar />
-        <SidebarInset className="min-h-0 overflow-hidden">
+        {/* `isolate` keeps the ambient backdrop (z -1) above the panel's own background. */}
+        <SidebarInset className="isolate min-h-0 overflow-hidden">
+          <AmbientBackdrop />
           <ConnectionBanner />
           <UpdateBanner />
           <Outlet />

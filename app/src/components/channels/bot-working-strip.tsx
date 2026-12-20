@@ -55,46 +55,29 @@ export type BotWorkingStripProps = {
 };
 
 /**
- * One calm line above the composer while a Bot has the turn: its own avatar, animating, beside what
- * it is doing. Only `transform` and `opacity` move; with reduced motion the label only crossfades and
- * the avatar holds still (`botos-avatars` reads the same preference).
+ * One calm indicator above the composer (and inline on live voice turns) while a Bot has the turn:
+ * its own avatar, animating silently with no visible status text. The label stays screen-reader
+ * accessible via `sr-only`.
  */
 export function BotWorkingStrip({
   avatarSeed,
   name,
-  status,
   label,
   className,
 }: BotWorkingStripProps) {
-  const reduced = useReducedMotion();
   return (
     <div
-      className={cn("flex h-8 items-center gap-2.5 px-3 pb-1.5", className)}
+      className={cn("flex h-8 items-center px-3 pb-1.5", className)}
       data-slot="bot-working-strip"
     >
       <BotOSAvatar
-        agentStatus={status === "thinking" ? "thinking" : "working"}
+        agentStatus="working"
         name={name}
         seed={avatarSeed}
         size={24}
       />
-      <span
-        aria-live="polite"
-        className="relative min-w-0 flex-1 overflow-hidden"
-        role="status"
-      >
-        <AnimatePresence initial={false} mode="wait">
-          <motion.span
-            animate={{ opacity: 1, y: 0 }}
-            className="block truncate text-[13px] text-muted-foreground leading-5"
-            exit={{ opacity: 0, y: reduced ? 0 : -3 }}
-            initial={{ opacity: 0, y: reduced ? 0 : 3 }}
-            key={label}
-            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-          >
-            {label}
-          </motion.span>
-        </AnimatePresence>
+      <span aria-live="polite" className="sr-only" role="status">
+        {label}
       </span>
     </div>
   );
