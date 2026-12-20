@@ -15,10 +15,7 @@ import type {
   TranscriptTurnParams,
   VoiceCallTracer,
 } from "../telemetry/langfuse";
-import {
-  createPiVoiceBrainRunner,
-  LiveSidebandSession,
-} from "./live-sideband";
+import { createPiVoiceBrainRunner, LiveSidebandSession } from "./live-sideband";
 
 type RecordedTrace = {
   starts: CallTraceStartParams[];
@@ -102,7 +99,9 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
     const sockets: WebSocket[] = [];
     const received: Array<{ type?: string; content?: string }> = [];
     const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-    await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
+    await new Promise<void>((resolve) =>
+      wss.once("listening", () => resolve()),
+    );
 
     wss.on("connection", (ws) => {
       sockets.push(ws);
@@ -278,7 +277,10 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
     expect(del.stages[0]).toMatchObject({
       kind: "markdown",
       title: "Summary",
-      bytes: Buffer.byteLength("# Sprint Summary\nEverything is green.", "utf8"),
+      bytes: Buffer.byteLength(
+        "# Sprint Summary\nEverything is green.",
+        "utf8",
+      ),
     });
 
     expect(del.generations).toHaveLength(1);

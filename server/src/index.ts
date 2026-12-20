@@ -346,10 +346,7 @@ import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createTaskTurn } from "./tasks/turn";
 import { createTeamBots } from "./team-bots/team-bots";
-import {
-  initLangfuseTelemetry,
-  shutdownLangfuse,
-} from "./telemetry/langfuse";
+import { initLangfuseTelemetry, shutdownLangfuse } from "./telemetry/langfuse";
 import { createProductTelemetry } from "./telemetry/product";
 import {
   deliveryLineage,
