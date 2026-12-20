@@ -948,6 +948,19 @@ export class Store {
     return rows.map((row) => row.payload);
   }
 
+  /** One run's stored events, oldest first: what a browser joining that run's stream is owed. */
+  async eventsForRun(
+    threadId: string,
+    runId: string,
+  ): Promise<Record<string, unknown>[]> {
+    const rows = await this.sql<{ payload: Record<string, unknown> }[]>`
+      SELECT payload FROM events
+      WHERE thread_id = ${threadId} AND run_id = ${runId}
+      ORDER BY id ASC
+    `;
+    return rows.map((row) => row.payload);
+  }
+
   async listMemories(input: {
     userId: string;
     scope: string | null;

@@ -15,7 +15,9 @@ import type { JoinToken, Store } from "./store";
  *
  * A browser connects to `/client/websocket?join_token=` (single use) and joins
  * `thread:{threadId}`. After the join reply, stored events are replayed oldest
- * first. `stop_run` on that topic is acknowledged and relayed to the runner as
+ * first: the whole thread for a `connect` join, only that run's for a
+ * `{ stream_mode: "run", run_id }` join, which is then sent only that run's live
+ * events too (see `streamedRun`). `stop_run` on that topic is acknowledged and relayed to the runner as
  * `ag_ui_event` `{type:"CUSTOM", name:"stop"}`, which is the frame the runner
  * aborts on.
  */
@@ -104,10 +106,18 @@ export function createPhoenix(store: Store): PhoenixSockets {
     if (set && set.size === 0) topics.delete(topic);
   };
 
-  const broadcast = (topic: string, event: string, payload: unknown) => {
+  /** `runId` is the run `payload` belongs to; a subscriber streaming another run is not sent it. */
+  const broadcast = (
+    topic: string,
+    event: string,
+    payload: unknown,
+    runId: string | null = null,
+  ) => {
     for (const ws of topics.get(topic) ?? []) {
       const conn = conns.get(ws);
       if (!conn) continue;
+      const streaming = conn.channels.get(topic)?.runId;
+      if (runId && streaming && streaming !== runId) continue;
       send(ws, [
         conn.channels.get(topic)?.joinRef ?? null,
         null,
@@ -166,11 +176,14 @@ export function createPhoenix(store: Store): PhoenixSockets {
     const threadId = topic.startsWith("thread:")
       ? topic.slice("thread:".length)
       : null;
-    conn.channels.set(topic, { joinRef: join, threadId, runId: null });
+    const runId = threadId ? streamedRun(payload) : null;
+    conn.channels.set(topic, { joinRef: join, threadId, runId });
     subscribe(conn, topic);
     reply(conn.ws, join, messageRef, topic, "ok", {});
     if (threadId) {
-      const events = await store.eventsForThread(threadId);
+      const events = runId
+        ? await store.eventsForRun(threadId, runId)
+        : await store.eventsForThread(threadId);
       for (const event of events) {
         send(conn.ws, [join, null, topic, AG_UI_EVENT, event]);
       }
@@ -223,7 +236,7 @@ export function createPhoenix(store: Store): PhoenixSockets {
     }
     reply(conn.ws, asRef(joinRef), asRef(ref), topic, "ok", {});
     for (const item of stored) {
-      broadcast(`thread:${channel.threadId}`, AG_UI_EVENT, item);
+      broadcast(`thread:${channel.threadId}`, AG_UI_EVENT, item, channel.runId);
     }
   };
 
@@ -351,6 +364,23 @@ export function createPhoenix(store: Store): PhoenixSockets {
       wss.close();
     },
   };
+}
+
+/**
+ * The run a browser's join streams, or null for a join that reads the whole thread.
+ *
+ * `IntelligenceAgent` joins `thread:{id}` with `{ stream_mode: "run", run_id }` for a run it started,
+ * and ends that run at the first RUN_FINISHED it hears. Sent the whole thread, it heard an earlier
+ * run's first: after a live call stored its exchanges in the chat's thread, a typed message's run
+ * was over in the browser before its own events came, and a browser tool call it ended on (a
+ * `showBarChart`) was never drawn, answered, or followed up. A `connect` join (opening the
+ * conversation) still replays everything.
+ */
+function streamedRun(payload: unknown): string | null {
+  if (!isRecord(payload) || payload.stream_mode !== "run") return null;
+  return typeof payload.run_id === "string" && payload.run_id
+    ? payload.run_id
+    : null;
 }
 
 async function clientMayJoin(
