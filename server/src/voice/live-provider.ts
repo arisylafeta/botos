@@ -1,3 +1,4 @@
+import { normalizeVoiceId } from "../agents/voice-settings";
 import type { VoiceConfig } from "./config";
 import { loadVoicePrompt } from "./prompts";
 import {
@@ -121,6 +122,7 @@ export function createOpenAiLiveProvider(
       agentTitle,
       agentRole,
       recentChat,
+      voice,
       signal,
     }) {
       signal.throwIfAborted();
@@ -146,7 +148,9 @@ export function createOpenAiLiveProvider(
               session: {
                 model: config.model,
                 instructions,
-                audio: { output: { voice: config.voice } },
+                audio: {
+                  output: { voice: normalizeVoiceId(voice) ?? config.voice },
+                },
                 delegation: { type: "client", acknowledgement_delay_ms: 0 },
               },
               transport: { type: "webrtc", sdp },

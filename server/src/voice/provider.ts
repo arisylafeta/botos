@@ -21,6 +21,11 @@ export interface VoiceProvider {
     learningEnabled?: boolean;
     /** Recent turns from the shared 1-on-1 chat thread, oldest first (live voice only). */
     recentChat?: readonly RecentChatMessage[];
+    /**
+     * The Bot's own output voice (live voice only). Re-validated by the provider, which falls back
+     * to `config.voice` when it is absent or not a safe identifier.
+     */
+    voice?: string | null;
     userId: string;
     signal: AbortSignal;
   }): Promise<VoiceConnection>;

@@ -339,6 +339,69 @@ describe("agent profile store integration", () => {
    * and an edit to any other field sends it back. Mapped here, an edit would store the new wording
    * and the Bot would be told it.
    */
+  test("voice settings round-trip through agents.configuration without touching other keys", async () => {
+    const owner = await createUser();
+    const withoutManaged = createAgentProfileStore(database, undefined);
+    const base = {
+      name: "Voice Bot",
+      title: "Calls",
+      roleDescription: "Answer on calls.",
+      visibility: "private" as const,
+    };
+
+    const created = await withoutManaged.create(owner, {
+      ...base,
+      systemPrompt: "Answer on calls.",
+      voice: "cedar",
+      voiceInstructions: "Speak slowly.",
+    });
+    createdAgentIds.push(created.id);
+    expect(created.voice).toBe("cedar");
+    expect(created.voiceInstructions).toBe("Speak slowly.");
+    expect(
+      (await agentRow(created.id)).configuration as Record<string, unknown>,
+    ).toEqual({
+      systemPrompt: "Answer on calls.",
+      voice: "cedar",
+      voiceInstructions: "Speak slowly.",
+    });
+
+    // Absent leaves both alone.
+    const untouched = await withoutManaged.update(owner, created.id, base);
+    expect(untouched.voice).toBe("cedar");
+    expect(untouched.voiceInstructions).toBe("Speak slowly.");
+
+    // A value replaces one, null clears the other.
+    const edited = await withoutManaged.update(owner, created.id, {
+      ...base,
+      voice: "marin",
+      voiceInstructions: null,
+    });
+    expect(edited.voice).toBe("marin");
+    expect(edited.voiceInstructions).toBeNull();
+    expect(
+      (await agentRow(created.id)).configuration as Record<string, unknown>,
+    ).toEqual({
+      systemPrompt: "Answer on calls.",
+      voice: "marin",
+    });
+
+    // An unsafe value written around the API is never read back as a voice.
+    await database
+      .update(agents)
+      .set({
+        configuration: {
+          systemPrompt: "Answer on calls.",
+          voice: "../../etc",
+          voiceInstructions: "x".repeat(2_001),
+        },
+      })
+      .where(eq(agents.id, created.id));
+    const read = await profileById(owner, created.id);
+    expect(read.voice).toBeNull();
+    expect(read.voiceInstructions).toBeNull();
+  });
+
   test("a subtitle stored under LangChain's earlier name is read as stored", async () => {
     const owner = await createUser();
     const withoutManaged = createAgentProfileStore(database, undefined);

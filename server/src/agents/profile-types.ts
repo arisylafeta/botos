@@ -53,6 +53,13 @@ export type AgentProfile = {
    * what runs it, never its subtitle (`frameworkOf`).
    */
   framework?: string;
+  /**
+   * How it should sound and behave on a live voice call, added to its voice brain prompt. Trimmed,
+   * at most 2,000 characters, null when unset. Kept in `agents.configuration`.
+   */
+  voiceInstructions?: string | null;
+  /** The live output voice it speaks with (a safe identifier such as "marin"), null for the default. */
+  voice?: string | null;
 };
 
 export type CreateAgentInput = Pick<
@@ -93,4 +100,8 @@ export type CreateAgentInput = Pick<
    * what runs it whatever its subtitle says (`frameworkOf`).
    */
   harness?: string;
+  /** Voice brain instructions. Absent leaves them as they are; null clears them. */
+  voiceInstructions?: string | null;
+  /** Live output voice identifier. Absent leaves it as it is; null resets to the default. */
+  voice?: string | null;
 };

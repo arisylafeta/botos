@@ -5,7 +5,12 @@ import type { AgentProfile } from "../src/agents/profile-types";
 import type { AppVariables } from "../src/auth/guards";
 import type { AgentChannel, ChannelStore } from "../src/channels/routes";
 import type { VoiceConfig } from "../src/voice/config";
-import { LiveSidebandRegistry } from "../src/voice/live-sideband";
+import { createOpenAiLiveProvider } from "../src/voice/live-provider";
+import {
+  LiveSidebandRegistry,
+  LiveSidebandSession,
+  type LiveSidebandSessionOptions,
+} from "../src/voice/live-sideband";
 import {
   type VoiceConnection,
   VoiceError,
@@ -642,6 +647,71 @@ test("POST /live/calls hands the voice model recent 1-on-1 chat, and a failing o
     history = async () => [];
     expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
     expect(seen[2]?.recentChat).toBeUndefined();
+  } finally {
+    registry.closeAll();
+    await server.close();
+  }
+});
+
+test("POST /live/calls threads the bot's own voice and voice instructions, falling back to config.voice", async () => {
+  const server = await startMockSidebandServer();
+  const registry = new LiveSidebandRegistry();
+  const upstreamVoices: unknown[] = [];
+  const liveProvider = createOpenAiLiveProvider(
+    liveVoiceConfig,
+    async (_url, init) => {
+      upstreamVoices.push(
+        JSON.parse(String(init.body)).session.audio.output.voice,
+      );
+      return Response.json({
+        session: { id: `s-${upstreamVoices.length}` },
+        transport: { sdp },
+      });
+    },
+  );
+  const sessions: LiveSidebandSessionOptions[] = [];
+  let current: AgentProfile = {
+    ...profile,
+    voice: "cedar",
+    voiceInstructions: "Speak like a calm radio host.",
+  };
+  const app = voiceRoutes(
+    user,
+    undefined,
+    channels,
+    { get: async () => current },
+    undefined,
+    undefined,
+    {
+      config: liveVoiceConfig,
+      provider: liveProvider,
+      registry,
+      wsBaseUrl: server.wsBaseUrl,
+      createBrainRunner: () => async () => "Done.",
+      createSession: (options) => {
+        sessions.push(options);
+        return new LiveSidebandSession(options);
+      },
+    },
+  );
+  try {
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(upstreamVoices[0]).toBe("cedar");
+    expect(sessions[0]?.profile.voiceInstructions).toBe(
+      "Speak like a calm radio host.",
+    );
+
+    registry.closeAll();
+    current = { ...profile, voice: null, voiceInstructions: null };
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(upstreamVoices[1]).toBe("marin");
+    expect(sessions[1]?.profile.voiceInstructions).toBeUndefined();
+
+    registry.closeAll();
+    // A stored value that is somehow unsafe never reaches the provider as-is.
+    current = { ...profile, voice: "../../etc" };
+    expect((await app.request("/live/calls", liveRequest())).status).toBe(200);
+    expect(upstreamVoices[2]).toBe("marin");
   } finally {
     registry.closeAll();
     await server.close();

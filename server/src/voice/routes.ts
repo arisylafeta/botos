@@ -385,6 +385,7 @@ export function createVoiceRoutes(
           agentTitle: profile.title,
           agentRole: profile.roleDescription,
           ...(recentChat.length ? { recentChat } : {}),
+          ...(profile.voice ? { voice: profile.voice } : {}),
           userId: actor.id,
           signal,
         });
@@ -408,6 +409,9 @@ export function createVoiceRoutes(
             agentName: profile.name,
             agentTitle: profile.title,
             agentRole: profile.roleDescription,
+            ...(profile.voiceInstructions
+              ? { voiceInstructions: profile.voiceInstructions }
+              : {}),
           },
           brainRunner,
           botId,

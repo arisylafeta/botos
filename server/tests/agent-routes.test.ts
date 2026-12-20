@@ -222,6 +222,120 @@ describe("agent input parser", () => {
   });
 });
 
+describe("per-bot voice settings", () => {
+  test("accepts, trims, and normalizes voice and voiceInstructions", () => {
+    expect(
+      parseAgentInput({
+        ...validInput,
+        voice: "  Cedar_2-b ",
+        voiceInstructions: `  ${"v".repeat(2_000)}  `,
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        ...validInput,
+        voice: "cedar_2-b",
+        voiceInstructions: "v".repeat(2_000),
+      },
+    });
+  });
+
+  test("absent leaves them alone, while null or blank clears them", () => {
+    expect(parseAgentInput(validInput)).toEqual({
+      ok: true,
+      value: validInput,
+    });
+    for (const blank of [null, "", "   "]) {
+      expect(
+        parseAgentInput({
+          ...validInput,
+          voice: blank,
+          voiceInstructions: blank,
+        }),
+      ).toEqual({
+        ok: true,
+        value: { ...validInput, voice: null, voiceInstructions: null },
+      });
+    }
+  });
+
+  test.each([
+    ["bad voice"],
+    ["../../etc"],
+    ["v".repeat(33)],
+    ["ünïcode"],
+    [42],
+    [{}],
+  ])("rejects an invalid voice: %p", (voice) => {
+    expect(parseAgentInput({ ...validInput, voice })).toEqual({
+      ok: false,
+      error:
+        "Voice must be a voice name of 1 to 32 letters, digits, dashes, or underscores.",
+    });
+  });
+
+  test("rejects oversized or non-text voiceInstructions", () => {
+    expect(
+      parseAgentInput({ ...validInput, voiceInstructions: "v".repeat(2_001) }),
+    ).toEqual({
+      ok: false,
+      error: "Voice instructions must be 2,000 characters or fewer.",
+    });
+    expect(parseAgentInput({ ...validInput, voiceInstructions: 7 })).toEqual({
+      ok: false,
+      error: "Voice instructions must be text.",
+    });
+  });
+
+  test("routes return 400 for invalid settings and round-trip valid ones", async () => {
+    const store = fakeStore();
+    const app = appFor(store);
+    const send = (method: "POST" | "PATCH", path: string, body: unknown) =>
+      app.request(`http://openbot.test${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const badVoice = await send("POST", "/", {
+      ...validInput,
+      voice: "rm -rf",
+    });
+    expect(badVoice.status).toBe(400);
+    expect((await json(badVoice)).error).toContain("Voice must be");
+    const tooLong = await send("PATCH", "/agent-1", {
+      ...validInput,
+      voiceInstructions: "v".repeat(2_001),
+    });
+    expect(tooLong.status).toBe(400);
+    expect((await json(tooLong)).error).toContain("2,000 characters");
+    expect(store.calls).toEqual([]);
+
+    const created = await send("POST", "/", {
+      ...validInput,
+      voice: "Cedar",
+      voiceInstructions: " Speak slowly. ",
+    });
+    expect(created.status).toBe(201);
+    const createdAgent = (await json(created)).agent;
+    expect(createdAgent.voice).toBe("cedar");
+    expect(createdAgent.voiceInstructions).toBe("Speak slowly.");
+
+    const updated = await send("PATCH", "/agent-1", {
+      ...validInput,
+      voice: null,
+      voiceInstructions: "",
+    });
+    expect(updated.status).toBe(200);
+    const updatedAgent = (await json(updated)).agent;
+    expect(updatedAgent).not.toHaveProperty("voice");
+    expect(updatedAgent).not.toHaveProperty("voiceInstructions");
+    expect(store.calls.find(([method]) => method === "update")?.[3]).toEqual(
+      expect.objectContaining({ voice: null, voiceInstructions: null }),
+    );
+  });
+});
+
 describe("agent lifecycle routes", () => {
   test("attaches authentication middleware to every route before calling the store", async () => {
     const store = fakeStore();

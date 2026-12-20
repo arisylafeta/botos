@@ -26,6 +26,7 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
+import { parseVoiceSettings } from "./voice-settings";
 
 type AgentInputParseResult =
   | { ok: true; value: CreateAgentInput }
@@ -41,6 +42,8 @@ type AgentInputObject = {
   isolated?: unknown;
   instructions?: unknown;
   harness?: unknown;
+  voiceInstructions?: unknown;
+  voice?: unknown;
 };
 
 /**
@@ -170,6 +173,10 @@ export function parseAgentInput(
     instructions = bounded;
   }
 
+  // Optional live-voice settings, kept in the Bot's configuration. Absent leaves them alone.
+  const voiceSettings = parseVoiceSettings(input);
+  if (!voiceSettings.ok) return voiceSettings;
+
   return {
     ok: true,
     value: {
@@ -182,6 +189,7 @@ export function parseAgentInput(
       ...(isolated === undefined ? {} : { isolated }),
       ...(instructions === undefined ? {} : { instructions }),
       ...(harness === undefined ? {} : { harness }),
+      ...voiceSettings.value,
     },
   };
 }
@@ -1039,6 +1047,11 @@ function agentDto(actor: AgentActor, agent: AgentProfile) {
     ...(agent.instructions ? { instructions: agent.instructions } : {}),
     // What runs it, by name, so a page can say that where it would otherwise show an address.
     ...(agent.framework ? { framework: agent.framework } : {}),
+    // Its live-voice settings, when set, so the edit form can show them.
+    ...(agent.voiceInstructions
+      ? { voiceInstructions: agent.voiceInstructions }
+      : {}),
+    ...(agent.voice ? { voice: agent.voice } : {}),
     canManage: canManageAgent(actor, agent),
     // Ownership, kept separate from permission. `canManage` is also true for an administrator on
     // another user's coworker, so a roster that split "mine" on it would file other people's work

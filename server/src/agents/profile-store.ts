@@ -33,6 +33,11 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
+import {
+  applyVoiceSettings,
+  voiceConfigurationOf,
+  voiceSettingsOf,
+} from "./voice-settings";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type DatabaseExecutor = Pick<Database, "select"> | Pick<Transaction, "select">;
@@ -277,6 +282,7 @@ function mapProfile(
     hasAuth: authFromConfiguration(row.configuration) !== null,
     instructions: starterInstructionsOf(row),
     ...frameworkField(row),
+    ...voiceSettingsOf(row.configuration),
   };
 }
 
@@ -603,6 +609,7 @@ export function createAgentProfileStore(
             // auth-header.ts for why a bearer token must not sit next to the endpoint.
             configuration: {
               ...endpoint,
+              ...voiceConfigurationOf(input),
               // The framework they named, for an address they gave. See `frameworkOf`.
               ...(input.endpoint && input.harness
                 ? { harness: input.harness }
@@ -635,7 +642,7 @@ export function createAgentProfileStore(
             id,
             name: input.name,
             type: "built_in",
-            configuration: { systemPrompt },
+            configuration: { systemPrompt, ...voiceConfigurationOf(input) },
           });
         } else {
           /*
@@ -775,6 +782,9 @@ export function createAgentProfileStore(
           if (!starter && row?.type !== "built_in" && described) {
             delete configuration.standingInstructions;
           }
+
+          // Absent leaves each voice setting alone; null clears it. See `CreateAgentInput.voice`.
+          applyVoiceSettings(configuration, input);
 
           /*
            * The key this one replaces is already retired, by the rotation above.
