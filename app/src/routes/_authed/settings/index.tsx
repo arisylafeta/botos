@@ -1,6 +1,7 @@
 import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React from "react";
+import { BackdropPicker } from "@/components/layout/backdrop-picker";
 import {
   PageRows,
   PageSection,
@@ -102,6 +103,8 @@ function RouteComponent() {
           </Item>
           <Separator />
           <SkinPicker />
+          <Separator />
+          <BackdropPicker />
           <Separator />
           <MessageListPreference />
         </PageRows>

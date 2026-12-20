@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
 import { ConnectionBanner } from "@/components/layout/connection-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import {
@@ -30,7 +31,9 @@ function RouteComponent() {
        */}
       <MobileTabBarShell>
         <SettingsSidebar />
-        <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+        {/* Same backdrop as the app shell, so picking one in Appearance shows it right here. */}
+        <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
+          <AmbientBackdrop />
           <ConnectionBanner />
           <Outlet />
         </SidebarInset>

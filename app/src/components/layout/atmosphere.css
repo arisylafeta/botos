@@ -1,0 +1,339 @@
+/*
+ * Atmosphere accents: the composer's chrome (`<ComposerAtmosphere />`) and what every Bot wears
+ * (`<BotOSAvatar />`). Both are decoration only: no pointer events, composite-only motion, and
+ * everything holds still under `prefers-reduced-motion`.
+ */
+
+.composer-atmosphere,
+.bot-aura {
+  --aurora-1: var(--ring);
+  --aurora-2: color-mix(in oklch, var(--ring) 50%, var(--primary));
+  --aurora-3: var(--primary);
+  --aurora-4: color-mix(in oklch, var(--ring) 70%, var(--background));
+}
+
+@supports (color: oklch(from red l c h)) {
+  .composer-atmosphere,
+  .bot-aura {
+    /* The same four hues as the aurora backdrop, so rim, halo and sky are one light. */
+    --aurora-1: oklch(from var(--ring) 0.8 0.17 calc(h - 95));
+    --aurora-2: oklch(from var(--ring) 0.76 0.14 calc(h - 60));
+    --aurora-3: oklch(from var(--ring) 0.72 max(c, 0.15) h);
+    --aurora-4: oklch(from var(--ring) 0.7 0.17 calc(h + 50));
+  }
+}
+
+.composer-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ---------- Snow cap ---------- */
+
+.composer-atmosphere {
+  /* Snow is white in every skin; these are the only literal colours, and they are the weather. */
+  --snow-top: #ffffff;
+  --snow-body: #eef6ff;
+  --snow-shade: rgb(186 220 255 / 0.55);
+  --snow-hollow: rgb(160 198 240 / 0.45);
+  --snow-crest: rgb(255 255 255 / 0.7);
+  --snow-sheen: #cfe6ff;
+  --snow-glint: #ffffff;
+}
+
+:root:not(.dark) .composer-atmosphere {
+  --snow-body: #e9f2fd;
+  --snow-shade: rgb(132 176 232 / 0.9);
+  --snow-hollow: rgb(140 180 228 / 0.5);
+  --snow-crest: rgb(100 138 192 / 0.55);
+  --snow-glint: #8fbaf0;
+}
+
+.atmo-snow {
+  position: absolute;
+  left: 0;
+  overflow: visible;
+}
+
+:root:not(.dark) .atmo-snow {
+  /* On a white canvas the drift needs a whisper of shadow to have an outline at all. */
+  filter: drop-shadow(0 0.5px 0.8px rgb(60 90 140 / 0.4))
+    drop-shadow(0 -0.5px 0.5px rgb(60 90 140 / 0.18));
+}
+
+.atmo-snow-shade {
+  fill: var(--snow-shade);
+}
+
+.atmo-snow-hollow {
+  fill: none;
+  stroke: var(--snow-hollow);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.atmo-snow-crest {
+  fill: none;
+  stroke: var(--snow-crest);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+
+.atmo-snow-sheen {
+  opacity: 0.75;
+  animation: atmo-sheen 11s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  animation-delay: 1.5s;
+}
+
+@keyframes atmo-sheen {
+  0% {
+    transform: translateX(0);
+  }
+  45%,
+  100% {
+    transform: translateX(calc(var(--atmo-w, 600px) + 180px));
+  }
+}
+
+.atmo-snow-glint {
+  fill: var(--snow-glint);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: atmo-glint 6.8s ease-in-out infinite;
+}
+
+@keyframes atmo-glint {
+  0%,
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+
+/* ---------- Aurora rim ---------- */
+
+.atmo-rim-fade {
+  position: absolute;
+  inset: -1px;
+  /* Only the top of the ring shows: bright across the rim, gone by the first line of text. */
+  mask-image: linear-gradient(to bottom, black 0, black 8px, transparent 30px);
+}
+
+.atmo-rim-ring {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 27px;
+  padding: 1.5px;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+}
+
+.atmo-rim-spin {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  /* Two identical cycles, each half the strip, so a half-width slide loops without a seam. */
+  background: linear-gradient(
+    90deg,
+    var(--aurora-1),
+    var(--aurora-2),
+    var(--aurora-3),
+    var(--aurora-4),
+    var(--aurora-1),
+    var(--aurora-2),
+    var(--aurora-3),
+    var(--aurora-4),
+    var(--aurora-1)
+  );
+  will-change: transform;
+  animation: atmo-glide 14s linear infinite;
+}
+
+@keyframes atmo-glide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.atmo-rim-glow {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: -16px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(
+    50% 50% at 50% 50%,
+    color-mix(in oklch, var(--aurora-2) 70%, transparent),
+    color-mix(in oklch, var(--aurora-3) 25%, transparent) 55%,
+    transparent 100%
+  );
+  opacity: 0.32;
+  will-change: transform, opacity;
+  animation: atmo-breathe 9s ease-in-out infinite alternate;
+}
+
+.dark .atmo-rim-glow {
+  opacity: 0.42;
+  mix-blend-mode: plus-lighter;
+}
+
+@keyframes atmo-breathe {
+  from {
+    transform: translateX(-6%) scaleX(0.92);
+  }
+  to {
+    transform: translateX(6%) scaleX(1.05);
+  }
+}
+
+/* ---------- ASCII lip ---------- */
+
+.composer-atmosphere[data-chrome="ascii-lip"] {
+  --lip: color-mix(in oklch, var(--ring) 65%, transparent);
+  --lip-bright: var(--ring);
+}
+
+.atmo-lip-line {
+  position: absolute;
+  top: -1px;
+  left: 28px;
+  right: 28px;
+  height: 2px;
+  overflow: hidden;
+  background: var(--lip);
+  opacity: 0.6;
+  /* A dot leader (2px dots, 6px pitch) that fades out at both ends. */
+  mask:
+    repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 6px),
+    linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+.atmo-lip-head {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0,
+    var(--lip-bright) 8%,
+    #fff 10%,
+    transparent 10.5%
+  );
+  will-change: transform;
+  animation: atmo-scan 6s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+.atmo-lip-line:has(.atmo-lip-head) {
+  opacity: 0.85;
+}
+
+@keyframes atmo-scan {
+  0% {
+    transform: translateX(-12%);
+  }
+  70%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Registration marks just outside the two top corners, like a frame on a terminal. */
+.atmo-lip-tick {
+  position: absolute;
+  top: -6px;
+  width: 9px;
+  height: 9px;
+  border-top: 1.5px solid var(--lip-bright);
+  opacity: 0.75;
+}
+
+.atmo-lip-tick[data-side="l"] {
+  left: -6px;
+  border-left: 1.5px solid var(--lip-bright);
+  border-top-left-radius: 2px;
+}
+
+.atmo-lip-tick[data-side="r"] {
+  right: -6px;
+  border-right: 1.5px solid var(--lip-bright);
+  border-top-right-radius: 2px;
+}
+
+/* ---------- Bot accessories ---------- */
+
+.bot-hat {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  transform: rotate(14deg);
+  transform-origin: 46% 82%;
+}
+
+:root:not(.dark) .bot-hat {
+  filter: drop-shadow(0 0.5px 0.6px rgb(80 20 20 / 0.3));
+}
+
+.bot-aura {
+  position: absolute;
+  inset: -16%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    var(--aurora-1),
+    var(--aurora-2),
+    var(--aurora-3),
+    var(--aurora-4),
+    var(--aurora-1)
+  );
+  /* A soft ring behind the body: clear in the middle, brightest just past the edge. */
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 44%,
+    rgb(0 0 0 / 0.9) 58%,
+    rgb(0 0 0 / 0.35) 78%,
+    transparent 100%
+  );
+  opacity: 0.55;
+  will-change: transform;
+  animation: atmo-spin 12s linear infinite;
+}
+
+.dark .bot-aura {
+  opacity: 0.7;
+}
+
+@keyframes atmo-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atmo-snow-sheen,
+  .atmo-rim-spin,
+  .atmo-rim-glow,
+  .atmo-lip-head,
+  .bot-aura {
+    animation: none;
+  }
+  .atmo-snow-glint {
+    animation: none;
+    opacity: 0.9;
+    transform: none;
+  }
+}

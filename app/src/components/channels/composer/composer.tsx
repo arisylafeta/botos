@@ -30,6 +30,7 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
+import { ComposerAtmosphere } from "@/components/layout/composer-atmosphere";
 import { GlassIconButton } from "@/components/liquid";
 import {
   DropdownMenu,
@@ -1790,74 +1791,78 @@ export function Composer({
         <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
         {tooManyStagedNotice}
         <LiveDictationNotice dictation={dictation} />
-        <form
-          aria-busy={isBusy}
-          data-slot="composer"
-          className={cn(
-            /*
-             * The padding goes on the form rather than on the editor because the editor scrolls
-             * internally at COMPACT_MAX_HEIGHT_PX: padding inside that box would scroll away with
-             * the text, so the first visible line would touch the top edge on a long message.
-             *
-             * A column: the attachment strip across the top, the message box under it, and the
-             * controls row at the bottom.
-             */
-            COMPOSER_SURFACE,
-            "flex flex-col px-3.5 pt-3 pb-2.5",
-            className,
-          )}
-          onSubmit={handleFormSubmit}
-        >
-          <DictationSurface dictation={dictation} canSend={canSendRecording}>
-            {filePicker}
-            <AttachmentStrip
-              files={files}
-              images={images}
-              onRemove={discardAttachment}
-            />
-            {/*
-             * TWO ROWS: the message box across the full width, then the controls under it. Attach
-             * and the model on the left, the microphone and send on the right, so the controls
-             * keep their place however long the message grows.
-             */}
-            <div className="min-w-0" data-slot="composer-input">
-              <PromptArea
-                aria-label="Message"
-                className={cn(
-                  "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
-                  editorClassName,
-                )}
-                disabled={disabled}
-                maxHeight={COMPACT_MAX_HEIGHT_PX}
-                minHeight={COMPACT_MIN_HEIGHT_PX}
-                onChange={handleChange}
-                onImagePaste={canAttach ? stagePastedImage : undefined}
-                onSubmit={submitDraft}
-                placeholder={placeholder}
-                ref={promptAreaRef}
-                triggers={triggers}
-                value={value}
+        {/* `relative` for the atmosphere's rim accent, which reaches just above the form. */}
+        <div className="relative">
+          <form
+            aria-busy={isBusy}
+            data-slot="composer"
+            className={cn(
+              /*
+               * The padding goes on the form rather than on the editor because the editor scrolls
+               * internally at COMPACT_MAX_HEIGHT_PX: padding inside that box would scroll away with
+               * the text, so the first visible line would touch the top edge on a long message.
+               *
+               * A column: the attachment strip across the top, the message box under it, and the
+               * controls row at the bottom.
+               */
+              COMPOSER_SURFACE,
+              "flex flex-col px-3.5 pt-3 pb-2.5",
+              className,
+            )}
+            onSubmit={handleFormSubmit}
+          >
+            <DictationSurface dictation={dictation} canSend={canSendRecording}>
+              {filePicker}
+              <AttachmentStrip
+                files={files}
+                images={images}
+                onRemove={discardAttachment}
               />
-            </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                {attachMenu}
-                {modelPicker}
-              </div>
-              <div
-                className="flex shrink-0 items-center gap-2"
-                data-composer-mic=""
-              >
-                <DictationButton
-                  dictation={dictation}
-                  disabled={disabled || voiceCall?.active === true}
-                  onStarted={focusForDictation}
+              {/*
+               * TWO ROWS: the message box across the full width, then the controls under it. Attach
+               * and the model on the left, the microphone and send on the right, so the controls
+               * keep their place however long the message grows.
+               */}
+              <div className="min-w-0" data-slot="composer-input">
+                <PromptArea
+                  aria-label="Message"
+                  className={cn(
+                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
+                    editorClassName,
+                  )}
+                  disabled={disabled}
+                  maxHeight={COMPACT_MAX_HEIGHT_PX}
+                  minHeight={COMPACT_MIN_HEIGHT_PX}
+                  onChange={handleChange}
+                  onImagePaste={canAttach ? stagePastedImage : undefined}
+                  onSubmit={submitDraft}
+                  placeholder={placeholder}
+                  ref={promptAreaRef}
+                  triggers={triggers}
+                  value={value}
                 />
-                {primaryAction}
               </div>
-            </div>
-          </DictationSurface>
-        </form>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {attachMenu}
+                  {modelPicker}
+                </div>
+                <div
+                  className="flex shrink-0 items-center gap-2"
+                  data-composer-mic=""
+                >
+                  <DictationButton
+                    dictation={dictation}
+                    disabled={disabled || voiceCall?.active === true}
+                    onStarted={focusForDictation}
+                  />
+                  {primaryAction}
+                </div>
+              </div>
+            </DictationSurface>
+          </form>
+          <ComposerAtmosphere />
+        </div>
       </div>
     );
   }
@@ -1881,62 +1886,69 @@ export function Composer({
        * greeting and the tasks move up to make room, and the box holds still.
        */}
       <LiveDictationNotice dictation={dictation} />
-      <form
-        aria-busy={isBusy}
-        className={cn(COMPOSER_SURFACE, "overflow-hidden")}
-        data-slot="composer"
-        onSubmit={handleFormSubmit}
-      >
-        <DictationSurface
-          dictation={dictation}
-          canSend={canSendRecording}
-          className="px-4 pt-3.5 pb-3"
+      {/*
+       * The form clips its own corners (`overflow-hidden`), so the atmosphere's rim accent is its
+       * sibling on this `relative` wrapper: it can sit above the top edge without being cut off.
+       */}
+      <div className="relative">
+        <form
+          aria-busy={isBusy}
+          className={cn(COMPOSER_SURFACE, "overflow-hidden")}
+          data-slot="composer"
+          onSubmit={handleFormSubmit}
         >
-          {filePicker}
+          <DictationSurface
+            dictation={dictation}
+            canSend={canSendRecording}
+            className="px-4 pt-3.5 pb-3"
+          >
+            {filePicker}
 
-          <div className="grow pb-1.5">
-            <AttachmentStrip
-              files={files}
-              images={images}
-              onRemove={discardAttachment}
-            />
-            <div data-slot="composer-input">
-              <PromptArea
-                aria-label="Message"
-                autoGrow
-                className={cn(
-                  "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
-                  editorClassName,
-                )}
-                disabled={disabled}
-                maxHeight={MAX_HEIGHT_PX}
-                minHeight={44}
-                onChange={handleChange}
-                onImagePaste={canAttach ? stagePastedImage : undefined}
-                onSubmit={submitDraft}
-                placeholder={placeholder}
-                ref={promptAreaRef}
-                triggers={triggers}
-                value={value}
+            <div className="grow pb-1.5">
+              <AttachmentStrip
+                files={files}
+                images={images}
+                onRemove={discardAttachment}
               />
+              <div data-slot="composer-input">
+                <PromptArea
+                  aria-label="Message"
+                  autoGrow
+                  className={cn(
+                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
+                    editorClassName,
+                  )}
+                  disabled={disabled}
+                  maxHeight={MAX_HEIGHT_PX}
+                  minHeight={44}
+                  onChange={handleChange}
+                  onImagePaste={canAttach ? stagePastedImage : undefined}
+                  onSubmit={submitDraft}
+                  placeholder={placeholder}
+                  ref={promptAreaRef}
+                  triggers={triggers}
+                  value={value}
+                />
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-between gap-2">
-            {attachMenu ?? <div />}
+            <div className="flex items-center justify-between gap-2">
+              {attachMenu ?? <div />}
 
-            <div className="flex items-center gap-2" data-composer-mic="">
-              {modelPicker}
-              <DictationButton
-                dictation={dictation}
-                disabled={disabled || voiceCall?.active === true}
-                onStarted={focusForDictation}
-              />
-              {primaryAction}
+              <div className="flex items-center gap-2" data-composer-mic="">
+                {modelPicker}
+                <DictationButton
+                  dictation={dictation}
+                  disabled={disabled || voiceCall?.active === true}
+                  onStarted={focusForDictation}
+                />
+                {primaryAction}
+              </div>
             </div>
-          </div>
-        </DictationSurface>
-      </form>
+          </DictationSurface>
+        </form>
+        <ComposerAtmosphere />
+      </div>
       {/* The notice's invisible copy, below the box: see above. Hidden from everyone and inert. */}
       <div
         aria-hidden="true"
