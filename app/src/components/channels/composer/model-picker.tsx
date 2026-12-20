@@ -52,7 +52,14 @@ function messageBox(inside: HTMLElement | null): HTMLElement | null {
  * the attach and send controls without becoming a second row of buttons.
  */
 const PILL =
-  "inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-full px-2.5 font-medium text-[12px] text-muted-foreground outline-none transition-colors duration-150 ease-out select-none motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-full px-2.5 font-medium text-[12px] text-muted-foreground outline-none transition-colors duration-150 ease-out select-none touch-manipulation [-webkit-tap-highlight-color:transparent] motion-reduce:transition-none [&_svg]:pointer-events-none [&_svg]:shrink-0";
+/**
+ * 28px to look at, 40px to touch: under 768px a pill gains an invisible band of touch above and
+ * below, so the composer's row keeps its height and a thumb still lands. Not to the sides, where
+ * it would overlap the pill next to it.
+ */
+const PILL_HIT =
+  "relative max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-['']";
 const PILL_INTERACTIVE =
   "cursor-default hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground disabled:pointer-events-none disabled:opacity-50";
 
@@ -129,7 +136,7 @@ export function ModelPicker({
   if (!catalogue.choosable || catalogue.models.length < 2)
     return (
       <span
-        className={cn(PILL, "max-w-[9rem] sm:max-w-[12rem]", className)}
+        className={cn(PILL, "max-w-[140px] sm:max-w-[12rem]", className)}
         data-slot="composer-model"
         title={selected.label}
       >
@@ -207,7 +214,13 @@ function ModelPill({
     >
       <ComboboxPrimitive.Trigger
         aria-label={`Model: ${selected.label}`}
-        className={cn(PILL, PILL_INTERACTIVE, "max-w-[12rem]")}
+        className={cn(
+          PILL,
+          PILL_INTERACTIVE,
+          PILL_HIT,
+          // A phone's row also holds attach, dictation and send: the pill gives way, not them.
+          "max-w-[140px] sm:max-w-none",
+        )}
         data-slot="composer-model"
         nativeButton
         ref={trigger}
@@ -215,8 +228,7 @@ function ModelPill({
         type="button"
       >
         <ModelMark model={selected} />
-        {/* Narrower on a phone, where the composer's row also holds attach, dictation and send. */}
-        <span className="min-w-0 max-w-[6rem] truncate sm:max-w-[10rem]">
+        <span className="min-w-0 truncate sm:max-w-[10rem]">
           {selected.label}
         </span>
         <IconChevronDown aria-hidden className="size-3 opacity-60" />
@@ -289,7 +301,13 @@ function EffortPill({
     <Popover>
       <PopoverTrigger
         aria-label={`Thinking: ${label}`}
-        className={cn(PILL, PILL_INTERACTIVE, "shrink-0")}
+        className={cn(
+          PILL,
+          PILL_INTERACTIVE,
+          PILL_HIT,
+          // On a phone the brain alone, in a round target of its own.
+          "shrink-0 max-sm:w-7 max-sm:justify-center max-sm:px-0",
+        )}
         data-slot="composer-effort"
         disabled={disabled}
         type="button"

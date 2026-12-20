@@ -23,6 +23,7 @@ import { WorkingNow } from "@/components/channels/working-now";
 import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
 import { ShimmerBar } from "@/components/liquid";
+import { useMobileTabBarVisible } from "@/components/navigation/mobile-tab-bar";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -133,6 +134,8 @@ function RouteComponent() {
    * not true of it. A Bots list that fails to load is said under the composer already.
    */
   const personal = capabilities.data?.edition === "personal";
+  // On a phone the tab bar opens the sidebar, so the toggle's band would be 48px of nothing.
+  const tabBar = useMobileTabBarVisible();
   const { start, startChosen, pending } = useStartChannel();
   const router = useRouter();
   const navigate = useNavigate();
@@ -282,13 +285,16 @@ function RouteComponent() {
 
   return (
     <>
-      <SidebarToggleBar />
+      {tabBar ? null : <SidebarToggleBar />}
       {/*
-       * Centred in the panel on a desktop window, where there is room to hold the box at eye
-       * height; from the top on a phone, where centring pushed the box under the fold the moment
-       * the keyboard opened. `pb-16` keeps the block optically above the middle.
+       * Centred in the panel, held optically above the middle by a larger bottom padding. On a
+       * phone that padding also clears the floating tab bar and the home indicator, so the block
+       * sits centred in the room the bar leaves rather than leaving a void above it. `safe`: a
+       * block taller than the screen starts at the top and scrolls, never clipped above it. It is
+       * its own scroller below 768px because `main` clips: on a short phone the Bots under the
+       * composer were cut off behind the tab bar with no way to reach them.
        */}
-      <div className="chat-hero liquid-enter relative isolate flex w-full flex-1 flex-col items-center px-4 pt-6 pb-24 md:justify-center md:px-8 md:pt-0 md:pb-16">
+      <div className="chat-hero liquid-enter relative isolate flex w-full flex-1 flex-col items-center justify-center-safe max-md:min-h-0 max-md:overflow-x-hidden max-md:overflow-y-auto max-md:overscroll-y-contain px-4 pt-8 pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] md:justify-center md:px-8 md:pt-0 md:pb-16">
         {/*
          * The wash: the one place in the app with colour behind the content, so the frosted box
          * and the glass Bot tiles have something to bend. Under everything in this block (the
@@ -411,7 +417,7 @@ function RouteComponent() {
          * somebody shared another Bot, so the rest are one "All Bots" away. Every state below
          * reserves the same two rows, so the composer above it does not move when the list settles.
          */}
-        <div className="mt-10 w-full max-w-2xl">
+        <div className="mt-8 w-full max-w-2xl md:mt-10">
           {loading || capabilities.isPending ? (
             personal ? null : (
               <ExploreSection>

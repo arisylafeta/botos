@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
-import { AuthShell } from "@/components/auth/auth-shell";
 import { ProviderLogo } from "@/components/auth/provider-logo";
+import { SignInStage } from "@/components/auth/sign-in-stage";
 import { PrimaryButton } from "@/components/liquid";
 import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -16,10 +16,11 @@ import {
 } from "@/lib/auth/client";
 import { resumeUrlFor, verifierPathFor } from "@/lib/auth/resume";
 import { appConfig } from "@/lib/generated/application-config";
-import { searchTextEntry } from "@/lib/search-text";
+import { searchText, searchTextEntry } from "@/lib/search-text";
 import {
   type AuthProviderId,
   authProvidersQueryOptions,
+  type SignInOptions,
   signedInUser,
 } from "../lib/auth/queries";
 
@@ -31,6 +32,16 @@ const ENTRANCE = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
 const ENTRANCE_DELAY_SECONDS = 0.08;
 const ENTRANCE_STAGGER_SECONDS = 0.05;
 const ENTRANCE_OFFSET = "translateY(6px)";
+
+/**
+ * What `?preview=1` shows when the deployment has no providers to show: development only, so the
+ * screen can be looked at (and screenshotted) on a single-user dev stack that has nothing set up.
+ */
+const PREVIEW_OPTIONS: SignInOptions = {
+  providers: ["google", "microsoft"],
+  sso: true,
+  ssoRequired: false,
+};
 
 export const Route = createFileRoute("/sign")({
   /*
@@ -46,9 +57,28 @@ export const Route = createFileRoute("/sign")({
    * gives for `?connected=`: present-but-undefined makes `search` a required prop on every Link to
    * this route, which is a lot of ripple for a parameter only the verifier sets.
    */
-  validateSearch: (search: Record<string, unknown>): { flow_id?: string } =>
-    searchTextEntry("flow_id", search.flow_id),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { flow_id?: string; preview?: true } => ({
+    ...searchTextEntry("flow_id", search.flow_id),
+    /*
+     * `?preview=1` keeps a signed-in developer on this screen instead of sending them home, and
+     * fills in sample providers when there are none. `import.meta.env.DEV` is replaced with `false`
+     * in a production build, so there the parameter is dropped here and nothing below sees it.
+     */
+    ...(import.meta.env.DEV &&
+    ["1", "true"].includes(searchText(search.preview) ?? "")
+      ? { preview: true as const }
+      : {}),
+  }),
   beforeLoad: async ({ context, search }) => {
+    if (import.meta.env.DEV && search.preview) {
+      // A dev stack with no API up still previews: the screen falls back to the sample options.
+      await context.queryClient
+        .ensureQueryData(authProvidersQueryOptions())
+        .catch(() => undefined);
+      return;
+    }
     const user = await signedInUser(context.queryClient);
     if (user) {
       /*
@@ -77,12 +107,16 @@ export const Route = createFileRoute("/sign")({
 });
 
 function SignScreen() {
-  const { flow_id: flowId } = Route.useSearch();
+  const { flow_id: flowId, preview } = Route.useSearch();
   // Which provider is being opened, rather than whether one is: with three buttons, a single
   // boolean would put "Opening…" on all of them.
   const [opening, setOpening] = useState<AuthProviderId | "sso" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data: options } = useQuery(authProvidersQueryOptions());
+  const { data: loadedOptions } = useQuery(authProvidersQueryOptions());
+  const options =
+    import.meta.env.DEV && preview && !loadedOptions?.providers.length
+      ? PREVIEW_OPTIONS
+      : loadedOptions;
   const providers = options?.providers ?? [];
   const [email, setEmail] = useState("");
   const [emailProblem, setEmailProblem] = useState<string | null>(null);
@@ -180,7 +214,7 @@ function SignScreen() {
   };
 
   return (
-    <AuthShell
+    <SignInStage
       description={
         options?.ssoRequired
           ? "Your organization requires you to sign in with your company account."
@@ -323,6 +357,6 @@ function SignScreen() {
         ) : null}
         {error ? <InlineNotice className="mt-4">{error}</InlineNotice> : null}
       </motion.div>
-    </AuthShell>
+    </SignInStage>
   );
 }

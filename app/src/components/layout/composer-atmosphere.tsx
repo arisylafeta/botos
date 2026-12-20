@@ -1,4 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type ComposerChrome, useAtmosphere } from "@/lib/settings/backdrop";
 import "./atmosphere.css";
 
@@ -8,7 +15,8 @@ const RADIUS = 26;
 const HEADROOM = 15;
 
 /**
- * The atmosphere's play on the composer: snow on the rim, a lit aurora edge, or a terminal lip.
+ * The atmosphere's play on the composer: a drift of snow on the rim with a light fall just above
+ * it, or a quiet terminal lip. This is the only place winter snow falls; the chat stays clean.
  *
  * Mount it as the LAST child of a `relative` wrapper around the composer `<form>`, not inside it:
  * the hero form clips with `overflow-hidden`, and the snow has to sit above its top edge. It never
@@ -23,15 +31,10 @@ export function ComposerAtmosphere() {
 function ChromeLayer({ chrome }: { chrome: Exclude<ComposerChrome, "none"> }) {
   return (
     <div aria-hidden className="composer-atmosphere" data-chrome={chrome}>
-      {chrome === "snow-cap" ? <SnowCap /> : null}
-      {chrome === "aurora-rim" ? (
+      {chrome === "snow-cap" ? (
         <>
-          <div className="atmo-rim-glow" />
-          <div className="atmo-rim-fade">
-            <div className="atmo-rim-ring">
-              <div className="atmo-rim-spin" />
-            </div>
-          </div>
+          <SnowBand />
+          <SnowCap />
         </>
       ) : null}
       {chrome === "ascii-lip" ? (
@@ -45,6 +48,155 @@ function ChromeLayer({ chrome }: { chrome: Exclude<ComposerChrome, "none"> }) {
       ) : null}
     </div>
   );
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Snow band: a few flakes drifting down onto the cap, in a short masked strip above the composer
+ * ---------------------------------------------------------------------------------------------- */
+
+const SNOW_FRAME_MS = 1000 / 30;
+const SNOW_MAX_DPR = 2;
+
+type Flake = {
+  x: number;
+  y: number;
+  r: number;
+  alpha: number;
+  speed: number;
+  sway: number;
+  freq: number;
+  phase: number;
+};
+
+function SnowBand() {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let dark = document.documentElement.classList.contains("dark");
+    let flakes: Flake[] = [];
+    let w = 0;
+    let h = 0;
+    let raf = 0;
+    let last = 0;
+    let t = 0;
+
+    const make = (initial: boolean): Flake => ({
+      x: Math.random() * w,
+      y: initial ? Math.random() * h : -4,
+      r: 0.7 + Math.random() * 1.1,
+      alpha: 0.35 + Math.random() * 0.45,
+      speed: 7 + Math.random() * 9,
+      sway: 3 + Math.random() * 6,
+      freq: 0.3 + Math.random() * 0.5,
+      phase: Math.random() * Math.PI * 2,
+    });
+
+    const paint = () => {
+      if (!w || !h) return;
+      ctx.clearRect(0, 0, w, h);
+      // White on dark; on a light canvas white vanishes, so the flakes take a cool slate blue.
+      ctx.fillStyle = dark ? "#ffffff" : "#8aa4c8";
+      for (const f of flakes) {
+        const x = f.x + Math.sin(t * f.freq + f.phase) * f.sway;
+        ctx.globalAlpha = f.alpha * (dark ? 0.85 : 0.7);
+        ctx.beginPath();
+        ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    const step = (dt: number) => {
+      for (const f of flakes) {
+        f.y += f.speed * dt;
+        if (f.y > h + 4) Object.assign(f, make(false));
+      }
+    };
+
+    const frame = (now: number) => {
+      raf = 0;
+      if (last && now - last < SNOW_FRAME_MS) {
+        schedule();
+        return;
+      }
+      const dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+      last = now;
+      t += dt;
+      step(dt);
+      paint();
+      schedule();
+    };
+
+    const schedule = () => {
+      if (raf || document.hidden || reduced.matches) return;
+      raf = requestAnimationFrame(frame);
+    };
+
+    const stop = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+    };
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, SNOW_MAX_DPR);
+      w = Math.max(1, Math.round(rect.width));
+      h = Math.max(1, Math.round(rect.height));
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // About one flake per 26px of composer: a light fall, never a flurry.
+      const count = Math.min(48, Math.round(w / 26));
+      flakes = flakes.slice(0, count);
+      while (flakes.length < count) flakes.push(make(true));
+      paint();
+    };
+
+    const refresh = () => {
+      if (reduced.matches) {
+        stop();
+        paint();
+      } else {
+        schedule();
+      }
+    };
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
+    const themeObserver = new MutationObserver(() => {
+      dark = document.documentElement.classList.contains("dark");
+      paint();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else schedule();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    reduced.addEventListener("change", refresh);
+
+    resize();
+    refresh();
+
+    return () => {
+      stop();
+      resizeObserver.disconnect();
+      themeObserver.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      reduced.removeEventListener("change", refresh);
+    };
+  }, []);
+
+  return <canvas aria-hidden className="atmo-snowfall" ref={ref} />;
 }
 
 /* ------------------------------------------------------------------------------------------------

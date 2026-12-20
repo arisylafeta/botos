@@ -1,0 +1,383 @@
+/*
+ * The sign-in stage: a dot-matrix sky, a planet's horizon with a lit rim, and the crew of Bots
+ * standing on it. Everything that moves here moves by `transform` or `opacity` only, and nothing
+ * moves at all under `prefers-reduced-motion`.
+ *
+ * Colours come from the theme's tokens (`--foreground`, `--background`, `--ring`); the only colours
+ * of their own are each Bot's light pool, which is the Bot's body colour, passed in as `--bot`.
+ */
+
+.signin-stage {
+  --signin-dot: color-mix(in oklch, var(--foreground) 13%, transparent);
+  --signin-dot-lit: color-mix(in oklch, var(--foreground) 62%, transparent);
+  --signin-rim: color-mix(in oklch, var(--ring) 70%, var(--foreground));
+  --signin-glow: color-mix(in oklch, var(--ring) 38%, transparent);
+  --signin-planet-top: color-mix(
+    in oklch,
+    var(--foreground) 5%,
+    var(--background)
+  );
+  --signin-horizon-x: 50%;
+  --signin-horizon-y: 17.5rem;
+  --signin-horizon-size: 220vw;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.dark .signin-stage {
+  --signin-dot: color-mix(in oklch, var(--foreground) 11%, transparent);
+  --signin-glow: color-mix(in oklch, var(--ring) 46%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .signin-stage {
+    --signin-horizon-x: 33%;
+    --signin-horizon-y: max(78svh, 34rem);
+    --signin-horizon-size: 230vw;
+  }
+}
+
+/* ── The sky ─────────────────────────────────────────────────────────────────────────────────── */
+
+.signin-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  pointer-events: none;
+}
+
+.signin-dots,
+.signin-dots-lit-inner {
+  background-image: radial-gradient(
+    circle at center,
+    var(--signin-dot) 0,
+    var(--signin-dot) 1px,
+    transparent 1.4px
+  );
+  background-size: 22px 22px;
+}
+
+.signin-dots {
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(
+    ellipse 75% 70% at var(--signin-horizon-x) 45%,
+    #000 25%,
+    transparent 85%
+  );
+}
+
+/*
+ * A soft spotlight drifting over the dots. The window moves one way and the dots inside it move the
+ * other way by the same amount, so the dots stay put and only the light travels across them: two
+ * transforms, no repaint.
+ */
+.signin-dots-lit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44rem;
+  height: 44rem;
+  overflow: hidden;
+  border-radius: 50%;
+  mask-image: radial-gradient(circle at center, #000 0, transparent 68%);
+  transform: translate3d(-8rem, -6rem, 0);
+}
+
+.signin-dots-lit-inner {
+  --signin-dot: var(--signin-dot-lit);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: max(100svh, 56rem);
+  transform: translate3d(8rem, 6rem, 0);
+}
+
+.signin-star {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--foreground);
+  opacity: 0.18;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signin-dots-lit {
+    animation: signin-drift 26s ease-in-out infinite alternate;
+  }
+  .signin-dots-lit-inner {
+    animation: signin-drift-counter 26s ease-in-out infinite alternate;
+  }
+  .signin-star {
+    animation: signin-twinkle var(--twinkle, 5s) ease-in-out var(--delay, 0s)
+      infinite;
+  }
+}
+
+@keyframes signin-drift {
+  0% {
+    transform: translate3d(-8rem, -6rem, 0);
+  }
+  35% {
+    transform: translate3d(32vw, 4svh, 0);
+  }
+  70% {
+    transform: translate3d(8vw, 30svh, 0);
+  }
+  100% {
+    transform: translate3d(58vw, 16svh, 0);
+  }
+}
+
+@keyframes signin-drift-counter {
+  0% {
+    transform: translate3d(8rem, 6rem, 0);
+  }
+  35% {
+    transform: translate3d(-32vw, -4svh, 0);
+  }
+  70% {
+    transform: translate3d(-8vw, -30svh, 0);
+  }
+  100% {
+    transform: translate3d(-58vw, -16svh, 0);
+  }
+}
+
+@keyframes signin-twinkle {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 0.7;
+    transform: scale(1.15);
+  }
+}
+
+/* ── The horizon ─────────────────────────────────────────────────────────────────────────────── */
+
+/*
+ * A planet much wider than the window, so only a gentle arc of it shows. Its rim is lit from
+ * behind; the glow is a box-shadow on a layer that never changes, so it is painted once.
+ */
+.signin-horizon {
+  position: absolute;
+  z-index: -2;
+  top: var(--signin-horizon-y);
+  left: var(--signin-horizon-x);
+  width: var(--signin-horizon-size);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--signin-planet-top) 0,
+    var(--background) 18%
+  );
+  box-shadow:
+    0 -1px 0 0 color-mix(in oklch, var(--signin-rim) 70%, transparent),
+    0 -2px 14px 0 var(--signin-glow);
+}
+
+/*
+ * The atmosphere above the rim: a gradient rather than a wide blurred shadow, which renderers
+ * break into tiles and leave a visible seam in.
+ */
+.signin-horizon-glow {
+  position: absolute;
+  z-index: -2;
+  top: calc(var(--signin-horizon-y) - 15rem);
+  left: var(--signin-horizon-x);
+  width: min(150vw, 110rem);
+  height: 30rem;
+  translate: -50% 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    var(--signin-glow) 0,
+    color-mix(in oklch, var(--signin-glow) 40%, transparent) 45%,
+    transparent 100%
+  );
+}
+
+.signin-horizon::before {
+  /* The bright sliver where the light catches the edge, brightest in the middle of the arc. */
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse 22% 3% at 50% 0,
+    color-mix(in oklch, var(--signin-rim) 85%, white) 0,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, #000 0, transparent 1.5%);
+}
+
+/* ── The crew ────────────────────────────────────────────────────────────────────────────────── */
+
+.signin-bot {
+  position: absolute;
+  translate: -50% -100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.signin-bot-float {
+  position: relative;
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signin-bot-float {
+    animation: signin-float var(--float, 6s) ease-in-out var(--float-delay, 0s)
+      infinite;
+  }
+  .signin-bot-shadow {
+    animation: signin-shadow var(--float, 6s) ease-in-out var(--float-delay, 0s)
+      infinite;
+  }
+}
+
+@keyframes signin-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, calc(var(--lift, 10px) * -1), 0);
+  }
+}
+
+@keyframes signin-shadow {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(0.78);
+    opacity: 0.32;
+  }
+}
+
+/* The Bot's own colour, pooled on the ground and haloed softly behind it. */
+.signin-bot-pool {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    color-mix(in oklch, var(--bot) 34%, transparent) 0,
+    color-mix(in oklch, var(--bot) 10%, transparent) 38%,
+    transparent 66%
+  );
+  transition: opacity 400ms var(--ease-out);
+  opacity: 0.75;
+}
+
+.dark .signin-bot-pool {
+  opacity: 0.9;
+}
+
+.signin-bot[data-perked] .signin-bot-pool {
+  opacity: 1;
+}
+
+.signin-bot-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 62%;
+  height: 14px;
+  margin-left: -31%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in oklch, var(--bot) 55%, var(--foreground) 20%) 0,
+    transparent 70%
+  );
+  opacity: 0.55;
+}
+
+.signin-bot-tag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  translate: -50% 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── The card ────────────────────────────────────────────────────────────────────────────────── */
+
+/*
+ * The one frosted pane on the screen, with a brighter specular rim than the app's panes: a
+ * gradient hairline, lit along the top, drawn as a masked border so it costs no extra layer of
+ * blur.
+ */
+.signin-card {
+  position: relative;
+  box-shadow:
+    var(--glass-highlight),
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 24px 64px -12px rgb(0 0 0 / 0.28);
+}
+
+.dark .signin-card {
+  box-shadow:
+    var(--glass-highlight),
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 32px 80px -16px rgb(0 0 0 / 0.7);
+}
+
+.signin-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklch, white 75%, transparent) 0,
+    color-mix(in oklch, white 12%, transparent) 30%,
+    transparent 60%,
+    color-mix(in oklch, var(--ring) 22%, transparent) 100%
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.dark .signin-card::before {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklch, white 34%, transparent) 0,
+    color-mix(in oklch, white 6%, transparent) 30%,
+    transparent 60%,
+    color-mix(in oklch, var(--ring) 30%, transparent) 100%
+  );
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .signin-card {
+    background: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
