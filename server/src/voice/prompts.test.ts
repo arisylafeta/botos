@@ -90,7 +90,7 @@ test("the gpt-live session instructions carry the recent chat block", async () =
   const provider = createOpenAiLiveProvider(
     {
       provider: "openai-live",
-      model: "gpt-live-1.1",
+      model: "gpt-live-1.2",
       apiKey: "sk-test",
       voice: "marin",
     } satisfies VoiceConfig,
@@ -115,7 +115,7 @@ test("the gpt-live session instructions carry the recent chat block", async () =
     userId: "user-1",
     signal: new AbortController().signal,
   });
-  expect(bodies[0]?.session.model).toBe("gpt-live-1.1");
+  expect(bodies[0]?.session.model).toBe("gpt-live-1.2");
   expect(bodies[0]?.session.instructions).toContain(
     "<recent_chat_context>\nUser: Draft the launch email.\nYou: Here is a first draft.\n</recent_chat_context>",
   );

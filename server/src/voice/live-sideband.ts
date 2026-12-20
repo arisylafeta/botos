@@ -1570,7 +1570,7 @@ export class LiveSidebandSession {
         ? Math.max(0, activeDelegation.firstCommentaryAt - startedAt)
         : undefined;
 
-    // t = 0s: send ZERO backend commentary so gpt-live-1.1 speaks cleanly.
+    // t = 0s: send ZERO backend commentary so the live voice model speaks cleanly.
     const onFinding = (rawFinding: string) => {
       if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
         return;

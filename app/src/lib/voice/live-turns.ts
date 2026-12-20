@@ -35,11 +35,21 @@ export type LiveVoiceTurn = {
   userSeq?: number;
   /** Tools started and not yet finished. */
   openTools: number;
+  /** Tools this turn has finished, oldest first, drawn as small chips under the answer. */
+  doneTools: readonly LiveDoneTool[];
   /** Visible text ended (a tool or reasoning came next), so the next chunk starts a new span. */
   spanClosed: boolean;
 };
 
+/**
+ * A finished tool, by its plain name ("web search"); `failed` when it came back with an error.
+ * `seq` counts up within the turn, so each chip keeps one key while older ones drop off the front.
+ */
+export type LiveDoneTool = { seq: number; name: string; failed?: boolean };
+
 export const MAX_LIVE_TURNS = 20;
+/** Enough chips to read as a summary of the work; older ones fall off the front. */
+export const MAX_DONE_TOOLS = 6;
 const MAX_TURN_TEXT = 16_000;
 export const THINKING_LABEL = "Thinking…";
 
@@ -49,15 +59,20 @@ const SETTLED: ReadonlySet<LiveTurnPhase> = new Set([
   "ERROR",
 ]);
 
-/** `web_search` → "Using web search…", the same wording the voice model is given. */
-export function toolActivityLabel(toolName: string): string {
-  const normalized = toolName
+/** `web_search` → "web search": a tool's name in plain words, without its server prefix. */
+export function toolDisplayName(toolName: string): string {
+  return toolName
     .replace(/^[a-z0-9]+[:.]/i, "")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** `web_search` → "Using web search…", the same wording the voice model is given. */
+export function toolActivityLabel(toolName: string): string {
+  const normalized = toolDisplayName(toolName);
   return normalized ? `Using ${normalized}…` : "Working…";
 }
 
@@ -94,6 +109,7 @@ function freshTurn(
     text: "",
     source: "spoken",
     openTools: 0,
+    doneTools: [],
     spanClosed: false,
     ...patch,
   };
@@ -163,6 +179,7 @@ export function applyLiveTurnEvent(
         text: "",
         source: "brain",
         openTools: 0,
+        doneTools: [],
         spanClosed: false,
       };
       // The request the person just made, not yet handed to Pi: Pi takes it over.
@@ -225,8 +242,14 @@ export function applyLiveTurnEvent(
       });
     case "tool_end": {
       const openTools = Math.max(0, turn.openTools - 1);
+      const name = toolDisplayName(event.toolName) || "tool";
+      const seq = (turn.doneTools.at(-1)?.seq ?? 0) + 1;
       return replaceAt(turns, index, {
         openTools,
+        doneTools: [
+          ...turn.doneTools,
+          event.error ? { seq, name, failed: true } : { seq, name },
+        ].slice(-MAX_DONE_TOOLS),
         ...(openTools === 0 ? { activity: THINKING_LABEL } : {}),
       });
     }

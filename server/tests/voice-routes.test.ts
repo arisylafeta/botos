@@ -401,7 +401,7 @@ test("voice resolves Learning for its authorized selected Bot before creating th
 
 const liveVoiceConfig: VoiceConfig = {
   provider: "openai-live",
-  model: "gpt-live-1.1",
+  model: "gpt-live-1.2",
   apiKey: "sk-live-secret",
   voice: "marin",
 };
@@ -490,7 +490,7 @@ test("GET /live/config reports disabled when unconfigured and model metadata whe
   expect(enabledRes.headers.get("cache-control")).toBe("no-store");
   expect(await enabledRes.json()).toEqual({
     enabled: true,
-    model: "gpt-live-1.1",
+    model: "gpt-live-1.2",
     brainModel: "google/gemini-2.5-flash",
   });
 });

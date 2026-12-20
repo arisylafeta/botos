@@ -35,7 +35,7 @@ describe("Langfuse telemetry (no-op mode)", () => {
         userId: "user-1",
         botId: "bot-1",
         botName: "Ada",
-        voiceModel: "gpt-live-1.1",
+        voiceModel: "gpt-live-1.2",
         brainModel: "claude-sonnet-4-5",
         promptFiles: ["live-voice-system.md", "live-brain-system.md"],
       });
@@ -100,7 +100,7 @@ describe("Langfuse telemetry (enabled mode)", () => {
       userId: "user-456",
       botId: "bot-789",
       botName: "Sketchbook",
-      voiceModel: "gpt-live-1.1",
+      voiceModel: "gpt-live-1.2",
       brainModel: "claude-sonnet-4-5",
       promptFiles: ["live-voice-system.md", "live-brain-system.md"],
     });
@@ -177,7 +177,7 @@ describe("Langfuse telemetry (enabled mode)", () => {
       root?.attributes[
         `${LangfuseOtelSpanAttributes.TRACE_METADATA}.voiceModel`
       ],
-    ).toBe("gpt-live-1.1");
+    ).toBe("gpt-live-1.2");
     expect(
       root?.attributes[
         `${LangfuseOtelSpanAttributes.TRACE_METADATA}.brainModel`
@@ -230,6 +230,41 @@ describe("Langfuse telemetry (enabled mode)", () => {
     expect(commentarySpan?.parentSpanContext?.spanId).toBe(
       delegationSpan?.spanContext().spanId,
     );
+  });
+
+  test("tags a call with the voice model it actually ran, falling back to the default", async () => {
+    const exporter = new InMemorySpanExporter();
+    initLangfuseTelemetry({
+      publicKey: "pk-lf-test-key",
+      secretKey: "sk-lf-test-key",
+      exporter,
+      exportMode: "immediate",
+    });
+    // One tracer per call, as the sideband creates them.
+    const pinned = createVoiceCallTracer();
+    pinned.startCallTrace({
+      callId: "call-pinned",
+      userId: "user-1",
+      voiceModel: "gpt-live-1.1",
+    });
+    pinned.endCallTrace({ reason: "hangup", durationMs: 1 });
+    const fallback = createVoiceCallTracer();
+    fallback.startCallTrace({ callId: "call-default", userId: "user-1" });
+    fallback.endCallTrace({ reason: "hangup", durationMs: 1 });
+    await flushLangfuse();
+
+    const tagsOf = (callId: string) =>
+      exporter
+        .getFinishedSpans()
+        .find(
+          (span) =>
+            span.name === "voice-call" &&
+            span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID] ===
+              callId,
+        )?.attributes[LangfuseOtelSpanAttributes.TRACE_TAGS];
+    expect(tagsOf("call-pinned")).toEqual(["voice", "gpt-live-1.1"]);
+    expect(tagsOf("call-default")).toEqual([...VOICE_TRACE_TAGS]);
+    expect(VOICE_TRACE_TAGS).toEqual(["voice", "gpt-live-1.2"]);
   });
 
   test("swallows exporter failures safely without throwing", async () => {

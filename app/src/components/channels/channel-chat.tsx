@@ -1831,7 +1831,9 @@ export function ChannelChat({
     ? visibleLiveTurns(call.state.liveTurns, agent.messages.slice(-12))
     : [];
   const liveVoiceTurns =
-    liveTurns.length > 0 ? <LiveVoiceTurns turns={liveTurns} /> : null;
+    liveTurns.length > 0 ? (
+      <LiveVoiceTurns accentSeed={botSeed} turns={liveTurns} />
+    ) : null;
   const stopTask = () => {
     awaitingReply.current = false;
     stopEpoch.current++;

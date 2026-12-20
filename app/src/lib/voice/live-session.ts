@@ -40,7 +40,7 @@ const idle: VoiceState = {
 };
 
 /**
- * Adapts `connectLiveVoice` (`gpt-live-1.1`) to the `VoiceState` / session interface
+ * Adapts `connectLiveVoice` (`gpt-live-1.2` by default) to the `VoiceState` / session interface
  * consumed by the native chat `VoiceCallWidget`.
  */
 export class LiveVoiceWidgetSession implements VoiceCallSession {

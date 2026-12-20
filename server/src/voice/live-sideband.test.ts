@@ -176,7 +176,7 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
       sessionId: "sess-upstream-1",
       apiKey: "test-key",
       botId: "bot-tr1",
-      voiceModel: "gpt-live-1.1",
+      voiceModel: "gpt-live-1.2",
       brainModel: "claude-sonnet-4-5",
       profile: { agentName: "Ada" },
       brainRunner,
@@ -229,7 +229,7 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
       userId: "user-tr1",
       botId: "bot-tr1",
       botName: "Ada",
-      voiceModel: "gpt-live-1.1",
+      voiceModel: "gpt-live-1.2",
       brainModel: "claude-sonnet-4-5",
       promptFiles: ["live-voice-system.md", "live-brain-system.md"],
     });

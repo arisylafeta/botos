@@ -3,6 +3,7 @@ import { type LiveVoiceEvent, parseSseData } from "../src/lib/voice/live";
 import {
   applyLiveTurnEvent,
   type LiveVoiceTurn,
+  MAX_DONE_TOOLS,
   MAX_LIVE_TURNS,
   THINKING_LABEL,
   toolActivityLabel,
@@ -174,6 +175,46 @@ describe("applyLiveTurnEvent", () => {
     ]);
     expect(turns).toHaveLength(2);
     expect(turns[1]).toMatchObject({ userText: "", delegationId: "d2" });
+  });
+
+  test("finished tools collect as chips, marked when they failed, and a new delegation starts clean", () => {
+    let turns = fold([user(1, "Research it"), start("d1", "Research it")]);
+    for (const [toolName, error] of [
+      ["web_search", false],
+      ["mcp.fetchPage", true],
+    ] as const) {
+      turns = applyLiveTurnEvent(turns, {
+        kind: "tool",
+        toolName,
+        delegationId: "d1",
+      });
+      turns = applyLiveTurnEvent(turns, {
+        kind: "tool_end",
+        toolName,
+        delegationId: "d1",
+        ...(error ? { error: true } : {}),
+      });
+    }
+    expect(turns[0]?.doneTools).toEqual([
+      { seq: 1, name: "web search" },
+      { seq: 2, name: "fetch page", failed: true },
+    ]);
+
+    for (let i = 0; i < MAX_DONE_TOOLS + 2; i++) {
+      turns = applyLiveTurnEvent(turns, {
+        kind: "tool_end",
+        toolName: `step_${i}`,
+        delegationId: "d1",
+      });
+    }
+    expect(turns[0]?.doneTools).toHaveLength(MAX_DONE_TOOLS);
+    expect(turns[0]?.doneTools.at(-1)).toEqual({
+      seq: MAX_DONE_TOOLS + 4,
+      name: "step 7",
+    });
+
+    turns = applyLiveTurnEvent(turns, start("d2", "Research it"));
+    expect(turns[0]?.doneTools).toEqual([]);
   });
 
   test("a failed delegation lands in ERROR and clears the pill", () => {

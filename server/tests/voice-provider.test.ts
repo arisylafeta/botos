@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type VoiceConfig, voiceConfig } from "../src/voice/config";
+import {
+  DEFAULT_OPENAI_LIVE_MODEL,
+  type VoiceConfig,
+  voiceConfig,
+} from "../src/voice/config";
 import { loadVoicePrompt } from "../src/voice/prompts";
 import {
   createVoiceProvider,
@@ -245,7 +249,7 @@ test("Learning-enabled voice sends substantive work through the selected channel
 });
 
 describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
-  test("defaults model to gpt-live-1.1 and voice to marin for openai-live", () => {
+  test("defaults model to gpt-live-1.2 and voice to marin for openai-live", () => {
     expect(
       voiceConfig({
         BOTOS_VOICE_PROVIDER: "openai-live",
@@ -253,7 +257,7 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
       }),
     ).toEqual({
       provider: "openai-live",
-      model: "gpt-live-1.1",
+      model: "gpt-live-1.2",
       apiKey: "live-secret",
       voice: "marin",
     });
@@ -264,12 +268,23 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
     ).toThrow("VOICE_API_KEY");
   });
 
+  test("an explicit BOTOS_VOICE_MODEL still pins an older live model", () => {
+    expect(
+      voiceConfig({
+        BOTOS_VOICE_PROVIDER: "openai-live",
+        BOTOS_VOICE_MODEL: "gpt-live-1.1",
+        BOTOS_VOICE_API_KEY: "live-secret",
+      })?.model,
+    ).toBe("gpt-live-1.1");
+    expect(DEFAULT_OPENAI_LIVE_MODEL).toBe("gpt-live-1.2");
+  });
+
   test("prefers non-empty BOTOS_VOICE_* values over legacy VOICE_*", () => {
     expect(
       voiceConfig({
         BOTOS_VOICE_PROVIDER: "openai-live",
         VOICE_PROVIDER: "openai-realtime",
-        BOTOS_VOICE_MODEL: "gpt-live-1.1-preview",
+        BOTOS_VOICE_MODEL: "gpt-live-1.2-preview",
         VOICE_MODEL: "gpt-realtime",
         BOTOS_VOICE_API_KEY: "botos-key",
         VOICE_API_KEY: "legacy-key",
@@ -278,7 +293,7 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
       }),
     ).toEqual({
       provider: "openai-live",
-      model: "gpt-live-1.1-preview",
+      model: "gpt-live-1.2-preview",
       apiKey: "botos-key",
       voice: "cedar",
     });
@@ -292,7 +307,7 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
       }),
     ).toEqual({
       provider: "openai-live",
-      model: "gpt-live-1.1",
+      model: "gpt-live-1.2",
       apiKey: "legacy-key",
       voice: "marin",
     });
@@ -336,7 +351,7 @@ describe("loadVoicePrompt single-pass interpolation", () => {
 describe("openai-live provider handshake", () => {
   const liveConfig: VoiceConfig = {
     provider: "openai-live",
-    model: "gpt-live-1.1",
+    model: "gpt-live-1.2",
     apiKey: "live-secret",
     voice: "marin",
   };
@@ -356,7 +371,7 @@ describe("openai-live provider handshake", () => {
       const parsed = JSON.parse(init.body);
       expect(parsed).toMatchObject({
         session: {
-          model: "gpt-live-1.1",
+          model: "gpt-live-1.2",
           audio: { output: { voice: "marin" } },
           delegation: { type: "client", acknowledgement_delay_ms: 0 },
         },

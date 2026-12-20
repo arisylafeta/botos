@@ -25,9 +25,11 @@ import {
   BasicTracerProvider,
   type SpanExporter,
 } from "@opentelemetry/sdk-trace-base";
+import { DEFAULT_OPENAI_LIVE_MODEL } from "../voice/config";
 
 export const DEFAULT_LANGFUSE_BASE_URL = "http://127.0.0.1:3300";
-export const VOICE_TRACE_TAGS = ["voice", "gpt-live-1.1"] as const;
+/** A call's tags when it names no voice model; a call that does is tagged with its own. */
+export const VOICE_TRACE_TAGS = ["voice", DEFAULT_OPENAI_LIVE_MODEL] as const;
 
 const MAX_TRACE_TEXT_CHARS = 8_000;
 const MAX_SUMMARY_CHARS = 1_000;
@@ -427,7 +429,10 @@ class LangfuseVoiceCallTracer implements VoiceCallTracer {
         [LangfuseOtelSpanAttributes.TRACE_NAME]: "voice-call",
         [LangfuseOtelSpanAttributes.TRACE_SESSION_ID]: params.callId,
         [LangfuseOtelSpanAttributes.TRACE_USER_ID]: params.userId,
-        [LangfuseOtelSpanAttributes.TRACE_TAGS]: [...VOICE_TRACE_TAGS],
+        [LangfuseOtelSpanAttributes.TRACE_TAGS]: [
+          "voice",
+          params.voiceModel || DEFAULT_OPENAI_LIVE_MODEL,
+        ],
         [`${LangfuseOtelSpanAttributes.TRACE_METADATA}.callId`]: params.callId,
       };
       if (params.botId) {

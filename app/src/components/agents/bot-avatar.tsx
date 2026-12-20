@@ -28,10 +28,23 @@ export type BotOSAvatarProps = {
   frozenAt?: number;
 };
 
+function colorHex(color: string): string {
+  return COLOR_BY_ID.get(color)?.hex ?? color;
+}
+
 /** Resolve the primary hex color for a seeded BotOS avatar. */
 export function botAvatarColor(seed: string): string {
-  const color = getBotAvatarStyle(seed)?.color ?? avatarFromSeed(seed).color;
-  return COLOR_BY_ID.get(color)?.hex ?? color;
+  return colorHex(getBotAvatarStyle(seed)?.color ?? avatarFromSeed(seed).color);
+}
+
+/**
+ * `botAvatarColor`, kept current: re-renders when the person restyles the Bot's avatar, so
+ * anything tinted in the Bot's colour follows the avatar it sits beside.
+ */
+export function useBotAvatarColor(seed: string): string {
+  const saved = useBotAvatarStyle(seed);
+  const derived = useMemo(() => avatarFromSeed(seed).color, [seed]);
+  return colorHex(saved?.color ?? derived);
 }
 
 /**

@@ -1,3 +1,6 @@
+/** The OpenAI live voice model used when `BOTOS_VOICE_MODEL` / `VOICE_MODEL` names none. */
+export const DEFAULT_OPENAI_LIVE_MODEL = "gpt-live-1.2";
+
 export type VoiceConfig = {
   provider: "openai-live" | "openai-realtime" | "xai-realtime";
   model: string;
@@ -30,7 +33,8 @@ export function voiceConfig(
     );
   }
   const resolvedModel =
-    model || (provider === "openai-live" ? "gpt-live-1.1" : undefined);
+    model ||
+    (provider === "openai-live" ? DEFAULT_OPENAI_LIVE_MODEL : undefined);
   if (!resolvedModel || !apiKey) {
     throw new Error(
       provider === "openai-live"
