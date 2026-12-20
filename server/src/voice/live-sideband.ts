@@ -9,6 +9,11 @@ import {
 } from "@ag-ui/client";
 import type { Observable } from "rxjs";
 import WebSocket, { type RawData } from "ws";
+import {
+  createVoiceCallTracer,
+  type DelegationTraceHandle,
+  type VoiceCallTracer,
+} from "../telemetry/langfuse";
 import { loadVoicePrompt, type VoicePromptVars } from "./prompts";
 import { VoiceError } from "./provider";
 
@@ -74,6 +79,14 @@ export type VoiceBrainInput = {
   onFinding: (text: string) => void;
   /** Optional hook called when the brain starts a tool call (for structured trace logging). */
   onToolStart?: (toolName: string) => void;
+  /** Optional hook called when a tool call finishes (for structured trace logging). */
+  onToolEnd?: (info: {
+    toolName: string;
+    argsSummary?: string;
+    resultSummary?: string;
+    durationMs: number;
+    error?: string;
+  }) => void;
   /** Optional hook called when the brain presents a visual artifact on the main stage. */
   onVisual?: (artifact: LiveVisualArtifact) => void;
 };
@@ -455,6 +468,23 @@ export function createPiVoiceBrainRunner(
         let currentSpan = "";
         const completedSpans: string[] = [];
         let reportedSpanCount = 0;
+        const activeTools = new Map<
+          string,
+          { toolName: string; startedAt: number; args: string }
+        >();
+        let anonymousToolSeq = 0;
+
+        const flushRemainingTools = () => {
+          const nowMs = Date.now();
+          for (const entry of activeTools.values()) {
+            input.onToolEnd?.({
+              toolName: entry.toolName,
+              ...(entry.args.length > 0 ? { argsSummary: entry.args } : {}),
+              durationMs: Math.max(0, nowMs - entry.startedAt),
+            });
+          }
+          activeTools.clear();
+        };
 
         const reportPendingFindings = () => {
           while (reportedSpanCount < completedSpans.length) {
@@ -470,6 +500,7 @@ export function createPiVoiceBrainRunner(
         const resolveFinal = (finalText: string) => {
           if (settled || resolving) return;
           resolving = true;
+          flushRemainingTools();
           const trimmed = finalText.trim();
           if (
             !input.signal.aborted &&
@@ -508,11 +539,23 @@ export function createPiVoiceBrainRunner(
             case EventType.TOOL_CALL_START: {
               const rawToolName = (event as { toolCallName?: unknown })
                 .toolCallName;
+              const rawToolCallId = (event as { toolCallId?: unknown })
+                .toolCallId;
               const cleanToolName =
                 typeof rawToolName === "string" && rawToolName.trim().length > 0
                   ? rawToolName.trim()
                   : undefined;
               if (cleanToolName) {
+                const toolCallId =
+                  typeof rawToolCallId === "string" &&
+                  rawToolCallId.trim().length > 0
+                    ? rawToolCallId.trim()
+                    : `anon-${++anonymousToolSeq}`;
+                activeTools.set(toolCallId, {
+                  toolName: cleanToolName,
+                  startedAt: Date.now(),
+                  args: "",
+                });
                 input.onToolStart?.(cleanToolName);
               }
               if (currentSpan.trim().length > 0) {
@@ -531,6 +574,52 @@ export function createPiVoiceBrainRunner(
                   input.onFinding(progress);
                 }
               }
+              break;
+            }
+            case EventType.TOOL_CALL_ARGS: {
+              const rawToolCallId = (event as { toolCallId?: unknown })
+                .toolCallId;
+              const delta = (event as { delta?: unknown }).delta;
+              if (
+                typeof rawToolCallId === "string" &&
+                typeof delta === "string" &&
+                delta.length > 0
+              ) {
+                const tracked = activeTools.get(rawToolCallId.trim());
+                if (tracked && tracked.args.length < 1_000) {
+                  tracked.args += delta.slice(0, 1_000 - tracked.args.length);
+                }
+              }
+              break;
+            }
+            case EventType.TOOL_CALL_RESULT: {
+              const rawToolCallId = (event as { toolCallId?: unknown })
+                .toolCallId;
+              const content = (event as { content?: unknown }).content;
+              if (typeof rawToolCallId === "string") {
+                const id = rawToolCallId.trim();
+                const tracked = activeTools.get(id);
+                if (tracked) {
+                  activeTools.delete(id);
+                  const resultSummary =
+                    typeof content === "string"
+                      ? content.slice(0, 1_000)
+                      : undefined;
+                  input.onToolEnd?.({
+                    toolName: tracked.toolName,
+                    ...(tracked.args.length > 0
+                      ? { argsSummary: tracked.args }
+                      : {}),
+                    ...(resultSummary !== undefined ? { resultSummary } : {}),
+                    durationMs: Math.max(0, Date.now() - tracked.startedAt),
+                  });
+                }
+              }
+              break;
+            }
+            case EventType.TOOL_CALL_END: {
+              // Keep entry until TOOL_CALL_RESULT arrives; any tool without a result
+              // event is flushed on RUN_FINISHED / completion.
               break;
             }
             case EventType.RUN_ERROR: {
@@ -572,6 +661,15 @@ export function createPiVoiceBrainRunner(
                 handleEvent(event);
               },
               onToolCallStartEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onToolCallArgsEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onToolCallEndEvent: ({ event }) => {
+                handleEvent(event);
+              },
+              onToolCallResultEvent: ({ event }) => {
                 handleEvent(event);
               },
               onRunErrorEvent: ({ event }) => {
@@ -716,6 +814,9 @@ type ActiveDelegation = {
   partialFindings: string[];
   partialFindingsChars: number;
   lastMidFlightAt: number;
+  startedAt: number;
+  firstCommentaryAt?: number;
+  trace: DelegationTraceHandle;
 };
 
 export interface LiveSidebandSessionOptions {
@@ -725,6 +826,10 @@ export interface LiveSidebandSessionOptions {
   apiKey: string;
   profile: VoicePromptVars;
   brainRunner: VoiceBrainRunner;
+  botId?: string;
+  voiceModel?: string;
+  brainModel?: string;
+  tracer?: VoiceCallTracer;
   wsBaseUrl?: string;
   openTimeoutMs?: number;
   midFlightThrottleMs?: number;
@@ -743,6 +848,10 @@ export class LiveSidebandSession {
   private readonly apiKey: string;
   private readonly profile: VoicePromptVars;
   private readonly brainRunner: VoiceBrainRunner;
+  private readonly botId?: string;
+  private readonly voiceModel?: string;
+  private readonly brainModel?: string;
+  private readonly tracer: VoiceCallTracer;
   private readonly wsBaseUrl: string;
   private readonly openTimeoutMs: number;
   private readonly midFlightThrottleMs: number;
@@ -771,6 +880,9 @@ export class LiveSidebandSession {
   private transcriptFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTranscriptEmitAt = 0;
   private lastTranscriptSeq = 0;
+  private lastTracedTranscriptSeq = 0;
+  private callStartedAt = 0;
+  private callTraceStarted = false;
 
   constructor(options: LiveSidebandSessionOptions) {
     this.callId = options.callId ?? crypto.randomUUID();
@@ -779,6 +891,10 @@ export class LiveSidebandSession {
     this.apiKey = options.apiKey;
     this.profile = options.profile;
     this.brainRunner = options.brainRunner;
+    this.botId = options.botId;
+    this.voiceModel = options.voiceModel;
+    this.brainModel = options.brainModel;
+    this.tracer = options.tracer ?? createVoiceCallTracer();
     this.wsBaseUrl = (options.wsBaseUrl ?? DEFAULT_WS_BASE_URL).replace(
       /\/+$/,
       "",
@@ -829,6 +945,18 @@ export class LiveSidebandSession {
     await this.openSocket(true);
 
     if (this.tornDown) return;
+
+    this.callStartedAt = this.now();
+    this.callTraceStarted = true;
+    this.tracer.startCallTrace({
+      callId: this.callId,
+      userId: this.ownerUserId,
+      ...(this.botId ? { botId: this.botId } : {}),
+      botName: this.profile.agentName,
+      ...(this.voiceModel ? { voiceModel: this.voiceModel } : {}),
+      ...(this.brainModel ? { brainModel: this.brainModel } : {}),
+      promptFiles: ["live-voice-system.md", "live-brain-system.md"],
+    });
 
     emitVoiceTrace({
       type: "live-voice-attached",
@@ -1144,6 +1272,23 @@ export class LiveSidebandSession {
     );
   }
 
+  private flushTracedTranscriptTurns(excludeSeq?: number): void {
+    const timestampMs = this.now();
+    for (const entry of this.transcript.snapshot()) {
+      if (entry.seq <= this.lastTracedTranscriptSeq) continue;
+      if (excludeSeq !== undefined && entry.seq >= excludeSeq) continue;
+      const text = entry.text.trim();
+      if (text.length > 0) {
+        this.tracer.recordTranscriptTurn({
+          role: entry.role,
+          text,
+          timestampMs,
+        });
+      }
+      this.lastTracedTranscriptSeq = entry.seq;
+    }
+  }
+
   private handleTranscriptDelta(role: TranscriptRole, delta: string): void {
     const entry = this.transcript.appendDelta(role, delta);
     if (!entry) return;
@@ -1154,6 +1299,9 @@ export class LiveSidebandSession {
       this.pendingTranscriptEntry.seq !== entry.seq
     ) {
       this.flushPendingTranscript();
+    }
+    if (entry.seq !== this.lastTranscriptSeq) {
+      this.flushTracedTranscriptTurns(entry.seq);
     }
 
     const now = this.now();
@@ -1328,17 +1476,40 @@ export class LiveSidebandSession {
     fallbackPrompt?: string,
   ): void {
     this.flushPendingTranscript();
+    this.flushTracedTranscriptTurns();
     this.generation += 1;
     const gen = this.generation;
 
     let priorPartialFindings: string[] = [];
     if (this.active) {
       priorPartialFindings = [...this.active.partialFindings];
+      const priorDurationMs = Math.max(0, this.now() - this.active.startedAt);
+      const priorTtfcMs =
+        this.active.firstCommentaryAt !== undefined
+          ? Math.max(0, this.active.firstCommentaryAt - this.active.startedAt)
+          : undefined;
+      this.active.trace.end({
+        ...(priorTtfcMs !== undefined ? { ttfcMs: priorTtfcMs } : {}),
+        aborted: true,
+        durationMs: priorDurationMs,
+      });
       this.active.abort.abort("superseded");
       this.active = undefined;
     }
 
     this.pruneStaleOutbox();
+
+    const startedAt = this.now();
+    const transcriptSnapshot = this.transcript.snapshot();
+    const latestUserTurn = this.transcript.latestUserTurn();
+    this.transcript.markDelegated();
+
+    const spokenUserText = latestUserTurn || fallbackPrompt?.trim() || "";
+    const delegationTrace = this.tracer.startDelegationSpan({
+      generation: gen,
+      transcriptSnippet: spokenUserText,
+      promptFiles: ["live-brain-system.md"],
+    });
 
     const abort = new AbortController();
     const activeDelegation: ActiveDelegation = {
@@ -1348,14 +1519,12 @@ export class LiveSidebandSession {
       partialFindings: [],
       partialFindingsChars: 0,
       lastMidFlightAt: 0,
+      startedAt,
+      trace: delegationTrace,
     };
     this.active = activeDelegation;
 
     this.setState("THINKING");
-
-    const transcriptSnapshot = this.transcript.snapshot();
-    const latestUserTurn = this.transcript.latestUserTurn();
-    this.transcript.markDelegated();
 
     const systemPrompt = loadVoicePrompt("live-brain-system", this.profile);
     const userPrompt = buildBrainUserPrompt({
@@ -1364,6 +1533,24 @@ export class LiveSidebandSession {
       latestUserTurn,
       fallbackPrompt,
     });
+
+    const recordCommentaryDispatch = (text: string) => {
+      const nowMs = this.now();
+      let ttfcMs: number | undefined;
+      if (activeDelegation.firstCommentaryAt === undefined) {
+        activeDelegation.firstCommentaryAt = nowMs;
+        ttfcMs = Math.max(0, nowMs - startedAt);
+      }
+      delegationTrace.recordCommentary({
+        text,
+        ...(ttfcMs !== undefined ? { ttfcMs } : {}),
+      });
+    };
+
+    const getTtfcMs = (): number | undefined =>
+      activeDelegation.firstCommentaryAt !== undefined
+        ? Math.max(0, activeDelegation.firstCommentaryAt - startedAt)
+        : undefined;
 
     // t = 0s: send ZERO backend commentary so gpt-live-1.1 speaks cleanly.
     const onFinding = (rawFinding: string) => {
@@ -1390,6 +1577,7 @@ export class LiveSidebandSession {
         content: finding,
         final: false,
       });
+      recordCommentaryDispatch(finding);
       this.setState("PARTIAL");
       this.emit({
         kind: "commentary",
@@ -1399,8 +1587,7 @@ export class LiveSidebandSession {
       });
     };
 
-    const startedAt = this.now();
-    const spokenUserText = latestUserTurn || fallbackPrompt?.trim() || "";
+    const pendingTools: Array<{ toolName: string; startedAt: number }> = [];
 
     emitVoiceTrace({
       type: "live-voice-delegation-start",
@@ -1419,6 +1606,7 @@ export class LiveSidebandSession {
         if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
           return;
         }
+        pendingTools.push({ toolName, startedAt: this.now() });
         emitVoiceTrace({
           type: "live-voice-tool-start",
           callId: this.callId,
@@ -1432,6 +1620,15 @@ export class LiveSidebandSession {
           delegationId,
         });
       },
+      onToolEnd: (info) => {
+        const idx = pendingTools.findIndex(
+          (item) => item.toolName === info.toolName,
+        );
+        if (idx !== -1) {
+          pendingTools.splice(idx, 1);
+        }
+        delegationTrace.recordToolCall(info);
+      },
       onVisual: (artifact) => {
         if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
           return;
@@ -1440,13 +1637,19 @@ export class LiveSidebandSession {
         while (this.visualHistory.length > MAX_VISUAL_HISTORY) {
           this.visualHistory.shift();
         }
+        const bytes = Buffer.byteLength(artifact.payload, "utf8");
+        delegationTrace.recordStagePresentation({
+          kind: artifact.kind,
+          title: artifact.title,
+          bytes,
+        });
         emitVoiceTrace({
           type: "live-voice-visual",
           callId: this.callId,
           delegationId,
           generation: gen,
           artifactKind: artifact.kind,
-          bytes: Buffer.byteLength(artifact.payload, "utf8"),
+          bytes,
         });
         this.emit({
           kind: "visual",
@@ -1457,6 +1660,11 @@ export class LiveSidebandSession {
       (finalText) => {
         const durationMs = Math.max(0, this.now() - startedAt);
         if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
+          delegationTrace.end({
+            ...(getTtfcMs() !== undefined ? { ttfcMs: getTtfcMs() } : {}),
+            aborted: true,
+            durationMs,
+          });
           emitVoiceTrace({
             type: "live-voice-delegation-done",
             callId: this.callId,
@@ -1470,6 +1678,21 @@ export class LiveSidebandSession {
         if (this.active?.generation === gen) {
           this.active = undefined;
         }
+
+        // Flush any tools started via custom brainRunners that did not emit onToolEnd.
+        for (const pending of pendingTools.splice(0)) {
+          delegationTrace.recordToolCall({
+            toolName: pending.toolName,
+            durationMs: Math.max(0, this.now() - pending.startedAt),
+          });
+        }
+
+        delegationTrace.recordLlmGeneration({
+          ...(this.brainModel ? { model: this.brainModel } : {}),
+          input: userPrompt,
+          output: finalText,
+          durationMs,
+        });
 
         emitVoiceTrace({
           type: "live-voice-delegation-done",
@@ -1490,6 +1713,7 @@ export class LiveSidebandSession {
               content: chunk,
               final: true,
             });
+            recordCommentaryDispatch(chunk);
           }
           this.emit({
             kind: "commentary",
@@ -1498,6 +1722,12 @@ export class LiveSidebandSession {
             delegationId,
           });
         }
+
+        delegationTrace.end({
+          ...(getTtfcMs() !== undefined ? { ttfcMs: getTtfcMs() } : {}),
+          aborted: false,
+          durationMs,
+        });
 
         this.setState("LISTENING");
       },
@@ -1509,6 +1739,11 @@ export class LiveSidebandSession {
           abort.signal.aborted ||
           isAbortError(error)
         ) {
+          delegationTrace.end({
+            ...(getTtfcMs() !== undefined ? { ttfcMs: getTtfcMs() } : {}),
+            aborted: true,
+            durationMs,
+          });
           emitVoiceTrace({
             type: "live-voice-delegation-done",
             callId: this.callId,
@@ -1523,13 +1758,22 @@ export class LiveSidebandSession {
           this.active = undefined;
         }
 
+        const safeError = sanitizeTraceError(error);
+        delegationTrace.recordLlmGeneration({
+          ...(this.brainModel ? { model: this.brainModel } : {}),
+          input: userPrompt,
+          output: "",
+          durationMs,
+          error: safeError,
+        });
+
         emitVoiceTrace({
           type: "live-voice-delegation-error",
           callId: this.callId,
           delegationId,
           generation: gen,
           durationMs,
-          message: sanitizeTraceError(error),
+          message: safeError,
         });
 
         this.sendCommentary({
@@ -1537,6 +1781,13 @@ export class LiveSidebandSession {
           delegationId,
           content: BRAIN_ERROR_COMMENTARY,
           final: true,
+        });
+        recordCommentaryDispatch(BRAIN_ERROR_COMMENTARY);
+        delegationTrace.end({
+          ...(getTtfcMs() !== undefined ? { ttfcMs: getTtfcMs() } : {}),
+          aborted: false,
+          durationMs,
+          error: safeError,
         });
         this.emit({
           kind: "state",
@@ -1581,6 +1832,17 @@ export class LiveSidebandSession {
     if (!this.active) return;
     if (delegationId && this.active.id !== delegationId) return;
 
+    const cancelledDurationMs = Math.max(0, this.now() - this.active.startedAt);
+    const cancelledTtfcMs =
+      this.active.firstCommentaryAt !== undefined
+        ? Math.max(0, this.active.firstCommentaryAt - this.active.startedAt)
+        : undefined;
+    this.active.trace.end({
+      ...(cancelledTtfcMs !== undefined ? { ttfcMs: cancelledTtfcMs } : {}),
+      aborted: true,
+      durationMs: cancelledDurationMs,
+    });
+
     this.generation += 1;
     this.active.abort.abort("cancelled");
     this.active = undefined;
@@ -1612,10 +1874,33 @@ export class LiveSidebandSession {
     }
     this.pendingTranscriptEntry = null;
 
+    this.flushTracedTranscriptTurns();
+
     this.generation += 1;
     if (this.active) {
+      const durationMs = Math.max(0, this.now() - this.active.startedAt);
+      const ttfcMs =
+        this.active.firstCommentaryAt !== undefined
+          ? Math.max(0, this.active.firstCommentaryAt - this.active.startedAt)
+          : undefined;
+      this.active.trace.end({
+        ...(ttfcMs !== undefined ? { ttfcMs } : {}),
+        aborted: true,
+        durationMs,
+      });
       this.active.abort.abort("teardown");
       this.active = undefined;
+    }
+
+    if (this.callTraceStarted) {
+      const reason =
+        terminalEvent.kind === "state"
+          ? (terminalEvent.message ?? terminalEvent.state.toLowerCase())
+          : "closed";
+      this.tracer.endCallTrace({
+        reason,
+        durationMs: Math.max(0, this.now() - this.callStartedAt),
+      });
     }
 
     this.outbox = [];

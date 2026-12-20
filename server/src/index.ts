@@ -346,6 +346,10 @@ import { createTaskRunner } from "./tasks/runner";
 import { createTaskStore } from "./tasks/store";
 import { createTaskTurn } from "./tasks/turn";
 import { createTeamBots } from "./team-bots/team-bots";
+import {
+  initLangfuseTelemetry,
+  shutdownLangfuse,
+} from "./telemetry/langfuse";
 import { createProductTelemetry } from "./telemetry/product";
 import {
   deliveryLineage,
@@ -370,6 +374,7 @@ import { repeatAfterEach } from "./work/loop";
 import { createWorkQueue, type WorkOfferedListener } from "./work/queue";
 
 const config = loadConfig();
+initLangfuseTelemetry();
 // Before anything resolves a capability or reads an enterprise setting. See edition.ts.
 setEdition(config.edition);
 // One person on their own machine is shown every model their credential lists; nothing narrows it.
@@ -3610,6 +3615,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     for (const sweep of deliverySweeps) sweep.stop();
     void Promise.allSettled([
       productTelemetry.flush(),
+      shutdownLangfuse(),
       channelActivityListener.stop(),
       policyListener.stop(),
       // Started only where handing work between Bots is switched on, so it is often not there.

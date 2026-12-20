@@ -390,6 +390,9 @@ export function createVoiceRoutes(
             agentRole: profile.roleDescription,
           },
           brainRunner,
+          botId,
+          voiceModel: live.config.model,
+          ...(live.brainModel ? { brainModel: live.brainModel } : {}),
           ...(live.wsBaseUrl ? { wsBaseUrl: live.wsBaseUrl } : {}),
         };
         session = live.createSession
