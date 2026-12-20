@@ -10,7 +10,6 @@ import type {
   DelegationSpanStartParams,
   DelegationTraceHandle,
   LlmGenerationParams,
-  StagePresentationTraceParams,
   ToolCallTraceParams,
   TranscriptTurnParams,
   VoiceCallTracer,
@@ -24,7 +23,6 @@ type RecordedTrace = {
     start: DelegationSpanStartParams;
     generations: LlmGenerationParams[];
     tools: ToolCallTraceParams[];
-    stages: StagePresentationTraceParams[];
     commentaries: CommentaryTraceParams[];
     ends: DelegationSpanEndParams[];
   }>;
@@ -54,7 +52,6 @@ function createRecordingTracer(): {
         start: params,
         generations: [] as LlmGenerationParams[],
         tools: [] as ToolCallTraceParams[],
-        stages: [] as StagePresentationTraceParams[],
         commentaries: [] as CommentaryTraceParams[],
         ends: [] as DelegationSpanEndParams[],
       };
@@ -65,9 +62,6 @@ function createRecordingTracer(): {
         },
         recordToolCall(tool) {
           bucket.tools.push(tool);
-        },
-        recordStagePresentation(stage) {
-          bucket.stages.push(stage);
         },
         recordCommentary(commentary) {
           bucket.commentaries.push(commentary);
@@ -95,7 +89,7 @@ afterEach(async () => {
 });
 
 describe("LiveSidebandSession Langfuse tracer integration", () => {
-  test("invokes call start, transcript, delegation, tool, stage, commentary, generation, and call end hooks", async () => {
+  test("invokes call start, transcript, delegation, tool, commentary, generation, and call end hooks", async () => {
     const sockets: WebSocket[] = [];
     const received: Array<{ type?: string; content?: string }> = [];
     const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
@@ -139,27 +133,20 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
     let fakeNow = 1_000;
     const { tracer, recorded } = createRecordingTracer();
 
-    const brainRunner = createPiVoiceBrainRunner(({ onVisual }) => ({
+    const brainRunner = createPiVoiceBrainRunner(() => ({
       run() {
         return new Observable<BaseEvent>((subscriber) => {
           fakeNow += 50;
           subscriber.next({
             type: EventType.TOOL_CALL_START,
             toolCallId: "tc-1",
-            toolCallName: "present_on_stage",
+            toolCallName: "web_search",
           } as BaseEvent);
           subscriber.next({
             type: EventType.TOOL_CALL_ARGS,
             toolCallId: "tc-1",
-            delta: '{"kind":"markdown","title":"Summary"}',
+            delta: '{"query":"sprint summary"}',
           } as BaseEvent);
-          onVisual?.({
-            id: "vis-1",
-            kind: "markdown",
-            title: "Summary",
-            payload: "# Sprint Summary\nEverything is green.",
-            updatedAt: new Date(fakeNow).toISOString(),
-          });
           fakeNow += 40;
           subscriber.next({
             type: EventType.TOOL_CALL_END,
@@ -168,12 +155,12 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
           subscriber.next({
             type: EventType.TOOL_CALL_RESULT,
             toolCallId: "tc-1",
-            content: 'Presented "Summary" on the main stage.',
+            content: "Everything in the sprint is green.",
           } as BaseEvent);
           fakeNow += 60;
           subscriber.next({
             type: EventType.TEXT_MESSAGE_CONTENT,
-            delta: "I put the sprint summary on stage for you.",
+            delta: "Everything in the sprint is green.",
           } as BaseEvent);
           subscriber.next({
             type: EventType.RUN_FINISHED,
@@ -223,7 +210,7 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
     const deadline = Date.now() + 2_000;
     while (
       !received.some((m) =>
-        m.content?.includes("I put the sprint summary on stage"),
+        m.content?.includes("Everything in the sprint is green"),
       )
     ) {
       if (Date.now() > deadline) {
@@ -257,7 +244,7 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
       text: "Show me the sprint summary",
     });
 
-    // 3. Delegation, tool call, stage presentation, LLM generation, commentary
+    // 3. Delegation, tool call, LLM generation, commentary
     expect(recorded.delegations).toHaveLength(1);
     const del = recorded.delegations[0]!;
     expect(del.start).toMatchObject({
@@ -268,31 +255,21 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
 
     expect(del.tools).toHaveLength(1);
     expect(del.tools[0]).toMatchObject({
-      toolName: "present_on_stage",
-      argsSummary: '{"kind":"markdown","title":"Summary"}',
-      resultSummary: 'Presented "Summary" on the main stage.',
-    });
-
-    expect(del.stages).toHaveLength(1);
-    expect(del.stages[0]).toMatchObject({
-      kind: "markdown",
-      title: "Summary",
-      bytes: Buffer.byteLength(
-        "# Sprint Summary\nEverything is green.",
-        "utf8",
-      ),
+      toolName: "web_search",
+      argsSummary: '{"query":"sprint summary"}',
+      resultSummary: "Everything in the sprint is green.",
     });
 
     expect(del.generations).toHaveLength(1);
     expect(del.generations[0]).toMatchObject({
       model: "claude-sonnet-4-5",
-      output: "I put the sprint summary on stage for you.",
+      output: "Everything in the sprint is green.",
     });
 
     expect(del.commentaries.length).toBeGreaterThanOrEqual(1);
     expect(
       del.commentaries.some((c) =>
-        c.text.includes("I put the sprint summary on stage"),
+        c.text.includes("Everything in the sprint is green"),
       ),
     ).toBe(true);
 

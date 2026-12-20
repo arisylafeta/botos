@@ -6,7 +6,10 @@ import {
   EventType,
   type RunAgentInput,
 } from "@ag-ui/client";
-import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
+import {
+  type HeadlessTool,
+  HeadlessToolsMiddleware,
+} from "@openbot/toolkit/headless-tools";
 import { Observable } from "rxjs";
 import { type WebSocket, WebSocketServer } from "ws";
 import {
@@ -14,16 +17,13 @@ import {
   type LiveSidebandEvent,
   LiveSidebandRegistry,
   LiveSidebandSession,
-  type LiveVisualArtifact,
   MAX_COMMENTARY_CHARS,
   MAX_TRANSCRIPT_CHARS,
   MAX_TRANSCRIPT_TURNS,
-  MAX_VISUAL_HISTORY,
   splitCommentaryChunks,
   TranscriptRingBuffer,
   type VoiceBrainInput,
 } from "../src/voice/live-sideband";
-import { createPresentOnStageTool } from "../src/voice/stage-tool";
 
 type ReceivedMessage = {
   type: string;
@@ -313,19 +313,18 @@ describe("createPiVoiceBrainRunner", () => {
     expect(abortRunCalled).toBe(true);
   });
 
-  test("executes .use() HeadlessToolsMiddleware via runAgent so present_on_stage fires onVisual and returns result to model", async () => {
+  test("executes .use() HeadlessToolsMiddleware via runAgent and returns tool result to model", async () => {
     let segmentCalls = 0;
     let capturedThreadId: string | undefined;
     let capturedToolResult: string | undefined;
-    const seenVisuals: LiveVisualArtifact[] = [];
     const seenTools: string[] = [];
 
-    class StageTestAgent extends AbstractAgent {
+    class ToolTestAgent extends AbstractAgent {
       run(input: RunAgentInput): Observable<BaseEvent> {
         segmentCalls += 1;
         capturedThreadId = input.threadId;
         const toolResultMsg = input.messages.find(
-          (m) => m.role === "tool" && m.toolCallId === "tc-stage",
+          (m) => m.role === "tool" && m.toolCallId === "tc-pricing",
         );
 
         return new Observable<BaseEvent>((subscriber) => {
@@ -336,27 +335,23 @@ describe("createPiVoiceBrainRunner", () => {
           } as BaseEvent);
 
           if (!toolResultMsg) {
-            expect(input.tools.some((t) => t.name === "present_on_stage")).toBe(
+            expect(input.tools.some((t) => t.name === "lookup_pricing")).toBe(
               true,
             );
             subscriber.next({
               type: EventType.TOOL_CALL_START,
-              toolCallId: "tc-stage",
-              toolCallName: "present_on_stage",
+              toolCallId: "tc-pricing",
+              toolCallName: "lookup_pricing",
               parentMessageId: "assistant-1",
             } as BaseEvent);
             subscriber.next({
               type: EventType.TOOL_CALL_ARGS,
-              toolCallId: "tc-stage",
-              delta: JSON.stringify({
-                kind: "markdown",
-                title: "Pricing Summary",
-                payload: "| Plan | Price |\n|---|---|\n| Pro | $8.75 |",
-              }),
+              toolCallId: "tc-pricing",
+              delta: JSON.stringify({ plan: "Pro" }),
             } as BaseEvent);
             subscriber.next({
               type: EventType.TOOL_CALL_END,
-              toolCallId: "tc-stage",
+              toolCallId: "tc-pricing",
             } as BaseEvent);
             subscriber.next({
               type: EventType.RUN_FINISHED,
@@ -380,8 +375,7 @@ describe("createPiVoiceBrainRunner", () => {
           subscriber.next({
             type: EventType.TEXT_MESSAGE_CONTENT,
             messageId: "assistant-2",
-            delta:
-              "I've put the pricing summary up on stage — Pro is $8.75 per seat.",
+            delta: "Pro is $8.75 per seat.",
           } as BaseEvent);
           subscriber.next({
             type: EventType.TEXT_MESSAGE_END,
@@ -397,40 +391,46 @@ describe("createPiVoiceBrainRunner", () => {
       }
     }
 
-    const runner = createPiVoiceBrainRunner(({ onVisual }) => {
-      const agent = new StageTestAgent();
-      const stageTool = createPresentOnStageTool((artifact) => {
-        onVisual?.(artifact);
-      });
-      agent.use(new HeadlessToolsMiddleware([stageTool]));
+    const pricingTool: HeadlessTool = {
+      definition: {
+        name: "lookup_pricing",
+        description: "Look up plan pricing.",
+        parameters: {
+          type: "object",
+          properties: { plan: { type: "string" } },
+          required: ["plan"],
+        },
+      },
+      execute: async (args) => {
+        const plan = typeof args.plan === "string" ? args.plan : "Unknown";
+        return `${plan}: $8.75/seat`;
+      },
+    };
+
+    const runner = createPiVoiceBrainRunner(() => {
+      const agent = new ToolTestAgent();
+      agent.use(new HeadlessToolsMiddleware([pricingTool]));
       return {
         agent,
-        threadId: "thread-stage-1",
-        tools: [stageTool.definition],
+        threadId: "thread-tool-1",
+        tools: [pricingTool.definition],
       };
     });
 
     const findings: string[] = [];
-    const walkthrough = await runner({
+    const answer = await runner({
       systemPrompt: "voice system prompt",
-      userPrompt: "Show me a pricing summary table",
+      userPrompt: "How much is the Pro plan?",
       signal: new AbortController().signal,
       onFinding: (text) => findings.push(text),
       onToolStart: (toolName) => seenTools.push(toolName),
-      onVisual: (artifact) => seenVisuals.push(artifact),
     });
 
     expect(segmentCalls).toBe(2);
-    expect(capturedThreadId).toBe("thread-stage-1");
-    expect(seenTools).toEqual(["present_on_stage"]);
-    expect(seenVisuals).toHaveLength(1);
-    expect(seenVisuals[0]?.kind).toBe("markdown");
-    expect(seenVisuals[0]?.title).toBe("Pricing Summary");
-    expect(seenVisuals[0]?.payload).toContain("$8.75");
-    expect(capturedToolResult).toContain("Pricing Summary");
-    expect(walkthrough).toBe(
-      "I've put the pricing summary up on stage — Pro is $8.75 per seat.",
-    );
+    expect(capturedThreadId).toBe("thread-tool-1");
+    expect(seenTools).toEqual(["lookup_pricing"]);
+    expect(capturedToolResult).toContain("$8.75/seat");
+    expect(answer).toBe("Pro is $8.75 per seat.");
   });
 });
 
@@ -1217,48 +1217,21 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
   });
 });
 
-describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool events", () => {
-  const makeArtifact = (
-    index: number,
-    overrides?: Partial<LiveVisualArtifact>,
-  ): LiveVisualArtifact => ({
-    id: `art-${index}`,
-    kind: "html",
-    title: `Visual #${index}`,
-    payload: `<div>SECRET_PAYLOAD_${index}</div>`,
-    updatedAt: `2026-12-19T20:00:0${index % 10}.000Z`,
-    ...overrides,
-  });
-
-  test("emits visual SSE + live-voice-visual trace log (without payload) and tool SSE events", async () => {
+describe("LiveSidebandSession tool events, generation fence, and transcript replay", () => {
+  test("emits tool SSE events during brain delegation", async () => {
     const server = await createMockSidebandServer();
     cleanupFns.push(() => server.close());
 
-    const capturedLogs: string[] = [];
-    const originalInfo = console.info;
-    console.info = (...args: unknown[]) => {
-      capturedLogs.push(args.map(String).join(" "));
-    };
-    cleanupFns.push(() => {
-      console.info = originalInfo;
-    });
-
-    const artifact = makeArtifact(1, {
-      kind: "svg",
-      payload: "<svg><text>NEVER_LOG_THIS_SVG</text></svg>",
-    });
-
     const session = new LiveSidebandSession({
-      callId: "call-visual-1",
+      callId: "call-tool-1",
       ownerUserId: "user-1",
-      sessionId: "sess_visual_1",
+      sessionId: "sess_tool_1",
       apiKey: "sk-live-secret",
       profile: { agentName: "Atlas" },
       wsBaseUrl: server.url,
       brainRunner: async (input) => {
-        input.onToolStart?.("present_on_stage");
-        input.onVisual?.(artifact);
-        return "Here is the architecture diagram on stage.";
+        input.onToolStart?.("web_search");
+        return "Here is what I found.";
       },
     });
     cleanupFns.push(() => session.close());
@@ -1271,44 +1244,18 @@ describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool ev
 
     server.sendTo(ws, {
       type: "session.delegation.created",
-      delegation: { id: "del-vis-1", transcript: "Draw the architecture" },
+      delegation: { id: "del-tool-1", transcript: "Search the latest status" },
     });
     await server.waitForReceived((msgs) => msgs.length >= 1);
 
     expect(events).toContainEqual({
       kind: "tool",
-      toolName: "present_on_stage",
-      delegationId: "del-vis-1",
-    });
-    expect(events).toContainEqual({
-      kind: "visual",
-      artifact,
-    });
-
-    const joined = capturedLogs.join("\n");
-    expect(joined).not.toContain("NEVER_LOG_THIS_SVG");
-
-    const parsed = capturedLogs
-      .map((line) => {
-        try {
-          return JSON.parse(line) as Record<string, unknown>;
-        } catch {
-          return null;
-        }
-      })
-      .filter((entry): entry is Record<string, unknown> => entry !== null);
-
-    expect(parsed).toContainEqual({
-      type: "live-voice-visual",
-      callId: "call-visual-1",
-      delegationId: "del-vis-1",
-      generation: 1,
-      artifactKind: "svg",
-      bytes: Buffer.byteLength(artifact.payload, "utf8"),
+      toolName: "web_search",
+      delegationId: "del-tool-1",
     });
   });
 
-  test("generation fence drops stale onVisual and onToolStart from a superseded S2 turn", async () => {
+  test("generation fence drops stale onToolStart from a superseded S2 turn", async () => {
     const server = await createMockSidebandServer();
     cleanupFns.push(() => server.close());
 
@@ -1351,15 +1298,12 @@ describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool ev
     });
     await waitForCondition(() => inputs.length === 2, 2_000, "gen 2");
 
-    // Stale Gen 1 visual + tool events must be dropped.
+    // Stale Gen 1 tool events must be dropped.
     inputs[0]!.onToolStart?.("stale_tool");
-    inputs[0]!.onVisual?.(makeArtifact(99, { title: "Stale Gen 1" }));
 
-    // Gen 2 visual + tool events must be delivered.
-    const freshArtifact = makeArtifact(2, { title: "Fresh Gen 2" });
-    inputs[1]!.onToolStart?.("present_on_stage");
-    inputs[1]!.onVisual?.(freshArtifact);
-    resolvers[1]!("Updated stage.");
+    // Gen 2 tool events must be delivered.
+    inputs[1]!.onToolStart?.("web_search");
+    resolvers[1]!("Updated answer.");
 
     await server.waitForReceived((msgs) => msgs.length >= 1);
 
@@ -1368,104 +1312,8 @@ describe("P2A-2: visual stage fence, SSE replay, visual history cap, and tool ev
         e.kind === "tool",
     );
     expect(toolEvents).toEqual([
-      { kind: "tool", toolName: "present_on_stage", delegationId: "del-g2" },
+      { kind: "tool", toolName: "web_search", delegationId: "del-g2" },
     ]);
-
-    const visualEvents = events.filter(
-      (e): e is Extract<LiveSidebandEvent, { kind: "visual" }> =>
-        e.kind === "visual",
-    );
-    expect(visualEvents).toEqual([{ kind: "visual", artifact: freshArtifact }]);
-  });
-
-  test("subscribe() replays latest visual artifact on reconnect and bounds visualHistory at 8", async () => {
-    const server = await createMockSidebandServer();
-    cleanupFns.push(() => server.close());
-
-    const totalArtifacts = MAX_VISUAL_HISTORY + 4; // 12 > 8
-    const session = new LiveSidebandSession({
-      callId: "call-replay-1",
-      ownerUserId: "user-1",
-      sessionId: "sess_replay_1",
-      apiKey: "sk-live-secret",
-      profile: { agentName: "Atlas" },
-      wsBaseUrl: server.url,
-      brainRunner: async (input) => {
-        for (let i = 1; i <= totalArtifacts; i += 1) {
-          input.onVisual?.(makeArtifact(i));
-        }
-        return "Done presenting.";
-      },
-    });
-    cleanupFns.push(() => session.close());
-
-    await session.attach();
-    const ws = await server.waitForSocket(0);
-
-    server.sendTo(ws, {
-      type: "session.delegation.created",
-      delegation: { id: "del-replay-1" },
-    });
-    await server.waitForReceived((msgs) => msgs.length >= 1);
-    await waitForCondition(
-      () => session.currentState === "LISTENING",
-      2_000,
-      "LISTENING after delegation",
-    );
-
-    // Inspect internal history cap (max 8, FIFO evicted 1..4, retains 5..12).
-    const history = (
-      session as unknown as { visualHistory: LiveVisualArtifact[] }
-    ).visualHistory;
-    expect(history).toHaveLength(MAX_VISUAL_HISTORY);
-    expect(history[0]!.id).toBe("art-5");
-    expect(history[history.length - 1]!.id).toBe(`art-${totalArtifacts}`);
-
-    // Reconnecting subscriber receives current state snapshot followed immediately by latest visual.
-    const replayed: LiveSidebandEvent[] = [];
-    session.subscribe((ev) => replayed.push(ev));
-    expect(replayed).toEqual([
-      { kind: "state", state: "LISTENING" },
-      { kind: "visual", artifact: makeArtifact(totalArtifacts) },
-    ]);
-  });
-
-  test("createPiVoiceBrainRunner forwards onVisual callback to createAgent", async () => {
-    let forwardedOnVisual: ((artifact: LiveVisualArtifact) => void) | undefined;
-    const received: LiveVisualArtifact[] = [];
-
-    const runner = createPiVoiceBrainRunner(({ onVisual }) => {
-      forwardedOnVisual = onVisual;
-      return {
-        run: () =>
-          new Observable<BaseEvent>((subscriber) => {
-            forwardedOnVisual?.(makeArtifact(7));
-            subscriber.next({
-              type: EventType.TEXT_MESSAGE_CONTENT,
-              messageId: "m1",
-              delta: "Shown on stage.",
-            } as BaseEvent);
-            subscriber.next({
-              type: EventType.RUN_FINISHED,
-              threadId: "t1",
-              runId: "r1",
-            } as BaseEvent);
-            subscriber.complete();
-          }),
-      };
-    });
-
-    const out = await runner({
-      systemPrompt: "sys",
-      userPrompt: "show chart",
-      signal: new AbortController().signal,
-      onFinding: () => {},
-      onVisual: (artifact) => received.push(artifact),
-    });
-
-    expect(out).toBe("Shown on stage.");
-    expect(received).toHaveLength(1);
-    expect(received[0]!.id).toBe("art-7");
   });
 
   test("emits user and assistant transcript deltas over SSE, flushes on role change and delegation, and replays on subscribe()", async () => {

@@ -70,12 +70,6 @@ export type ToolCallTraceParams = {
   error?: string;
 };
 
-export type StagePresentationTraceParams = {
-  kind: string;
-  title: string;
-  bytes: number;
-};
-
 export type CommentaryTraceParams = {
   text: string;
   ttfcMs?: number;
@@ -96,7 +90,6 @@ export type CallTraceEndParams = {
 export interface DelegationTraceHandle {
   recordLlmGeneration(params: LlmGenerationParams): void;
   recordToolCall(params: ToolCallTraceParams): void;
-  recordStagePresentation(params: StagePresentationTraceParams): void;
   recordCommentary(params: CommentaryTraceParams): void;
   end(params: DelegationSpanEndParams): void;
 }
@@ -261,7 +254,6 @@ export async function shutdownLangfuse(): Promise<void> {
 const NOOP_DELEGATION_HANDLE: DelegationTraceHandle = Object.freeze({
   recordLlmGeneration() {},
   recordToolCall() {},
-  recordStagePresentation() {},
   recordCommentary() {},
   end() {},
 });
@@ -354,30 +346,6 @@ class LangfuseDelegationHandle implements DelegationTraceHandle {
       );
       this.stampIdentity(toolSpan.otelSpan);
       toolSpan.end();
-    } catch {
-      // Never allow telemetry failures to break a voice delegation.
-    }
-  }
-
-  recordStagePresentation(params: StagePresentationTraceParams): void {
-    try {
-      const event = this.span.startObservation(
-        "present_on_stage",
-        {
-          input: {
-            kind: params.kind,
-            title: clipText(params.title, MAX_SUMMARY_CHARS),
-            bytes: params.bytes,
-          },
-          metadata: {
-            kind: params.kind,
-            title: clipText(params.title, MAX_SUMMARY_CHARS),
-            bytes: params.bytes,
-          },
-        },
-        { asType: "event" },
-      );
-      this.stampIdentity(event.otelSpan);
     } catch {
       // Never allow telemetry failures to break a voice delegation.
     }

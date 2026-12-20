@@ -8,22 +8,6 @@ export type LiveVoiceState =
   | "INTERRUPTED"
   | "ERROR";
 
-export type LiveVisualHighlight = {
-  id: string;
-  label: string;
-  tone?: "info" | "amber" | "green";
-};
-
-export type LiveVisualArtifact = {
-  id: string;
-  kind: "html" | "svg" | "markdown" | "code";
-  title: string;
-  payload: string;
-  language?: string;
-  highlights?: LiveVisualHighlight[];
-  updatedAt: string;
-};
-
 export type LiveTranscriptEntry = {
   seq: number;
   role: "user" | "assistant";
@@ -42,10 +26,6 @@ export type LiveVoiceEvent =
       text: string;
       final: boolean;
       delegationId: string;
-    }
-  | {
-      kind: "visual";
-      artifact: LiveVisualArtifact;
     }
   | {
       kind: "tool";
@@ -158,70 +138,6 @@ const LIVE_VOICE_STATES = new Set<LiveVoiceState>([
   "ERROR",
 ]);
 
-const VISUAL_ARTIFACT_KINDS = new Set<LiveVisualArtifact["kind"]>([
-  "html",
-  "svg",
-  "markdown",
-  "code",
-]);
-
-const VISUAL_HIGHLIGHT_TONES = new Set<
-  NonNullable<LiveVisualHighlight["tone"]>
->(["info", "amber", "green"]);
-
-function parseVisualArtifact(raw: unknown): LiveVisualArtifact | null {
-  if (!raw || typeof raw !== "object") return null;
-  const candidate = raw as Record<string, unknown>;
-  if (
-    typeof candidate.id !== "string" ||
-    !candidate.id.trim() ||
-    typeof candidate.kind !== "string" ||
-    !VISUAL_ARTIFACT_KINDS.has(candidate.kind as LiveVisualArtifact["kind"]) ||
-    typeof candidate.title !== "string" ||
-    typeof candidate.payload !== "string" ||
-    typeof candidate.updatedAt !== "string"
-  ) {
-    return null;
-  }
-
-  let highlights: LiveVisualHighlight[] | undefined;
-  if (Array.isArray(candidate.highlights)) {
-    const parsedHighlights: LiveVisualHighlight[] = [];
-    for (const item of candidate.highlights) {
-      if (!item || typeof item !== "object") continue;
-      const h = item as Record<string, unknown>;
-      if (typeof h.id !== "string" || typeof h.label !== "string") continue;
-      const tone =
-        typeof h.tone === "string" &&
-        VISUAL_HIGHLIGHT_TONES.has(
-          h.tone as NonNullable<LiveVisualHighlight["tone"]>,
-        )
-          ? (h.tone as LiveVisualHighlight["tone"])
-          : undefined;
-      parsedHighlights.push({
-        id: h.id,
-        label: h.label,
-        ...(tone ? { tone } : {}),
-      });
-    }
-    if (parsedHighlights.length > 0) {
-      highlights = parsedHighlights;
-    }
-  }
-
-  return {
-    id: candidate.id,
-    kind: candidate.kind as LiveVisualArtifact["kind"],
-    title: candidate.title,
-    payload: candidate.payload,
-    ...(typeof candidate.language === "string" && candidate.language.trim()
-      ? { language: candidate.language }
-      : {}),
-    ...(highlights ? { highlights } : {}),
-    updatedAt: candidate.updatedAt,
-  };
-}
-
 function parseSseData(block: string): LiveVoiceEvent | null {
   const dataLines: string[] = [];
   for (const rawLine of block.split(/\r?\n/)) {
@@ -269,14 +185,6 @@ function parseSseData(block: string): LiveVoiceEvent | null {
           text: record.text,
           final: record.final,
           delegationId: record.delegationId,
-        };
-      }
-      case "visual": {
-        const artifact = parseVisualArtifact(record.artifact);
-        if (!artifact) return null;
-        return {
-          kind: "visual",
-          artifact,
         };
       }
       case "tool": {

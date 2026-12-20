@@ -295,8 +295,6 @@ export class LiveVoiceWidgetSession implements VoiceCallSession {
         }
         return;
       }
-      case "visual":
-        return;
     }
   }
 }

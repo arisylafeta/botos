@@ -25,22 +25,6 @@ export type LiveVoiceState =
   | "INTERRUPTED"
   | "ERROR";
 
-export type LiveVisualHighlight = {
-  id: string;
-  label: string;
-  tone?: "info" | "amber" | "green";
-};
-
-export type LiveVisualArtifact = {
-  id: string;
-  kind: "html" | "svg" | "markdown" | "code";
-  title: string;
-  payload: string;
-  language?: string;
-  highlights?: LiveVisualHighlight[];
-  updatedAt: string;
-};
-
 export type LiveSidebandEvent =
   | {
       kind: "state";
@@ -53,10 +37,6 @@ export type LiveSidebandEvent =
       text: string;
       final: boolean;
       delegationId: string;
-    }
-  | {
-      kind: "visual";
-      artifact: LiveVisualArtifact;
     }
   | {
       kind: "tool";
@@ -87,8 +67,6 @@ export type VoiceBrainInput = {
     durationMs: number;
     error?: string;
   }) => void;
-  /** Optional hook called when the brain presents a visual artifact on the main stage. */
-  onVisual?: (artifact: LiveVisualArtifact) => void;
 };
 
 export type VoiceBrainRunner = (input: VoiceBrainInput) => Promise<string>;
@@ -121,7 +99,6 @@ export type CreatePiVoiceAgent = (params: {
   systemPrompt: string;
   signal: AbortSignal;
   spokenUserText?: string;
-  onVisual?: (artifact: LiveVisualArtifact) => void;
 }) =>
   | PiVoiceAgentLike
   | PiVoicePreparedRun
@@ -149,7 +126,6 @@ export const DEFAULT_TTL_MS = 15 * 60 * 1_000;
 export const DEFAULT_RECONNECT_DELAYS_MS = [250, 1_000] as const;
 export const MAX_GLOBAL_LIVE_SESSIONS = 64;
 export const MAX_LISTENERS_PER_CALL = 4;
-export const MAX_VISUAL_HISTORY = 8;
 
 const DEFAULT_WS_BASE_URL = "wss://api.openai.com";
 const BRAIN_ERROR_COMMENTARY =
@@ -736,7 +712,6 @@ export function createPiVoiceBrainRunner(
           ...(input.spokenUserText !== undefined
             ? { spokenUserText: input.spokenUserText }
             : {}),
-          ...(input.onVisual ? { onVisual: input.onVisual } : {}),
         });
         if (
           created &&
@@ -863,7 +838,6 @@ export class LiveSidebandSession {
 
   private readonly transcript = new TranscriptRingBuffer();
   private readonly listeners = new Set<LiveSidebandListener>();
-  private visualHistory: LiveVisualArtifact[] = [];
 
   private ws: WebSocket | null = null;
   private outbox: OutboxEntry[] = [];
@@ -971,20 +945,13 @@ export class LiveSidebandSession {
     if (this.listeners.size >= MAX_LISTENERS_PER_CALL) return null;
     this.listeners.add(listener);
 
-    // Push current state snapshot immediately on subscribe, followed by latest visual and transcript snapshot.
+    // Push current state snapshot immediately on subscribe, followed by transcript snapshot.
     try {
       listener({
         kind: "state",
         state: this._state,
         ...(this._lastErrorMessage ? { message: this._lastErrorMessage } : {}),
       });
-      const latestVisual = this.visualHistory[this.visualHistory.length - 1];
-      if (latestVisual) {
-        listener({
-          kind: "visual",
-          artifact: latestVisual,
-        });
-      }
       for (const entry of this.transcript.snapshot()) {
         listener({
           kind: "transcript",
@@ -1629,33 +1596,6 @@ export class LiveSidebandSession {
         }
         delegationTrace.recordToolCall(info);
       },
-      onVisual: (artifact) => {
-        if (this.tornDown || gen !== this.generation || abort.signal.aborted) {
-          return;
-        }
-        this.visualHistory.push(artifact);
-        while (this.visualHistory.length > MAX_VISUAL_HISTORY) {
-          this.visualHistory.shift();
-        }
-        const bytes = Buffer.byteLength(artifact.payload, "utf8");
-        delegationTrace.recordStagePresentation({
-          kind: artifact.kind,
-          title: artifact.title,
-          bytes,
-        });
-        emitVoiceTrace({
-          type: "live-voice-visual",
-          callId: this.callId,
-          delegationId,
-          generation: gen,
-          artifactKind: artifact.kind,
-          bytes,
-        });
-        this.emit({
-          kind: "visual",
-          artifact,
-        });
-      },
     }).then(
       (finalText) => {
         const durationMs = Math.max(0, this.now() - startedAt);
@@ -1904,7 +1844,6 @@ export class LiveSidebandSession {
     }
 
     this.outbox = [];
-    this.visualHistory = [];
 
     if (this.ws) {
       this.detachSocket(this.ws);

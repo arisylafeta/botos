@@ -55,11 +55,6 @@ describe("Langfuse telemetry (no-op mode)", () => {
         resultSummary: "ok",
         durationMs: 42,
       });
-      delegation.recordStagePresentation({
-        kind: "svg",
-        title: "Architecture",
-        bytes: 512,
-      });
       delegation.recordLlmGeneration({
         model: "claude-sonnet-4-5",
         input: "prompt",
@@ -86,7 +81,7 @@ describe("Langfuse telemetry (no-op mode)", () => {
 });
 
 describe("Langfuse telemetry (enabled mode)", () => {
-  test("exports call root trace and nested delegation, generation, tool, stage, and commentary spans", async () => {
+  test("exports call root trace and nested delegation, generation, tool, and commentary spans", async () => {
     const exporter = new InMemorySpanExporter();
     const initialized = initLangfuseTelemetry({
       publicKey: "pk-lf-test-key",
@@ -123,16 +118,10 @@ describe("Langfuse telemetry (enabled mode)", () => {
     });
 
     delegation.recordToolCall({
-      toolName: "present_on_stage",
-      argsSummary: '{"kind":"svg","title":"System Diagram"}',
-      resultSummary: 'Presented "System Diagram" on the main stage.',
+      toolName: "web_search",
+      argsSummary: '{"q":"system architecture"}',
+      resultSummary: "Found 3 docs.",
       durationMs: 35,
-    });
-
-    delegation.recordStagePresentation({
-      kind: "svg",
-      title: "System Diagram",
-      bytes: 1024,
     });
 
     delegation.recordLlmGeneration({
@@ -215,7 +204,7 @@ describe("Langfuse telemetry (enabled mode)", () => {
       delegationSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_TYPE],
     ).toBe("agent");
 
-    const toolSpan = byName.get("tool.present_on_stage");
+    const toolSpan = byName.get("tool.web_search");
     expect(toolSpan).toBeDefined();
     expect(toolSpan?.parentSpanContext?.spanId).toBe(
       delegationSpan?.spanContext().spanId,
@@ -223,12 +212,6 @@ describe("Langfuse telemetry (enabled mode)", () => {
     expect(
       toolSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_TYPE],
     ).toBe("tool");
-
-    const stageSpan = byName.get("present_on_stage");
-    expect(stageSpan).toBeDefined();
-    expect(stageSpan?.parentSpanContext?.spanId).toBe(
-      delegationSpan?.spanContext().spanId,
-    );
 
     const genSpan = byName.get("pi-brain-generation");
     expect(genSpan).toBeDefined();

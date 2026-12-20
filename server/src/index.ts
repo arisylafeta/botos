@@ -363,7 +363,6 @@ import { createUserInstructionsStore } from "./user-instructions";
 import { createUserPreferencesStore } from "./user-preferences";
 import { createPiVoiceBrainRunner } from "./voice/live-sideband";
 import { createVoiceSessionStore } from "./voice/sessions";
-import { createPresentOnStageTool } from "./voice/stage-tool";
 import { createVoiceSummarizer } from "./voice/summary";
 import { createTinyFishGrantedTools } from "./web/tinyfish-tools";
 import { readAuditEvent, readWhatIfVocabulary } from "./what-if";
@@ -3249,114 +3248,108 @@ const app = createApp(
       return {
         brainModel: voiceBrainModel,
         createBrainRunner: ({ actor, botId, profile }) =>
-          createPiVoiceBrainRunner(
-            async ({ signal, spokenUserText, onVisual }) => {
-              if (signal.aborted) {
-                const err = new Error("Delegation aborted");
-                err.name = "AbortError";
-                throw err;
-              }
+          createPiVoiceBrainRunner(async ({ signal, spokenUserText }) => {
+            if (signal.aborted) {
+              const err = new Error("Delegation aborted");
+              err.name = "AbortError";
+              throw err;
+            }
 
-              // 1. Resolve the full Bot for (actor, botId) — includes all tools, skills,
-              //    memory, routines, subagents, approvals, and configured Pi provider/model.
-              const agent = await actorAgentResolver.resolveAgentForActor(
-                actor,
-                botId,
-                {
-                  initiator: PERSON_INITIATOR,
-                  ...(explicitVoiceBrainModel
-                    ? { modelOverride: explicitVoiceBrainModel }
-                    : {}),
-                },
-              );
-              if (signal.aborted) {
-                const err = new Error("Delegation aborted");
-                err.name = "AbortError";
-                throw err;
-              }
+            // 1. Resolve the full Bot for (actor, botId) — includes all tools, skills,
+            //    memory, routines, subagents, approvals, and configured Pi provider/model.
+            const agent = await actorAgentResolver.resolveAgentForActor(
+              actor,
+              botId,
+              {
+                initiator: PERSON_INITIATOR,
+                ...(explicitVoiceBrainModel
+                  ? { modelOverride: explicitVoiceBrainModel }
+                  : {}),
+              },
+            );
+            if (signal.aborted) {
+              const err = new Error("Delegation aborted");
+              err.name = "AbortError";
+              throw err;
+            }
 
-              // 2. Attach headless computer tools (when enabled and permitted) plus the
-              //    voice-only visual stage tool (always mounted, isolated from non-voice chat).
-              const headlessTools =
-                computerGateway && canUseComputer(profile, actor)
-                  ? createHeadlessComputerTools({
-                      gateway: computerGateway,
-                      seat: await computerGateway.seatFor(botId, actor.id),
-                      actor: {
-                        id: actor.id,
-                        userId: actor.id,
-                        initiator: PERSON_INITIATOR,
-                      },
-                      auditStore: bootAuditStore,
-                      ...(signInService ? { signIn: signInService } : {}),
-                    })
-                  : [];
-              const stageTool = createPresentOnStageTool((artifact) => {
-                onVisual?.(artifact);
-              });
-              const voiceTools = [...headlessTools, stageTool];
+            // 2. Attach headless computer tools (when enabled and permitted).
+            const headlessTools =
+              computerGateway && canUseComputer(profile, actor)
+                ? createHeadlessComputerTools({
+                    gateway: computerGateway,
+                    seat: await computerGateway.seatFor(botId, actor.id),
+                    actor: {
+                      id: actor.id,
+                      userId: actor.id,
+                      initiator: PERSON_INITIATOR,
+                    },
+                    auditStore: bootAuditStore,
+                    ...(signInService ? { signIn: signInService } : {}),
+                  })
+                : [];
+            if (headlessTools.length > 0) {
               agent.use(
-                new HeadlessToolsMiddleware(voiceTools, PERSON_INITIATOR),
+                new HeadlessToolsMiddleware(headlessTools, PERSON_INITIATOR),
               );
+            }
 
-              // 3. Shared Voice <-> Chat Thread: find or create the user's 1-on-1 channel
-              //    for this Bot, load bounded recent chat history, and persist completed turns.
-              const channel = await channelStore
-                .direct(actor, botId)
-                .catch(() => undefined);
-              const loadedHistory = channel
-                ? await historyOrEmpty(
-                    () =>
-                      routineIntelligence.getThreadMessages({
-                        threadId: channel.threadId,
-                        userId: actor.id,
-                      }),
-                    { messages: [] },
-                  ).catch(() => ({ messages: [] }))
-                : { messages: [] };
-              const priorMessages: Message[] = loadedHistory.messages
-                .slice(-MAX_VOICE_THREAD_HISTORY)
-                .flatMap((msg): Message[] => {
-                  if (msg.role !== "user" && msg.role !== "assistant")
-                    return [];
-                  const content =
-                    typeof msg.content === "string" ? msg.content : "";
-                  if (!content.trim()) return [];
-                  return [{ id: msg.id, role: msg.role, content }];
-                });
+            // 3. Shared Voice <-> Chat Thread: find or create the user's 1-on-1 channel
+            //    for this Bot, load bounded recent chat history, and persist completed turns.
+            const channel = await channelStore
+              .direct(actor, botId)
+              .catch(() => undefined);
+            const loadedHistory = channel
+              ? await historyOrEmpty(
+                  () =>
+                    routineIntelligence.getThreadMessages({
+                      threadId: channel.threadId,
+                      userId: actor.id,
+                    }),
+                  { messages: [] },
+                ).catch(() => ({ messages: [] }))
+              : { messages: [] };
+            const priorMessages: Message[] = loadedHistory.messages
+              .slice(-MAX_VOICE_THREAD_HISTORY)
+              .flatMap((msg): Message[] => {
+                if (msg.role !== "user" && msg.role !== "assistant") return [];
+                const content =
+                  typeof msg.content === "string" ? msg.content : "";
+                if (!content.trim()) return [];
+                return [{ id: msg.id, role: msg.role, content }];
+              });
 
-              return {
-                agent,
-                threadId: channel?.threadId,
-                priorMessages,
-                tools: voiceTools
-                  .filter((tool) => !tool.hidden)
-                  .map((tool) => tool.definition),
-                onComplete: async (finalText) => {
-                  if (!channel || signal.aborted) return;
-                  const userText = spokenUserText?.trim() ?? "";
-                  if (embeddedThreads) {
-                    await embeddedThreads.store
-                      .appendCompletedExchange({
-                        threadId: channel.threadId,
-                        userId: actor.id,
-                        agentId: botId,
-                        userText,
-                        assistantText: finalText,
-                      })
-                      .catch(() => {});
-                  }
-                  await channelStore
-                    .recordActivity(actor, channel.id, {
-                      text: finalText,
+            return {
+              agent,
+              threadId: channel?.threadId,
+              priorMessages,
+              tools: headlessTools
+                .filter((tool) => !tool.hidden)
+                .map((tool) => tool.definition),
+              onComplete: async (finalText) => {
+                if (!channel || signal.aborted) return;
+                const userText = spokenUserText?.trim() ?? "";
+                if (embeddedThreads) {
+                  await embeddedThreads.store
+                    .appendCompletedExchange({
+                      threadId: channel.threadId,
+                      userId: actor.id,
                       agentId: botId,
-                      at: new Date(),
+                      userText,
+                      assistantText: finalText,
                     })
                     .catch(() => {});
-                },
-              };
-            },
-          ),
+                }
+                await channelStore
+                  .recordActivity(actor, channel.id, {
+                    text: finalText,
+                    agentId: botId,
+                    at: new Date(),
+                  })
+                  .catch(() => {});
+              },
+            };
+          }),
       };
     })(),
     approvals: approvalService,
