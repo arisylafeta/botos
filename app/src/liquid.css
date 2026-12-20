@@ -611,6 +611,68 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     border-color: rgb(255 255 255 / 0.18);
   }
 
+  /* Lighter, cohesive macOS frosted glass buttons (icon, secondary pill, primary, composer). */
+  .liquid-btn-glass {
+    background: color-mix(in srgb, var(--card) 68%, transparent);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    border: 1px solid rgb(0 0 0 / 0.08);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.72),
+      0 1px 2px rgb(0 0 0 / 0.05);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-instant) var(--ease-out);
+  }
+  .liquid-btn-glass:hover:not(:disabled, [aria-disabled="true"]),
+  .liquid-btn-glass[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--card) 86%, transparent);
+    border-color: rgb(0 0 0 / 0.12);
+  }
+  .dark .liquid-btn-glass {
+    background: rgb(255 255 255 / 0.08);
+    border: 1px solid rgb(255 255 255 / 0.13);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      0 1px 3px rgb(0 0 0 / 0.25);
+  }
+  .dark .liquid-btn-glass:hover:not(:disabled, [aria-disabled="true"]),
+  .dark .liquid-btn-glass[aria-expanded="true"] {
+    background: rgb(255 255 255 / 0.13);
+    border-color: rgb(255 255 255 / 0.18);
+  }
+
+  .liquid-btn-glass-primary {
+    background: color-mix(in srgb, var(--primary) 88%, transparent);
+    backdrop-filter: blur(12px) saturate(160%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    color: var(--primary-foreground);
+    border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      0 1px 2px rgb(0 0 0 / 0.08);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      transform var(--dur-instant) var(--ease-out);
+  }
+  .liquid-btn-glass-primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--primary) 96%, transparent);
+  }
+  .dark .liquid-btn-glass-primary {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 1px 3px rgb(0 0 0 / 0.3);
+  }
+  .dark .liquid-btn-glass-primary:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--primary) 95%, white);
+  }
+
   /* A person's own chat bubble (`Bubble variant="mine"`): crisp Grok Bot-style neutral card. */
   [data-slot="bubble"][data-variant="mine"] > [data-slot="bubble-content"] {
     background: #18181b;
@@ -927,46 +989,14 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
 
   /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
 
-  /*
-   * A loading bar with light running across it. The light is a second layer moved with
-   * `transform`, so it runs on the compositor: animating `background-position` instead repaints
-   * every bar on every frame, which showed up as long tasks while a page of them scrolled.
-   */
+  /* Calm, static inline placeholder bar (no sweeping shimmer animation). */
   .glass-shimmer-bar {
     position: relative;
-    overflow: hidden;
-    background-color: color-mix(in oklch, var(--foreground) 6.5%, transparent);
-  }
-  .glass-shimmer-bar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: linear-gradient(
-      105deg,
-      transparent 10%,
-      rgb(255 255 255 / 0.55) 50%,
-      transparent 90%
-    );
-    transform: translateX(-100%);
-    animation: glass-shimmer-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    background-color: color-mix(in oklch, var(--foreground) 5%, transparent);
   }
 
   .dark .glass-shimmer-bar {
-    background-color: color-mix(in oklch, var(--foreground) 8.5%, transparent);
-  }
-  .dark .glass-shimmer-bar::after {
-    background-image: linear-gradient(
-      105deg,
-      transparent 10%,
-      rgb(255 255 255 / 0.09) 50%,
-      transparent 90%
-    );
-  }
-
-  @keyframes glass-shimmer-sweep {
-    to {
-      transform: translateX(100%);
-    }
+    background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
   }
 
   /* The text shimmer still moves its own background (it is clipped to the glyphs). */
@@ -997,10 +1027,6 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   /* ── Reduced motion ──────────────────────────────────────────────────────────────────────────── */
 
   @media (prefers-reduced-motion: reduce) {
-    .glass-shimmer-bar::after {
-      animation: none;
-      display: none;
-    }
     .liquid-shimmer-text {
       animation: none;
       background-image: none;
@@ -1067,8 +1093,49 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   :root[data-shimmer="off"] :is(a, button).liquid-card::after {
     display: none;
   }
-  :root[data-shimmer="off"] .glass-shimmer-bar::after {
-    animation: none;
-    display: none;
-  }
+}
+
+/* Match the composer dictation button to the same circular lighter-glass surface as `+` and Send. */
+[data-composer-mic] [data-slot="composer-dictate"],
+[data-composer-mic] [data-slot="composer-dictate-stop"] {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--card) 68%, transparent);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgb(0 0 0 / 0.08);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.72),
+    0 1px 2px rgb(0 0 0 / 0.05);
+}
+[data-composer-mic]
+  [data-slot="composer-dictate"]:hover:not(:disabled, [aria-disabled="true"]),
+[data-composer-mic]
+  [data-slot="composer-dictate-stop"]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  border-color: rgb(0 0 0 / 0.12);
+}
+.dark [data-composer-mic] [data-slot="composer-dictate"],
+.dark [data-composer-mic] [data-slot="composer-dictate-stop"] {
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.13);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 1px 3px rgb(0 0 0 / 0.25);
+}
+.dark
+  [data-composer-mic]
+  [data-slot="composer-dictate"]:hover:not(:disabled, [aria-disabled="true"]),
+.dark
+  [data-composer-mic]
+  [data-slot="composer-dictate-stop"]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: rgb(255 255 255 / 0.13);
+  border-color: rgb(255 255 255 / 0.18);
 }

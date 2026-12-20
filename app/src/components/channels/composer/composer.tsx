@@ -172,8 +172,8 @@ const CONTROL_HIT =
  * Two `text-base` lines: the compact composer's message box sits on its own row above the controls,
  * so it opens two lines tall and grows from there.
  */
-const COMPACT_MIN_HEIGHT_PX = 24;
-const COMPACT_MAX_HEIGHT_PX = 140;
+const COMPACT_MIN_HEIGHT_PX = 44;
+const COMPACT_MAX_HEIGHT_PX = 160;
 
 export type ComposerProps = {
   className?: string;
@@ -232,6 +232,8 @@ export type ComposerProps = {
    * connecting and restoring its history, and the composer is on screen throughout.
    */
   pending?: boolean;
+  /** What the empty box says, in place of "Ask anything": "Steer the agent…" while a Bot works. */
+  placeholder?: string;
   /**
    * Put the caret in the editor the first moment it can take one, and then leave it alone. For the
    * screens where typing is the next thing a person does — choosing a coworker answers the "to"
@@ -423,6 +425,7 @@ export function Composer({
   disabled = false,
   onSendHeld,
   pending = false,
+  placeholder: placeholderProp,
   autoFocus = false,
   channelId,
   holdsFilesUntilSent = false,
@@ -1571,7 +1574,9 @@ export function Composer({
     promptAreaRef.current?.setCursorToEnd();
   }, []);
   const placeholder =
-    dictation.live.state.phase === "listening" ? "Listening…" : "Ask anything";
+    dictation.live.state.phase === "listening"
+      ? "Listening…"
+      : (placeholderProp ?? "Ask anything");
   const canSendRecording =
     !disabled &&
     !tooManyStaged &&
@@ -1736,28 +1741,12 @@ export function Composer({
         side="top"
         sideOffset={8}
       >
-        <DropdownMenuItem
-          className="gap-2.5"
-          onClick={() => imageInputRef.current?.click()}
-        >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/[0.09] text-foreground/85">
-            <IconPhoto
-              className="size-3.5! shrink-0 text-current!"
-              stroke={1.8}
-            />
-          </span>
+        <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
+          <IconPhoto className="size-4 shrink-0" stroke={1.75} />
           Add image
         </DropdownMenuItem>
-        <DropdownMenuItem
-          className="gap-2.5"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/[0.09] text-foreground/85">
-            <IconFileUpload
-              className="size-3.5! shrink-0 text-current!"
-              stroke={1.8}
-            />
-          </span>
+        <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+          <IconFileUpload className="size-4 shrink-0" stroke={1.75} />
           Add file
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -1814,7 +1803,7 @@ export function Composer({
              * controls row at the bottom.
              */
             COMPOSER_SURFACE,
-            "flex flex-col px-3 pt-2 pb-1.5",
+            "flex flex-col px-3.5 pt-3 pb-2.5",
             className,
           )}
           onSubmit={handleFormSubmit}
@@ -1835,7 +1824,7 @@ export function Composer({
               <PromptArea
                 aria-label="Message"
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
+                  "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
@@ -1850,12 +1839,15 @@ export function Composer({
                 value={value}
               />
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2">
+            <div className="mt-1.5 flex items-center justify-between gap-2">
               <div className="-ml-1 flex min-w-0 items-center gap-1">
                 {attachMenu}
                 {modelPicker}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div
+                className="flex shrink-0 items-center gap-2"
+                data-composer-mic=""
+              >
                 <DictationButton
                   dictation={dictation}
                   disabled={disabled || voiceCall?.active === true}
@@ -1898,11 +1890,11 @@ export function Composer({
         <DictationSurface
           dictation={dictation}
           canSend={canSendRecording}
-          className="px-3.5 pt-2.5 pb-2"
+          className="px-4 pt-3.5 pb-3"
         >
           {filePicker}
 
-          <div className="grow pb-1">
+          <div className="grow pb-1.5">
             <AttachmentStrip
               files={files}
               images={images}
@@ -1913,11 +1905,12 @@ export function Composer({
                 aria-label="Message"
                 autoGrow
                 className={cn(
-                  "w-full border-0 bg-transparent p-0 text-sm shadow-none",
+                  "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
                   editorClassName,
                 )}
                 disabled={disabled}
                 maxHeight={MAX_HEIGHT_PX}
+                minHeight={44}
                 onChange={handleChange}
                 onImagePaste={canAttach ? stagePastedImage : undefined}
                 onSubmit={submitDraft}
@@ -1932,7 +1925,7 @@ export function Composer({
           <div className="flex items-center justify-between gap-2">
             {attachMenu ?? <div />}
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2" data-composer-mic="">
               {modelPicker}
               <DictationButton
                 dictation={dictation}

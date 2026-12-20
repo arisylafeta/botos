@@ -1,44 +1,26 @@
 import type { Message } from "@ag-ui/core";
+import { IconPlus } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
-import AgentOrb from "@/components/agents/orb/agent-orb";
 import { ChannelAvatar } from "@/components/channels/avatar";
-import {
-  canSend,
-  type Recipient,
-  startsGroup,
-  toFieldChange,
-} from "@/components/channels/compose-state";
+import { canSend, type Recipient } from "@/components/channels/compose-state";
 import {
   type ComposerDraft,
   toAgentOptions,
 } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
-import { ConversationHeader } from "@/components/channels/conversation-header";
+import {
+  ConversationHeader,
+  ConversationTitle,
+} from "@/components/channels/conversation-header";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
-import { FLOAT_LIST } from "@/components/channels/float-styles";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { seedMessage } from "@/components/channels/transcript-messages";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
-import {
-  Combobox,
-  ComboboxChip,
-  ComboboxChips,
-  ComboboxChipsInput,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  useComboboxAnchor,
-} from "@/components/ui/combobox";
-import {
-  type AgentProfile,
-  agentListQueryOptions,
-  agentQueryOptions,
-} from "@/lib/agents/queries";
+import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
 import { useBotTakesModelChoice } from "@/lib/bot-agents/queries";
 import { useStartChannel } from "@/lib/channels/start";
 import { useAttachmentLimits } from "@/lib/deployment/queries";
@@ -46,51 +28,17 @@ import { modelCatalogueQueryOptions } from "@/lib/models/queries";
 import { useDraftModel } from "@/lib/models/run-model";
 import { useSkillCommands } from "@/lib/plugins/skill-commands";
 import { searchTextEntry } from "@/lib/search-text";
-import { cn } from "@/lib/utils";
+import { useBotModel } from "@/lib/settings/bot-models";
 import { newId } from "../../../../lib/new-id";
 
-/**
- * Creates the conversation on first send. One Bot in the To: field is an ordinary channel; two or
- * more are a group, answering in the order they were picked. The first Bot stays in the URL so
- * profile links and reloads preserve the pending recipient without creating an empty channel.
- */
 /** What the API's `getBot` answers for a Bot this person cannot see. */
 const AGENT_NOT_FOUND = "Couldn't find that Bot.";
 
-/** Said when a draft holding files is sent to two or more Bots. */
-const GROUP_TAKES_NO_FILES =
-  "A conversation with more than one Bot can't take files yet. Remove them to send.";
-
 export const Route = createFileRoute("/_authed/_app/channel/new")({
-  /*
-   * The pending recipient's id, read as text whatever the router parsed it into (`searchText`):
-   * search values are JSON-parsed, so a Bot id made of digits would otherwise arrive as a number
-   * and the link would open an empty composer instead of the one it names.
-   */
-  validateSearch: (search: Record<string, unknown>): { agent?: string } =>
-    searchTextEntry("agent", search.agent),
-  /*
-   * Which new conversation this is. Every arrival here that this page did not make itself is a
-   * fresh one: the + button (pressed once or many times), a Bot's profile link, Back to an earlier
-   * draft. Each is given its own id here, in history state. The page's own navigations (a Bot
-   * picked or removed, a Bot made from the picker) carry the id forward, so they keep the draft
-   * they belong to.
-   *
-   * WHY NOT JUST THE URL: the picked Bots and the typed message live in this page, not the URL, and
-   * a second visit to the same route does not remount it. Pressing + while a Bot was already picked
-   * dropped `?agent=` from the URL but left the Bot in To: and the message in the box, so the screen
-   * and the URL disagreed and a reload changed who the message would go to.
-   *
-   * WHY NOT THE HISTORY ENTRY'S OWN KEY: the router makes no history entry for a navigation to the
-   * location it is already on. A second press of + on an untouched new conversation was exactly
-   * that, so nothing remounted, and the first press had already closed the To: picker as a click
-   * outside it and left focus on +. An arrival without an id is now always a different location
-   * from one with an id, so every press is a new entry and a fresh page.
-   *
-   * WHY CONTEXT AND NOT THE LOCATION: the router publishes a new location before the route's search
-   * catches up, so a page keyed on the location remounted once with the new key and the old
-   * `?agent=`, and handed the caret to the composer. Context commits with the search.
-   */
+  validateSearch: (search: Record<string, unknown>): { agent?: string } => {
+    const raw = search.agent ?? search.agentId;
+    return searchTextEntry("agent", raw);
+  },
   beforeLoad: ({ location }) => {
     const composition = location.state.newConversation;
     if (!composition) {
@@ -127,17 +75,13 @@ function NewConversation({ composition }: { composition: string }) {
   const { agent } = Route.useSearch();
   const queryClient = useQueryClient();
   const [creatingBot, setCreatingBot] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState<boolean | undefined>(undefined);
   const navigate = Route.useNavigate();
-  const { startChosen, startGroup, pending } = useStartChannel();
+  const { startChosen, pending } = useStartChannel();
   const { data: profiles, isError: rosterError } = useQuery(
     agentListQueryOptions(),
   );
 
   const [error, setError] = useState<string | null>(null);
-  /** Enter or Send was pressed with nobody in To:. Said until a Bot is chosen. */
-  const [askedForBot, setAskedForBot] = useState(false);
-  const pickerInput = useRef<HTMLInputElement>(null);
   // Optimistic seed shown before the first channel record exists.
   const [sent, setSent] = useState<Message | null>(null);
 
@@ -157,17 +101,7 @@ function NewConversation({ composition }: { composition: string }) {
     enabled: Boolean(agent) && profiles !== undefined && !listed,
     retry: false,
   });
-  /*
-   * The URL names a recipient up front (a Bot's own Message link). Without one, To: starts empty
-   * with the Bot menu open, in either edition and however many Bots there are: + is a question,
-   * who is this for, and the menu is the answer to pick from. A Bot picked on the person's behalf
-   * was one they had to notice and remove.
-   *
-   * FOUND ON WINDOWS: a message typed with nobody in To: once went nowhere. The open menu says
-   * from the start that a Bot is needed, and Send with nobody picked says "Choose a Bot first."
-   * and opens it again, keeping the message.
-   */
-  const chosen = listed ?? (fetched?.id === agent ? fetched : undefined);
+
   const needsUrlAgentDetail =
     Boolean(agent) && profiles !== undefined && !listed;
   const waitingForUrlAgent =
@@ -177,42 +111,34 @@ function NewConversation({ composition }: { composition: string }) {
     rosterError && profiles === undefined
       ? "Couldn't load your Bots. Try again in a moment."
       : urlAgentDetailFailed
-        ? /*
-           * The server's 404 sentence (agents/routes.ts `mapStoreError`) means this person cannot see
-           * the Bot: a shared Team Bot link lands here once it is unpublished or undescribed. Any
-           * other failure is a load that can be retried, and says so.
-           */
-          detailFailure?.message === AGENT_NOT_FOUND
+        ? detailFailure?.message === AGENT_NOT_FOUND
           ? "This Bot isn't available to you. It may be unpublished or not shared with you."
           : "Couldn't load that Bot. Try again in a moment."
         : null;
-  /** Bots picked in the To: field, in the order they will answer; the URL's Bot until one is picked. */
-  const [picked, setPicked] = useState<AgentProfile[] | null>(null);
-  const selected = picked ?? (chosen ? [chosen] : []);
-  const anchor = useComboboxAnchor();
+
+  // Use the URL-selected Bot when provided, or default to the first available Bot.
+  const activeBot = agent
+    ? (listed ?? (fetched?.id === agent ? fetched : undefined))
+    : profiles?.[0];
+
+  const selected = activeBot ? [activeBot] : [];
   const recipients: Recipient[] = selected.map((profile) => ({
     id: profile.id,
     name: profile.name,
   }));
-  const group = startsGroup(recipients);
-  /*
-   * A model can be picked before the first message when the conversation is with one Bot that runs
-   * on OpenBot's own model. The pick is saved with the conversation, before the message runs.
-   */
-  const takesModel = useBotTakesModelChoice(
-    !group && selected.length === 1 ? selected[0] : undefined,
-  );
-  // Not a Bot that hands work to agents: its model is set on its Agents page.
-  const pickable = !group && selected.length === 1 && takesModel;
+
+  const takesModel = useBotTakesModelChoice(activeBot);
+  const pickable = Boolean(activeBot) && takesModel;
   const models = useQuery({
     ...modelCatalogueQueryOptions(),
     enabled: pickable,
   });
-  const draftModel = useDraftModel(pickable ? models.data : undefined);
-  // A group's first message goes to all of its Bots, so no one Bot's commands are offered.
-  const skillCommands = useSkillCommands(
-    group ? "" : (recipients[0]?.id ?? ""),
+  const preferredModel = useBotModel(activeBot?.id);
+  const draftModel = useDraftModel(
+    pickable ? models.data : undefined,
+    preferredModel,
   );
+  const skillCommands = useSkillCommands(activeBot?.id ?? "");
   const attachmentLimits = useAttachmentLimits();
 
   const submit = async (draft: ComposerDraft) => {
@@ -222,40 +148,11 @@ function NewConversation({ composition }: { composition: string }) {
       !canSend(recipients, draft.text, draft.attachments.length)
     )
       return;
-    if (group) {
-      // A group's messages carry words only, in this first message as in every later one. Files
-      // held before a second Bot was added are refused out loud and stay on the strip.
-      if (draft.attachments.length > 0) {
-        setError(GROUP_TAKES_NO_FILES);
-        throw new Error(GROUP_TAKES_NO_FILES);
-      }
-      setError(null);
-      try {
-        // An `@` addresses one Bot, as it does in every later message of the group.
-        await startGroup(
-          recipients.map((entry) => entry.id),
-          draft.text,
-          draft.agentId,
-        );
-      } catch (caught) {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Couldn't start the group. Try again.",
-        );
-        throw caught;
-      }
-      return;
-    }
 
     setError(null);
     setSent(seedMessage(draft.text, newId()));
 
     try {
-      // Recorded, then started: a coworker picked here is as much a choice as an `@` on the
-      // home screen, and the trail has to say so for both.
-      // A `/` skill stays at the start of the words, where the server finds it, as it does for
-      // every later message.
       await startChosen(
         recipient.id,
         draft.text,
@@ -277,124 +174,22 @@ function NewConversation({ composition }: { composition: string }) {
 
   if (profiles === undefined && !rosterError) return null;
 
+  const hasNoBots =
+    profiles !== undefined && profiles.length === 0 && !agent && !loadError;
+
   return (
     <div className="flex h-full flex-col">
-      <ConversationHeader className="[&>div]:flex-1">
-        {/*
-         * The field is one capsule, inset in the header's own padding and as wide as the composer
-         * it stands over, so the two ends of the screen line up: the label, the Bots picked and
-         * the place to type another. It used to be a row ruled across the whole panel with its
-         * list hanging edge to edge under it.
-         */}
-        <div
-          /*
-           * Focus inside is one line in the ring colour, not the shared field's tinted border with a
-           * 3px halo around it: on a capsule this wide, focused on arrival, that read as a double
-           * border.
-           */
-          className="liquid-field mx-auto flex min-h-10 w-full max-w-3xl min-w-0 items-center gap-1 rounded-[20px] pr-1 pl-3.5 has-[:focus-visible]:border-ring has-[:focus-visible]:shadow-[0_0_0_1px_var(--ring)]"
-          ref={anchor}
-        >
-          <span className="shrink-0 text-muted-foreground text-sm">To:</span>
-          <Combobox
-            // Do not auto-open when a recipient is already chosen; the field is already answered.
-            open={pickerOpen ?? (!chosen && !loadError && !waitingForUrlAgent)}
-            onOpenChange={setPickerOpen}
-            autoHighlight
-            multiple
-            items={profiles ?? []}
-            isItemEqualToValue={(item: AgentProfile, value: AgentProfile) =>
-              item.id === value.id
-            }
-            itemToStringLabel={(item: AgentProfile) => item.name}
-            itemToStringValue={(item: AgentProfile) => item.id}
-            onValueChange={(next: AgentProfile[], details) => {
-              const kept = toFieldChange(selected, next, details.reason);
-              setPicked(kept);
-              setAskedForBot(false);
-              // The first Bot stays in the URL so a reload keeps the conversation's recipient; the
-              // rest of a group lives in the page. Not a separate navigation history entry.
-              void navigate({
-                replace: true,
-                search: kept[0] ? { agent: kept[0].id } : {},
-                state: ownedBy(composition),
-              });
-            }}
-            value={selected}
-          >
-            <ComboboxChips className="min-h-9 flex-1 border-none bg-transparent! shadow-none! focus-within:ring-0 dark:bg-transparent!">
-              {selected.map((profile) => (
-                <ComboboxChip
-                  className="gap-1.5 rounded-full pl-1"
-                  key={profile.id}
-                  removeLabel={`Remove ${profile.name}`}
-                >
-                  <ChannelAvatar participantIds={[profile.id]} size={16} />
-                  {profile.name}
-                </ComboboxChip>
-              ))}
-              <ComboboxChipsInput
-                ref={pickerInput}
-                // The popup opening is not enough on its own: typing filters through this input, so
-                // the caret starts here whenever the recipient question is still open. A recipient
-                // already chosen means the composer takes focus instead.
-                autoFocus={!chosen}
-                placeholder={
-                  selected.length
-                    ? "Add another Bot for a group…"
-                    : "Choose a Bot…"
-                }
-              />
-            </ComboboxChips>
-            {/* Allow max-w to constrain the popup even though its anchor is full-width. */}
-            <ComboboxContent
-              anchor={anchor}
-              className={cn(
-                FLOAT_LIST,
-                "flex min-w-0 max-w-[min(32rem,calc(100vw-1.5rem))] flex-col",
-              )}
-              sideOffset={8}
-            >
-              <div className="shrink-0 p-1 pb-0">
-                <button
-                  type="button"
-                  className="flex min-h-10 w-full items-center gap-2 rounded-[8px] px-2 text-left text-sm transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setCreatingBot(true);
-                  }}
-                >
-                  <AgentOrb size="24px" state="idle" />
-                  <span className="font-medium">New Bot</span>
-                  <span className="truncate text-muted-foreground">
-                    Create a new Bot
-                  </span>
-                </button>
-                <div aria-hidden className="liquid-divider-inset mt-1" />
-              </div>
-              <ComboboxEmpty>No Bots found.</ComboboxEmpty>
-              {/*
-               * Six whole 40px rows and the list's 4px padding, never a row cut through its avatar:
-               * the shorter of that and the room the window leaves.
-               */}
-              <ComboboxList className="max-h-[min(15.5rem,calc(var(--available-height)-3rem))] min-h-0">
-                {(item: AgentProfile) => (
-                  <ComboboxItem
-                    key={item.id}
-                    value={item}
-                    className="h-10 rounded-[8px]"
-                  >
-                    <ChannelAvatar participantIds={[item.id]} size={24} />
-                    {item.name}
-                    <span className="ml-1 truncate text-muted-foreground">
-                      {item.title}
-                    </span>
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-        </div>
+      <ConversationHeader>
+        {activeBot ? (
+          <>
+            <ChannelAvatar participantIds={[activeBot.id]} size={32} />
+            <ConversationTitle>{activeBot.name}</ConversationTitle>
+          </>
+        ) : hasNoBots ? (
+          <ConversationTitle className="px-2 text-muted-foreground">
+            New conversation
+          </ConversationTitle>
+        ) : null}
       </ConversationHeader>
       <NewBotSheet
         open={creatingBot}
@@ -403,109 +198,85 @@ function NewConversation({ composition }: { composition: string }) {
           setCreatingBot(false);
           void queryClient
             .fetchQuery(agentQueryOptions(agentId))
-            .then((profile) => {
-              setPicked((current) => {
-                const existing = current ?? selected;
-                return existing.some((bot) => bot.id === profile.id)
-                  ? existing
-                  : [...existing, profile];
+            .then(() => {
+              void navigate({
+                replace: true,
+                search: { agent: agentId },
+                state: ownedBy(composition),
               });
-              if (selected.length === 0)
-                void navigate({
-                  replace: true,
-                  search: { agent: agentId },
-                  state: ownedBy(composition),
-                });
             })
             .catch(() => {
               setError(
-                "Your Bot was created, but could not be selected. Choose it from the recipient list.",
+                "Your Bot was created, but could not be selected. Pick it from the sidebar.",
               );
             });
         }}
       />
-      <ConversationView
-        /*
-         * `@` offers the Bots in To:. The conversation does not exist until the first message is
-         * sent, so the people it is with are the ones picked here, and a first message can address
-         * one of them as every later one can.
-         */
-        agents={toAgentOptions(selected)}
-        // Choosing a coworker answers the "To:" field, so the message is what remains: the caret
-        // lands in the composer the moment a recipient exists, whether picked here or in the URL.
-        // Not before: an empty To: keeps the caret, even though the composer below takes words.
-        autoFocus={recipients.length > 0}
-        // Commands must be loaded before the first channel message is sent.
-        commands={skillCommands}
-        /*
-         * Files are held until the first message creates the conversation, then sent with it. Not
-         * for a group: its messages carry words only, so its composer offers no `+`.
-         */
-        holdsFilesUntilSent={!group}
-        attachmentLimits={attachmentLimits}
-        modelPicker={
-          <ModelPicker
-            catalogue={pickable ? models.data : undefined}
-            onChange={draftModel.choose}
-            value={draftModel.value}
-          />
-        }
-        disabled={Boolean(loadError) || waitingForUrlAgent}
-        /*
-         * WRITING FIRST IS FINE; SENDING WAITS FOR A BOT. The composer used to be disabled until To:
-         * had somebody in it, and a disabled composer is a dead end: it took a paste but no typing,
-         * no caret, and an Enter that went nowhere with nothing said. Now it takes words as home's
-         * does, and Enter or Send with nobody chosen opens To: and says why. The words stay put, and
-         * the caret comes back to them once a Bot is picked.
-         */
-        {...(recipients.length === 0
-          ? {
-              onSendHeld: () => {
-                setAskedForBot(true);
-                setPickerOpen(true);
-                pickerInput.current?.focus();
-              },
-            }
-          : {})}
-        // Who the conversation will be with, introduced the way an open conversation introduces
-        // its Bot, the moment one is picked: the middle of the screen used to stay empty until the
-        // first message. A group has no single Bot to introduce.
-        {...(!group && selected[0]
-          ? { intro: <ConversationIntro agent={selected[0]} /> }
-          : {})}
-        messages={sent ? [sent] : []}
-        starterSuggestions={
-          !group && !sent ? (
-            <StarterSuggestions
-              bot={selected[0]}
-              disabled={pending || Boolean(loadError) || waitingForUrlAgent}
-              onSelect={(text) =>
-                submit({
-                  text,
-                  commandIds: [],
-                  attachments: [],
-                  agentId: recipients[0]?.id ?? null,
-                  isEmpty: false,
-                })
-              }
-            />
-          ) : undefined
-        }
-        notice={
-          loadError || error ? (
-            <InlineNotice className="mb-2">{loadError ?? error}</InlineNotice>
-          ) : askedForBot && recipients.length === 0 ? (
-            <p
-              className="px-1 pb-2 text-muted-foreground text-sm"
-              role="status"
-            >
-              Choose a Bot first.
+      {hasNoBots ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+          <button
+            aria-label="Create a new Bot"
+            className="liquid-btn-glass liquid-press flex size-14 items-center justify-center rounded-full text-foreground"
+            onClick={() => setCreatingBot(true)}
+            type="button"
+          >
+            <IconPlus className="size-6" stroke={1.75} />
+          </button>
+          <div className="max-w-xs space-y-1">
+            <p className="font-medium text-base tracking-[-0.01em]">
+              Create your first Bot
             </p>
-          ) : null
-        }
-        onSubmit={submit}
-        pending={pending}
-      />
+            <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+              Add a Bot to start a conversation. Once created, you can switch
+              between Bots anytime from the sidebar.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <ConversationView
+          agents={toAgentOptions(selected)}
+          autoFocus={recipients.length > 0}
+          commands={skillCommands}
+          holdsFilesUntilSent
+          attachmentLimits={attachmentLimits}
+          modelPicker={
+            <ModelPicker
+              catalogue={pickable ? models.data : undefined}
+              onChange={draftModel.choose}
+              value={draftModel.value}
+            />
+          }
+          disabled={Boolean(loadError) || waitingForUrlAgent || !activeBot}
+          {...(activeBot
+            ? { intro: <ConversationIntro agent={activeBot} /> }
+            : {})}
+          messages={sent ? [sent] : []}
+          starterSuggestions={
+            activeBot && !sent ? (
+              <StarterSuggestions
+                bot={activeBot}
+                disabled={pending || Boolean(loadError) || waitingForUrlAgent}
+                onSelect={(text) =>
+                  submit({
+                    text,
+                    commandIds: [],
+                    attachments: [],
+                    agentId: activeBot.id,
+                    isEmpty: false,
+                  })
+                }
+              />
+            ) : undefined
+          }
+          notice={
+            loadError || error ? (
+              <InlineNotice className="mb-2">{loadError ?? error}</InlineNotice>
+            ) : null
+          }
+          onSubmit={submit}
+          pending={pending}
+        />
+      )}
     </div>
   );
 }

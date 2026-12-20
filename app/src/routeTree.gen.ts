@@ -60,6 +60,7 @@ import { Route as AuthedSettingsPasswordsRouteImport } from './routes/_authed/se
 import { Route as AuthedSettingsSetupRouteImport } from './routes/_authed/settings/setup'
 import { Route as AuthedSettingsSkillsRouteImport } from './routes/_authed/settings/skills'
 import { Route as AuthedSettingsThisComputerRouteImport } from './routes/_authed/settings/this-computer'
+import { Route as AuthedSettingsUiKitRouteImport } from './routes/_authed/settings/ui-kit'
 import { Route as AuthedSettingsVaultRouteImport } from './routes/_authed/settings/vault'
 import { Route as AuthedSignInRequestIdRouteImport } from './routes/_authed/sign-in/$requestId'
 import { Route as AuthedAppAgentsIndexRouteImport } from './routes/_authed/_app/agents/index'
@@ -390,6 +391,11 @@ const AuthedSettingsThisComputerRoute =
     path: '/this-computer',
     getParentRoute: () => AuthedSettingsRouteRoute,
   } as any)
+const AuthedSettingsUiKitRoute = AuthedSettingsUiKitRouteImport.update({
+  id: '/ui-kit',
+  path: '/ui-kit',
+  getParentRoute: () => AuthedSettingsRouteRoute,
+} as any)
 const AuthedSettingsVaultRoute = AuthedSettingsVaultRouteImport.update({
   id: '/vault',
   path: '/vault',
@@ -843,6 +849,7 @@ export interface FileRoutesByFullPath {
   '/settings/setup': typeof AuthedSettingsSetupRoute
   '/settings/skills': typeof AuthedSettingsSkillsRoute
   '/settings/this-computer': typeof AuthedSettingsThisComputerRoute
+  '/settings/ui-kit': typeof AuthedSettingsUiKitRoute
   '/settings/vault': typeof AuthedSettingsVaultRoute
   '/sign-in/$requestId': typeof AuthedSignInRequestIdRoute
   '/admin/': typeof AuthedAdminIndexRoute
@@ -963,6 +970,7 @@ export interface FileRoutesByTo {
   '/settings/setup': typeof AuthedSettingsSetupRoute
   '/settings/skills': typeof AuthedSettingsSkillsRoute
   '/settings/this-computer': typeof AuthedSettingsThisComputerRoute
+  '/settings/ui-kit': typeof AuthedSettingsUiKitRoute
   '/settings/vault': typeof AuthedSettingsVaultRoute
   '/sign-in/$requestId': typeof AuthedSignInRequestIdRoute
   '/admin': typeof AuthedAdminIndexRoute
@@ -1086,6 +1094,7 @@ export interface FileRoutesById {
   '/_authed/settings/setup': typeof AuthedSettingsSetupRoute
   '/_authed/settings/skills': typeof AuthedSettingsSkillsRoute
   '/_authed/settings/this-computer': typeof AuthedSettingsThisComputerRoute
+  '/_authed/settings/ui-kit': typeof AuthedSettingsUiKitRoute
   '/_authed/settings/vault': typeof AuthedSettingsVaultRoute
   '/_authed/sign-in/$requestId': typeof AuthedSignInRequestIdRoute
   '/_authed/_app/': typeof AuthedAppIndexRoute
@@ -1210,6 +1219,7 @@ export interface FileRouteTypes {
     | '/settings/setup'
     | '/settings/skills'
     | '/settings/this-computer'
+    | '/settings/ui-kit'
     | '/settings/vault'
     | '/sign-in/$requestId'
     | '/admin/'
@@ -1330,6 +1340,7 @@ export interface FileRouteTypes {
     | '/settings/setup'
     | '/settings/skills'
     | '/settings/this-computer'
+    | '/settings/ui-kit'
     | '/settings/vault'
     | '/sign-in/$requestId'
     | '/admin'
@@ -1452,6 +1463,7 @@ export interface FileRouteTypes {
     | '/_authed/settings/setup'
     | '/_authed/settings/skills'
     | '/_authed/settings/this-computer'
+    | '/_authed/settings/ui-kit'
     | '/_authed/settings/vault'
     | '/_authed/sign-in/$requestId'
     | '/_authed/_app/'
@@ -1892,6 +1904,13 @@ declare module '@tanstack/react-router' {
       path: '/this-computer'
       fullPath: '/settings/this-computer'
       preLoaderRoute: typeof AuthedSettingsThisComputerRouteImport
+      parentRoute: typeof AuthedSettingsRouteRoute
+    }
+    '/_authed/settings/ui-kit': {
+      id: '/_authed/settings/ui-kit'
+      path: '/ui-kit'
+      fullPath: '/settings/ui-kit'
+      preLoaderRoute: typeof AuthedSettingsUiKitRouteImport
       parentRoute: typeof AuthedSettingsRouteRoute
     }
     '/_authed/settings/vault': {
@@ -2512,6 +2531,7 @@ interface AuthedSettingsRouteRouteChildren {
   AuthedSettingsSetupRoute: typeof AuthedSettingsSetupRoute
   AuthedSettingsSkillsRoute: typeof AuthedSettingsSkillsRoute
   AuthedSettingsThisComputerRoute: typeof AuthedSettingsThisComputerRoute
+  AuthedSettingsUiKitRoute: typeof AuthedSettingsUiKitRoute
   AuthedSettingsVaultRoute: typeof AuthedSettingsVaultRoute
   AuthedSettingsIndexRoute: typeof AuthedSettingsIndexRoute
   AuthedSettingsComponentsGalleryNameRoute: typeof AuthedSettingsComponentsGalleryNameRoute
@@ -2536,6 +2556,7 @@ const AuthedSettingsRouteRouteChildren: AuthedSettingsRouteRouteChildren = {
   AuthedSettingsSetupRoute: AuthedSettingsSetupRoute,
   AuthedSettingsSkillsRoute: AuthedSettingsSkillsRoute,
   AuthedSettingsThisComputerRoute: AuthedSettingsThisComputerRoute,
+  AuthedSettingsUiKitRoute: AuthedSettingsUiKitRoute,
   AuthedSettingsVaultRoute: AuthedSettingsVaultRoute,
   AuthedSettingsIndexRoute: AuthedSettingsIndexRoute,
   AuthedSettingsComponentsGalleryNameRoute:

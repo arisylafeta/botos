@@ -110,17 +110,17 @@ export function PageColumn({
           className={cn(
             /*
              * The page's rhythm lives here, so a screen gets it by being a child rather than by
-             * choosing a margin. The title block sits 32px above whatever comes first, tighter than
-             * the 48px between sections, so the heading reads as part of the page it introduces
+             * choosing a margin. The title block sits 28px above whatever comes first, tighter than
+             * the 32–36px between sections, so the heading reads as part of the page it introduces
              * rather than as one more block at the same distance as all the others. Tabs are the
-             * exception: they belong to the title, so they sit 24px under it and the content 32px
+             * exception: they belong to the title, so they sit 24px under it and the content 28px
              * under them. These outrank the child's own `mt-*`, which is the point: a first section
              * or notice keeps its usual margin everywhere else and loses it only here.
              */
-            "liquid-enter mx-auto flex w-full flex-col px-4 pb-20 md:px-6 md:pb-14",
-            "[&>header+*]:mt-6 [&>header+nav]:mt-5 [&>header+nav+*]:mt-6",
+            "liquid-enter mx-auto flex w-full flex-col px-5 pb-20 md:px-8 md:pb-16",
+            "[&>header+*]:mt-7 [&>header+nav]:mt-6 [&>header+nav+*]:mt-7",
             // Without a bar above it the heading keeps the full original space.
-            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-6",
+            bar ? "pt-3 md:pt-5" : "pt-6 md:pt-9",
             COLUMN_WIDTH[width],
             className,
           )}
@@ -143,10 +143,10 @@ export function PageHeader({
   title: string;
 }) {
   return (
-    <header className="flex flex-col gap-1" data-slot="page-header">
+    <header className="flex flex-col gap-1.5" data-slot="page-header">
       <div className="flex flex-row items-center justify-between gap-4">
         <h1
-          className="min-w-0 text-balance font-semibold text-[20px] leading-[26px] tracking-[-0.02em]"
+          className="min-w-0 text-balance font-semibold text-[22px] leading-[28px] tracking-[-0.022em]"
           data-slot="page-title"
         >
           {title}
@@ -161,7 +161,7 @@ export function PageHeader({
         ) : null}
       </div>
       {description ? (
-        <p className="max-w-[60ch] text-pretty text-[13px] text-muted-foreground leading-[18px]">
+        <p className="max-w-[60ch] text-pretty text-[13.5px] text-muted-foreground leading-[20px]">
           {description}
         </p>
       ) : null}
@@ -193,9 +193,13 @@ export function PageSection({
   title?: string;
 }) {
   return (
-    <section className={cn("mt-6", className)} id={id}>
+    <section className={cn("mt-8 md:mt-9", className)} id={id}>
       {title ? (
-        <div className="flex min-h-6 flex-row items-center justify-between gap-4 px-3">
+        /*
+         * 2px in, not 12px: the heading lines up with the page title's left edge (a hair inside,
+         * for the side bearing of a smaller glyph) instead of drifting toward the rows' text.
+         */
+        <div className="flex min-h-6 flex-row items-center justify-between gap-4 px-0.5">
           {/*
            * Close to body size and lighter than the page title, so the sections read as parts of
            * the page rather than as a second row of titles competing with it.
@@ -207,7 +211,7 @@ export function PageSection({
         </div>
       ) : null}
       {description ? (
-        <p className="mt-0.5 px-3 text-pretty text-[12px] text-muted-foreground/85 leading-relaxed">
+        <p className="mt-0.5 max-w-[60ch] px-0.5 text-pretty text-[12.5px] text-muted-foreground/85 leading-[18px]">
           {description}
         </p>
       ) : null}
@@ -238,7 +242,7 @@ export function PageRows({
      */
     <div
       className={cn(
-        "mt-2 flex flex-col overflow-hidden rounded-[12px] border border-foreground/[0.07] bg-card/85 p-0 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
+        "mt-3 flex flex-col overflow-hidden rounded-[12px] border border-foreground/[0.07] bg-card/85 p-0 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
         "[&_[data-slot=item]]:rounded-none",
         "[&_[data-slot=separator][data-orientation=horizontal]]:mr-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:ml-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-foreground/[0.08]",
         "[&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-[52px]",
@@ -331,17 +335,26 @@ export function PageEmpty({
   }
   return (
     // `isolate` gives the pattern its own stacking context, so it sits behind the text, not on it.
-    <Empty className="liquid-inset relative isolate mt-3 overflow-hidden rounded-card">
+    <Empty className="relative isolate mt-3 gap-4 overflow-hidden rounded-[12px] border border-foreground/[0.07] bg-card/60 px-6 py-11 dark:bg-white/[0.025]">
       {/* The pattern is decoration: see `.empty-pattern` in styles.css and its tokens in theme.css. */}
       <div aria-hidden className="empty-pattern" />
-      <EmptyHeader>
+      <EmptyHeader className="max-w-[22rem] gap-1.5">
         {Icon ? (
-          <EmptyMedia variant="icon">
+          <EmptyMedia
+            className="mb-1 size-11 rounded-[10px] [&_svg:not([class*='size-'])]:size-[22px]"
+            variant="icon"
+          >
             <Icon />
           </EmptyMedia>
         ) : null}
-        {title ? <EmptyTitle>{title}</EmptyTitle> : null}
-        {children ? <EmptyDescription>{children}</EmptyDescription> : null}
+        {title ? (
+          <EmptyTitle className="text-[14px] leading-5">{title}</EmptyTitle>
+        ) : null}
+        {children ? (
+          <EmptyDescription className="max-w-[38ch] text-pretty text-[13px] leading-[19px]">
+            {children}
+          </EmptyDescription>
+        ) : null}
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}
     </Empty>

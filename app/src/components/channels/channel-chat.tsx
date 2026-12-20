@@ -24,6 +24,11 @@ import {
   shownAnswer,
   useConversationQuestion,
 } from "@/components/approvals/question-notice";
+import {
+  BotWorkingStripSlot,
+  STEER_PLACEHOLDER,
+  workingStepOf,
+} from "@/components/channels/bot-working-strip";
 import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { toAgentOptions } from "@/components/channels/composer";
@@ -1858,6 +1863,19 @@ export function ChannelChat({
     // Keep `seed` in state; transcriptMessages gives it up once the agent holds a user turn.
   }, []);
 
+  /*
+   * THE BOT HAS THE TURN, as the strip above the composer draws it. The same facts as `pending`,
+   * except a join that is only replaying history, which reports the agent running with nothing
+   * running (see `replaying`).
+   */
+  const botWorking =
+    channel.active &&
+    ((agent.isRunning && !replaying) ||
+      turnsInFlight > 0 ||
+      turnsAway > 0 ||
+      carryingOn);
+  const workingStep = botWorking ? workingStepOf(agent.messages) : null;
+
   return (
     // Activity renderers resolve their agent through this SDK context. It must match useAgent's
     // channel instance so an action continues this thread instead of looking for a default agent.
@@ -2111,6 +2129,15 @@ export function ChannelChat({
              * stays open either way: a person may keep talking while a hop runs, and a relay that
              * finds them mid-turn waits and is tried again.
              */
+            workingStrip={
+              <BotWorkingStripSlot
+                avatarSeed={botSeed}
+                name={botName}
+                scrim
+                step={workingStep}
+              />
+            }
+            composerPlaceholder={workingStep ? STEER_PLACEHOLDER : undefined}
             working={
               agent.isRunning || turnsInFlight > 0 ? null : (
                 <>

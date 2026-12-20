@@ -1,59 +1,69 @@
-import type { ReactNode } from "react";
-import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  Children,
+  type ComponentProps,
+  cloneElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import type { GlassMaterial, GlassTempo } from "@/components/liquid-glass";
 import { cn } from "@/lib/utils";
 
 export interface GlassIconButtonProps
-  extends Omit<GlassButtonProps, "icon" | "iconPosition" | "size"> {
+  extends Omit<ComponentProps<"button">, "children"> {
   icon?: ReactNode;
   children?: ReactNode;
   "aria-label": string;
   size?: "sm" | "md";
   tone?: "default" | "danger";
+  asChild?: boolean;
+  /** Retained for caller compatibility; rendered with lightweight CSS frosted glass. */
+  material?: GlassMaterial;
+  pull?: boolean;
+  tint?: number;
+  tempo?: GlassTempo;
 }
 
 /**
- * Shared round glossy WebGL2 glass icon button primitive (ReBattery Command Center style):
- * 32px (`sm`) or 40px (`md`), real refractive `GlassButton` with `material="tinted"` default
- * so background text never bleeds through.
+ * Shared round macOS frosted glass icon button primitive:
+ * 32px (`sm`) or 40px (`md`), lightweight translucent CSS glass with subtle top highlight.
  */
 export function GlassIconButton({
   icon,
   children,
-  material = "tinted",
   size = "sm",
   tone = "default",
   className,
   asChild = false,
+  type = "button",
+  material: _material,
+  pull: _pull,
+  tint: _tint,
+  tempo: _tempo,
   ...rest
 }: GlassIconButtonProps) {
-  const glassTheme = useGlassTheme();
   const sizing = size === "md" ? "size-10" : "size-8";
+  const classes = cn(
+    "liquid-btn-glass liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    sizing,
+    tone === "danger" && "hover:text-destructive",
+    className,
+  );
+
+  if (asChild) {
+    const child = Children.only(children) as ReactElement<{
+      className?: string;
+      children?: ReactNode;
+    }>;
+    return cloneElement(child, {
+      ...rest,
+      className: cn(classes, child.props.className),
+    } as Record<string, unknown>);
+  }
 
   return (
-    <GlassButton
-      asChild={asChild}
-      className={cn(
-        sizing,
-        "shrink-0 rounded-full px-0! [&_svg:not([class*='size-'])]:size-4",
-        material === "tinted" &&
-          "bg-card text-muted-foreground hover:text-foreground dark:bg-secondary",
-        tone === "danger" && "hover:text-destructive",
-        className,
-      )}
-      key={glassTheme}
-      material={material}
-      size={size}
-      {...rest}
-    >
-      {asChild ? (
-        children
-      ) : (
-        <>
-          {icon}
-          {children}
-        </>
-      )}
-    </GlassButton>
+    <button className={classes} type={type} {...rest}>
+      {icon}
+      {children}
+    </button>
   );
 }

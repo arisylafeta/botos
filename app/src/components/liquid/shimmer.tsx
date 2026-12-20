@@ -14,7 +14,7 @@ export interface ShimmerBarProps {
   style?: CSSProperties;
 }
 
-/** One glass loading bar: light runs across it (`.glass-shimmer-bar` in styles/liquid.css). */
+/** Quiet, static tonal placeholder bar (`.glass-shimmer-bar` in liquid.css). */
 export function ShimmerBar({
   w,
   h = 12,

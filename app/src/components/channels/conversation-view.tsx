@@ -55,6 +55,8 @@ export function ConversationView({
   autoFocus = false,
   stopped,
   working,
+  workingStrip,
+  composerPlaceholder,
   stoppable,
   queueWhileBusy = false,
   restoring = false,
@@ -113,6 +115,13 @@ export function ConversationView({
   stopped?: string;
   /** Work the conversation waits on that is not this tab's run. Drawn at the end of the transcript. */
   working?: ReactNode;
+  /**
+   * The Bot's working strip (`BotWorkingStripSlot`), drawn just above the composer. It positions
+   * itself out of the column's flow, so nothing moves when it comes and goes.
+   */
+  workingStrip?: ReactNode;
+  /** What the composer's empty box says instead of its default, e.g. "Steer the agent…" mid-turn. */
+  composerPlaceholder?: string;
   /**
    * There is a run for Stop to abort, which is a narrower fact than `pending` and is the honest one
    * to draw a Stop button from. Defaults to `pending` for a caller with no gap between the two.
@@ -571,70 +580,76 @@ export function ConversationView({
         ) : (
           starterSuggestions
         )}
-        <Composer
-          modelPicker={modelPicker}
-          {...(routine ? { routine } : {})}
-          agents={agents}
-          autoFocus={autoFocus}
-          {...(channelId ? { channelId } : {})}
-          holdsFilesUntilSent={holdsFilesUntilSent}
-          {...(attachmentLimits ? { attachmentLimits } : {})}
-          {...(commands ? { commands } : {})}
-          className="relative w-full mt-auto"
-          compact
-          voiceCall={voiceCall}
-          disabled={disabled}
-          {...(onSendHeld ? { onSendHeld } : {})}
-          droppedAttachments={droppedAttachments}
-          onQueue={
-            queueWhileBusy
-              ? (draft) => {
-                  submit(draft, true);
-                }
-              : undefined
-          }
-          onStop={onStop}
-          onSubmit={(draft) => submit(draft, false)}
-          /*
-           * `inFlight` rather than the `pending` this was given. A drained turn is started from the
-           * effect above rather than from the composer, so the composer's own send tracking knows
-           * nothing about it — told only `pending`, it would believe the conversation was idle for
-           * as long as the drained run took to start, and the next thing typed would open a third
-           * turn instead of joining the queue.
-           */
-          pending={inFlight}
-          /*
-           * THE HALF OF THE PER-MESSAGE CAP THE COMPOSER CANNOT SEE.
-           *
-           * The composer counts what is on its own strip, and parking a message empties it. The
-           * server counts every row this person has staged in that composer's `uploadGroup` that
-           * has not been sent, and parking a message changes nothing about those: `attachedAt` is
-           * written when the message really goes. So without this the two disagree by exactly the
-           * size of the queue, and a ninth pick behind eight parked files is accepted here and
-           * refused on arrival — a 409 the person was given no chance to avoid, phrased as a count
-           * against a strip they can see is empty.
-           *
-           * READ OFF THE QUEUE ON EVERY RENDER RATHER THAN ACCUMULATED, which is what makes it fall
-           * as well as rise. A running total would be right until somebody took a parked message
-           * back, and then it would hold slots that nothing occupies — the same refusal, now issued
-           * by their own client with no round trip to blame it on.
-           *
-           * `queued` and not `queuedRef`: this is a render, so the state is the value React is
-           * drawing from, and the ref exists for the callbacks that cannot wait a render. They
-           * agree here anyway — `apply` writes both on the same line.
-           */
-          queuedAttachmentCount={queued.reduce(
-            (total, message) => total + message.attachments.length,
-            0,
-          )}
-          /*
-           * The caller's answer, not `inFlight`. `running` is true from the instant `start` is
-           * entered, which is before `onSubmit` has done anything at all, so a Stop drawn from
-           * `inFlight` appears while there is still nothing to stop — the press is swallowed and the
-           * message goes anyway.
-           */
-          stoppable={stoppable ?? pending}
-        />
+        <div className="relative">
+          {workingStrip}
+          <Composer
+            {...(composerPlaceholder
+              ? { placeholder: composerPlaceholder }
+              : {})}
+            modelPicker={modelPicker}
+            {...(routine ? { routine } : {})}
+            agents={agents}
+            autoFocus={autoFocus}
+            {...(channelId ? { channelId } : {})}
+            holdsFilesUntilSent={holdsFilesUntilSent}
+            {...(attachmentLimits ? { attachmentLimits } : {})}
+            {...(commands ? { commands } : {})}
+            className="relative w-full mt-auto"
+            compact
+            voiceCall={voiceCall}
+            disabled={disabled}
+            {...(onSendHeld ? { onSendHeld } : {})}
+            droppedAttachments={droppedAttachments}
+            onQueue={
+              queueWhileBusy
+                ? (draft) => {
+                    submit(draft, true);
+                  }
+                : undefined
+            }
+            onStop={onStop}
+            onSubmit={(draft) => submit(draft, false)}
+            /*
+             * `inFlight` rather than the `pending` this was given. A drained turn is started from the
+             * effect above rather than from the composer, so the composer's own send tracking knows
+             * nothing about it — told only `pending`, it would believe the conversation was idle for
+             * as long as the drained run took to start, and the next thing typed would open a third
+             * turn instead of joining the queue.
+             */
+            pending={inFlight}
+            /*
+             * THE HALF OF THE PER-MESSAGE CAP THE COMPOSER CANNOT SEE.
+             *
+             * The composer counts what is on its own strip, and parking a message empties it. The
+             * server counts every row this person has staged in that composer's `uploadGroup` that
+             * has not been sent, and parking a message changes nothing about those: `attachedAt` is
+             * written when the message really goes. So without this the two disagree by exactly the
+             * size of the queue, and a ninth pick behind eight parked files is accepted here and
+             * refused on arrival — a 409 the person was given no chance to avoid, phrased as a count
+             * against a strip they can see is empty.
+             *
+             * READ OFF THE QUEUE ON EVERY RENDER RATHER THAN ACCUMULATED, which is what makes it fall
+             * as well as rise. A running total would be right until somebody took a parked message
+             * back, and then it would hold slots that nothing occupies — the same refusal, now issued
+             * by their own client with no round trip to blame it on.
+             *
+             * `queued` and not `queuedRef`: this is a render, so the state is the value React is
+             * drawing from, and the ref exists for the callbacks that cannot wait a render. They
+             * agree here anyway — `apply` writes both on the same line.
+             */
+            queuedAttachmentCount={queued.reduce(
+              (total, message) => total + message.attachments.length,
+              0,
+            )}
+            /*
+             * The caller's answer, not `inFlight`. `running` is true from the instant `start` is
+             * entered, which is before `onSubmit` has done anything at all, so a Stop drawn from
+             * `inFlight` appears while there is still nothing to stop — the press is swallowed and the
+             * message goes anyway.
+             */
+            stoppable={stoppable ?? pending}
+          />
+        </div>
       </div>
     </div>
   );
