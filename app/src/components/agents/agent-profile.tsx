@@ -1,25 +1,85 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import {
+  IconAdjustments,
+  IconArrowUpRight,
+  IconCube,
+  IconMessagePlus,
+  IconPencil,
+  IconPlus,
+} from "@tabler/icons-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { avatarFromSeed } from "botos-avatars";
+import { type ReactNode, useMemo, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { InlineError, LIQUID_INSET } from "@/components/bots/liquid";
+import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
+import { HarnessMark } from "@/components/agents/harness-mark";
+import { InlineError, LIQUID_FOCUS } from "@/components/bots/liquid";
+import { AppIcon } from "@/components/connections/app-icon";
+import {
+  SURFACE_CARD_CLASSES,
+  SurfaceCard,
+} from "@/components/layout/page-parts";
 import {
   Loading,
   Pill,
   PrimaryButton,
-  SecondaryGlassButton,
   ShimmerBar,
   ShimmerText,
 } from "@/components/liquid";
-import { agentQueryOptions } from "@/lib/agents/queries";
+import { NewRoutineDialog } from "@/components/routines/new-routine-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { profileUpdateInput } from "@/lib/agents/form";
+import { updateAgentMutationOptions } from "@/lib/agents/mutations";
+import {
+  agentQueryOptions,
+  type AgentProfile as Bot,
+} from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
+import { botAppsQueryOptions } from "@/lib/app-access/queries";
+import { markFor } from "@/lib/marks";
+import {
+  type ModelOption,
+  modelCatalogueQueryOptions,
+} from "@/lib/models/queries";
+import { setRoutineEnabledMutationOptions } from "@/lib/routines/mutations";
+import { routinesQueryOptions } from "@/lib/routines/queries";
+import {
+  type BotAvatarDesign,
+  saveBotAvatarStyle,
+  useBotAvatarStyle,
+} from "@/lib/settings/bot-avatars";
+import { saveBotModel, useBotModel } from "@/lib/settings/bot-models";
 import { cn } from "@/lib/utils";
+import { queryClient } from "@/query-client";
+
+/** Section label: quiet, small, the same everywhere in the panel. */
+const LABEL = "font-medium text-[12px] text-muted-foreground";
+/** A small tile in a two-column grid: one line, an icon and a name. */
+const TILE = "flex min-w-0 items-center gap-2.5 px-3 py-2.5";
+/** How many tiles a section shows before it says how many more there are. */
+const TILE_LIMIT = 4;
 
 /** The panel's own shape while the Bot loads: same boxes, same heights, so nothing moves. */
 function ProfileShimmer({ footer }: { footer?: ReactNode }) {
   return (
     <div className="flex w-full flex-col gap-6 p-6">
-      <Loading className="flex flex-col gap-6" label="Loading this Bot">
+      <Loading className="flex flex-col gap-5" label="Loading this Bot">
         <div className="flex flex-col items-center gap-3">
           <ShimmerBar h={72} round w={72} />
           <div className="flex w-full flex-col items-center gap-1">
@@ -28,18 +88,18 @@ function ProfileShimmer({ footer }: { footer?: ReactNode }) {
           </div>
           <ShimmerBar h={20} round w={64} />
         </div>
-        <section className={cn(LIQUID_INSET, "grid gap-2 rounded-[12px] p-4")}>
+        <div className="grid grid-cols-2 gap-2">
+          <ShimmerBar h={44} />
+          <ShimmerBar h={44} />
+        </div>
+        <SurfaceCard className="grid gap-2 p-4">
           <ShimmerBar h={10} w={76} />
           <div className="flex flex-col gap-1">
             <ShimmerText h={11} lineHeight={22} w="94%" />
             <ShimmerText h={11} lineHeight={22} w="86%" />
             <ShimmerText h={11} lineHeight={22} w="62%" />
           </div>
-        </section>
-        <div className="flex flex-col gap-2">
-          <ShimmerBar h={36} round />
-          <ShimmerBar h={36} round />
-        </div>
+        </SurfaceCard>
       </Loading>
       {footer ? <div className="pt-2">{footer}</div> : null}
     </div>
@@ -47,12 +107,9 @@ function ProfileShimmer({ footer }: { footer?: ReactNode }) {
 }
 
 /**
- * Who this coworker is, beside a conversation with it.
- *
- * A card, not a control panel: the panel answers "who am I talking to" — avatar, name, role — and
- * everything that changes the coworker lives in its own dialog, opened from the one button here.
- * It used to duplicate that dialog's whole surface (edit form, tokens, grants, delete), which made
- * two places to maintain and a sidebar that scrolled past the conversation it sat beside.
+ * Who this coworker is, beside a conversation with it — and the handful of things worth changing
+ * without leaving the conversation: its face, what it does, its model. Apps and routines are shown
+ * as they are, each a tap from where they're managed; everything else stays on the Bot's own page.
  */
 export function AgentProfile({
   agentId,
@@ -62,8 +119,6 @@ export function AgentProfile({
   /** What the panel offers about the conversation rather than the Bot, set apart below it. */
   footer?: ReactNode;
 }) {
-  /** The full dialog, opened over the chat rather than navigating away from it. */
-  const navigate = useNavigate();
   const agent = useQuery(agentQueryOptions(agentId));
 
   if (agent.isPending) {
@@ -86,60 +141,545 @@ export function AgentProfile({
   const profile = agent.data;
 
   return (
-    <div className="flex w-full flex-col gap-6 p-6">
-      <header className="flex flex-col items-center gap-3 text-center">
-        <AbstractAvatar
-          name={profile.name}
-          seed={profile.avatarSeed}
-          size={72}
-        />
-        <div className="flex w-full flex-col items-center gap-0.5">
-          <h1 className="w-full text-balance break-words font-semibold text-xl leading-tight tracking-[-0.018em]">
-            {profile.name}
-          </h1>
-          {profile.title && (
-            <p className="w-full text-balance text-sm text-muted-foreground">
-              {shownSubtitle(profile.title)}
-            </p>
-          )}
-        </div>
+    <div className="flex w-full flex-col gap-5 p-6">
+      <Hero profile={profile} />
 
-        <div className="flex flex-wrap justify-center gap-1.5">
-          <Pill>{profile.visibility === "private" ? "Private" : "Public"}</Pill>
-          {profile.systemOwned ? <Pill>System owned</Pill> : null}
-        </div>
-      </header>
-
-      {/* An inset group, with its label inside: the panel is the surface, so no card of its own. */}
-      <section className={cn(LIQUID_INSET, "grid gap-1.5 rounded-[12px] p-4")}>
-        <h2 className="font-medium text-muted-foreground text-xs">
-          What it does
-        </h2>
-        <p className="whitespace-pre-wrap text-pretty break-words text-sm leading-relaxed">
-          {profile.roleDescription}
-        </p>
-      </section>
-
-      <div className="flex flex-col gap-2">
-        <PrimaryButton
-          className="w-full"
-          onClick={() =>
-            void navigate({ search: { agent: agentId }, to: "/channel/new" })
-          }
-          size="sm"
+      <div className="grid grid-cols-2 gap-2">
+        <Link
+          className={cn(SURFACE_CARD_CLASSES.interactive, TILE)}
+          search={{ agent: agentId }}
+          to="/channel/new"
         >
-          New conversation
-        </PrimaryButton>
-        <SecondaryGlassButton asChild className="w-full" size="sm">
-          <Link params={{ agentId }} to="/bots/$agentId">
-            Open {profile.name}
-          </Link>
-        </SecondaryGlassButton>
+          <IconMessagePlus
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+          <span className="truncate font-medium text-[13px]">New chat</span>
+        </Link>
+        <Link
+          className={cn(SURFACE_CARD_CLASSES.interactive, TILE)}
+          params={{ agentId }}
+          to="/bots/$agentId"
+        >
+          <IconAdjustments
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+          <span className="truncate font-medium text-[13px]">Configure</span>
+          <IconArrowUpRight
+            aria-hidden
+            className="-ml-1 size-3.5 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+        </Link>
       </div>
+
+      <InstructionsCard profile={profile} />
+      <ModelCard profile={profile} />
+      <AppsSection agentId={agentId} />
+      <RoutinesSection agentId={agentId} />
+
       {footer ? (
         // Space, not a rule: what follows is about the conversation and stands apart by its gap.
         <div className="pt-2">{footer}</div>
       ) : null}
     </div>
+  );
+}
+
+/** The Bot's face, name and subtitle. The face opens the avatar designer. */
+function Hero({ profile }: { profile: Bot }) {
+  const saved = useBotAvatarStyle(profile.avatarSeed);
+  const derived = useMemo(
+    () => avatarFromSeed(profile.avatarSeed),
+    [profile.avatarSeed],
+  );
+  const design: BotAvatarDesign = saved ?? {
+    shape: derived.shape as BotAvatarDesign["shape"],
+    color: derived.color as BotAvatarDesign["color"],
+    finish: derived.finish as BotAvatarDesign["finish"],
+    eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
+    topper: derived.topper as BotAvatarDesign["topper"],
+  };
+
+  return (
+    <header className="flex flex-col items-center gap-3 text-center">
+      <Popover>
+        <PopoverTrigger
+          aria-label="Customize avatar"
+          className={cn(
+            LIQUID_FOCUS,
+            "group/avatar relative grid size-[72px] shrink-0 place-items-center rounded-full",
+            "transition-transform duration-150 ease-out hover:scale-[1.03] active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:scale-100",
+          )}
+          type="button"
+        >
+          <AbstractAvatar
+            name={profile.name}
+            seed={profile.avatarSeed}
+            size={72}
+          />
+          {/* The pencil says it can be pressed; it sits on the popover colour so it reads on any face. */}
+          <span
+            aria-hidden
+            className="absolute right-0.5 bottom-0.5 grid size-5 place-items-center rounded-full bg-popover text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_12%,transparent),0_1px_3px_rgb(0_0_0/0.18)] transition-colors group-hover/avatar:text-foreground"
+          >
+            <IconPencil className="size-2.5" stroke={2.25} />
+          </span>
+        </PopoverTrigger>
+        <PopoverContent
+          align="center"
+          className="w-[320px] gap-3 rounded-[20px] p-3"
+          side="bottom"
+          sideOffset={10}
+        >
+          <PopoverTitle className="px-0.5 font-semibold text-[13px] tracking-[-0.005em]">
+            Avatar
+          </PopoverTitle>
+          <BotAvatarDesigner
+            onChange={(next) => saveBotAvatarStyle(profile.avatarSeed, next)}
+            value={design}
+          />
+        </PopoverContent>
+      </Popover>
+
+      <div className="flex w-full flex-col items-center gap-0.5">
+        <h1 className="w-full text-balance break-words font-semibold text-[18px] leading-[24px] tracking-[-0.018em]">
+          {profile.name}
+        </h1>
+        {profile.title ? (
+          <p className="w-full text-balance text-[13px] text-muted-foreground">
+            {shownSubtitle(profile.title)}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-1.5">
+        <Pill>{profile.visibility === "private" ? "Private" : "Public"}</Pill>
+        {profile.systemOwned ? <Pill>System owned</Pill> : null}
+      </div>
+    </header>
+  );
+}
+
+/** What the Bot does, read in place and edited in place by whoever may manage it. */
+function InstructionsCard({ profile }: { profile: Bot }) {
+  const update = useMutation(updateAgentMutationOptions(queryClient));
+  const [draft, setDraft] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const editing = draft !== null;
+  const text = profile.roleDescription.trim();
+  // Roughly five lines at the panel's width; past that it clamps and offers the rest.
+  const long = text.length > 260 || text.split("\n").length > 5;
+
+  const save = async () => {
+    if (draft === null) return;
+    const next = draft.trim();
+    if (!next || next === text) {
+      setDraft(null);
+      return;
+    }
+    try {
+      await update.mutateAsync({
+        agentId: profile.id,
+        input: profileUpdateInput(profile, { roleDescription: next }),
+      });
+      setDraft(null);
+    } catch {
+      // The error stays on screen under the field; the draft stays so nothing typed is lost.
+    }
+  };
+
+  return (
+    <SurfaceCard className="flex flex-col gap-2 p-4">
+      <div className="flex h-6 items-center justify-between gap-2">
+        <h2 className={LABEL}>Instructions</h2>
+        {profile.canManage && !editing ? (
+          <Button
+            className="-mr-2 text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              update.reset();
+              setDraft(profile.roleDescription);
+            }}
+            size="xs"
+            variant="ghost"
+          >
+            Edit
+          </Button>
+        ) : null}
+      </div>
+
+      {editing ? (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <Textarea
+            aria-label="Instructions"
+            autoFocus
+            className="min-h-28 text-[13px] leading-relaxed"
+            disabled={update.isPending}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setDraft(null);
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                void save();
+              }
+            }}
+            value={draft}
+          />
+          {update.error ? (
+            <p className="text-[12px] text-destructive" role="alert">
+              {update.error.message}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-1.5">
+            <Button
+              disabled={update.isPending}
+              onClick={() => setDraft(null)}
+              size="sm"
+              variant="ghost"
+            >
+              Cancel
+            </Button>
+            <PrimaryButton
+              disabled={update.isPending || !draft.trim()}
+              size="sm"
+              type="submit"
+            >
+              {update.isPending ? "Saving…" : "Save"}
+            </PrimaryButton>
+          </div>
+        </form>
+      ) : (
+        <div className="flex flex-col items-start gap-1">
+          <p
+            className={cn(
+              "whitespace-pre-wrap text-pretty break-words text-[13px] leading-relaxed",
+              long && !expanded && "line-clamp-5",
+              !text && "text-muted-foreground",
+            )}
+          >
+            {text || "No instructions yet."}
+          </p>
+          {long ? (
+            <button
+              className={cn(
+                LIQUID_FOCUS,
+                "rounded-sm font-medium text-[12px] text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => setExpanded((was) => !was)}
+              type="button"
+            >
+              {expanded ? "Show less" : "Show more"}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </SurfaceCard>
+  );
+}
+
+/**
+ * The model the Bot starts new conversations on, from the composer's catalogue. Kept in this
+ * browser (`lib/settings/bot-models.ts`), as the New Bot sheet keeps it.
+ */
+function ModelCard({ profile }: { profile: Bot }) {
+  const catalogue = useQuery({
+    ...modelCatalogueQueryOptions(),
+    enabled: profile.builtIn,
+  }).data;
+  const pick = useBotModel(profile.id);
+  if (!profile.builtIn || !catalogue?.choosable) return null;
+
+  const current =
+    catalogue.models.find((option) => option.id === pick?.model) ??
+    catalogue.models.find((option) => option.id === catalogue.default);
+
+  return (
+    <SurfaceCard className="flex items-center justify-between gap-3 py-2 pr-2 pl-4">
+      <label className={LABEL} htmlFor="agent-profile-model">
+        Model
+      </label>
+      <Select
+        onValueChange={(next) =>
+          saveBotModel(profile.id, {
+            model: next === catalogue.default ? null : String(next),
+            effort: null,
+          })
+        }
+        value={current?.id ?? catalogue.default}
+      >
+        <SelectTrigger
+          className="min-w-0 max-w-[180px] pr-2.5"
+          id="agent-profile-model"
+          size="sm"
+          variant="pill"
+        >
+          <SelectValue>
+            {current ? (
+              <>
+                <ModelMark model={current} />
+                <span className="truncate">{current.label}</span>
+              </>
+            ) : null}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent
+          align="end"
+          alignItemWithTrigger={false}
+          className="max-h-80 w-64"
+        >
+          <SelectGroup>
+            {catalogue.models.map((option) => (
+              <SelectItem key={option.id} value={option.id}>
+                <ModelMark model={option} />
+                <span className="truncate">{option.label}</span>
+                {option.id === catalogue.default ? (
+                  <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
+                    Default
+                  </span>
+                ) : null}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </SurfaceCard>
+  );
+}
+
+/** A model's mark, or a plain cube where its maker has none vendored. */
+function ModelMark({ model }: { model: ModelOption }) {
+  return markFor(model.vendor) ? (
+    <HarnessMark
+      className="size-3.5"
+      id={model.vendor ?? null}
+      name={model.label}
+    />
+  ) : (
+    <IconCube aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+  );
+}
+
+/** A section's label and the one link that manages what's in it. */
+function SectionHeader({ title, link }: { title: string; link: ReactNode }) {
+  return (
+    <div className="flex h-6 items-center justify-between gap-2">
+      <h2 className={LABEL}>{title}</h2>
+      {link}
+    </div>
+  );
+}
+
+const SECTION_LINK = cn(
+  LIQUID_FOCUS,
+  "inline-flex items-center gap-0.5 rounded-sm font-medium text-[12px] text-muted-foreground transition-colors hover:text-foreground",
+);
+
+/** The quiet tile that stands in for an empty section, and says how to fill it. */
+const EMPTY_TILE = cn(
+  SURFACE_CARD_CLASSES.interactive,
+  TILE,
+  "col-span-2 justify-center border-dashed bg-transparent text-[12.5px] text-muted-foreground shadow-none dark:bg-transparent",
+);
+
+/** The apps this Bot was given, each as its mark and name. */
+function AppsSection({ agentId }: { agentId: string }) {
+  const apps = useQuery(botAppsQueryOptions(agentId));
+  const granted = (apps.data ?? []).filter(
+    (app) => app.granted && app.key !== "routines",
+  );
+  const shown = granted.slice(0, TILE_LIMIT);
+  const more = granted.length - shown.length;
+
+  return (
+    <section className="flex flex-col gap-2">
+      <SectionHeader
+        link={
+          <Link className={SECTION_LINK} to="/connections">
+            Manage
+            <IconArrowUpRight aria-hidden className="size-3" stroke={2} />
+          </Link>
+        }
+        title="Apps"
+      />
+      {apps.isPending ? (
+        <Loading className="grid grid-cols-2 gap-2" label="Loading apps">
+          <ShimmerBar h={48} />
+          <ShimmerBar h={48} />
+        </Loading>
+      ) : apps.error ? (
+        <InlineError
+          className="mt-0"
+          onRetry={() => void apps.refetch()}
+          retrying={apps.isFetching}
+        >
+          Couldn't load this Bot's apps.
+        </InlineError>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {shown.map((app) => (
+            <SurfaceCard className={TILE} key={app.key}>
+              <AppIcon
+                appKey={app.key}
+                logo={app.logo}
+                name={app.displayName}
+                size="sm"
+              />
+              <span
+                className="min-w-0 truncate font-medium text-[12.5px]"
+                title={app.displayName}
+              >
+                {app.displayName}
+              </span>
+            </SurfaceCard>
+          ))}
+          {more > 0 ? (
+            <Link
+              className={cn(
+                SURFACE_CARD_CLASSES.interactive,
+                TILE,
+                "justify-center text-[12.5px] text-muted-foreground",
+                shown.length % 2 === 0 && "col-span-2",
+              )}
+              params={{ agentId }}
+              to="/bots/$agentId/apps"
+            >
+              <span className="tabular-nums">{more} more</span>
+            </Link>
+          ) : null}
+          {granted.length === 0 ? (
+            <Link className={EMPTY_TILE} to="/connections">
+              <IconPlus aria-hidden className="size-3.5" stroke={2} />
+              Connect apps
+            </Link>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** This Bot's routines: what each is called, when it runs, and whether it's on. */
+function RoutinesSection({ agentId }: { agentId: string }) {
+  const routines = useQuery(routinesQueryOptions());
+  const toggle = useMutation(setRoutineEnabledMutationOptions(queryClient));
+  const mine = (routines.data?.routines ?? []).filter(
+    (routine) => routine.botId === agentId,
+  );
+  const shown = mine.slice(0, TILE_LIMIT);
+  const more = mine.length - shown.length;
+  const [adding, setAdding] = useState(false);
+  // Add routine closes the grid: a full row when it would start one, else the last row's free cell.
+  const addSpansRow = (shown.length + (more > 0 ? 1 : 0)) % 2 === 0;
+
+  return (
+    <section className="flex flex-col gap-2">
+      <SectionHeader
+        link={
+          <Link
+            className={SECTION_LINK}
+            params={{ agentId }}
+            to="/bots/$agentId/routines"
+          >
+            All
+            <IconArrowUpRight aria-hidden className="size-3" stroke={2} />
+          </Link>
+        }
+        title="Routines"
+      />
+      {routines.isPending ? (
+        <Loading className="grid grid-cols-2 gap-2" label="Loading routines">
+          <ShimmerBar h={64} />
+          <ShimmerBar h={64} />
+        </Loading>
+      ) : routines.error ? (
+        <InlineError
+          className="mt-0"
+          onRetry={() => void routines.refetch()}
+          retrying={routines.isFetching}
+        >
+          Couldn't load routines.
+        </InlineError>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {shown.map((routine) => {
+            const name = routine.title?.trim() || routine.instruction;
+            const pending =
+              toggle.isPending && toggle.variables?.id === routine.id;
+            const enabled = pending
+              ? (toggle.variables?.enabled ?? routine.enabled)
+              : routine.enabled;
+            return (
+              // The name is the link and stretches over the tile; the switch sits above it.
+              <SurfaceCard
+                className="relative flex min-w-0 flex-col gap-2 p-3 transition-colors hover:bg-card dark:hover:bg-white/[0.06]"
+                key={routine.id}
+              >
+                <Link
+                  className={cn(
+                    "line-clamp-2 break-words font-medium text-[12.5px] leading-snug outline-none",
+                    "after:absolute after:inset-0 after:rounded-[12px] focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring)",
+                    !enabled && "text-muted-foreground",
+                  )}
+                  params={{ routineId: routine.id }}
+                  to="/routines/schedules/$routineId"
+                >
+                  {name}
+                </Link>
+                <div className="mt-auto flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-[11.5px] text-muted-foreground">
+                    {routine.schedule}
+                  </span>
+                  <Switch
+                    aria-label={`${enabled ? "Pause" : "Resume"} ${name}`}
+                    checked={enabled}
+                    className="relative z-10"
+                    disabled={pending}
+                    onCheckedChange={(next) =>
+                      toggle.mutate({ id: routine.id, enabled: next })
+                    }
+                    size="sm"
+                  />
+                </div>
+              </SurfaceCard>
+            );
+          })}
+          {more > 0 ? (
+            <Link
+              className={cn(
+                SURFACE_CARD_CLASSES.interactive,
+                TILE,
+                "justify-center text-[12.5px] text-muted-foreground",
+              )}
+              params={{ agentId }}
+              to="/bots/$agentId/routines"
+            >
+              <span className="tabular-nums">{more} more</span>
+            </Link>
+          ) : null}
+          <button
+            className={cn(EMPTY_TILE, !addSpansRow && "col-span-1")}
+            onClick={() => setAdding(true)}
+            type="button"
+          >
+            <IconPlus aria-hidden className="size-3.5" stroke={2} />
+            Add routine
+          </button>
+        </div>
+      )}
+      <NewRoutineDialog
+        agentId={agentId}
+        onOpenChange={setAdding}
+        open={adding}
+      />
+    </section>
   );
 }
