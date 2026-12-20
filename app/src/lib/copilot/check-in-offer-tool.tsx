@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { SurfaceCard } from "@/components/layout/page-parts";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -139,12 +140,12 @@ export function CheckInOfferCard({
     );
 
   return (
-    <div
-      className="my-2 flex w-full max-w-2xl flex-col gap-3 rounded-xl border border-border p-4"
+    <SurfaceCard
+      className="my-2 flex w-full max-w-2xl flex-col gap-3 p-4"
       data-check-in-offer={toolCallId}
     >
       <div className="flex items-start gap-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-foreground/[0.05] text-muted-foreground dark:bg-white/[0.07]">
           <IconRadar aria-hidden className="size-4" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -216,6 +217,6 @@ export function CheckInOfferCard({
           {create.isPending ? "Turning on…" : "Turn on"}
         </Button>
       </div>
-    </div>
+    </SurfaceCard>
   );
 }

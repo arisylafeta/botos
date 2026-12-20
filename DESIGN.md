@@ -5,7 +5,7 @@ BotOS is a self-hosted, multi-agent workspace for builders and power users. The 
 
 ## Surfaces
 - **Web workspace (`app/`):** Tokens in [app/src/theme.css](app/src/theme.css) and [app/src/liquid.css](app/src/liquid.css); conversation surfaces in [app/src/components/channels/chat-liquid.css](app/src/components/channels/chat-liquid.css).
-- **Vendored WebGL kit (`app/src/components/liquid-glass/`):** Untouched MIT upstream. Customize only via props, `className`, CSS variables, or wrappers in `app/src/components/liquid/`.
+- **Glass primitives (`app/src/components/liquid/`):** Pure CSS frosted glass (`.liquid-btn-glass`, `.liquid-float`, `.liquid-field`) plus thin React wrappers. The vendored WebGL2 `liquid-glass/` kit has been retired; do not reintroduce canvas glass.
 - **Avatars (`packages/avatars/`):** Free-floating 5B matte-3D / Liquid Glass SVGs (no circular avatar frames).
 
 ## Shape and type
@@ -21,7 +21,7 @@ BotOS is a self-hosted, multi-agent workspace for builders and power users. The 
 
 ## Liquid Glass & Dropdown Legibility Rules
 1. **Glass only on floating chrome:** Apply blur, specular edge highlights (`inset 0 1px 0`), and depth shadows to floating controls (top header pills, composer, popovers, dropdowns, dialogs). Never smear glass across static content panes or stack glass-on-glass.
-2. **Dense Regular glass for text menus:** Popovers and dropdowns over text must use **high tint opacity** (`86%–92%` in dark, `84%–88%` in light) + strong blur (`24px–32px`) + `saturate(160%–180%)` + `1px` specular rim + deep shadow (`0 16px 40px rgb(0 0 0 / 0.55)`). Background text must never bleed through or visually collide with menu labels.
+2. **Frosted float glass for text menus:** Popovers, dropdowns, selects and comboboxes (`.liquid-float`) use **`66%–72%` tint opacity** over `blur(28px) saturate(180%)` + `1px` specular rim + deep shadow (`0 16px 40px rgb(0 0 0 / 0.55)`). Background text must never bleed through or visually collide with menu labels.
 3. **Scroll fade under floating chrome:** Scrolling transcripts and lists must use a soft `mask-image` fade under floating header/footer pills so text dissolves cleanly instead of clipping hard behind glass.
 4. **User-controllable Glass & Shimmer:** Expose Appearance settings for **Glass intensity** (`Matte`, `Subtle` default, `Liquid`) and **Shimmer / ambient glow** (off to high) via root CSS variables, and honor `prefers-reduced-transparency` / `prefers-reduced-motion`.
 
@@ -39,10 +39,10 @@ BotOS is a self-hosted, multi-agent workspace for builders and power users. The 
 ## Do not
 - **No harsh blue focus borders on inputs:** Use liquid specular rim highlights + subtle glass lift (`liquid-field` / `chat-glass-focus`) instead of a hard blue outline ring.
 - **No big ambient background gradients** by default. Heavy 4-corner radial washes muddy dark mode and distract from avatars and content.
-- **No low-opacity (`<80%`) dropdowns or popovers** over scrolling text.
+- **No under-frosted (`<66%` tint or `<28px` blur) dropdowns or popovers** over scrolling text.
 - **No rectangular buttons** where circles or pills belong.
 - **No oversized sidebar rows or stacked glass-on-glass.**
-- **No edits inside `app/src/components/liquid-glass/`.**
+- **No WebGL/canvas glass.** The `liquid-glass/` kit is retired; all glass is CSS in `app/src/liquid.css`.
 
 ## Approved reference screens
 - **Grok Bot dark desktop workspace** (saved in design session): Reference for neutral dark canvas, compact sidebar density, `Hidden Bots` footer section, floating pill header with scroll fade, pill composer, and circular icon buttons.
@@ -57,3 +57,4 @@ BotOS is a self-hosted, multi-agent workspace for builders and power users. The 
 ## Decisions log
 - **2026-12-18 (3):** Agent replies render as open prose directly on the canvas (no bubble); user messages stay in dark charcoal pills; chat text scale reduced from `16px` (`text-base`) to `14px` (`text-sm`).
 - **2026-12-18 (Single-Pane Grok Bot Overhaul):** Replaced the double-pane floating inset card shell with a full-bleed edge-to-edge split layout (`bg-sidebar` + `border-r border-sidebar-border/60` + `bg-background` canvas); switched default Light (`#f6f6f7` sidebar / `#ffffff` canvas) and Dark (`#0a0a0c` sidebar / `#101013` canvas) tokens to crisp Grok Bot neutrals with `#3291FF` accent; collapsed the tall 7-row sidebar footer card into a single-row bottom bar (`AccountMenu` + circular `Workspace / Apps` dense-glass dropdown with attention/recording indicator + circular `/settings` quick-link); fixed `GlassInput` WebGL pill shadow clipping during search expand; and updated chat bubbles to high-contrast dark charcoal user pills (`#18181b` light / `#26262b` dark) paired with soft matte neutral bot cards (`#f3f3f5` light / `#18181c` dark).
+- **2026-12-20 (Design-system consolidation):** Retired the WebGL2 `liquid-glass/` kit in favour of pure CSS frosted glass; float surfaces documented at `66%–72%` tint + `blur(28px) saturate(180%)`; `SelectTrigger variant="pill"`, `GlassIconButton tone="primary"`, and Combobox/Popover radii aligned with Select/DropdownMenu (`12px` panel, `8px` items).

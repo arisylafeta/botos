@@ -19,6 +19,7 @@ import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { seedMessage } from "@/components/channels/transcript-messages";
+import { GlassIconButton } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
 import { useBotTakesModelChoice } from "@/lib/bot-agents/queries";
@@ -214,14 +215,13 @@ function NewConversation({ composition }: { composition: string }) {
       />
       {hasNoBots ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-          <button
+          <GlassIconButton
             aria-label="Create a new Bot"
-            className="liquid-btn-glass liquid-press flex size-14 items-center justify-center rounded-full text-foreground"
+            className="size-14 text-foreground"
+            icon={<IconPlus className="size-6" stroke={1.75} />}
             onClick={() => setCreatingBot(true)}
-            type="button"
-          >
-            <IconPlus className="size-6" stroke={1.75} />
-          </button>
+            size="md"
+          />
           <div className="max-w-xs space-y-1">
             <p className="font-medium text-base tracking-[-0.01em]">
               Create your first Bot

@@ -1,9 +1,15 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { IconBrain, IconChevronDown, IconCube } from "@tabler/icons-react";
+import {
+  IconBrain,
+  IconChevronDown,
+  IconCube,
+  IconSearch,
+} from "@tabler/icons-react";
 import { useRef } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
+import { Button } from "@/components/ui/button";
 import {
   Combobox,
   ComboboxContent,
@@ -12,6 +18,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
+import { InputGroupAddon } from "@/components/ui/input-group";
 import {
   Popover,
   PopoverContent,
@@ -216,7 +223,7 @@ function ModelPill({
       </ComboboxPrimitive.Trigger>
       <ComboboxContent
         align="start"
-        className="flex w-72 min-w-0 flex-col rounded-[12px]! p-1.5 *:data-[slot=input-group]:m-0! *:data-[slot=input-group]:mb-1!"
+        className="flex w-72 min-w-0 flex-col"
         // After a pick, the message box, where the person goes next; otherwise back to the trigger.
         finalFocus={() => {
           const toMessage = picked.current;
@@ -227,24 +234,21 @@ function ModelPill({
         sideOffset={8}
       >
         <ComboboxInput
-          // With no trigger, the end addon is empty but still took room: the field's fill stopped
-          // short of its right edge in dark mode.
-          className="h-8 [&_[data-slot=input-group-addon]:empty]:hidden"
+          aria-label="Search models"
           placeholder="Search models"
           showTrigger={false}
-        />
+        >
+          <InputGroupAddon align="inline-start">
+            <IconSearch aria-hidden className="size-3.5" />
+          </InputGroupAddon>
+        </ComboboxInput>
         <ComboboxEmpty>No models match.</ComboboxEmpty>
         <ComboboxList
           aria-label="Models"
-          className="max-h-[min(20rem,calc(var(--available-height)-3.5rem))] p-0"
+          className="max-h-[min(20rem,calc(var(--available-height)-3.5rem))]"
         >
           {(model: ModelOption) => (
-            <ComboboxItem
-              // `pl` only: the item keeps its own right padding, where the check sits.
-              className="min-h-8 gap-2 rounded-[8px] pl-2 text-[13px]"
-              key={model.id}
-              value={model}
-            >
+            <ComboboxItem key={model.id} value={model}>
               <ModelMark model={model} />
               <span className="min-w-0 truncate">{model.label}</span>
               {model.id === catalogue.default ? <DefaultTag /> : null}
@@ -316,13 +320,14 @@ function EffortPill({
           <PopoverTitle className="text-[13px]">Thinking</PopoverTitle>
           {selected.defaultEffort === undefined && effort !== null ? (
             // Nothing says which level is the model's default, so it gets its own way back to it.
-            <button
-              className="rounded-full px-1.5 text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+            <Button
+              className="text-muted-foreground"
               onClick={() => pick(null)}
-              type="button"
+              size="xs"
+              variant="ghost"
             >
               Use default
-            </button>
+            </Button>
           ) : (
             <span className="text-[12px] text-muted-foreground">{label}</span>
           )}

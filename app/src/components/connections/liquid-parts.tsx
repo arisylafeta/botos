@@ -5,7 +5,6 @@ import {
   IconDots,
   IconInfoCircle,
   IconRefresh,
-  IconSearch,
 } from "@tabler/icons-react";
 import type * as React from "react";
 import { useEffect, useState } from "react";
@@ -18,11 +17,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
 /**
@@ -355,39 +349,6 @@ export function DelayedShimmer({
  */
 export const PRESSABLE_CARD =
   "liquid-card liquid-press liquid-focus rounded-card border-hairline transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed";
-
-/**
- * The search over a list: the shared field (`ui/input-group`) with its glyph inside. The label is
- * the accessible name; the placeholder repeats it unless another is given.
- */
-export function SearchField({
-  className,
-  label,
-  onChange,
-  placeholder,
-  value,
-}: {
-  className?: string;
-  label: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  value: string;
-}) {
-  return (
-    <InputGroup className={className}>
-      <InputGroupAddon>
-        <IconSearch aria-hidden="true" />
-      </InputGroupAddon>
-      <InputGroupInput
-        aria-label={label}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder ?? label}
-        type="text"
-        value={value}
-      />
-    </InputGroup>
-  );
-}
 
 export interface RowAction {
   /** The button's words, and the menu item's. */

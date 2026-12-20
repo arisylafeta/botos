@@ -5,7 +5,6 @@ import * as React from "react";
 import {
   DelayedShimmer,
   InlineNotice,
-  SearchField,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
@@ -14,7 +13,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { ShimmerBar } from "@/components/liquid";
+import { SearchField, ShimmerBar } from "@/components/liquid";
 import {
   type ConnectInNewTab,
   useConnectInNewTab,
@@ -274,9 +273,9 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
         ) : null}
 
         <SearchField
+          aria-label="Search apps"
           className="mt-3"
-          label="Search apps"
-          onChange={setSearch}
+          onValueChange={setSearch}
           placeholder="Search by app name"
           value={search}
         />

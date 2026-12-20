@@ -7,7 +7,7 @@ import { createContext, type ReactNode, useContext, useState } from "react";
 import AgentOrb from "@/components/agents/orb/agent-orb";
 import { BrandName } from "@/components/edition/brand-name";
 import { PrimaryButton } from "@/components/liquid";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -219,18 +219,17 @@ export function OnboardingFrame({
           ) : null}
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-end">
             {index > 0 ? (
-              <button
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "lg" }),
-                  "text-sm hidden rounded-full pr-4 pl-2.5 font-medium text-muted-foreground hover:text-foreground lg:order-first lg:mr-auto lg:-ml-2.5 lg:inline-flex",
-                )}
+              <Button
+                className="hidden rounded-full pr-4 pl-2.5 font-medium text-muted-foreground text-sm hover:text-foreground lg:order-first lg:mr-auto lg:-ml-2.5 lg:inline-flex"
                 data-onboarding-back="desktop"
                 onClick={onBack}
+                size="lg"
                 type="button"
+                variant="ghost"
               >
                 <IconChevronLeft className="size-4" stroke={1.75} />
                 Back
-              </button>
+              </Button>
             ) : null}
             {/*
              * The one bold thing on the screen: CSS tinted glass (`PrimaryButton`), not the kit's
@@ -265,19 +264,20 @@ export function OnboardingFrame({
               {primary.label}
             </PrimaryButton>
             {secondary ? (
-              <button
+              <Button
                 className={cn(
                   // Quiet beside the primary.
-                  buttonVariants({ variant: "ghost", size: "lg" }),
                   shape,
                   "font-medium text-muted-foreground hover:text-foreground lg:min-w-0",
                 )}
                 data-onboarding-secondary=""
                 onClick={secondary.onClick}
+                size="lg"
                 type="button"
+                variant="ghost"
               >
                 {secondary.label}
-              </button>
+              </Button>
             ) : reserveSecondary ? (
               <div
                 aria-hidden

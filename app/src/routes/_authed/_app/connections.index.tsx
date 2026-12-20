@@ -12,8 +12,6 @@ import {
   DelayedShimmer,
   InlineNotice,
   type PillTone,
-  PRESSABLE_CARD,
-  SearchField,
   StatusDot,
   StatusPill,
 } from "@/components/connections/liquid-parts";
@@ -22,12 +20,17 @@ import {
   useDirectoryAdd,
 } from "@/components/connections/use-directory-add";
 import {
+  SURFACE_CARD_CLASSES,
+  SurfaceCard,
+} from "@/components/layout/page-parts";
+import {
   PageEmpty,
   PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
 import {
+  SearchField,
   SecondaryGlassButton,
   SegmentedTabs,
   ShimmerBar,
@@ -609,9 +612,9 @@ function RouteComponent() {
             {/* The search, and beside it the filter, on one line; stacked on a phone. */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <SearchField
+                aria-label="Search connections"
                 className="sm:flex-1"
-                label="Search connections"
-                onChange={setSearch}
+                onValueChange={setSearch}
                 placeholder={
                   directoryOn
                     ? "Search your apps and the app directory"
@@ -793,8 +796,10 @@ const ROW = "min-h-[52px] gap-3 px-3 py-2 text-left max-md:min-h-14";
  * One app card, two across: the same quiet plate a `PageRows` group sits on, so the cards and the
  * grouped lists read as one material.
  */
-const CARD =
-  "flex min-h-[60px] min-w-0 items-center gap-3 rounded-[14px] border border-foreground/[0.07] bg-card/85 px-3 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none";
+const CARD = cn(
+  SURFACE_CARD_CLASSES.default,
+  "flex min-h-[60px] min-w-0 items-center gap-3 px-3 py-2.5",
+);
 
 /** The press on a card: a small glass pill, App Store's "Get". */
 const CARD_BUTTON = "h-7 min-w-[60px] px-3 text-[12px]";
@@ -1096,7 +1101,7 @@ function DirectorySetupCard({
   const broken = onRetry !== undefined;
   return (
     <section className="mt-6">
-      <div className="flex items-center gap-4 rounded-[16px] border border-foreground/[0.07] bg-card/85 px-4 py-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] max-sm:flex-wrap dark:bg-white/[0.04] dark:shadow-none">
+      <SurfaceCard className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap">
         <div aria-hidden="true" className="flex shrink-0 -space-x-1.5">
           {TEASER_APPS.map((slug) => (
             <AppIcon
@@ -1136,7 +1141,7 @@ function DirectorySetupCard({
             <Link to="/settings/setup">{broken ? "Open Setup" : "Set up"}</Link>
           </SecondaryGlassButton>
         </div>
-      </div>
+      </SurfaceCard>
     </section>
   );
 }
@@ -1211,8 +1216,8 @@ function ConnectionItem({
   return (
     <Item
       className={cn(
-        "@container/tile min-h-[60px] min-w-0 flex-nowrap gap-3 rounded-[14px] px-3 py-2.5 text-left",
-        PRESSABLE_CARD,
+        SURFACE_CARD_CLASSES.interactive,
+        "@container/tile min-h-[60px] min-w-0 flex-nowrap gap-3 px-3 py-2.5 text-left",
       )}
       data-testid={`account-${row.key}`}
       render={

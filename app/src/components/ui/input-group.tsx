@@ -6,17 +6,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 /*
- * The group is the one `liquid-field`: it takes the fill, the hairline and (through `:has(:focus-visible)`
- * in liquid.css) the focus ring. The control inside is stripped to text, so there is never a field
- * inside a field. The height is a variable so that a caller's `h-8` replaces both breakpoints at once.
+ * The group is the one `liquid-field`: it takes `ui/input`'s frosted surface (translucent card fill,
+ * hairline, top specular inset) and (through `:has(:focus-visible)` in liquid.css) the focus lift.
+ * The control inside is stripped to text, so there is never a field inside a field. Inside a
+ * combobox popup, which is already frosted, it drops to a crisp, quiet inset well instead of
+ * stacking glass on glass. The height is a variable so that a caller's `h-8` replaces both
+ * breakpoints at once.
  */
+const FROSTED =
+  "border border-foreground/[0.09] bg-card/65 shadow-[inset_0_1px_0_rgb(255_255_255/0.65),0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-md dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_3px_rgb(0_0_0/0.2)]";
+const INSET_IN_FLOAT =
+  "in-data-[slot=combobox-content]:rounded-[8px] in-data-[slot=combobox-content]:border-foreground/[0.07] in-data-[slot=combobox-content]:bg-foreground/[0.035] in-data-[slot=combobox-content]:shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.05)] in-data-[slot=combobox-content]:backdrop-blur-none in-data-[slot=combobox-content]:focus-within:border-foreground/[0.14] in-data-[slot=combobox-content]:focus-within:bg-foreground/[0.05] in-data-[slot=combobox-content]:focus-within:shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.05),0_0_0_3px_color-mix(in_oklch,var(--foreground)_5%,transparent)] in-data-[slot=combobox-content]:focus-within:transform-none dark:in-data-[slot=combobox-content]:border-white/[0.08] dark:in-data-[slot=combobox-content]:bg-white/[0.045] dark:in-data-[slot=combobox-content]:shadow-[inset_0_1px_1.5px_rgb(0_0_0/0.25)] dark:in-data-[slot=combobox-content]:focus-within:border-white/[0.16] dark:in-data-[slot=combobox-content]:focus-within:bg-white/[0.07]";
 function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-group"
       role="group"
       className={cn(
-        "liquid-field group/input-group relative flex h-(--input-group-height) w-full min-w-0 items-center [--input-group-height:--spacing(10)] in-data-[slot=combobox-content]:border-hairline in-data-[slot=combobox-content]:shadow-none has-disabled:opacity-50 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto md:[--input-group-height:--spacing(9)] has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-2 has-[>[data-align=inline-start]]:[&>input]:pl-2",
+        "liquid-field group/input-group relative flex h-(--input-group-height) w-full min-w-0 items-center [--input-group-height:--spacing(10)] has-disabled:opacity-50 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto md:[--input-group-height:--spacing(9)] has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-2 has-[>[data-align=inline-start]]:[&>input]:pl-2",
+        FROSTED,
+        INSET_IN_FLOAT,
         className,
       )}
       {...props}
@@ -124,7 +133,7 @@ function InputGroupInput({
     <Input
       data-slot="input-group-control"
       className={cn(
-        "h-auto flex-1 self-stretch rounded-none border-0 bg-transparent shadow-none disabled:opacity-100 md:h-auto",
+        "h-auto flex-1 self-stretch rounded-none border-0 bg-transparent shadow-none backdrop-blur-none transform-none focus-visible:bg-transparent focus-visible:shadow-none disabled:opacity-100 md:h-auto dark:bg-transparent dark:shadow-none dark:focus-visible:bg-transparent",
         className,
       )}
       {...props}

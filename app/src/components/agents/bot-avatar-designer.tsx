@@ -1,6 +1,7 @@
 import { IconDice5 } from "@tabler/icons-react";
 import { BotAvatar } from "botos-avatars";
 import type { ReactNode } from "react";
+import { GlassIconButton } from "@/components/liquid";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
@@ -117,15 +118,13 @@ export function BotAvatarDesigner({
           theme={theme}
           topper={value.topper}
         />
-        <button
+        <GlassIconButton
           aria-label="Randomize avatar"
-          className="liquid-btn-glass absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded-full text-foreground/75 transition-transform hover:text-foreground active:scale-95"
+          className="absolute top-2 right-2 size-7 text-foreground/75"
+          icon={<IconDice5 aria-hidden className="size-3.5" stroke={1.75} />}
           onClick={handleRandomize}
           title="Randomize"
-          type="button"
-        >
-          <IconDice5 aria-hidden className="size-3.5" stroke={1.75} />
-        </button>
+        />
       </div>
 
       <Row label="Shape">

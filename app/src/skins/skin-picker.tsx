@@ -60,10 +60,7 @@ export function SkinPicker() {
             }}
             value={skin}
           >
-            <SelectTrigger
-              aria-label="Skin"
-              className="h-8! w-48 rounded-full border border-foreground/[0.08] bg-card/90 px-3.5 text-[13px] font-medium shadow-xs hover:bg-foreground/[0.06] dark:bg-secondary/90"
-            >
+            <SelectTrigger aria-label="Skin" className="w-48" variant="pill">
               <SelectValue>{SKINS[skin].name}</SelectValue>
             </SelectTrigger>
             <SelectContent align="end" alignItemWithTrigger={false}>
