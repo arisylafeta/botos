@@ -44,7 +44,7 @@
   --sidebar-accent-foreground: #221833;
   --sidebar-border: rgb(118 58 148 / 11%);
   --sidebar-ring: #0ea5e9;
-  --glass-float-fill: rgb(252 250 255 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
   --glass-hairline: rgb(118 58 148 / 12%);
 }
 
@@ -84,7 +84,7 @@
   --sidebar-accent-foreground: #f4eefc;
   --sidebar-border: rgb(255 126 219 / 12%);
   --sidebar-ring: #36f9f6;
-  --glass-float-fill: rgb(42 36 61 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
   --glass-hairline: rgb(255 126 219 / 14%);
 }
 
@@ -163,7 +163,7 @@
   --sidebar-accent-foreground: #1e2030;
   --sidebar-border: rgb(30 32 48 / 10%);
   --sidebar-ring: #3760bf;
-  --glass-float-fill: rgb(248 248 251 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="tokyo-night"].dark {
@@ -202,7 +202,7 @@
   --sidebar-accent-foreground: #c0caf5;
   --sidebar-border: rgb(122 162 247 / 10%);
   --sidebar-ring: #7aa2f7;
-  --glass-float-fill: rgb(31 35 53 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 /* ── 3. Catppuccin Mocha / Latte ───────────────────────────────────────────────────────────────── */
@@ -243,7 +243,7 @@
   --sidebar-accent-foreground: #4c4f69;
   --sidebar-border: rgb(76 79 105 / 10%);
   --sidebar-ring: #7287fd;
-  --glass-float-fill: rgb(245 247 250 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="catppuccin-mocha"].dark {
@@ -282,7 +282,7 @@
   --sidebar-accent-foreground: #cdd6f4;
   --sidebar-border: rgb(205 214 244 / 9%);
   --sidebar-ring: #b4befe;
-  --glass-float-fill: rgb(42 42 60 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 /* ── 4. Dracula / Dracula Alabaster ────────────────────────────────────────────────────────────── */
@@ -323,7 +323,7 @@
   --sidebar-accent-foreground: #282a36;
   --sidebar-border: rgb(40 42 54 / 9%);
   --sidebar-ring: #db2777;
-  --glass-float-fill: rgb(251 251 253 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="dracula"].dark {
@@ -362,7 +362,7 @@
   --sidebar-accent-foreground: #f8f8f2;
   --sidebar-border: rgb(189 147 249 / 10%);
   --sidebar-ring: #ff79c6;
-  --glass-float-fill: rgb(52 55 70 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 /* ── 5. Nord Polar Night / Nord Snow Storm ─────────────────────────────────────────────────────── */
@@ -403,7 +403,7 @@
   --sidebar-accent-foreground: #2e3440;
   --sidebar-border: rgb(46 52 64 / 10%);
   --sidebar-ring: #5e81ac;
-  --glass-float-fill: rgb(248 250 252 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="nord"].dark {
@@ -442,7 +442,7 @@
   --sidebar-accent-foreground: #eceff4;
   --sidebar-border: rgb(216 222 233 / 10%);
   --sidebar-ring: #81a1c1;
-  --glass-float-fill: rgb(53 60 74 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 /* ── 6. One Dark Pro / One Light ───────────────────────────────────────────────────────────────── */
@@ -483,7 +483,7 @@
   --sidebar-accent-foreground: #282c34;
   --sidebar-border: rgb(40 44 52 / 9%);
   --sidebar-ring: #4078f2;
-  --glass-float-fill: rgb(255 255 255 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="one-dark-pro"].dark {
@@ -522,7 +522,7 @@
   --sidebar-accent-foreground: #e5e9f0;
   --sidebar-border: rgb(171 178 191 / 10%);
   --sidebar-ring: #61afef;
-  --glass-float-fill: rgb(50 56 68 / 86%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 /* ── 7. Gruvbox Dark / Gruvbox Light ───────────────────────────────────────────────────────────── */
@@ -563,7 +563,7 @@
   --sidebar-accent-foreground: #3c3836;
   --sidebar-border: rgb(60 56 54 / 12%);
   --sidebar-ring: #b57614;
-  --glass-float-fill: rgb(249 245 215 / 88%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }
 
 :root[data-skin="gruvbox"].dark {
@@ -602,5 +602,5 @@
   --sidebar-accent-foreground: #ebdbb2;
   --sidebar-border: rgb(235 219 178 / 10%);
   --sidebar-ring: #fabd2f;
-  --glass-float-fill: rgb(60 56 54 / 88%);
+  --glass-float-fill: color-mix(in srgb, var(--popover) 68%, transparent);
 }

@@ -35,7 +35,7 @@ function ItemSeparator({
 }
 
 const itemVariants = cva(
-  "group/item flex w-full flex-wrap items-center rounded-row border border-transparent text-sm transition-[background-color,scale] duration-fast ease-out outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50 [a]:hover:bg-surface-hover [a]:active:bg-surface-pressed [a]:active:duration-instant [button]:hover:bg-surface-hover [button]:active:bg-surface-pressed [button]:active:duration-instant",
+  "group/item flex w-full flex-wrap items-center rounded-[10px] text-[13px] transition-[background-color,scale] duration-fast ease-out outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50 [a]:hover:bg-foreground/[0.04] [a]:active:bg-foreground/[0.06] [a]:active:duration-instant [button]:hover:bg-foreground/[0.04] [button]:active:bg-foreground/[0.06] [button]:active:duration-instant data-[interactive]:hover:bg-foreground/[0.04] data-[interactive]:active:bg-foreground/[0.06] data-[interactive]:active:duration-instant",
   {
     variants: {
       variant: {
@@ -44,13 +44,12 @@ const itemVariants = cva(
         muted: "liquid-inset",
       },
       /*
-       * A row: 12px in from every edge and 12px between media, text and actions, at least 48px
-       * tall (56px on a phone, for the thumb). Inside `PageRows` the card adds 4px, so text still
-       * starts 16px from the card's edge.
+       * macOS System Settings row geometry: 14px horizontal padding, 10px vertical padding,
+       * 12px gap between media, text and actions, at least 44px tall (48px on mobile).
        */
       size: {
-        default: "min-h-12 gap-3 px-3 py-3 max-md:min-h-14",
-        sm: "min-h-12 gap-3 px-3 py-3 max-md:min-h-14",
+        default: "min-h-[44px] gap-3 px-3.5 py-2.5 max-md:min-h-12",
+        sm: "min-h-[44px] gap-3 px-3.5 py-2.5 max-md:min-h-12",
         xs: "gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0",
       },
     },
@@ -91,8 +90,8 @@ const itemMediaVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        // A 32px tile behind a 16px glyph, so a column of rows reads as a column of marks.
-        icon: "liquid-inset size-8 rounded-sm text-muted-foreground group-data-[size=xs]/item:size-6 [&_svg:not([class*='size-'])]:size-4",
+        // A 26px macOS squircle badge behind a 14.5px glyph.
+        icon: "size-[26px] rounded-[7px] bg-foreground/[0.07] text-foreground/75 group-data-[size=xs]/item:size-6 [&_svg:not([class*='size-'])]:size-[14.5px]",
         image:
           "size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover",
       },
@@ -172,7 +171,7 @@ function ItemTitle({
         // `min-w-0 max-w-full`: a long title gives way instead of pushing the row wide. It is a flex
         // row (an icon or a badge sits beside the words), where `line-clamp` does nothing, so its
         // words are wrapped in a `truncate` span here and end in an ellipsis on their own.
-        "flex w-fit max-w-full min-w-0 items-center gap-2 text-sm leading-snug font-medium underline-offset-4",
+        "flex w-fit max-w-full min-w-0 items-center gap-2 text-[13px] leading-[18px] font-medium tracking-[-0.006em] underline-offset-4",
         className,
       )}
       {...props}
@@ -188,7 +187,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="item-description"
       className={cn(
         // A size below the title, so the two lines read as a label and its detail rather than two labels.
-        "line-clamp-2 text-left text-xs font-normal text-muted-foreground max-sm:text-sm [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "line-clamp-2 text-left text-[11.5px] leading-[15px] font-normal text-muted-foreground/85 max-sm:text-[13px] [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}

@@ -190,14 +190,15 @@ export function SettingsSidebar({
   );
   return (
     <Sidebar variant="sidebar" {...props}>
-      {/* Matched to the app sidebar's header, as Admin's is. See admin-sidebar.tsx. */}
-      <SidebarHeader className="h-12 p-2">
+      {/* Compact macOS System Settings header */}
+      <SidebarHeader className="h-11 justify-center px-2 py-0">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+              className="h-[30px] gap-2.5 rounded-[8px] px-2.5 font-medium text-[13px] hover:bg-foreground/[0.05] active:bg-foreground/[0.08] [&_svg]:size-4"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
-                  <IconArrowLeft className="mr-2 h-4 w-4" />
+                  <IconArrowLeft className="size-4 shrink-0" />
                   Back to app
                 </Link>
               )}
@@ -214,23 +215,26 @@ export function SettingsSidebar({
           const entries = items.filter((option) => option.group === group.id);
           if (entries.length === 0) return null;
           return (
-            <SidebarGroup key={group.id}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarMenu className="gap-px">
+            <SidebarGroup className="px-2 py-1.5" key={group.id}>
+              <SidebarGroupLabel className="h-6 px-2.5 font-semibold text-[11px] text-muted-foreground/75 tracking-[0.01em]">
+                {group.label}
+              </SidebarGroupLabel>
+              <SidebarMenu className="gap-0.5">
                 {entries.map((option) => (
                   <SidebarMenuItem key={option.title}>
                     <SidebarMenuButton
+                      className="h-[30px] gap-2.5 rounded-[8px] px-2.5 font-medium text-[13px] hover:bg-foreground/[0.05] active:bg-foreground/[0.08] data-[active=true]:bg-foreground/[0.09] data-[active=true]:text-foreground [&_svg]:size-4"
                       render={(props) => (
                         <Link
                           {...option.linkOptions}
                           activeOptions={{ exact: option.exact ?? false }}
                           activeProps={{
                             className:
-                              "bg-surface-selected font-medium text-foreground hover:bg-surface-selected",
+                              "bg-foreground/[0.09] font-medium text-foreground hover:bg-foreground/[0.09]",
                           }}
                           {...props}
                         >
-                          <option.icon className="mr-2 h-4 w-4" />
+                          <option.icon className="size-4 shrink-0" />
                           {option.title}
                           {option.setup && toFix > 0 ? (
                             <span className="sr-only">

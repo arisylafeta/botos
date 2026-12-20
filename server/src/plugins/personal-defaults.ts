@@ -270,13 +270,10 @@ export async function ensureAlwaysOnApp(
 }
 
 /**
- * The apps the personal edition turns on by itself, once, the first time it starts: Parallel's
- * keyless web search, so a Bot can look something up with nothing set up. Unlike Routines, the
- * person can turn one off, and it stays off.
+ * The apps the personal edition turns on by itself on first start. BotOS ships built-in TinyFish
+ * web search/fetch tools, so no external search MCP (such as Parallel) is auto-installed by default.
  */
-export const PERSONAL_DEFAULT_APPS: readonly string[] = Object.freeze([
-  "parallel",
-]);
+export const PERSONAL_DEFAULT_APPS: readonly string[] = Object.freeze([]);
 
 /** What the deployment remembers about its default apps. */
 export type DefaultAppsMemory = {

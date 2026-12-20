@@ -115,7 +115,7 @@ export function PageShell({
           className={cn(
             // 16px, the gutter the full-width content under it keeps, so the title lines up with it.
             "shrink-0 px-4",
-            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-10",
+            bar ? "pt-3 md:pt-5" : "pt-6 md:pt-9",
           )}
         >
           {header}

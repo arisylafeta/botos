@@ -36,6 +36,7 @@ Verify that every core personal-assistant primitive works reliably end-to-end fr
 - **Personal Memory:** Recalling and updating durable user context seamlessly across voice and text turns.
 - **Computer / Browser & TinyFish:** Running real headless browser tasks and structured web research without stalling the call.
 - **MCPs (Notion, GitHub, etc.):** Reliable tool execution, clean spoken summaries, and graceful error recovery when an integration fails.
+- **First-Run Walkthrough + Composio Setup:** Guided onboarding flow covering AI/voice keys, setting up `COMPOSIO_API_KEY` (Platform Project API Key) + connecting first apps with real logos, and creating your first Bot ([first-run-walkthrough.md](plans/first-run-walkthrough.md)).
 
 ### Priority 3 — Outbound Calls ("Bot Calls Me")
 Flip the direction of interaction from passive tab-checking to proactive reach-out:
@@ -46,6 +47,7 @@ Only build these once Priorities 1–3 are humming in daily use:
 - **Side-by-side Artifacts tab in the Computer panel:** A native Artifact viewer inside OpenBot's existing Computer/Screen/Terminal panel (no separate `/lab` route).
 - **Multi-bot swarm calls / Instant Connect:** Pull multiple specialized bots into a shared voice/chat workflow when real tasks demand it.
 - **Desktop / Ask-About-Screen (`cua-driver`):** Grab or mark up a screen region (`Option+Space`) and talk directly to your bot about what's on screen.
+- **Pay-Per-Call Tool Gateway (Treg + Composio side-by-side):** Run pay-per-call enrichment/scraping/media APIs (Treg) alongside per-user OAuth SaaS apps (Composio) with native catalog & spend visibility ([pay-per-call-tools-treg.md](plans/pay-per-call-tools-treg.md)).
 
 ---
 

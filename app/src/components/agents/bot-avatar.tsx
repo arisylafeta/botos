@@ -6,6 +6,10 @@ import {
 } from "botos-avatars";
 import { type CSSProperties, useMemo, useState } from "react";
 import { useThemeKey } from "@/components/states/use-theme-key";
+import {
+  getBotAvatarStyle,
+  useBotAvatarStyle,
+} from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 
 /** Size threshold at or above which idle avatars animate continuously. */
@@ -26,7 +30,7 @@ export type BotOSAvatarProps = {
 
 /** Resolve the primary hex color for a seeded BotOS avatar. */
 export function botAvatarColor(seed: string): string {
-  const { color } = avatarFromSeed(seed);
+  const color = getBotAvatarStyle(seed)?.color ?? avatarFromSeed(seed).color;
   return COLOR_BY_ID.get(color)?.hex ?? color;
 }
 
@@ -55,7 +59,13 @@ export function BotOSAvatar({
   const theme = useThemeKey();
   const [hovered, setHovered] = useState(false);
 
-  const isWorking = Boolean(working || typing || active);
+  // A non-idle `agentStatus` is live too, so a small working/thinking avatar is never frozen.
+  const isWorking = Boolean(
+    working ||
+      typing ||
+      active ||
+      (agentStatus !== undefined && agentStatus !== "idle"),
+  );
   const resolvedStatus: AgentStatus =
     agentStatus ?? (isWorking ? "working" : "idle");
   const isSmallIdle = !isWorking && size < LIVE_MIN_SIZE;
@@ -63,6 +73,7 @@ export function BotOSAvatar({
     frozenAt !== undefined ? frozenAt : isSmallIdle && !hovered ? 0 : undefined;
 
   const derived = useMemo(() => avatarFromSeed(seed), [seed]);
+  const savedStyle = useBotAvatarStyle(seed);
 
   return (
     <span
@@ -78,17 +89,17 @@ export function BotOSAvatar({
         agentStatus={resolvedStatus}
         aria-label={name}
         className="size-full"
-        color={derived.color}
-        darkModeGlasses
+        color={savedStyle?.color ?? derived.color}
+        darkModeGlasses={!savedStyle}
         expression={derived.expression}
-        eyewear={derived.eyewear}
+        eyewear={savedStyle?.eyewear ?? derived.eyewear}
         faceStyle={derived.faceStyle}
-        finish={derived.finish}
+        finish={savedStyle?.finish ?? derived.finish}
         frozenAt={effectiveFrozenAt}
-        shape={derived.shape}
+        shape={savedStyle?.shape ?? derived.shape}
         size={size}
         theme={theme}
-        topper={derived.topper}
+        topper={savedStyle?.topper ?? derived.topper}
       />
     </span>
   );

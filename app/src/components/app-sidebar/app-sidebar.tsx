@@ -1,5 +1,7 @@
 import {
-  IconChevronDown,
+  IconCheck,
+  IconChevronRight,
+  IconFolder,
   IconLayoutGrid,
   IconLogout,
   IconPlus,
@@ -7,16 +9,19 @@ import {
   IconSettings,
   IconX,
 } from "@tabler/icons-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Link,
   type LinkOptions,
   useNavigate,
   useParams,
+  useRouterState,
 } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { NewBotSheet } from "@/components/agents/new-bot-sheet";
+import { ChannelAvatar } from "@/components/channels/avatar";
 import { BrandName } from "@/components/edition/brand-name";
 import {
   GlassIconButton,
@@ -24,21 +29,18 @@ import {
   ShimmerBar,
   ShimmerText,
 } from "@/components/liquid";
-import {
-  GlassDropdownMenu,
-  GlassDropdownMenuContent,
-  GlassDropdownMenuItem,
-  GlassDropdownMenuSeparator,
-  GlassDropdownMenuTrigger,
-} from "@/components/liquid-glass/glass-dropdown-menu";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
 import {
+  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -53,6 +55,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
+import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
 import { untitledLine } from "@/lib/channels/label";
 import {
@@ -76,6 +79,11 @@ import {
   type MessageListEmphasis,
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
+import {
+  type SidebarSection,
+  useSidebarSections,
+} from "@/lib/settings/sidebar-sections";
+import { cn } from "@/lib/utils";
 import { BotsNavBadge } from "../bot-profile/attention";
 import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
@@ -183,6 +191,71 @@ export function isUnread(
   return channel.id !== openChannelId && hasUnseenActivity(channel);
 }
 
+function ChannelSectionMenu({
+  channelId,
+  currentSectionId,
+  sections,
+  onAssign,
+}: {
+  channelId: string;
+  currentSectionId: string | null;
+  sections: SidebarSection[];
+  onAssign: (channelId: string, sectionId: string | null) => void;
+}) {
+  if (sections.length === 0) {
+    return null;
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            aria-label="Move to section"
+            className="absolute top-1/2 right-1.5 z-10 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-sidebar/90 text-muted-foreground opacity-0 shadow-xs backdrop-blur-sm transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 data-[popup-open]:opacity-100"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            type="button"
+          >
+            <IconFolder className="size-3.5" stroke={1.75} />
+          </button>
+        }
+      />
+      <DropdownMenuContent
+        align="end"
+        className="w-44"
+        side="right"
+        sideOffset={6}
+      >
+        <DropdownMenuLabel>Move to section</DropdownMenuLabel>
+        {sections.map((section) => {
+          const isCurrent = currentSectionId === section.id;
+          return (
+            <DropdownMenuItem
+              key={section.id}
+              onClick={() => onAssign(channelId, isCurrent ? null : section.id)}
+            >
+              <span className="min-w-0 flex-1 truncate">{section.name}</span>
+              {isCurrent ? (
+                <IconCheck className="size-3.5 shrink-0" stroke={2} />
+              ) : null}
+            </DropdownMenuItem>
+          );
+        })}
+        {currentSectionId !== null ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => onAssign(channelId, null)}>
+              Move to All
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * A roster row that can animate.
  *
@@ -194,10 +267,16 @@ function ChannelRow({
   channel,
   animateOrder,
   emphasis,
+  sections,
+  currentSectionId,
+  onAssignSection,
 }: {
   channel: ChannelSummary;
   animateOrder: boolean;
   emphasis: MessageListEmphasis;
+  sections?: SidebarSection[];
+  currentSectionId?: string | null;
+  onAssignSection?: (channelId: string, sectionId: string | null) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
   // Whether this row is unread, as a boolean, for the same reason `Channel` computes `isOpen`
@@ -210,6 +289,7 @@ function ChannelRow({
   return (
     <motion.div
       animate={{ opacity: 1, transform: "translateY(0px)" }}
+      className="group/row relative"
       initial={{
         opacity: 0,
         transform: shouldReduceMotion ? "none" : "translateY(-8px)",
@@ -236,6 +316,14 @@ function ChannelRow({
         // A turn running, or work the conversation waits on between turns: a hop, a routine.
         busy={(channel.busy ?? false) || (channel.work?.length ?? 0) > 0}
       />
+      {sections && sections.length > 0 && onAssignSection ? (
+        <ChannelSectionMenu
+          channelId={channel.id}
+          currentSectionId={currentSectionId ?? null}
+          onAssign={onAssignSection}
+          sections={sections}
+        />
+      ) : null}
     </motion.div>
   );
 }
@@ -370,12 +458,6 @@ function SearchResults({
   );
 }
 
-const CORE_WORKSPACE_NAV_IDS = new Set<NavigationItem["id"]>([
-  "bots",
-  "agents",
-  "routines",
-]);
-
 /**
  * Compact circular Workspace / Apps button in the sidebar footer. Opens a dense Liquid Glass
  * dropdown with all primary workspace destinations while keeping Bots attention notifications and
@@ -383,68 +465,203 @@ const CORE_WORKSPACE_NAV_IDS = new Set<NavigationItem["id"]>([
  */
 function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
-  const navigate = useNavigate();
-  const glassTheme = useGlassTheme();
-  const coreItems = items.filter((item) => CORE_WORKSPACE_NAV_IDS.has(item.id));
-  const toolItems = items.filter(
-    (item) => !CORE_WORKSPACE_NAV_IDS.has(item.id),
-  );
-
-  const renderNavItem = (item: NavigationItem) => (
-    <GlassDropdownMenuItem
-      className="gap-2.5"
-      key={item.id}
-      onSelect={() => {
-        void navigate({ to: item.to });
-      }}
-    >
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08]">
-        <item.icon className="size-3.5! shrink-0" stroke={1.75} />
-      </span>
-      <span>{item.label}</span>
-      {item.id === "bots" ? (
-        <span className="ml-auto flex shrink-0 items-center">
-          <BotsNavBadge />
-        </span>
-      ) : null}
-      {item.id === "skills" && recording ? (
-        <span className="ml-auto flex shrink-0 items-center">
-          <RecordingDot {...recording} />
-        </span>
-      ) : null}
-    </GlassDropdownMenuItem>
-  );
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const renderNavItem = (item: NavigationItem) => {
+    const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+    return (
+      <DropdownMenuItem
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          isActive &&
+            "bg-foreground/[0.06] font-medium text-foreground [&_svg]:text-foreground!",
+        )}
+        key={item.id}
+        render={<Link to={item.to} />}
+      >
+        <item.icon className="size-4 shrink-0" stroke={1.75} />
+        <span className="truncate">{item.label}</span>
+        {item.id === "bots" ? (
+          <span className="ml-auto flex shrink-0 items-center">
+            <BotsNavBadge />
+          </span>
+        ) : null}
+        {item.id === "skills" && recording ? (
+          <span className="ml-auto flex shrink-0 items-center">
+            <RecordingDot {...recording} />
+          </span>
+        ) : null}
+      </DropdownMenuItem>
+    );
+  };
 
   return (
-    <GlassDropdownMenu key={glassTheme} tempo="quick">
-      <GlassDropdownMenuTrigger
-        aria-label="Workspace navigation"
-        className="relative size-8! shrink-0 px-0! bg-card text-muted-foreground hover:text-foreground dark:bg-secondary"
-      >
-        <IconLayoutGrid className="size-4" stroke={1.75} />
-        {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
-        <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
-          <BotsNavBadge onIcon />
-        </span>
-        {recording ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-          />
-        ) : null}
-      </GlassDropdownMenuTrigger>
-      <GlassDropdownMenuContent
-        align="end"
-        className="min-w-48 text-sm backdrop-blur-2xl"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <GlassIconButton
+            aria-label="Workspace apps"
+            className="relative"
+            icon={<IconLayoutGrid className="size-4" stroke={1.75} />}
+            size="sm"
+          >
+            {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
+            <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
+              <BotsNavBadge onIcon />
+            </span>
+            {recording ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+              />
+            ) : null}
+          </GlassIconButton>
+        }
+      />
+      <DropdownMenuContent
+        align="start"
+        className="w-48"
         side="top"
+        sideOffset={8}
       >
-        {coreItems.map(renderNavItem)}
-        {coreItems.length > 0 && toolItems.length > 0 ? (
-          <GlassDropdownMenuSeparator />
+        {items.map(renderNavItem)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function BotCarousel({
+  bots,
+  isPending,
+  activeBotId,
+  onSelectBot,
+  onCreateBot,
+}: {
+  bots: AgentProfile[];
+  isPending: boolean;
+  activeBotId: string | undefined;
+  onSelectBot: (bot: AgentProfile) => void;
+  onCreateBot: () => void;
+}) {
+  const orderedBots = activeBotId
+    ? [
+        ...bots.filter((bot) => bot.id === activeBotId),
+        ...bots.filter((bot) => bot.id !== activeBotId),
+      ]
+    : bots;
+
+  return (
+    <section
+      aria-label="Bots"
+      className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-3 pt-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {isPending ? (
+        <>
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <ShimmerBar h={44} round w={44} />
+            <ShimmerBar h={10} round w={36} />
+          </div>
+          <div className="flex shrink-0 flex-col items-center gap-1.5">
+            <ShimmerBar h={44} round w={44} />
+            <ShimmerBar h={10} round w={40} />
+          </div>
+        </>
+      ) : (
+        orderedBots.map((bot) => {
+          const isActive = activeBotId === bot.id;
+          return (
+            <button
+              aria-current={isActive ? "page" : undefined}
+              aria-label={`Chat with ${bot.name}`}
+              className="group/bot flex shrink-0 flex-col items-center gap-1.5 outline-none"
+              key={bot.id}
+              onClick={() => onSelectBot(bot)}
+              type="button"
+            >
+              <span className="liquid-press flex size-11 shrink-0 items-center justify-center rounded-full transition-transform duration-fast ease-out hover:scale-[1.03] group-focus-visible/bot:ring-[3px] group-focus-visible/bot:ring-(--focus-ring)">
+                <ChannelAvatar participantIds={[bot.id]} size={44} />
+              </span>
+              <span
+                className={cn(
+                  "max-w-[54px] truncate text-center text-[11px] font-medium leading-tight",
+                  isActive ? "text-foreground" : "text-foreground/80",
+                )}
+              >
+                {bot.name}
+              </span>
+            </button>
+          );
+        })
+      )}
+      {!isPending && bots.length === 0 ? (
+        <button
+          aria-label="Create new Bot"
+          className="group/new flex shrink-0 flex-col items-center gap-1.5 outline-none"
+          onClick={onCreateBot}
+          type="button"
+        >
+          <span className="liquid-btn-glass liquid-press flex size-11 shrink-0 items-center justify-center rounded-full text-foreground/85 transition-colors group-hover/new:text-foreground group-focus-visible/new:ring-[3px] group-focus-visible/new:ring-(--focus-ring)">
+            <IconPlus className="size-5" stroke={1.75} />
+          </span>
+          <span className="max-w-[54px] truncate text-center text-[11px] font-medium leading-tight text-foreground/80">
+            New
+          </span>
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+function SectionAccordion({
+  title,
+  open,
+  onToggle,
+  onDelete,
+  trailing,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  onDelete?: () => void;
+  trailing?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="group/section flex flex-col">
+      <div className="flex items-center gap-1 pr-1">
+        <button
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-muted-foreground text-xs transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
+          onClick={onToggle}
+          type="button"
+        >
+          <IconChevronRight
+            className={cn(
+              "size-3.5 shrink-0 transition-transform duration-fast ease-out",
+              open ? "rotate-90" : "rotate-0",
+            )}
+            stroke={1.9}
+          />
+          <span className="min-w-0 truncate font-medium">{title}</span>
+        </button>
+        {onDelete ? (
+          <button
+            aria-label={`Delete ${title} section`}
+            className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
+            onClick={onDelete}
+            type="button"
+          >
+            <IconX className="size-3" stroke={2} />
+          </button>
         ) : null}
-        {toolItems.map(renderNavItem)}
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
+        {trailing}
+      </div>
+      {open ? (
+        <div className="mt-0.5 flex flex-col gap-0.5">{children}</div>
+      ) : null}
+    </div>
   );
 }
 
@@ -456,13 +673,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const organizationChoices = useOrganizationChoices();
   const invitationsWaiting = useWaitingInvitationCount();
   const switchOrganization = useSwitchOrganization();
+  const navigate = useNavigate();
   const channels = useInfiniteQuery(channelListQueryOptions());
+  const agents = useQuery(agentListQueryOptions());
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
-  const [hiddenExpanded, setHiddenExpanded] = useState(false);
+  const [creatingBot, setCreatingBot] = useState(false);
+  const [creatingSection, setCreatingSection] = useState(false);
+  const [newSectionName, setNewSectionName] = useState("");
+  const newSectionInputRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const glassTheme = useGlassTheme();
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
@@ -472,6 +694,33 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const searching = term.length > 0;
   const searchable = isChannelSearchable(term);
   const { isHidden } = useHiddenChannels();
+  const {
+    sections,
+    collapsed,
+    createSection,
+    deleteSection,
+    toggleSectionCollapsed,
+    assignChannelToSection,
+  } = useSidebarSections();
+  const activeChannelId = useParams({
+    strict: false,
+    select: (params) => (params as { channelId?: string }).channelId,
+  });
+  const activeRouteInfo = useRouterState({
+    select: (state) => {
+      const searchObj = state.location.search as Record<string, unknown>;
+      const searchAgent =
+        typeof searchObj.agent === "string"
+          ? searchObj.agent
+          : typeof searchObj.agentId === "string"
+            ? searchObj.agentId
+            : undefined;
+      return {
+        pathname: state.location.pathname,
+        searchAgent,
+      };
+    },
+  });
   /*
    * WHILE SEARCHING, THE ROSTER IS NOT ON SCREEN. Its rows and its pagination unmount, so nothing
    * pages through recent history looking for a match: the server searches all of it. Clearing the
@@ -496,11 +745,78 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     (channel) => !isHidden(channel.id),
   );
   const hiddenChannels = allChannels.filter((channel) => isHidden(channel.id));
+  const pinnedChannels = visibleChannels.filter((channel) => channel.pinned);
+  const pinnedIds = new Set(pinnedChannels.map((channel) => channel.id));
+
+  const channelToSectionId = new Map<string, string>();
+  for (const section of sections) {
+    for (const channelId of section.channelIds) {
+      if (!pinnedIds.has(channelId)) {
+        channelToSectionId.set(channelId, section.id);
+      }
+    }
+  }
+
+  const customSectionRows = sections.map((section) => ({
+    section,
+    channels: visibleChannels.filter(
+      (channel) => channelToSectionId.get(channel.id) === section.id,
+    ),
+  }));
+  const chatChannels = visibleChannels.filter(
+    (channel) =>
+      !pinnedIds.has(channel.id) && !channelToSectionId.has(channel.id),
+  );
+
+  const botList = agents.data ?? [];
+  const activeChannel = activeChannelId
+    ? allChannels.find((channel) => channel.id === activeChannelId)
+    : undefined;
+  const activeBotId =
+    activeChannel && activeChannel.agentIds.length === 1
+      ? activeChannel.agentIds[0]
+      : activeRouteInfo.pathname === "/channel/new"
+        ? (activeRouteInfo.searchAgent ?? botList[0]?.id)
+        : undefined;
+
   const animateOrder = (channels.data?.length ?? 0) <= MAX_ANIMATED_ROWS;
   const navigation = useNavigationItems();
   const { setOpenMobile } = useSidebar();
   // Opened with Cmd/Ctrl+K over the phone sidebar, the menu closes it before it navigates.
   useBeforeCommandNavigate(() => setOpenMobile(false));
+
+  const handleSelectBot = (bot: AgentProfile) => {
+    setOpenMobile(false);
+    const existing = allChannels.find(
+      (channel) =>
+        channel.agentIds.length === 1 && channel.agentIds[0] === bot.id,
+    );
+    if (existing) {
+      void navigate({
+        to: "/channel/$channelId",
+        params: { channelId: existing.id },
+      });
+      return;
+    }
+    void navigate({
+      to: "/channel/new",
+      search: { agent: bot.id },
+    });
+  };
+
+  const openNewSectionInput = () => {
+    setCreatingSection(true);
+    requestAnimationFrame(() => newSectionInputRef.current?.focus());
+  };
+
+  const submitNewSection = () => {
+    const trimmed = newSectionName.trim();
+    if (trimmed) {
+      createSection(trimmed);
+    }
+    setNewSectionName("");
+    setCreatingSection(false);
+  };
 
   const toggleSearch = () => {
     setSearchOpen((prev) => {
@@ -520,13 +836,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     (item) => item.section === "primary",
   );
   const searchVisible = searchOpen || searching;
+  const pinnedOpen = !(collapsed.pinned ?? false);
+  const chatsOpen = !(collapsed.chats ?? false);
+  const hiddenOpen = !(collapsed.hidden ?? true);
 
   return (
     <Sidebar variant="sidebar" {...props}>
       <SidebarHeader className="gap-0 px-2 py-1.5">
         <SidebarMenu>
           <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
-            {/* Compact top bar: quiet brand mark on the left, circular filter & new-chat actions on the right. */}
+            {/* Compact top bar: quiet brand mark on the left, circular filter & new-bot actions on the right. */}
             <SidebarMenuButton
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
               render={(props) => (
@@ -548,17 +867,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               }
               onClick={toggleSearch}
             />
-            <GlassIconButton aria-label="New conversation" asChild>
-              <Link
-                aria-label="New conversation"
-                to="/channel/new"
-                activeProps={{
-                  className: "text-foreground",
-                }}
-              >
-                <IconPlus className="size-4" stroke={1.75} />
-              </Link>
-            </GlassIconButton>
+            <GlassIconButton
+              aria-label="New Bot"
+              icon={<IconPlus className="size-4" stroke={1.75} />}
+              onClick={() => setCreatingBot(true)}
+            />
           </SidebarMenuItem>
         </SidebarMenu>
         {/*
@@ -617,14 +930,32 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           ) : null}
         </AnimatePresence>
       </SidebarHeader>
+      <BotCarousel
+        activeBotId={activeBotId}
+        bots={botList}
+        isPending={agents.isPending}
+        onCreateBot={() => setCreatingBot(true)}
+        onSelectBot={handleSelectBot}
+      />
+      <NewBotSheet
+        onClose={() => setCreatingBot(false)}
+        onCreated={(agentId) => {
+          setCreatingBot(false);
+          setOpenMobile(false);
+          void navigate({
+            to: "/channel/new",
+            search: { agent: agentId },
+          });
+        }}
+        open={creatingBot}
+      />
       <SidebarContent
         // The list dissolves into the navigation under it instead of being cut by it.
         className="[mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
         ref={scrollRoot}
       >
         <SidebarMenu>
-          <SidebarGroup className="gap-0.5 py-0">
-            <div className="w-full h-1" />
+          <SidebarGroup className="gap-1.5 py-0">
             {searching ? (
               searchable ? (
                 <SearchResults
@@ -643,60 +974,152 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  */}
                 {channels.isPending ? (
                   <ChannelRowSkeleton />
-                ) : channels.data?.length === 0 ? (
-                  /*
-                   * One quiet line where the rows will be, no box: an empty list is not a thing
-                   * that failed, and a tall placeholder pushed the navigation off its place.
-                   */
-                  <div className="px-2.5 py-2">
-                    <p className="font-medium text-sm">No conversations yet</p>
-                    <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-                      Start a conversation with a Bot and it shows up here.
-                    </p>
-                  </div>
-                ) : null}
-                <AnimatePresence initial={false}>
-                  {visibleChannels.map((channel) => (
-                    <ChannelRow
-                      emphasis={emphasis}
-                      key={channel.id}
-                      animateOrder={animateOrder}
-                      channel={channel}
-                    />
-                  ))}
-                </AnimatePresence>
-                {hiddenChannels.length > 0 ? (
-                  <div className="mt-2 pt-1">
-                    <button
-                      aria-expanded={hiddenExpanded}
-                      className="flex w-full items-center justify-between rounded-full px-2.5 py-1.5 text-muted-foreground text-xs transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
-                      onClick={() => setHiddenExpanded((prev) => !prev)}
-                      type="button"
-                    >
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <IconChevronDown
-                          className={`size-3.5 transition-transform duration-fast ${hiddenExpanded ? "rotate-0" : "-rotate-90"}`}
+                ) : (
+                  <>
+                    {pinnedChannels.length > 0 ? (
+                      <SectionAccordion
+                        onToggle={() => toggleSectionCollapsed("pinned")}
+                        open={pinnedOpen}
+                        title="Pinned"
+                      >
+                        <AnimatePresence initial={false}>
+                          {pinnedChannels.map((channel) => (
+                            <ChannelRow
+                              animateOrder={animateOrder}
+                              channel={channel}
+                              emphasis={emphasis}
+                              key={channel.id}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      </SectionAccordion>
+                    ) : null}
+
+                    {customSectionRows.map(({ section, channels: rows }) => {
+                      const isOpen = !(collapsed[section.id] ?? false);
+                      return (
+                        <SectionAccordion
+                          key={section.id}
+                          onDelete={() => deleteSection(section.id)}
+                          onToggle={() => toggleSectionCollapsed(section.id)}
+                          open={isOpen}
+                          title={section.name}
+                        >
+                          {rows.length > 0 ? (
+                            <AnimatePresence initial={false}>
+                              {rows.map((channel) => (
+                                <ChannelRow
+                                  animateOrder={animateOrder}
+                                  channel={channel}
+                                  currentSectionId={section.id}
+                                  emphasis={emphasis}
+                                  key={channel.id}
+                                  onAssignSection={assignChannelToSection}
+                                  sections={sections}
+                                />
+                              ))}
+                            </AnimatePresence>
+                          ) : (
+                            <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
+                              No chats in this section
+                            </p>
+                          )}
+                        </SectionAccordion>
+                      );
+                    })}
+
+                    {creatingSection ? (
+                      <form
+                        className="flex items-center gap-1 px-1.5 py-0.5"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          submitNewSection();
+                        }}
+                      >
+                        <input
+                          aria-label="New section name"
+                          className="h-7 min-w-0 flex-1 rounded-lg border border-border/60 bg-background/60 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-[var(--ring)] focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
+                          onBlur={submitNewSection}
+                          onChange={(event) =>
+                            setNewSectionName(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape") {
+                              setNewSectionName("");
+                              setCreatingSection(false);
+                            }
+                          }}
+                          placeholder="Section name…"
+                          ref={newSectionInputRef}
+                          type="text"
+                          value={newSectionName}
                         />
-                        Hidden Bots
-                      </span>
-                      <span className="tabular-nums">
-                        {hiddenChannels.length}
-                      </span>
-                    </button>
-                    {hiddenExpanded ? (
-                      <div className="mt-0.5 flex flex-col gap-0.5">
-                        {hiddenChannels.map((channel) => (
-                          <ChannelRow
-                            emphasis={emphasis}
-                            key={channel.id}
-                            animateOrder={false}
-                            channel={channel}
-                          />
-                        ))}
+                      </form>
+                    ) : null}
+
+                    <SectionAccordion
+                      onToggle={() => toggleSectionCollapsed("chats")}
+                      open={chatsOpen}
+                      title="All"
+                      trailing={
+                        <button
+                          aria-label="New section"
+                          className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-surface-hover hover:text-foreground"
+                          onClick={openNewSectionInput}
+                          title="New section"
+                          type="button"
+                        >
+                          <IconPlus className="size-3.5" stroke={2} />
+                        </button>
+                      }
+                    >
+                      {channels.data?.length === 0 ? (
+                        <div className="px-2.5 py-2">
+                          <p className="font-medium text-sm">
+                            No conversations yet
+                          </p>
+                          <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                            Start a conversation with a Bot and it shows up
+                            here.
+                          </p>
+                        </div>
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {chatChannels.map((channel) => (
+                            <ChannelRow
+                              animateOrder={animateOrder}
+                              channel={channel}
+                              currentSectionId={null}
+                              emphasis={emphasis}
+                              key={channel.id}
+                              onAssignSection={assignChannelToSection}
+                              sections={sections}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      )}
+                    </SectionAccordion>
+
+                    {hiddenChannels.length > 0 ? (
+                      <div className="pt-1">
+                        <SectionAccordion
+                          onToggle={() => toggleSectionCollapsed("hidden")}
+                          open={hiddenOpen}
+                          title="Hidden Bots"
+                        >
+                          {hiddenChannels.map((channel) => (
+                            <ChannelRow
+                              animateOrder={false}
+                              channel={channel}
+                              emphasis={emphasis}
+                              key={channel.id}
+                            />
+                          ))}
+                        </SectionAccordion>
                       </div>
                     ) : null}
-                  </div>
-                ) : null}
+                  </>
+                )}
                 {/* Never searching here: a search unmounts the roster, this with it. */}
                 <ChannelPagination
                   query={channels}

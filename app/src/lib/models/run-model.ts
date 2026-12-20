@@ -207,12 +207,16 @@ export function useConversationModel(
 /**
  * The pick for a conversation that does not exist yet. Held here until the first message creates
  * the conversation, which saves it before that message runs (`lib/channels/start.ts`).
+ *
+ * `preferred` is the Bot's own model, picked when it was made (`lib/settings/bot-models.ts`): what
+ * the picker starts on until the person picks something here.
  */
-export function useDraftModel(catalogue: ModelCatalogue | undefined) {
-  const [picked, setPicked] = useState<ConversationModel>({
-    model: null,
-    effort: null,
-  });
+export function useDraftModel(
+  catalogue: ModelCatalogue | undefined,
+  preferred?: ConversationModel,
+) {
+  const [chosen, setPicked] = useState<ConversationModel | null>(null);
+  const picked = chosen ?? preferred ?? { model: null, effort: null };
   const value = shownPick(picked, catalogue);
   const requested = value ? requestFor(value, catalogue) : null;
   return {

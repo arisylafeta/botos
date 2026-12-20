@@ -1,37 +1,37 @@
 import {
-  IconApps,
   IconChevronRight,
-  IconLock,
   IconPlug,
   IconPlus,
   IconSearch,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  type LinkOptions,
-} from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as React from "react";
+import { AppIcon } from "@/components/connections/app-icon";
 import {
   DelayedShimmer,
   InlineNotice,
+  type PillTone,
   PRESSABLE_CARD,
   SearchField,
+  StatusDot,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import {
+  type DirectoryAdd,
+  useDirectoryAdd,
+} from "@/components/connections/use-directory-add";
+import {
   PageEmpty,
+  PageRows,
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { PrimaryButton, SegmentedTabs, ShimmerBar } from "@/components/liquid";
 import {
-  AppInitial,
-  catalogueMark,
-  LogoTile,
-  PluginLogo,
-} from "@/components/plugins/plugin-logo";
+  SecondaryGlassButton,
+  SegmentedTabs,
+  ShimmerBar,
+} from "@/components/liquid";
 import { providerIcon } from "@/components/settings/linked-accounts";
 import {
   linkedNotice,
@@ -45,12 +45,23 @@ import {
   ItemDescription,
   ItemTitle,
 } from "@/components/ui/item";
+import { Separator } from "@/components/ui/separator";
 import {
   appSetupQueryOptions,
   appsQueryOptions,
   catalogueQueryOptions,
+  type DirectoryApp,
+  directorySlug,
 } from "@/lib/apps/queries";
+import { brandSlug } from "@/lib/connections/brand-logos";
 import { useConnectApp } from "@/lib/connections/connect-app";
+import {
+  cachedDirectoryQueryOptions,
+  directorySlugOf,
+  popularApps,
+  searchDirectory,
+  storeDirectory,
+} from "@/lib/connections/directory-cache";
 import {
   type ConnectionRow,
   connectionRows,
@@ -69,10 +80,7 @@ import {
   serversListedFor,
   sharedAccountsListedOn,
 } from "@/lib/plugins/listed";
-import {
-  directoryProvider,
-  moreAppsRow,
-} from "@/lib/plugins/provider-vocabulary";
+import { directoryProvider } from "@/lib/plugins/provider-vocabulary";
 import {
   connectionsQueryOptions,
   personalConnections,
@@ -244,19 +252,11 @@ function RouteComponent() {
    * Composio callback's `?connected=`, the brokered verifier's `?authorized=` and the GitHub
    * account-link callback's `?linked=`. A report is news exactly once. Left in the address bar it
    * is read again on every reload and on every back-navigation, so a failure that is minutes old
-   * is redrawn as though it had just happened — somebody is told again that their account could
-   * not be connected, or that there is no authorization in progress, about an attempt they have
-   * since finished successfully. Only `?linked=` was ever cleaned, which is how the other two came
-   * to replay.
+   * is redrawn as though it had just happened.
    *
-   * THE SNAPSHOT IS WHAT THE PAGE DRAWS FROM, and it is why the strip can be unconditional. Read
-   * live off the search, the notice would vanish the instant the parameter did; held here, the
-   * sentence outlives the URL it arrived in. That is what `?linked=` was already doing, and the
-   * other two now do it for the same reason rather than by accident.
-   */
-  /*
-   * The verifier's CODE is what is held, not its sentence: the sentence depends on the edition, and
-   * the edition may not have been read yet on the first render.
+   * THE SNAPSHOT IS WHAT THE PAGE DRAWS FROM, and it is why the strip can be unconditional. The
+   * verifier's CODE is what is held, not its sentence: the sentence depends on the edition, and the
+   * edition may not have been read yet on the first render.
    */
   const [arrival] = React.useState(() => ({
     outcome,
@@ -270,8 +270,7 @@ function RouteComponent() {
   const navigate = Route.useNavigate();
   /*
    * ONE NAVIGATE FOR ALL THREE, never one per parameter. `search` replaces the whole object, so two
-   * effects each dropping their own key race: whichever lands second rebuilds from a snapshot taken
-   * before the first, and puts the key the first had just removed back.
+   * effects each dropping their own key race.
    */
   React.useEffect(() => {
     if (
@@ -309,36 +308,16 @@ function RouteComponent() {
   const added = new Set((apps.data ?? []).map((s) => s.id));
 
   /*
-   * Only vendors reached as a person, and only ones an administrator has enabled.
-   *
-   * A vendor with a shared token has nothing for you to decide: it answers the same for everybody,
-   * so listing it here would offer a choice you do not have. And a vendor nobody has enabled cannot
-   * be connected at all, because there is no OAuth client to consent against.
+   * Only vendors reached as a person, and only ones an administrator has enabled. A vendor with a
+   * shared token has nothing for you to decide, and one nobody has enabled cannot be connected.
    */
   const yours = (catalogue.data ?? []).filter(
     (entry) => entry.auth === "user-oauth" && added.has(entry.key),
   );
 
   /*
-   * Brokered apps belong here for the same reason the OAuth ones do: they answer as you.
-   *
-   * The filter above names the catalogue's `user-oauth` kind, which a brokered row cannot have
-   * because it has no catalogue entry at all — so the one connector that is nothing but per-person
-   * accounts was the one this page never listed.
-   *
-   * EXCEPT THE ONES THAT NEED NO ACCOUNT, WHICH IS THE SAME RULE THE `user-oauth` FILTER ABOVE IS.
-   * That one keeps out a vendor with a shared token because it "has nothing for you to decide"; a
-   * Composio `NO_AUTH` app has exactly as little, one layer further in. There is no account to make:
-   * connectApp refuses to create one and the call gate lets it through with no row, so
-   * a row for it here can never turn green. What an admin enabling Hacker News put on every
-   * person's page was a permanently grey "Not connected" that reads as an unfinished task, opening
-   * a page that says the app needs no account and draws no button — the list and the page it opens
-   * contradicting each other, with the list the more believable of the two.
-   *
-   * ASKED OF THE APP'S `connectsWith`, which this read already carries and the detail route already
-   * consumes. Anything that is not `nothing` is an app somebody connects, one OpenBot couldn't read
-   * included: such an app is far likelier to take a key or a sign-in, and dropping it here would
-   * hide a connection somebody does have.
+   * Brokered apps belong here for the same reason the OAuth ones do: they answer as you — except
+   * the ones that need no account, which `serversListedFor` keeps out by their `connectsWith`.
    */
   const listed =
     apps.data && setup.data
@@ -350,7 +329,7 @@ function RouteComponent() {
       : [];
   /*
    * THE PERSONAL EDITION LISTS EVERY APP HERE, added or not, because the one person is the one who
-   * adds it: a tile's press adds the app and connects it in one go (`useConnectApp`).
+   * adds it: a press adds the app and connects it in one go (`useConnectApp`).
    */
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
   /** Undefined until it answers, and on a failed read: neither edition's guidance is assumed. */
@@ -358,14 +337,7 @@ function RouteComponent() {
   const personal = edition === "personal";
   const connectApp = useConnectApp();
   const paths = useManagePaths();
-  // The broker's directory of more apps, as one more tile, where a broker is set up.
   const provider = directoryProvider(setup.data);
-  const moreApps = moreAppsRow(
-    provider,
-    setup.data?.directoryAvailable ?? false,
-    paths.edition,
-  );
-  const browse = personal && moreApps.linked ? moreApps : null;
   const authorizationNotice = authorizationNoticeFor(
     arrival.authorized,
     paths.edition,
@@ -390,13 +362,21 @@ function RouteComponent() {
         links: links.data ?? [],
         providers: providers.data,
       });
-  const searched = rows.filter((row) =>
+  /*
+   * THE API-KEY TWINS STAY OUT OF THE WAY. Parallel, Exa and Firecrawl each have a keyless entry and
+   * a "(API key)" one, and listing both side by side read as clutter. The keyed twin shows once it
+   * is added, or when somebody searches for it; otherwise the keyless one speaks for the vendor.
+   */
+  const shownRows =
+    personal && !query
+      ? rows.filter((row) => !isKeyVariant(row) || isYours(row))
+      : rows;
+  const searched = shownRows.filter((row) =>
     `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
   );
   /*
-   * The team edition's one list, narrowed to what is in use or what is still to connect. The
-   * personal edition already answers that with its two sections, so it has no filter. Offered only
-   * where both kinds exist: a filter with an empty side is a control that does nothing.
+   * The team edition's one list, narrowed to what is in use or what is still to connect. Offered
+   * only where both kinds exist: a filter with an empty side is a control that does nothing.
    */
   const inUse = searched.filter(isInUse);
   const filterable =
@@ -408,13 +388,58 @@ function RouteComponent() {
       : filter === "connected"
         ? inUse
         : searched.filter((row) => !isInUse(row));
+  /* The personal edition's two lists: what your Bots use, and what OpenBot has built in. */
+  const yourApps = matching.filter(isYours);
+  const builtIns = matching.filter((row) => !isYours(row));
+
   /*
-   * The personal edition answers two questions, one section each: what your Bots use, and what you
-   * can add. Every app you could add is in the second, the ones that need a key included, and the
-   * broker's directory is its last tile.
+   * THE BROKER'S DIRECTORY, ON THIS PAGE. Popular apps with no search, and every app that matches
+   * one, so "linear" or "stripe" is one keystroke away rather than one more page. Personal only:
+   * in the team edition adding an app is an admin's act, on Admin's own directory page.
    */
-  const yourApps = matching.filter((row) => row.state !== "available");
-  const toAdd = matching.filter((row) => row.state === "available");
+  const directoryOn = personal && setup.data?.directoryAvailable === true;
+  const directory = useQuery({
+    ...cachedDirectoryQueryOptions(),
+    enabled: directoryOn,
+  });
+  React.useEffect(() => {
+    if (directory.data && directory.isFetchedAfterMount)
+      storeDirectory(directory.data, directory.dataUpdatedAt);
+  }, [directory.data, directory.dataUpdatedAt, directory.isFetchedAfterMount]);
+  const directoryAdd = useDirectoryAdd();
+  /*
+   * An app added since the directory was cached is known by the app list, which names the entry it
+   * came from: the cached entry is patched rather than offered as addable a second time.
+   */
+  const addedFrom = new Map(
+    (apps.data ?? []).flatMap((app) =>
+      app.directoryEntryId ? [[app.directoryEntryId, app.id] as const] : [],
+    ),
+  );
+  const listedNames = new Set(
+    rows.flatMap((row) => [brandSlug(row.title), brandSlug(row.key)]),
+  );
+  const offered = directoryOn
+    ? (directory.data ?? [])
+        .map((entry) =>
+          entry.appId === null && addedFrom.has(entry.id)
+            ? { ...entry, appId: addedFrom.get(entry.id) ?? null }
+            : entry,
+        )
+        // Added ones are already in Your apps, and a vendor listed above is not offered twice.
+        .filter(
+          (entry) =>
+            entry.appId === null &&
+            !listedNames.has(directorySlugOf(entry)) &&
+            !listedNames.has(brandSlug(entry.title)),
+        )
+    : [];
+  const popular = popularApps(offered);
+  const directoryHits = searchDirectory(offered, query);
+  const shownHits = directoryHits.slice(0, DIRECTORY_HITS);
+  const directoryLink = paths.brokerDirectory(provider);
+  const directoryCount = directory.data?.length ?? 0;
+
   /*
    * The apps decide whether there is a list at all, and the account links only add to it: a failed
    * links read costs the GitHub and Slack rows and says so, not the whole page.
@@ -426,30 +451,35 @@ function RouteComponent() {
     providers.isPending ||
     // Which rows there are depends on the edition, so the team list never flashes before the personal one.
     capabilities.isPending;
+  const ready = !loading && !appsError && !connections.error && rows.length > 0;
+  const nothingFound =
+    query !== "" &&
+    matching.length === 0 &&
+    (!directoryOn || (directoryHits.length === 0 && !directory.isPending));
+  /* Composio isn't set up: one quiet card saying what it would add, in place of the grid. */
+  const directoryOff =
+    ready && personal && setup.data?.directoryAvailable === false;
   /*
-   * Whether the apps are on screen at all: loaded, read without error, and something matches the
-   * search. A search that matches nothing says so once, with no section or directory tile under it.
+   * Set up, and the vendor refused the read — most often a key it no longer accepts. Said in the
+   * setup card's calm voice with the vendor's own sentence under it, not as a red alert over a
+   * grid that isn't there: nothing the person did failed.
    */
-  const showingApps =
-    !loading &&
-    !appsError &&
-    !connections.error &&
-    rows.length > 0 &&
-    matching.length > 0;
+  const directoryBroken = directoryOn && directory.isError && !directory.data;
+  const actionError = connectApp.error ?? directoryAdd.error;
 
   return (
     <PageShell
       /*
-       * The page's one verb: an MCP server OpenBot doesn't list, added by its address. Its own screen,
-       * because it takes a name, an address and sometimes a key (the layout skill's Procedure 5).
+       * An MCP server OpenBot doesn't list, added by its address. Its own screen, because it takes a
+       * name, an address and sometimes a key. A quiet glass pill: the page's presses are its apps.
        */
       action={
-        <PrimaryButton asChild size="sm">
+        <SecondaryGlassButton asChild size="sm">
           <Link to="/connections/new">
-            <IconPlus aria-hidden="true" className="size-4" />
+            <IconPlus aria-hidden="true" className="size-3.5" />
             Add server
           </Link>
-        </PrimaryButton>
+        </SecondaryGlassButton>
       }
       className="@container"
       description={
@@ -460,14 +490,14 @@ function RouteComponent() {
       title="Connections"
     >
       {/*
-       * For `?connected=` only the failure is worth saying. A success needs no sentence: the row it
-       * came back to now reads "Connected", which is the same news told by the thing it is news
-       * about. `?linked=` is different and says both outcomes, through `linkedNotice` below.
+       * For `?connected=` only the failure is worth saying: a success is told by the row it came
+       * back to, which now reads "Connected". `?linked=` says both outcomes, via `linkedNotice`.
        */}
       {arrival.outcome === "failed" ||
       notice ||
       authorizationNotice ||
-      connectApp.error ? (
+      actionError ||
+      directoryAdd.blockedUrl ? (
         <div className="flex flex-col gap-2">
           {arrival.outcome === "failed" ? (
             <InlineNotice>
@@ -481,40 +511,42 @@ function RouteComponent() {
               <InlineNotice tone="success">{notice.text}</InlineNotice>
             )
           ) : null}
-          {/*
-           * The brokered per-action verifier's own channel. It lands here rather than on an app's
-           * page because three of its refusals have no app to name, and a notice that sometimes
-           * appears one level in and sometimes here would be a notice people learn to look for in
-           * two places.
-           */}
+          {/* The brokered per-action verifier's own channel. */}
           {authorizationNotice ? (
             <InlineNotice>{authorizationNotice}</InlineNotice>
           ) : null}
-          {connectApp.error ? (
-            <InlineNotice>{connectApp.error}</InlineNotice>
+          {actionError ? (
+            <InlineNotice className="break-words">{actionError}</InlineNotice>
+          ) : null}
+          {directoryAdd.blockedUrl ? (
+            <InlineNotice tone="info">
+              This browser blocked the sign-in tab.{" "}
+              <a
+                className="liquid-focus rounded-xs underline decoration-foreground/30 underline-offset-2 hover:decoration-foreground"
+                href={directoryAdd.blockedUrl}
+                rel="noreferrer"
+                target="_blank"
+              >
+                Open it here
+              </a>
+              .
+            </InlineNotice>
           ) : null}
         </div>
       ) : null}
       {/*
-       * The first section has no heading of its own: in the team edition it is the page's one list,
-       * and "Your connections" under "Connections" said the same thing twice. It holds the search,
-       * which filters every section under it. In the personal edition Your apps and Add an app
-       * follow as sections of their own.
+       * The first section has no heading: it holds the search, which filters every section under it,
+       * the broker's directory included.
        */}
       <PageSection>
         {/*
-         * BOTH APP READS DECIDE THIS. Apps that loaded (listApps, the catalogue, getAppSetup) beside a
-         * listConnections that failed would leave the `connected` set empty and every row
-         * asserting "Connect" over accounts somebody already has, so either failure is one sentence:
-         * nothing is listed rather than a list that may be wrong.
+         * BOTH APP READS DECIDE THIS. Apps beside a listConnections that failed would leave every
+         * row asserting "Connect" over accounts somebody already has, so either failure is one
+         * sentence: nothing is listed rather than a list that may be wrong.
          */}
         {loading ? (
           <ConnectionsLoading />
         ) : appsError || connections.error ? (
-          /*
-           * A failed read is not missing setup, so Retry comes first. Only the team edition has an
-           * admin to ask; a personal owner is pointed at Setup, which is theirs.
-           */
           <InlineNotice
             action={
               <>
@@ -580,6 +612,11 @@ function RouteComponent() {
                 className="sm:flex-1"
                 label="Search connections"
                 onChange={setSearch}
+                placeholder={
+                  directoryOn
+                    ? "Search your apps and the app directory"
+                    : "Search connections"
+                }
                 value={search}
               />
               {filterable ? (
@@ -605,25 +642,23 @@ function RouteComponent() {
                 />
               ) : null}
             </div>
-            {matching.length === 0 ? (
-              query ? (
-                <PageEmpty icon={IconSearch} title="No matches">
-                  Nothing matches “{search.trim()}”.
-                </PageEmpty>
-              ) : (
-                <PageEmpty
-                  icon={IconPlug}
-                  title={
-                    filter === "connected"
-                      ? "Nothing connected"
-                      : "Nothing left to connect"
-                  }
-                >
-                  {filter === "connected"
-                    ? "Apps you connect show up here."
-                    : "Every app here is already connected."}
-                </PageEmpty>
-              )
+            {nothingFound ? (
+              <PageEmpty icon={IconSearch} title="No matches">
+                Nothing matches “{search.trim()}”.
+              </PageEmpty>
+            ) : !personal && matching.length === 0 ? (
+              <PageEmpty
+                icon={IconPlug}
+                title={
+                  filter === "connected"
+                    ? "Nothing connected"
+                    : "Nothing left to connect"
+                }
+              >
+                {filter === "connected"
+                  ? "Apps you connect show up here."
+                  : "Every app here is already connected."}
+              </PageEmpty>
             ) : personal ? null : (
               <ConnectionGrid connectApp={connectApp} rows={matching} />
             )}
@@ -643,75 +678,482 @@ function RouteComponent() {
           </InlineNotice>
         ) : null}
       </PageSection>
-      {showingApps && personal && yourApps.length > 0 ? (
+      {ready && personal && yourApps.length > 0 ? (
         <PageSection title="Your apps">
-          <ConnectionGrid connectApp={connectApp} rows={yourApps} />
+          <ConnectionRows connectApp={connectApp} rows={yourApps} />
         </PageSection>
       ) : null}
-      {showingApps && personal && (toAdd.length > 0 || browse) ? (
-        <PageSection title="Add an app">
-          <ConnectionGrid connectApp={connectApp} rows={toAdd}>
-            {browse ? (
-              <BrowseTile
-                browse={browse}
-                link={paths.brokerDirectory(provider)}
-              />
-            ) : null}
-          </ConnectionGrid>
+      {ready && personal && builtIns.length > 0 ? (
+        <PageSection title="Built in">
+          <div className={GRID}>
+            {builtIns.map((row) => (
+              <BuiltInCard connectApp={connectApp} key={row.key} row={row} />
+            ))}
+          </div>
         </PageSection>
+      ) : null}
+      {ready &&
+      directoryOn &&
+      !directoryBroken &&
+      (query ? shownHits.length > 0 : true) ? (
+        <PageSection
+          action={
+            <Link
+              className="liquid-focus inline-flex items-center gap-0.5 rounded-full font-medium text-[12px] text-[color-mix(in_oklch,var(--ring)_80%,var(--foreground))] hover:underline"
+              {...directoryLink}
+            >
+              {query && directoryHits.length > shownHits.length
+                ? `All ${directoryHits.length} matches`
+                : directoryCount > 0
+                  ? `Browse all ${directoryCount.toLocaleString()}`
+                  : "Browse all"}
+              <IconChevronRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          }
+          title={query ? "App directory" : "Popular apps"}
+        >
+          {directory.isPending ? (
+            <DirectoryLoading />
+          ) : (
+            <div className={GRID}>
+              {(query ? shownHits : popular).map((entry) => (
+                <DirectoryCard
+                  add={directoryAdd}
+                  entry={entry}
+                  key={entry.id}
+                />
+              ))}
+            </div>
+          )}
+        </PageSection>
+      ) : null}
+      {directoryOff && !query ? <DirectorySetupCard /> : null}
+      {ready && directoryBroken && !query ? (
+        <DirectorySetupCard
+          detail={directory.error?.message}
+          onRetry={() => void directory.refetch()}
+          retrying={directory.isFetching}
+        />
       ) : null}
       {/*
        * The rest of what a Bot signs in with. Saved logins and keys live in the Vault, under
        * Settings; this row is a way in from beside the apps that use them.
        */}
-      <PageSection title={personal ? "Logins and keys" : "Saved logins"}>
-        <div className={GRID}>
-          <Item
-            className={cn(TILE, PRESSABLE_CARD, "@min-[36rem]:col-span-2")}
-            render={<Link to="/settings/vault" />}
-            size="sm"
-          >
-            <LogoTile>
-              <IconLock className="size-4" />
-            </LogoTile>
-            <ItemContent className="min-w-0 gap-0.5">
-              <ItemTitle>Vault</ItemTitle>
-              <ItemDescription className="line-clamp-none">
-                {personal
-                  ? "Your saved logins and the keys your apps and models use."
-                  : "Website logins you saved when signing a Bot in."}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <IconChevronRight
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-            </ItemActions>
-          </Item>
-        </div>
-      </PageSection>
+      {query ? null : (
+        <PageSection title={personal ? "Logins and keys" : "Saved logins"}>
+          <PageRows className="[&_[data-slot=item]]:rounded-none">
+            <Item
+              className={ROW}
+              render={<Link to="/settings/vault" />}
+              size="sm"
+            >
+              <AppIcon appKey="vault" name="Vault" />
+              <ItemContent className="min-w-0 gap-0.5">
+                <ItemTitle className={TITLE}>Vault</ItemTitle>
+                <ItemDescription className={SUMMARY}>
+                  {personal
+                    ? "Your saved logins and the keys your apps and models use."
+                    : "Website logins you saved when signing a Bot in."}
+                </ItemDescription>
+              </ItemContent>
+              <Chevron />
+            </Item>
+          </PageRows>
+        </PageSection>
+      )}
+      {directoryAdd.consentStep}
     </PageShell>
   );
 }
 
+/** How many directory matches the search shows here before pointing at Browse apps. */
+const DIRECTORY_HITS = 12;
+
+/** A keyed twin of a keyless built-in: `parallel-authenticated` beside `parallel`. */
+const isKeyVariant = (row: ConnectionRow) => row.key.endsWith("-authenticated");
+
+/** Added already: in use, or on and waiting for this person's own sign-in. */
+const isYours = (row: ConnectionRow) =>
+  row.state !== "available" || row.notConnected === true;
+
+/** Two across once the page column is wide enough. */
+const GRID = "mt-2 grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
+
+/** Typography shared by rows and cards: System Settings' 13px label over an 11.5px caption. */
+const TITLE =
+  "block w-auto truncate font-medium text-[13px] leading-[18px] tracking-[-0.005em]";
+const SUMMARY =
+  "line-clamp-1 text-[11.5px] text-muted-foreground leading-[15px]";
+/** The caption on a card, cut to one line so every card is the same height. */
+const SUMMARY_LINE =
+  "block truncate text-[11.5px] text-muted-foreground leading-[15px]";
+const ROW = "min-h-[52px] gap-3 px-3 py-2 text-left max-md:min-h-14";
+
 /**
- * Tiles two across, where every other list is one `PageRows` card of divided rows. The accepted
- * exception: connections are apps you pick out by their mark, so they are laid out as tiles rather
- * than read down as a list. In the personal edition, pressing a tile that is not in use connects or
- * adds it. `children` go after the tiles.
+ * One app card, two across: the same quiet plate a `PageRows` group sits on, so the cards and the
+ * grouped lists read as one material.
+ */
+const CARD =
+  "flex min-h-[60px] min-w-0 items-center gap-3 rounded-[14px] border border-foreground/[0.07] bg-card/85 px-3 py-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none";
+
+/** The press on a card: a small glass pill, App Store's "Get". */
+const CARD_BUTTON = "h-7 min-w-[60px] px-3 text-[12px]";
+
+function Chevron() {
+  return (
+    <IconChevronRight
+      aria-hidden="true"
+      className="size-3.5 shrink-0 text-muted-foreground/60"
+    />
+  );
+}
+
+/** The host a server added by its address lives at, when its summary is one. */
+const HOST = /^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?$/i;
+
+/** A row's mark as an `AppIcon`: its logo, its vendor's mark, or the favicon of its host. */
+function RowIcon({ row }: { row: ConnectionRow }) {
+  const { mark } = row;
+  if (mark.kind === "logo")
+    return (
+      <AppIcon
+        appKey={row.key}
+        host={HOST.test(row.summary) ? row.summary : null}
+        logo={mark.logo}
+        name={row.title}
+      />
+    );
+  if (mark.kind === "provider")
+    return (
+      <AppIcon
+        appKey={mark.provider}
+        glyph={providerIcon(mark.provider)}
+        name={row.title}
+      />
+    );
+  return <AppIcon appKey={mark.key} name={row.title} />;
+}
+
+/**
+ * Your apps, as System Settings lists them: one grouped card of rows, each opening its page. A row
+ * added and not yet signed in to is the press that connects it, as its tile used to be.
+ */
+function ConnectionRows({
+  rows,
+  connectApp,
+}: {
+  rows: ConnectionRow[];
+  connectApp: ReturnType<typeof useConnectApp>;
+}) {
+  return (
+    <PageRows className="[&_[data-slot=item]:has([data-slot=app-icon])+[data-slot=separator][data-orientation=horizontal]]:ml-[60px]">
+      {rows.map((row, index) => {
+        const press =
+          row.state === "available" && row.action === "connect"
+            ? () => void connectApp.run(row.key, "connect")
+            : undefined;
+        const pending = connectApp.pending === row.key;
+        return (
+          <React.Fragment key={row.key}>
+            {index > 0 ? <Separator /> : null}
+            <Item
+              className={ROW}
+              data-testid={`account-${row.key}`}
+              render={
+                press ? (
+                  <button disabled={pending} onClick={press} type="button" />
+                ) : (
+                  <Link params={{ key: row.key }} to="/connections/$key" />
+                )
+              }
+              size="sm"
+            >
+              <RowIcon row={row} />
+              <ItemContent className="min-w-0 gap-0.5">
+                <ItemTitle className={TITLE} title={row.title}>
+                  {row.title}
+                </ItemTitle>
+                {row.summary ? (
+                  <ItemDescription className={SUMMARY} title={row.summary}>
+                    {row.summary}
+                  </ItemDescription>
+                ) : null}
+              </ItemContent>
+              <ItemActions className="shrink-0 gap-2.5">
+                <RowState pending={pending} row={row} />
+                {press ? null : <Chevron />}
+              </ItemActions>
+            </Item>
+          </React.Fragment>
+        );
+      })}
+    </PageRows>
+  );
+}
+
+/** Where a row stands, as a dot and a word, and a Connect pill where one press is left. */
+function RowState({ row, pending }: { row: ConnectionRow; pending: boolean }) {
+  if (row.state === "connected")
+    return (
+      <StateText tone="success">{row.noAccount ? "On" : "Connected"}</StateText>
+    );
+  if (row.state === "team") return <StateText>Shared account</StateText>;
+  if (row.state === "needs_reconnect")
+    return <StateText tone="warning">Reconnect</StateText>;
+  return (
+    <span className="flex items-center gap-2.5">
+      <StateText
+        className="@max-[26rem]:sr-only"
+        data-testid="tile-not-connected"
+      >
+        Not connected
+      </StateText>
+      <span className="liquid-btn-glass inline-flex h-7 items-center rounded-full px-3 font-medium text-[12px] text-foreground">
+        {pending ? "Connecting…" : "Connect"}
+      </span>
+    </span>
+  );
+}
+
+function StateText({
+  children,
+  className,
+  tone = "neutral",
+  ...props
+}: {
+  children: React.ReactNode;
+  className?: string;
+  tone?: PillTone;
+} & Omit<React.ComponentProps<"span">, "children" | "className">) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted-foreground",
+        className,
+      )}
+      data-tone={tone}
+      {...props}
+    >
+      <StatusDot tone={tone} />
+      {children}
+    </span>
+  );
+}
+
+/** A built-in OpenBot offers: one card, and the press that adds it or opens its setup. */
+function BuiltInCard({
+  row,
+  connectApp,
+}: {
+  row: ConnectionRow;
+  connectApp: ReturnType<typeof useConnectApp>;
+}) {
+  const pending = connectApp.pending === row.key;
+  const action = row.action ?? "connect";
+  return (
+    <div className={CARD} data-testid={`account-${row.key}`}>
+      <RowIcon row={row} />
+      <Link
+        className="liquid-focus min-w-0 flex-1 rounded-[6px]"
+        params={{ key: row.key }}
+        to="/connections/$key"
+      >
+        <span className={TITLE} title={row.title}>
+          {row.title}
+        </span>
+        {row.summary ? (
+          <span className={cn(SUMMARY_LINE)} title={row.summary}>
+            {row.summary}
+          </span>
+        ) : null}
+      </Link>
+      {action === "setup" ? (
+        <SecondaryGlassButton asChild className={CARD_BUTTON} size="sm">
+          <Link params={{ key: row.key }} to="/connections/$key">
+            Set up
+          </Link>
+        </SecondaryGlassButton>
+      ) : (
+        <SecondaryGlassButton
+          aria-label={`${ACTION_LABEL[action]} ${row.title}`}
+          className={CARD_BUTTON}
+          disabled={pending}
+          onClick={() => void connectApp.run(row.key, action)}
+          size="sm"
+        >
+          {pending
+            ? action === "add"
+              ? "Adding…"
+              : "Connecting…"
+            : ACTION_LABEL[action]}
+        </SecondaryGlassButton>
+      )}
+    </div>
+  );
+}
+
+/** One app of the broker's directory, with its real logo and one press to add and connect it. */
+function DirectoryCard({
+  entry,
+  add,
+}: {
+  entry: DirectoryApp;
+  add: DirectoryAdd;
+}) {
+  const state = add.stateOf(entry);
+  const adding = add.isAdding(entry);
+  const signing = add.isSigningIn(entry);
+  return (
+    <div
+      className={CARD}
+      data-testid={`directory-${directorySlug(entry.id) ?? entry.id}`}
+    >
+      <AppIcon
+        appKey={directorySlug(entry.id) ?? undefined}
+        logo={entry.logo}
+        name={entry.title}
+      />
+      <div className="min-w-0 flex-1">
+        <span className={TITLE} title={entry.title}>
+          {entry.title}
+        </span>
+        <span className={cn(SUMMARY_LINE)} title={entry.summary}>
+          {entry.summary}
+        </span>
+      </div>
+      {state.kind === "connected" ? (
+        <StateText tone="success">Connected</StateText>
+      ) : state.kind === "added" ? (
+        <StateText>Added</StateText>
+      ) : state.kind === "loading" ? (
+        <ShimmerBar h={28} round w={60} />
+      ) : (
+        <SecondaryGlassButton
+          aria-label={
+            adding || signing
+              ? undefined
+              : `${state.kind === "addable" ? "Add" : "Connect"} ${entry.title}`
+          }
+          className={CARD_BUTTON}
+          disabled={adding || signing}
+          onClick={() =>
+            state.kind === "addable"
+              ? add.add(entry)
+              : add.connect(entry, state.serverId)
+          }
+          size="sm"
+        >
+          {adding
+            ? "Adding…"
+            : signing
+              ? "Waiting…"
+              : state.kind === "addable"
+                ? "Add"
+                : "Connect"}
+        </SecondaryGlassButton>
+      )}
+    </div>
+  );
+}
+
+/** The directory's grid before it answers: cards as tall as real ones, so nothing moves. */
+function DirectoryLoading() {
+  return (
+    <DelayedShimmer label="Loading popular apps" role="progressbar">
+      <div className={GRID}>
+        {[88, 120, 72, 104].map((width) => (
+          <div className={CARD} key={width}>
+            <ShimmerBar h={36} radius={10} w={36} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <ShimmerBar h={11} w={width} />
+              <ShimmerBar h={9} w="70%" />
+            </div>
+            <ShimmerBar h={28} round w={60} />
+          </div>
+        ))}
+      </div>
+    </DelayedShimmer>
+  );
+}
+
+/** The apps the setup card shows it would unlock, as a fan of their marks. */
+const TEASER_APPS = ["gmail", "slack", "github", "notion", "linear"];
+
+/**
+ * In place of Popular apps where no directory is set up: what it would add, in one quiet card,
+ * and the one press that sets it up.
+ */
+function DirectorySetupCard({
+  detail,
+  onRetry,
+  retrying = false,
+}: {
+  /** The vendor's own sentence, where it was set up and refused: the card then offers a retry. */
+  detail?: string;
+  onRetry?: () => void;
+  retrying?: boolean;
+} = {}) {
+  const broken = onRetry !== undefined;
+  return (
+    <section className="mt-6">
+      <div className="flex items-center gap-4 rounded-[16px] border border-foreground/[0.07] bg-card/85 px-4 py-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] max-sm:flex-wrap dark:bg-white/[0.04] dark:shadow-none">
+        <div aria-hidden="true" className="flex shrink-0 -space-x-1.5">
+          {TEASER_APPS.map((slug) => (
+            <AppIcon
+              appKey={slug}
+              // Opaque plates here, so overlapping marks never show through one another.
+              className="bg-white ring-2 ring-card dark:bg-white dark:ring-[color-mix(in_oklch,var(--background)_80%,white)]"
+              key={slug}
+              name={slug}
+              size="sm"
+            />
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-balance font-medium text-[13px] leading-[18px] tracking-[-0.005em]">
+            {broken
+              ? "Composio isn't answering"
+              : "Connect Composio to browse 250+ apps with one-click OAuth"}
+          </p>
+          <p className="text-[11.5px] text-muted-foreground leading-[15px]">
+            {broken
+              ? `${detail ? `${detail.replace(/\.$/, "")}. ` : ""}Popular apps are hidden until it does. Check your key in Setup.`
+              : "Gmail, Slack, GitHub, Notion, Linear and more, a press away. Add your Composio key in Setup."}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
+          {onRetry ? (
+            <SecondaryGlassButton
+              className={CARD_BUTTON}
+              disabled={retrying}
+              onClick={onRetry}
+              size="sm"
+            >
+              {retrying ? "Trying…" : "Try again"}
+            </SecondaryGlassButton>
+          ) : null}
+          <SecondaryGlassButton asChild className={CARD_BUTTON} size="sm">
+            <Link to="/settings/setup">{broken ? "Open Setup" : "Set up"}</Link>
+          </SecondaryGlassButton>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The team edition's list: tiles two across, each opening its page. The personal edition draws
+ * its sections with {@link ConnectionRows} and the cards above instead.
  */
 function ConnectionGrid({
   rows,
   connectApp,
-  children,
 }: {
   rows: ConnectionRow[];
   connectApp: ReturnType<typeof useConnectApp>;
-  children?: React.ReactNode;
 }) {
   return (
-    <div className={GRID}>
+    <div className={cn(GRID, "mt-3")}>
       {rows.map((row) => (
         <ConnectionItem
           key={row.key}
@@ -726,84 +1168,37 @@ function ConnectionGrid({
           row={row}
         />
       ))}
-      {children}
     </div>
   );
 }
 
 /**
- * The page's shape before the apps and your accounts have both answered: the search box and a grid
- * of tiles as tall as real ones. No tile says Connect or Connected until both reads are in, so an
- * account you have is never shown as one you don't.
+ * The page's shape before the apps and your accounts have both answered: the search box and a
+ * grouped list as tall as the real one. Nothing says Connect or Connected until both reads are in.
  */
 function ConnectionsLoading() {
   return (
     <DelayedShimmer label="Loading your connections">
       <div className="liquid-field h-10 md:h-9" />
-      <div className={GRID}>
-        {[112, 84, 136, 96].map((width) => (
-          <div
-            className={cn(TILE, "liquid-card flex items-center")}
-            key={width}
-          >
-            <ShimmerBar h={36} radius={8} w={36} />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <ShimmerBar h={12} w={width} />
-              <ShimmerBar h={10} w="70%" />
+      <PageRows className="mt-8">
+        {[112, 84, 136].map((width, index) => (
+          <React.Fragment key={width}>
+            {index > 0 ? <Separator /> : null}
+            <div className="flex min-h-[52px] items-center gap-3 px-3 py-2">
+              <ShimmerBar h={36} radius={10} w={36} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <ShimmerBar h={11} w={width} />
+                <ShimmerBar h={9} w="60%" />
+              </div>
             </div>
-          </div>
+          </React.Fragment>
         ))}
-      </div>
+      </PageRows>
     </DelayedShimmer>
   );
 }
 
-/** The grid every group of tiles sits in: one column, two once the page column is wide enough. */
-const GRID = "mt-3 grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2";
-
-/**
- * One tile's box, shared by the real tiles and their shimmer so nothing moves when the apps
- * arrive: a 14px card around a 36px mark, 64px tall whatever it holds.
- */
-const TILE =
-  "@container/tile min-h-16 min-w-0 flex-nowrap gap-3 rounded-card px-3 py-2.5";
-
-/** The broker's directory of more apps, as the last tile of Add an app. */
-function BrowseTile({
-  browse,
-  link,
-}: {
-  browse: { title: string; description: string };
-  link: LinkOptions;
-}) {
-  return (
-    <Item
-      className={cn(TILE, PRESSABLE_CARD)}
-      data-testid="account-browse"
-      render={<Link {...link} />}
-      size="sm"
-    >
-      <LogoTile>
-        <IconApps className="size-4" />
-      </LogoTile>
-      <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="block w-auto truncate">{browse.title}</ItemTitle>
-        <ItemDescription className="line-clamp-1" title={browse.description}>
-          {browse.description}
-        </ItemDescription>
-      </ItemContent>
-      <IconChevronRight
-        aria-hidden="true"
-        className="size-4 shrink-0 text-muted-foreground"
-      />
-    </Item>
-  );
-}
-
-/**
- * One connection: its mark, its name, one line, and where it stands. Opens its own page, or, given
- * `onPress`, is the press that connects it (the personal edition's Connect and Add).
- */
+/** One team-edition tile: its mark, its name, one line, and where it stands. */
 function ConnectionItem({
   row,
   onPress,
@@ -815,7 +1210,10 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className={cn(TILE, PRESSABLE_CARD, "text-left")}
+      className={cn(
+        "@container/tile min-h-[60px] min-w-0 flex-nowrap gap-3 rounded-[14px] px-3 py-2.5 text-left",
+        PRESSABLE_CARD,
+      )}
       data-testid={`account-${row.key}`}
       render={
         onPress ? (
@@ -826,18 +1224,13 @@ function ConnectionItem({
       }
       size="sm"
     >
-      <LogoTile>
-        <ConnectionMark mark={row.mark} name={row.title} />
-      </LogoTile>
+      <RowIcon row={row} />
       <ItemContent className="min-w-0 gap-0.5">
-        <ItemTitle className="block w-auto truncate" title={row.title}>
+        <ItemTitle className={TITLE} title={row.title}>
           {row.title}
         </ItemTitle>
         {row.summary ? (
-          <ItemDescription
-            className="line-clamp-1 break-all"
-            title={row.summary}
-          >
+          <ItemDescription className={SUMMARY} title={row.summary}>
             {row.summary}
           </ItemDescription>
         ) : null}
@@ -847,22 +1240,6 @@ function ConnectionItem({
       </ItemActions>
     </Item>
   );
-}
-
-function ConnectionMark({
-  mark,
-  name,
-}: {
-  mark: ConnectionRow["mark"];
-  name: string;
-}) {
-  if (mark.kind === "logo") return <PluginLogo logo={mark.logo} name={name} />;
-  const Mark =
-    mark.kind === "provider"
-      ? providerIcon(mark.provider)
-      : catalogueMark(mark.key);
-  if (!Mark) return <AppInitial name={name} />;
-  return <Mark className="size-4" />;
 }
 
 /** What the filter over the team edition's list shows. */
@@ -894,8 +1271,8 @@ function ConnectionStateLabel({
     return <StatusPill>Shared account</StatusPill>;
   }
   /*
-   * What pressing the tile does, as a capsule on the inset fill: it is the tile that is pressed, so
-   * this is a label that looks pressable and darkens with the tile's hover, not a second button.
+   * What pressing the tile does, as a capsule: it is the tile that is pressed, so this is a label
+   * that looks pressable and darkens with the tile's hover, not a second button.
    */
   const pill = (
     <span className="inline-flex h-7 items-center whitespace-nowrap rounded-full bg-inset px-3 font-medium text-foreground text-xs transition-colors duration-fast ease-out group-hover/item:bg-surface-pressed">

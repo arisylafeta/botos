@@ -1,37 +1,83 @@
-import { GlassButton, type GlassButtonProps } from "@/components/liquid-glass";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  Children,
+  type ComponentProps,
+  cloneElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import type { GlassButtonSize, GlassTempo } from "@/components/liquid-glass";
 import { cn } from "@/lib/utils";
 
-export interface SecondaryGlassButtonProps
-  extends Omit<GlassButtonProps, "material"> {
+const SIZES: Record<GlassButtonSize, string> = {
+  sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",
+  md: "h-10 gap-2 px-5 text-sm [&_svg:not([class*='size-'])]:size-4",
+  lg: "h-12 gap-2 px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
+  xl: "h-16 gap-2.5 px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
+};
+
+export interface SecondaryGlassButtonProps extends ComponentProps<"button"> {
+  size?: GlassButtonSize;
+  icon?: ReactNode;
+  iconPosition?: "start" | "end";
   tone?: "default" | "danger";
+  asChild?: boolean;
+  /** Retained for caller compatibility; rendered with lightweight CSS frosted glass. */
+  pull?: boolean;
+  tint?: number;
+  tempo?: GlassTempo;
 }
 
 /**
- * Shared neutral WebGL2 glass pill button (`material="tinted"`):
- * full specular rim and liquid gel press physics with an opaque semantic fill so
- * background prose never bleeds or refracts through the label.
+ * Shared neutral frosted glass pill button:
+ * subtle translucent macOS glass surface with crisp hairline edge and top specular highlight.
  */
 export function SecondaryGlassButton({
+  children,
   className,
+  icon,
   iconPosition = "start",
   size = "sm",
   tone = "default",
+  asChild = false,
+  type = "button",
+  pull: _pull,
+  tint: _tint,
+  tempo: _tempo,
   ...rest
 }: SecondaryGlassButtonProps) {
-  const glassTheme = useGlassTheme();
+  const classes = cn(
+    "liquid-btn-glass liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:shrink-0",
+    SIZES[size],
+    tone === "danger" && "text-destructive!",
+    className,
+  );
+
+  const renderContent = (label: ReactNode) => (
+    <>
+      {icon && iconPosition === "start" ? icon : null}
+      {label}
+      {icon && iconPosition === "end" ? icon : null}
+    </>
+  );
+
+  if (asChild) {
+    const child = Children.only(children) as ReactElement<{
+      className?: string;
+      children?: ReactNode;
+    }>;
+    return cloneElement(
+      child,
+      {
+        ...rest,
+        className: cn(classes, child.props.className),
+      } as Record<string, unknown>,
+      renderContent(child.props.children),
+    );
+  }
+
   return (
-    <GlassButton
-      className={cn(
-        "bg-card font-medium text-foreground dark:bg-secondary",
-        tone === "danger" && "text-destructive!",
-        className,
-      )}
-      iconPosition={iconPosition}
-      key={glassTheme}
-      material="tinted"
-      size={size}
-      {...rest}
-    />
+    <button className={classes} type={type} {...rest}>
+      {renderContent(children)}
+    </button>
   );
 }
