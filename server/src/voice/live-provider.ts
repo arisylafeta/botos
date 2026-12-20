@@ -41,7 +41,30 @@ async function readBoundedText(
 
 async function requireSuccess(response: Response): Promise<void> {
   if (response.ok) return;
-  await response.body?.cancel();
+  let errorType: string | undefined;
+  let errorCode: string | undefined;
+  let errorParam: string | undefined;
+  try {
+    const raw = await readBoundedText(response, 4096);
+    const parsed = JSON.parse(raw) as {
+      error?: { type?: unknown; code?: unknown; param?: unknown };
+    };
+    if (typeof parsed?.error?.type === "string") errorType = parsed.error.type;
+    if (typeof parsed?.error?.code === "string") errorCode = parsed.error.code;
+    if (typeof parsed?.error?.param === "string")
+      errorParam = parsed.error.param;
+  } catch {
+    await response.body?.cancel().catch(() => {});
+  }
+  console.error(
+    JSON.stringify({
+      type: "live-voice-upstream-error",
+      status: response.status,
+      ...(errorType ? { errorType } : {}),
+      ...(errorCode ? { errorCode } : {}),
+      ...(errorParam ? { errorParam } : {}),
+    }),
+  );
   throw new VoiceError(
     response.status === 429
       ? "The voice service is busy. Please retry shortly."
