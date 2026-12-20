@@ -40,7 +40,7 @@ type Tab = {
 };
 
 const ITEM =
-  "inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 text-muted-foreground outline-none transition-[background-color,color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:bg-surface-pressed active:duration-instant motion-reduce:scale-100!";
+  "inline-flex h-11 min-w-11 shrink-0 touch-manipulation select-none items-center justify-center gap-1.5 rounded-full px-2.5 text-muted-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[background-color,color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:bg-surface-pressed active:duration-instant motion-reduce:scale-100!";
 
 /**
  * Whether the tab bar is on screen. False outside a shell that draws it. The app, Admin and

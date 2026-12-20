@@ -161,7 +161,8 @@ const MAX_HEIGHT_PX = 220;
  * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
  * behind it; Home lays a wash of colour under the box and frosts it there.
  */
-const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-[26px]";
+const COMPOSER_SURFACE =
+  "chat-glass chat-glass-focus rounded-[26px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation";
 
 /**
  * 32px to look at, 44px to touch. Under 768px the control keeps its size and gains an invisible
@@ -1827,7 +1828,7 @@ export function Composer({
                 <PromptArea
                   aria-label="Message"
                   className={cn(
-                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
+                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none max-sm:text-[16px]",
                     editorClassName,
                   )}
                   disabled={disabled}
@@ -1915,7 +1916,7 @@ export function Composer({
                   aria-label="Message"
                   autoGrow
                   className={cn(
-                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none",
+                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none max-sm:text-[16px]",
                     editorClassName,
                   )}
                   disabled={disabled}
@@ -1932,11 +1933,21 @@ export function Composer({
               </div>
             </div>
 
+            {/*
+             * The same two groups as the compact composer: attach and the model on the left, where
+             * the eye starts, the microphone and send on the right, where the thumb is. The model in
+             * the right group left a gap after attach and crowded the send end on a phone.
+             */}
             <div className="flex items-center justify-between gap-2">
-              {attachMenu ?? <div />}
-
-              <div className="flex items-center gap-2" data-composer-mic="">
+              <div className="flex min-w-0 items-center gap-2">
+                {attachMenu}
                 {modelPicker}
+              </div>
+
+              <div
+                className="flex shrink-0 items-center gap-2"
+                data-composer-mic=""
+              >
                 <DictationButton
                   dictation={dictation}
                   disabled={disabled || voiceCall?.active === true}

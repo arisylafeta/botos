@@ -7,7 +7,6 @@ import { useSyncExternalStore } from "react";
  */
 export const BACKDROP_IDS = [
   "none",
-  "aurora",
   "ascii-wave",
   "ascii-rain",
   "christmas",
@@ -15,19 +14,17 @@ export const BACKDROP_IDS = [
 
 export type BackdropId = (typeof BACKDROP_IDS)[number];
 
-/** Slot 1: the scene drawn behind the glass by `<AmbientBackdrop />`. */
-export type BackdropScene =
-  | "none"
-  | "aurora"
-  | "ascii-wave"
-  | "ascii-rain"
-  | "snowfall";
+/**
+ * Slot 1: the scene drawn behind the glass by `<AmbientBackdrop />`. Snow is not one: it falls only
+ * in a narrow band above the composer (`snow-cap`), so the chat canvas stays clean.
+ */
+export type BackdropScene = "none" | "ascii-wave" | "ascii-rain";
 
 /** Slot 2: the play on the composer's rim, drawn by `<ComposerAtmosphere />`. */
-export type ComposerChrome = "none" | "snow-cap" | "aurora-rim" | "ascii-lip";
+export type ComposerChrome = "none" | "snow-cap" | "ascii-lip";
 
 /** Slot 3: what every Bot wears, drawn inside `<BotOSAvatar />`. */
-export type AgentAccessory = "none" | "santa-hat" | "aurora-halo";
+export type AgentAccessory = "none" | "santa-hat";
 
 /**
  * An atmosphere is three independent slots, each with one renderer. A new mood is a new row here;
@@ -51,15 +48,6 @@ export const BACKDROPS: Record<BackdropId, Atmosphere> = {
     composerChrome: "none",
     agentAccessory: "none",
   },
-  aurora: {
-    id: "aurora",
-    name: "Ambient hues",
-    description:
-      "Northern lights behind the glass, with a lit rim on the composer.",
-    backdrop: "aurora",
-    composerChrome: "aurora-rim",
-    agentAccessory: "aurora-halo",
-  },
   "ascii-wave": {
     id: "ascii-wave",
     name: "ASCII wave",
@@ -79,8 +67,8 @@ export const BACKDROPS: Record<BackdropId, Atmosphere> = {
   christmas: {
     id: "christmas",
     name: "Winter snowfall",
-    description: "Falling snow, a snowy composer, and hats for every Bot.",
-    backdrop: "snowfall",
+    description: "Light snow over the composer, and hats for every Bot.",
+    backdrop: "none",
     composerChrome: "snow-cap",
     agentAccessory: "santa-hat",
   },
@@ -97,6 +85,7 @@ export function isBackdropId(value: unknown): value is BackdropId {
 function read(): BackdropId {
   if (typeof window === "undefined") return DEFAULT;
   try {
+    // Retired ids (e.g. "aurora") are not valid any more and read as the default.
     const raw = window.localStorage.getItem(STORAGE_KEY);
     return isBackdropId(raw) ? raw : DEFAULT;
   } catch {

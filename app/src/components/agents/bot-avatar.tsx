@@ -103,9 +103,6 @@ export function BotOSAvatar({
       onPointerLeave={isSmallIdle ? () => setHovered(false) : undefined}
       style={{ height: size, width: size, ...style }}
     >
-      {accessory === "aurora-halo" ? (
-        <span aria-hidden className="bot-aura" />
-      ) : null}
       <BotAvatar
         agentStatus={resolvedStatus}
         aria-label={name}
@@ -132,13 +129,12 @@ export function BotOSAvatar({
   );
 }
 
-/** Accessories are for avatars big enough to read them: a hat from 20px, a halo from 28px. */
+/** Accessories are for avatars big enough to read them: a hat from 20px. */
 function visibleAccessory(
   accessory: AgentAccessory,
   size: number,
 ): AgentAccessory {
   if (accessory === "santa-hat" && size >= 20) return accessory;
-  if (accessory === "aurora-halo" && size >= 28) return accessory;
   return "none";
 }
 
