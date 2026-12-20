@@ -203,6 +203,11 @@ export function applyLiveTurnEvent(
       );
     }
 
+    // Changes no turn: the persisted answer arrives through the thread, where
+    // `visibleLiveTurns` hides this turn once the same words are stored.
+    case "thread_persisted":
+      return turns;
+
     case "state": {
       if (event.state !== "INTERRUPTED") return turns;
       if (!last || last.delegationId || last.phase !== "PARTIAL") return turns;

@@ -18,6 +18,11 @@ export type VoiceState = {
   output?: MediaStream;
   /** Native live calls only: this call's exchanges, drawn into the chat as they happen. */
   liveTurns?: readonly LiveVoiceTurn[];
+  /**
+   * Native live calls only: counts up each time the call persists an exchange to the thread, so the
+   * open chat reads the thread again and shows its cards while the call is still going.
+   */
+  threadSyncVersion?: number;
 };
 const idle: VoiceState = {
   phase: "idle",

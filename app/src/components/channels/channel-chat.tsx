@@ -1825,6 +1825,22 @@ export function ChannelChat({
       return answer;
     },
   });
+  /*
+   * A CARD THE CALL DREW SHOWS UP WHILE THE CALL IS STILL GOING. Each exchange a live call finishes
+   * is persisted to this thread (gallery cards included) and announced as `thread_persisted` before
+   * the voice model is handed the answer to speak, so the thread is read again here as it lands.
+   * The same read the roster triggers (`pull`): merged by id, so nothing doubles, and it only sets
+   * the agent's messages, so the call widget stays mounted. The live turn hides itself once its
+   * words are stored (`visibleLiveTurns`).
+   */
+  const threadSyncVersion = call.state.threadSyncVersion ?? 0;
+  const callConnected = call.state.phase === "connected";
+  const syncedVersion = useRef(threadSyncVersion);
+  useEffect(() => {
+    if (threadSyncVersion === syncedVersion.current) return;
+    syncedVersion.current = threadSyncVersion;
+    if (callConnected) pullHistoryRef.current?.();
+  }, [threadSyncVersion, callConnected]);
   // The running call's exchanges, at the end of the transcript while they happen. Only the newest
   // thread messages are compared: a stored voice answer lands at the end, never further back.
   const liveTurns = call.state.liveTurns

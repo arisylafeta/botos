@@ -1765,3 +1765,208 @@ describe("live chat streaming SSE events", () => {
     });
   });
 });
+
+describe("thread_persisted: live thread sync after a delegation persists", () => {
+  /** A prepared run that answers `text` at once and persists through `persist`. */
+  function preparedRunner(
+    text: string,
+    persist: (
+      finalText: string,
+    ) => Promise<boolean | undefined> | boolean | undefined,
+  ) {
+    return createPiVoiceBrainRunner(() => ({
+      threadId: "thread-sync-1",
+      onComplete: (finalText) => persist(finalText),
+      agent: {
+        run: (runInput) =>
+          new Observable<BaseEvent>((subscriber) => {
+            subscriber.next({
+              type: EventType.TEXT_MESSAGE_CONTENT,
+              messageId: "m-1",
+              delta: text,
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.TEXT_MESSAGE_END,
+              messageId: "m-1",
+            } as BaseEvent);
+            subscriber.next({
+              type: EventType.RUN_FINISHED,
+              threadId: runInput.threadId,
+              runId: runInput.runId,
+            } as BaseEvent);
+            subscriber.complete();
+          }),
+      },
+    }));
+  }
+
+  async function startSession(
+    brainRunner: ReturnType<typeof createPiVoiceBrainRunner>,
+    sessionId: string,
+  ) {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+    const session = new LiveSidebandSession({
+      callId: `call-${sessionId}`,
+      ownerUserId: "user-1",
+      sessionId,
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner,
+    });
+    cleanupFns.push(() => session.close());
+    await session.attach();
+    const ws = await server.waitForSocket(0);
+    const events: LiveSidebandEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    return { server, ws, events };
+  }
+
+  test("emits thread_persisted only after onComplete resolves, and before the final commentary", async () => {
+    const persisting = Promise.withResolvers<boolean | undefined>();
+    let persistCalls = 0;
+    const { server, ws, events } = await startSession(
+      preparedRunner("Here is your pipeline table.", () => {
+        persistCalls += 1;
+        return persisting.promise;
+      }),
+      "sess_sync_ok",
+    );
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-sync-1", transcript: "Show my pipeline" },
+    });
+    await waitForCondition(() => persistCalls === 1, 2_000, "onComplete");
+    // Still persisting: nothing tells the chat to refresh, and nothing final is spoken yet.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(events.some((e) => e.kind === "thread_persisted")).toBe(false);
+    expect(
+      events.some((e) => e.kind === "commentary" && e.final === true),
+    ).toBe(false);
+    expect(
+      server.received.some((m) => m.content === "Here is your pipeline table."),
+    ).toBe(false);
+
+    persisting.resolve(true);
+    await server.waitForReceived((msgs) =>
+      msgs.some((m) => m.content === "Here is your pipeline table."),
+    );
+
+    const persistedAt = events.findIndex((e) => e.kind === "thread_persisted");
+    const finalAt = events.findIndex(
+      (e) => e.kind === "commentary" && e.final === true,
+    );
+    expect(events[persistedAt]).toEqual({
+      kind: "thread_persisted",
+      delegationId: "del-sync-1",
+      generation: 1,
+    });
+    expect(persistedAt).toBeGreaterThanOrEqual(0);
+    expect(persistedAt).toBeLessThan(finalAt);
+    expect(events.filter((e) => e.kind === "thread_persisted")).toHaveLength(1);
+  });
+
+  test("does not emit thread_persisted when onComplete throws, but still speaks the answer", async () => {
+    const { server, ws, events } = await startSession(
+      preparedRunner("The answer anyway.", async () => {
+        throw new Error("postgres down");
+      }),
+      "sess_sync_throw",
+    );
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-sync-throw", transcript: "Anything" },
+    });
+    await server.waitForReceived((msgs) =>
+      msgs.some((m) => m.content === "The answer anyway."),
+    );
+    await waitForCondition(
+      () => events.some((e) => e.kind === "delegation_done"),
+      2_000,
+      "delegation_done",
+    );
+    expect(events.some((e) => e.kind === "thread_persisted")).toBe(false);
+  });
+
+  test("does not emit thread_persisted when there was nothing to persist to", async () => {
+    const { server, ws, events } = await startSession(
+      preparedRunner("No thread here.", () => false),
+      "sess_sync_false",
+    );
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-sync-false", transcript: "Anything" },
+    });
+    await server.waitForReceived((msgs) =>
+      msgs.some((m) => m.content === "No thread here."),
+    );
+    expect(events.some((e) => e.kind === "thread_persisted")).toBe(false);
+  });
+
+  test("does not emit thread_persisted for a delegation superseded while it persisted", async () => {
+    const persisting = Promise.withResolvers<boolean | undefined>();
+    let persistCalls = 0;
+    const inputs: VoiceBrainInput[] = [];
+    const persistingRunner = preparedRunner("Old answer.", () => {
+      persistCalls += 1;
+      return persisting.promise;
+    });
+    const brainRunner = (input: VoiceBrainInput) => {
+      inputs.push(input);
+      // The newer delegation never finishes; only the old one persists.
+      if (inputs.length > 1) return new Promise<string>(() => {});
+      return persistingRunner(input);
+    };
+    const { server, ws, events } = await startSession(
+      brainRunner,
+      "sess_sync_superseded",
+    );
+
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-old", transcript: "First" },
+    });
+    await waitForCondition(() => persistCalls === 1, 2_000, "onComplete");
+    server.sendTo(ws, {
+      type: "session.delegation.created",
+      delegation: { id: "del-new", transcript: "Second" },
+    });
+    await waitForCondition(() => inputs.length === 2, 2_000, "gen 2");
+
+    persisting.resolve(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(events.some((e) => e.kind === "thread_persisted")).toBe(false);
+    expect(server.received.some((m) => m.content === "Old answer.")).toBe(
+      false,
+    );
+  });
+
+  test("runner never reports onPersisted for an aborted delegation", async () => {
+    const persisting = Promise.withResolvers<boolean | undefined>();
+    let persistCalls = 0;
+    let persistedReports = 0;
+    const runner = preparedRunner("Too late.", () => {
+      persistCalls += 1;
+      return persisting.promise;
+    });
+    const abort = new AbortController();
+    const pending = runner({
+      systemPrompt: "Voice brain framing prompt",
+      userPrompt: "anything",
+      signal: abort.signal,
+      onFinding: () => {},
+      onPersisted: () => {
+        persistedReports += 1;
+      },
+    });
+    await waitForCondition(() => persistCalls === 1, 2_000, "onComplete");
+    abort.abort("barge-in");
+    await expect(pending).rejects.toThrow("Delegation aborted");
+    persisting.resolve(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(persistedReports).toBe(0);
+  });
+});

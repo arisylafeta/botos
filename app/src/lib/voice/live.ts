@@ -60,6 +60,12 @@ export type LiveVoiceEvent =
       kind: "delegation_done";
       delegationId: string;
       status: "done" | "error";
+    }
+  /** The delegation's exchange is in the thread now: read it again to show its cards mid-call. */
+  | {
+      kind: "thread_persisted";
+      delegationId: string;
+      generation: number;
     };
 
 export type LiveVoiceConfig = {
@@ -304,6 +310,20 @@ export function parseSseData(block: string): LiveVoiceEvent | null {
           kind: "delegation_done",
           delegationId: record.delegationId,
           status: record.status,
+        };
+      }
+      case "thread_persisted": {
+        if (
+          typeof record.delegationId !== "string" ||
+          typeof record.generation !== "number" ||
+          !Number.isInteger(record.generation)
+        ) {
+          return null;
+        }
+        return {
+          kind: "thread_persisted",
+          delegationId: record.delegationId,
+          generation: record.generation,
         };
       }
       default:

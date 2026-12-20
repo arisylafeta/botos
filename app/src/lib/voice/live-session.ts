@@ -37,6 +37,7 @@ const idle: VoiceState = {
   seconds: 0,
   transcript: "",
   reply: "",
+  threadSyncVersion: 0,
 };
 
 /**
@@ -108,7 +109,8 @@ export class LiveVoiceWidgetSession implements VoiceCallSession {
     this.abort = undefined;
     this.handle?.close();
     this.handle = undefined;
-    this.state = idle;
+    // Monotonic across calls, so a chat that remembers the last version it read never misses one.
+    this.state = { ...idle, threadSyncVersion: this.state.threadSyncVersion };
     this.update({});
     if (call && transcript.length > 0) {
       this.deps.onEnd?.({
@@ -229,6 +231,12 @@ export class LiveVoiceWidgetSession implements VoiceCallSession {
     const liveTurns = applyLiveTurnEvent(turns, event);
     if (liveTurns !== turns) this.update({ liveTurns });
     switch (event.kind) {
+      case "thread_persisted": {
+        this.update({
+          threadSyncVersion: (this.state.threadSyncVersion ?? 0) + 1,
+        });
+        return;
+      }
       case "transcript": {
         this.entries.set(event.entry.seq, event.entry);
         if (event.entry.role === "user") {

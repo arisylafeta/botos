@@ -313,4 +313,42 @@ describe("parseSseData streaming events", () => {
     ).toBeNull();
     expect(parse({ kind: "thinking" })).toBeNull();
   });
+
+  test("parses thread_persisted and rejects it without an integer generation", () => {
+    const parse = (payload: unknown) =>
+      parseSseData(`data: ${JSON.stringify(payload)}`);
+    expect(
+      parse({ kind: "thread_persisted", delegationId: "d1", generation: 3 }),
+    ).toEqual({ kind: "thread_persisted", delegationId: "d1", generation: 3 });
+    expect(parse({ kind: "thread_persisted", delegationId: "d1" })).toBeNull();
+    expect(
+      parse({ kind: "thread_persisted", delegationId: "d1", generation: 1.5 }),
+    ).toBeNull();
+  });
+
+  test("thread_persisted changes no turn; the stored answer hides the settled one", () => {
+    const turns = fold([
+      start("d1", "Show my pipeline"),
+      { kind: "brain_delta", delegationId: "d1", delta: "Here it is." },
+      {
+        kind: "commentary",
+        delegationId: "d1",
+        text: "Here it is.",
+        final: true,
+      },
+    ]);
+    expect(
+      applyLiveTurnEvent(turns, {
+        kind: "thread_persisted",
+        delegationId: "d1",
+        generation: 1,
+      }),
+    ).toBe(turns);
+    expect(
+      visibleLiveTurns(turns, [
+        { role: "user", content: "Show my pipeline" },
+        { role: "assistant", content: "Here it is." },
+      ]),
+    ).toEqual([]);
+  });
 });

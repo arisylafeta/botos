@@ -3392,7 +3392,7 @@ const app = createApp(
                   .filter((tool) => !tool.hidden)
                   .map((tool) => tool.definition),
                 onComplete: async (finalText, toolCalls) => {
-                  if (signal.aborted) return;
+                  if (signal.aborted) return false;
                   const userText = spokenUserText?.trim() ?? "";
                   // The next delegation in this call sees this turn without re-reading the thread.
                   warmed.inMemoryMessages.push(
@@ -3420,26 +3420,28 @@ const app = createApp(
                   );
 
                   const { threadId, channelId } = warmed;
-                  if (!threadId || !channelId) return;
-                  if (embeddedThreads) {
-                    await embeddedThreads.store
-                      .appendCompletedExchange({
-                        threadId,
-                        userId: actor.id,
+                  if (!threadId || !channelId) return false;
+                  try {
+                    if (!embeddedThreads) return false;
+                    // Throws on failure, so the call never tells the chat to refresh for nothing.
+                    await embeddedThreads.store.appendCompletedExchange({
+                      threadId,
+                      userId: actor.id,
+                      agentId: botId,
+                      userText,
+                      assistantText: finalText,
+                      toolCalls,
+                    });
+                    return true;
+                  } finally {
+                    await channelStore
+                      .recordActivity(actor, channelId, {
+                        text: finalText,
                         agentId: botId,
-                        userText,
-                        assistantText: finalText,
-                        toolCalls,
+                        at: new Date(),
                       })
                       .catch(() => {});
                   }
-                  await channelStore
-                    .recordActivity(actor, channelId, {
-                      text: finalText,
-                      agentId: botId,
-                      at: new Date(),
-                    })
-                    .catch(() => {});
                 },
               };
             },

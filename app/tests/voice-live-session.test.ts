@@ -185,6 +185,55 @@ describe("LiveVoiceWidgetSession", () => {
     expect(fixture.archived).toHaveLength(1);
   });
 
+  test("counts thread_persisted into a monotonic threadSyncVersion", async () => {
+    const fixture = setupFixture();
+    expect(fixture.session.getSnapshot().threadSyncVersion).toBe(0);
+    await fixture.session.start();
+    expect(fixture.session.getSnapshot().threadSyncVersion).toBe(0);
+
+    let notified = 0;
+    const unsubscribe = fixture.session.subscribe(() => notified++);
+    fixture.emit({
+      kind: "delegation_start",
+      delegationId: "del-1",
+      userText: "Show my pipeline",
+    });
+    const turnsBefore = fixture.session.getSnapshot().liveTurns;
+    const before = notified;
+    fixture.emit({
+      kind: "thread_persisted",
+      delegationId: "del-1",
+      generation: 1,
+    });
+    expect(notified).toBe(before + 1);
+    expect(fixture.session.getSnapshot().threadSyncVersion).toBe(1);
+    // The live turn itself is untouched: the stored message replaces it via visibleLiveTurns.
+    expect(fixture.session.getSnapshot().liveTurns).toBe(turnsBefore);
+
+    fixture.emit({
+      kind: "thread_persisted",
+      delegationId: "del-2",
+      generation: 2,
+    });
+    expect(fixture.session.getSnapshot().threadSyncVersion).toBe(2);
+    unsubscribe();
+
+    // Ending the call keeps the count, so a later call's first sync is still a change.
+    fixture.session.end();
+    expect(fixture.session.getSnapshot()).toMatchObject({
+      phase: "idle",
+      threadSyncVersion: 2,
+    });
+    await fixture.session.start();
+    fixture.emit({
+      kind: "thread_persisted",
+      delegationId: "del-3",
+      generation: 1,
+    });
+    expect(fixture.session.getSnapshot().threadSyncVersion).toBe(3);
+    fixture.session.end();
+  });
+
   test("maps live voice states, commentary, and tool events", async () => {
     const fixture = setupFixture();
     try {

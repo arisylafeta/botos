@@ -77,6 +77,17 @@ export type LiveSidebandEvent =
       kind: "delegation_done";
       delegationId: string;
       status: "done" | "error";
+    }
+  /**
+   * The delegation's exchange (its text and every gallery card it drew) is now in the shared thread,
+   * so an open chat should read the thread again. Sent before the final `session.commentary.append`,
+   * so the card is on screen by the time the voice model talks about it. Never sent for a delegation
+   * that was aborted or superseded, or whose persistence failed.
+   */
+  | {
+      kind: "thread_persisted";
+      delegationId: string;
+      generation: number;
     };
 
 export type LiveSidebandListener = (event: LiveSidebandEvent) => void;
@@ -102,6 +113,11 @@ export type VoiceBrainInput = {
   onTextDelta?: (delta: string) => void;
   /** Optional hook for each streamed chunk of the brain's reasoning (never forwarded verbatim). */
   onThinkingDelta?: (delta: string) => void;
+  /**
+   * Called once the delegation's exchange is persisted to the shared thread. A runner resolves only
+   * after it has called this (or after persistence failed or ran past its budget).
+   */
+  onPersisted?: () => void;
 };
 
 /**
@@ -142,11 +158,15 @@ export type PiVoicePreparedRun = {
   threadId?: string;
   priorMessages?: Message[];
   tools?: Tool[];
-  /** Called once a delegation finishes with text, with every tool call it ran to a result, in order. */
+  /**
+   * Called once a delegation finishes with text, with every tool call it ran to a result, in order.
+   * Resolving (with anything but `false`) means the exchange is in the thread; `false` means there was
+   * nothing to persist it to. Throwing means persistence failed.
+   */
   onComplete?: (
     finalText: string,
     toolCalls: VoiceCompletedToolCall[],
-  ) => Promise<void> | void;
+  ) => Promise<boolean | undefined> | boolean | undefined;
 };
 
 export type CreatePiVoiceAgent = (params: {
@@ -423,6 +443,9 @@ export class TranscriptRingBuffer {
  * findings + final synthesis from the RxJS stream, and on abort both triggers
  * `AbortSignal` / `abortRun()` AND calls `subscription.unsubscribe()`.
  */
+/** How long a finished delegation waits for its exchange to persist before speaking anyway. */
+const PERSIST_BUDGET_MS = 5_000;
+
 export function createPiVoiceBrainRunner(
   createAgent: CreatePiVoiceAgent,
   options: { dispose?: () => void } = {},
@@ -547,13 +570,33 @@ export function createPiVoiceBrainRunner(
             trimmed.length > 0 &&
             prepared.onComplete
           ) {
-            void Promise.resolve(
-              prepared.onComplete(trimmed, [...completedToolCalls]),
-            )
-              .catch(() => {})
-              .finally(() => {
-                finish(() => resolve(finalText));
-              });
+            const onComplete = prepared.onComplete;
+            const toolCalls = [...completedToolCalls];
+            // Persist first, so the thread holds the exchange before the final commentary is spoken.
+            const persisted = Promise.resolve()
+              .then(() => onComplete(trimmed, toolCalls))
+              .then(
+                (result) => {
+                  if (result !== false && !input.signal.aborted) {
+                    input.onPersisted?.();
+                  }
+                },
+                () => {
+                  // Non-fatal: the answer is still spoken; the chat just isn't told to refresh.
+                },
+              );
+            // Bounded: a slow store must not hold the spoken answer hostage. A late write still
+            // reports through `onPersisted`, which the session fences by generation.
+            let budget: ReturnType<typeof setTimeout> | undefined;
+            void Promise.race([
+              persisted,
+              new Promise<void>((done) => {
+                budget = setTimeout(done, PERSIST_BUDGET_MS);
+              }),
+            ]).finally(() => {
+              clearTimeout(budget);
+              finish(() => resolve(finalText));
+            });
             return;
           }
           finish(() => resolve(finalText));
@@ -1725,6 +1768,17 @@ export class LiveSidebandSession {
         if (!isCurrent() || thinkingAnnounced) return;
         thinkingAnnounced = true;
         this.emit({ kind: "thinking", delegationId });
+      },
+      // Runs before the runner resolves, so the chat hears this ahead of the final commentary.
+      onPersisted: () => {
+        if (!isCurrent()) return;
+        emitVoiceTrace({
+          type: "live-voice-thread-persisted",
+          callId: this.callId,
+          delegationId,
+          generation: gen,
+        });
+        this.emit({ kind: "thread_persisted", delegationId, generation: gen });
       },
     }).then(
       (finalText) => {
