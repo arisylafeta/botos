@@ -1,6 +1,5 @@
 import { IconPalette } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import {
   Item,
   ItemActions,
@@ -9,7 +8,13 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { useGlassTheme } from "@/hooks/use-glass-theme";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { appConfig } from "@/lib/generated/application-config";
 import {
   saveSkinMutationOptions,
@@ -26,7 +31,6 @@ import { SKIN_IDS } from "./types";
  */
 export function SkinPicker() {
   const skin = useSkinId();
-  const glassTheme = useGlassTheme();
   const preferences = useUserPreferences();
   const queryClient = useQueryClient();
   const save = useMutation(
@@ -48,22 +52,28 @@ export function SkinPicker() {
         </ItemContent>
         {/* On a phone the select takes its own line, so the sentence beside it is never cut. */}
         <ItemActions className="max-sm:basis-full max-sm:pl-11">
-          <GlassSelect
-            className="w-48! gap-0! [&_button]:h-9! [&_button]:text-sm!"
+          <Select
             disabled={!preferences.data || save.isPending}
-            key={glassTheme}
-            label={<span className="sr-only">Skin</span>}
             onValueChange={(value) => {
               const id = SKIN_IDS.find((known) => known === value);
               if (id && id !== skin) save.mutate(id);
             }}
-            options={SKIN_IDS.map((id) => ({
-              value: id,
-              label: SKINS[id].name,
-            }))}
-            tempo="quick"
             value={skin}
-          />
+          >
+            <SelectTrigger
+              aria-label="Skin"
+              className="h-8! w-48 rounded-full border border-foreground/[0.08] bg-card/90 px-3.5 text-[13px] font-medium shadow-xs hover:bg-foreground/[0.06] dark:bg-secondary/90"
+            >
+              <SelectValue>{SKINS[skin].name}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="end" alignItemWithTrigger={false}>
+              {SKIN_IDS.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {SKINS[id].name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </ItemActions>
       </Item>
       {save.isError ? (

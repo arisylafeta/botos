@@ -23,9 +23,9 @@ import {
  */
 export type ShellWidth = "prose" | "wide" | "full";
 
-/** `prose` is 44rem and `wide` 72rem (docs/liquid-ui/PLAN.md §1.4). */
+/** `prose` is 40rem (640px, macOS System Settings width) and `wide` 72rem. */
 const COLUMN_WIDTH: Record<Exclude<ShellWidth, "full">, string> = {
-  prose: "max-w-[44rem]",
+  prose: "max-w-[40rem]",
   wide: "max-w-[72rem]",
 };
 
@@ -117,10 +117,10 @@ export function PageColumn({
              * under them. These outrank the child's own `mt-*`, which is the point: a first section
              * or notice keeps its usual margin everywhere else and loses it only here.
              */
-            "liquid-enter mx-auto flex w-full flex-col px-4 pb-24 md:px-8 md:pb-12",
-            "[&>header+*]:mt-8 [&>header+nav]:mt-6 [&>header+nav+*]:mt-8",
+            "liquid-enter mx-auto flex w-full flex-col px-4 pb-20 md:px-6 md:pb-14",
+            "[&>header+*]:mt-6 [&>header+nav]:mt-5 [&>header+nav+*]:mt-6",
             // Without a bar above it the heading keeps the full original space.
-            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-10",
+            bar ? "pt-2 md:pt-4" : "pt-4 md:pt-6",
             COLUMN_WIDTH[width],
             className,
           )}
@@ -143,10 +143,10 @@ export function PageHeader({
   title: string;
 }) {
   return (
-    <header className="flex flex-col gap-2" data-slot="page-header">
+    <header className="flex flex-col gap-1" data-slot="page-header">
       <div className="flex flex-row items-center justify-between gap-4">
         <h1
-          className="min-w-0 text-balance font-semibold text-xl leading-tight tracking-[-0.018em] md:text-2xl"
+          className="min-w-0 text-balance font-semibold text-[20px] leading-[26px] tracking-[-0.02em]"
           data-slot="page-title"
         >
           {title}
@@ -161,7 +161,7 @@ export function PageHeader({
         ) : null}
       </div>
       {description ? (
-        <p className="max-w-[60ch] text-pretty text-muted-foreground text-sm leading-relaxed">
+        <p className="max-w-[60ch] text-pretty text-[13px] text-muted-foreground leading-[18px]">
           {description}
         </p>
       ) : null}
@@ -193,21 +193,21 @@ export function PageSection({
   title?: string;
 }) {
   return (
-    <section className={cn("mt-8 md:mt-10", className)} id={id}>
+    <section className={cn("mt-6", className)} id={id}>
       {title ? (
-        <div className="flex min-h-8 flex-row items-center justify-between gap-4">
+        <div className="flex min-h-6 flex-row items-center justify-between gap-4 px-3">
           {/*
            * Close to body size and lighter than the page title, so the sections read as parts of
            * the page rather than as a second row of titles competing with it.
            */}
-          <h2 className="font-semibold text-base tracking-[-0.01em]">
+          <h2 className="font-semibold text-[13px] text-foreground/85 tracking-[-0.006em]">
             {title}
           </h2>
           {action}
         </div>
       ) : null}
       {description ? (
-        <p className="mt-1 text-pretty text-muted-foreground text-sm leading-relaxed">
+        <p className="mt-0.5 px-3 text-pretty text-[12px] text-muted-foreground/85 leading-relaxed">
           {description}
         </p>
       ) : null}
@@ -232,20 +232,19 @@ export function PageRows({
 }) {
   return (
     /*
-     * A liquid card (14px) holding rows (10px) 4px inside it, so the corners are concentric and a
-     * row's hover fill is a rounded shape of its own inside the card rather than a clipped band.
-     *
-     * Every row is at least 48px (56px on a phone), whatever it holds. A description that wraps to
-     * a second line still grows the row rather than being clipped.
+     * A macOS grouped inset list card (12px radius, p-0, overflow-hidden) so flush rows clip
+     * cleanly to the card's corners on hover. Inset hairline dividers align with text (14px inset
+     * for text-only rows, 52px left inset when preceded by a row with leading icon media).
      */
     <div
       className={cn(
-        "liquid-card mt-3 flex flex-col rounded-card p-1",
-        // Dividers stop 12px short of the rows' edges, lined up with their text, and are hairlines.
-        // Any depth: a screen may wrap each row and its divider, as Admin does to stagger them in.
-        "[&_[data-slot=separator][data-orientation=horizontal]]:mx-3 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-hairline",
+        "mt-2 flex flex-col overflow-hidden rounded-[12px] border border-foreground/[0.07] bg-card/85 p-0 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
+        "[&_[data-slot=item]]:rounded-none",
+        "[&_[data-slot=separator][data-orientation=horizontal]]:mr-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:ml-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-foreground/[0.08]",
+        "[&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-[52px]",
         className,
       )}
+      data-slot="page-rows"
     >
       {children}
     </div>
@@ -270,7 +269,12 @@ export function PageCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <div className={cn("liquid-card rounded-card p-4 md:p-5", className)}>
+    <div
+      className={cn(
+        "rounded-[12px] border border-foreground/[0.07] bg-card/85 p-4 shadow-[0_1px_2px_rgb(0_0_0/0.03)] dark:bg-white/[0.04] dark:shadow-none",
+        className,
+      )}
+    >
       {children}
       {footer ? (
         <div className="mt-6 flex justify-end gap-2">{footer}</div>

@@ -30,12 +30,13 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
+import { GlassIconButton } from "@/components/liquid";
 import {
-  GlassDropdownMenu,
-  GlassDropdownMenuContent,
-  GlassDropdownMenuItem,
-  GlassDropdownMenuTrigger,
-} from "@/components/liquid-glass/glass-dropdown-menu";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   attachmentAddress,
   classifyAttachment,
@@ -160,9 +161,6 @@ const MAX_HEIGHT_PX = 220;
  * behind it; Home lays a wash of colour under the box and frosts it there.
  */
 const COMPOSER_SURFACE = "chat-glass chat-glass-focus rounded-[26px]";
-
-/** The quiet controls in the box's bottom row: muted until pointed at. */
-const CONTROL_QUIET = "text-muted-foreground hover:text-foreground";
 
 /**
  * 32px to look at, 44px to touch. Under 768px the control keeps its size and gains an invisible
@@ -1718,30 +1716,52 @@ export function Composer({
   ) : null;
 
   const attachMenu = attachmentsEnabled ? (
-    <GlassDropdownMenu tempo="quick">
-      <GlassDropdownMenuTrigger
-        aria-label="Add attachment"
-        className={cn(
-          "-ml-1 size-8! px-0! font-normal",
-          CONTROL_QUIET,
-          CONTROL_HIT,
-        )}
-        data-slot="composer-attach"
+    <DropdownMenu>
+      <DropdownMenuTrigger
         disabled={disabled}
+        render={
+          <GlassIconButton
+            aria-label="Add attachment"
+            className={cn("-ml-1", CONTROL_HIT)}
+            data-slot="composer-attach"
+            disabled={disabled}
+            icon={<IconPlus className="size-4" stroke={1.9} />}
+            size="sm"
+          />
+        }
+      />
+      <DropdownMenuContent
+        align="start"
+        className="w-44"
+        side="top"
+        sideOffset={8}
       >
-        <IconPlus className="size-4.5" stroke={1.75} />
-      </GlassDropdownMenuTrigger>
-      <GlassDropdownMenuContent align="start" className="min-w-44 text-sm">
-        <GlassDropdownMenuItem onSelect={() => imageInputRef.current?.click()}>
-          <IconPhoto className="size-4 shrink-0" stroke={1.75} />
+        <DropdownMenuItem
+          className="gap-2.5"
+          onClick={() => imageInputRef.current?.click()}
+        >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/[0.09] text-foreground/85">
+            <IconPhoto
+              className="size-3.5! shrink-0 text-current!"
+              stroke={1.8}
+            />
+          </span>
           Add image
-        </GlassDropdownMenuItem>
-        <GlassDropdownMenuItem onSelect={() => fileInputRef.current?.click()}>
-          <IconFileUpload className="size-4 shrink-0" stroke={1.75} />
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="gap-2.5"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/[0.09] text-foreground/85">
+            <IconFileUpload
+              className="size-3.5! shrink-0 text-current!"
+              stroke={1.8}
+            />
+          </span>
           Add file
-        </GlassDropdownMenuItem>
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   ) : null;
 
   /**

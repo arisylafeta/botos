@@ -11,8 +11,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   Link,
   type LinkOptions,
-  useNavigate,
   useParams,
+  useRouterState,
 } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
@@ -24,21 +24,19 @@ import {
   ShimmerBar,
   ShimmerText,
 } from "@/components/liquid";
-import {
-  GlassDropdownMenu,
-  GlassDropdownMenuContent,
-  GlassDropdownMenuItem,
-  GlassDropdownMenuSeparator,
-  GlassDropdownMenuTrigger,
-} from "@/components/liquid-glass/glass-dropdown-menu";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
 import {
+  DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -76,6 +74,7 @@ import {
   type MessageListEmphasis,
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
+import { cn } from "@/lib/utils";
 import { BotsNavBadge } from "../bot-profile/attention";
 import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
@@ -383,68 +382,96 @@ const CORE_WORKSPACE_NAV_IDS = new Set<NavigationItem["id"]>([
  */
 function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
-  const navigate = useNavigate();
-  const glassTheme = useGlassTheme();
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   const coreItems = items.filter((item) => CORE_WORKSPACE_NAV_IDS.has(item.id));
   const toolItems = items.filter(
     (item) => !CORE_WORKSPACE_NAV_IDS.has(item.id),
   );
 
-  const renderNavItem = (item: NavigationItem) => (
-    <GlassDropdownMenuItem
-      className="gap-2.5"
-      key={item.id}
-      onSelect={() => {
-        void navigate({ to: item.to });
-      }}
-    >
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08]">
-        <item.icon className="size-3.5! shrink-0" stroke={1.75} />
-      </span>
-      <span>{item.label}</span>
-      {item.id === "bots" ? (
-        <span className="ml-auto flex shrink-0 items-center">
-          <BotsNavBadge />
+  const renderNavItem = (item: NavigationItem) => {
+    const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
+    return (
+      <DropdownMenuItem
+        className="gap-2.5"
+        key={item.id}
+        render={<Link to={item.to} />}
+      >
+        <span
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+            isActive
+              ? "bg-[var(--ring)] text-white"
+              : "bg-foreground/[0.09] text-foreground/85",
+          )}
+        >
+          <item.icon
+            className="size-3.5! shrink-0 text-current!"
+            stroke={1.8}
+          />
         </span>
-      ) : null}
-      {item.id === "skills" && recording ? (
-        <span className="ml-auto flex shrink-0 items-center">
-          <RecordingDot {...recording} />
-        </span>
-      ) : null}
-    </GlassDropdownMenuItem>
-  );
+        <span>{item.label}</span>
+        {item.id === "bots" ? (
+          <span className="ml-auto flex shrink-0 items-center">
+            <BotsNavBadge />
+          </span>
+        ) : null}
+        {item.id === "skills" && recording ? (
+          <span className="ml-auto flex shrink-0 items-center">
+            <RecordingDot {...recording} />
+          </span>
+        ) : null}
+      </DropdownMenuItem>
+    );
+  };
 
   return (
-    <GlassDropdownMenu key={glassTheme} tempo="quick">
-      <GlassDropdownMenuTrigger
-        aria-label="Workspace navigation"
-        className="relative size-8! shrink-0 px-0! bg-card text-muted-foreground hover:text-foreground dark:bg-secondary"
-      >
-        <IconLayoutGrid className="size-4" stroke={1.75} />
-        {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
-        <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
-          <BotsNavBadge onIcon />
-        </span>
-        {recording ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-          />
-        ) : null}
-      </GlassDropdownMenuTrigger>
-      <GlassDropdownMenuContent
-        align="end"
-        className="min-w-48 text-sm backdrop-blur-2xl"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <GlassIconButton
+            aria-label="Workspace apps"
+            className="relative"
+            icon={<IconLayoutGrid className="size-4" stroke={1.75} />}
+            size="sm"
+          >
+            {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
+            <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
+              <BotsNavBadge onIcon />
+            </span>
+            {recording ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+              />
+            ) : null}
+          </GlassIconButton>
+        }
+      />
+      <DropdownMenuContent
+        align="start"
+        className="w-56"
         side="top"
+        sideOffset={8}
       >
-        {coreItems.map(renderNavItem)}
-        {coreItems.length > 0 && toolItems.length > 0 ? (
-          <GlassDropdownMenuSeparator />
+        {coreItems.length > 0 ? (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Workspace</DropdownMenuLabel>
+            {coreItems.map(renderNavItem)}
+          </DropdownMenuGroup>
         ) : null}
-        {toolItems.map(renderNavItem)}
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
+        {coreItems.length > 0 && toolItems.length > 0 ? (
+          <DropdownMenuSeparator />
+        ) : null}
+        {toolItems.length > 0 ? (
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Tools</DropdownMenuLabel>
+            {toolItems.map(renderNavItem)}
+          </DropdownMenuGroup>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

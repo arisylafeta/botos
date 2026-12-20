@@ -59,7 +59,7 @@
     0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
     0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
   --glass-blur-pane: 24px;
-  --glass-blur-float: 40px;
+  --glass-blur-float: 28px;
   --glass-blur-bar: 20px;
 
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
@@ -81,7 +81,7 @@
     color-mix(in oklch, var(--card) 46%, transparent),
     color-mix(in oklch, var(--card) 26%, transparent)
   );
-  --glass-float-fill: rgb(255 255 255 / 0.8);
+  --glass-float-fill: rgb(248 248 250 / 0.72);
   /* User-controllable ambient tint & shimmer strength (0 = calm Grok Bot default). */
   --glass-ambient-strength: 0;
   --glass-shimmer-opacity: 1;
@@ -201,7 +201,7 @@
     color-mix(in oklch, var(--foreground) 6%, transparent),
     color-mix(in oklch, var(--foreground) 2.5%, transparent)
   );
-  --glass-float-fill: rgb(28 28 36 / 0.78);
+  --glass-float-fill: rgb(36 36 42 / 0.66);
   --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
@@ -264,7 +264,7 @@
     --glass-blur-pane: 0px;
     --glass-blur-float: 0px;
     --glass-blur-bar: 0px;
-    --glass-float-fill: color-mix(in oklch, var(--popover) 98%, transparent);
+    --glass-float-fill: var(--popover);
     --glass-ambient-strength: 0;
   }
 }
@@ -761,21 +761,21 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   /* Menus, popovers, dialogs, sheets and the command menu when they are not the kit's own glass. */
   .liquid-float {
     background: var(--glass-float-fill);
-    backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
     -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
-    border: 1px solid rgb(0 0 0 / 0.09);
+    backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+    border: 1px solid rgb(0 0 0 / 0.08);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.9),
-      0 20px 48px -12px rgb(15 23 42 / 0.18),
-      0 2px 6px rgb(15 23 42 / 0.06);
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      0 18px 40px rgb(0 0 0 / 0.14),
+      0 2px 6px rgb(0 0 0 / 0.06);
     color: var(--popover-foreground);
   }
   .dark .liquid-float {
-    border: 1px solid rgb(255 255 255 / 0.16);
+    border: 1px solid rgb(255 255 255 / 0.14);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.18),
-      0 24px 56px -12px rgb(0 0 0 / 0.72),
-      0 2px 8px rgb(0 0 0 / 0.45);
+      0 20px 48px rgb(0 0 0 / 0.5),
+      0 2px 8px rgb(0 0 0 / 0.28);
   }
 
   /*
