@@ -312,7 +312,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showBarChart",
     title: "Bar chart",
     buildDescription:
-      "Show values as a bar chart. Use when comparing a handful of named things, teams, months, categories. Not for a trend over time, which is showLineChart. A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+      "Show values as a bar chart. Use when: comparing one figure across a handful of named things (teams, products, regions, people), or ranking them, instead of listing the numbers in prose. Do NOT use when: the axis is time and the question is the trend (showLineChart), the parts make up a whole (showPieChart), or there are only one or two figures (say them, or showMetrics). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
     parameters: BarChartProps,
     confirmation: saved("bar chart"),
   },
@@ -320,7 +320,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showLineChart",
     title: "Line chart",
     buildDescription:
-      "Show one or more series over an ordered axis, usually time. Every series must have one value per label.",
+      "Show one or more series over an ordered axis, usually time. Use when: the question is how something moved, a trend, a growth curve, before and after, or several series compared over the same periods, instead of describing the change in prose. Do NOT use when: comparing named categories with no order (showBarChart), there are fewer than three points (say them, or showMetrics), or the point is the parts of a whole (showPieChart). Every series must have one value per label.",
     parameters: LineChartProps,
     confirmation: saved("line chart"),
   },
@@ -328,7 +328,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showPieChart",
     title: "Donut chart",
     buildDescription:
-      "Show how a whole is divided, as a donut with a legend. Use only when the parts sum to something meaningful, and prefer a bar chart above about six slices. A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+      "Show how a whole is divided, as a donut with a legend. Use when: the parts add up to a meaningful total, a budget by category, a share of time, a mix of sources, and the question is each part's share. Do NOT use when: the parts do not sum to a whole, there are more than about six slices (showBarChart), or the question is a change over time (showLineChart). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
     parameters: PieChartProps,
     confirmation: saved("donut chart"),
   },
@@ -352,7 +352,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showMetrics",
     title: "Headline figures",
     buildDescription:
-      "Show up to six headline figures, each with an optional movement. Use for figures somebody reads at a glance, not for a written summary. A figure may link to the page it came from, such as the record or the report, when you have that address; never make one up.",
+      "Show up to six headline figures, each with an optional movement. Use when: the answer is a few key numbers read at a glance, totals, counts, rates, this period against the last, a status snapshot, instead of a sentence full of figures. Do NOT use when: there is a single number in a conversational answer (say it), the figures need a series (showLineChart) or a comparison across many things (showBarChart or showTable), or the content is a written summary. A figure may link to the page it came from, such as the record or the report, when you have that address; never make one up.",
     parameters: MetricsCardProps,
     confirmation:
       "The figures are saved in this conversation and are drawn when the person opens it.",
@@ -361,7 +361,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showChecklist",
     title: "Checklist",
     buildDescription:
-      "Show the tasks or steps of a piece of work and which are finished, such as a release plan or an onboarding list. Only for work somebody ticks off. Not for presenting information: findings, options, recommendations and ordinary lists of points belong in a Markdown reply. The person cannot tick these here, so do not use it to ask for anything.",
+      "Show the tasks or steps of a piece of work and which are finished, such as a release plan, an onboarding list or a migration's progress. Use when: the person asks where a piece of work stands, or for a plan of steps they will work through, and the done/not-done state matters. Do NOT use when: presenting information: findings, options, recommendations and ordinary lists of points belong in a Markdown reply. The person cannot tick these here, so do not use it to ask for anything.",
     parameters: ChecklistCardProps,
     confirmation: saved("checklist"),
   },
@@ -369,7 +369,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showNotice",
     title: "Notice",
     buildDescription:
-      "Show a distinct actionable alert needing the person's attention, such as a failed scheduled task requiring intervention or a new issue blocking their work. Also use when the person explicitly asks for a notice card. Answer ordinary questions, explanations, summaries, recommendations and short lists directly in Markdown, including important emails or deadlines. Importance, a caveat or several paragraphs alone does not justify a notice. Do not use this to wrap or repeat a routine answer. Body and supporting points support Markdown.",
+      "Show a distinct actionable alert needing the person's attention. Use when: something needs them to act, a failed scheduled task requiring intervention, a new issue blocking their work, a refusal they must resolve, or they explicitly ask for a notice card. Do NOT use when: answering ordinary questions, explanations, summaries, recommendations and short lists, including important emails or deadlines; those go directly in Markdown. Importance, a caveat or several paragraphs alone does not justify a notice, and it never wraps or repeats a routine answer. Body and supporting points support Markdown.",
     parameters: NoticeCardProps,
     confirmation: saved("notice"),
   },
@@ -377,7 +377,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showTable",
     title: "Data table",
     buildDescription:
-      "Show a sortable table to compare records, plans, or other structured facts. Use when there are enough rows or fields that a Markdown list would be hard to compare. Supply up to eight columns and 100 rows, with exactly one cell per column. Use numbers for quantities so sorting is numeric. Show only data you have; do not invent rows.",
+      "Show a sortable table to compare records, plans, or other structured facts. Use when: there are several rows sharing the same fields, search results, deals, tickets, options side by side, a schedule, where a Markdown list or a Markdown table would be hard to scan or sort. Do NOT use when: there are only one or two items (answer in Markdown, or showRecord for one item's fields), or the point is a single trend or comparison of one figure (a chart). Supply up to eight columns and 100 rows, with exactly one cell per column. Use numbers for quantities so sorting is numeric. Show only data you have; do not invent rows.",
     parameters: DataTableProps as z.ZodType<Record<string, unknown>>,
     confirmation: saved("sortable table"),
   },
@@ -385,7 +385,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showQuote",
     title: "Quotation",
     buildDescription:
-      "Show a quotation with its attribution. Use when the exact words matter, something a person said, or a line from a document you were given.",
+      "Show a quotation with its attribution. Use when: the exact words matter, something a person said, a customer's feedback, or a line from a document or message you were given, and the person should see it verbatim with its source. Do NOT use when: paraphrasing or summarizing, quoting your own words, or the source is unknown; never invent or reword a quote.",
     parameters: QuoteCardProps,
     confirmation: saved("quotation"),
   },
@@ -393,7 +393,7 @@ export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
     name: "showActivityReport",
     title: "Activity report",
     buildDescription:
-      "Show what this deployment has actually been doing, read from its own records rather than from anything you know. Use for 'what have the Bots been up to' and 'what has been refused'. You choose the report and the period; the figures are read for you and you will not see them.",
+      "Show what this deployment has actually been doing, read from its own records rather than from anything you know. Use when: the person asks what the Bots have been up to, what has run or been refused, or for activity over a period. Do NOT use when: the question is about one conversation's content or something you can answer from your own tools; never describe activity from memory instead. You choose the report and the period; the figures are read for you and you will not see them.",
     parameters: ActivityReportProps,
     confirmation:
       "The report is saved in this conversation. Its figures are read from this deployment when the person opens it; you were not given them.",

@@ -56,7 +56,7 @@ export const GALLERY: GalleryComponent[] = [
     kind: "card",
     summary: "Shows a quotation and who said or wrote it.",
     description:
-      "Show a quotation with its attribution. Use when the exact words matter, something a person said, or a line from a document you were given.",
+      "Show a quotation with its attribution. Use when: the exact words matter, something a person said, a customer's feedback, or a line from a document or message you were given, and the person should see it verbatim with its source. Do NOT use when: paraphrasing or summarizing, quoting your own words, or the source is unknown; never invent or reword a quote.",
     parameters: QuoteCardProps,
     Component: QuoteCard as GalleryComponent["Component"],
     preview: {

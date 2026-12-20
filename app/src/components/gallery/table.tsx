@@ -234,7 +234,7 @@ export const GALLERY: GalleryComponent[] = [
     summary:
       "Shows a table you can sort by any column, for comparing records side by side.",
     description:
-      "Show a sortable table to compare records, plans, or other structured facts. Use when there are enough rows or fields that a Markdown list would be hard to compare. Supply up to eight columns and 100 rows, with exactly one cell per column. Use numbers for quantities so sorting is numeric. Show only data you have; do not invent rows.",
+      "Show a sortable table to compare records, plans, or other structured facts. Use when: there are several rows sharing the same fields, search results, deals, tickets, options side by side, a schedule, where a Markdown list or a Markdown table would be hard to scan or sort. Do NOT use when: there are only one or two items (answer in Markdown, or showRecord for one item's fields), or the point is a single trend or comparison of one figure (a chart). Supply up to eight columns and 100 rows, with exactly one cell per column. Use numbers for quantities so sorting is numeric. Show only data you have; do not invent rows.",
     parameters: DataTableProps,
     Component: DataTable,
     confirmation: "The sortable table is now on screen for the person.",

@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  type BaseEvent,
-  EventType,
-  type RunAgentInput,
-} from "@ag-ui/client";
+import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
   type Api,
@@ -78,6 +74,49 @@ async function collectEvents(agent: PiAgUiAgent, input: RunAgentInput) {
 }
 
 describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
+  test("clone() keeps pre-clone middlewares and isolates post-clone use() from the parent", async () => {
+    const streamFn: StreamFn = () => {
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const finalMsg = makeAssistantMessage({
+          content: [{ type: "text", text: "ok" }],
+          stopReason: "stop",
+        });
+        stream.push({ type: "start", partial: finalMsg });
+        stream.push({ type: "done", reason: "stop", message: finalMsg });
+      });
+      return stream;
+    };
+    const parent = createPiRuntimeAgent({
+      agentId: "assistant",
+      description: "Assistant",
+      systemPrompt: "Be concise.",
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+    const seen: string[] = [];
+    parent.use((input, next) => {
+      seen.push("pre-clone");
+      return next.run(input);
+    });
+
+    const cloned = parent.clone();
+    cloned.use((input, next) => {
+      seen.push("post-clone");
+      return next.run(input);
+    });
+
+    cloned.setMessages([{ id: "user-1", role: "user", content: "Hello" }]);
+    await cloned.runAgent({ runId: "run-clone" });
+    expect(seen).toEqual(["pre-clone", "post-clone"]);
+
+    seen.length = 0;
+    parent.setMessages([{ id: "user-2", role: "user", content: "Hello" }]);
+    await parent.runAgent({ runId: "run-parent" });
+    expect(seen).toEqual(["pre-clone"]);
+  });
+
   test("translates text streaming deltas into AG-UI TEXT_MESSAGE_* events", async () => {
     const streamFn: StreamFn = () => {
       const stream = createAssistantMessageEventStream();
@@ -286,7 +325,11 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
             stopReason: "stop",
           });
           stream.push({ type: "start", partial: finalMsg });
-          stream.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+          stream.push({
+            type: "text_start",
+            contentIndex: 0,
+            partial: finalMsg,
+          });
           stream.push({
             type: "text_delta",
             contentIndex: 0,
@@ -433,14 +476,12 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     });
 
     const events = await lastValueFrom(
-      agent
-        .run(makeInput())
-        .pipe(
-          finalize(() => {
-            lockReleased = true;
-          }),
-          toArray(),
-        ),
+      agent.run(makeInput()).pipe(
+        finalize(() => {
+          lockReleased = true;
+        }),
+        toArray(),
+      ),
     );
 
     expect(lockReleased).toBe(true);
@@ -500,24 +541,24 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     });
 
     const events = await lastValueFrom(
-      agent
-        .run(makeInput())
-        .pipe(
-          finalize(() => {
-            lockReleased = true;
-          }),
-          toArray(),
-        ),
+      agent.run(makeInput()).pipe(
+        finalize(() => {
+          lockReleased = true;
+        }),
+        toArray(),
+      ),
     );
 
     expect(lockReleased).toBe(true);
     expect(events[0]?.type).toBe(EventType.RUN_STARTED);
     expect(events[events.length - 1]?.type).toBe(EventType.RUN_ERROR);
-    expect(
-      (events[events.length - 1] as { code?: string }).code,
-    ).toBe("ABORTED");
+    expect((events[events.length - 1] as { code?: string }).code).toBe(
+      "ABORTED",
+    );
     // Open text message span is cleanly closed before RUN_ERROR
-    expect(events.some((e) => e.type === EventType.TEXT_MESSAGE_END)).toBe(true);
+    expect(events.some((e) => e.type === EventType.TEXT_MESSAGE_END)).toBe(
+      true,
+    );
   });
 
   test("emits RUN_ERROR and completes cleanly when provider credentials are missing", async () => {
@@ -548,8 +589,18 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
         });
         stream.push({ type: "start", partial: finalMsg });
         stream.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
-        stream.push({ type: "text_delta", contentIndex: 0, delta: "ok", partial: finalMsg });
-        stream.push({ type: "text_end", contentIndex: 0, content: "ok", partial: finalMsg });
+        stream.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: "ok",
+          partial: finalMsg,
+        });
+        stream.push({
+          type: "text_end",
+          contentIndex: 0,
+          content: "ok",
+          partial: finalMsg,
+        });
         stream.push({ type: "done", reason: "stop", message: finalMsg });
       });
       return stream;
@@ -598,9 +649,8 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     expect(attributeCalled).toBe(true);
     expect(events[events.length - 1]?.type).toBe(EventType.RUN_FINISHED);
     // Dangling tool call should have been stripped by sanitizeSeededHistory
-    const hasDanglingToolCall = JSON.stringify(seenMessages).includes(
-      "dangling-call-1",
-    );
+    const hasDanglingToolCall =
+      JSON.stringify(seenMessages).includes("dangling-call-1");
     expect(hasDanglingToolCall).toBe(false);
   });
 
@@ -645,7 +695,11 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       stopReason: "stop",
     });
     streams[1]?.push({ type: "start", partial: finalMsg });
-    streams[1]?.push({ type: "text_start", contentIndex: 0, partial: finalMsg });
+    streams[1]?.push({
+      type: "text_start",
+      contentIndex: 0,
+      partial: finalMsg,
+    });
     streams[1]?.push({
       type: "text_delta",
       contentIndex: 0,
@@ -766,14 +820,16 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       expect(opts.tools?.some((t) => t.name === "search_tools")).toBe(false);
       expect(opts.hooks?.waiting).toBeUndefined();
     } finally {
-      if (prevHarness !== undefined) process.env.PICKED_HARNESS_URL = prevHarness;
+      if (prevHarness !== undefined)
+        process.env.PICKED_HARNESS_URL = prevHarness;
       else delete process.env.PICKED_HARNESS_URL;
       if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
       else delete process.env.BOTOS_RUNTIME;
       if (prevBotosProvider !== undefined)
         process.env.BOTOS_PROVIDER = prevBotosProvider;
       else delete process.env.BOTOS_PROVIDER;
-      if (prevBotosModel !== undefined) process.env.BOTOS_MODEL = prevBotosModel;
+      if (prevBotosModel !== undefined)
+        process.env.BOTOS_MODEL = prevBotosModel;
       else delete process.env.BOTOS_MODEL;
     }
   });
@@ -812,7 +868,8 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       expect(agents["general-assistant"]?.clone()).toBeInstanceOf(PiAgUiAgent);
       expect(agents["external-bot"]).not.toBeInstanceOf(PiAgUiAgent);
     } finally {
-      if (prevHarness !== undefined) process.env.PICKED_HARNESS_URL = prevHarness;
+      if (prevHarness !== undefined)
+        process.env.PICKED_HARNESS_URL = prevHarness;
       if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
     }
   });

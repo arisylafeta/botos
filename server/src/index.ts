@@ -7,7 +7,10 @@ import {
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { workOwner } from "@openbot/shared/work-owner";
-import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
+import {
+  type HeadlessTool,
+  HeadlessToolsMiddleware,
+} from "@openbot/toolkit/headless-tools";
 import { createTurnRunner } from "@openbot/toolkit/run-turn";
 import { historyOrEmpty } from "@openbot/toolkit/thread-history";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -3285,89 +3288,169 @@ const app = createApp(
                 ? [{ role: message.role, text: message.content }]
                 : [],
           ),
-        createBrainRunner: ({ actor, botId, profile }) =>
-          createPiVoiceBrainRunner(async ({ signal, spokenUserText }) => {
-            if (signal.aborted) {
-              const err = new Error("Delegation aborted");
-              err.name = "AbortError";
-              throw err;
-            }
-
-            // 1. Resolve the full Bot for (actor, botId) — includes all tools, skills,
-            //    memory, routines, subagents, approvals, and configured Pi provider/model.
-            const agent = await actorAgentResolver.resolveAgentForActor(
-              actor,
-              botId,
-              {
-                initiator: PERSON_INITIATOR,
-                ...(explicitVoiceBrainModel
-                  ? { modelOverride: explicitVoiceBrainModel }
-                  : {}),
-              },
-            );
-            if (signal.aborted) {
-              const err = new Error("Delegation aborted");
-              err.name = "AbortError";
-              throw err;
-            }
-
-            // 2. Attach headless computer tools (when enabled and permitted).
-            const headlessTools =
-              computerGateway && canUseComputer(profile, actor)
-                ? createHeadlessComputerTools({
-                    gateway: computerGateway,
-                    seat: await computerGateway.seatFor(botId, actor.id),
-                    actor: {
-                      id: actor.id,
-                      userId: actor.id,
-                      initiator: PERSON_INITIATOR,
-                    },
-                    auditStore: bootAuditStore,
-                    ...(signInService ? { signIn: signInService } : {}),
-                  })
-                : [];
-            if (headlessTools.length > 0) {
-              agent.use(
-                new HeadlessToolsMiddleware(headlessTools, PERSON_INITIATOR),
+        // One runner per call (one `LiveSidebandSession`). It warms everything a delegation needs once,
+        // as the call starts, so the first spoken request does not pay for resolving the Bot, seating
+        // its computer, deciding its gallery and reading the thread. Each delegation then runs on its
+        // own clone of the warmed agent, so a barge-in aborting one run never touches the next.
+        createBrainRunner: ({ actor, botId, profile }) => {
+          const abortError = () => {
+            const err = new Error("Delegation aborted");
+            err.name = "AbortError";
+            return err;
+          };
+          type WarmCall = {
+            agent: AbstractAgent;
+            headlessTools: HeadlessTool[];
+            threadId: string | undefined;
+            channelId: string | undefined;
+            /** Text-only recent turns, oldest first, kept current as this call completes turns. */
+            inMemoryMessages: Message[];
+          };
+          let disposed = false;
+          let warmPromise: Promise<WarmCall> | null = null;
+          const warm = (): Promise<WarmCall> => {
+            if (warmPromise) return warmPromise;
+            const pending = (async (): Promise<WarmCall> => {
+              // a) The full Bot for (actor, botId): tools, skills, memory, routines, subagents,
+              //    approvals, its Pi provider/model, and the resolver's own middlewares.
+              const agent = await actorAgentResolver.resolveAgentForActor(
+                actor,
+                botId,
+                {
+                  initiator: PERSON_INITIATOR,
+                  ...(explicitVoiceBrainModel
+                    ? { modelOverride: explicitVoiceBrainModel }
+                    : {}),
+                },
               );
-            }
+              const [computerTools, componentTools, history] =
+                await Promise.all([
+                  // b) Headless computer tools, when enabled and permitted.
+                  (async () =>
+                    computerGateway && canUseComputer(profile, actor)
+                      ? createHeadlessComputerTools({
+                          gateway: computerGateway,
+                          seat: await computerGateway.seatFor(botId, actor.id),
+                          actor: {
+                            id: actor.id,
+                            userId: actor.id,
+                            initiator: PERSON_INITIATOR,
+                          },
+                          auditStore: bootAuditStore,
+                          ...(signInService ? { signIn: signInService } : {}),
+                        })
+                      : [])(),
+                  // c) The gallery this Bot holds, decided as the browser would and refused into
+                  //    the audit trail (`createHeadlessComponentTools` behind the catalogue).
+                  componentCatalog.toolsForTurn({
+                    agentId: botId,
+                    ownerUserId: actor.id,
+                    initiator: PERSON_INITIATOR,
+                  }),
+                  // d) Shared Voice <-> Chat Thread: the 1-on-1 channel and its bounded history.
+                  directThreadHistory(actor, botId),
+                ]);
+              return {
+                agent,
+                headlessTools: [...computerTools, ...componentTools],
+                threadId: history.channel?.threadId,
+                channelId: history.channel?.id,
+                inMemoryMessages: history.messages,
+              };
+            })();
+            warmPromise = pending;
+            // The call may end before its first turn: never an unhandled rejection, and a failed warm
+            // is forgotten so the next turn tries again from scratch.
+            pending.catch(() => {
+              if (warmPromise === pending) warmPromise = null;
+            });
+            return pending;
+          };
+          void warm();
 
-            // 3. Shared Voice <-> Chat Thread: find or create the user's 1-on-1 channel
-            //    for this Bot, load bounded recent chat history, and persist completed turns.
-            const { channel, messages: priorMessages } =
-              await directThreadHistory(actor, botId);
+          return createPiVoiceBrainRunner(
+            async ({ signal, spokenUserText }) => {
+              if (signal.aborted || disposed) throw abortError();
+              const warmed = await warm();
+              if (signal.aborted || disposed) throw abortError();
 
-            return {
-              agent,
-              threadId: channel?.threadId,
-              priorMessages,
-              tools: headlessTools
-                .filter((tool) => !tool.hidden)
-                .map((tool) => tool.definition),
-              onComplete: async (finalText) => {
-                if (!channel || signal.aborted) return;
-                const userText = spokenUserText?.trim() ?? "";
-                if (embeddedThreads) {
-                  await embeddedThreads.store
-                    .appendCompletedExchange({
-                      threadId: channel.threadId,
-                      userId: actor.id,
+              const agent: AbstractAgent = warmed.agent.clone();
+              if (warmed.headlessTools.length > 0) {
+                agent.use(
+                  new HeadlessToolsMiddleware(
+                    warmed.headlessTools,
+                    PERSON_INITIATOR,
+                  ),
+                );
+              }
+
+              return {
+                agent,
+                threadId: warmed.threadId,
+                priorMessages: [...warmed.inMemoryMessages],
+                tools: warmed.headlessTools
+                  .filter((tool) => !tool.hidden)
+                  .map((tool) => tool.definition),
+                onComplete: async (finalText, toolCalls) => {
+                  if (signal.aborted) return;
+                  const userText = spokenUserText?.trim() ?? "";
+                  // The next delegation in this call sees this turn without re-reading the thread.
+                  warmed.inMemoryMessages.push(
+                    ...(userText
+                      ? [
+                          {
+                            id: `voice-user-${crypto.randomUUID()}`,
+                            role: "user" as const,
+                            content: userText,
+                          },
+                        ]
+                      : []),
+                    {
+                      id: `voice-assistant-${crypto.randomUUID()}`,
+                      role: "assistant" as const,
+                      content: finalText,
+                    },
+                  );
+                  warmed.inMemoryMessages.splice(
+                    0,
+                    Math.max(
+                      0,
+                      warmed.inMemoryMessages.length - MAX_VOICE_THREAD_HISTORY,
+                    ),
+                  );
+
+                  const { threadId, channelId } = warmed;
+                  if (!threadId || !channelId) return;
+                  if (embeddedThreads) {
+                    await embeddedThreads.store
+                      .appendCompletedExchange({
+                        threadId,
+                        userId: actor.id,
+                        agentId: botId,
+                        userText,
+                        assistantText: finalText,
+                        toolCalls,
+                      })
+                      .catch(() => {});
+                  }
+                  await channelStore
+                    .recordActivity(actor, channelId, {
+                      text: finalText,
                       agentId: botId,
-                      userText,
-                      assistantText: finalText,
+                      at: new Date(),
                     })
                     .catch(() => {});
-                }
-                await channelStore
-                  .recordActivity(actor, channel.id, {
-                    text: finalText,
-                    agentId: botId,
-                    at: new Date(),
-                  })
-                  .catch(() => {});
+                },
+              };
+            },
+            {
+              dispose: () => {
+                disposed = true;
+                warmPromise = null;
               },
-            };
-          }),
+            },
+          );
+        },
       };
     })(),
     approvals: approvalService,

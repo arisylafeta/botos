@@ -1101,6 +1101,146 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
     expect(abortCompleteCalled).toBe(false);
   });
 
+  test("passes every tool call that ran to a result, with untruncated args, to onComplete in order", async () => {
+    const longArgs = JSON.stringify({
+      title: "Pipeline",
+      rows: Array.from({ length: 80 }, (_, index) => ({
+        deal: `Deal number ${index}`,
+      })),
+    });
+    expect(longArgs.length).toBeGreaterThan(1_000);
+    const completed: Array<{ text: string; calls: unknown[] }> = [];
+
+    const runner = createPiVoiceBrainRunner(async () => ({
+      threadId: "thread-shared-123",
+      onComplete: (finalText, toolCalls) => {
+        completed.push({ text: finalText, calls: toolCalls });
+      },
+      agent: {
+        run: (runInput) =>
+          new Observable<BaseEvent>((subscriber) => {
+            const emit = (event: Record<string, unknown>) =>
+              subscriber.next(event as unknown as BaseEvent);
+            // A gallery call, its args streamed in two chunks.
+            emit({
+              type: EventType.TOOL_CALL_START,
+              toolCallId: "tc-table",
+              toolCallName: "showTable",
+            });
+            emit({
+              type: EventType.TOOL_CALL_ARGS,
+              toolCallId: "tc-table",
+              delta: longArgs.slice(0, 600),
+            });
+            emit({
+              type: EventType.TOOL_CALL_ARGS,
+              toolCallId: "tc-table",
+              delta: longArgs.slice(600),
+            });
+            emit({ type: EventType.TOOL_CALL_END, toolCallId: "tc-table" });
+            emit({
+              type: EventType.TOOL_CALL_RESULT,
+              messageId: "r-1",
+              toolCallId: "tc-table",
+              content: "The sortable table is saved.",
+            });
+            // A call with no result never reaches the thread: it would be unanswerable history.
+            emit({
+              type: EventType.TOOL_CALL_START,
+              toolCallId: "tc-dangling",
+              toolCallName: "web_search",
+            });
+            // A call with no id cannot be paired with a result, so it is not captured either.
+            emit({
+              type: EventType.TOOL_CALL_START,
+              toolCallName: "web_fetch",
+            });
+            emit({
+              type: EventType.TOOL_CALL_START,
+              toolCallId: "tc-metrics",
+              toolCallName: "showMetrics",
+            });
+            emit({
+              type: EventType.TOOL_CALL_RESULT,
+              messageId: "r-2",
+              toolCallId: "tc-metrics",
+              content: "The figures are saved.",
+            });
+            emit({
+              type: EventType.TEXT_MESSAGE_CONTENT,
+              messageId: "m-final",
+              delta: "Here is the pipeline.",
+            });
+            emit({
+              type: EventType.RUN_FINISHED,
+              threadId: runInput.threadId,
+              runId: runInput.runId,
+            });
+            subscriber.complete();
+          }),
+      },
+    }));
+
+    const answer = await runner({
+      systemPrompt: "Voice brain framing prompt",
+      userPrompt: "Show me the pipeline",
+      spokenUserText: "Show me the pipeline",
+      signal: new AbortController().signal,
+      onFinding: () => {},
+    });
+
+    expect(answer).toBe("Here is the pipeline.");
+    expect(completed).toEqual([
+      {
+        text: "Here is the pipeline.",
+        calls: [
+          {
+            toolCallId: "tc-table",
+            toolCallName: "showTable",
+            argsJson: longArgs,
+            result: "The sortable table is saved.",
+          },
+          {
+            toolCallId: "tc-metrics",
+            toolCallName: "showMetrics",
+            argsJson: "",
+            result: "The figures are saved.",
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("session teardown disposes the brain runner's per-call state exactly once", async () => {
+    const server = await createMockSidebandServer();
+    cleanupFns.push(() => server.close());
+    let disposed = 0;
+    const brainRunner = createPiVoiceBrainRunner(
+      () => ({ agent: { run: () => new Observable<BaseEvent>(() => {}) } }),
+      {
+        dispose: () => {
+          disposed += 1;
+        },
+      },
+    );
+    const session = new LiveSidebandSession({
+      ownerUserId: "user-1",
+      sessionId: "sess_dispose_1",
+      apiKey: "sk-live-secret",
+      profile: { agentName: "Atlas" },
+      wsBaseUrl: server.url,
+      brainRunner,
+    });
+    cleanupFns.push(() => session.close());
+    await session.attach();
+    await server.waitForSocket(0);
+
+    expect(disposed).toBe(0);
+    session.close();
+    session.close();
+    expect(disposed).toBe(1);
+  });
+
   test("emits structured JSON voice trace logs with zero secrets, sessionId, or noisy transcript deltas", async () => {
     const server = await createMockSidebandServer();
     cleanupFns.push(() => server.close());

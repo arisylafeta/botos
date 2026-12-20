@@ -440,7 +440,7 @@ export class PiAgUiAgent extends AbstractAgent {
   }
 
   override clone(): PiAgUiAgent {
-    return new PiAgUiAgent({
+    const cloned = new PiAgUiAgent({
       ...this.options,
       agentId: this.agentId,
       description: this.description,
@@ -449,6 +449,15 @@ export class PiAgUiAgent extends AbstractAgent {
       initialState: this.state,
       debug: this.debug,
     });
+    // `AbstractAgent.clone()` copies its middleware chain; constructing a fresh agent here does not,
+    // which silently dropped the resolver's bot-name and telemetry middlewares. A shallow copy keeps
+    // every middleware attached before the clone while a later `cloned.use(...)` stays on the clone.
+    // `middlewares` is private on `AbstractAgent`, hence the cast.
+    const chain = this as unknown as { middlewares: unknown[] };
+    (cloned as unknown as { middlewares: unknown[] }).middlewares = [
+      ...chain.middlewares,
+    ];
+    return cloned;
   }
 
   override run(input: RunAgentInput): Observable<BaseEvent> {

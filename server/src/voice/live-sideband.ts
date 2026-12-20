@@ -104,7 +104,22 @@ export type VoiceBrainInput = {
   onThinkingDelta?: (delta: string) => void;
 };
 
-export type VoiceBrainRunner = (input: VoiceBrainInput) => Promise<string>;
+/**
+ * One delegation into the reasoning brain. A runner may hold per-call state (a pre-warmed agent, its
+ * tools, the thread's recent history); `dispose` lets the owning session drop it when the call ends.
+ */
+export type VoiceBrainRunner = ((input: VoiceBrainInput) => Promise<string>) & {
+  dispose?: () => void;
+};
+
+/** A tool call a delegation ran to a result, as it is persisted to the shared chat thread. */
+export type VoiceCompletedToolCall = {
+  toolCallId: string;
+  toolCallName: string;
+  /** The arguments exactly as the model streamed them (a JSON object, as a string). */
+  argsJson: string;
+  result: string;
+};
 
 export interface PiVoiceAgentLike {
   threadId?: string;
@@ -127,7 +142,11 @@ export type PiVoicePreparedRun = {
   threadId?: string;
   priorMessages?: Message[];
   tools?: Tool[];
-  onComplete?: (finalText: string) => Promise<void> | void;
+  /** Called once a delegation finishes with text, with every tool call it ran to a result, in order. */
+  onComplete?: (
+    finalText: string,
+    toolCalls: VoiceCompletedToolCall[],
+  ) => Promise<void> | void;
 };
 
 export type CreatePiVoiceAgent = (params: {
@@ -406,8 +425,11 @@ export class TranscriptRingBuffer {
  */
 export function createPiVoiceBrainRunner(
   createAgent: CreatePiVoiceAgent,
+  options: { dispose?: () => void } = {},
 ): VoiceBrainRunner {
-  return (input: VoiceBrainInput): Promise<string> => {
+  const runner: VoiceBrainRunner = (
+    input: VoiceBrainInput,
+  ): Promise<string> => {
     if (input.signal.aborted) {
       return Promise.reject(createAbortError("Delegation already aborted"));
     }
@@ -484,6 +506,13 @@ export function createPiVoiceBrainRunner(
           { toolName: string; startedAt: number; args: string }
         >();
         let anonymousToolSeq = 0;
+        // Full, untruncated arguments per call id (the trace's `args` above is capped), and the calls
+        // that ran to a result, in order, for the shared thread to persist and a chat to draw.
+        const toolCallCapture = new Map<
+          string,
+          { toolCallName: string; argsJson: string }
+        >();
+        const completedToolCalls: VoiceCompletedToolCall[] = [];
 
         const flushRemainingTools = () => {
           const nowMs = Date.now();
@@ -518,7 +547,9 @@ export function createPiVoiceBrainRunner(
             trimmed.length > 0 &&
             prepared.onComplete
           ) {
-            void Promise.resolve(prepared.onComplete(trimmed))
+            void Promise.resolve(
+              prepared.onComplete(trimmed, [...completedToolCalls]),
+            )
               .catch(() => {})
               .finally(() => {
                 finish(() => resolve(finalText));
@@ -565,16 +596,25 @@ export function createPiVoiceBrainRunner(
                   ? rawToolName.trim()
                   : undefined;
               if (cleanToolName) {
-                const toolCallId =
+                const realToolCallId =
                   typeof rawToolCallId === "string" &&
                   rawToolCallId.trim().length > 0
                     ? rawToolCallId.trim()
-                    : `anon-${++anonymousToolSeq}`;
+                    : undefined;
+                const toolCallId =
+                  realToolCallId ?? `anon-${++anonymousToolSeq}`;
                 activeTools.set(toolCallId, {
                   toolName: cleanToolName,
                   startedAt: Date.now(),
                   args: "",
                 });
+                // Only a call with a real id can be paired with its result in the thread.
+                if (realToolCallId) {
+                  toolCallCapture.set(toolCallId, {
+                    toolCallName: cleanToolName,
+                    argsJson: "",
+                  });
+                }
                 input.onToolStart?.(cleanToolName);
               }
               if (currentSpan.trim().length > 0) {
@@ -604,6 +644,8 @@ export function createPiVoiceBrainRunner(
                 typeof delta === "string" &&
                 delta.length > 0
               ) {
+                const captured = toolCallCapture.get(rawToolCallId.trim());
+                if (captured) captured.argsJson += delta;
                 const tracked = activeTools.get(rawToolCallId.trim());
                 if (tracked && tracked.args.length < 1_000) {
                   tracked.args += delta.slice(0, 1_000 - tracked.args.length);
@@ -617,6 +659,19 @@ export function createPiVoiceBrainRunner(
               const content = (event as { content?: unknown }).content;
               if (typeof rawToolCallId === "string") {
                 const id = rawToolCallId.trim();
+                const captured = toolCallCapture.get(id);
+                if (captured) {
+                  toolCallCapture.delete(id);
+                  completedToolCalls.push({
+                    toolCallId: id,
+                    toolCallName: captured.toolCallName,
+                    argsJson: captured.argsJson,
+                    result:
+                      typeof content === "string"
+                        ? content
+                        : JSON.stringify(content ?? null),
+                  });
+                }
                 const tracked = activeTools.get(id);
                 if (tracked) {
                   activeTools.delete(id);
@@ -781,6 +836,8 @@ export function createPiVoiceBrainRunner(
       }
     });
   };
+  if (options.dispose) runner.dispose = options.dispose;
+  return runner;
 }
 
 function buildBrainUserPrompt(params: {
@@ -1919,6 +1976,13 @@ export class LiveSidebandSession {
     }
 
     this.outbox = [];
+
+    // Drop whatever the runner warmed for this call (agent, tools, recent history).
+    try {
+      this.brainRunner.dispose?.();
+    } catch {
+      // A runner's cleanup must never stop the session tearing down.
+    }
 
     if (this.ws) {
       this.detachSocket(this.ws);

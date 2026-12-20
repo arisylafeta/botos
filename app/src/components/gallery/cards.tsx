@@ -289,7 +289,7 @@ export const GALLERY: GalleryComponent[] = [
     kind: "card",
     summary: "Shows up to six headline figures and how each one has changed.",
     description:
-      "Show up to six headline figures, each with an optional movement. Use for figures somebody reads at a glance, not for a written summary. A figure may link to the page it came from, such as the record or the report, when you have that address; never make one up.",
+      "Show up to six headline figures, each with an optional movement. Use when: the answer is a few key numbers read at a glance, totals, counts, rates, this period against the last, a status snapshot, instead of a sentence full of figures. Do NOT use when: there is a single number in a conversational answer (say it), the figures need a series (showLineChart) or a comparison across many things (showBarChart or showTable), or the content is a written summary. A figure may link to the page it came from, such as the record or the report, when you have that address; never make one up.",
     parameters: MetricsCardProps,
     Component: MetricsCard as GalleryComponent["Component"],
     preview: {
@@ -319,7 +319,7 @@ export const GALLERY: GalleryComponent[] = [
     summary:
       "Shows the steps of a piece of work and which ones are done, such as a release plan.",
     description:
-      "Show the tasks or steps of a piece of work and which are finished, such as a release plan or an onboarding list. Only for work somebody ticks off. Not for presenting information: findings, options, recommendations and ordinary lists of points belong in a Markdown reply. The person cannot tick these here, so do not use it to ask for anything.",
+      "Show the tasks or steps of a piece of work and which are finished, such as a release plan, an onboarding list or a migration's progress. Use when: the person asks where a piece of work stands, or for a plan of steps they will work through, and the done/not-done state matters. Do NOT use when: presenting information: findings, options, recommendations and ordinary lists of points belong in a Markdown reply. The person cannot tick these here, so do not use it to ask for anything.",
     parameters: ChecklistCardProps,
     Component: ChecklistCard as GalleryComponent["Component"],
     preview: {
@@ -339,7 +339,7 @@ export const GALLERY: GalleryComponent[] = [
     summary:
       "Shows a headline with a short explanation and a few supporting points.",
     description:
-      "Show a distinct actionable alert needing the person's attention, such as a failed scheduled task requiring intervention or a new issue blocking their work. Also use when the person explicitly asks for a notice card. Answer ordinary questions, explanations, summaries, recommendations and short lists directly in Markdown, including important emails or deadlines. Importance, a caveat or several paragraphs alone does not justify a notice. Do not use this to wrap or repeat a routine answer. Body and supporting points support Markdown.",
+      "Show a distinct actionable alert needing the person's attention. Use when: something needs them to act, a failed scheduled task requiring intervention, a new issue blocking their work, a refusal they must resolve, or they explicitly ask for a notice card. Do NOT use when: answering ordinary questions, explanations, summaries, recommendations and short lists, including important emails or deadlines; those go directly in Markdown. Importance, a caveat or several paragraphs alone does not justify a notice, and it never wraps or repeats a routine answer. Body and supporting points support Markdown.",
     parameters: NoticeCardProps,
     Component: NoticeCard as GalleryComponent["Component"],
     preview: {

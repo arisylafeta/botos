@@ -738,7 +738,7 @@ export const GALLERY: GalleryComponent[] = [
     kind: "chart",
     summary: "Compares a few named things, such as teams or months, as bars.",
     description:
-      "Show values as a bar chart. Use when comparing a handful of named things, teams, months, categories. Not for a trend over time, which is showLineChart. A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+      "Show values as a bar chart. Use when: comparing one figure across a handful of named things (teams, products, regions, people), or ranking them, instead of listing the numbers in prose. Do NOT use when: the axis is time and the question is the trend (showLineChart), the parts make up a whole (showPieChart), or there are only one or two figures (say them, or showMetrics). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
     parameters: BarChartProps,
     Component: BarChartCard as GalleryComponent["Component"],
     preview: {
@@ -759,7 +759,7 @@ export const GALLERY: GalleryComponent[] = [
     kind: "chart",
     summary: "Shows how a whole splits into parts, as a donut with a legend.",
     description:
-      "Show how a whole is divided, as a donut with a legend. Use only when the parts sum to something meaningful, and prefer a bar chart above about six slices. A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+      "Show how a whole is divided, as a donut with a legend. Use when: the parts add up to a meaningful total, a budget by category, a share of time, a mix of sources, and the question is each part's share. Do NOT use when: the parts do not sum to a whole, there are more than about six slices (showBarChart), or the question is a change over time (showLineChart). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
     parameters: PieChartProps,
     Component: PieChartCard as GalleryComponent["Component"],
     preview: {
@@ -779,7 +779,7 @@ export const GALLERY: GalleryComponent[] = [
     kind: "chart",
     summary: "Shows how one or more values change over time.",
     description:
-      "Show one or more series over an ordered axis, usually time. Every series must have one value per label.",
+      "Show one or more series over an ordered axis, usually time. Use when: the question is how something moved, a trend, a growth curve, before and after, or several series compared over the same periods, instead of describing the change in prose. Do NOT use when: comparing named categories with no order (showBarChart), there are fewer than three points (say them, or showMetrics), or the point is the parts of a whole (showPieChart). Every series must have one value per label.",
     parameters: LineChartProps,
     Component: LineChartCard as GalleryComponent["Component"],
     preview: {

@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import { quoteIdent } from "./config";
 import {
+  type CompletedExchangeToolCall,
+  completedExchangeEvents,
   isRecordEvent,
   projectMessages,
   type StoredMessage,
@@ -851,11 +853,13 @@ export class Store {
     agentId: string;
     userText: string;
     assistantText: string;
+    /** Tool calls the exchange completed, stored ahead of the text so a chat draws their cards. */
+    toolCalls?: readonly CompletedExchangeToolCall[];
   }): Promise<void> {
     const userText = input.userText.trim();
     const assistantText = input.assistantText.trim();
     if (!input.threadId || !input.userId || !input.agentId) return;
-    if (!userText && !assistantText) return;
+    if (!userText && !assistantText && !input.toolCalls?.length) return;
 
     await this.tx(async (tx) => {
       await tx`
@@ -866,46 +870,14 @@ export class Store {
       await tx`SELECT id FROM threads WHERE id = ${input.threadId} FOR UPDATE`;
 
       const runId = randomUUID();
-      const userMessageId = `msg-${randomUUID()}`;
-      const assistantMessageId = `msg-${randomUUID()}`;
-
-      const events: Record<string, unknown>[] = [
-        {
-          type: "RUN_STARTED",
-          threadId: input.threadId,
-          runId,
-          input: {
-            threadId: input.threadId,
-            runId,
-            messages: userText
-              ? [{ id: userMessageId, role: "user", content: userText }]
-              : [],
-          },
-        },
-        ...(assistantText
-          ? [
-              {
-                type: "TEXT_MESSAGE_START",
-                messageId: assistantMessageId,
-                role: "assistant",
-              },
-              {
-                type: "TEXT_MESSAGE_CONTENT",
-                messageId: assistantMessageId,
-                delta: assistantText,
-              },
-              {
-                type: "TEXT_MESSAGE_END",
-                messageId: assistantMessageId,
-              },
-            ]
-          : []),
-        {
-          type: "RUN_FINISHED",
-          threadId: input.threadId,
-          runId,
-        },
-      ];
+      const events = completedExchangeEvents({
+        threadId: input.threadId,
+        runId,
+        userText,
+        assistantText,
+        ...(input.toolCalls ? { toolCalls: input.toolCalls } : {}),
+        newId: randomUUID,
+      });
 
       const fresh: Record<string, unknown>[] = [];
       for (let seq = 0; seq < events.length; seq += 1) {

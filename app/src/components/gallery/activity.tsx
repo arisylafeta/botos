@@ -325,7 +325,7 @@ export const GALLERY: GalleryComponent[] = [
     summary:
       "Shows what your Bots have been doing and what was refused, read from OpenBot's own records.",
     description:
-      "Show what this deployment has actually been doing, read from its own records rather than from anything you know. Use for 'what have the Bots been up to' and 'what has been refused'. You choose the report and the period; the figures are read for you and you will not see them.",
+      "Show what this deployment has actually been doing, read from its own records rather than from anything you know. Use when: the person asks what the Bots have been up to, what has run or been refused, or for activity over a period. Do NOT use when: the question is about one conversation's content or something you can answer from your own tools; never describe activity from memory instead. You choose the report and the period; the figures are read for you and you will not see them.",
     parameters: ActivityReportProps,
     Component: ActivityReportCard as GalleryComponent["Component"],
     confirmation:

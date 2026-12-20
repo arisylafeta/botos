@@ -222,6 +222,96 @@ export function projectMessages(
   };
 }
 
+/** A tool call that ran to a result inside a completed exchange (a live voice delegation's). */
+export type CompletedExchangeToolCall = {
+  toolCallId: string;
+  toolCallName: string;
+  /** The call's arguments as the model streamed them: a JSON object, as a string. */
+  argsJson: string;
+  result: string;
+};
+
+/**
+ * The AG-UI events one completed exchange is stored as: the user's message on `RUN_STARTED`, then
+ * every tool call with its result under one assistant message of its own, then the assistant's text.
+ *
+ * Calls go BEFORE the text, and under their own `parentMessageId`, so `projectMessages` folds them
+ * into `assistant(toolCalls) -> tool(result)… -> assistant(text)`: each call answered before the next
+ * user message, which is what `sanitizeSeededHistory` keeps and what a chat renders as cards. A call
+ * with an empty id or name is skipped, since nothing could pair a result with it.
+ */
+export function completedExchangeEvents(input: {
+  threadId: string;
+  runId: string;
+  userText: string;
+  assistantText: string;
+  toolCalls?: readonly CompletedExchangeToolCall[];
+  newId: () => string;
+}): Record<string, unknown>[] {
+  const { threadId, runId, userText, assistantText, newId } = input;
+  const userMessageId = `msg-${newId()}`;
+  const toolCallMessageId = `msg-${newId()}`;
+  const assistantMessageId = `msg-${newId()}`;
+  const toolCalls = (input.toolCalls ?? []).filter(
+    (call) => call.toolCallId.trim() !== "" && call.toolCallName.trim() !== "",
+  );
+  return [
+    {
+      type: "RUN_STARTED",
+      threadId,
+      runId,
+      input: {
+        threadId,
+        runId,
+        messages: userText
+          ? [{ id: userMessageId, role: "user", content: userText }]
+          : [],
+      },
+    },
+    ...toolCalls.flatMap((call) => [
+      {
+        type: "TOOL_CALL_START",
+        toolCallId: call.toolCallId,
+        toolCallName: call.toolCallName,
+        parentMessageId: toolCallMessageId,
+      },
+      ...(call.argsJson
+        ? [
+            {
+              type: "TOOL_CALL_ARGS",
+              toolCallId: call.toolCallId,
+              delta: call.argsJson,
+            },
+          ]
+        : []),
+      { type: "TOOL_CALL_END", toolCallId: call.toolCallId },
+      {
+        type: "TOOL_CALL_RESULT",
+        messageId: `msg-${newId()}`,
+        toolCallId: call.toolCallId,
+        role: "tool",
+        content: call.result,
+      },
+    ]),
+    ...(assistantText
+      ? [
+          {
+            type: "TEXT_MESSAGE_START",
+            messageId: assistantMessageId,
+            role: "assistant",
+          },
+          {
+            type: "TEXT_MESSAGE_CONTENT",
+            messageId: assistantMessageId,
+            delta: assistantText,
+          },
+          { type: "TEXT_MESSAGE_END", messageId: assistantMessageId },
+        ]
+      : []),
+    { type: "RUN_FINISHED", threadId, runId },
+  ];
+}
+
 export function isRecordEvent(
   value: unknown,
 ): value is Record<string, unknown> {
