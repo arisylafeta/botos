@@ -22,14 +22,17 @@ const GLIDE = { type: "spring", duration: 0.36, bounce: 0 } as const;
 const FADE = { duration: 0.16, ease: [0.23, 1, 0.32, 1] } as const;
 
 /**
- * The running voice call, drawn into the conversation as it happens.
+ * The running voice call's Pi delegations, drawn into the conversation as they happen.
+ *
+ * Small talk with the voice model stays in the call widget and the call summary; only a request
+ * Pi works on shows here, with Pi's own streamed answer (never the voice model's paraphrase of it).
  *
  * NOT TRANSCRIPT ROWS, deliberately, for the reason `Stopped` is not one: these have no stored id,
  * are never anchored, and the conversation is sent back to the model. They sit in the `working`
  * slot at the end of the transcript and go away when the call ends (the voice archive takes over)
  * or when the thread already holds the same answer (`visibleLiveTurns`), so nothing shows twice.
  *
- * The bubbles are the transcript's own: a person's words in their bubble, a Bot's as open prose.
+ * The bubbles are the transcript's own: the spoken ask in the person's bubble, Pi's answer as prose.
  * Work under way is the same working strip a typed turn shows (the Bot's avatar beside what it is
  * doing), and nothing more: once the answer is stored, the thread's own "Used N tools" disclosure
  * carries the trace. Each turn glides up as it starts; with reduced motion everything only fades.
@@ -104,7 +107,7 @@ function LiveVoiceTurnRows({
             <MessageFooter className="justify-end text-[11.5px] text-muted-foreground/75">
               <span className="inline-flex items-center gap-1">
                 <IconMicrophone aria-hidden="true" className="size-3" />
-                {turn.phase === "LISTENING" ? "Listening…" : "Said on call"}
+                Said on call
               </span>
             </MessageFooter>
           </MessageContent>

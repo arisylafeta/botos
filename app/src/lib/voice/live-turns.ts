@@ -5,6 +5,9 @@ import type { LiveVoiceEvent } from "./live";
  * `LISTENING` (the person is still speaking), `THINKING` (Pi is reasoning or running a tool),
  * `PARTIAL` (an answer is streaming), `IDLE` (the answer is complete), `INTERRUPTED` (the person
  * talked over it or a newer request replaced it) and `ERROR`.
+ *
+ * A chat turn only exists once Pi has a request, so it starts at `THINKING`: `LISTENING` (and the
+ * voice model's own spoken replies) are drawn by the call widget, not the chat.
  */
 export type LiveTurnPhase =
   | "LISTENING"
@@ -15,23 +18,31 @@ export type LiveTurnPhase =
   | "ERROR";
 
 /**
- * One exchange of a running voice call, drawn into the chat while it happens.
+ * One Pi delegation of a running voice call, drawn into the chat while it happens.
+ *
+ * ONLY DELEGATIONS, NEVER SMALL TALK. The voice model's own back-and-forth ("Hey", "what's up")
+ * stays in the call widget and the call summary: a turn exists only once Pi is handed a request
+ * (`delegation_start`). Its answer is Pi's alone (`brain_delta`, `commentary`): the voice model's
+ * `transcript.assistant` is a spoken paraphrase of those same words and is never mixed in.
  *
  * Temporary by design: it lives only as long as the call, and is hidden as soon as the same answer
  * is in the thread (see `visibleLiveTurns`). The voice archive takes over once the call ends.
  */
 export type LiveVoiceTurn = {
   id: string;
-  /** What the person said, as the live transcript heard it so far. */
+  /** The spoken request Pi was handed, as the live transcript heard it. */
   userText: string;
   phase: LiveTurnPhase;
   /** The pill under the turn while work is under way: "Thinking…", "Using web search…". */
   activity?: string;
-  /** The answer so far: Pi's streamed text, or the voice model's own words for a turn it handled alone. */
+  /** Pi's answer so far, which is what the thread keeps. */
   text: string;
-  /** `brain`: Pi's answer, which is what the thread keeps. `spoken`: the voice model answered alone. */
-  source: "brain" | "spoken";
-  delegationId?: string;
+  delegationId: string;
+  /**
+   * The transcript entry the request was taken from, once known. Set when the request's words
+   * arrive after the delegation started (transcription lags the tool call), so later refinements
+   * of the same entry keep the bubble current.
+   */
   userSeq?: number;
   /** Tools started and not yet finished. */
   openTools: number;
@@ -91,34 +102,12 @@ function replaceAt(
   return next;
 }
 
-function append(
-  turns: readonly LiveVoiceTurn[],
-  turn: LiveVoiceTurn,
-): LiveVoiceTurn[] {
-  return [...turns, turn].slice(-MAX_LIVE_TURNS);
-}
-
-function freshTurn(
-  id: string,
-  patch: Partial<LiveVoiceTurn> = {},
-): LiveVoiceTurn {
-  return {
-    id,
-    userText: "",
-    phase: "LISTENING",
-    text: "",
-    source: "spoken",
-    openTools: 0,
-    doneTools: [],
-    spanClosed: false,
-    ...patch,
-  };
-}
-
 /**
  * Folds one live voice event into the call's turns. Pure, and returns the SAME array when the
  * event changes nothing, so callers can skip a re-render.
  *
+ * Only Pi's delegation events make or move a turn. Transcript chunks are read for one thing: the
+ * words of a request Pi is already working on, when they arrive after the delegation started.
  * Events for a delegation no turn owns are stale (superseded or from before this call) and are
  * dropped rather than guessed at.
  */
@@ -131,76 +120,58 @@ export function applyLiveTurnEvent(
 
   switch (event.kind) {
     case "transcript": {
-      const { seq, role, text } = event.entry;
-      if (role === "user") {
-        const index = turns.findIndex((turn) => turn.userSeq === seq);
-        if (index !== -1) {
-          return turns[index]?.userText === text
-            ? turns
-            : replaceAt(turns, index, { userText: capped(text) });
-        }
-        if (!text.trim()) return turns;
-        // The person spoke again: a voice-only answer they talked over is finished.
-        const settledPrevious =
-          last && !last.delegationId && last.phase === "PARTIAL"
-            ? replaceAt(turns, lastIndex, { phase: "IDLE" })
-            : turns;
-        return append(
-          settledPrevious,
-          freshTurn(`voice-turn-${seq}`, { userSeq: seq, userText: text }),
-        );
+      // The voice model's words are a paraphrase of Pi's (or small talk): never in the chat.
+      if (event.entry.role !== "user") return turns;
+      const { seq, text } = event.entry;
+      const owned = turns.findIndex((turn) => turn.userSeq === seq);
+      if (owned !== -1) {
+        return turns[owned]?.userText === text || !text.trim()
+          ? turns
+          : replaceAt(turns, owned, { userText: capped(text) });
       }
-
-      if (!text.trim()) return turns;
-      // A delegated turn's answer is Pi's; what the voice model reads aloud is the same words.
-      if (last?.delegationId) return turns;
-      if (!last) {
-        return append(
-          turns,
-          freshTurn(`voice-turn-a${seq}`, {
-            phase: "PARTIAL",
-            text: capped(text),
-          }),
-        );
+      // The request's words landing after Pi already took it over. Anything else said on the
+      // call is small talk and stays in the widget.
+      if (
+        last &&
+        !SETTLED.has(last.phase) &&
+        last.userSeq === undefined &&
+        !last.userText.trim() &&
+        text.trim()
+      ) {
+        return replaceAt(turns, lastIndex, {
+          userSeq: seq,
+          userText: capped(text),
+        });
       }
-      // The transcript coalesces one spoken reply into one entry, so its latest text is the reply.
-      return replaceAt(turns, lastIndex, {
-        phase: "PARTIAL",
-        source: "spoken",
-        text: capped(text),
-      });
+      return turns;
     }
 
     case "delegation_start": {
-      const working: Partial<LiveVoiceTurn> = {
+      const working = {
         delegationId: event.delegationId,
         phase: "THINKING",
         activity: THINKING_LABEL,
         text: "",
-        source: "brain",
         openTools: 0,
         doneTools: [],
         spanClosed: false,
-      };
-      // The request the person just made, not yet handed to Pi: Pi takes it over.
-      if (last && !last.delegationId) {
-        return replaceAt(turns, lastIndex, {
-          ...working,
-          userText: last.userText || event.userText,
-        });
-      }
-      // A newer delegation for the same words replaces one still running, in place.
+      } satisfies Partial<LiveVoiceTurn>;
+      const asked = event.userText.trim() ? capped(event.userText) : "";
+      // A newer delegation replaces one still running, in place.
       if (last && !SETTLED.has(last.phase)) {
-        return replaceAt(turns, lastIndex, working);
+        return replaceAt(
+          turns,
+          lastIndex,
+          asked ? { ...working, userText: asked, userSeq: undefined } : working,
+        );
       }
-      return append(
-        turns,
-        freshTurn(`voice-turn-d${event.delegationId}`, {
-          ...working,
-          // The voice model re-asking for words already on screen does not repeat the bubble.
-          userText: last?.userText === event.userText ? "" : event.userText,
-        }),
-      );
+      const turn: LiveVoiceTurn = {
+        id: `voice-turn-d${event.delegationId}`,
+        ...working,
+        // The voice model re-asking for words already on screen does not repeat the bubble.
+        userText: last?.userText === asked ? "" : asked,
+      };
+      return [...turns, turn].slice(-MAX_LIVE_TURNS);
     }
 
     // Changes no turn: the persisted answer arrives through the thread, where
@@ -208,11 +179,10 @@ export function applyLiveTurnEvent(
     case "thread_persisted":
       return turns;
 
-    case "state": {
-      if (event.state !== "INTERRUPTED") return turns;
-      if (!last || last.delegationId || last.phase !== "PARTIAL") return turns;
-      return replaceAt(turns, lastIndex, { phase: "INTERRUPTED" });
-    }
+    // Call-level states (including the person talking over the voice model) belong to the
+    // widget; a delegation only settles through its own events.
+    case "state":
+      return turns;
 
     default:
       break;
@@ -298,11 +268,7 @@ export function visibleLiveTurns(
   const shown = turns.filter(
     (turn) =>
       (turn.userText.trim() || turn.text.trim() || !SETTLED.has(turn.phase)) &&
-      !(
-        turn.source === "brain" &&
-        turn.phase === "IDLE" &&
-        stored.has(turn.text.trim())
-      ),
+      !(turn.phase === "IDLE" && stored.has(turn.text.trim())),
   );
   return shown.length === turns.length ? turns : shown;
 }

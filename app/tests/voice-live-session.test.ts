@@ -142,10 +142,20 @@ describe("LiveVoiceWidgetSession", () => {
 
     let notified = 0;
     const unsubscribe = fixture.session.subscribe(() => notified++);
+    // Small talk feeds the call widget, never the chat.
+    fixture.emit({
+      kind: "transcript",
+      entry: { seq: 0, role: "assistant", text: "Hey, what's up?" },
+    });
     fixture.emit({
       kind: "transcript",
       entry: { seq: 1, role: "user", text: "Find flights" },
     });
+    expect(fixture.session.getSnapshot()).toMatchObject({
+      transcript: "Find flights",
+      reply: "Hey, what's up?",
+    });
+    expect(fixture.session.getSnapshot().liveTurns).toBeUndefined();
     fixture.emit({
       kind: "delegation_start",
       delegationId: "del-1",

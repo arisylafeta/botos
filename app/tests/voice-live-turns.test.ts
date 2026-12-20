@@ -29,24 +29,34 @@ const start = (delegationId: string, userText = ""): LiveVoiceEvent => ({
 });
 
 describe("applyLiveTurnEvent", () => {
-  test("a spoken request grows live, then moves through THINKING, tool pill, PARTIAL text and IDLE", () => {
+  test("pure voice small talk never reaches the chat", () => {
+    const turns = fold([
+      user(1, "Hey there boy, what's"),
+      spoken(2, "Hey,"),
+      user(1, "Hey there boy, what's up"),
+      spoken(2, "Hey, not much!"),
+      { kind: "state", state: "INTERRUPTED" },
+      user(3, "Cool, bye"),
+      spoken(4, "Bye!"),
+    ]);
+    expect(turns).toHaveLength(0);
+  });
+
+  test("a delegation shows the spoken ask, then THINKING, tool pill, PARTIAL Pi text and IDLE", () => {
     let turns = fold([
       user(1, "Compare Slack"),
       user(1, "Compare Slack pricing"),
     ]);
+    expect(turns).toHaveLength(0);
+
+    turns = applyLiveTurnEvent(turns, start("d1", "Compare Slack pricing"));
     expect(turns).toHaveLength(1);
     expect(turns[0]).toMatchObject({
       userText: "Compare Slack pricing",
-      phase: "LISTENING",
-      text: "",
-    });
-
-    turns = applyLiveTurnEvent(turns, start("d1", "Compare Slack pricing"));
-    expect(turns[0]).toMatchObject({
       delegationId: "d1",
       phase: "THINKING",
       activity: THINKING_LABEL,
-      source: "brain",
+      text: "",
     });
 
     turns = applyLiveTurnEvent(turns, {
@@ -101,7 +111,7 @@ describe("applyLiveTurnEvent", () => {
   test("text after a tool starts a new span, so pre-tool narration is replaced rather than stacked", () => {
     const turns = fold([
       user(1, "What's new?"),
-      start("d1"),
+      start("d1", "What's new?"),
       { kind: "brain_delta", delegationId: "d1", delta: "Let me look." },
       { kind: "tool", toolName: "web_search", delegationId: "d1" },
       { kind: "brain_delta", delegationId: "d1", delta: "Here is the news." },
@@ -109,45 +119,66 @@ describe("applyLiveTurnEvent", () => {
     expect(turns[0]?.text).toBe("Here is the news.");
   });
 
-  test("the voice model's own words fill a turn it handles alone, and are dropped once Pi takes over", () => {
-    let turns = fold([user(1, "Hi"), spoken(2, "Hello there!")]);
-    expect(turns[0]).toMatchObject({
-      phase: "PARTIAL",
-      source: "spoken",
-      text: "Hello there!",
-    });
+  test("the voice model's paraphrase never touches a delegation turn, before or during Pi's answer", () => {
+    let turns = fold([
+      user(1, "Look it up"),
+      spoken(2, "One sec, checking"),
+      start("d1", "Look it up"),
+    ]);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ userText: "Look it up", text: "" });
 
-    turns = fold([user(1, "Look it up"), spoken(2, "One sec"), start("d1")]);
-    expect(turns[0]).toMatchObject({ text: "", source: "brain" });
+    // Filler while Pi works changes nothing.
+    expect(applyLiveTurnEvent(turns, spoken(3, "Still looking"))).toBe(turns);
 
-    // Read-back of a delegated answer does not overwrite Pi's text.
     turns = applyLiveTurnEvent(turns, {
-      kind: "commentary",
-      text: "Found it.",
-      final: true,
+      kind: "brain_delta",
       delegationId: "d1",
+      delta: "Found it: 3 results.",
     });
-    expect(applyLiveTurnEvent(turns, spoken(3, "Found it, reading"))).toBe(
+    // The read-back paraphrase, mid-stream and after, leaves Pi's words alone.
+    expect(applyLiveTurnEvent(turns, spoken(4, "So I found three"))).toBe(
       turns,
     );
+    turns = applyLiveTurnEvent(turns, {
+      kind: "delegation_done",
+      delegationId: "d1",
+      status: "done",
+    });
+    expect(
+      applyLiveTurnEvent(turns, spoken(4, "So I found three things")),
+    ).toBe(turns);
+    expect(turns[0]?.text).toBe("Found it: 3 results.");
   });
 
-  test("talking over a spoken reply marks it INTERRUPTED; a new user turn settles the previous one", () => {
-    let turns = fold([
-      user(1, "Tell me a story"),
-      spoken(2, "Once upon"),
-      { kind: "state", state: "INTERRUPTED" },
-    ]);
-    expect(turns[0]?.phase).toBe("INTERRUPTED");
+  test("a request transcribed after Pi took it over fills the empty ask, then follows its refinements", () => {
+    let turns = fold([start("d1", ""), user(5, "Show my")]);
+    expect(turns[0]).toMatchObject({ userText: "Show my", userSeq: 5 });
+    turns = applyLiveTurnEvent(turns, user(5, "Show my pipeline"));
+    expect(turns[0]?.userText).toBe("Show my pipeline");
 
-    turns = fold([user(1, "Hi"), spoken(2, "Hello"), user(3, "Bye")]);
-    expect(turns.map((turn) => turn.phase)).toEqual(["IDLE", "LISTENING"]);
+    // Other words said while Pi works are small talk: no new turn, no overwrite.
+    expect(applyLiveTurnEvent(turns, user(7, "Thanks!"))).toBe(turns);
+
+    // A turn that already has its ask keeps it.
+    const asked = fold([start("d2", "Weather?")]);
+    expect(applyLiveTurnEvent(asked, user(9, "Uh huh"))).toBe(asked);
+  });
+
+  test("an interruption on the call does not touch a running delegation", () => {
+    const turns = fold([
+      start("d1", "Search"),
+      { kind: "thinking", delegationId: "d1" },
+    ]);
+    expect(
+      applyLiveTurnEvent(turns, { kind: "state", state: "INTERRUPTED" }),
+    ).toBe(turns);
   });
 
   test("a superseding delegation replaces a running one in place; a stale id is ignored", () => {
     let turns = fold([
       user(1, "Search A"),
-      start("d1"),
+      start("d1", "Search A"),
       { kind: "brain_delta", delegationId: "d1", delta: "partial A" },
       start("d2", "Search A"),
     ]);
@@ -169,7 +200,7 @@ describe("applyLiveTurnEvent", () => {
   test("a delegation after a finished one starts a new turn without repeating the same words", () => {
     const turns = fold([
       user(1, "Weather?"),
-      start("d1"),
+      start("d1", "Weather?"),
       { kind: "delegation_done", delegationId: "d1", status: "done" },
       start("d2", "Weather?"),
     ]);
@@ -220,7 +251,7 @@ describe("applyLiveTurnEvent", () => {
   test("a failed delegation lands in ERROR and clears the pill", () => {
     const turns = fold([
       user(1, "Do it"),
-      start("d1"),
+      start("d1", "Do it"),
       { kind: "tool", toolName: "web_search", delegationId: "d1" },
       { kind: "delegation_done", delegationId: "d1", status: "error" },
     ]);
@@ -228,15 +259,22 @@ describe("applyLiveTurnEvent", () => {
     expect(turns[0]?.activity).toBeUndefined();
   });
 
-  test("replayed transcript snapshots change nothing and the list is capped", () => {
-    const once = fold([user(1, "Hello")]);
-    expect(applyLiveTurnEvent(once, user(1, "Hello"))).toBe(once);
+  test("replayed delegation events change nothing and the list is capped", () => {
+    const once = fold([start("d1", "Hello")]);
     expect(applyLiveTurnEvent(once, user(2, "   "))).toBe(once);
+    expect(
+      applyLiveTurnEvent(once, { kind: "thinking", delegationId: "stale" }),
+    ).toBe(once);
 
     const many = fold(
-      Array.from({ length: MAX_LIVE_TURNS + 5 }, (_, i) =>
-        user(i + 1, `q${i}`),
-      ),
+      Array.from({ length: MAX_LIVE_TURNS + 5 }, (_, i) => [
+        start(`d${i}`, `q${i}`),
+        {
+          kind: "delegation_done",
+          delegationId: `d${i}`,
+          status: "done",
+        } satisfies LiveVoiceEvent,
+      ]).flat(),
     );
     expect(many).toHaveLength(MAX_LIVE_TURNS);
     expect(many.at(-1)?.userText).toBe(`q${MAX_LIVE_TURNS + 4}`);
@@ -247,7 +285,7 @@ describe("visibleLiveTurns", () => {
   test("hides a finished Pi answer once the thread holds it, keeping running and unmatched turns", () => {
     const turns = fold([
       user(1, "First"),
-      start("d1"),
+      start("d1", "First"),
       {
         kind: "commentary",
         text: "Answer one.",
@@ -255,7 +293,7 @@ describe("visibleLiveTurns", () => {
         delegationId: "d1",
       },
       user(3, "Second"),
-      start("d2"),
+      start("d2", "Second"),
       { kind: "brain_delta", delegationId: "d2", delta: "Answer two" },
     ]);
     expect(visibleLiveTurns(turns, [])).toBe(turns);
