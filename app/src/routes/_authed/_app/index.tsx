@@ -370,17 +370,19 @@ function RouteComponent() {
               void startBehind(pendingId, draft);
             }}
           />
-          {fallback ? (
-            // Said out loud: a message that silently reaches somebody you did not choose is the
-            // kind of surprise that costs trust the first time it happens.
-            <p className="mt-3 w-full max-w-2xl text-center text-muted-foreground text-xs max-sm:text-sm">
-              OpenBot picks the right Bot. Type{" "}
-              <kbd className="liquid-inset rounded-xs px-1 py-0.5 font-mono text-foreground/80">
-                @
-              </kbd>{" "}
-              to choose one.
-            </p>
-          ) : null}
+          <p className="mt-3 min-h-5 w-full max-w-2xl text-center text-muted-foreground text-xs max-sm:text-sm">
+            {fallback ? (
+              // Said out loud: a message that silently reaches somebody you did not choose is the
+              // kind of surprise that costs trust the first time it happens.
+              <>
+                OpenBot picks the right Bot. Type{" "}
+                <kbd className="liquid-inset rounded-xs px-1 py-0.5 font-mono text-foreground/80">
+                  @
+                </kbd>{" "}
+                to choose one.
+              </>
+            ) : null}
+          </p>
           {error ? (
             <InlineNotice className="mt-3 w-full max-w-2xl">
               {error}
@@ -410,27 +412,29 @@ function RouteComponent() {
          */}
         <div className="mt-10 w-full max-w-2xl">
           {loading || capabilities.isPending ? (
-            <ExploreSection>
-              <ul
-                aria-label="Loading Bots"
-                className={EXPLORE_GRID}
-                role="status"
-              >
-                {EXPLORE_PLACEHOLDERS.map((id) => (
-                  <li
-                    aria-hidden="true"
-                    className="liquid-card flex h-16 items-center gap-3 rounded-card px-3"
-                    key={id}
-                  >
-                    <ShimmerBar h={32} round w={32} />
-                    <span className="flex min-w-0 flex-1 flex-col gap-2">
-                      <ShimmerBar h={10} w="40%" />
-                      <ShimmerBar h={8} w="80%" />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </ExploreSection>
+            personal ? null : (
+              <ExploreSection>
+                <ul
+                  aria-label="Loading Bots"
+                  className={EXPLORE_GRID}
+                  role="status"
+                >
+                  {EXPLORE_PLACEHOLDERS.map((id) => (
+                    <li
+                      aria-hidden="true"
+                      className="liquid-card flex min-h-16 items-center gap-3 rounded-card px-3 py-2.5"
+                      key={id}
+                    >
+                      <ShimmerBar h={32} round w={32} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-2">
+                        <ShimmerBar h={10} w="40%" />
+                        <ShimmerBar h={8} w="80%" />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </ExploreSection>
+            )
           ) : explore?.length ? (
             // Wins over `failed`: a failed background refetch does not clear TanStack Query's
             // cached `data`, so a stale list here beats an error card claiming there is
@@ -501,7 +505,7 @@ function RouteComponent() {
 const EXPLORE_GRID =
   "grid min-h-[140px] grid-cols-1 content-start gap-3 sm:grid-cols-2";
 
-const EXPLORE_PLACEHOLDERS = ["first", "second"] as const;
+const EXPLORE_PLACEHOLDERS = ["first", "second", "third", "fourth"] as const;
 
 /** The Explore heading and whatever state is under it, with the heading at the same height in all. */
 function ExploreSection({

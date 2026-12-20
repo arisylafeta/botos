@@ -18,6 +18,8 @@ const buttonVariants = cva(
           "hover:bg-surface-hover active:bg-surface-pressed aria-expanded:bg-surface-hover",
         destructive:
           "border-destructive/25 text-destructive hover:bg-destructive/10 active:bg-destructive/15 focus-visible:ring-destructive/25",
+        danger:
+          "liquid-button-danger text-white disabled:text-muted-foreground disabled:opacity-100 aria-disabled:text-muted-foreground aria-disabled:opacity-100",
         link: "rounded-xs text-foreground underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground active:scale-100!",
       },
       size: {

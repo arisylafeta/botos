@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
 function toCssSize(value: number | string): string {
@@ -16,13 +16,15 @@ export interface ShimmerBarProps {
 
 /** One glass loading bar: light runs across it (`.glass-shimmer-bar` in styles/liquid.css). */
 export function ShimmerBar({
-  w = "100%",
+  w,
   h = 12,
   round = false,
   radius,
   className,
   style,
 }: ShimmerBarProps) {
+  const widthStyle: CSSProperties | undefined =
+    w !== undefined && w !== "" ? { width: toCssSize(w) } : undefined;
   const radiusStyle: CSSProperties | undefined =
     !round && radius !== undefined
       ? { borderRadius: toCssSize(radius) }
@@ -33,6 +35,7 @@ export function ShimmerBar({
       aria-hidden="true"
       className={cn(
         "glass-shimmer-bar block shrink-0",
+        w === undefined && "w-full",
         round
           ? "rounded-full"
           : radius === undefined
@@ -41,8 +44,8 @@ export function ShimmerBar({
         className,
       )}
       style={{
-        width: toCssSize(w),
         height: toCssSize(h),
+        ...widthStyle,
         ...radiusStyle,
         ...style,
       }}
@@ -82,6 +85,8 @@ export interface LoadingProps {
   label?: string;
   children: ReactNode;
   className?: string;
+  /** Wait this many ms before showing children so fast cached loads never flash skeletons. */
+  delayMs?: number;
 }
 
 /** Wraps a shimmer layout so assistive technology hears one "Loading" in place of the bars. */
@@ -89,11 +94,28 @@ export function Loading({
   label = "Loading",
   children,
   className,
+  delayMs = 0,
 }: LoadingProps) {
+  const [visible, setVisible] = useState(delayMs <= 0);
+
+  useEffect(() => {
+    if (delayMs <= 0) {
+      setVisible(true);
+      return;
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+
   return (
-    <div role="status" aria-busy="true" className={className}>
+    <div
+      role="status"
+      aria-busy="true"
+      className={cn(delayMs > 0 && visible && "liquid-fade-in", className)}
+    >
       <span className="sr-only">{label}</span>
-      {children}
+      {visible ? children : null}
     </div>
   );
 }

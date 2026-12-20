@@ -48,7 +48,7 @@ import {
   ArgumentsArrivingContext,
   TurnInFlightContext,
 } from "@/components/gallery/streaming";
-import { ShimmerBar } from "@/components/liquid";
+import { ShimmerBar, ShimmerText } from "@/components/liquid";
 import { reportsUnderTheirCards } from "@/components/tasks/report-under-card";
 import { SteerLanded } from "@/components/tasks/task-steer";
 import {
@@ -280,26 +280,25 @@ function splitSkillChip(
  * than like a loading widget, on the same line pitch so the column does not jump when words land.
  */
 const RESTORING_ANSWER_LINES = [
-  { id: "line-1", width: "w-full" },
-  { id: "line-2", width: "w-11/12" },
-  { id: "line-3", width: "w-full" },
-  { id: "line-4", width: "w-10/12" },
-  { id: "line-5", width: "w-11/12" },
-  { id: "line-6", width: "w-full" },
-  { id: "line-7", width: "w-11/12" },
-  { id: "line-8", width: "w-2/3" },
+  { id: "line-1", width: "92%" },
+  { id: "line-2", width: "84%" },
+  { id: "line-3", width: "58%" },
 ] as const;
 
 export function RestoringTranscript() {
   return (
-    // One announcement, with every bar hidden from it: nine empty shapes read aloud is worse.
-    <div aria-label="Loading this conversation" role="status">
-      <div aria-hidden="true" className="flex justify-end pb-7">
-        <ShimmerBar h={42} radius={14} w={256} />
+    // One announcement, with every bar hidden from it: empty shapes read aloud are worse.
+    <div
+      aria-label="Loading this conversation"
+      className="flex min-h-full flex-1 flex-col justify-end gap-5 pb-4"
+      role="status"
+    >
+      <div aria-hidden="true" className="flex justify-end">
+        <ShimmerBar h={36} radius={16} w={210} />
       </div>
-      <div aria-hidden="true" className="flex flex-col gap-3">
+      <div aria-hidden="true" className="flex flex-col gap-1.5">
         {RESTORING_ANSWER_LINES.map((line) => (
-          <ShimmerBar className={line.width} h={12} key={line.id} w="" />
+          <ShimmerText h={11} key={line.id} lineHeight={22} w={line.width} />
         ))}
       </div>
     </div>
@@ -2378,7 +2377,7 @@ export function ChatTranscript({
     return (
       <div className="flex size-full min-h-0 flex-col overflow-hidden">
         <div
-          className={cn("flex flex-col gap-6 py-6", column)}
+          className={cn("flex min-h-0 flex-1 flex-col gap-6 py-6", column)}
           data-transcript-column
         >
           <RestoringTranscript />

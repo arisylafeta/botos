@@ -131,10 +131,195 @@ export const queryClient = new OpenBotQueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
+      staleTime: 30_000,
       refetchOnWindowFocus: false,
       queryKeyHashFn: organizationScopedHash,
     },
   },
+});
+
+const SWR_BOOT_CACHE_KEY = "botos.swr-cache.v1";
+const SWR_BOOT_CACHE_VERSION = 1;
+const SWR_BOOT_CACHE_MAX_BYTES = 250 * 1024;
+const SWR_BOOT_CACHE_SAVE_DEBOUNCE_MS = 500;
+
+type SwrBootCacheEntry = {
+  queryKey: QueryKey;
+  data: unknown;
+};
+
+type SwrBootCachePayload = {
+  v: number;
+  org?: string;
+  entries: SwrBootCacheEntry[];
+};
+
+function isWhitelistedSwrKey(queryKey: QueryKey): boolean {
+  const [root, second] = queryKey;
+  if (root === "deployment") return true;
+  if (root === "organizations") return second === "mine";
+  if (root === "auth") return second === "current-user";
+  if (root === "agents") return second === "list";
+  if (root === "channels") return second === "list";
+  if (root === "models") return second === "catalogue";
+  if (root === "settings") return second === "preferences";
+  return false;
+}
+
+function isInfiniteQueryData(
+  data: unknown,
+): data is { pages: unknown[]; pageParams: unknown[] } {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    Array.isArray((data as { pages?: unknown }).pages) &&
+    Array.isArray((data as { pageParams?: unknown }).pageParams)
+  );
+}
+
+function serializeSwrData(queryKey: QueryKey, data: unknown): unknown {
+  if (
+    queryKey[0] === "channels" &&
+    queryKey[1] === "list" &&
+    isInfiniteQueryData(data)
+  ) {
+    return {
+      pages: data.pages.slice(0, 1),
+      pageParams: data.pageParams.slice(0, 1),
+    };
+  }
+  return data;
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { status?: unknown }).status === 401
+  );
+}
+
+let swrSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Clear the persisted SWR boot cache (called on sign-out, 401 auth loss, or org switch). */
+export function clearSwrBootCache(): void {
+  if (swrSaveTimer !== undefined) {
+    clearTimeout(swrSaveTimer);
+    swrSaveTimer = undefined;
+  }
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(SWR_BOOT_CACHE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function hydrateSwrBootCache(client: QueryClient): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const raw = localStorage.getItem(SWR_BOOT_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Partial<SwrBootCachePayload>;
+    if (parsed.v !== SWR_BOOT_CACHE_VERSION || !Array.isArray(parsed.entries)) {
+      localStorage.removeItem(SWR_BOOT_CACHE_KEY);
+      return;
+    }
+    const org = currentOrganizationId();
+    for (const entry of parsed.entries) {
+      if (
+        !entry ||
+        !Array.isArray(entry.queryKey) ||
+        entry.data === undefined ||
+        entry.data === null ||
+        !isWhitelistedSwrKey(entry.queryKey)
+      ) {
+        continue;
+      }
+      if (
+        belongsToOrganization(entry.queryKey) &&
+        (org === undefined || parsed.org !== org)
+      ) {
+        continue;
+      }
+      client.setQueryData(entry.queryKey, entry.data, { updatedAt: 0 });
+    }
+  } catch {
+    clearSwrBootCache();
+  }
+}
+
+function saveSwrBootCache(client: QueryClient): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const org = currentOrganizationId();
+    const entries: SwrBootCacheEntry[] = [];
+    // Keep track of serialized payload size so we stay strictly within the ~250KB budget.
+    let estimatedBytes = 64;
+    for (const query of client.getQueryCache().getAll()) {
+      if (query.state.status !== "success") continue;
+      if (query.state.data === undefined || query.state.data === null) continue;
+      if (!isWhitelistedSwrKey(query.queryKey)) continue;
+      if (belongsToOrganization(query.queryKey) && org === undefined) continue;
+      const entry: SwrBootCacheEntry = {
+        queryKey: query.queryKey,
+        data: serializeSwrData(query.queryKey, query.state.data),
+      };
+      const entryJson = JSON.stringify(entry);
+      if (estimatedBytes + entryJson.length + 1 > SWR_BOOT_CACHE_MAX_BYTES) {
+        continue;
+      }
+      estimatedBytes += entryJson.length + 1;
+      entries.push(entry);
+    }
+    if (entries.length === 0) return;
+    const payload: SwrBootCachePayload = {
+      v: SWR_BOOT_CACHE_VERSION,
+      ...(org !== undefined ? { org } : {}),
+      entries,
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized.length <= SWR_BOOT_CACHE_MAX_BYTES) {
+      localStorage.setItem(SWR_BOOT_CACHE_KEY, serialized);
+    }
+  } catch {
+    // Ignore quota or serialization errors.
+  }
+}
+
+function scheduleSwrBootCacheSave(client: QueryClient): void {
+  if (swrSaveTimer !== undefined) clearTimeout(swrSaveTimer);
+  swrSaveTimer = setTimeout(() => {
+    swrSaveTimer = undefined;
+    saveSwrBootCache(client);
+  }, SWR_BOOT_CACHE_SAVE_DEBOUNCE_MS);
+}
+
+hydrateSwrBootCache(queryClient);
+
+queryClient.getQueryCache().subscribe((event) => {
+  if (event.type !== "updated") return;
+  if (
+    event.action.type === "error" &&
+    isUnauthorizedError(event.action.error)
+  ) {
+    clearSwrBootCache();
+    return;
+  }
+  if (event.action.type === "success") {
+    const key = event.query.queryKey;
+    if (
+      key[0] === "auth" &&
+      key[1] === "current-user" &&
+      event.query.state.data === null
+    ) {
+      clearSwrBootCache();
+      return;
+    }
+    if (isWhitelistedSwrKey(key)) {
+      scheduleSwrBootCacheSave(queryClient);
+    }
+  }
 });
 
 holdReadsWhileConnectionLost(queryClient);
@@ -145,7 +330,12 @@ holdReadsWhileConnectionLost(queryClient);
  * for the first time drops nothing.
  */
 onOrganizationChange((next, previous) => {
-  if (next === undefined || previous === undefined) return;
+  if (next === undefined) {
+    clearSwrBootCache();
+    return;
+  }
+  if (previous === undefined) return;
+  clearSwrBootCache();
   const left = {
     predicate: (query: { queryKey: QueryKey }) =>
       belongsToOrganization(query.queryKey),

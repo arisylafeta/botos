@@ -21,7 +21,32 @@ type Listener = (
   previous: string | undefined,
 ) => void;
 
-let current: string | undefined;
+const CURRENT_ORG_STORAGE_KEY = "botos.org.current.v1";
+
+function readStoredOrganizationId(): string | undefined {
+  try {
+    if (typeof localStorage === "undefined") return undefined;
+    const stored = localStorage.getItem(CURRENT_ORG_STORAGE_KEY);
+    return stored && stored.length > 0 ? stored : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredOrganizationId(id: string | undefined): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (id === undefined) {
+      localStorage.removeItem(CURRENT_ORG_STORAGE_KEY);
+    } else {
+      localStorage.setItem(CURRENT_ORG_STORAGE_KEY, id);
+    }
+  } catch {
+    // Ignore storage errors (private browsing, quota, or non-browser environments).
+  }
+}
+
+let current: string | undefined = readStoredOrganizationId();
 const listeners = new Set<Listener>();
 
 /** The organization the person is working in, or undefined until their organizations have been read. */
@@ -42,8 +67,9 @@ export function organizationId(): string {
   return current;
 }
 
-/** Work in `id` from now on. Tells every listener when it changed. Undefined is for a test to start from nothing. */
+/** Work in `id` from now on. Tells every listener when it changed. Undefined is for sign-out or a test to start from nothing. */
 export function setCurrentOrganization(id: string | undefined): void {
+  writeStoredOrganizationId(id);
   if (id === current) return;
   const previous = current;
   current = id;

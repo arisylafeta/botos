@@ -18,11 +18,17 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BrandName } from "@/components/edition/brand-name";
-import { GlassIconButton } from "@/components/liquid";
+import {
+  GlassIconButton,
+  Loading,
+  ShimmerBar,
+  ShimmerText,
+} from "@/components/liquid";
 import {
   GlassDropdownMenu,
   GlassDropdownMenuContent,
   GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
   GlassDropdownMenuTrigger,
 } from "@/components/liquid-glass/glass-dropdown-menu";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
@@ -246,6 +252,37 @@ function ChannelRow({
  * replace each other as somebody types, and a list that moves under them is the very thing they
  * are trying to read.
  */
+const CHANNEL_SKELETON_ROWS = [
+  { id: "row-1", title: "62%", preview: "84%" },
+  { id: "row-2", title: "48%", preview: "72%" },
+  { id: "row-3", title: "70%", preview: "60%" },
+  { id: "row-4", title: "54%", preview: "78%" },
+  { id: "row-5", title: "66%", preview: "68%" },
+] as const;
+
+function ChannelRowSkeleton({
+  label = "Loading conversations",
+}: {
+  label?: string;
+}) {
+  return (
+    <Loading className="flex flex-col gap-0.5" label={label}>
+      {CHANNEL_SKELETON_ROWS.map((row) => (
+        <div
+          className="flex w-full flex-row items-center gap-2 rounded-xl px-2 py-1.5"
+          key={row.id}
+        >
+          <ShimmerBar h={28} round w={28} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <ShimmerText h={11} lineHeight={20} w={row.title} />
+            <ShimmerText h={10} lineHeight={16} w={row.preview} />
+          </div>
+        </div>
+      ))}
+    </Loading>
+  );
+}
+
 function SearchResults({
   term,
   settled,
@@ -260,11 +297,7 @@ function SearchResults({
   const results = useInfiniteQuery(channelSearchInfiniteQueryOptions(term));
 
   if (!settled || results.isPending) {
-    return (
-      <p className="px-2.5 py-2 text-xs" role="status">
-        <span className="liquid-shimmer-text">Searching…</span>
-      </p>
-    );
+    return <ChannelRowSkeleton label="Searching conversations" />;
   }
   if (!results.data) {
     return (
@@ -337,6 +370,12 @@ function SearchResults({
   );
 }
 
+const CORE_WORKSPACE_NAV_IDS = new Set<NavigationItem["id"]>([
+  "bots",
+  "agents",
+  "routines",
+]);
+
 /**
  * Compact circular Workspace / Apps button in the sidebar footer. Opens a dense Liquid Glass
  * dropdown with all primary workspace destinations while keeping Bots attention notifications and
@@ -346,6 +385,36 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
   const navigate = useNavigate();
   const glassTheme = useGlassTheme();
+  const coreItems = items.filter((item) => CORE_WORKSPACE_NAV_IDS.has(item.id));
+  const toolItems = items.filter(
+    (item) => !CORE_WORKSPACE_NAV_IDS.has(item.id),
+  );
+
+  const renderNavItem = (item: NavigationItem) => (
+    <GlassDropdownMenuItem
+      className="gap-2.5"
+      key={item.id}
+      onSelect={() => {
+        void navigate({ to: item.to });
+      }}
+    >
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/[0.08]">
+        <item.icon className="size-3.5! shrink-0" stroke={1.75} />
+      </span>
+      <span>{item.label}</span>
+      {item.id === "bots" ? (
+        <span className="ml-auto flex shrink-0 items-center">
+          <BotsNavBadge />
+        </span>
+      ) : null}
+      {item.id === "skills" && recording ? (
+        <span className="ml-auto flex shrink-0 items-center">
+          <RecordingDot {...recording} />
+        </span>
+      ) : null}
+    </GlassDropdownMenuItem>
+  );
+
   return (
     <GlassDropdownMenu key={glassTheme} tempo="quick">
       <GlassDropdownMenuTrigger
@@ -366,31 +435,14 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
       </GlassDropdownMenuTrigger>
       <GlassDropdownMenuContent
         align="end"
-        className="min-w-48 text-sm"
+        className="min-w-48 text-sm backdrop-blur-2xl"
         side="top"
       >
-        {items.map((item) => (
-          <GlassDropdownMenuItem
-            className="gap-2.5"
-            key={item.id}
-            onSelect={() => {
-              void navigate({ to: item.to });
-            }}
-          >
-            <item.icon className="size-4 shrink-0" stroke={1.75} />
-            <span>{item.label}</span>
-            {item.id === "bots" ? (
-              <span className="ml-auto flex shrink-0 items-center">
-                <BotsNavBadge />
-              </span>
-            ) : null}
-            {item.id === "skills" && recording ? (
-              <span className="ml-auto flex shrink-0 items-center">
-                <RecordingDot {...recording} />
-              </span>
-            ) : null}
-          </GlassDropdownMenuItem>
-        ))}
+        {coreItems.map(renderNavItem)}
+        {coreItems.length > 0 && toolItems.length > 0 ? (
+          <GlassDropdownMenuSeparator />
+        ) : null}
+        {toolItems.map(renderNavItem)}
       </GlassDropdownMenuContent>
     </GlassDropdownMenu>
   );
@@ -589,7 +641,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * and quotes it back (see SearchResults). Told "you don't have channels yet" while
                  * holding a typo, a person reads their conversations as gone.
                  */}
-                {channels.data?.length === 0 ? (
+                {channels.isPending ? (
+                  <ChannelRowSkeleton />
+                ) : channels.data?.length === 0 ? (
                   /*
                    * One quiet line where the rows will be, no box: an empty list is not a thing
                    * that failed, and a tall placeholder pushed the navigation off its place.

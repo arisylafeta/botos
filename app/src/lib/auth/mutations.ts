@@ -6,6 +6,8 @@ import {
   invokeDesktop,
 } from "@/lib/desktop/queries";
 import { desktopShell } from "@/lib/desktop/shell";
+import { setCurrentOrganization } from "@/lib/organizations/current";
+import { clearSwrBootCache } from "@/query-client";
 import { clearSkin } from "@/skins/store";
 import { authClient } from "./client";
 import { authKeys } from "./queries";
@@ -68,6 +70,8 @@ export function signOutMutationOptions(queryClient: QueryClient) {
     },
     onSuccess: () => {
       clearSkin();
+      clearSwrBootCache();
+      setCurrentOrganization(undefined);
       queryClient.removeQueries({ queryKey: authKeys.all });
     },
   });

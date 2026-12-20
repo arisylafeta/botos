@@ -4,7 +4,9 @@ import {
   IconTerminal2,
 } from "@tabler/icons-react";
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -21,8 +23,13 @@ import {
 import { useComputerControl } from "@/lib/computers/use-control";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { ActivityLog } from "./activity-log";
-import { ComputerTerminal } from "./computer-terminal";
 import { ComputerView } from "./computer-view";
+
+const ComputerTerminal = lazy(() =>
+  import("./computer-terminal").then((module) => ({
+    default: module.ComputerTerminal,
+  })),
+);
 
 const VIEWS = [
   {
@@ -153,7 +160,15 @@ function LiveComputerPanel({
       </section>
       {view === "terminal" ? (
         <section aria-label="Terminal" className="liquid-fade-in mt-3">
-          <ComputerTerminal computerId={agentId} />
+          <Suspense
+            fallback={
+              <div className="flex h-64 items-center justify-center rounded-xl bg-surface-muted/40 text-muted-foreground text-xs">
+                Loading terminal…
+              </div>
+            }
+          >
+            <ComputerTerminal computerId={agentId} />
+          </Suspense>
         </section>
       ) : null}
       <div className="mt-8">

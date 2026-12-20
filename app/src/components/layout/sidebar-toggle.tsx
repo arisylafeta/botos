@@ -1,15 +1,14 @@
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
+import { GlassIconButton } from "@/components/liquid";
 import { useMobileTabBarVisible } from "@/components/navigation/mobile-tab-bar";
-import { Button } from "@/components/ui/button";
 import { useOptionalSidebar } from "@/components/ui/sidebar";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 
 /**
  * ⌘ on Apple platforms, Ctrl everywhere else. The primitive's listener accepts either modifier, so
@@ -87,15 +86,13 @@ export function SidebarToggle({ className }: { className?: string }) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
+          <GlassIconButton
             aria-label={label}
-            className={cn("text-muted-foreground", className)}
+            className={className}
+            icon={<IconLayoutSidebar className="size-4.5" stroke={1.75} />}
             onClick={toggleSidebar}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <IconLayoutSidebar className="size-4.5" />
-          </Button>
+            size="sm"
+          />
         }
       />
       {/* An accelerator nobody is told about is not a feature. */}

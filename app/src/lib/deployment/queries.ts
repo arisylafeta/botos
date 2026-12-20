@@ -78,6 +78,55 @@ export type DeploymentCapabilities = {
   botComputers?: boolean;
 };
 
+const inFlightDeployment = new Map<string, Promise<Deployment>>();
+
+function withAbortSignal<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(
+      signal.reason ?? new DOMException("Aborted", "AbortError"),
+    );
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () =>
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function fetchDeployment(
+  known: string | undefined,
+  fallback: string,
+): Promise<Deployment> {
+  try {
+    return await getDeployment(known ?? DEPLOYMENT_ORGANIZATION, { fallback });
+  } catch (error) {
+    if (
+      known !== undefined ||
+      !(error instanceof ClientError) ||
+      error.status !== 404
+    )
+      throw error;
+    const own = (await listOrganizations({ limit: 1 }, undefined, { fallback }))
+      .organizations[0];
+    if (!own) throw error;
+    return getDeployment(own.id, { fallback });
+  }
+}
+
 /**
  * The API's `deployment`, asked where the server answers it.
  *
@@ -87,26 +136,25 @@ export type DeploymentCapabilities = {
  * the organization the person works in once that is known, and at `default` before. A person who
  * is signed in and not a member of `default` is told "not found" there, and is asked in one of
  * their own instead: the facts are the deployment's, the same in each.
+ *
+ * Concurrent callers share one in-flight request so cold boot makes a single `/deployment` call.
  */
 export async function readDeployment(options: {
   signal?: AbortSignal;
   fallback: string;
 }): Promise<Deployment> {
   const known = currentOrganizationId();
-  try {
-    return await getDeployment(known ?? DEPLOYMENT_ORGANIZATION, options);
-  } catch (error) {
-    if (
-      known !== undefined ||
-      !(error instanceof ClientError) ||
-      error.status !== 404
-    )
-      throw error;
-    const own = (await listOrganizations({ limit: 1 }, undefined, options))
-      .organizations[0];
-    if (!own) throw error;
-    return getDeployment(own.id, options);
+  const key = known ?? DEPLOYMENT_ORGANIZATION;
+  let pending = inFlightDeployment.get(key);
+  if (!pending) {
+    pending = fetchDeployment(known, options.fallback).finally(() => {
+      if (inFlightDeployment.get(key) === pending) {
+        inFlightDeployment.delete(key);
+      }
+    });
+    inFlightDeployment.set(key, pending);
   }
+  return withAbortSignal(pending, options.signal);
 }
 
 /** An app as `compatibility` reads it: its kind, its release, and the API versions it speaks. */
@@ -121,6 +169,7 @@ export const THIS_APP: CompatibleApp = { kind: "web", version: RELEASE };
 
 export const deploymentKeys = {
   all: ["deployment"] as const,
+  raw: () => ["deployment", "raw"] as const,
   capabilities: () => ["deployment", "capabilities"] as const,
   attachmentLimits: () => ["deployment", "attachment-limits"] as const,
   compatibility: (app: CompatibleApp) =>
@@ -130,6 +179,22 @@ export const deploymentKeys = {
       { kind: app.kind, version: app.version, speaks: app.speaks ?? null },
     ] as const,
 };
+
+/**
+ * Shared raw `GET /deployment` query so capabilities, compatibility, attachment limits, and
+ * sign-in options all reuse one cached response on boot instead of issuing duplicate requests.
+ */
+export function deploymentQueryOptions() {
+  return queryOptions({
+    queryKey: deploymentKeys.raw(),
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: ({ signal }): Promise<Deployment> =>
+      readDeployment({
+        signal,
+        fallback: "Couldn't load OpenBot deployment details.",
+      }),
+  });
+}
 
 /**
  * Whether this app and the OpenBot it talks to can work together, as that OpenBot's `deployment`
@@ -151,11 +216,11 @@ export function deploymentCompatibilityQueryOptions(
     queryKey: deploymentKeys.compatibility(app),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    queryFn: async ({ signal }): Promise<Compatibility> =>
+    queryFn: async ({ client }): Promise<Compatibility> =>
       compatibility(
-        await readDeployment({
-          signal,
-          fallback: "Couldn't load which apps OpenBot serves.",
+        await client.fetchQuery({
+          ...deploymentQueryOptions(),
+          staleTime: 60_000,
         }),
         app,
       ),
@@ -180,10 +245,10 @@ export function attachmentLimitsQueryOptions() {
     queryKey: deploymentKeys.attachmentLimits(),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    queryFn: async ({ signal }): Promise<AttachmentLimits> => {
-      const body = await readDeployment({
-        signal,
-        fallback: "Couldn't load how large a file may be.",
+    queryFn: async ({ client }): Promise<AttachmentLimits> => {
+      const body = await client.fetchQuery({
+        ...deploymentQueryOptions(),
+        staleTime: 60_000,
       });
       return attachmentLimitsFrom(body.attachmentLimits);
     },
@@ -230,11 +295,8 @@ export function deploymentCapabilitiesQueryOptions() {
     queryKey: deploymentKeys.capabilities(),
     // Configuration, not data. It cannot change without the process restarting.
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async ({ signal }): Promise<DeploymentCapabilities> => {
-      const body = await readDeployment({
-        signal,
-        fallback: "Couldn't load what OpenBot can do.",
-      });
+    queryFn: async ({ client }): Promise<DeploymentCapabilities> => {
+      const body = await client.ensureQueryData(deploymentQueryOptions());
       return {
         generativeUi: body.generativeUi === true,
         selfHostBanner: body.selfHostBanner === true,

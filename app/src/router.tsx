@@ -23,6 +23,8 @@ function RouteError(props: ErrorComponentProps) {
 export const router = createRouter({
   routeTree,
   context: {} as RouterContext,
+  defaultPreload: "intent",
+  defaultPreloadStaleTime: 30_000,
   /*
    * The router's own search parsing, minus the numbers it cannot render back: see
    * `parseSearchText`. Every route that reads a parameter as text reads it through `searchText`,

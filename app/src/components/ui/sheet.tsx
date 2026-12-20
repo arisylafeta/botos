@@ -1,7 +1,7 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { IconX } from "@tabler/icons-react";
 import type * as React from "react";
-import { Button } from "@/components/ui/button";
+import { GlassIconButton } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -74,16 +74,14 @@ function SheetContent({
           <SheetPrimitive.Close
             data-slot="sheet-close"
             render={
-              <Button
-                variant="ghost"
-                className="absolute top-3 right-3 text-muted-foreground"
-                size="icon-sm"
+              <GlassIconButton
+                aria-label="Close"
+                className="absolute top-3 right-3"
+                icon={<IconX stroke={1.75} />}
+                size="sm"
               />
             }
-          >
-            <IconX />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
+          />
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>

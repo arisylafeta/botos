@@ -9,31 +9,40 @@ import {
   PrimaryButton,
   SecondaryGlassButton,
   ShimmerBar,
+  ShimmerText,
 } from "@/components/liquid";
 import { agentQueryOptions } from "@/lib/agents/queries";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { cn } from "@/lib/utils";
 
 /** The panel's own shape while the Bot loads: same boxes, same heights, so nothing moves. */
-function ProfileShimmer() {
+function ProfileShimmer({ footer }: { footer?: ReactNode }) {
   return (
-    <Loading label="Loading this Bot">
-      <div className="flex w-full flex-col gap-6 p-6">
+    <div className="flex w-full flex-col gap-6 p-6">
+      <Loading className="flex flex-col gap-6" label="Loading this Bot">
         <div className="flex flex-col items-center gap-3">
           <ShimmerBar h={72} round w={72} />
-          <div className="flex w-full flex-col items-center gap-2">
+          <div className="flex w-full flex-col items-center gap-1">
             <ShimmerBar h={20} w={168} />
             <ShimmerBar h={12} w={112} />
           </div>
           <ShimmerBar h={20} round w={64} />
         </div>
-        <ShimmerBar h={96} radius={12} />
+        <section className={cn(LIQUID_INSET, "grid gap-2 rounded-[12px] p-4")}>
+          <ShimmerBar h={10} w={76} />
+          <div className="flex flex-col gap-1">
+            <ShimmerText h={11} lineHeight={22} w="94%" />
+            <ShimmerText h={11} lineHeight={22} w="86%" />
+            <ShimmerText h={11} lineHeight={22} w="62%" />
+          </div>
+        </section>
         <div className="flex flex-col gap-2">
           <ShimmerBar h={36} round />
           <ShimmerBar h={36} round />
         </div>
-      </div>
-    </Loading>
+      </Loading>
+      {footer ? <div className="pt-2">{footer}</div> : null}
+    </div>
   );
 }
 
@@ -58,7 +67,7 @@ export function AgentProfile({
   const agent = useQuery(agentQueryOptions(agentId));
 
   if (agent.isPending) {
-    return <ProfileShimmer />;
+    return <ProfileShimmer footer={footer} />;
   }
   if (agent.error || !agent.data) {
     return (

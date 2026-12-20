@@ -23,8 +23,10 @@ import {
 import { CopilotProvider } from "../lib/copilot/provider";
 import { ReportedErrorComponent, reportAppError } from "../lib/error-reporting";
 import { AppHotkeys } from "../lib/hotkeys/app-hotkeys";
+import { setCurrentOrganization } from "../lib/organizations/current";
 import { rememberInvitationLink } from "../lib/organizations/invitation-link";
 import { learnShortenedToolNames } from "../lib/plugins/tool-names";
+import { clearSwrBootCache } from "../query-client";
 import { SkinAccountSync } from "../skins/account-sync";
 import { useActiveSkin } from "../skins/registry";
 
@@ -32,6 +34,8 @@ export const Route = createFileRoute("/_authed")({
   beforeLoad: async ({ context, location }) => {
     const user = await signedInUser(context.queryClient);
     if (!user) {
+      clearSwrBootCache();
+      setCurrentOrganization(undefined);
       // An invitation's link is kept while they sign in, and home hands them on to it.
       rememberInvitationLink(location.pathname);
       /*
@@ -54,8 +58,8 @@ export const Route = createFileRoute("/_authed")({
       rememberInvitationLink(location.pathname);
       throw redirect({ to: "/onboarding" });
     }
-    // Before any conversation is drawn, so a long-named action's step never shows its cut name.
-    await learnShortenedToolNames(context.queryClient);
+    // Warm shortened tool names in the background so the authed shell mounts immediately.
+    void learnShortenedToolNames(context.queryClient);
   },
   /*
    * A browser opened at the address of OpenBot on one computer is refused on the first question,

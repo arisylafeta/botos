@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { ShimmerBar } from "@/components/liquid";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -16,7 +17,10 @@ import { useOrganizationChoices } from "@/lib/organizations/queries";
 import { OpenBotVersion } from "../layout/openbot-version";
 
 function UserAvatar() {
-  const { data: currentUser } = useQuery(currentUserQueryOptions());
+  const { data: currentUser, isPending } = useQuery(currentUserQueryOptions());
+  if (isPending && !currentUser) {
+    return <ShimmerBar h={28} round w={28} />;
+  }
   const initials =
     currentUser?.name
       ?.trim()
@@ -34,7 +38,7 @@ function UserAvatar() {
 
 /** The person's name, and the organization they are working in where OpenBot lists them. */
 function useAccountNames() {
-  const { data: currentUser } = useQuery(currentUserQueryOptions());
+  const { data: currentUser, isPending } = useQuery(currentUserQueryOptions());
   const choices = useOrganizationChoices();
   const organization = choices?.organizations.find(
     (one) => one.id === choices.currentId,
@@ -42,6 +46,7 @@ function useAccountNames() {
   return {
     person: currentUser?.name || currentUser?.email,
     organization: organization?.name,
+    isPending,
   };
 }
 
@@ -57,12 +62,16 @@ function useAccountNames() {
  * only, so a build's long one never cuts the organization short.
  */
 export function AccountLabel() {
-  const { person, organization } = useAccountNames();
+  const { person, organization, isPending } = useAccountNames();
   return (
     <>
       <UserAvatar />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-left *:leading-4">
-        <span className="truncate font-medium text-sm">{person}</span>
+        {!person && isPending ? (
+          <ShimmerBar className="self-center" h={12} w={92} />
+        ) : (
+          <span className="truncate font-medium text-sm">{person}</span>
+        )}
         <OpenBotVersion className="text-right text-muted-foreground text-xs leading-3 tabular-nums" />
         {organization ? (
           <span className="col-span-2 truncate text-muted-foreground text-xs">

@@ -74,6 +74,23 @@ export function isClientRoute(pathname: string): boolean {
   return !pathname.startsWith("/assets/") && !pathname.includes(".");
 }
 
+const INDEX_HTML = join(DIST, "index.html");
+const IMMUTABLE_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=31536000, immutable",
+};
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "no-cache",
+};
+
+/** Cache headers for static files: immutable for hashed `/assets/*`, no-cache for `index.html`. */
+export function cacheHeadersFor(
+  pathname: string,
+  filePath: string,
+): Record<string, string> | undefined {
+  if (pathname.startsWith("/assets/")) return IMMUTABLE_CACHE_HEADERS;
+  if (filePath === INDEX_HTML) return NO_CACHE_HEADERS;
+  return undefined;
+}
 /** Whether this is a call for the server rather than the app. */
 export function isApiCall(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
@@ -293,9 +310,16 @@ if (import.meta.main) {
         if (!wanted) return new Response("not found", { status: 404 });
 
         const found = file(wanted);
-        if (await found.exists()) return new Response(found);
+        if (await found.exists()) {
+          const headers = cacheHeadersFor(url.pathname, wanted);
+          return headers
+            ? new Response(found, { headers })
+            : new Response(found);
+        }
         if (isClientRoute(url.pathname)) {
-          return new Response(file(join(DIST, "index.html")));
+          return new Response(file(INDEX_HTML), {
+            headers: NO_CACHE_HEADERS,
+          });
         }
         return new Response("not found", { status: 404 });
       },

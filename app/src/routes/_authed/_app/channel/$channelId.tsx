@@ -8,13 +8,14 @@ import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
+import { RestoringTranscript } from "@/components/channels/chat-transcript";
 import { ConversationActions } from "@/components/channels/conversation-actions";
 import { ConversationHeader } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { GlassIconButton } from "@/components/liquid";
+import { GlassIconButton, ShimmerBar } from "@/components/liquid";
 import { TaskDetails } from "@/components/tasks/task-details";
 import { toast } from "@/components/ui/toast";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
@@ -224,8 +225,13 @@ function RouteComponent() {
             ease: EASE_OUT,
           }}
         >
-          {/* Nothing while it loads, unless the list names it; one that could not load is still a conversation. */}
-          {named?.name ?? (channel.error ? "Conversation" : null)}
+          {/* Shimmer while it loads unless the list names it; one that could not load is still a conversation. */}
+          {named?.name ??
+            (channel.isPending ? (
+              <ShimmerBar h={13} round w={108} />
+            ) : channel.error ? (
+              "Conversation"
+            ) : null)}
         </motion.span>
       </ConversationHeader>
       {agentId && channel.data?.agentIds.length === 1 ? (
@@ -275,13 +281,16 @@ function ChannelBody({
   retrying: boolean;
 }) {
   if (isPending) {
-    // Nothing while the channel loads: a placeholder inside a local round-trip is a flicker. While
-    // OpenBot can't be reached the wait has no end in sight, and the line above already says why.
+    // While OpenBot can't be reached the wait has no end in sight, and the line above already says why.
     return waitingForOpenBot ? (
       <p className="p-8 text-sm text-muted-foreground">
         This conversation will show here when OpenBot answers.
       </p>
-    ) : null;
+    ) : (
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end px-4 pb-6">
+        <RestoringTranscript />
+      </div>
+    );
   }
   if (failure || !channel) {
     return (

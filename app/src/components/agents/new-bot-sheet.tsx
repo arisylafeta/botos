@@ -592,7 +592,7 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
               <Button
                 className="h-10 rounded-full px-4 max-sm:h-11 max-sm:flex-1"
                 size="lg"
-                variant="ghost"
+                variant="outline"
               />
             }
           >
@@ -605,7 +605,7 @@ function NewBotFlow({ onCreated }: { onCreated: (agentId: string) => void }) {
             onClick={() => go(previous())}
             size="lg"
             type="button"
-            variant={step === "runtime" ? "secondary" : "ghost"}
+            variant={step === "runtime" ? "secondary" : "outline"}
           >
             Back
           </Button>

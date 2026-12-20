@@ -59,7 +59,7 @@
     0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
     0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
   --glass-blur-pane: 24px;
-  --glass-blur-float: 32px;
+  --glass-blur-float: 40px;
   --glass-blur-bar: 20px;
 
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
@@ -81,7 +81,7 @@
     color-mix(in oklch, var(--card) 46%, transparent),
     color-mix(in oklch, var(--card) 26%, transparent)
   );
-  --glass-float-fill: color-mix(in oklch, var(--popover) 88%, transparent);
+  --glass-float-fill: rgb(255 255 255 / 0.8);
   /* User-controllable ambient tint & shimmer strength (0 = calm Grok Bot default). */
   --glass-ambient-strength: 0;
   --glass-shimmer-opacity: 1;
@@ -201,7 +201,7 @@
     color-mix(in oklch, var(--foreground) 6%, transparent),
     color-mix(in oklch, var(--foreground) 2.5%, transparent)
   );
-  --glass-float-fill: color-mix(in oklch, var(--popover) 90%, transparent);
+  --glass-float-fill: rgb(28 28 36 / 0.78);
   --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
   --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
   --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
@@ -249,7 +249,7 @@
 }
 :root[data-glass-level="liquid"] {
   --glass-ambient-strength: 0.75;
-  --glass-blur-float: 36px;
+  --glass-blur-float: 44px;
 }
 :root[data-shimmer="off"] {
   --glass-shimmer-opacity: 0;
@@ -488,14 +488,14 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.28),
       inset 0 -1px 0 rgb(0 0 0 / 0.18),
-      /* One soft drop below, no tight outer ring: in light a dark ring read as a second border. */
-      0 6px 14px -6px color-mix(in oklch, var(--primary) 30%, transparent);
+      0 4px 12px -4px color-mix(in oklch, var(--primary) 32%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.12);
   }
   .liquid-button-primary:hover {
     background:
       linear-gradient(
         to bottom,
-        rgb(255 255 255 / 0.26),
+        rgb(255 255 255 / 0.24),
         rgb(255 255 255 / 0.04) 60%
       ),
       var(--primary);
@@ -504,23 +504,24 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     background:
       linear-gradient(
         to bottom,
-        rgb(255 255 255 / 0.5),
-        rgb(255 255 255 / 0) 60%
+        rgb(255 255 255 / 0.35),
+        rgb(255 255 255 / 0) 55%
       ),
-      color-mix(in oklch, var(--primary) 90%, var(--ring));
+      var(--primary);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.9),
-      inset 0 -1px 0 rgb(0 0 0 / 0.12),
-      0 6px 16px -4px rgb(0 0 0 / 0.5);
+      inset 0 1px 0 rgb(255 255 255 / 0.85),
+      inset 0 -1px 0 rgb(0 0 0 / 0.14),
+      0 4px 14px -4px rgb(0 0 0 / 0.45),
+      0 1px 2px rgb(0 0 0 / 0.3);
   }
   .dark .liquid-button-primary:hover {
     background:
       linear-gradient(
         to bottom,
-        rgb(255 255 255 / 0.7),
-        rgb(255 255 255 / 0) 70%
+        rgb(255 255 255 / 0.5),
+        rgb(255 255 255 / 0) 65%
       ),
-      color-mix(in oklch, var(--primary) 82%, var(--ring));
+      color-mix(in oklch, var(--primary) 92%, white);
   }
   /*
    * A glass button that cannot be pressed (primary, clear glass, `GlassIconButton`): a flat, quiet
@@ -530,8 +531,14 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-button-primary[aria-disabled="true"],
   .dark .liquid-button-primary:disabled,
   .dark .liquid-button-primary[aria-disabled="true"],
+  .liquid-button-danger:disabled,
+  .liquid-button-danger[aria-disabled="true"],
+  .dark .liquid-button-danger:disabled,
+  .dark .liquid-button-danger[aria-disabled="true"],
   .liquid-button-glass:disabled,
-  .liquid-button-glass[aria-disabled="true"] {
+  .liquid-button-glass[aria-disabled="true"],
+  .dark .liquid-button-glass:disabled,
+  .dark .liquid-button-glass[aria-disabled="true"] {
     background: color-mix(in oklch, var(--foreground) 8%, transparent);
     border-color: transparent;
     box-shadow: none;
@@ -578,13 +585,30 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       color-mix(in oklch, var(--destructive) 58%, black);
   }
   .liquid-button-glass {
-    background: var(--glass-card-surface);
-    border-color: var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+    background: var(--card);
+    border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 1px 2px rgb(15 23 42 / 0.06),
+      0 4px 12px -4px rgb(15 23 42 / 0.08);
   }
   .liquid-button-glass:hover,
   .liquid-button-glass[aria-expanded="true"] {
-    background: var(--glass-card-surface-hover);
+    background: color-mix(in oklch, var(--card) 92%, var(--foreground));
+    border-color: color-mix(in oklch, var(--foreground) 14%, transparent);
+  }
+  .dark .liquid-button-glass {
+    background: var(--secondary);
+    border-color: rgb(255 255 255 / 0.12);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      0 1px 2px rgb(0 0 0 / 0.28),
+      0 6px 16px -6px rgb(0 0 0 / 0.42);
+  }
+  .dark .liquid-button-glass:hover,
+  .dark .liquid-button-glass[aria-expanded="true"] {
+    background: color-mix(in oklch, var(--secondary) 88%, white);
+    border-color: rgb(255 255 255 / 0.18);
   }
 
   /* A person's own chat bubble (`Bubble variant="mine"`): crisp Grok Bot-style neutral card. */
@@ -739,17 +763,19 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     background: var(--glass-float-fill);
     backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
     -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
-    border: 1px solid var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
+    border: 1px solid rgb(0 0 0 / 0.09);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 20px 48px -12px rgb(15 23 42 / 0.18),
+      0 2px 6px rgb(15 23 42 / 0.06);
     color: var(--popover-foreground);
   }
   .dark .liquid-float {
-    border-color: rgb(255 255 255 / 0.11);
+    border: 1px solid rgb(255 255 255 / 0.16);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.14),
-      inset 0 0 0 1px rgb(255 255 255 / 0.04),
-      0 16px 40px -8px rgb(0 0 0 / 0.65),
-      0 2px 6px rgb(0 0 0 / 0.4);
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      0 24px 56px -12px rgb(0 0 0 / 0.72),
+      0 2px 8px rgb(0 0 0 / 0.45);
   }
 
   /*
@@ -909,8 +935,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .glass-shimmer-bar {
     position: relative;
     overflow: hidden;
-    background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75);
+    background-color: color-mix(in oklch, var(--foreground) 6.5%, transparent);
   }
   .glass-shimmer-bar::after {
     content: "";
@@ -918,24 +943,23 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     inset: 0;
     background-image: linear-gradient(
       105deg,
-      transparent 18%,
-      rgb(255 255 255 / 0.85) 50%,
-      transparent 82%
+      transparent 10%,
+      rgb(255 255 255 / 0.55) 50%,
+      transparent 90%
     );
     transform: translateX(-100%);
-    animation: glass-shimmer-sweep 1.55s ease-in-out infinite;
+    animation: glass-shimmer-sweep 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
 
   .dark .glass-shimmer-bar {
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    background-color: color-mix(in oklch, var(--foreground) 8.5%, transparent);
   }
   .dark .glass-shimmer-bar::after {
     background-image: linear-gradient(
       105deg,
-      transparent 18%,
-      rgb(255 255 255 / 0.11) 48%,
-      rgb(255 255 255 / 0.04) 56%,
-      transparent 82%
+      transparent 10%,
+      rgb(255 255 255 / 0.09) 50%,
+      transparent 90%
     );
   }
 
@@ -1043,7 +1067,8 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   :root[data-shimmer="off"] :is(a, button).liquid-card::after {
     display: none;
   }
-  :root[data-shimmer="off"] .glass-shimmer-bar {
+  :root[data-shimmer="off"] .glass-shimmer-bar::after {
     animation: none;
+    display: none;
   }
 }
