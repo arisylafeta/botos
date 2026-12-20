@@ -88,7 +88,7 @@ function RouteComponent() {
     <div className="flex flex-col flex-1 min-h-0">
       <ConversationHeader>
         {agentId ? (
-          <ChannelAvatar participantIds={[agentId]} size={24} />
+          <ChannelAvatar participantIds={[agentId]} size={32} />
         ) : null}
         <ConversationTitle
           className={agentId ? undefined : "font-normal text-muted-foreground"}

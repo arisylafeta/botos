@@ -33,7 +33,7 @@ function RouteComponent() {
       <ConversationHeader actions={<GroupPeopleButton channelId={channelId} />}>
         <ChannelAvatar
           participantIds={channel.data?.agentIds ?? []}
-          size={24}
+          size={32}
         />
         <ConversationTitle>{channel.data?.name ?? "Group"}</ConversationTitle>
       </ConversationHeader>

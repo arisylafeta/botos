@@ -45,7 +45,7 @@ export function ConversationHeader({
           <SecondaryGlassButton
             aria-label={pillLabel}
             aria-pressed={pillPressed}
-            className="h-9 max-w-full px-3! font-medium text-sm"
+            className="h-10 max-w-full pl-1.5! pr-3! font-medium text-sm"
             onClick={onPillClick}
             size="sm"
           >
@@ -62,7 +62,7 @@ export function ConversationHeader({
             </span>
           </SecondaryGlassButton>
         ) : (
-          <div className="chat-glass flex min-w-0 max-w-full items-center justify-center gap-2 rounded-full px-3 py-1.5 backdrop-blur-md">
+          <div className="chat-glass flex h-10 min-w-0 max-w-full items-center justify-center gap-2 rounded-full pl-1.5 pr-3 backdrop-blur-md">
             {children}
           </div>
         )

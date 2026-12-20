@@ -205,7 +205,7 @@ function RouteComponent() {
             ease: EASE_OUT,
           }}
         >
-          <ChannelAvatar participantIds={named?.agentIds ?? []} size={24} />
+          <ChannelAvatar participantIds={named?.agentIds ?? []} size={32} />
         </motion.div>
         <motion.span
           animate={

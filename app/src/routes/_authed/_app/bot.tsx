@@ -253,7 +253,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             </>
           }
         >
-          <ChannelAvatar participantIds={[agentId]} size={24} />
+          <ChannelAvatar participantIds={[agentId]} size={32} />
           {/*
            * The Bot this screen is actually showing. A name written into the markup is wrong on
            * every deployment whose package did not happen to use it, which is the same defect the
