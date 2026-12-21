@@ -188,7 +188,7 @@ export function SharingSections({ agent }: { agent: AgentProfile }) {
                 </ItemTitle>
                 <ItemDescription>
                   {agent.visibility === "public"
-                    ? "It's public, so everyone on OpenBot can already use it."
+                    ? "It's public, so everyone on Supabots can already use it."
                     : agent.mine
                       ? "Only you can use it."
                       : "Its owner hasn't published it."}

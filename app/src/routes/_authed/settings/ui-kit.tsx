@@ -93,7 +93,7 @@ function UiKitShowcase() {
 
   return (
     <PageShell
-      description="Hidden preview page for BotOS Liquid Glass controls, frosted shadcn overlays, and macOS System Settings surfaces."
+      description="Hidden preview page for Supabots Liquid Glass controls, frosted shadcn overlays, and macOS System Settings surfaces."
       title="UI Kit"
     >
       <PageSection title="Live Preview Controls">

@@ -159,12 +159,12 @@ export function UpdateRoutingSection() {
               ) : undefined
             }
             icon={IconRoute}
-            title="Updates stay in OpenBot"
+            title="Updates stay in Supabots"
           >
             {desktop
-              ? "Push, Slack, Microsoft Teams and text messages need OpenBot running on a server."
+              ? "Push, Slack, Microsoft Teams and text messages need Supabots running on a server."
               : setsUp
-                ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where OpenBot runs."
+                ? "Push, Slack, Microsoft Teams and text messages show up here once they're set up where Supabots runs."
                 : "Push, Slack, Microsoft Teams and text messages show up here once your admin sets them up."}
           </QuietRow>
         </PageRows>

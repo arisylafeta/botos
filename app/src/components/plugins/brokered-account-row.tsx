@@ -1030,7 +1030,7 @@ function KeyGuideNote({
       data-testid="key-guide"
     >
       <p>
-        OpenBot connects to {title} with a key from your {title} account, not a
+        Supabots connects to {title} with a key from your {title} account, not a
         sign-in.
       </p>
       {guide ? <p className="text-muted-foreground">{guide.steps}</p> : null}

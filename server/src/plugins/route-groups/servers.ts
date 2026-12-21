@@ -854,8 +854,8 @@ export function addressRefusalFor(refusal: string): string {
   if (refusal === "That is not a URL.")
     return "Enter the full address, starting with https://.";
   if (refusal === "An MCP server must be reached over https.")
-    return "Use the server's https address. OpenBot doesn't send your data over plain http.";
+    return "Use the server's https address. Supabots doesn't send your data over plain http.";
   if (refusal.startsWith("Put the credential in the token field"))
     return "Take the key out of the address and put it in the Key field.";
-  return "OpenBot can't reach that address. Use the server's public address, for example https://mcp.example.com/mcp.";
+  return "Supabots can't reach that address. Use the server's public address, for example https://mcp.example.com/mcp.";
 }

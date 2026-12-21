@@ -7,7 +7,7 @@ import { PageShell } from "@/components/layout/page-shell";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 
 /** The sentence an Admin setting that needs a team shows in the personal edition. */
-export const FOR_A_TEAM = "This applies when OpenBot runs for a team.";
+export const FOR_A_TEAM = "This applies when Supabots runs for a team.";
 
 /**
  * Where an Admin page or section sets something the personal edition has no use for, it shows
@@ -89,7 +89,7 @@ export function YourOwnApprovals() {
 export function YourOwnLearning() {
   return (
     <>
-      Review what OpenBot learns on{" "}
+      Review what Supabots learns on{" "}
       <Link className="underline underline-offset-4" to="/skills">
         Skills
       </Link>

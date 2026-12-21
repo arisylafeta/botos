@@ -25,7 +25,7 @@ const ENTERPRISE_ONLY = "enterprise_only";
 function enterpriseOnly(context: V2Context, what: string): Response {
   return notAvailable(
     context,
-    `Not available in BotOS: ${what}.`,
+    `Not available in Supabots: ${what}.`,
     ENTERPRISE_ONLY,
   );
 }

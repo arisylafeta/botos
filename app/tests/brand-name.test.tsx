@@ -22,19 +22,7 @@ function drawLink(name: string) {
   );
 }
 
-test.each(["OpenBot"])(
-  "%s is drawn with a superscript trademark sign that is not read aloud",
-  (name) => {
-    const view = drawLink(name);
-    const link = view.getByRole("link", { name });
-    expect(link.textContent).toBe(`${name}™`);
-    const sign = link.querySelector("sup");
-    expect(sign?.textContent).toBe("™");
-    expect(sign?.getAttribute("aria-hidden")).toBe("true");
-  },
-);
-
-test.each(["Acme Assistant", "OpenBot is ready", "Bots"])(
+test.each(["OpenBot", "Supabots", "Acme Assistant", "Supabots is ready", "Bots"])(
   "%s is drawn as it is, with no trademark sign",
   (name) => {
     const view = drawLink(name);

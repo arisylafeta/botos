@@ -74,12 +74,12 @@ export function DesktopReturn({
       ? `${name ?? "Your account"} is connected`
       : status === "failed"
         ? `Couldn't connect ${name ?? "your account"}`
-        : "Back to OpenBot";
+        : "Back to Supabots";
   const line =
     status === "success"
       ? `Bots that have ${name ?? "the app"} can use it now.`
       : status === "failed"
-        ? "Nothing was connected. You can try again in OpenBot."
+        ? "Nothing was connected. You can try again in Supabots."
         : null;
 
   return (
@@ -93,7 +93,7 @@ export function DesktopReturn({
         {handedBack ? (
           <>
             <p className="text-muted-foreground text-sm" role="status">
-              OpenBot opens on its own. You can close this tab.
+              Supabots opens on its own. You can close this tab.
             </p>
             <a
               className={cn(
@@ -102,7 +102,7 @@ export function DesktopReturn({
               )}
               href={DESKTOP_LINK}
             >
-              Open OpenBot
+              Open Supabots
             </a>
           </>
         ) : (
@@ -112,7 +112,7 @@ export function DesktopReturn({
               className="font-medium text-sm tabular-nums"
               data-testid="return-countdown"
             >
-              Back to OpenBot in {Math.max(seconds, 0)}
+              Back to Supabots in {Math.max(seconds, 0)}
             </p>
             <a
               className={cn(
@@ -125,7 +125,7 @@ export function DesktopReturn({
                 handBack();
               }}
             >
-              Back to OpenBot now
+              Back to Supabots now
             </a>
           </>
         )}

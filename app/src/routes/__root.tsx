@@ -152,7 +152,7 @@ function RootComponent() {
         {/* `motion/react` follows the system's reduced-motion setting everywhere, once, here. */}
         <MotionConfig reducedMotion="user">
           <TooltipProvider>
-            {/* In place of every route when this app and its OpenBot can't work together. */}
+            {/* In place of every route when this app and its Supabots can't work together. */}
             <ClientVersionGate>
               <Outlet />
             </ClientVersionGate>

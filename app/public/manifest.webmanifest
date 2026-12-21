@@ -1,6 +1,6 @@
 {
-  "name": "BotOS",
-  "short_name": "BotOS",
+  "name": "Supabots",
+  "short_name": "Supabots",
   "description": "Open-source, self-hosted multi-agent workspace",
   "start_url": "/",
   "display": "standalone",

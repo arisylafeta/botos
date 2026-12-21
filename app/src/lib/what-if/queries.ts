@@ -18,7 +18,7 @@ export function whatIfVocabularyQueryOptions() {
     queryFn: ({ signal }): Promise<WhatIfVocabulary> =>
       getWhatIfVocabulary(organizationId(), {
         signal,
-        fallback: "Couldn't load this OpenBot's Bots and apps",
+        fallback: "Couldn't load this Supabots' Bots and apps",
       }),
   });
 }

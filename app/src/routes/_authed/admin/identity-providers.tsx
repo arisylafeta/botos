@@ -108,12 +108,12 @@ function IdentityProvidersPage() {
   if (providers.data?.managedHere === false)
     return (
       <PageShell
-        description="People sign in to OpenBot as a whole, before they pick an organization."
+        description="People sign in to Supabots as a whole, before they pick an organization."
         title="Identity providers"
       >
-        <PageEmpty icon={IconBuildingBank} title="Set up for all of OpenBot">
+        <PageEmpty icon={IconBuildingBank} title="Set up for all of Supabots">
           Identity providers and SSO apply to everyone who signs in here, not to
-          one organization. Ask whoever runs OpenBot to add or change one.
+          one organization. Ask whoever runs Supabots to add or change one.
         </PageEmpty>
       </PageShell>
     );

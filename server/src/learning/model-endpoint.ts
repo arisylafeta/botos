@@ -255,9 +255,9 @@ function failureOf(
   if (signIn)
     return refused(
       401,
-      "The model plan OpenBot is signed in to needs signing in again.",
+      "The model plan Supabots is signed in to needs signing in again.",
     );
-  return refused(502, "The model plan OpenBot is signed in to didn't answer.");
+  return refused(502, "The model plan Supabots is signed in to didn't answer.");
 }
 
 type Completion = {
@@ -293,7 +293,7 @@ export function createLearningModelHandler(
     const offered = incoming.headers.get("authorization") ?? "";
     if (!sameToken(offered, `Bearer ${endpoint.token}`)) {
       record("refused");
-      return refused(401, "This endpoint answers OpenBot's Learning only.");
+      return refused(401, "This endpoint answers Supabots' Learning only.");
     }
 
     let body: ChatRequest;

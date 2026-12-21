@@ -883,7 +883,7 @@ export function NewRoutineForm({
                       <FieldLabel htmlFor={field.name}>Posts in</FieldLabel>
                       <FieldDescription>
                         {field.state.value === NEW_CONVERSATION
-                          ? "OpenBot starts a conversation for this routine, named after it."
+                          ? "Supabots starts a conversation for this routine, named after it."
                           : "Each run posts in this conversation."}
                       </FieldDescription>
                       <Select

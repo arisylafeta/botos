@@ -121,7 +121,7 @@ function WhatIfPage() {
 
   return (
     <PageShell
-      description="Ask what OpenBot would do if a Bot took an action. Every control answers in the order OpenBot checks them, and you see which one decides."
+      description="Ask what Supabots would do if a Bot took an action. Every control answers in the order Supabots checks them, and you see which one decides."
       title="What would happen"
     >
       <form
@@ -154,7 +154,7 @@ function WhatIfPage() {
       <PageSection
         description={
           asked
-            ? "This is how OpenBot read your question. Change anything it got wrong, then check it."
+            ? "This is how Supabots read your question. Change anything it got wrong, then check it."
             : "Ask a question above, or set the action yourself."
         }
         title="The action"
@@ -164,9 +164,9 @@ function WhatIfPage() {
             className="mt-3"
             onRetry={() => vocabulary.refetch()}
             retrying={vocabulary.isRefetching}
-            title="Couldn't load this OpenBot's Bots and apps"
+            title="Couldn't load this Supabots' Bots and apps"
           >
-            Check that OpenBot is running, then try again.
+            Check that Supabots is running, then try again.
           </InlineNotice>
         ) : (
           <PageCard
@@ -204,7 +204,7 @@ function WhatIfPage() {
               // The chips' own shape: six 32px pills, wrapping as they will.
               <Loading
                 className="flex flex-wrap gap-2"
-                label="Loading this OpenBot's Bots and apps"
+                label="Loading this Supabots' Bots and apps"
               >
                 {[104, 132, 196, 124, 108, 112].map((width) => (
                   <ShimmerBar h={32} key={width} round w={width} />
@@ -220,7 +220,7 @@ function WhatIfPage() {
 
       {checked ? (
         <PageSection
-          description="Each control, in the order OpenBot checks them."
+          description="Each control, in the order Supabots checks them."
           title="What happens"
         >
           <WhatIfResultView result={checked.result} />

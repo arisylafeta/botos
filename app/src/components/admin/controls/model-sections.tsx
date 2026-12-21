@@ -107,7 +107,7 @@ export function ProviderSection() {
           retrying={available.isRefetching}
           title="Couldn't load the provider"
         >
-          Check that OpenBot is running, then try again.
+          Check that Supabots is running, then try again.
         </InlineNotice>
       ) : (
         <ProviderRow listing={available.data} />
@@ -254,7 +254,7 @@ export function ModelChoiceSection() {
           retrying={overview.isRefetching}
           title="Couldn't load these settings"
         >
-          Check that OpenBot is running, then try again.
+          Check that Supabots is running, then try again.
         </InlineNotice>
       ) : (
         <PageRows>
@@ -578,7 +578,7 @@ export function usageModelName(model: string): string {
  * about why.
  */
 export function usageSourceWords(model: string, source: string): string {
-  if (source === "configured") return "chosen by OpenBot";
+  if (source === "configured") return "chosen by Supabots";
   if (source === "observed") return "reported by the Bot";
   const bot = UNREPORTED.exec(model)?.[1];
   return bot
@@ -611,7 +611,7 @@ export function ModelUsageSection({ team }: { team: boolean }) {
           retrying={usage.isRefetching}
           title="Couldn't load model usage"
         >
-          Check that OpenBot is running, then try again.
+          Check that Supabots is running, then try again.
         </InlineNotice>
       ) : usage.data.summary.length === 0 ? (
         <PageEmpty icon={IconChartBar} title="No recent runs">

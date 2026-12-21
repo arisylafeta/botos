@@ -15,7 +15,8 @@ import { map, Observable, type Subscription } from "rxjs";
 import type { AcquireLearnedSkills, LearnedSkillInvocation } from "./runtime";
 
 const CATALOG_ID = "openbot:learned-skills";
-const CATALOG_CONTEXT = "OpenBot learned skills";
+const CATALOG_CONTEXT = "Supabots learned skills";
+const LEGACY_CATALOG_CONTEXT = "OpenBot learned skills";
 const RESERVED_TOOLS = new Set([
   "copilotkit_load_skill",
   "copilotkit_read_skill_file",
@@ -52,7 +53,9 @@ export class RemoteLearnedSkillsMiddleware extends Middleware {
           (message) => message.id !== CATALOG_ID,
         ),
         context: originalInput.context.filter(
-          (entry) => entry.description !== CATALOG_CONTEXT,
+          (entry) =>
+            entry.description !== CATALOG_CONTEXT &&
+            entry.description !== LEGACY_CATALOG_CONTEXT,
         ),
       };
       const controller = new AbortController();
@@ -99,7 +102,9 @@ export class RemoteLearnedSkillsMiddleware extends Middleware {
           ],
           context: [
             ...input.context.filter(
-              (entry) => entry.description !== CATALOG_CONTEXT,
+              (entry) =>
+                entry.description !== CATALOG_CONTEXT &&
+                entry.description !== LEGACY_CATALOG_CONTEXT,
             ),
             ...(invocation.catalog
               ? [{ description: CATALOG_CONTEXT, value: invocation.catalog }]

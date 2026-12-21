@@ -1821,12 +1821,12 @@ export function EndpointStep({
           ) : mastra ? (
             <FieldDescription>
               Give the address of your Mastra server. It needs to run one agent,
-              and OpenBot's server has to be able to reach it.
+              and Supabots' server has to be able to reach it.
             </FieldDescription>
           ) : (
             <FieldDescription>
-              Any agent that speaks AG-UI works. OpenBot connects to it, so it
-              has to be reachable from OpenBot's server.
+              Any agent that speaks AG-UI works. Supabots connects to it, so it
+              has to be reachable from Supabots' server.
             </FieldDescription>
           )}
         </Field>

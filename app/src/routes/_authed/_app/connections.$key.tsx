@@ -690,7 +690,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         >
           {app
             ? "Bots use one shared account for this app, the same for everybody."
-            : "OpenBot has no app by that name."}
+            : "Supabots has no app by that name."}
         </PageEmpty>
       </PageShell>
     );
@@ -767,7 +767,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                              * when it had not, which is the one outcome worse than not offering it.
                              */
                             setNotice(
-                              `You can't disconnect here yet. To stop access now, remove OpenBot in your ${app.vendor} account's third-party access settings.`,
+                              `You can't disconnect here yet. To stop access now, remove Supabots in your ${app.vendor} account's third-party access settings.`,
                             )
                           }
                           className="whitespace-nowrap"
@@ -808,7 +808,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
 
       {connection ? (
         <PageSection
-          description={`Review the permissions recorded by ${app.vendor}. They may include fewer permissions than OpenBot requested.`}
+          description={`Review the permissions recorded by ${app.vendor}. They may include fewer permissions than Supabots requested.`}
           title="Access"
         >
           <PageRows>

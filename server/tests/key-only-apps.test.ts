@@ -125,7 +125,7 @@ describe("an app OpenBot connects with a key may still have a sign-in of its own
       {
         name: "generic_api_key",
         label: "API key",
-        help: "Your Fireflies API key — a secret token that lets OpenBot access your meetings and transcripts. Find it at app.fireflies.ai → Integrations → Fireflies API.",
+        help: "Your Fireflies API key — a secret token that lets Supabots access your meetings and transcripts. Find it at app.fireflies.ai → Integrations → Fireflies API.",
         required: true,
         secret: true,
       },
@@ -232,7 +232,7 @@ describe("the broker's name never reaches the form", () => {
       },
     ]);
     expect(field?.help).not.toMatch(/composio/i);
-    expect(field?.help).toContain("lets OpenBot access your campaigns");
+    expect(field?.help).toContain("lets Supabots access your campaigns");
   });
 
   test("no guide in the map names it or links to it", () => {

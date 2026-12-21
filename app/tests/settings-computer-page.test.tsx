@@ -159,12 +159,12 @@ test("in the team edition, what OpenBot runs on this computer is promised only i
   expect(await descriptionOf(browser)).toContain(
     "Connect the browsers you teach your Bots in.",
   );
-  expect(await descriptionOf(browser)).not.toContain("what OpenBot runs");
+  expect(await descriptionOf(browser)).not.toContain("what Supabots runs");
   cleanup();
 
   const desktop = renderPage("team", { desktop: true });
   expect(await descriptionOf(desktop)).toContain(
-    "Connect the browsers you teach your Bots in, and see what OpenBot runs on this computer.",
+    "Connect the browsers you teach your Bots in, and see what Supabots runs on this computer.",
   );
 });
 

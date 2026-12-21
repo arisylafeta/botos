@@ -47,7 +47,7 @@ export function ConnectionBanner() {
   }, [showing]);
 
   if (!showing || address === null) return null;
-  const said = `Can't reach ${hostOf(address)}. OpenBot will reconnect when it answers.`;
+  const said = `Can't reach ${hostOf(address)}. Supabots will reconnect when it answers.`;
   return (
     <aside
       aria-label="Connection"

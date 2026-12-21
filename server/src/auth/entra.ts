@@ -271,7 +271,7 @@ export function createEntra(options: {
         console.warn(
           JSON.stringify({
             type: "entra-token-sign-in-refused",
-            note: "A valid Entra token arrived for somebody OpenBot has not seen, and signing them in was refused.",
+            note: "A valid Entra token arrived for somebody Supabots has not seen, and signing them in was refused.",
             error: error instanceof Error ? error.message : String(error),
           }),
         );
@@ -481,7 +481,7 @@ export function createEntra(options: {
       forget(userId);
       throw new EntraTokenRefusedError(
         "not-admitted",
-        "This person may no longer use OpenBot.",
+        "This person may no longer use Supabots.",
       );
     }
     return await reused(`${userId}\n${scope}`, async () => {

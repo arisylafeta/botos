@@ -100,7 +100,7 @@ export function ThisComputerSections() {
       <PageSection title="App">
         <LoadingRows
           className="liquid-fade-in [animation-delay:150ms]"
-          label="Reading what OpenBot runs on this computer"
+          label="Reading what Supabots runs on this computer"
           rows={3}
         />
       </PageSection>
@@ -116,7 +116,7 @@ export function ThisComputerSections() {
           }}
           retrying={listed.isFetching || measured.isFetching}
         >
-          Couldn't read what OpenBot runs on this computer.
+          Couldn't read what Supabots runs on this computer.
         </InlineNotice>
       </PageSection>
     );
@@ -239,8 +239,8 @@ function IntelligenceSection({
   const memory = totalMemory(status.intelligenceContainers);
   return (
     <PageSection
-      description="These keep your Bots' conversations and skills. OpenBot needs them while it runs."
-      title="OpenBot's services"
+      description="These keep your Bots' conversations and skills. Supabots needs them while it runs."
+      title="Supabots' services"
     >
       <PageRows>
         <Item size="sm">
@@ -345,10 +345,10 @@ function MachineSection({
           </RowMark>
           <ItemContent>
             {/* Docker or Podman, said as setup says it. Which one is in Copy diagnostics. */}
-            <ItemTitle>Software OpenBot runs on</ItemTitle>
+            <ItemTitle>Software Supabots runs on</ItemTitle>
             {!status.engine && (
               <ItemDescription className="line-clamp-none">
-                OpenBot needs this to run. If you use Docker Desktop, open it
+                Supabots needs this to run. If you use Docker Desktop, open it
                 and wait for it to start.
               </ItemDescription>
             )}
@@ -535,9 +535,9 @@ function checked(
     case "available":
       return updateOffered(found.version, ready ?? found.ready);
     case "upToDate":
-      return `OpenBot ${found.current} is up to date.`;
+      return `Supabots ${found.current} is up to date.`;
     case "installing":
-      return `OpenBot is downloading ${found.version} and restarts when it's done.`;
+      return `Supabots is downloading ${found.version} and restarts when it's done.`;
     case "notOffered":
       return DOESNT_UPDATE_ITSELF;
   }

@@ -38,7 +38,7 @@ const BACK_END: [RegExp, string][] = [
  * A container OpenBot runs that the table doesn't know yet. The card it is listed under already
  * says which side it's on.
  */
-const UNKNOWN = "OpenBot service";
+const UNKNOWN = "Supabots service";
 
 export function partLabel(name: string, group: PartGroup): string {
   for (const [pattern, label] of group === "bots" ? BOTS : BACK_END)

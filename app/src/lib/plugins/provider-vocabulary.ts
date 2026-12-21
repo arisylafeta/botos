@@ -111,7 +111,7 @@ export function directoryDescriptions(edition: Edition = "team"): {
   return edition === "personal"
     ? {
         page: "Add an app and connect your account so your Bots can use it.",
-        search: "Search by name. OpenBot hasn't reviewed these apps.",
+        search: "Search by name. Supabots hasn't reviewed these apps.",
       }
     : {
         page: "Add an app to make its tools available to Bots. Each person still connects their own account before a Bot reads anything.",
@@ -124,7 +124,7 @@ export function directoryDescriptions(edition: Edition = "team"): {
  * apps under Connections, with the directory as one more tile ({@link moreAppsRow}).
  */
 export function moreAppsSectionDescription(_provider: PluginsProvider): string {
-  return "More apps people can connect through OpenBot. Nobody here has reviewed them.";
+  return "More apps people can connect through Supabots. Nobody here has reviewed them.";
 }
 
 /**
@@ -178,10 +178,10 @@ export function brokeredConnectionDescription(
   personal?: BrokeredApp,
 ): string {
   if (!personal)
-    return "Each person connects their own account through OpenBot.";
+    return "Each person connects their own account through Supabots.";
   if (personal.kind === "no-auth")
-    return `${capitalised(personal.title)} works through OpenBot without an account.`;
-  return `Connect your ${personal.title} account through OpenBot.`;
+    return `${capitalised(personal.title)} works through Supabots without an account.`;
+  return `Connect your ${personal.title} account through Supabots.`;
 }
 
 /**
@@ -204,7 +204,7 @@ export function brokeredReach(
   description: string;
   badge: string;
 } {
-  const badge = "Through OpenBot";
+  const badge = "Through Supabots";
   if (!personal) {
     return {
       description: takesKey
@@ -217,7 +217,7 @@ export function brokeredReach(
   return {
     description:
       kind === "consent"
-        ? `You sign in to ${title} in your browser. OpenBot never sees your password.`
+        ? `You sign in to ${title} in your browser. Supabots never sees your password.`
         : kind === "fields"
           ? `You connect with a key from your ${title} account. Your Bots use it as you.`
           : "There's nothing to sign in to.",
@@ -227,7 +227,7 @@ export function brokeredReach(
 
 /** What disconnecting a brokered account does, said where the button is. */
 export function brokeredDisconnectNote(_provider: PluginsProvider): string {
-  return "Disconnecting also removes OpenBot's access to your account.";
+  return "Disconnecting also removes Supabots' access to your account.";
 }
 
 /**

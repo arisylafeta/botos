@@ -422,7 +422,7 @@ function parseAgents(
     // would share its computer with the person whose browser it is.
     if (isPersonBrowserId(id)) {
       throw new Error(
-        `${source}: agent.id "${id}" is the shape of a person's OpenBot browser and cannot name a Bot`,
+        `${source}: agent.id "${id}" is the shape of a person's Supabots browser and cannot name a Bot`,
       );
     }
     if (type === "remote_ag_ui" || type === "remote_mastra") {

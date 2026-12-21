@@ -116,7 +116,7 @@ export function checkCapabilityChanges(
         "scope",
         groups.length > 0
           ? `There's no group called "${change.scopeId}". The groups are ${list(groups)}.`
-          : `There's no group called "${change.scopeId}". OpenBot has no groups yet.`,
+          : `There's no group called "${change.scopeId}". Supabots has no groups yet.`,
       );
     if (change.scopeKind === "group" && change.allowed === false)
       problem(

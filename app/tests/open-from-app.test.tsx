@@ -34,7 +34,7 @@ import { settleReactWork } from "./settle-react-work";
  */
 
 const ONLY_ITS_OWN_APP =
-  "This OpenBot only answers its own app. Open it from the OpenBot app, or use an API key.";
+  "This Supabots only answers its own app. Open it from the Supabots app, or use an API key.";
 
 const originalFetch = globalThis.fetch;
 const defaults = queryClient.getDefaultOptions();
@@ -100,13 +100,13 @@ test("refused for not being its app, it says to open OpenBot from the app, with 
   const view = open();
 
   expect(
-    await view.findByRole("heading", { name: "Open OpenBot from its app" }),
+    await view.findByRole("heading", { name: "Open Supabots from its app" }),
   ).toBeTruthy();
   expect(
-    view.getByText("This OpenBot only answers its own app, not a browser."),
+    view.getByText("This Supabots only answers its own app, not a browser."),
   ).toBeTruthy();
   expect(
-    view.getByRole("link", { name: "Open OpenBot" }).getAttribute("href"),
+    view.getByRole("link", { name: "Open Supabots" }).getAttribute("href"),
   ).toBe("openbot://open");
   expect(view.queryByText("Something went wrong!")).toBeNull();
   expect(view.queryByText("Home")).toBeNull();
@@ -117,7 +117,7 @@ test("the same sentence outside the API, as `{ error }`, is the same refusal", a
   const view = open();
 
   expect(
-    await view.findByRole("heading", { name: "Open OpenBot from its app" }),
+    await view.findByRole("heading", { name: "Open Supabots from its app" }),
   ).toBeTruthy();
 });
 
@@ -128,7 +128,7 @@ test("any other 403 is the error screen it always was", async () => {
 
   expect(await view.findByText("Something went wrong!")).toBeTruthy();
   expect(
-    view.queryByRole("heading", { name: "Open OpenBot from its app" }),
+    view.queryByRole("heading", { name: "Open Supabots from its app" }),
   ).toBeNull();
 });
 
@@ -138,6 +138,6 @@ test("the sentence with another status is not the refusal either", async () => {
 
   expect(await view.findByText("Something went wrong!")).toBeTruthy();
   expect(
-    view.queryByRole("heading", { name: "Open OpenBot from its app" }),
+    view.queryByRole("heading", { name: "Open Supabots from its app" }),
   ).toBeNull();
 });

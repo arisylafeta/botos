@@ -143,7 +143,7 @@ export function consentHandoffWords(handoff: {
           : "your account";
   const next = signIn ?? `${app}'s sign-in page`;
   const paragraphs = [
-    "OpenBot connects to your apps through Composio, the service that holds those connections for OpenBot.",
+    "Supabots connects to your apps through Composio, the service that holds those connections for Supabots.",
     `Next, ${next} will ask you to allow Composio to access ${account}. That's expected. Allowing it lets your Bots use ${app}.`,
   ];
   if (signIn === "Slack")

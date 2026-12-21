@@ -138,7 +138,7 @@ export function mcpAddressRefusal(url: string): string | null {
   if (!controls) return null;
   const snapshot = controls.snapshot();
   if (!snapshot) {
-    return "OpenBot's admin controls haven't loaded yet, so no server can be added. Try again in a moment.";
+    return "Supabots' admin controls haven't loaded yet, so no server can be added. Try again in a moment.";
   }
   const allowlist = snapshot.settings.mcpAllowlist;
   if (!allowlist.enabled) return null;

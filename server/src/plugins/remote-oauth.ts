@@ -65,7 +65,7 @@ export const guardedFetch = async (
   const refusal = customUrlRefusal(address);
   if (refusal) {
     throw new RemoteServerRefusedError(
-      `The server pointed OpenBot at ${safeHost(address)}, which OpenBot won't reach.`,
+      `The server pointed Supabots at ${safeHost(address)}, which Supabots won't reach.`,
     );
   }
   return fetch(address, {
@@ -168,7 +168,7 @@ export async function probeRemoteServer(
   const trimmed = (value: string) => value.replace(/\/+$/, "");
   if (trimmed(metadata.issuer) !== trimmed(info.authorizationServerUrl)) {
     throw new RemoteServerRefusedError(
-      `${host}'s sign-in details don't match the server that published them, so OpenBot won't use them.`,
+      `${host}'s sign-in details don't match the server that published them, so Supabots won't use them.`,
     );
   }
 
@@ -186,7 +186,7 @@ export async function probeRemoteServer(
       })
     ) {
       throw new RemoteServerRefusedError(
-        `${host} says its sign-in is for a different address, so OpenBot won't use it.`,
+        `${host} says its sign-in is for a different address, so Supabots won't use it.`,
       );
     }
     resource = info.resourceMetadata.resource;
@@ -200,7 +200,7 @@ export async function probeRemoteServer(
   ]) {
     if (endpoint && customUrlRefusal(endpoint)) {
       throw new RemoteServerRefusedError(
-        `${host} signs people in at ${safeHost(endpoint)}, which OpenBot won't reach.`,
+        `${host} signs people in at ${safeHost(endpoint)}, which Supabots won't reach.`,
       );
     }
   }
@@ -208,12 +208,12 @@ export async function probeRemoteServer(
   // an address OpenBot sends somebody to, so it has to be a web address and not a script.
   if (!/^https?:$/.test(new URL(metadata.authorization_endpoint).protocol)) {
     throw new RemoteServerRefusedError(
-      `${host} names a sign-in page OpenBot can't open.`,
+      `${host} names a sign-in page Supabots can't open.`,
     );
   }
   if (!metadata.registration_endpoint) {
     throw new RemoteServerRefusedError(
-      `${host} signs people in, but it doesn't let apps like OpenBot register themselves, so OpenBot can't connect to it yet.`,
+      `${host} signs people in, but it doesn't let apps like Supabots register themselves, so Supabots can't connect to it yet.`,
     );
   }
 
@@ -272,7 +272,7 @@ export async function registerRemoteClient(input: {
     input.redirectUri,
   );
   const clientMetadata = {
-    client_name: "OpenBot",
+    client_name: "Supabots",
     redirect_uris: [input.redirectUri],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
@@ -302,7 +302,7 @@ export async function registerRemoteClient(input: {
       }),
     );
     throw new RemoteServerRefusedError(
-      `${input.serverTitle} didn't let OpenBot register to sign you in. Some servers only accept apps they've approved.`,
+      `${input.serverTitle} didn't let Supabots register to sign you in. Some servers only accept apps they've approved.`,
     );
   }
 }

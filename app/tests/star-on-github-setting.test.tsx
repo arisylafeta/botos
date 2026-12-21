@@ -103,12 +103,12 @@ function setup(edition: "personal" | "team") {
   );
 }
 
-test("personal edition: Settings lists Star OpenBot on GitHub, linking to the repository in a new tab", () => {
+test("personal edition: Settings lists Star Supabots on GitHub, linking to the repository in a new tab", () => {
   const view = setup("personal");
-  expect(view.getByText("Star OpenBot on GitHub")).toBeTruthy();
+  expect(view.getByText("Star Supabots on GitHub")).toBeTruthy();
   expect(
     view.getByText(
-      "OpenBot is open source. A star helps us keep making it better.",
+      "Supabots is open source. A star helps us keep making it better.",
     ),
   ).toBeTruthy();
   const link = view.getByRole("link", { name: "Star on GitHub" });
@@ -119,9 +119,9 @@ test("personal edition: Settings lists Star OpenBot on GitHub, linking to the re
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 });
 
-test("a team's OpenBot lists nothing", () => {
+test("a team's Supabots lists nothing", () => {
   const view = setup("team");
-  expect(view.queryByText("Star OpenBot on GitHub")).toBeNull();
+  expect(view.queryByText("Star Supabots on GitHub")).toBeNull();
   expect(view.queryByRole("link", { name: "Star on GitHub" })).toBeNull();
 });
 

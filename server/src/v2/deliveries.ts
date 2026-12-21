@@ -131,7 +131,7 @@ function toRouting(raw: Partial<Routing> | undefined): Routing {
 const deliveryNotConfigured = (context: V2Context) =>
   notAvailable(
     context,
-    "Sending updates outside OpenBot isn't set up on this deployment.",
+    "Sending updates outside Supabots isn't set up on this deployment.",
     "delivery_not_configured",
     503,
   );

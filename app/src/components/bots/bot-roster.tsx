@@ -98,7 +98,7 @@ export function BotRoster() {
       ) : null}
       {shared.length ? (
         <PageSection
-          title={personal ? "Included with OpenBot" : "Shared with you"}
+          title={personal ? "Included with Supabots" : "Shared with you"}
         >
           <RosterRows agents={shared} byId={byId} />
         </PageSection>

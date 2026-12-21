@@ -66,7 +66,7 @@ export function ConnectedBrowsers({
         // the Recorder's own row would make the page read as unfinished.
         <PageRows>
           <QuietRow icon={IconBrowser} title="No browsers connected yet">
-            A browser shows up here once you install the OpenBot Recorder in it
+            A browser shows up here once you install the Supabots Recorder in it
             and connect it.
           </QuietRow>
         </PageRows>
@@ -113,7 +113,7 @@ function ConnectedBrowserRow({
   const which = here
     ? "this browser"
     : connection.via === "openbot-browser"
-      ? "your OpenBot browser"
+      ? "your Supabots browser"
       : connection.label;
   return (
     <>
@@ -125,16 +125,16 @@ function ConnectedBrowserRow({
           <ItemTitle>{name}</ItemTitle>
           <ItemDescription className="line-clamp-none">
             {connection.via === "openbot-browser"
-              ? "Your OpenBot browser, connected "
+              ? "Your Supabots browser, connected "
               : "Connected "}
             {connectedAt.format(new Date(connection.createdAt))}
             {connection.via === "desktop"
-              ? " from OpenBot Desktop"
+              ? " from Supabots Desktop"
               : connection.via === "web"
-                ? " from OpenBot"
+                ? " from Supabots"
                 : ""}
             ,{" "}
-            {/* A recording streams to the gateway, not to OpenBot, so its last use lags: it says so instead. */}
+            {/* A recording streams to the gateway, not to Supabots, so its last use lags: it says so instead. */}
             {connection.recording
               ? "recording now"
               : connection.lastUsedAt
@@ -166,7 +166,7 @@ function ConnectedBrowserRow({
           </DialogHeader>
           <DialogBody className="mt-4 text-sm">
             <p>
-              OpenBot signs the Recorder in {which} out. It records nothing for
+              Supabots signs the Recorder in {which} out. It records nothing for
               you until you connect it again, and a recording running there
               stops.
             </p>

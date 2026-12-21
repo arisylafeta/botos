@@ -161,7 +161,7 @@ export function whereItRuns(agent: {
   endpoint: string | null;
   framework?: string;
 }): string {
-  if (agent.kind === "openbot") return "Runs in OpenBot";
+  if (agent.kind === "openbot") return "Runs in Supabots";
   const host = hostOf(agent.endpoint);
   if (agent.framework && host) return `${agent.framework} at ${host}`;
   if (host) return `At ${host}`;

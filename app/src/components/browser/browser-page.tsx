@@ -145,7 +145,8 @@ function NoBrowser({ note }: { note?: string | null }) {
     <PageShell description={DESCRIPTION} title={TITLE}>
       {/* A fact about this deployment, not a list with nothing in it: said as a note. */}
       <InlineNotice tone="info">
-        {note ?? "OpenBot isn't set up to run a browser for you. Ask an admin."}
+        {note ??
+          "Supabots isn't set up to run a browser for you. Ask an admin."}
       </InlineNotice>
       <YourRecordings action={<LearnedLink />} />
     </PageShell>

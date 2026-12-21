@@ -160,7 +160,7 @@ test("connected, Settings → Computer says where the app is connected and shows
   expect(view.getByRole("button", { name: "Open log folder" })).toBeTruthy();
   // Nothing OpenBot runs here: no services, no install folder, no engine.
   expect(view.queryByRole("heading", { name: "App" })).toBeNull();
-  expect(view.queryByText("Software OpenBot runs on")).toBeNull();
+  expect(view.queryByText("Software Supabots runs on")).toBeNull();
   expect(view.queryByText("Installed in")).toBeNull();
   expect(view.queryByRole("button", { name: "Stop" })).toBeNull();
   expect(view.queryByRole("button", { name: "Restart" })).toBeNull();
@@ -168,7 +168,7 @@ test("connected, Settings → Computer says where the app is connected and shows
     .getByRole("heading", { level: 1, name: "Computer" })
     .closest("header");
   expect(header?.textContent).toContain(
-    "Connect the browsers you teach your Bots in, and see which OpenBot this app is connected to.",
+    "Connect the browsers you teach your Bots in, and see which Supabots this app is connected to.",
   );
   expect(header?.textContent).not.toContain("runs on this computer");
 });
@@ -179,17 +179,17 @@ test("with OpenBot on this computer, its services are as they were, and the way 
   expect(view.getByText("Installed in")).toBeTruthy();
   expect(view.queryByText("Connected to")).toBeNull();
   await view.findByRole("heading", { name: "Connection" });
-  expect(view.getByText("OpenBot runs on this computer")).toBeTruthy();
+  expect(view.getByText("Supabots runs on this computer")).toBeTruthy();
 });
 
 test("Connect to an OpenBot asks first, saying OpenBot stops here and nothing is lost, then asks the desktop app", async () => {
   const view = renderComputer("local");
   fireEvent.click(
-    await view.findByRole("button", { name: "Connect to an OpenBot" }),
+    await view.findByRole("button", { name: "Connect to Supabots" }),
   );
   const dialog = await view.findByRole("dialog");
-  expect(dialog.textContent).toContain("Connect to an OpenBot instead?");
-  expect(dialog.textContent).toContain("OpenBot stops on this computer");
+  expect(dialog.textContent).toContain("Connect to a Supabots server instead?");
+  expect(dialog.textContent).toContain("Supabots stops on this computer");
   expect(dialog.textContent).toContain("Nothing on this computer is lost");
   expect(asked).not.toContain("change_connection");
   fireEvent.click(
@@ -207,7 +207,7 @@ test("a desktop app from before it could connect is read as OpenBot on this comp
   // It cannot connect, so it is not offered.
   expect(view.queryByRole("heading", { name: "Connection" })).toBeNull();
   expect(
-    view.queryByRole("button", { name: "Connect to an OpenBot" }),
+    view.queryByRole("button", { name: "Connect to Supabots" }),
   ).toBeNull();
 });
 
@@ -233,7 +233,7 @@ test("Use this computer asks first, saying nothing here is lost, then asks the d
     await view.findByRole("button", { name: "Use this computer" }),
   );
   const dialog = await view.findByRole("dialog");
-  expect(dialog.textContent).toContain("Use OpenBot on this computer instead?");
+  expect(dialog.textContent).toContain("Use Supabots on this computer instead?");
   expect(dialog.textContent).toContain("Nothing on this computer is lost");
   expect(asked).not.toContain("change_connection");
   fireEvent.click(

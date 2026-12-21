@@ -38,7 +38,7 @@ export function UpdateBanner() {
 
   return (
     <aside
-      aria-label="OpenBot update"
+      aria-label="Supabots update"
       className="liquid-card z-10 mx-3 mt-3 flex w-fit max-w-[calc(100%-1.5rem)] shrink-0 flex-col self-start rounded-[18px] py-1 pr-1 pl-3.5 text-sm"
     >
       {/* One line, as tall as its buttons, in every state, so the page under it never moves as

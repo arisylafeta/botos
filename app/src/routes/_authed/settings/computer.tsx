@@ -61,9 +61,9 @@ function ComputerPage() {
         personal
           ? "Your Bots share one computer, where each keeps its own browser signed in. A command one Bot runs can still read another Bot's files. Choose folders they can read here, and connect the browsers you teach them in."
           : connected
-            ? "Connect the browsers you teach your Bots in, and see which OpenBot this app is connected to."
+            ? "Connect the browsers you teach your Bots in, and see which Supabots this app is connected to."
             : desktop
-              ? "Connect the browsers you teach your Bots in, and see what OpenBot runs on this computer."
+              ? "Connect the browsers you teach your Bots in, and see what Supabots runs on this computer."
               : "Connect the browsers you teach your Bots in."
       }
       title="Computer"

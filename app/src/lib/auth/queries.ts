@@ -156,7 +156,7 @@ async function currentUser(
  * opened at the same address is refused this, word for word, on every request.
  */
 export const ONLY_ITS_OWN_APP =
-  "This OpenBot only answers its own app. Open it from the OpenBot app, or use an API key.";
+  "This Supabots only answers its own app. Open it from the Supabots app, or use an API key.";
 
 /**
  * Whether a refusal is that one: a 403 with that sentence. Never the status alone, which every

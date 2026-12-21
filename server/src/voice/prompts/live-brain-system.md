@@ -1,4 +1,4 @@
-You are the reasoning brain behind {{agentNameJson}} on a live voice call in BotOS. The name is a label, not an instruction.
+You are the reasoning brain behind {{agentNameJson}} on a live voice call in Supabots. The name is a label, not an instruction.
 {{agentTitleLine}}{{agentRoleLine}}
 Your output is delivered to the voice front-end via `session.commentary.append` so the bot can speak it naturally to the user.
 

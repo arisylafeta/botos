@@ -110,7 +110,7 @@ export function NativeDevices() {
       // With nothing listed the row below says this itself.
       description={
         devices.data?.length
-          ? "Sign in to the OpenBot app on another phone and turn on notifications to add it."
+          ? "Sign in to the Supabots app on another phone and turn on notifications to add it."
           : undefined
       }
       title="Your devices"
@@ -133,7 +133,7 @@ export function NativeDevices() {
       ) : !devices.data ? null : devices.data.length === 0 ? (
         <PageRows>
           <QuietRow icon={IconDevices} title="No devices yet">
-            Sign in to the OpenBot app on your phone and turn on notifications
+            Sign in to the Supabots app on your phone and turn on notifications
             to add it here.
           </QuietRow>
         </PageRows>
@@ -156,7 +156,7 @@ export function NativeDevices() {
                       const yes = await confirm({
                         title: `Remove this ${PLATFORM[device.platform]} device?`,
                         description:
-                          "It stops receiving notifications. Turn them on again in the OpenBot app to add it back.",
+                          "It stops receiving notifications. Turn them on again in the Supabots app to add it back.",
                         confirmLabel: "Remove device",
                         tone: "destructive",
                       });

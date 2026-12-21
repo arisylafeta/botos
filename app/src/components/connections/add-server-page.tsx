@@ -138,7 +138,7 @@ export function AddServerPage() {
   return (
     <PageShell
       backButton={back}
-      description="Give your Bots the tools of an MCP server OpenBot doesn't list, from its address. If it asks you to sign in, you'll go to its sign-in page next."
+      description="Give your Bots the tools of an MCP server Supabots doesn't list, from its address. If it asks you to sign in, you'll go to its sign-in page next."
       title="Add server"
     >
       <form

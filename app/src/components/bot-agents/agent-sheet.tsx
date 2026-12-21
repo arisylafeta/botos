@@ -405,7 +405,7 @@ function AgentFlow({
                 type="button"
                 variant="outline"
               >
-                Run it in OpenBot instead
+                Run it in Supabots instead
               </Button>
             )}
           </div>
@@ -519,10 +519,10 @@ function AboutFields({
     <FieldGroup>
       <p className="text-muted-foreground text-sm">
         {kind === "openbot"
-          ? "Runs in OpenBot, with the apps of whichever Bot hands it work."
+          ? "Runs in Supabots, with the apps of whichever Bot hands it work."
           : framework && framework.id !== "byo-url"
-            ? `An agent you run on ${framework.name}. OpenBot connects to it.`
-            : "An agent you run. OpenBot connects to it."}
+            ? `An agent you run on ${framework.name}. Supabots connects to it.`
+            : "An agent you run. Supabots connects to it."}
       </p>
       <Field>
         <FieldLabel htmlFor="agent-name">Name</FieldLabel>

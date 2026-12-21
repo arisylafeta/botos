@@ -103,7 +103,7 @@ export function AiModelSection() {
   if (!connection.data.editable) return null;
   return (
     <PageSection
-      description="Choose the AI provider your Bots use and how OpenBot signs in to it."
+      description="Choose the AI provider your Bots use and how Supabots signs in to it."
       title="AI model"
     >
       <PageRows>
@@ -224,15 +224,15 @@ function AiConnectionDialog({
         <DialogTitle>AI connection</DialogTitle>
         <DialogDescription>
           {described
-            ? `Your Bots use ${described.provider}. OpenBot keeps the key or sign-in and never shows it.`
+            ? `Your Bots use ${described.provider}. Supabots keeps the key or sign-in and never shows it.`
             : "Your Bots don't have an AI provider yet."}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="mt-4 flex flex-col gap-3 text-sm">
         {described && <Details details={described.details} />}
         <p className="text-muted-foreground">
-          You can switch to another provider or key while OpenBot keeps running.
-          Your next message uses the new connection.
+          You can switch to another provider or key while Supabots keeps
+          running. Your next message uses the new connection.
         </p>
       </DialogBody>
       <DialogFooter className="mt-4">
@@ -539,8 +539,8 @@ function ChooseConnection({
         <DialogTitle>Change AI connection</DialogTitle>
         <DialogDescription>
           {provider
-            ? "OpenBot checks the connection before it switches. Nothing changes if the check fails."
-            : "Choose the AI your Bots use. OpenBot keeps running while it switches."}
+            ? "Supabots checks the connection before it switches. Nothing changes if the check fails."
+            : "Choose the AI your Bots use. Supabots keeps running while it switches."}
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="mt-4 flex flex-col gap-4 overflow-y-auto">
@@ -590,7 +590,7 @@ function ChooseConnection({
                 }
                 value={login}
               >
-                <TabsList aria-label="How OpenBot signs in" className="w-full">
+                <TabsList aria-label="How Supabots signs in" className="w-full">
                   {logins.map((option) => (
                     <TabsTrigger disabled={busy} key={option} value={option}>
                       {loginLabel(option)}
@@ -791,7 +791,7 @@ const SIGN_IN_SAYS: Record<string, string> = {
     "OpenAI opens in your browser. It finishes on its own once you approve.",
   google:
     "Authorize Gemini API access using the configured Google Cloud project and its API quota.",
-  xai: "Authorize OpenBot to use models available to your xAI account.",
+  xai: "Authorize Supabots to use models available to your xAI account.",
   unbiased:
     "Sign in or create an Unbiased AI account in your browser and approve the code shown here.",
 };
@@ -979,7 +979,7 @@ function DesktopAiModelSection() {
   if (desktopShell() === null || !connection.data) return null;
   return (
     <PageSection
-      description="Choose the AI provider your Bots use and how OpenBot signs in to it."
+      description="Choose the AI provider your Bots use and how Supabots signs in to it."
       title="AI model"
     >
       <PageRows>
@@ -1031,7 +1031,7 @@ function DesktopAiConnectionRow({
           <DialogBody className="mt-4 flex flex-col gap-3 text-sm">
             {described && <Details details={described.details} />}
             <p className="text-muted-foreground">
-              To change it, OpenBot stops and the setup window opens. OpenBot
+              To change it, Supabots stops and the setup window opens. Supabots
               starts again with the connection you choose there.
             </p>
             {change.error ? (
@@ -1045,7 +1045,7 @@ function DesktopAiConnectionRow({
               Cancel
             </Button>
             <Button disabled={stopping} onClick={() => change.mutate()}>
-              {stopping ? "Stopping OpenBot…" : "Change AI connection"}
+              {stopping ? "Stopping Supabots…" : "Change AI connection"}
             </Button>
           </DialogFooter>
         </DialogContent>

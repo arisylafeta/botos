@@ -196,7 +196,7 @@ function draw(screen = <ThisBrowser />) {
 test("without the Recorder the row says so and offers no button or link", async () => {
   const view = draw();
   await view.findByText(
-    "The OpenBot Recorder isn't installed in this browser.",
+    "The Supabots Recorder isn't installed in this browser.",
   );
   expect(view.queryByRole("button")).toBeNull();
   expect(view.queryByRole("link")).toBeNull();
@@ -211,7 +211,7 @@ test("Connect sends the code to the detected Recorder and asks for confirmation 
   fireEvent.click(
     await view.findByRole("button", { name: "Connect this browser" }),
   );
-  await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+  await view.findByText("Confirm in the Supabots Recorder tab that opened.");
   expect(sent).toContainEqual({
     path: `${ME}/recorder-connect-codes`,
     method: "POST",
@@ -233,7 +233,7 @@ test("once the person approves on the Connect page, the install id the Recorder 
   fireEvent.click(
     await view.findByRole("button", { name: "Connect this browser" }),
   );
-  await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+  await view.findByText("Confirm in the Supabots Recorder tab that opened.");
   // The person clicks Connect on the Recorder's page: the connection is OpenBot's, and the Recorder's ping says which
   // copy made it.
   connections = [connection()];
@@ -245,15 +245,15 @@ test("once the person approves on the Connect page, the install id the Recorder 
 for (const [how, sentence] of [
   [
     "cancelled",
-    "You cancelled in the OpenBot Recorder tab. Nothing was connected.",
+    "You cancelled in the Supabots Recorder tab. Nothing was connected.",
   ],
   [
     "closed",
-    "The OpenBot Recorder tab closed before you confirmed. Nothing was connected.",
+    "The Supabots Recorder tab closed before you confirmed. Nothing was connected.",
   ],
 ] as const)
   test(`once the person ${how === "cancelled" ? "cancels on" : "closes"} the Connect page, the row says so within a second, with Connect back`, async () => {
-    // After a Cancel, Settings used to go on saying "Confirm in the OpenBot Recorder tab that opened." for up to five
+    // After a Cancel, Settings used to go on saying "Confirm in the Supabots Recorder tab that opened." for up to five
     // minutes: nothing told it the person had cancelled.
     recorder = {
       ping: { ok: true },
@@ -263,7 +263,7 @@ for (const [how, sentence] of [
     fireEvent.click(
       await view.findByRole("button", { name: "Connect this browser" }),
     );
-    await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+    await view.findByText("Confirm in the Supabots Recorder tab that opened.");
     recorder.wait = how;
     const at = Date.now();
     await view.findByText(sentence, {}, { timeout: 1500 });
@@ -273,10 +273,10 @@ for (const [how, sentence] of [
     // Connect again starts afresh: the wait before it is not read for this one.
     recorder.wait = "waiting";
     fireEvent.click(again);
-    await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+    await view.findByText("Confirm in the Supabots Recorder tab that opened.");
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(
-      view.getByText("Confirm in the OpenBot Recorder tab that opened."),
+      view.getByText("Confirm in the Supabots Recorder tab that opened."),
     ).toBeTruthy();
   });
 
@@ -306,7 +306,7 @@ test("a trusted OpenBot's connect, answered connected with no Connect page, read
   watch.disconnect();
   expect(
     said.some((text) =>
-      text.includes("Confirm in the OpenBot Recorder tab that opened."),
+      text.includes("Confirm in the Supabots Recorder tab that opened."),
     ),
   ).toBe(false);
   expect(view.queryByRole("button")).toBeNull();
@@ -322,11 +322,11 @@ test("a connection from another copy (Chrome connected, this is Edge) neither sh
   fireEvent.click(
     await view.findByRole("button", { name: "Connect this browser" }),
   );
-  await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+  await view.findByText("Confirm in the Supabots Recorder tab that opened.");
   await new Promise((resolve) => setTimeout(resolve, 2500));
   expect(view.queryByText("Connected")).toBeNull();
   expect(
-    view.getByText("Confirm in the OpenBot Recorder tab that opened."),
+    view.getByText("Confirm in the Supabots Recorder tab that opened."),
   ).toBeTruthy();
 });
 
@@ -623,7 +623,7 @@ test("in Chrome without the Recorder, This browser offers its store page in a ne
       </QueryClientProvider>,
     );
     await view.findByText(
-      "The OpenBot Recorder isn't installed in this browser.",
+      "The Supabots Recorder isn't installed in this browser.",
     );
     const link = view.getByRole("link", { name: "Add to Chrome" });
     expect(link.getAttribute("href")).toBe(
@@ -745,7 +745,7 @@ test("a connect request nobody confirms expires after five minutes and stops pol
     fireEvent.click(
       await view.findByRole("button", { name: "Connect this browser" }),
     );
-    await view.findByText("Confirm in the OpenBot Recorder tab that opened.");
+    await view.findByText("Confirm in the Supabots Recorder tab that opened.");
     expect(expiries.length).toBeGreaterThan(0);
     const polling = connectionsFetches;
     await new Promise((resolve) => realSetTimeout(resolve, 2500));

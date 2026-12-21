@@ -24,7 +24,7 @@ export const OPENBOT_REPO_URL = "https://github.com/CopilotKit/OpenBot";
 
 /** What the card says. Exported for the tests, which read the words a person reads. */
 export const STAR_ASK =
-  "Enjoying OpenBot? Star it on GitHub so that we can keep making it better.";
+  "Enjoying Supabots? Star it on GitHub so that we can keep making it better.";
 
 /**
  * Drawn once in this page's life, until it is answered: a card the server said was due a moment

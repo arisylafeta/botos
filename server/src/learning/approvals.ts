@@ -335,7 +335,7 @@ export type SkillApprovalStore = ReturnType<typeof createSkillApprovalStore>;
 export class UnnamedSkillError extends Error {
   constructor() {
     super(
-      "This skill has no name OpenBot can record, so it can't be approved here.",
+      "This skill has no name Supabots can record, so it can't be approved here.",
     );
     this.name = "UnnamedSkillError";
   }

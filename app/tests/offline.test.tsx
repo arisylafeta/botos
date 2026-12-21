@@ -32,22 +32,23 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-test("Offline uses BotOS branding when online and unreachable", () => {
+test("Offline uses Supabots branding when online and unreachable", () => {
   Object.defineProperty(navigator, "onLine", {
     configurable: true,
     value: true,
   });
   const view = render(<Offline onRetry={() => undefined} />);
-  expect(view.getByText("Couldn't reach BotOS")).toBeTruthy();
+  expect(view.getByText("Couldn't reach Supabots")).toBeTruthy();
   expect(
     view.getByText(
-      "BotOS didn't answer. Check your connection, then try again.",
+      "Supabots didn't answer. Check your connection, then try again.",
     ),
   ).toBeTruthy();
   expect(view.container.textContent).not.toContain("OpenBot");
+  expect(view.container.textContent).not.toContain("BotOS");
 });
 
-test("deployment query fallback messages use BotOS branding", async () => {
+test("deployment query fallback messages use Supabots branding", async () => {
   spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(async () => new Response("Not JSON", { status: 500 }), {
       preconnect: globalThis.fetch.preconnect,
@@ -59,7 +60,7 @@ test("deployment query fallback messages use BotOS branding", async () => {
       ...deploymentQueryOptions(),
       retry: false,
     }),
-  ).rejects.toThrow("Couldn't load BotOS deployment details.");
+  ).rejects.toThrow("Couldn't load Supabots deployment details.");
 
   await expect(askWhetherOpenBotAnswers()).resolves.toBeUndefined();
 });

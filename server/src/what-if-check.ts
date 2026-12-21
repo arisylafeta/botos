@@ -209,7 +209,7 @@ function capabilitySource(answer: CapabilityAnswer): string {
     case "organization":
       return "set for everybody";
     default:
-      return "OpenBot's default";
+      return "Supabots' default";
   }
 }
 
@@ -261,7 +261,7 @@ function enterpriseLayers(
   const installed = readers.enterprise();
   const isApp = Boolean(context.mcp?.server);
   if (!installed) {
-    const none = "No admin controls are set up on this OpenBot.";
+    const none = "No admin controls are set up on this Supabots.";
     return {
       capabilities: layer("capabilities", "allows", none),
       ...(isApp
@@ -282,7 +282,7 @@ function enterpriseLayers(
       layers.capabilities = layer(
         "capabilities",
         "refuses",
-        "The admin controls haven't loaded, so OpenBot refuses every action until they do.",
+        "The admin controls haven't loaded, so Supabots refuses every action until they do.",
         { page: "/admin/permissions" },
       );
     } else if (check.control === "app_allowlist") {
@@ -453,7 +453,7 @@ async function approvalLayers(
       approvals: layer(
         "approvals",
         "allows",
-        "Approvals aren't set up on this OpenBot.",
+        "Approvals aren't set up on this Supabots.",
       ),
     };
 
@@ -544,7 +544,7 @@ async function approvalLayers(
       "approvals",
       "allows",
       group
-        ? "No rule asks about this, with OpenBot's default settings for a member."
+        ? "No rule asks about this, with Supabots' default settings for a member."
         : "No rule or setting asks about this.",
       ruleExtra,
     );

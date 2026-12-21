@@ -1014,7 +1014,7 @@ test("a key app's dialog explains the key and links to the provider's page for i
 
   const guide = await view.findByTestId("key-guide");
   expect(guide.textContent).toContain(
-    "OpenBot connects to Gmail with a key from your Gmail account, not a sign-in.",
+    "Supabots connects to Gmail with a key from your Gmail account, not a sign-in.",
   );
   expect(guide.textContent).toContain("Connect server");
   const link = view.getByRole("link", { name: /Get a key from Gmail/ });
@@ -1038,7 +1038,7 @@ test("a key app's dialog explains the key and links to the provider's page for i
 const FIREFLIES_KEY: BrokerField = {
   name: "generic_api_key",
   label: "API key",
-  help: "Your Fireflies API key — a secret token that lets OpenBot access your meetings and transcripts. Find it at app.fireflies.ai → Integrations → Fireflies API.",
+  help: "Your Fireflies API key — a secret token that lets Supabots access your meetings and transcripts. Find it at app.fireflies.ai → Integrations → Fireflies API.",
   required: true,
   secret: true,
 };
@@ -1058,7 +1058,7 @@ test("a key app's dialog says OpenBot connects it with a key, not that the app h
 
   const guide = await view.findByTestId("key-guide");
   expect(guide.textContent).toContain(
-    "OpenBot connects to Fireflies with a key from your Fireflies account, not a sign-in.",
+    "Supabots connects to Fireflies with a key from your Fireflies account, not a sign-in.",
   );
   expect(guide.textContent).not.toMatch(/doesn't offer a sign-in/);
   // And the box is still Fireflies' own, so the connect itself is unchanged.

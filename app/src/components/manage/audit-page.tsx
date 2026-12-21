@@ -426,7 +426,7 @@ export function AuditPage({
                   retrying={events.isRefetching}
                   title="Couldn't load these events"
                 >
-                  Check that OpenBot is running, then try again.
+                  Check that Supabots is running, then try again.
                 </InlineNotice>
               </div>
             ) : (

@@ -227,7 +227,7 @@ test("a check or a read the server refuses fails closed, in words a person can r
   expect(await decideComponent("showRecord", "nobody")).toEqual({
     allowed: false,
     reason:
-      "OpenBot couldn't be asked whether that component is allowed, so it wasn't shown.",
+      "Supabots couldn't be asked whether that component is allowed, so it wasn't shown.",
   });
   expect(
     await callComponentFunction("showActivityReport", "botActivity", {}, "bot"),
