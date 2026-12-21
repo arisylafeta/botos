@@ -40,6 +40,7 @@ import type {
 } from "@/lib/chat/types";
 import { sentFileOf } from "@/lib/computers/sent-file";
 import { SandboxedHtmlFrame } from "./sandboxed-html-frame";
+import { VaultSecretCard } from "./vault-secret-card";
 
 const NOT_SHOWN_PREFIX = "[not shown]";
 
@@ -116,6 +117,7 @@ const HUMAN_WAIT_TOOLS = new Set([
   "computer_request_secret",
   "computer_request_help",
   "computer_request_sign_in",
+  "vault_request_secret",
 ]);
 const GALLERY_TOOLS = new Set([
   "showTable",
@@ -494,6 +496,15 @@ export function ToolPartRenderer({
         part={part}
         runId={runId}
         toolName={toolName}
+      />
+    );
+  }
+  if (toolName === "vault_request_secret") {
+    return (
+      <VaultSecretCard
+        onSubmitToolOutput={onSubmitToolOutput}
+        part={part}
+        runId={runId}
       />
     );
   }

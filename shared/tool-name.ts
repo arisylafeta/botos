@@ -796,6 +796,10 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Waiting for you to sign in",
     done: "Asked you to sign in",
   },
+  vault_request_secret: {
+    running: "Requesting a Vault key",
+    done: "Requested a Vault key",
+  },
   report_refusal: {
     running: "Noting a declined request",
     done: "Noted a declined request",

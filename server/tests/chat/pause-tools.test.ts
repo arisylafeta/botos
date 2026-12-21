@@ -2,10 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { savedToolCall } from "../../src/approvals/wiring";
 import {
   attachmentIdsFromParts,
+  CHAT_PAUSE_TOOL_DEFS,
+  sanitizeVaultSecretToolOutput,
   toAgUiMessages,
   toThreadMessages,
+  VAULT_REQUEST_SECRET_TOOL,
+  VAULT_SECRET_SAVED_NOTE,
 } from "../../src/chat/pause-tools";
-import type { ChannelMessageRecord } from "../../src/chat/types";
+import { type ChannelMessageRecord, PAUSE_TOOLS } from "../../src/chat/types";
 
 describe("toAgUiMessages", () => {
   it("reconstructs assistant toolCalls and tool results for approval_resume", () => {
@@ -285,5 +289,112 @@ describe("toThreadMessages", () => {
       { attempts: 0 },
     );
     expect(answered).toEqual({ matches: true, answered: true });
+  });
+});
+
+describe("vault_request_secret pause tool & zero-leak sanitization", () => {
+  it("registers vault_request_secret in PAUSE_TOOLS and CHAT_PAUSE_TOOL_DEFS", () => {
+    expect(PAUSE_TOOLS.has(VAULT_REQUEST_SECRET_TOOL)).toBe(true);
+    const def = CHAT_PAUSE_TOOL_DEFS.find(
+      (tool) => tool.name === VAULT_REQUEST_SECRET_TOOL,
+    );
+    expect(def).toBeDefined();
+    expect(def?.description).toContain("NEVER see the secret value");
+    expect(def?.description).toContain("askForm");
+    expect(def?.parameters).toMatchObject({
+      type: "object",
+      required: ["keyName"],
+      properties: {
+        keyName: { type: "string" },
+        label: { type: "string" },
+        provider: { type: "string" },
+        description: { type: "string" },
+      },
+    });
+  });
+
+  it("strips value/secret/token/password/untrusted note and rejects non-object outputs", () => {
+    expect(sanitizeVaultSecretToolOutput("sk_live_raw_secret")).toBeNull();
+    expect(sanitizeVaultSecretToolOutput(["sk_live_raw_secret"])).toBeNull();
+    expect(sanitizeVaultSecretToolOutput(null)).toBeNull();
+
+    const sanitized = sanitizeVaultSecretToolOutput(
+      {
+        saved: true,
+        keyName: "STRIPE_API_KEY",
+        credentialId: "cred-123",
+        value: "sk_live_should_never_persist",
+        secret: "sec_should_never_persist",
+        token: "tok_should_never_persist",
+        password: "pw_should_never_persist",
+        note: "leaked sk_live_should_never_persist",
+      },
+      { keyName: "FALLBACK_KEY" },
+    );
+    expect(sanitized).toEqual({
+      saved: true,
+      keyName: "STRIPE_API_KEY",
+      credentialId: "cred-123",
+      note: VAULT_SECRET_SAVED_NOTE,
+    });
+    expect(JSON.stringify(sanitized)).not.toContain("should_never_persist");
+
+    expect(
+      sanitizeVaultSecretToolOutput(
+        {
+          saved: false,
+          cancelled: true,
+          secret: "never_leak",
+        },
+        { keyName: "RESEND_API_KEY" },
+      ),
+    ).toEqual({
+      saved: false,
+      cancelled: true,
+      keyName: "RESEND_API_KEY",
+    });
+  });
+
+  it("sanitizes vault_request_secret outputs inside toAgUiMessages as defense-in-depth", () => {
+    const messages: ChannelMessageRecord[] = [
+      {
+        id: "a-vault",
+        threadId: "t1",
+        runId: "r-vault",
+        seq: 1,
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-vault_request_secret",
+            toolCallId: "tc-vault",
+            state: "output-available",
+            input: { keyName: "RESEND_API_KEY", provider: "resend" },
+            output: {
+              saved: true,
+              keyName: "RESEND_API_KEY",
+              credentialId: "cred-99",
+              value: "re_super_secret_123",
+              secret: "re_super_secret_123",
+            },
+          },
+        ],
+        createdAt: new Date("2026-12-21T00:00:00Z"),
+      },
+    ];
+
+    const agui = toAgUiMessages(messages);
+    expect(agui).toHaveLength(2);
+    expect(agui[1]).toEqual({
+      id: "a-vault:tc-vault:result",
+      role: "tool",
+      toolCallId: "tc-vault",
+      content: JSON.stringify({
+        saved: true,
+        keyName: "RESEND_API_KEY",
+        credentialId: "cred-99",
+        note: VAULT_SECRET_SAVED_NOTE,
+      }),
+    });
+    expect(JSON.stringify(agui)).not.toContain("re_super_secret_123");
   });
 });

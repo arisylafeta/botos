@@ -148,6 +148,7 @@ export const PAUSE_TOOLS: ReadonlySet<string> = new Set([
   "computer_request_secret",
   "computer_request_help",
   "computer_request_sign_in",
+  "vault_request_secret",
 ]);
 
 export const CHAT_CSRF_HEADER = "x-botos-chat";

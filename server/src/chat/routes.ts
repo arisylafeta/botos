@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { createUIMessageStreamResponse, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
-import { attachmentIdsFromParts } from "./pause-tools";
+import {
+  attachmentIdsFromParts,
+  sanitizeVaultSecretToolOutput,
+  VAULT_REQUEST_SECRET_TOOL,
+} from "./pause-tools";
 import {
   type ChatRunnerDeps,
   createChunkStreamFromSubscription,
@@ -14,6 +18,7 @@ import {
   ToolOutputConflictError,
   ToolOutputExpiredError,
   ToolOutputForbiddenError,
+  ToolOutputInvalidError,
   ToolOutputNotFoundError,
 } from "./store";
 import {
@@ -25,6 +30,8 @@ import {
   CHAT_CSRF_HEADER,
   CHAT_CSRF_VALUE,
   type ChannelMessagePart,
+  type ChannelMessageRecord,
+  type ChannelMessageToolPart,
   type RunContext,
 } from "./types";
 
@@ -234,6 +241,25 @@ function createSseReplayResponse(
   });
 }
 
+function findToolPart(
+  messages: readonly ChannelMessageRecord[],
+  runId: string,
+  toolCallId: string,
+): ChannelMessageToolPart | undefined {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (!msg || msg.runId !== runId) continue;
+    const found = msg.parts.find(
+      (part): part is ChannelMessageToolPart =>
+        part.type.startsWith("tool-") &&
+        "toolCallId" in part &&
+        part.toolCallId === toolCallId,
+    );
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export function createChatRoutes(deps: ChatRouteDeps) {
   const app = new Hono<{ Variables: AppVariables }>();
   const keepaliveMs = deps.keepaliveMs ?? DEFAULT_SSE_KEEPALIVE_MS;
@@ -316,12 +342,38 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         return context.json({ error: "Invalid expiresAt timestamp." }, 400);
       }
 
+      // Defense-in-depth: sanitize `vault_request_secret` outputs BEFORE hitting the store so
+      // raw `value`/`secret`/`token`/`password` fields can never be persisted or sent to the LLM.
+      let sanitizedOutput = body.toolOutput.output;
+      const existingMessages = await deps.store.listMessages(threadId);
+      const targetPart = findToolPart(
+        existingMessages,
+        body.toolOutput.runId,
+        body.toolOutput.toolCallId,
+      );
+      if (
+        targetPart &&
+        targetPart.type.slice("tool-".length) === VAULT_REQUEST_SECRET_TOOL
+      ) {
+        const sanitized = sanitizeVaultSecretToolOutput(
+          body.toolOutput.output,
+          targetPart.input,
+        );
+        if (!sanitized) {
+          return context.json(
+            { error: "Invalid vault_request_secret tool output." },
+            400,
+          );
+        }
+        sanitizedOutput = sanitized;
+      }
+
       try {
         const resumed = await deps.store.submitToolOutputCas({
           threadId,
           runId: body.toolOutput.runId,
           toolCallId: body.toolOutput.toolCallId,
-          output: body.toolOutput.output,
+          output: sanitizedOutput,
           actorUserId: context.var.actor.id,
           workerId: deps.workerId,
           expectedRequestId: body.toolOutput.requestId,
@@ -329,6 +381,9 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         });
         runId = resumed.run.id;
       } catch (error) {
+        if (error instanceof ToolOutputInvalidError) {
+          return context.json({ error: error.message }, 400);
+        }
         if (error instanceof ToolOutputNotFoundError) {
           return context.json({ error: error.message }, 404);
         }

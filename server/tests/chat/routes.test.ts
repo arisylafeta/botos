@@ -20,6 +20,8 @@ function createHarness(options: {
   authorizedThreads?: Set<string>;
   activeRunConflict?: boolean;
   toolOutputError?: Error;
+  initialMessages?: ChannelMessageRecord[];
+  onSubmitToolOutput?: (output: unknown) => void;
   maxChunks?: number;
   markAttachmentsSent?: (input: {
     actorId: string;
@@ -29,7 +31,7 @@ function createHarness(options: {
   onLaunchTurn?: () => void;
 }) {
   const authorized = options.authorizedThreads ?? new Set(["t-1"]);
-  const messages: ChannelMessageRecord[] = [];
+  const messages: ChannelMessageRecord[] = [...(options.initialMessages ?? [])];
   const runs = new Map<string, ChannelRunRecord>();
   const streamBus = new InMemoryRunHub({ maxChunks: options.maxChunks });
 
@@ -97,6 +99,7 @@ function createHarness(options: {
     },
     submitToolOutputCas: async (input) => {
       if (options.toolOutputError) throw options.toolOutputError;
+      options.onSubmitToolOutput?.(input.output);
       const run: ChannelRunRecord = {
         id: input.runId,
         threadId: input.threadId,
@@ -455,5 +458,113 @@ describe("chat routes", () => {
     expect(messages).toHaveLength(0);
     expect(launched).toHaveLength(0);
     expect(await store.getActiveRun("t-1")).toBeNull();
+  });
+
+  test("strips value/secret/token/password fields from vault_request_secret toolOutput", async () => {
+    const receivedOutputs: unknown[] = [];
+    const { app } = createHarness({
+      initialMessages: [
+        {
+          id: "a-vault-1",
+          threadId: "t-1",
+          runId: "r-vault-1",
+          seq: 1,
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-vault_request_secret",
+              toolCallId: "tc-vault-1",
+              state: "input-available",
+              input: {
+                keyName: "RESEND_API_KEY",
+                provider: "resend",
+                label: "Resend API Key",
+              },
+            },
+          ],
+          createdAt: new Date(),
+        },
+      ],
+      onSubmitToolOutput: (output) => {
+        receivedOutputs.push(output);
+      },
+      onLaunchTurn: () => {},
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        toolOutput: {
+          runId: "r-vault-1",
+          toolCallId: "tc-vault-1",
+          output: {
+            saved: true,
+            keyName: "RESEND_API_KEY",
+            credentialId: "cred-abc",
+            value: "re_secret_value_leak",
+            secret: "re_secret_leak",
+            token: "re_token_leak",
+            password: "re_password_leak",
+            note: "leaked re_secret_value_leak",
+          },
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(receivedOutputs).toHaveLength(1);
+    const saved = receivedOutputs[0] as Record<string, unknown>;
+    expect(saved).toEqual({
+      saved: true,
+      keyName: "RESEND_API_KEY",
+      credentialId: "cred-abc",
+      note: "Saved securely in Vault. You were not given the secret value and must never ask for it in plain text.",
+    });
+    expect(JSON.stringify(saved)).not.toContain("leak");
+  });
+
+  test("rejects raw string toolOutput for vault_request_secret with 400", async () => {
+    const receivedOutputs: unknown[] = [];
+    const { app } = createHarness({
+      initialMessages: [
+        {
+          id: "a-vault-2",
+          threadId: "t-1",
+          runId: "r-vault-2",
+          seq: 1,
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-vault_request_secret",
+              toolCallId: "tc-vault-2",
+              state: "input-available",
+              input: { keyName: "STRIPE_API_KEY" },
+            },
+          ],
+          createdAt: new Date(),
+        },
+      ],
+      onSubmitToolOutput: (output) => {
+        receivedOutputs.push(output);
+      },
+      onLaunchTurn: () => {},
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        toolOutput: {
+          runId: "r-vault-2",
+          toolCallId: "tc-vault-2",
+          output: "sk_live_raw_secret",
+        },
+      }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(receivedOutputs).toHaveLength(0);
   });
 });
