@@ -20,6 +20,7 @@ import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
 import { QuietRow } from "@/components/learning/quiet-row";
 import { InlineNotice } from "@/components/manage/liquid-parts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -244,7 +245,19 @@ export function PeopleProposalsSection() {
     containerId: string;
     proposalId: string;
   } | null>(null);
-  if (settings.isPending) return null;
+  // Admins approve by default, so the section is drawn while the setting is read.
+  if (settings.isPending)
+    return (
+      <PageSection
+        title="From people's recordings"
+        description="Approve a skill to publish it to the Bots of the person who taught it."
+      >
+        <GroupedListSkeleton
+          label="Loading skills from people's recordings"
+          rows={2}
+        />
+      </PageSection>
+    );
   if (settings.error)
     return (
       <PageSection title="From people's recordings">
@@ -383,7 +396,11 @@ export function SharingRequestsSection() {
   });
   const rows = requests.data ?? [];
   const people = settings.data?.personalReview === "people";
-  if (settings.isPending) return null;
+  /*
+   * Hidden unless people approve their own skills or a request waits. While the setting is read,
+   * `people` is false, so the section shows only once a waiting request says it will: no
+   * placeholder for a section that usually stays hidden (the one above holds the place).
+   */
   if (!people && rows.length === 0 && !requests.error && !settings.error)
     return null;
   // After a refused decision the list is read again; its request and stamp, not the ones from opening, are current.

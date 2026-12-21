@@ -149,13 +149,19 @@ function open(edition: "team" | "personal" = "team") {
   return { view, person: userEvent.setup({ document }) };
 }
 
-/** The Teams row, once it has its answer. */
+/** The Teams row, once it has its answer (while loading it shows its title over a shimmer). */
 async function teamsRow(view: ReturnType<typeof render>) {
-  // ItemTitle wraps its words in a span of their own, inside the title's slot.
-  const title = await view.findByText("Teams", {
-    selector: "[data-slot=item-title] > span",
+  return waitFor(() => {
+    // ItemTitle wraps its words in a span of their own, inside the title's slot.
+    const title = view.getByText("Teams", {
+      selector: "[data-slot=item-title] > span",
+    });
+    const row = title.closest("[data-slot=item]") as HTMLElement;
+    if (row.querySelector('[aria-busy="true"]')) {
+      throw new Error("The Teams row is still loading");
+    }
+    return row;
   });
-  return title.closest("[data-slot=item]") as HTMLElement;
 }
 
 test("an app's Teams row names the teams it is granted to, and Save grants it to the teams ticked", async () => {

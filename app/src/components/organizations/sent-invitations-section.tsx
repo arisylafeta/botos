@@ -7,6 +7,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { copyText } from "@/components/settings/linked-accounts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -128,7 +129,13 @@ export function SentInvitationsSection({
       description="Invite somebody by email. An invitation lasts 7 days."
       title="Invitations"
     >
-      {invitations.isPending ? null : invitations.error ? (
+      {invitations.isPending ? (
+        <GroupedListSkeleton
+          label="Loading sent invitations"
+          rows={2}
+          trailing="button"
+        />
+      ) : invitations.error ? (
         <p className="mt-4 text-destructive text-sm" role="alert">
           {invitations.error.message}
         </p>

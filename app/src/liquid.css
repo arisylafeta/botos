@@ -550,7 +550,15 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-button-glass:disabled,
   .liquid-button-glass[aria-disabled="true"],
   .dark .liquid-button-glass:disabled,
-  .dark .liquid-button-glass[aria-disabled="true"] {
+  .dark .liquid-button-glass[aria-disabled="true"],
+  .liquid-btn-glass:disabled,
+  .liquid-btn-glass[aria-disabled="true"],
+  .dark .liquid-btn-glass:disabled,
+  .dark .liquid-btn-glass[aria-disabled="true"],
+  .liquid-btn-glass-primary:disabled,
+  .liquid-btn-glass-primary[aria-disabled="true"],
+  .dark .liquid-btn-glass-primary:disabled,
+  .dark .liquid-btn-glass-primary[aria-disabled="true"] {
     background: color-mix(in oklch, var(--foreground) 8%, transparent);
     border-color: transparent;
     box-shadow: none;
@@ -871,7 +879,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     backdrop-filter: blur(var(--glass-blur-scrim));
     -webkit-backdrop-filter: blur(var(--glass-blur-scrim));
     /* Opacity only moves on the way out, so the element is still held until its exit ends. */
-    transition: opacity var(--dur-exit) var(--ease-in);
+    transition: opacity var(--dur-exit) var(--ease-out);
   }
   .liquid-scrim::before {
     content: "";
@@ -924,9 +932,20 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
-  /* Press feedback for things that navigate or act. Never on text fields. */
+  /*
+   * Press feedback for things that navigate or act. Never on text fields.
+   * The full property list (not just `transform`) so pairing it with `.liquid-btn-glass*` keeps the
+   * glass's fill/rim/colour hover easing instead of snapping in 0ms: this rule comes later in the
+   * layer at equal specificity and would otherwise replace their `transition` shorthand.
+   */
   .liquid-press {
-    transition: transform var(--dur-instant) var(--ease-out);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-instant) var(--ease-out);
   }
   .liquid-press:active:not(:disabled, [aria-disabled="true"]) {
     transform: scale(0.97);
@@ -967,7 +986,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   }
   .liquid-pop[data-ending-style] {
     transition-duration: var(--dur-exit);
-    transition-timing-function: var(--ease-in);
+    transition-timing-function: var(--ease-out);
   }
 
   /*
@@ -979,8 +998,8 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     /* Its own layer while it moves: the 56px shadow is painted once, then only transformed. */
     will-change: transform, opacity;
     transition:
-      opacity var(--dur-base) var(--ease-out) 50ms,
-      transform 520ms var(--ease-spring-soft) 50ms;
+      opacity var(--dur-base) var(--ease-out),
+      transform 520ms var(--ease-spring-soft);
   }
   .liquid-dialog[data-starting-style] {
     opacity: 0;
@@ -995,20 +1014,63 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       )
       scale(0.88);
     transition:
-      opacity var(--dur-exit) var(--ease-in),
-      transform var(--dur-exit) var(--ease-in);
+      opacity var(--dur-exit) var(--ease-out),
+      transform var(--dur-exit) var(--ease-out);
   }
 
   /* ── Loading ─────────────────────────────────────────────────────────────────────────────────── */
 
-  /* Calm, static inline placeholder bar (no sweeping shimmer animation). */
+  /*
+   * A placeholder bar: a calm neutral tonal fill, plus a restrained frosted highlight that sweeps
+   * across it. The sweep is a `transform` on its own `::after` layer, so it is composited on the GPU
+   * and never repaints the bar. Its strength follows the Appearance "Shimmer" setting
+   * (`--glass-shimmer-opacity`); off and reduced motion leave only the static fill.
+   */
   .glass-shimmer-bar {
     position: relative;
+    overflow: hidden;
+    isolation: isolate;
     background-color: color-mix(in oklch, var(--foreground) 5%, transparent);
   }
-
   .dark .glass-shimmer-bar {
     background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+  }
+  .glass-shimmer-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgb(255 255 255 / 0.42) 50%,
+      transparent 80%
+    );
+    opacity: calc(0.5 * var(--glass-shimmer-opacity, 1));
+    transform: translateX(-100%);
+    will-change: transform;
+    animation: glass-shimmer-sweep 1.6s linear infinite;
+  }
+  .dark .glass-shimmer-bar::after {
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgb(255 255 255 / 0.07) 50%,
+      transparent 80%
+    );
+    opacity: var(--glass-shimmer-opacity, 1);
+  }
+  @keyframes glass-shimmer-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+  :root[data-shimmer="off"] .glass-shimmer-bar::after {
+    display: none;
+    animation: none;
   }
 
   /* The text shimmer still moves its own background (it is clipped to the glyphs). */
@@ -1039,6 +1101,10 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   /* ── Reduced motion ──────────────────────────────────────────────────────────────────────────── */
 
   @media (prefers-reduced-motion: reduce) {
+    .glass-shimmer-bar::after {
+      display: none;
+      animation: none;
+    }
     .liquid-shimmer-text {
       animation: none;
       background-image: none;
@@ -1051,9 +1117,9 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     .liquid-fade-in {
       animation-duration: 120ms;
     }
+    /* Colour still eases; only the squeeze goes. */
     .liquid-press,
-    .liquid-press:active {
-      transition: none;
+    .liquid-press:active:not(:disabled, [aria-disabled="true"]) {
       transform: none;
     }
     .liquid-pop {

@@ -5,23 +5,17 @@ import type * as React from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { ChoiceSelect } from "@/components/bots/choice-select";
 import {
-  BotCard,
   BotRows,
   InlineError,
   LIQUID_CARD,
   RowsShimmer,
-  useDelayed,
 } from "@/components/bots/liquid";
 import { PageSection } from "@/components/layout/page-shell";
-import {
-  GlassSwitch,
-  Loading,
-  PrimaryButton,
-  ShimmerBar,
-} from "@/components/liquid";
+import { GlassSwitch, PrimaryButton } from "@/components/liquid";
 import { BotNeedsYou } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
+import { BotCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -272,30 +266,10 @@ function BotHero({ agent }: { agent: AgentProfile }) {
   );
 }
 
-/** The profile before the Bot has loaded: the hero's box and the first card, at their sizes. */
+/**
+ * The profile before the Bot has loaded: the hero's box and the first card of settings, at their
+ * sizes, under one "Loading this Bot".
+ */
 export function BotProfileShimmer() {
-  const shown = useDelayed();
-  return (
-    <Loading label="Loading this Bot">
-      <div
-        aria-hidden
-        className={cn(
-          "transition-opacity duration-150",
-          shown ? "opacity-100" : "opacity-0",
-        )}
-      >
-        <BotCard className="flex items-center gap-4 rounded-[22px]">
-          <ShimmerBar h={56} round w={56} />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <ShimmerBar h={14} w={168} />
-            <ShimmerBar className="max-w-[70%]" h={11} w={320} />
-          </div>
-        </BotCard>
-        <div className="mt-12">
-          <ShimmerBar h={14} w={72} />
-        </div>
-      </div>
-      <RowsShimmer label="Loading this Bot's settings" rows={3} />
-    </Loading>
-  );
+  return <BotCardSkeleton label="Loading this Bot" variant="profile" />;
 }

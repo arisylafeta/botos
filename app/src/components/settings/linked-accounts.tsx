@@ -6,6 +6,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -191,7 +192,18 @@ export function LinkedAccountSection({
     queryClient.invalidateQueries({ queryKey: identityKeys.links() });
   };
   // Wait for the list so people with links never see the empty state while /providers answers first.
-  if (links.isPending) return null;
+  if (links.isPending) {
+    return (
+      <PageSection title="Your account">
+        <GroupedListSkeleton
+          label="Loading your linked account"
+          media="icon"
+          rows={1}
+          trailing="button"
+        />
+      </PageSection>
+    );
+  }
   const state = linkedAccountsSectionState({
     data: links.data,
     error: links.error,

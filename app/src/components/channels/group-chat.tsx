@@ -5,6 +5,7 @@ import {
   QuestionNotice,
   type WaitingQuestion,
 } from "@/components/approvals/question-notice";
+import { TranscriptSkeleton } from "@/components/skeletons";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   MessageContent,
@@ -36,7 +37,6 @@ import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
 import { ChannelAvatar } from "./avatar";
 import { BOT_PROSE, MINE_BUBBLE, THEIRS_BUBBLE } from "./bubble-styles";
-import { RestoringTranscript } from "./chat-transcript";
 import { Composer, toAgentOptions } from "./composer";
 import { ComposerDrawer } from "./composer-drawer";
 import { InlineNotice } from "./inline-notice";
@@ -137,12 +137,8 @@ export function GroupChat({ channelId }: { channelId: string }) {
     }
   }, [lastKey, newestIsMine]);
 
-  if (group.isPending)
-    return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-6">
-        <RestoringTranscript />
-      </div>
-    );
+  // The composer docked from the first frame, so it never pops in under the transcript.
+  if (group.isPending) return <TranscriptSkeleton channelId={channelId} />;
   // Only when nothing ever loaded: a refetch that fails keeps the conversation on screen.
   if (group.data === undefined)
     return (

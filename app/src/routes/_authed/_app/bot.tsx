@@ -18,6 +18,7 @@ import {
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { TranscriptSkeleton } from "@/components/skeletons";
 import { StarPrompt } from "@/components/star-prompt/star-prompt";
 import { Button } from "@/components/ui/button";
 import {
@@ -113,7 +114,9 @@ function RouteComponent() {
     listedBot ?? (detail?.status === "found" ? detail.bot : undefined);
   const known = bot !== undefined;
 
-  if (isPending || (shouldLoadExplicitBot && isDetailPending)) return null;
+  // The chat's own frame (transcript restoring, composer docked) rather than a blank pane.
+  if (isPending || (shouldLoadExplicitBot && isDetailPending))
+    return <TranscriptSkeleton />;
   if (isError && agents === undefined) {
     return (
       <BotScreenState>

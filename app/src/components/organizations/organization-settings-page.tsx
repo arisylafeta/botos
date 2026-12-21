@@ -11,6 +11,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -313,7 +314,14 @@ function MembersSection({
 
   return (
     <PageSection title="Members">
-      {members.isPending ? null : members.error ? (
+      {members.isPending ? (
+        <GroupedListSkeleton
+          label="Loading members"
+          media="avatar"
+          rows={3}
+          trailing="button"
+        />
+      ) : members.error ? (
         <p className="mt-4 text-destructive text-sm" role="alert">
           {members.error.message}
         </p>

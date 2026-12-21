@@ -13,6 +13,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -96,7 +97,13 @@ export function SuggestionsInbox({
   const visible = hidden ? shown.slice(0, SUGGESTIONS_SHOWN) : shown;
   return (
     <PageSection title="Suggested next steps">
-      {suggestions.isPending ? null : suggestions.error ? (
+      {suggestions.isPending ? (
+        <GroupedListSkeleton
+          label="Loading suggestions"
+          rows={2}
+          trailing="button"
+        />
+      ) : suggestions.error ? (
         <p role="alert" className="mt-4 text-destructive text-sm">
           {suggestions.error.message}
         </p>
@@ -211,7 +218,9 @@ export function ProactiveResearchSettings({
           )}
         </p>
       ) : null}
-      {settings.isPending ? null : settings.error ? (
+      {settings.isPending ? (
+        <GroupedListSkeleton label="Loading check-ins" rows={1} />
+      ) : settings.error ? (
         <p role="alert" className="mt-4 text-destructive text-sm">
           {settings.error.message}
         </p>

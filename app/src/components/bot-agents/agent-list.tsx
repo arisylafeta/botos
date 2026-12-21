@@ -7,6 +7,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { MetaTag } from "@/components/needs-you/board-row";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -58,7 +59,12 @@ export function AgentList({
   const [refusal, setRefusal] = useState<{ id: string; message: string }>();
   const [keyFor, setKeyFor] = useState<string>();
 
-  if (agents.isPending) return null;
+  if (agents.isPending)
+    return (
+      <PageSection>
+        <GroupedListSkeleton label="Loading agents" rows={3} />
+      </PageSection>
+    );
   if (agents.data === undefined)
     return (
       <p className="text-destructive text-sm" role="alert">

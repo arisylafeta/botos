@@ -16,6 +16,7 @@ import {
 } from "@/components/layout/page-shell";
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
 import { GlassSwitch } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -158,9 +159,14 @@ export function LearningSharing({
     </React.Fragment>
   ));
   // Which edition decides the layout, so nothing draws until it is known. A failed read counts as the team edition.
-  if (capabilities.isPending) return null;
-  // Nothing to list yet from either read.
-  if (sharing.isPending && !writtenKnown) return null;
+  // Nothing to list yet from either read. The section's title and verb stay put; its rows shimmer.
+  if (capabilities.isPending || (sharing.isPending && !writtenKnown)) {
+    return (
+      <PageSection action={action} title="Your skills">
+        <GroupedListSkeleton label="Loading your skills" media="icon" />
+      </PageSection>
+    );
+  }
   const personal = capabilities.data?.edition === "personal";
   /*
    * The skills a person wrote don't come from Learning, so they and New skill are drawn whether or

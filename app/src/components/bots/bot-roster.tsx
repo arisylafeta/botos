@@ -8,11 +8,12 @@ import {
   useStoppedTasks,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
-import { BotEmpty, InlineError, useDelayed } from "@/components/bots/liquid";
+import { BotEmpty, InlineError } from "@/components/bots/liquid";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { Loading, Pill, ShimmerBar } from "@/components/liquid";
+import { Pill } from "@/components/liquid";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
+import { BotCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -31,7 +32,6 @@ import {
   botAttentionQueryOptions,
 } from "@/lib/bot-lifecycle/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { cn } from "@/lib/utils";
 
 /**
  * Every Bot the person can reach, in the one place they are listed: what needs the person first,
@@ -56,7 +56,7 @@ export function BotRoster() {
   if (agents.isPending)
     return (
       <PageSection>
-        <RosterShimmer />
+        <BotCardSkeleton label="Loading your Bots" variant="roster" />
       </PageSection>
     );
   // Only when nothing ever loaded: a failed background refetch keeps the roster it had.
@@ -105,7 +105,15 @@ export function BotRoster() {
       ) : null}
       {available === 0 ? (
         // Waits for the hidden list, so it never says "No Bots yet" to someone who hid theirs.
-        hidden.isPending ? null : (
+        hidden.isPending ? (
+          <PageSection>
+            <BotCardSkeleton
+              label="Loading your hidden Bots"
+              rows={1}
+              variant="roster"
+            />
+          </PageSection>
+        ) : (
           <PageSection>
             <BotEmpty
               icon={IconBolt}
@@ -232,37 +240,5 @@ function BotRow({
         />
       </ItemActions>
     </Item>
-  );
-}
-
-/** The roster before it has loaded: the same rows, at their height. */
-function RosterShimmer() {
-  const shown = useDelayed();
-  return (
-    <Loading label="Loading your Bots">
-      <div
-        aria-hidden
-        className={cn(
-          "transition-opacity duration-fast",
-          shown ? "opacity-100" : "opacity-0",
-        )}
-      >
-        <PageRows>
-          {Array.from({ length: 4 }, (_, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
-            <Fragment key={index}>
-              {index > 0 ? <Separator /> : null}
-              <div className="flex min-h-[52px] items-center gap-3 px-3 py-2.5">
-                <ShimmerBar h={32} round w={32} />
-                <div className="flex min-w-0 flex-col gap-2">
-                  <ShimmerBar h={12} w={index % 2 ? 72 : 96} />
-                  <ShimmerBar className="max-w-full" h={10} w={160} />
-                </div>
-              </div>
-            </Fragment>
-          ))}
-        </PageRows>
-      </div>
-    </Loading>
   );
 }

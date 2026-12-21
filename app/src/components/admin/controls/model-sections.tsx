@@ -22,6 +22,7 @@ import {
   StatusPill,
   surface,
 } from "@/components/manage/liquid-parts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -232,12 +233,19 @@ export function ModelChoiceSection() {
     ...enterpriseOverviewQueryOptions(),
     enabled: data?.exposure === "allowed",
   });
+  if (available.isPending) {
+    return (
+      <PageSection title="In conversations">
+        <GroupedListSkeleton label="Loading models" rows={1} />
+      </PageSection>
+    );
+  }
   if (!data) return null;
   const allowed =
     overview.data?.settings.modelAllowlist.models.filter((name) =>
       data.models.some((model) => `${data.provider}/${model.id}` === name),
     ).length ?? 0;
-  if (data.exposure === "allowed" && overview.isPending) return null;
+  const loadingAllowed = data.exposure === "allowed" && overview.isPending;
   return (
     <PageSection
       description={
@@ -247,7 +255,9 @@ export function ModelChoiceSection() {
       }
       title="In conversations"
     >
-      {overview.error ? (
+      {loadingAllowed ? (
+        <GroupedListSkeleton label="Loading allowed models" rows={1} />
+      ) : overview.error ? (
         <InlineNotice
           className="mt-3"
           onRetry={() => void overview.refetch()}
@@ -455,7 +465,14 @@ export function AllowedModelsDialog({
             placeholder="Search models"
             value={search}
           />
-          {available.isPending ? null : available.error ? (
+          {available.isPending ? (
+            // The list's place, at a few rows, so the dialog doesn't grow when the models land.
+            <GroupedListSkeleton
+              className="-mt-3"
+              label="Loading models"
+              rows={5}
+            />
+          ) : available.error ? (
             <InlineNotice
               onRetry={() => void available.refetch()}
               retrying={available.isRefetching}
@@ -468,7 +485,7 @@ export function AllowedModelsDialog({
               listed. Add others by their full name.
             </InlineNotice>
           ) : null}
-          {rows.length === 0 ? (
+          {available.isPending ? null : rows.length === 0 ? (
             <PageEmpty icon={IconSearch} title="No matches" />
           ) : (
             <div className={cn(surface.inset, "flex flex-col p-1")}>

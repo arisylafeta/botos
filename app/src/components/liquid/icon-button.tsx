@@ -47,7 +47,7 @@ export function GlassIconButton({
 }: GlassIconButtonProps) {
   const sizing = size === "md" ? "size-10" : "size-8";
   const classes = cn(
-    "liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed aria-disabled:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     sizing,
     tone === "primary"
       ? "liquid-btn-glass-primary"

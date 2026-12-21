@@ -19,6 +19,8 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { ShimmerGroup } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -92,7 +94,21 @@ function Team({ teamId }: { teamId: string }) {
   const team = useQuery(teamQueryOptions(teamId));
   const list = useQuery(teamListQueryOptions());
 
-  if (team.isPending) return null;
+  if (team.isPending) {
+    // The page's own frame and section titles, with the rows still to come in them.
+    return (
+      <PageShell backButton={BACK} title="Team">
+        <ShimmerGroup label="Loading this team">
+          <PageSection title="About">
+            <GroupedListSkeleton nested rows={2} />
+          </PageSection>
+          <PageSection title="People">
+            <GroupedListSkeleton nested rows={3} trailing="pill" />
+          </PageSection>
+        </ShimmerGroup>
+      </PageShell>
+    );
+  }
   if (team.error) {
     return (
       <PageShell backButton={BACK} title="Team">
@@ -263,7 +279,13 @@ function People({ team, canEdit }: { team: TeamSummary; canEdit: boolean }) {
           {failure.message}
         </p>
       ) : null}
-      {members.isPending ? null : members.error ? (
+      {members.isPending ? (
+        <GroupedListSkeleton
+          label="Loading the team's people"
+          rows={3}
+          trailing="pill"
+        />
+      ) : members.error ? (
         <p className="mt-4 text-destructive text-sm" role="alert">
           {members.error.message}
         </p>
@@ -624,7 +646,13 @@ function AddPersonDialog({
               {add.error.message}
             </p>
           ) : null}
-          {people.isPending ? null : people.error ? (
+          {people.isPending ? (
+            <GroupedListSkeleton
+              label="Loading people to add"
+              rows={3}
+              trailing="button"
+            />
+          ) : people.error ? (
             <p className="text-destructive text-sm" role="alert">
               {people.error.message}
             </p>

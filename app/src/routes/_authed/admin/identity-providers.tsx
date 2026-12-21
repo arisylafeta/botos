@@ -9,7 +9,6 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
-import { PrimaryButton, SegmentedTabs } from "@/components/liquid";
 import { SignInSection } from "@/components/admin/controls/sign-in-section";
 import { InsetNotice } from "@/components/boundaries/inset";
 import { TeamPage } from "@/components/edition/for-a-team";
@@ -21,8 +20,9 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
-
+import { PrimaryButton, SegmentedTabs } from "@/components/liquid";
 import { InlineNotice } from "@/components/manage/liquid-parts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -248,7 +248,17 @@ function IdentityProvidersPage() {
         )}
       </PageSection>
       {/* Requiring SSO is the deployment's too: drawn once the server has answered for the providers. */}
-      {providers.isPending ? null : <SignInSection />}
+      {providers.isPending ? (
+        <PageSection title="Sign-in">
+          <GroupedListSkeleton
+            label="Loading sign-in settings"
+            rows={2}
+            trailing="switch"
+          />
+        </PageSection>
+      ) : (
+        <SignInSection />
+      )}
 
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>

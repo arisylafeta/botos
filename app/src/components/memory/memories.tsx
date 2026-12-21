@@ -13,7 +13,6 @@ import {
   InlineNotice,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
@@ -22,9 +21,12 @@ import {
 import {
   PrimaryButton,
   SegmentedTabs,
+  Shimmer,
+  ShimmerGroup,
   type UseConfirm,
   useConfirm,
 } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -174,7 +176,14 @@ export function MemoryList({
       title="Your memories"
     >
       {memories.isPending ? (
-        <LoadingRows label="Loading your memories" media="none" />
+        /*
+         * The loaded list's own shape: the view tabs (34px, a block of their own below) above the
+         * card of rows, so nothing moves down when the memories land.
+         */
+        <ShimmerGroup label="Loading your memories">
+          <Shimmer className="mt-3 max-w-full" h={34} round w={264} />
+          <GroupedListSkeleton media="none" nested />
+        </ShimmerGroup>
       ) : memories.error ? (
         <InlineNotice
           className="mt-3"
@@ -188,7 +197,8 @@ export function MemoryList({
           {/* Three ways to read the one list. The counts say whether a view is worth opening. */}
           <SegmentedTabs
             aria-label="Which memories to show"
-            className="mt-3"
+            // A block of its own, so its height is the control's 34px and not a text line's.
+            className="mt-3 flex w-fit"
             onValueChange={setView}
             options={[
               { value: "all", label: "All", count: all.length },
