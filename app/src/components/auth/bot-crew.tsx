@@ -75,7 +75,7 @@ const DESKTOP_CREW: CrewMember[] = [
     role: "Researcher",
     shape: "cloud",
     color: "lilac",
-    finish: "liquid-glass",
+    finish: "matte-3d",
     expression: "curieux",
     eyewear: "round-glasses",
     topper: "none",
@@ -179,9 +179,9 @@ const STATUS_WORD: Record<AgentStatus, string> = {
 const PERKED_CYCLE: Block[] = [makeBlock("wink"), makeBlock("idle")];
 
 /*
- * The crew's own montages. `statusToCycle` dissolves a busy Bot into dots (`swirl`, `thinking`) or
- * morphs it into a play button (`play`): right for a chat row, wrong for a character standing on a
- * stage, which should keep its silhouette. What each one is doing is said by its tag instead.
+ * The crew's own montages. `statusToCycle` keeps a busy Bot's shape but loops it (`busy`, `ponder`)
+ * and morphs a speaking one into a play button (`play`): right for a chat row, wrong for a character
+ * standing on a stage, which should change pose now and then and keep its silhouette. What each one is doing is said by its tag instead.
  */
 const CREW_CYCLES: Record<AgentStatus, Block[]> = {
   idle: [makeBlock("idle"), makeBlock("wink"), makeBlock("idle")],

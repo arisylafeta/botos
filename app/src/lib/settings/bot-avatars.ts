@@ -11,7 +11,8 @@ export type BotAvatarDesign = {
     | "butter"
     | "coral"
     | "ink";
-  finish: "matte-3d" | "liquid-glass";
+  /** Two finishes only: soft-lit `3D` clay and solid `Flat`. */
+  finish: "matte-3d" | "flat";
   eyewear: "none" | "shades" | "round-glasses";
   topper: "none" | "tuft" | "antenna" | "headphones";
 };
@@ -46,11 +47,6 @@ const VALID_COLORS = new Set<BotAvatarDesign["color"]>([
   "ink",
 ]);
 
-const VALID_FINISHES = new Set<BotAvatarDesign["finish"]>([
-  "matte-3d",
-  "liquid-glass",
-]);
-
 const VALID_EYEWEAR = new Set<BotAvatarDesign["eyewear"]>([
   "none",
   "shades",
@@ -71,23 +67,42 @@ const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
 let cachedStyles: BotAvatarStyleMap = EMPTY_STYLES;
 
-function isValidDesign(value: unknown): value is BotAvatarDesign {
+/**
+ * Saved finish -> one of the two finishes. `"flat"` stays flat; `"matte-3d"`, the retired
+ * `"liquid-glass"` and anything missing or unknown become `"matte-3d"`, so older saves keep
+ * their bot instead of being dropped.
+ */
+export function normalizeBotAvatarFinish(
+  value: unknown,
+): BotAvatarDesign["finish"] {
+  return value === "flat" ? "flat" : "matte-3d";
+}
+
+/** A stored design, normalized, or `undefined` when its shape, colour or apparel is unknown. */
+function parseDesign(value: unknown): BotAvatarDesign | undefined {
   if (!value || typeof value !== "object") {
-    return false;
+    return undefined;
   }
   const v = value as Record<string, unknown>;
-  return (
+  const valid =
     typeof v.shape === "string" &&
     VALID_SHAPES.has(v.shape as BotAvatarDesign["shape"]) &&
     typeof v.color === "string" &&
     VALID_COLORS.has(v.color as BotAvatarDesign["color"]) &&
-    typeof v.finish === "string" &&
-    VALID_FINISHES.has(v.finish as BotAvatarDesign["finish"]) &&
     typeof v.eyewear === "string" &&
     VALID_EYEWEAR.has(v.eyewear as BotAvatarDesign["eyewear"]) &&
     typeof v.topper === "string" &&
-    VALID_TOPPERS.has(v.topper as BotAvatarDesign["topper"])
-  );
+    VALID_TOPPERS.has(v.topper as BotAvatarDesign["topper"]);
+  if (!valid) {
+    return undefined;
+  }
+  return {
+    shape: v.shape as BotAvatarDesign["shape"],
+    color: v.color as BotAvatarDesign["color"],
+    finish: normalizeBotAvatarFinish(v.finish),
+    eyewear: v.eyewear as BotAvatarDesign["eyewear"],
+    topper: v.topper as BotAvatarDesign["topper"],
+  };
 }
 
 function readStyles(): BotAvatarStyleMap {
@@ -113,8 +128,9 @@ function readStyles(): BotAvatarStyleMap {
     for (const [id, design] of Object.entries(
       parsed as Record<string, unknown>,
     )) {
-      if (id && isValidDesign(design)) {
-        next[id] = design;
+      const clean = id ? parseDesign(design) : undefined;
+      if (clean) {
+        next[id] = clean;
       }
     }
     cachedStyles = next;
@@ -166,7 +182,7 @@ export function saveBotAvatarStyle(
   const current = readStyles();
   const next: BotAvatarStyleMap = {
     ...current,
-    [botId]: { ...design },
+    [botId]: { ...design, finish: normalizeBotAvatarFinish(design.finish) },
   };
   const raw = JSON.stringify(next);
   cachedRaw = raw;

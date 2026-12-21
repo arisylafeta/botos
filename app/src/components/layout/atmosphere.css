@@ -183,20 +183,6 @@
   border-right: 1px solid var(--lip);
 }
 
-/* ---------- Bot accessories ---------- */
-
-.bot-hat {
-  position: absolute;
-  pointer-events: none;
-  overflow: visible;
-  transform: rotate(14deg);
-  transform-origin: 46% 82%;
-}
-
-:root:not(.dark) .bot-hat {
-  filter: drop-shadow(0 0.5px 0.6px rgb(80 20 20 / 0.3));
-}
-
 @media (prefers-reduced-motion: reduce) {
   .atmo-snow-sheen,
   .atmo-lip-head {

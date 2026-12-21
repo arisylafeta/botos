@@ -4,6 +4,7 @@
 
 export {
   type AvatarTheme,
+  computeTopperPlacement,
   DEFAULT_EYEWEAR,
   DEFAULT_TOPPER,
   EYEWEAR_OPTIONS,
@@ -54,10 +55,12 @@ export {
   DEFAULT_FINISH,
   FINISHES,
   type FinishId,
+  lightFocus,
+  normalizeFinish,
   renderBodySurface,
   renderFinishDefs,
 } from "./finishes";
-export type { GazeScript } from "./gaze";
+export { followTarget, type GazeScript } from "./gaze";
 export { DEMI_VIEWBOX, RAYON } from "./repere";
 export {
   type AgentStatus,

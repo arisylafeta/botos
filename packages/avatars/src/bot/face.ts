@@ -114,7 +114,25 @@ export interface Liveliness {
   lid: number;
   driftX: number;
   driftY: number;
+  /** vertical body scale (inhale = taller) */
   breath: number;
+  /** horizontal body scale, opposite of `breath` so the volume reads as constant */
+  breathX: number;
+}
+
+/** Breathing period in seconds: slow enough to read as calm, never as panting. */
+export const BREATH_PERIOD = 3.8;
+/** Peak vertical stretch of a breath, as a fraction of the body height. */
+const BREATH_AMP = 0.014;
+
+/**
+ * Breathing wave in -1..1 with a soft, asymmetric shape: the inhale rises a little
+ * faster than the exhale settles, then lingers at the bottom — like a sleeping pet,
+ * not a metronome.
+ */
+function breathWave(t: number): number {
+  const p = (t / BREATH_PERIOD) * Math.PI * 2;
+  return Math.sin(p) * 0.82 + Math.sin(2 * p - 0.9) * 0.18;
 }
 
 const BLINK_RNG = createRng(0x5eed);
@@ -158,21 +176,24 @@ export interface LivelinessOptions {
 export function liveliness(t: number, opt: LivelinessOptions = {}): Liveliness {
   const { wander = 1, blink = true, float = true } = opt;
 
+  const b = float ? breathWave(t) : 0;
   // Periodes premieres entre elles : la derive ne se repete jamais a l'oeil.
   return {
     dYaw:
       (loopNoise(t, 11.3, 0.4) * 5.5 + loopNoise(t, 3.7, 2.1) * 1.6) * wander,
     dPitch:
-      (loopNoise(t, 9.1, 1.3) * 4.2 + loopNoise(t, 4.3, 0.7) * 1.3) * wander,
+      (loopNoise(t, 9.1, 1.3) * 4.2 + loopNoise(t, 4.3, 0.7) * 1.3) * wander +
+      // the head lifts a hair on each inhale
+      b * 0.9,
     dRoll: loopNoise(t, 13.7, 3.2) * 2.2 * wander,
     lid: blink ? blinkLid(t) : 1,
-    // Au repos la video est quasiment immobile (centre stable a +-0.003, rayon
-    // constant) : toute la vie passe par le regard et les clignements. On garde
-    // juste de quoi ne pas figer completement l'image.
-    driftX: float ? loopNoise(t, 7.9, 1.9) * 0.006 : 0,
-    driftY: float ? loopNoise(t, 5.3, 0.3) * 0.007 : 0,
-    // La largeur est constante, seule la hauteur respire tres legerement.
-    breath: float ? 1 + Math.sin((t / 3.4) * Math.PI * 2) * 0.005 : 1,
+    // Slow head float on two coprime periods, plus a small rise on the inhale.
+    // Small enough to stay calm; large enough that the bot never looks frozen.
+    driftX: float ? loopNoise(t, 7.9, 1.9) * 0.011 : 0,
+    driftY: float ? loopNoise(t, 5.3, 0.3) * 0.009 - b * 0.006 : 0,
+    // Volume-preserving breath: taller on the inhale, a touch narrower.
+    breath: 1 + b * BREATH_AMP,
+    breathX: 1 - b * BREATH_AMP * 0.55,
   };
 }
 

@@ -195,6 +195,13 @@ export class BotEngine {
    */
   static readonly LOOK_MORPH = 0.24;
 
+  /** How far behind the eyes the body follows, in seconds. */
+  static readonly BODY_LAG = 0.22;
+  /** Maximum body lean toward the gaze, in radians (~4deg; ~1deg in idle drift). */
+  static readonly LEAN = 0.07;
+  /** Maximum squash-and-stretch on a fast turn, as a fraction of the body size. */
+  static readonly SQUASH = 0.03;
+
   constructor(
     scale = 100,
     initial: StateId = "idle",
@@ -535,12 +542,40 @@ export class BotEngine {
     const offX = pose.offX + life.driftX;
     const offY = pose.offY + life.driftY;
 
+    // --- follow-through ---------------------------------------------------
+    // The eyes lead; the body answers a beat later. We re-read the look and
+    // the idle drift `BODY_LAG` seconds in the past (still a pure function of
+    // time), lean the body toward where the eyes were heading, and squash it
+    // along the direction the gaze is still travelling.
+    const presence = clamp(pose.eyeAlpha);
+    const lagT = now - BotEngine.BODY_LAG;
+    const lookLag = this.lookAtTime(lagT);
+    const lifeLag = liveliness(lagT, {
+      wander: alive ? lookLag.wander : 0,
+      blink: false,
+    });
+    const yawLag =
+      lerp(pose.gaze.yaw, lookLag.yaw, lookLag.mix) +
+      lifeLag.dYaw -
+      lookLag.spin;
+    const pitchLag =
+      lerp(pose.gaze.pitch, lookLag.pitch, lookLag.mix) + lifeLag.dPitch;
+    const lean =
+      Math.tanh((yawLag - pose.gaze.yaw) / 30) * BotEngine.LEAN * presence;
+    // degrees the gaze moved in the last `BODY_LAG` seconds, softly saturated
+    const velX = Math.tanh((gaze.yaw - yawLag) / 40);
+    const velY = Math.tanh((gaze.pitch - pitchLag) / 30);
+    const sqX = Math.abs(velX) * BotEngine.SQUASH * presence;
+    const sqY = Math.abs(velY) * BotEngine.SQUASH * presence;
+
     // --- corps ------------------------------------------------------------
     const sil: Silhouette = {
       ...pose.sil,
+      rot: pose.sil.rot + lean,
       cx: pose.sil.cx + offX,
       cy: pose.sil.cy + offY,
-      sy: pose.sil.sy * life.breath,
+      sx: pose.sil.sx * life.breathX * (1 + sqX - sqY * 0.5),
+      sy: pose.sil.sy * life.breath * (1 + sqY - sqX * 0.5),
     };
     const bodyPath = closedPath(toPoints(sil, R, this.pts));
 
@@ -549,7 +584,7 @@ export class BotEngine {
     // plus un cercle, on les ramene au prorata du rayon reel dans leur
     // direction, sinon ils debordent et le masque les coupe.
     const bodyRadius = (x: number, y: number) =>
-      radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - pose.sil.rot);
+      radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - sil.rot);
 
     const eyes: RenderedEye[] = [];
     if (pose.eyeAlpha > 0.01) {

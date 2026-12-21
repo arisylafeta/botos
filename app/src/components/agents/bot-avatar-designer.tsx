@@ -34,8 +34,8 @@ const FINISHES: ReadonlyArray<{
   id: BotAvatarDesign["finish"];
   label: string;
 }> = [
-  { id: "matte-3d", label: "Matte" },
-  { id: "liquid-glass", label: "Glass" },
+  { id: "matte-3d", label: "3D" },
+  { id: "flat", label: "Flat" },
 ];
 
 const EYEWEAR: ReadonlyArray<{
