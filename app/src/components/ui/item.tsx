@@ -187,7 +187,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="item-description"
       className={cn(
         // A size below the title, so the two lines read as a label and its detail rather than two labels.
-        "line-clamp-2 text-left text-[11.5px] leading-[15px] font-normal text-muted-foreground/85 max-sm:text-[13px] [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "line-clamp-2 text-left text-xs leading-4 font-normal text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}

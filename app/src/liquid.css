@@ -58,6 +58,9 @@
   --glass-shadow-flat:
     0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
     0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
+  /* A resting content surface (rows, forms, stat tiles, notices): a hairline of lift, no drop. */
+  --glass-shadow-calm: 0 1px 2px
+    color-mix(in oklch, var(--glass-shade) 5%, transparent);
   --glass-blur-pane: 24px;
   --glass-blur-float: 28px;
   --glass-blur-bar: 20px;
@@ -191,6 +194,7 @@
     0 2px 6px rgb(0 0 0 / 0.3), 0 28px 64px -8px rgb(0 0 0 / 0.55);
   --glass-shadow-flat:
     0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
+  --glass-shadow-calm: 0 1px 2px rgb(0 0 0 / 0.18);
   --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
   --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
   --glass-frost-fill: color-mix(in oklab, var(--card) 80%, transparent);
@@ -410,6 +414,18 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     background: var(--glass-card-surface);
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  }
+
+  /*
+   * The one resting content surface: `PageRows`, `PageCard`, `SurfaceCard`, `surface.card` (stat
+   * tiles, notices, forms). The card's lit-from-above fill and top highlight, one hairline, and a
+   * calm 1px lift instead of a drop shadow, so a page of stacked cards stays quiet. Pair with
+   * `.liquid-card-interactive` + `.liquid-sheen` only when the whole surface is pressable.
+   */
+  .liquid-surface {
+    background: var(--glass-card-surface);
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-highlight), var(--glass-shadow-calm);
   }
 
   /*

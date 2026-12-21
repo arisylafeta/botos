@@ -27,6 +27,8 @@ export function PageShell({
   children,
   className,
   description,
+  descriptionAsTooltip,
+  info,
   title,
   width = "prose",
   backButton,
@@ -36,6 +38,10 @@ export function PageShell({
   children: React.ReactNode;
   className?: string;
   description?: React.ReactNode;
+  /** Move `description` into a `?` beside the title instead of a paragraph under it. */
+  descriptionAsTooltip?: boolean;
+  /** An explanation behind a `?` beside the title. */
+  info?: React.ReactNode;
   title: string;
   width?: ShellWidth;
   backButton?: {
@@ -50,8 +56,9 @@ export function PageShell({
    * The screens with a Back link already drew exactly this bar, so for them nothing changes; what
    * changed is that a sidebar is now reason enough on its own, because the toggle has to sit at the
    * pane's left edge in both states and the prose column is centred — a control inside it would be
-   * 400px from the edge it belongs to on a wide screen. Drawing it with neither would be a 56px
-   * band holding nothing, which reads as a layout bug rather than as chrome.
+   * 400px from the edge it belongs to on a wide screen. With neither, `PageColumn` still draws a
+   * title bar, but one that takes no room and only frosts in once the heading has scrolled away:
+   * a 56px band holding nothing at rest would read as a layout bug rather than as chrome.
    *
    * The question is whether the toggle will DRAW, not whether a sidebar exists: it hides itself on
    * a desktop-width window while the sidebar is already open, which is most of the time on these
@@ -64,7 +71,13 @@ export function PageShell({
   const bar = showToggle || !!backButton;
 
   const header = (
-    <PageHeader title={title} action={action} description={description} />
+    <PageHeader
+      action={action}
+      description={description}
+      descriptionAsTooltip={descriptionAsTooltip}
+      info={info}
+      title={title}
+    />
   );
 
   const barContent = bar ? (
@@ -115,7 +128,7 @@ export function PageShell({
           className={cn(
             // 16px, the gutter the full-width content under it keeps, so the title lines up with it.
             "shrink-0 px-4",
-            bar ? "pt-3 md:pt-5" : "pt-6 md:pt-9",
+            bar ? "pt-3 md:pt-4" : "pt-7 md:pt-10",
           )}
         >
           {header}

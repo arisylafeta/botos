@@ -6,6 +6,16 @@ import {
   type AdminEntry,
 } from "@/components/admin/admin-sections";
 import {
+  RAIL_ACTIVE,
+  RAIL_GROUP,
+  RAIL_GROUP_LABEL,
+  RAIL_HEADER,
+  RAIL_ICON,
+  RAIL_ICON_STROKE,
+  RAIL_MENU,
+  RAIL_ROW,
+} from "@/components/layout/rail-styles";
+import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -20,11 +30,8 @@ import {
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 const adminLinkOptions = { to: "/admin" } satisfies LinkOptions;
 
-/** The page you are on: the selected fill, a heavier name and its mark at full strength. */
-const ACTIVE = {
-  className:
-    "bg-[var(--surface-selected,var(--sidebar-accent))] font-medium text-sidebar-accent-foreground [&_svg]:text-foreground",
-};
+/** The page you are on: the selected fill and its mark at full strength. Shared with Settings. */
+const ACTIVE = { className: RAIL_ACTIVE };
 
 type RailItem = Pick<AdminEntry, "icon" | "linkOptions" | "title"> & {
   exact?: boolean;
@@ -73,23 +80,19 @@ export function AdminSidebar({
   return (
     <Sidebar variant="sidebar" {...props}>
       {/*
-       * Pinned to the same height as the app sidebar's header. Left to itself this one is 60px
-       * against the app's 45px — `p-2` around a `size="lg"` button rather than a fixed height — so
-       * the nav list started lower here and the sidebar appeared to shift on the way into Admin.
-       *
-       * The button takes its default height rather than `h-full`. `h-full` resolves against the
-       * parent, which in the app sidebar is a flex row holding a second control and here is not, so
-       * the same class produces two different heights.
+       * The same compact header as Settings' rail (`rail-styles.ts`), so the nav list starts at
+       * the same height in both and the rail does not shift on the way between them.
        */}
-      <SidebarHeader className="h-12 p-2">
+      <SidebarHeader className={RAIL_HEADER}>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+              className={RAIL_ROW}
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
                   <IconArrowLeft
-                    className="mr-2 text-muted-foreground"
-                    stroke={1.75}
+                    className={RAIL_ICON}
+                    stroke={RAIL_ICON_STROKE}
                   />
                   Back to app
                 </Link>
@@ -98,19 +101,19 @@ export function AdminSidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent className="gap-0 pb-2">
+      <SidebarContent>
         {ADMIN_RAIL.map((block) => (
-          <SidebarGroup
-            className={block.title ? "pt-3 pb-1" : "py-1"}
-            key={block.items[0]?.title}
-          >
+          <SidebarGroup className={RAIL_GROUP} key={block.items[0]?.title}>
             {block.title ? (
-              <SidebarGroupLabel>{block.title}</SidebarGroupLabel>
+              <SidebarGroupLabel className={RAIL_GROUP_LABEL}>
+                {block.title}
+              </SidebarGroupLabel>
             ) : null}
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu className={RAIL_MENU}>
               {block.items.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
+                    className={RAIL_ROW}
                     render={(props) => (
                       <Link
                         {...item.linkOptions}
@@ -123,8 +126,8 @@ export function AdminSidebar({
                         {...props}
                       >
                         <item.icon
-                          className="mr-2 text-muted-foreground"
-                          stroke={1.75}
+                          className={RAIL_ICON}
+                          stroke={RAIL_ICON_STROKE}
                         />
                         {item.title}
                       </Link>

@@ -11,6 +11,7 @@
 export { type ConfirmOptions, type UseConfirm, useConfirm } from "./confirm";
 export { GlassSwitch, type GlassSwitchProps } from "./glass-controls";
 export { GlassIconButton, type GlassIconButtonProps } from "./icon-button";
+export { InfoTip, type InfoTipProps } from "./info-tip";
 export { ListRow, type ListRowProps } from "./list-row";
 // The names C, D, E and F drew their own versions under; the same components.
 export {
