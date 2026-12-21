@@ -1,3 +1,4 @@
+import { attachmentUrl as storedAttachmentUrl } from "@openbot/shared/attachments";
 import {
   mutationOptions,
   type QueryClient,
@@ -15,7 +16,6 @@ import type {
   ConversationMember,
   ConversationMessage,
 } from "@/lib/api/generated/model";
-import { attachmentUrl as storedAttachmentUrl } from "@openbot/shared/attachments";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
 import {
   type AgentChannel,
@@ -181,6 +181,13 @@ function awaitingFirstReply(data: GroupConversation | undefined) {
   );
 }
 
+export type GroupAttachmentInput = {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes?: number;
+};
+
 export function sendGroupMessageMutationOptions(
   queryClient: QueryClient,
   channelId: string,
@@ -190,11 +197,20 @@ export function sendGroupMessageMutationOptions(
       id: string;
       text: string;
       agentId: string | null;
+      attachments?: GroupAttachmentInput[];
     }) => {
+      const payload = {
+        id: input.id,
+        text: input.text,
+        botId: input.agentId,
+        ...(input.attachments?.length
+          ? { attachments: input.attachments }
+          : {}),
+      };
       await sendConversationMessage(
         organizationId(),
         channelId,
-        { id: input.id, text: input.text, botId: input.agentId },
+        payload as Parameters<typeof sendConversationMessage>[2],
         once(),
         { fallback: "Your message could not be sent to the group." },
       );
