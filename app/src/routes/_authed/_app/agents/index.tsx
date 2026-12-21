@@ -5,7 +5,7 @@ import { z } from "zod";
 import { AgentList } from "@/components/bot-agents/agent-list";
 import { AgentSheet } from "@/components/bot-agents/agent-sheet";
 import { PageShell } from "@/components/layout/page-shell";
-import { Button } from "@/components/ui/button";
+import { PrimaryButton } from "@/components/liquid";
 import {
   isLegacyAgentsLink,
   legacyAgentsTarget,
@@ -41,14 +41,15 @@ function AgentsPage() {
   return (
     <PageShell
       action={
-        <Button
+        <PrimaryButton
+          className="shrink-0 font-medium"
+          icon={<IconPlus />}
+          iconPosition="start"
           onClick={() => void navigate({ search: { add: true } })}
           size="sm"
-          variant="ghost"
         >
-          <IconPlus />
           Add agent
-        </Button>
+        </PrimaryButton>
       }
       description="Your Bots hand work to these agents. Each one works with the apps of the Bot that sends it, as the person who asked."
       title="Agents"
