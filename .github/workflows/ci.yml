@@ -110,6 +110,46 @@ jobs:
       - name: Typecheck server/tests against frozen baseline
         run: bun scripts/typecheck-tests.ts
 
+  tier2-integration:
+    name: Tier 2 (core Postgres integration suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: botos_test
+          POSTGRES_PASSWORD: botos_test
+          POSTGRES_DB: botos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U botos_test -d botos_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Run database migrations
+        env:
+          DATABASE_URL: postgres://botos_test:botos_test@127.0.0.1:5432/botos_test
+        run: bun server/scripts/migrate.ts
+      - name: Run core Postgres integration suites
+        env:
+          TEST_DATABASE_URL: postgres://botos_test:botos_test@127.0.0.1:5432/botos_test
+        run: >-
+          bun test
+          server/tests/chat/store.integration.test.ts
+          server/tests/goal-run-busy-conversation.integration.test.ts
+          server/tests/voice-session-store.integration.test.ts
+          server/tests/chat/e2e-flow.integration.test.ts
+          server/tests/voice/live-delegation.integration.test.ts
+          server/tests/chat/headless-routines.integration.test.ts
+
   avatars:
     name: Avatars (botos-avatars npm package)
     runs-on: ubuntu-latest
