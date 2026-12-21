@@ -12,6 +12,7 @@ export function PermissionsPage() {
   return (
     <PageShell
       description="Each switch applies to everybody. A role can override it, and a team can get a permission the organization has off. All changes appear in Activity."
+      descriptionAsTooltip
       title="Permissions"
     >
       <CapabilitiesSection />

@@ -1,5 +1,4 @@
 import {
-  IconChartBar,
   IconCloudComputing,
   IconDeviceLaptop,
   IconTerminal2,
@@ -37,21 +36,19 @@ export function RecordingSection() {
           are tagged <CodeChip>openbot.surface</CodeChip>.
         </>
       }
+      descriptionAsTooltip
       title="Recording and export"
     >
       {({ data, setSetting, saving }) => (
         <>
           <PageRows>
             <Item size="sm">
-              <ItemMedia variant="icon">
-                <IconTerminal2 />
-              </ItemMedia>
               <ItemContent>
                 <ItemTitle>Action recording</ItemTitle>
                 <ItemDescription>
                   {data.settings.actionRecording
-                    ? `Shell commands Bots run are recorded with secrets removed, and kept ${data.actionRecordRetentionDays} days.`
-                    : "Off. Commands show in Activity only."}
+                    ? `On · secrets removed · kept ${data.actionRecordRetentionDays} days`
+                    : "Off · commands show in Activity only"}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
@@ -67,15 +64,12 @@ export function RecordingSection() {
             </Item>
             <Separator />
             <Item size="sm">
-              <ItemMedia variant="icon">
-                <IconChartBar />
-              </ItemMedia>
               <ItemContent>
                 <ItemTitle>OpenTelemetry export</ItemTitle>
                 <ItemDescription>
                   {data.otel.configured
-                    ? "Exporting over OTLP/HTTP."
-                    : "Not set up. Set the endpoint on the server."}
+                    ? "Exporting over OTLP/HTTP"
+                    : "Set the endpoint on the server"}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>

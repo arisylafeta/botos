@@ -123,7 +123,21 @@ function ReviewerGuidancePage() {
   return (
     <PageShell
       backButton={BACK}
-      description="Tell the reviewer what your organization needs a person for, or what is routine. It reads your guidance with every action it checks. Nothing changes until you save."
+      info={
+        <>
+          <p>
+            Tell the reviewer what your organization needs a person for, or what
+            is routine. It reads your guidance with every action it checks.
+            Nothing changes until you save.
+          </p>
+          <p className="mt-2">
+            Built-in safety always comes first. Deleting, sending, sharing,
+            posting, paying and changing account settings ask first. Changing a
+            password on a website is always left to the person. Guidance can't
+            change that.
+          </p>
+        </>
+      }
       title="Guidance for auto-review"
     >
       {saved.isPending ? (
@@ -180,8 +194,7 @@ function ReviewerGuidancePage() {
               <Field>
                 <FieldLabel htmlFor="reviewer-guidance">Guidance</FieldLabel>
                 <FieldDescription>
-                  Write it the way you'd brief a colleague. A second reading
-                  that sees only your words says what they change.
+                  Write it the way you'd brief a colleague.
                 </FieldDescription>
                 <ComposerField
                   action={
@@ -212,14 +225,6 @@ function ReviewerGuidancePage() {
                 {check.error ? (
                   <InsetNotice>{check.error.message}</InsetNotice>
                 ) : null}
-                <InsetNotice tone="info">
-                  Built-in safety always comes first. Deleting, sending,
-                  sharing, posting, paying and changing account settings ask
-                  first. Members can allow each once, for a conversation, or
-                  always, unless you set it to ask every time. Changing a
-                  password on a website is always left to the person. Guidance
-                  can't change that.
-                </InsetNotice>
               </Field>
               {checked ? (
                 <ReadingStatus

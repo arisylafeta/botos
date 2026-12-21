@@ -3,6 +3,7 @@ import type {
   LearningTarget,
 } from "@openbot/shared/learning";
 import {
+  IconAlertTriangle,
   IconBook2,
   IconBox,
   IconBulb,
@@ -281,7 +282,11 @@ function ContainerSetup({
     },
   });
   return (
-    <div className={cn(surface.inset, "grid gap-3 p-3 text-sm")}>
+    /*
+     * One quiet inset inside the card, nothing bordered within it: the button, an error line and
+     * the operator's steps read as a single block rather than a card holding cards.
+     */
+    <div className={cn(surface.inset, "grid gap-2.5 p-3 text-[13px]")}>
       {automatic.canCreate && (
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -303,13 +308,21 @@ function ContainerSetup({
         </div>
       )}
       {(create.error || automatic.createError) && (
-        <InlineNotice>
+        <p
+          className="flex items-start gap-1.5 text-pretty text-destructive leading-[18px]"
+          role="alert"
+        >
+          <IconAlertTriangle
+            aria-hidden
+            className="mt-px size-4 shrink-0"
+            stroke={1.75}
+          />
           {create.error?.message ?? automatic.createError}
-        </InlineNotice>
+        </p>
       )}
       {automatic.instructions && (
-        <p className="text-pretty leading-relaxed">
-          <span className="font-medium">To create it: </span>
+        <p className="text-pretty text-muted-foreground leading-[19px]">
+          <span className="font-medium text-foreground">To create it: </span>
           {automatic.instructions}
         </p>
       )}
@@ -525,6 +538,7 @@ export function LearningPage() {
   return (
     <PageShell
       title="Automatic learning"
+      descriptionAsTooltip
       description="Learn from finished conversations, review the skills Supabots proposes, and give published skills to Bots."
     >
       {/*
@@ -612,6 +626,7 @@ export function LearningPage() {
                     ? "Where Bots learn unless they have a container of their own. It must already exist in the same project. Until you save here, Supabots uses that project's openbot container."
                     : "Where Bots learn unless they have a container of their own. Until you choose another, it is this organization's default container."
                 }
+                descriptionAsTooltip
                 title="Default container"
               >
                 <PageCard className="mt-4 grid gap-4">
@@ -636,6 +651,7 @@ export function LearningPage() {
 
               <PageSection
                 description="Changes apply to new conversations. Existing ones keep their first container."
+                descriptionAsTooltip
                 title="Bots"
               >
                 {(agents.error || hiddenAgents.error) && (
@@ -927,6 +943,7 @@ export function LearningPage() {
           {selected && (
             <PageSection
               description="Whether this Bot has the published skills to hand."
+              descriptionAsTooltip
               title="Skill delivery"
             >
               {delivery.isPending ? (
@@ -1051,6 +1068,7 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
     <PageSection
       title="Proposed skills"
       description="Approve a skill to publish it to the Bots that use this container. Each decision is recorded in the audit log."
+      descriptionAsTooltip
       action={
         <Button
           type="button"
@@ -1248,6 +1266,7 @@ function AnalysisRuns({ agentId }: { agentId?: string }) {
     <PageSection
       title="Analysis runs"
       description="Each run looks at finished conversations and proposes skills."
+      descriptionAsTooltip
     >
       {runs.isPending ? (
         <LoadingRows label="Loading analysis runs" rows={2} />
@@ -1309,6 +1328,7 @@ function PublishedSkills({ agentId }: { agentId?: string }) {
     <PageSection
       title="Published skills"
       description="Bots on this container use these skills. Open one to read it."
+      descriptionAsTooltip
     >
       {skills.isPending ? (
         <LoadingRows label="Loading published skills" />

@@ -1,4 +1,4 @@
-import { IconChevronRight, IconGauge, IconRadar } from "@tabler/icons-react";
+import { IconChevronRight, IconRadar } from "@tabler/icons-react";
 import {
   keepPreviousData,
   type UseQueryResult,
@@ -17,11 +17,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { Loading, SegmentedTabs, ShimmerText } from "@/components/liquid";
-import {
-  InlineNotice,
-  StatTile,
-  surface,
-} from "@/components/manage/liquid-parts";
+import { InlineNotice, surface } from "@/components/manage/liquid-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -133,6 +129,7 @@ export function CheckInsPage() {
   return (
     <PageShell
       description="People set their own Bots' routines and goals. Check-ins are set here, for everybody: Bots check the apps people connected and say when something needs them, at most once an hour, and never act without asking."
+      descriptionAsTooltip
       title="Routines"
     >
       {edition === "personal" ? (
@@ -182,31 +179,22 @@ function CheckInSettings({ data }: { data: EnterpriseOverview }) {
 
   return (
     <PageSection
-      description={
+      info={
         <>
           These apply to everybody. To change who gets check-ins by role or
-          group, use{" "}
-          <Link className="underline" to="/admin/permissions">
-            Permissions
-          </Link>
-          .
+          group, use <Link to="/admin/permissions">Permissions</Link>.
         </>
       }
       title="Check-ins"
     >
       <PageRows>
         <Item size="sm">
-          <ItemMedia variant="icon">
-            <IconRadar />
-          </ItemMedia>
           <ItemContent>
             <ItemTitle>Check-ins for everybody</ItemTitle>
             <ItemDescription>
-              {on
-                ? "Bots check in for everybody."
-                : "Off. No Bot checks in for anybody."}
+              {on ? "On for everybody" : "Off for everybody"}
               {overrides > 0
-                ? ` ${plural(overrides, "role or group override", "role or group overrides")} change that for some people.`
+                ? ` · ${plural(overrides, "override", "overrides")} by role or group`
                 : ""}
             </ItemDescription>
           </ItemContent>
@@ -232,17 +220,17 @@ function CheckInSettings({ data }: { data: EnterpriseOverview }) {
           render={<button onClick={() => setLimitOpen(true)} type="button" />}
           size="sm"
         >
-          <ItemMedia variant="icon">
-            <IconGauge />
-          </ItemMedia>
           <ItemContent>
             <ItemTitle>Daily limit</ItemTitle>
             <ItemDescription>
-              {`Up to ${plural(data.settings.proactiveDailyRuns, "check-in", "check-ins")} a day per Bot for each person`}
+              {`Up to ${plural(data.settings.proactiveDailyRuns, "check-in", "check-ins")} a day per Bot, per person`}
             </ItemDescription>
           </ItemContent>
           <ItemActions>
-            <IconChevronRight className="size-4 text-muted-foreground" />
+            <IconChevronRight
+              className="size-4 text-muted-foreground"
+              stroke={1.75}
+            />
           </ItemActions>
         </Item>
       </PageRows>
@@ -279,18 +267,19 @@ function Activity({
 
   return (
     <PageSection
-      description="Acceptance is how many items people started, out of the ones they started or hid."
-      title="How check-ins went"
-    >
-      {/* Under the heading, at the start of the numbers it changes, not floated beside the title. */}
-      <div className="mt-4 flex flex-row">
+      action={
         <SegmentedTabs
           aria-label="Period"
           onValueChange={(value) => onDays(value === "30" ? 30 : 7)}
           options={PERIOD_TABS}
+          size="sm"
           value={String(days) as "7" | "30"}
         />
-      </div>
+      }
+      description="Acceptance is how many items people started, out of the ones they started or hid."
+      descriptionAsTooltip
+      title="How check-ins went"
+    >
       {metrics.isPending ? (
         <ActivityLoading />
       ) : metrics.error ? (
@@ -332,8 +321,19 @@ function Activity({
 }
 
 /**
- * The window's totals across every Bot, as numbers to read at a glance. They used to be one row in
- * a card, which looked like a setting somebody could change.
+ * A summary cell's hairlines: in four columns a line before every cell but the first; in the 2x2 a
+ * phone gets, a line between the columns and one between the rows.
+ */
+const CELL_RULES = [
+  "",
+  "border-l",
+  "border-t sm:border-t-0 sm:border-l",
+  "border-t border-l",
+] as const;
+
+/**
+ * The window's totals across every Bot, as one calm segmented bar of four numbers: something to
+ * read at a glance, not four cards competing with the list of Bots under them.
  */
 function Totals({ metrics }: { metrics: CheckInMetrics }) {
   const sum = (count: (bot: BotCheckInMetrics) => number) =>
@@ -341,54 +341,79 @@ function Totals({ metrics }: { metrics: CheckInMetrics }) {
   const started = sum((bot) => bot.items.started);
   const answered = started + sum((bot) => bot.items.hidden);
   return (
-    <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <StatTile
-        hint={
-          metrics.pings.itemsPerPing === null
-            ? "One message for a person's waiting items"
-            : `${metrics.pings.itemsPerPing.toFixed(1)} items in each, on average`
-        }
-        label="Pings sent"
-        value={number(metrics.pings.sent)}
-      />
-      <StatTile
-        hint={`${number(sum((bot) => bot.runs.raised))} raised something`}
-        label="Check-ins"
-        value={number(sum(ran))}
-      />
-      <StatTile
-        hint={`${number(sum((bot) => bot.items.open))} still open`}
-        label="Items raised"
-        value={number(sum((bot) => bot.items.raised))}
-      />
-      <StatTile
-        hint={
-          answered === 0
-            ? "No answers yet"
-            : `${number(started)} of ${number(answered)} started`
-        }
-        label="Acceptance"
-        // Nothing answered yet is not 0%.
-        value={answered === 0 ? "–" : percent(started / answered)}
-      />
+    <SummaryBar
+      cells={[
+        {
+          label: "Pings sent",
+          value: number(metrics.pings.sent),
+          hint:
+            metrics.pings.itemsPerPing === null
+              ? "No pings yet"
+              : `${metrics.pings.itemsPerPing.toFixed(1)} items each`,
+        },
+        {
+          label: "Check-ins",
+          value: number(sum(ran)),
+          hint: `${number(sum((bot) => bot.runs.raised))} raised something`,
+        },
+        {
+          label: "Items raised",
+          value: number(sum((bot) => bot.items.raised)),
+          hint: `${number(sum((bot) => bot.items.open))} still open`,
+        },
+        {
+          label: "Acceptance",
+          // Nothing answered yet is not 0%.
+          value: answered === 0 ? "–" : percent(started / answered),
+          hint:
+            answered === 0
+              ? "No answers yet"
+              : `${number(started)} of ${number(answered)} started`,
+        },
+      ]}
+    />
+  );
+}
+
+type SummaryCell = { label: string; value: string; hint: string };
+
+function SummaryBar({ cells }: { cells: SummaryCell[] }) {
+  return (
+    <dl className="liquid-surface mt-3 grid grid-cols-2 overflow-hidden rounded-[14px] sm:grid-cols-4">
+      {cells.map((cell, index) => (
+        <div
+          className={`flex min-w-0 flex-col gap-0.5 border-foreground/[0.08] px-4 py-3 ${CELL_RULES[index] ?? ""}`}
+          key={cell.label}
+        >
+          <dt className="truncate text-[12px] text-muted-foreground leading-4">
+            {cell.label}
+          </dt>
+          <dd className="font-semibold text-[20px] tabular-nums leading-7 tracking-[-0.01em]">
+            {cell.value}
+          </dd>
+          <dd className="truncate text-[11.5px] text-muted-foreground/85 tabular-nums leading-4">
+            {cell.hint}
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }
 
-/** The tiles and the first rows as bars of the same size, so nothing moves when the numbers land. */
+/** The bar and the first rows drawn at their final size, so nothing moves when the numbers land. */
 function ActivityLoading() {
   return (
     <>
       <Loading label="Loading check-in activity">
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {["a", "b", "c", "d"].map((key) => (
+        <div className="liquid-surface mt-3 grid grid-cols-2 overflow-hidden rounded-[14px] sm:grid-cols-4">
+          {CELL_RULES.map((rule) => (
             <div
-              className={`${surface.card} flex flex-col gap-1 p-4`}
-              key={key}
+              className={`flex flex-col gap-0.5 border-foreground/[0.08] px-4 py-3 ${rule}`}
+              key={rule || "first"}
             >
-              <ShimmerText h={20} lineHeight={30} w={48} />
-              <ShimmerText w="70%" />
-              <ShimmerText h={10} lineHeight={16} w="90%" />
+              <ShimmerText h={10} lineHeight={16} w="60%" />
+              <ShimmerText h={18} lineHeight={28} w={48} />
+              <ShimmerText h={10} lineHeight={16} w="80%" />
             </div>
           ))}
         </div>
@@ -432,7 +457,10 @@ function BotRow({
             {percent(bot.acceptance)} started
           </span>
         )}
-        <IconChevronRight className="size-4 text-muted-foreground" />
+        <IconChevronRight
+          className="size-4 text-muted-foreground"
+          stroke={1.75}
+        />
       </ItemActions>
     </Item>
   );

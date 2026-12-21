@@ -44,12 +44,15 @@ export type Controls = {
 export function ControlsSection({
   title,
   description,
+  descriptionAsTooltip,
   loadingRows = 2,
   children,
 }: {
   /** Absent on a page whose only section this is: the page title already names it. */
   title?: string;
   description?: ReactNode | ((data: EnterpriseOverview) => ReactNode);
+  /** Move `description` into a `?` beside the title instead of a line under it. */
+  descriptionAsTooltip?: boolean;
   /** How many rows the section holds once read, so its placeholder is about as tall. */
   loadingRows?: number;
   children: (controls: Controls) => ReactNode;
@@ -70,6 +73,7 @@ export function ControlsSection({
         description={
           typeof description === "function" ? undefined : description
         }
+        descriptionAsTooltip={descriptionAsTooltip}
         title={title}
       >
         <ForATeam />
@@ -109,6 +113,7 @@ export function ControlsSection({
           ? description(overview.data)
           : description
       }
+      descriptionAsTooltip={descriptionAsTooltip}
       title={title}
     >
       {failure ? (

@@ -51,6 +51,7 @@ export function McpAllowlistSection() {
   return (
     <ControlsSection
       description="With the allowlist on, Bots can only call tools on the MCP servers approved here, and people can only add a server by its address once it's approved. Calls to any other server are refused."
+      descriptionAsTooltip
       title="MCP servers"
     >
       {({ data, setSetting, saving }) => {
@@ -97,8 +98,8 @@ export function McpAllowlistSection() {
                   </div>
                   <ItemDescription className="line-clamp-none">
                     {mcpAllowlist.enabled
-                      ? "On. Bots can only call tools on the servers approved below."
-                      : "Off. Bots can use any registered server they have access to."}
+                      ? "On · only approved servers"
+                      : "Off · any registered server"}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>

@@ -251,6 +251,7 @@ export function PeopleProposalsSection() {
       <PageSection
         title="From people's recordings"
         description="Approve a skill to publish it to the Bots of the person who taught it."
+        descriptionAsTooltip
       >
         <GroupedListSkeleton
           label="Loading skills from people's recordings"
@@ -281,6 +282,7 @@ export function PeopleProposalsSection() {
     <PageSection
       title="From people's recordings"
       description="Approve a skill to publish it to the Bots of the person who taught it."
+      descriptionAsTooltip
     >
       {people.isPending ? (
         <LoadingRows label="Loading skills from people's recordings" rows={2} />
@@ -422,6 +424,7 @@ export function SharingRequestsSection() {
     <PageSection
       title="Sharing requests"
       description="Approve a request to open a skill to every Bot."
+      descriptionAsTooltip
     >
       {settings.error ? (
         <SettingsError message={settings.error.message} />

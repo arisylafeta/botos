@@ -97,6 +97,7 @@ export function ProviderSection() {
   return (
     <PageSection
       description="Built-in Bots and the framework picked at setup run on models from this provider."
+      descriptionAsTooltip
       title="Connected"
     >
       {available.isPending ? (
@@ -253,6 +254,7 @@ export function ModelChoiceSection() {
           ? `People can pick any model your provider lists, and its thinking level, in each conversation. Bots run on ${data.default} until somebody picks another.`
           : `People pick among the models you allow below, and their thinking level, in each conversation. Until you allow one, every conversation runs on ${data.default}.`
       }
+      descriptionAsTooltip
       title="In conversations"
     >
       {loadingAllowed ? (
@@ -313,6 +315,7 @@ export function ModelAllowlistSection() {
   return (
     <ControlsSection
       description="The models people may pick in each conversation. With Only allowed models on, a Bot on any other model is refused before it runs, and a remote Bot's own model is checked too."
+      descriptionAsTooltip
       title="Allowed models"
     >
       {({ data, setSetting, saving }) => {
@@ -328,8 +331,8 @@ export function ModelAllowlistSection() {
                   <ItemTitle>Only allowed models</ItemTitle>
                   <ItemDescription className={surface.phoneWrap}>
                     {modelAllowlist.enabled
-                      ? "Bots can only run on the models listed below."
-                      : "Off. Runs on other models, a remote Bot's own included, aren't refused."}
+                      ? "On · only listed models run"
+                      : "Off · any model can run"}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
@@ -617,6 +620,7 @@ export function ModelUsageSection({ team }: { team: boolean }) {
           ? "Runs on each model in the last 30 days, including runs the allowlist refused."
           : "Runs on each model in the last 30 days."
       }
+      descriptionAsTooltip
       title="Usage"
     >
       {usage.isPending ? (

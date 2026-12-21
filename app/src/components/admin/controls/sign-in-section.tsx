@@ -1,12 +1,11 @@
-import { IconFingerprint, IconShieldLock } from "@tabler/icons-react";
 import { PageRows } from "@/components/layout/page-shell";
+import { InfoTip } from "@/components/liquid";
 import { CodeChip, StatusPill } from "@/components/manage/liquid-parts";
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -17,7 +16,7 @@ import { ControlsSection } from "./controls-section";
 /**
  * What the directory deactivating somebody does. Where everybody has an organization of their own
  * and may create others (`canCreate`, the server's verdict), it ends their membership of this
- * organization alone; where OpenBot keeps one, it ends their access to OpenBot.
+ * organization alone; where Supabots keeps one, it ends their access to Supabots.
  */
 function deprovisioning(severalOrganizations: boolean): string {
   return severalOrganizations
@@ -25,32 +24,33 @@ function deprovisioning(severalOrganizations: boolean): string {
     : "Deprovisioning ends sessions, blocks the address, retires connector credentials and stops their computers.";
 }
 
-/** Admin, Identity providers: whether SSO is the only way in, and directory provisioning. */
+/**
+ * Admin, Identity providers: whether SSO is the only way in, and directory provisioning.
+ *
+ * Two homogeneous rows, so no leading icon squares: the titles say what each is. The longer
+ * explanations (the emergency way in, how SCIM is wired up) sit behind a `?` beside the title they
+ * explain, and each row keeps only its one-line state.
+ */
 export function SignInSection() {
   const severalOrganizations = useOrganizationChoices()?.canCreate === true;
   return (
-    <ControlsSection
-      description={
-        <>
-          Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> can always use
-          social sign-in as an emergency way in. Each of those sign-ins shows in
-          Activity.
-        </>
-      }
-      title="Sign-in"
-    >
+    <ControlsSection title="Sign-in">
       {({ data, setSetting, saving }) => (
         <PageRows>
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconShieldLock />
-            </ItemMedia>
             <ItemContent>
-              <ItemTitle>Require SSO</ItemTitle>
+              <ItemTitle className="gap-1">
+                Require SSO
+                <InfoTip label="About the emergency way in">
+                  Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> can
+                  always use social sign-in as an emergency way in. Each of
+                  those sign-ins shows in Activity.
+                </InfoTip>
+              </ItemTitle>
               <ItemDescription>
                 {data.settings.ssoRequired
-                  ? "People can only sign in through a registered SAML or OpenID Connect provider."
-                  : "People can also sign in with Google, Microsoft or Okta."}
+                  ? "Only through a registered SAML or OIDC provider."
+                  : "Google, Microsoft and Okta also allowed."}
               </ItemDescription>
             </ItemContent>
             <ItemActions className="max-sm:self-start max-sm:pt-0.5">
@@ -66,16 +66,30 @@ export function SignInSection() {
           </Item>
           <Separator />
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconFingerprint />
-            </ItemMedia>
-            <ItemContent>
+            <ItemContent className="min-w-0">
               {/*
                * Read-only: it follows the environment, so it is a status and not a switch. On the
                * title's line, where it does not take a column from the sentence under it.
                */}
               <ItemTitle className="w-full justify-between">
-                SCIM provisioning
+                <span className="flex items-center gap-1">
+                  SCIM provisioning
+                  <InfoTip label="About SCIM provisioning">
+                    {data.scim.configured ? (
+                      <>
+                        Point your directory at the base URL with the{" "}
+                        <CodeChip>SCIM_BEARER_TOKEN</CodeChip> bearer token.{" "}
+                        {deprovisioning(severalOrganizations)}
+                      </>
+                    ) : (
+                      <>
+                        Set <CodeChip>SCIM_BEARER_TOKEN</CodeChip> to accept
+                        provisioning from Okta, Entra or another directory.{" "}
+                        {deprovisioning(severalOrganizations)}
+                      </>
+                    )}
+                  </InfoTip>
+                </span>
                 <StatusPill
                   dot={data.scim.configured}
                   tone={data.scim.configured ? "success" : "neutral"}
@@ -83,24 +97,18 @@ export function SignInSection() {
                   {data.scim.configured ? "On" : "Not set up"}
                 </StatusPill>
               </ItemTitle>
-              <ItemDescription className="line-clamp-none leading-relaxed">
+              <ItemDescription className="truncate">
                 {data.scim.configured ? (
-                  <>
-                    Directory base URL{" "}
-                    {data.scim.baseUrl ? (
-                      <CodeChip>{data.scim.baseUrl}</CodeChip>
-                    ) : (
-                      <>
-                        (set <CodeChip>BETTER_AUTH_URL</CodeChip>)
-                      </>
-                    )}{" "}
-                    with the <CodeChip>SCIM_BEARER_TOKEN</CodeChip> bearer
-                    token. {deprovisioning(severalOrganizations)}
-                  </>
+                  data.scim.baseUrl ? (
+                    <CodeChip>{data.scim.baseUrl}</CodeChip>
+                  ) : (
+                    <>
+                      Set <CodeChip>BETTER_AUTH_URL</CodeChip> for the base URL.
+                    </>
+                  )
                 ) : (
                   <>
-                    Set <CodeChip>SCIM_BEARER_TOKEN</CodeChip> to accept
-                    provisioning from Okta, Entra or another directory.
+                    Set <CodeChip>SCIM_BEARER_TOKEN</CodeChip> to turn on.
                   </>
                 )}
               </ItemDescription>

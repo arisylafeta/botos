@@ -1,15 +1,6 @@
-import {
-  IconBan,
-  IconChevronRight,
-  IconCircleCheck,
-  IconFlask,
-  IconListSearch,
-  IconPlus,
-  IconShieldX,
-} from "@tabler/icons-react";
+import { IconChevronRight, IconPlus, IconShieldX } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PrimaryButton } from "@/components/liquid";
 import {
   BoundariesNotSetUp,
   boundariesNotSetUp,
@@ -24,6 +15,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { PrimaryButton } from "@/components/liquid";
 import { InlineNotice } from "@/components/manage/liquid-parts";
 import {
   Item,
@@ -74,7 +66,11 @@ function BoundariesPage() {
 
   if (!policy) {
     return (
-      <PageShell description={DESCRIPTION} title="Boundaries">
+      <PageShell
+        description={DESCRIPTION}
+        descriptionAsTooltip
+        title="Boundaries"
+      >
         {/* The rows' shape until the policy is known: a rule list that guesses is worse than a wait. */}
         {boundariesNotSetUp(stored.error) ? (
           <BoundariesNotSetUp />
@@ -102,6 +98,7 @@ function BoundariesPage() {
     <PageShell
       action={policy.deny.length === 0 ? undefined : addRule}
       description={DESCRIPTION}
+      descriptionAsTooltip
       title="Boundaries"
     >
       <PageSection title="Bots may never">
@@ -150,18 +147,18 @@ function BoundariesPage() {
         )}
       </PageSection>
 
-      <PageSection title="How rules apply">
+      <PageSection
+        info="Trial mode lets matching actions through and records them in Activity, so you can see what a rule catches before it stops anything. Allow rules are checked after the list above."
+        title="How rules apply"
+      >
         <PageRows>
           <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconFlask />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Trial mode</ItemTitle>
               <ItemDescription className="line-clamp-none">
                 {trial
-                  ? "On. A matching action goes ahead and is recorded in Activity, so you can see what a rule catches before it stops anything."
-                  : "Off. A matching action is stopped, and the Bot is told which rule stopped it."}
+                  ? "On · matches are recorded, not stopped"
+                  : "Off · matching actions are stopped"}
               </ItemDescription>
             </ItemContent>
             <ItemActions className="max-sm:self-start max-sm:pt-0.5">
@@ -183,15 +180,9 @@ function BoundariesPage() {
             render={(props) => <Link {...props} to="/admin/audit" />}
             size="sm"
           >
-            <ItemMedia variant="icon">
-              <IconListSearch />
-            </ItemMedia>
             <ItemContent>
               <ItemTitle>Stopped actions</ItemTitle>
-              <ItemDescription className="max-sm:line-clamp-none">
-                In Activity, choose Blocked to see every action a rule stopped
-                and which rule it was.
-              </ItemDescription>
+              <ItemDescription>Filter Activity by Blocked</ItemDescription>
             </ItemContent>
             <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
           </Item>
@@ -202,9 +193,6 @@ function BoundariesPage() {
            * in configuration needs to see that here rather than wonder why every action is refused.
            */}
           <Item size="sm">
-            <ItemMedia variant="icon">
-              {policy.allow.length === 0 ? <IconBan /> : <IconCircleCheck />}
-            </ItemMedia>
             <ItemContent className="min-w-0">
               <ItemTitle>Everything else</ItemTitle>
               <ItemDescription
@@ -214,9 +202,9 @@ function BoundariesPage() {
                 )}
               >
                 {allowsEverythingElse
-                  ? "Allowed. A Bot can do anything no rule above stops, within its own permissions."
+                  ? "Allowed, within each Bot's permissions"
                   : policy.allow.length === 0
-                    ? "Nothing else is allowed. Every action is refused."
+                    ? "Refused · nothing else is allowed"
                     : `Only what these allow: ${policy.allow.join(" · ")}`}
               </ItemDescription>
             </ItemContent>

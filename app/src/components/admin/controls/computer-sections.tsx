@@ -1,11 +1,4 @@
-import {
-  IconBuilding,
-  IconChevronRight,
-  IconHourglassLow,
-  IconPlayerStop,
-  IconPlus,
-  IconUsersGroup,
-} from "@tabler/icons-react";
+import { IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { PageRows } from "@/components/layout/page-shell";
@@ -31,7 +24,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
@@ -59,9 +51,9 @@ import {
   type NetworkPolicy,
   type NetworkScopeKind,
 } from "@/lib/enterprise/queries";
-import { cn } from "@/lib/utils";
 import { MISSING_TEAM, teamName } from "@/lib/teams/names";
 import { type TeamSummary, teamListQueryOptions } from "@/lib/teams/queries";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { ControlsSection } from "./controls-section";
 import {
@@ -119,6 +111,7 @@ export function InactiveComputersSection() {
   return (
     <ControlsSection
       description="Stopping a computer ends its running Bots and keeps its disk. The Bot gets a fresh computer next session. To stop one person's computers, go to People."
+      descriptionAsTooltip
       title="Idle computers"
     >
       {({ data, setSetting }) => (
@@ -130,9 +123,6 @@ export function InactiveComputersSection() {
               }
               size="sm"
             >
-              <ItemMedia variant="icon">
-                <IconHourglassLow />
-              </ItemMedia>
               <ItemContent>
                 <ItemTitle>Stop inactive computers</ItemTitle>
                 <ItemDescription>
@@ -168,6 +158,7 @@ export function NetworkSection() {
   return (
     <ControlsSection
       description="Control where Bot computers can connect. Changes apply within seconds without a restart. Team policies override the organization’s policy unless it is locked."
+      descriptionAsTooltip
       title="Network"
     >
       {({ data }) => <NetworkPolicies data={data} />}
@@ -219,9 +210,6 @@ function NetworkPolicies({ data }: { data: EnterpriseOverview }) {
           }
           size="sm"
         >
-          <ItemMedia variant="icon">
-            <IconBuilding />
-          </ItemMedia>
           <ItemContent>
             <ItemTitle>Organization</ItemTitle>
             <ItemDescription>
@@ -249,9 +237,6 @@ function NetworkPolicies({ data }: { data: EnterpriseOverview }) {
               }
               size="sm"
             >
-              <ItemMedia variant="icon">
-                <IconUsersGroup />
-              </ItemMedia>
               <ItemContent>
                 {/* A long team name wraps, and the row is a button, whose words center unless told. */}
                 <ItemTitle className="text-left">{titleOf(policy)}</ItemTitle>
@@ -309,9 +294,6 @@ function SweepNow() {
   const sweep = useMutation(terminateInactiveComputersMutationOptions());
   return (
     <Item size="sm">
-      <ItemMedia variant="icon">
-        <IconPlayerStop />
-      </ItemMedia>
       <ItemContent>
         <ItemTitle>Stop them now</ItemTitle>
         {sweep.error ? (
@@ -322,7 +304,7 @@ function SweepNow() {
           <ItemDescription>
             {sweep.data
               ? `Stopped ${sweep.data.stopped.length}.`
-              : "Stops every computer past the limit, without waiting for the hourly check."}
+              : "Skip the hourly check"}
           </ItemDescription>
         )}
       </ItemContent>
