@@ -254,11 +254,33 @@ export const routeBuildRollupOutputOptions = {
   manualChunks: selectOpenBotManualChunk,
 };
 
+/*
+ * Let the self-contained inline `#boot-shell` paint at 0ms without blocking on the main stylesheet
+ * download. `boot-shell.ts` waits for `link[data-app-css]` to flip to `media="all"` before fading
+ * the shell away, preventing any flash of unstyled content.
+ */
+function nonBlockingBootCss(): Plugin {
+  return {
+    name: "openbot-non-blocking-boot-css",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        return html.replace(
+          /<link rel="stylesheet"([^>]*href="\/assets\/[^"]+\.css"[^>]*)>/g,
+          '<link rel="stylesheet"$1 media="print" onload="this.media=\'all\';this.dataset.loaded=\'1\'" data-app-css><noscript><link rel="stylesheet"$1></noscript>',
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     thisMachineOnly(loadEnv("", path.resolve(__dirname, ".."), "")),
     announceServerPort(apiPort.port),
     nameBootPrefetchClient(),
+    nonBlockingBootCss(),
     tanstackRouter({
       autoCodeSplitting: true,
       codeSplittingOptions: routeCodeSplittingOptions,

@@ -99,11 +99,14 @@
         --boot-rail: var(--sidebar, #f6f6f7);
         --boot-line: rgb(0 0 0 / 7%);
         --boot-fill: rgb(0 0 0 / 4.5%);
+        --boot-fg: rgb(0 0 0 / 84%);
+        --boot-muted: rgb(0 0 0 / 42%);
         position: fixed;
         inset: 0;
         z-index: 9999;
         pointer-events: none;
         display: flex;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
         background: var(--boot-canvas);
         transition: opacity 140ms ease-out;
       }
@@ -116,6 +119,8 @@
         --boot-rail: var(--sidebar, #0a0a0c);
         --boot-line: rgb(255 255 255 / 7%);
         --boot-fill: rgb(255 255 255 / 5%);
+        --boot-fg: rgb(255 255 255 / 88%);
+        --boot-muted: rgb(255 255 255 / 42%);
       }
       html[data-boot-shell="none"] #boot-shell,
       html[data-boot-shell="done"] #boot-shell {
@@ -139,12 +144,13 @@
         gap: 6px;
         height: 32px;
       }
-      #boot-shell .bs-title {
-        width: 44px;
-        height: 10px;
+      #boot-shell .bs-brand {
         margin-right: auto;
-        border-radius: 999px;
-        background: var(--boot-fill);
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.01em;
+        color: var(--boot-fg);
       }
       #boot-shell .bs-head i,
       #boot-shell .bs-bots i {
@@ -181,6 +187,9 @@
         position: absolute;
         left: 50%;
         bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
         width: min(672px, calc(100% - 32px));
         height: 52px;
         transform: translateX(-50%);
@@ -188,10 +197,17 @@
         border: 1px solid var(--boot-line);
         background: var(--boot-fill);
       }
+      #boot-shell .bs-placeholder {
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--boot-muted);
+      }
       /* Home: the composer card in the middle of the canvas, under its heading. */
       html[data-boot-route="home"] #boot-shell .bs-composer {
         top: calc(50% - 219px);
         bottom: auto;
+        align-items: flex-start;
+        padding: 18px 20px;
         height: 120px;
         border-radius: 24px;
       }
@@ -232,12 +248,12 @@
     <!-- The app's frame, drawn before any script arrives. Removed by src/lib/boot-shell.ts. -->
     <div id="boot-shell" aria-hidden="true">
       <div class="bs-rail">
-        <div class="bs-head"><span class="bs-title"></span><i></i><i></i></div>
+        <div class="bs-head"><span class="bs-brand">BotOS</span><i></i><i></i></div>
         <div class="bs-bots"><i></i><i></i></div>
         <div class="bs-list"></div>
       </div>
       <div class="bs-main">
-        <div class="bs-composer"></div>
+        <div class="bs-composer"><span class="bs-placeholder">Ask anything</span></div>
         <div class="bs-tabs"></div>
       </div>
     </div>
@@ -248,7 +264,7 @@
           document.documentElement.dataset.bootShell = "done";
           document.getElementById("boot-shell")?.remove();
         } catch {}
-      }, 8000);
+      }, 15000);
     </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

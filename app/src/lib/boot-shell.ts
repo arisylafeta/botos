@@ -9,8 +9,36 @@
 import { useLayoutEffect } from "react";
 
 const FADE_MS = 160;
+const CSS_READY_FALLBACK_MS = 2000;
 
 let dismissing = false;
+
+function waitForAppCss(then: () => void): void {
+  const pending = Array.from(
+    document.querySelectorAll<HTMLLinkElement>("link[data-app-css]"),
+  ).filter((link) => link.media !== "all" && link.dataset.loaded !== "1");
+  if (pending.length === 0) {
+    then();
+    return;
+  }
+  let finished = false;
+  let remaining = pending.length;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    window.clearTimeout(fallback);
+    then();
+  };
+  const fallback = window.setTimeout(finish, CSS_READY_FALLBACK_MS);
+  const onDone = () => {
+    remaining -= 1;
+    if (remaining <= 0) finish();
+  };
+  for (const link of pending) {
+    link.addEventListener("load", onDone, { once: true });
+    link.addEventListener("error", onDone, { once: true });
+  }
+}
 
 export function dismissBootShell(): void {
   if (dismissing || typeof document === "undefined") return;
@@ -24,11 +52,13 @@ export function dismissBootShell(): void {
     removeBootShell();
     return;
   }
-  shell.style.opacity = "0";
-  window.setTimeout(() => {
-    root.dataset.bootShell = "done";
-    removeBootShell();
-  }, FADE_MS);
+  waitForAppCss(() => {
+    shell.style.opacity = "0";
+    window.setTimeout(() => {
+      root.dataset.bootShell = "done";
+      removeBootShell();
+    }, FADE_MS);
+  });
 }
 
 function removeBootShell(): void {
