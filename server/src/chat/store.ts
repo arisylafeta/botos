@@ -13,6 +13,10 @@ import {
   channels,
   intelligenceChannelMappings,
 } from "../db/schema/core";
+import {
+  sanitizeVaultSecretToolOutput,
+  VAULT_REQUEST_SECRET_TOOL,
+} from "./pause-tools";
 import type {
   ChannelMessageRecord,
   ChannelRunRecord,
@@ -51,6 +55,13 @@ export class ToolOutputForbiddenError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ToolOutputForbiddenError";
+  }
+}
+
+export class ToolOutputInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolOutputInvalidError";
   }
 }
 
@@ -427,10 +438,25 @@ export function createChatStore(database: Database): ChatStore {
           );
         }
 
+        const toolName = part.type.slice("tool-".length);
+        let safeOutput = input.output;
+        if (toolName === VAULT_REQUEST_SECRET_TOOL) {
+          const sanitized = sanitizeVaultSecretToolOutput(
+            input.output,
+            part.input,
+          );
+          if (!sanitized) {
+            throw new ToolOutputInvalidError(
+              "Invalid vault_request_secret tool output.",
+            );
+          }
+          safeOutput = sanitized;
+        }
+
         parts[partIndex] = {
           ...part,
           state: "output-available",
-          output: input.output,
+          output: safeOutput,
         };
 
         let updatedRun: typeof channelRuns.$inferSelect | undefined;

@@ -1408,6 +1408,35 @@ export function createApp(
     },
   );
 
+  app.post("/api/vault/secrets", requireUser, async (context) => {
+    const denied = requireAdmin(context);
+    if (denied) {
+      return denied;
+    }
+    if (!credentialService) {
+      return context.json(
+        { error: "Credential storage is not configured." },
+        503,
+      );
+    }
+
+    const body = await context.req.json().catch(() => null);
+    const input = vaultSecretInput(body, context.var.actor.id);
+    if (!input) {
+      return context.json({ error: "Vault secret input is invalid." }, 400);
+    }
+
+    const saved = await credentialService.create(input);
+    return context.json(
+      {
+        id: saved.id,
+        credentialId: saved.id,
+        keyName: saved.keyId,
+        provider: saved.provider,
+      },
+      201,
+    );
+  });
   app.get("/api/admin/credentials", requireUser, async (context) => {
     const denied = requireAdmin(context);
     if (denied) {
@@ -2443,6 +2472,55 @@ function credentialInput(
     keyId: body.keyId.trim(),
     metadata: body.metadata as Record<string, unknown>,
     plaintext: body.plaintext,
+    actorUserId,
+  };
+}
+
+function vaultSecretInput(
+  value: unknown,
+  actorUserId: string,
+): CredentialInput | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const body = value as Record<string, unknown>;
+  const keyName = typeof body.keyName === "string" ? body.keyName.trim() : "";
+  const secretValue = typeof body.value === "string" ? body.value : "";
+  if (
+    !keyName ||
+    keyName.length > 128 ||
+    /[\s\p{C}]/u.test(keyName) ||
+    !secretValue
+  ) {
+    return null;
+  }
+
+  const rawProvider =
+    typeof body.provider === "string" ? body.provider.trim() : "";
+  if (rawProvider.length > 128) {
+    return null;
+  }
+  const provider = rawProvider || "custom";
+
+  const label =
+    typeof body.label === "string" && body.label.trim()
+      ? body.label.trim().slice(0, 200)
+      : undefined;
+  const description =
+    typeof body.description === "string" && body.description.trim()
+      ? body.description.trim().slice(0, 500)
+      : undefined;
+
+  return {
+    kind: "connector",
+    provider,
+    keyId: keyName,
+    metadata: {
+      source: "vault_request_secret",
+      ...(label ? { label } : {}),
+      ...(description ? { description } : {}),
+    },
+    plaintext: secretValue,
     actorUserId,
   };
 }
