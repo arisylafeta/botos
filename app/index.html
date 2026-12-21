@@ -305,34 +305,100 @@
         justify-content: flex-start;
         align-items: stretch;
         padding: 0;
+        overflow: hidden;
       }
-      #boot-shell .bs-ws-bar {
+      /* Mirrors PageColumn + PageHeader + PageSection + PageRows (40rem / 640px Settings layout). */
+      #boot-shell .bs-page {
         display: none;
-        height: 52px;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 24px;
-        border-bottom: 1px solid var(--boot-line);
+        width: 100%;
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 60px 20px 24px;
+        flex-direction: column;
       }
-      #boot-shell .bs-ws-bar b {
-        width: 84px;
-        height: 14px;
-        border-radius: 999px;
-        background: var(--boot-fill);
-      }
-      #boot-shell .bs-ws-bar s {
-        width: 96px;
-        height: 30px;
-        border-radius: 999px;
-        background: var(--boot-fill);
-        text-decoration: none;
-      }
-      html[data-boot-route="workspace"] #boot-shell .bs-ws-bar {
+      html[data-boot-route="workspace"] #boot-shell .bs-page {
         display: flex;
       }
       html[data-boot-route="workspace"] #boot-shell .bs-composer {
         display: none;
       }
+      #boot-shell .bs-page-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 36px;
+        gap: 16px;
+      }
+      #boot-shell .bs-page-head b {
+        width: 118px;
+        height: 22px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-page-head s {
+        width: 102px;
+        height: 32px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+        text-decoration: none;
+      }
+      #boot-shell .bs-page-sub {
+        width: 64%;
+        height: 13px;
+        margin-top: 10px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-page-sec {
+        width: 112px;
+        height: 12px;
+        margin-top: 28px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-page-card {
+        margin-top: 12px;
+        border-radius: 12px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+        overflow: hidden;
+      }
+      #boot-shell .bs-page-row {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 54px;
+        padding: 0 14px;
+      }
+      #boot-shell .bs-page-row + .bs-page-row::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 52px;
+        right: 14px;
+        height: 1px;
+        background: var(--boot-line);
+      }
+      #boot-shell .bs-page-row i {
+        width: 26px;
+        height: 26px;
+        flex: none;
+        border-radius: 8px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-page-row .bs-lines b {
+        width: 34%;
+        height: 10px;
+      }
+      #boot-shell .bs-page-row .bs-lines s {
+        width: 58%;
+        height: 9px;
+      }
+      #boot-shell .bs-page-row:nth-of-type(2) .bs-lines b { width: 42%; }
+      #boot-shell .bs-page-row:nth-of-type(2) .bs-lines s { width: 48%; }
+      #boot-shell .bs-page-row:nth-of-type(3) .bs-lines b { width: 28%; }
+      #boot-shell .bs-page-row:nth-of-type(3) .bs-lines s { width: 64%; }
       #boot-shell .bs-hero-title {
         display: none;
         width: 196px;
@@ -428,6 +494,12 @@
         html[data-boot-route="home"] #boot-shell .bs-main {
           padding: 0 32px 64px;
         }
+        #boot-shell .bs-page {
+          padding: 36px 32px 24px;
+        }
+        html[data-boot-sidebar="collapsed"] #boot-shell .bs-page {
+          padding-top: 76px;
+        }
         #boot-shell .bs-hero-title {
           height: 28px;
           margin-bottom: 32px;
@@ -469,7 +541,16 @@
         </div>
       </div>
       <div class="bs-main">
-        <div class="bs-ws-bar"><b></b><s></s></div>
+        <div class="bs-page">
+          <div class="bs-page-head"><b></b><s></s></div>
+          <div class="bs-page-sub"></div>
+          <div class="bs-page-sec"></div>
+          <div class="bs-page-card">
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+          </div>
+        </div>
         <div class="bs-hero-title"></div>
         <div class="bs-composer">
           <div class="bs-composer-bar">
