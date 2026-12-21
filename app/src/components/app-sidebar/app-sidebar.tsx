@@ -22,6 +22,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
+import { SupabotsMark } from "@/components/brand/supabots-mark";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { BrandName } from "@/components/edition/brand-name";
 import {
@@ -1023,6 +1024,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
+                  <SupabotsMark className="size-[22px]! shrink-0" size={22} />
                   <BrandName>{appConfig.brand.productName}</BrandName>
                 </Link>
               )}

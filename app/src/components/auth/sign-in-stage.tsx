@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import AgentOrb from "@/components/agents/orb/agent-orb";
+import { SupabotsMark } from "@/components/brand/supabots-mark";
 import { appConfig } from "@/lib/generated/application-config";
 import { BotCrew } from "./bot-crew";
 import "./sign-in-stage.css";
@@ -36,7 +36,7 @@ export function SignInStage({
       <div className="pointer-events-none relative z-20 mx-auto flex min-h-svh w-full max-w-[1360px] flex-col px-5 pb-10 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-16 lg:px-14 lg:pb-0">
         <div className="flex flex-col">
           <div className="pointer-events-auto flex h-16 items-center gap-2.5 lg:h-24">
-            <AgentOrb size="24px" />
+            <SupabotsMark className="shrink-0" size={24} />
             <span className="font-semibold text-[15px] tracking-[-0.01em]">
               {productName}
             </span>
