@@ -61,6 +61,7 @@ export type ThreadAccess = {
 };
 
 export type StartRunInput = {
+  id?: string;
   threadId: string;
   agentId: string;
   actorUserId: string | null;
@@ -117,6 +118,12 @@ function isPgUniqueViolation(error: unknown, depth = 0): boolean {
   const record = error as { code?: unknown; errno?: unknown; cause?: unknown };
   if (record.code === "23505" || record.errno === "23505") return true;
   return isPgUniqueViolation(record.cause, depth + 1);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -239,6 +246,7 @@ export function createChatStore(database: Database): ChatStore {
         const [inserted] = await database
           .insert(channelRuns)
           .values({
+            ...(input.id && isUuid(input.id) ? { id: input.id } : {}),
             threadId: input.threadId,
             agentId: input.agentId,
             actorUserId: input.actorUserId,

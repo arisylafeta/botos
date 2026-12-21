@@ -1,11 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { IntelligenceAgentRunner } from "@copilotkit/runtime/v2";
+import type { BaseEvent, RunAgentInput } from "@ag-ui/client";
 import { workOwner } from "@openbot/shared/work-owner";
 import { eq, inArray } from "drizzle-orm";
+import { Observable } from "rxjs";
 import { type AuditStore, handoffInitiator } from "../audit";
 import type { GroupConversations } from "../channels/group";
 import type { ChannelStore } from "../channels/routes";
 import type { ThreadIdentity } from "../channels/thread-identity";
+import { streamAgentEvents } from "../chat/headless-turn";
+import { toAgUiMessages } from "../chat/pause-tools";
+import { runChannelTurn } from "../chat/runner";
+import { type ChatStore, RunAlreadyActiveError } from "../chat/store";
+import type { StreamBus } from "../chat/stream-bus";
+import type {
+  ChannelMessagePart,
+  ChannelMessageRole,
+  RunContext,
+} from "../chat/types";
 import type { DeploymentConfig } from "../config";
 import type { mountCopilotRuntime } from "../copilot";
 import type { Database } from "../db/client";
@@ -106,7 +117,10 @@ export async function startHandoffDelivery(deps: {
   database: Database;
   bootAuditStore: AuditStore;
   actorFor: (ownerUserId: string) => Promise<AgentActor>;
-  copilotRuntime: ReturnType<typeof mountCopilotRuntime>;
+  copilotRuntime: Pick<ReturnType<typeof mountCopilotRuntime>, "agentFor">;
+  chatStore: ChatStore;
+  chatStreamBus: StreamBus;
+  chatWorkerId: string;
   threadIdentity: ThreadIdentity;
   groupConversations: GroupConversations;
   channelStore: ChannelStore;
@@ -117,11 +131,15 @@ export async function startHandoffDelivery(deps: {
     bootAuditStore,
     actorFor,
     copilotRuntime,
+    chatStore,
+    chatStreamBus,
+    chatWorkerId,
     threadIdentity,
     groupConversations,
     channelStore,
   } = deps;
   const productTelemetry = deps.productTelemetry;
+  const workByRunId = new Map<string, HandoffWork>();
   const runner = createHandoffRunner({
     queue: createWorkQueue(database),
     owner: workOwner("handoff"),
@@ -136,15 +154,19 @@ export async function startHandoffDelivery(deps: {
     onSettled: (work) => channelStore.signalWork(work.threadId),
     answerGone: answerGoneFrom(database),
     delivery: createHandoffDelivery({
+      prepareRunInput: async (input, work) => {
+        workByRunId.set(input.runId, work);
+        return productTelemetry
+          ? productHandoffInput(
+              productTelemetry,
+              input,
+              work.actorId,
+              work.runId,
+            )
+          : input;
+      },
       ...(productTelemetry
         ? {
-            prepareRunInput: (input, work) =>
-              productHandoffInput(
-                productTelemetry,
-                input,
-                work.actorId,
-                work.runId,
-              ),
             onKnownStop: productTelemetry.stopKnown,
             analyticsContextFor: (run, work) =>
               productHandoffAnalyticsContext(
@@ -174,9 +196,43 @@ export async function startHandoffDelivery(deps: {
           initiator: handoffInitiator(fromBotId, initiator),
         });
       },
-      history: copilotRuntime.history,
-      lock: copilotRuntime.threadLock,
-      recordStopFor: copilotRuntime.stopRecorder,
+      history: async ({ threadId }) =>
+        toAgUiMessages(await chatStore.listMessages(threadId)),
+      lock: {
+        acquire: async ({ threadId, runId, userId, agentId }) => {
+          try {
+            const started = await chatStore.startRun({
+              id: runId,
+              threadId,
+              agentId,
+              actorUserId: userId,
+              workerId: chatWorkerId,
+            });
+            return { runId: started.id };
+          } catch (error) {
+            if (error instanceof RunAlreadyActiveError) return null;
+            throw error;
+          }
+        },
+        renew: async ({ runId }) => {
+          const ok = await chatStore.heartbeatRun(runId, chatWorkerId);
+          if (!ok) {
+            const err = new Error(
+              "Handoff run lock is no longer held.",
+            ) as Error & {
+              status: number;
+            };
+            err.name = "PlatformRequestError";
+            err.status = 409;
+            throw err;
+          }
+        },
+        release: async ({ runId }) => {
+          await chatStore
+            .finishRunCas(runId, "failed", "Released before run finished.")
+            .catch(() => {});
+        },
+      },
       /*
        * A scratch thread of the addressed Bot's own, one per hop.
        *
@@ -223,12 +279,136 @@ export async function startHandoffDelivery(deps: {
       // Who answered, for another Bot's answer in the conversation a forward hop quotes.
       botNames: botNamesFrom(database),
       newRunId: () => randomUUID(),
-      // The same address and the same token the runtime uses. Assembling either from configuration
-      // produced a runner every join was refused for, because the thread's active run is a lock the
-      // platform issues rather than something an API key can claim.
-      runner: new IntelligenceAgentRunner(
-        copilotRuntime.runnerConnection(),
-      ) as never,
+      // Unified Pi + Postgres + StreamBus turn pipeline for bot-to-bot handoffs.
+      runner: {
+        run: ({ threadId, agent, input, persistedInputMessages }) => {
+          const runInput = input as RunAgentInput;
+          const runId = runInput.runId;
+          const work = workByRunId.get(runId);
+          workByRunId.delete(runId);
+          const rawInitiator = handoffInitiator(
+            work?.fromBotId ?? "unknown",
+            work?.initiator,
+          );
+          const initiator: Extract<
+            RunContext,
+            { kind: "handoff" }
+          >["initiator"] =
+            rawInitiator.kind === "handoff"
+              ? rawInitiator
+              : {
+                  kind: "handoff",
+                  id: work?.fromBotId ?? "unknown",
+                  origin: rawInitiator,
+                };
+          const ctx: RunContext = {
+            kind: "handoff",
+            threadId,
+            agentId: work?.toBotId ?? agent.agentId ?? "unknown",
+            fromAgentId: work?.fromBotId ?? "unknown",
+            handoffDepth: work?.depth ?? 1,
+            sourceThreadId: work?.threadId ?? threadId,
+            sourceRunId: work?.runId,
+            parentRunId: work?.runId,
+            actorUserId: work?.actorId ?? null,
+            initiator,
+            ...(work?.initiator ? { origin: work.initiator } : {}),
+          };
+
+          return new Observable<BaseEvent>((subscriber) => {
+            const abortController = new AbortController();
+            void (async () => {
+              const priorRecords = await chatStore.listMessages(threadId);
+              if (persistedInputMessages?.length) {
+                for (const raw of persistedInputMessages) {
+                  if (!raw || typeof raw !== "object") continue;
+                  const msg = raw as {
+                    id?: unknown;
+                    role?: unknown;
+                    content?: unknown;
+                  };
+                  const role = msg.role;
+                  if (
+                    role !== "user" &&
+                    role !== "assistant" &&
+                    role !== "system"
+                  ) {
+                    continue;
+                  }
+                  const parts: ChannelMessagePart[] = [
+                    {
+                      type: "text",
+                      text: typeof msg.content === "string" ? msg.content : "",
+                      state: "done",
+                    },
+                  ];
+                  await chatStore.appendMessage({
+                    id: typeof msg.id === "string" ? msg.id : randomUUID(),
+                    threadId,
+                    runId,
+                    role: role as ChannelMessageRole,
+                    parts,
+                  });
+                }
+              }
+
+              const result = await runChannelTurn(
+                ctx,
+                {
+                  runId,
+                  workerId: chatWorkerId,
+                  messages: priorRecords,
+                  abortController,
+                },
+                {
+                  store: chatStore,
+                  streamBus: chatStreamBus,
+                  resolveExecution: async ({ signal }) => ({
+                    kind: "ag_ui_events" as const,
+                    events: {
+                      async *[Symbol.asyncIterator]() {
+                        const stream = streamAgentEvents({
+                          agent,
+                          runInput,
+                          signal,
+                          onWaiting: () => {},
+                          chunks: [],
+                        });
+                        for await (const event of stream) {
+                          subscriber.next(event as unknown as BaseEvent);
+                          yield event;
+                        }
+                      },
+                    },
+                  }),
+                },
+              );
+              if (result.status === "failed") {
+                subscriber.error(
+                  new Error(result.error ?? "Handoff turn failed."),
+                );
+                return;
+              }
+              subscriber.complete();
+            })().catch((error: unknown) => {
+              subscriber.error(error);
+            });
+
+            return () => {
+              if (!abortController.signal.aborted) {
+                abortController.abort(
+                  new Error("Handoff subscription closed."),
+                );
+              }
+            };
+          });
+        },
+        stop: async ({ threadId, runId }) => {
+          chatStreamBus.cancel(threadId, runId, "Handoff stopped.");
+          await chatStore.finishRunCas(runId, "stopped").catch(() => {});
+          return true;
+        },
+      },
     }),
   });
 

@@ -1,9 +1,6 @@
 import { join } from "node:path";
 import type { AbstractAgent, Message, RunAgentInput } from "@ag-ui/client";
-import {
-  CopilotKitIntelligence,
-  IntelligenceAgentRunner,
-} from "@copilotkit/runtime/v2";
+import { CopilotKitIntelligence } from "@copilotkit/runtime/v2";
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { workOwner } from "@openbot/shared/work-owner";
@@ -11,7 +8,7 @@ import {
   type HeadlessTool,
   HeadlessToolsMiddleware,
 } from "@openbot/toolkit/headless-tools";
-import { createTurnRunner } from "@openbot/toolkit/run-turn";
+import { createChatTurnRunner } from "./chat/headless-turn";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
@@ -2197,20 +2194,21 @@ const buildAgentFor = async ({
   }
   return agent;
 };
-const routineAgentRunner = new IntelligenceAgentRunner({
-  url: routineIntelligence.ɵgetRunnerWsUrl(),
-  authToken: routineIntelligence.ɵgetRunnerAuthToken(),
-});
+const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+const chatStore = createChatStore(database);
+const chatStreamBus = new InMemoryRunHub();
 
 const routineRunner = createRoutineRunner({
   routineStore,
   channelStore,
-  runTurn: createTurnRunner({
+  runTurn: createChatTurnRunner({
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "routine",
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     components: componentCatalog,
     buildAgentFor,
     toolsForTurn: async ({ ownerUserId, agentId, initiator }) => {
@@ -2228,9 +2226,6 @@ const routineRunner = createRoutineRunner({
         ...(signInService ? { signIn: signInService } : {}),
       });
     },
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   }),
 });
 
@@ -2253,16 +2248,15 @@ const routineSweep = startInProcessRoutineSweep({
  */
 const subagents = createSubagents({
   turn: {
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "subagent",
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     toolsForTurn: ({ ownerUserId, agentId, initiator }) =>
       approvalComputerTools(ownerUserId, agentId, initiator),
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   },
   buildAgentFor: (input) => buildAgentFor({ ...input, subagent: true }),
   withdrawApprovals: async (ownerUserId, runId) =>
@@ -2401,8 +2395,9 @@ const responsibilityEngine = createServerResponsibilityEngine({
   productTelemetry,
   database,
   responsibilityStore,
-  routineIntelligence,
-  routineAgentRunner,
+  chatStore,
+  chatStreamBus,
+  chatWorkerId,
   componentCatalog,
   buildAgentFor,
   actorFor,
@@ -2410,7 +2405,6 @@ const responsibilityEngine = createServerResponsibilityEngine({
   agentProfileStore,
   bootAuditStore,
   signInService,
-  copilotRuntime,
   channelStore,
   // Assigned further down, once delivery is wired.
   notify: (scope, input) => deliveryNotifications(scope, input),
@@ -2438,12 +2432,15 @@ const responsibilityAnswerTurn = ({
     agentId: responsibility.agentId,
     channelId: responsibility.channelId,
   };
-  return createTurnRunner({
+  return createChatTurnRunner({
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "responsibility",
+    channelIdFor: () => responsibility.channelId,
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     components: componentCatalog,
     buildAgentFor: (input) => buildAgentFor({ ...input, initiator }),
     toolsForTurn: async () => {
@@ -2465,9 +2462,6 @@ const responsibilityAnswerTurn = ({
         })),
       ];
     },
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   });
 };
 const responsibilitySweep = repeatAfterEach(async () => {
@@ -2520,19 +2514,17 @@ const executeApprovedAction = createApprovedActionExecutor({
   refusalMarker: REFUSAL_MARKER,
   personInitiator: PERSON_INITIATOR,
 });
-const approvalContinuationRunner = createTurnRunner({
+const approvalContinuationRunner = createChatTurnRunner({
+  store: chatStore,
+  streamBus: chatStreamBus,
+  workerId: chatWorkerId,
   prepareRunInput: prepareProductRunInput,
   onKnownStop: productTelemetry.stopKnown,
   admission: serverTurnAdmission,
-  intelligence: routineIntelligence,
-  runner: routineAgentRunner,
   components: componentCatalog,
   buildAgentFor,
   toolsForTurn: async ({ ownerUserId, agentId, initiator }) =>
     approvalComputerTools(ownerUserId, agentId, initiator),
-  learningContainerForThread: (input) =>
-    copilotRuntime.learning?.containerForThread(input) ??
-    Promise.resolve(undefined),
 });
 /**
  * Conversations with several Bots. Each Bot turn is an ordinary headless AG-UI turn into that Bot's
@@ -2554,12 +2546,14 @@ const groupConversations = createGroupConversations({
     }
     return bots;
   },
-  runTurn: createTurnRunner({
+  runTurn: createChatTurnRunner({
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "group",
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     components: componentCatalog,
     buildAgentFor,
     toolsForTurn: async ({ ownerUserId, agentId, initiator }) => {
@@ -2577,9 +2571,6 @@ const groupConversations = createGroupConversations({
         ...(signInService ? { signIn: signInService } : {}),
       });
     },
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   }),
   caps: config.handoff,
   // The handoff desk's own grant check, read per hop and failing closed.
@@ -2625,13 +2616,8 @@ const approvalSweep = repeatAfterEach(
     // Assigned further down, once delivery is wired.
     notify: (scope, input) => deliveryNotifications(scope, input),
     transcriptHolds: waitForReplyInTranscript({
-      read: async ({ ownerUserId, threadId }) =>
-        (
-          await routineIntelligence.getThreadMessages({
-            threadId,
-            userId: ownerUserId,
-          })
-        ).messages,
+      read: async ({ threadId }) =>
+        toAgUiMessages(await chatStore.listMessages(threadId)),
     }),
   }),
   2_000,
@@ -2645,6 +2631,19 @@ useSlackChannelMembership((input) =>
     ? deliveryProviders.slack.isMember(input)
     : Promise.resolve(false),
 );
+const deliveryTurnRunner = createChatTurnRunner({
+  store: chatStore,
+  streamBus: chatStreamBus,
+  workerId: chatWorkerId,
+  contextKind: "delivery",
+  prepareRunInput: prepareProductRunInput,
+  onKnownStop: productTelemetry.stopKnown,
+  admission: serverTurnAdmission,
+  components: componentCatalog,
+  buildAgentFor,
+  toolsForTurn: async ({ ownerUserId, agentId, initiator }) =>
+    approvalComputerTools(ownerUserId, agentId, initiator),
+});
 const deliveryRouter = createDeliveryRouter({
   store: deliveryStore,
   queue: createWorkQueue(database),
@@ -2667,7 +2666,7 @@ const deliveryRouter = createDeliveryRouter({
     );
     await channelStore.signalBusy(input.threadId, true);
     try {
-      const result = await approvalContinuationRunner({
+      const result = await deliveryTurnRunner({
         ownerUserId: input.ownerUserId,
         routineId: `delivery:${input.runId}`,
         runId: input.runId,
@@ -2761,19 +2760,18 @@ const proactiveEngine = createProactiveEngine({
   ...(editionHasMemory(config.edition) ? { memory: personalMemoryStore } : {}),
   queue: createWorkQueue(database),
   owner: workOwner("proactive"),
-  runTurn: createTurnRunner({
+  runTurn: createChatTurnRunner({
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "proactive",
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     buildAgentFor,
     // Only the run's own tools and refusals: no computer, no components.
     toolsForTurn: (input) => proactiveEngine.toolsForTurn(input),
     turnTimeoutMs: 3 * 60_000,
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   }),
   resolveScope: deliveryScopeFor,
   // The organization's Check-ins switch and per-Bot daily cap, read fresh on every check.
@@ -2817,12 +2815,14 @@ const wakeUpRunner = createWakeUpRunner({
   owner: workOwner("wake-up"),
   actorFor,
   channels: channelStore,
-  runTurn: createTurnRunner({
+  runTurn: createChatTurnRunner({
+    store: chatStore,
+    streamBus: chatStreamBus,
+    workerId: chatWorkerId,
+    contextKind: "routine",
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
-    intelligence: routineIntelligence,
-    runner: routineAgentRunner,
     components: componentCatalog,
     buildAgentFor,
     toolsForTurn: async ({ ownerUserId, agentId, initiator }) => {
@@ -2840,9 +2840,6 @@ const wakeUpRunner = createWakeUpRunner({
         ...(signInService ? { signIn: signInService } : {}),
       });
     },
-    learningContainerForThread: (input) =>
-      copilotRuntime.learning?.containerForThread(input) ??
-      Promise.resolve(undefined),
   }),
   notify: (scope, input) => deliveryNotifications(scope, input),
 });
@@ -2946,6 +2943,9 @@ if (config.handoff.maxDepth > 0 && config.handoff.maxPerRun > 0) {
     bootAuditStore,
     actorFor,
     copilotRuntime,
+    chatStore,
+    chatStreamBus,
+    chatWorkerId,
     threadIdentity,
     groupConversations,
     channelStore,
@@ -3107,10 +3107,6 @@ const identityGithubCallback =
         auditStore: bootAuditStore,
       })
     : undefined;
-
-const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
-const chatStore = createChatStore(database);
-const chatStreamBus = new InMemoryRunHub();
 
 const app = createApp(
   config,

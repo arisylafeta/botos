@@ -1,11 +1,6 @@
 import { productHeadlessBoundary } from "../telemetry/product-boundaries";
 import { buildResponsibilityTurn } from "@openbot/shared/responsibility-turn";
 import type { ComponentCatalog } from "@openbot/toolkit/ports";
-import {
-  createTurnRunner,
-  type IntelligenceLike,
-  type RunnerLike,
-} from "@openbot/toolkit/run-turn";
 import { z } from "zod";
 import { canUseComputer } from "../agents/computer-access";
 import type { AgentProfileStore } from "../agents/profile-store";
@@ -17,9 +12,14 @@ import {
 } from "../approvals/types";
 import type { AuditInitiator, AuditStore } from "../audit";
 import type { ChannelStore } from "../channels/routes";
+import {
+  type ChatTurnRunnerOptions,
+  createChatTurnRunner,
+} from "../chat/headless-turn";
+import type { ChatStore } from "../chat/store";
+import type { StreamBus } from "../chat/stream-bus";
 import type { ComputerGateway } from "../computer/gateway";
 import { createHeadlessComputerTools } from "../computer/headless-tools";
-import type { mountCopilotRuntime } from "../copilot";
 import type { Database } from "../db/client";
 import type { DeliveryScope } from "../delivery/types";
 import { markUntrusted } from "../untrusted-content";
@@ -43,16 +43,16 @@ export function createServerResponsibilityEngine(deps: {
   productTelemetry?: import("../telemetry/product").ProductTelemetry;
   database: Database;
   responsibilityStore: ResponsibilityStore;
-  routineIntelligence: IntelligenceLike;
-  routineAgentRunner: RunnerLike;
+  chatStore: ChatStore;
+  chatStreamBus: StreamBus;
+  chatWorkerId: string;
   componentCatalog: ComponentCatalog;
-  buildAgentFor: Parameters<typeof createTurnRunner>[0]["buildAgentFor"];
+  buildAgentFor: ChatTurnRunnerOptions["buildAgentFor"];
   actorFor: (ownerUserId: string) => Promise<AgentActor>;
   computerGateway: ComputerGateway | undefined;
   agentProfileStore: AgentProfileStore;
   bootAuditStore: AuditStore;
   signInService: Parameters<typeof createHeadlessComputerTools>[0]["signIn"];
-  copilotRuntime: Pick<ReturnType<typeof mountCopilotRuntime>, "learning">;
   channelStore: ChannelStore;
   notify: (
     scope: DeliveryScope,
@@ -64,8 +64,9 @@ export function createServerResponsibilityEngine(deps: {
   const {
     database,
     responsibilityStore,
-    routineIntelligence,
-    routineAgentRunner,
+    chatStore,
+    chatStreamBus,
+    chatWorkerId,
     componentCatalog,
     buildAgentFor,
     actorFor,
@@ -73,7 +74,6 @@ export function createServerResponsibilityEngine(deps: {
     agentProfileStore,
     bootAuditStore,
     signInService,
-    copilotRuntime,
     channelStore,
   } = deps;
   const responsibilityQueue = createWorkQueue(database);
@@ -87,7 +87,12 @@ export function createServerResponsibilityEngine(deps: {
           kind: "responsibility",
           id: context.responsibilityId,
         };
-        const runner = createTurnRunner({
+        const runner = createChatTurnRunner({
+          store: chatStore,
+          streamBus: chatStreamBus,
+          workerId: chatWorkerId,
+          contextKind: "responsibility",
+          channelIdFor: () => context.channelId,
           ...(deps.productTelemetry
             ? {
                 prepareRunInput: productHeadlessBoundary(deps.productTelemetry),
@@ -95,8 +100,6 @@ export function createServerResponsibilityEngine(deps: {
               }
             : {}),
           admission: serverTurnAdmission,
-          intelligence: routineIntelligence,
-          runner: routineAgentRunner,
           components: componentCatalog,
           buildAgentFor: (input) => buildAgentFor({ ...input, initiator }),
           toolsForTurn: async () => {
@@ -142,9 +145,6 @@ export function createServerResponsibilityEngine(deps: {
               })),
             ];
           },
-          learningContainerForThread: (input) =>
-            copilotRuntime.learning?.containerForThread(input) ??
-            Promise.resolve(undefined),
         });
         const saved = context.continuation;
         const snapshot = saved

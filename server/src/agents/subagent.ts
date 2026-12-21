@@ -31,7 +31,10 @@ import {
 } from "@openbot/shared/subagent";
 import type { GrantedTool, ToolExecution } from "@openbot/toolkit/granted-tool";
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import { createTurnRunner } from "@openbot/toolkit/run-turn";
+import {
+  type ChatTurnRunnerOptions,
+  createChatTurnRunner,
+} from "../chat/headless-turn";
 import { z } from "zod";
 import { currentApprovalContext } from "../approvals/types";
 import type { AuditInitiator } from "../audit";
@@ -72,7 +75,7 @@ export type SubagentParent = {
   depth?: number;
 };
 
-type TurnOptions = Parameters<typeof createTurnRunner>[0];
+type TurnOptions = ChatTurnRunnerOptions;
 
 /**
  * The subagent's only message: the task, framed for a run nobody is watching.
@@ -169,8 +172,9 @@ export function createSubagents(options: {
           const threadId = await subagentThreadId(parent.threadId, toolCallId);
           const runId = crypto.randomUUID();
           let agent: AbstractAgent | undefined;
-          const runTurn = createTurnRunner({
+          const runTurn = createChatTurnRunner({
             ...options.turn,
+            contextKind: "subagent",
             buildAgentFor: async (input) => {
               agent = await options.buildAgentFor(input);
               return agent;

@@ -1,5 +1,6 @@
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { isThreadBusy } from "@openbot/toolkit/lease";
+import { RunAlreadyActiveError } from "../chat/store";
 import { BOT_PAUSED_REASON, isBotPaused } from "../agents/lifecycle";
 import type { WorkQueue } from "../work/queue";
 import type { ResponsibilityRunContext, ResponsibilityStore } from "./types";
@@ -189,7 +190,10 @@ export function createResponsibilityEngine(options: {
             )
               report.waiting.push(runId);
             else report.skipped.push(runId);
-          } else if (isThreadBusy(error) && !lostLease) {
+          } else if (
+            (isThreadBusy(error) || error instanceof RunAlreadyActiveError) &&
+            !lostLease
+          ) {
             /*
              * ANOTHER RUN HAS THE CONVERSATION, SO NOTHING RAN. The lock is taken before anything
              * is streamed, and the platform said to try again: the run goes back to queued and the

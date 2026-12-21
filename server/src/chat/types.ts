@@ -56,6 +56,14 @@ type RunContextBase = {
   effort?: string;
   /** Handoff / recursion depth guard carried across agent hops. */
   handoffDepth?: number;
+  /** Group conversation identifier when running inside a multi-bot channel. */
+  groupId?: string;
+  /** Visibility scope (e.g. private/shared/group) for governance attribution. */
+  visibility?: string;
+  /** Parent run identifier when spawned or resumed from another run. */
+  parentRunId?: string;
+  /** Original initiator that started a chain of handoffs or follow-up turns. */
+  origin?: AuditInitiator;
   /** Origin thread/run identifier when spawned from another run. */
   sourceThreadId?: string;
   sourceRunId?: string;
@@ -82,6 +90,12 @@ export type RunContext =
       routineId: string;
       routineRunId?: string;
       initiator: { kind: "routine"; id: string };
+    })
+  | (RunContextBase & {
+      kind: "responsibility";
+      responsibilityId: string;
+      responsibilityRunId?: string;
+      initiator: { kind: "responsibility"; id: string };
     })
   | (RunContextBase & {
       kind: "approval_resume";
