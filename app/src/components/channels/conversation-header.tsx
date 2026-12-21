@@ -27,8 +27,9 @@ export function ConversationHeader({
   /** When set, the centered header pill acts as a button (e.g. toggling the Bot detail pane). */
   onPillClick?: () => void;
   /**
-   * The pill will be a button once what it opens has loaded: draw it as that button (glass, padding
-   * and chevron) from the first frame, inert until then, so it does not swap shape when it arrives.
+   * The pill will be a button once what it opens has loaded: draw it as that button (glass and
+   * padding) from the first frame, inert until then, so it does not swap shape when it arrives. Its
+   * chevron stays folded away until it can actually be pressed.
    */
   pillPending?: boolean;
   pillPressed?: boolean;
@@ -54,21 +55,43 @@ export function ConversationHeader({
             aria-pressed={pillPressed}
             className={cn(
               "h-10 max-w-full pl-1.5! pr-3! font-medium text-sm",
-              onPillClick ? null : "cursor-default",
+              onPillClick ? "group/pill" : "cursor-default",
             )}
             onClick={onPillClick}
             size="sm"
           >
-            <span className="flex min-w-0 items-center gap-2">
-              {children}
-              <IconChevronRight
+            <span className="flex min-w-0 items-center">
+              <span className="flex min-w-0 items-center gap-2">
+                {children}
+              </span>
+              {/*
+               * THE CHEVRON ONLY SHOWS ONCE THE PILL IS REACHED FOR. At rest it takes no room, so the
+               * pill's ends are balanced around the name; on hover or keyboard focus it opens
+               * sideways and the pill grows to say it can be clicked. It stays open while the pane it
+               * toggles is open, turned down, as the one sign of what the press did. Collapsed while
+               * the pill is still pending, so it does not flash before there is anything to open.
+               */}
+              <span
                 aria-hidden="true"
                 className={cn(
-                  "size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
-                  pillPressed && "rotate-90 text-foreground",
+                  "inline-grid shrink-0 grid-cols-[0fr] overflow-hidden opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-none",
+                  onPillClick &&
+                    (pillPressed
+                      ? "ml-1.5 grid-cols-[1fr] opacity-100"
+                      : "group-hover/pill:ml-1.5 group-hover/pill:grid-cols-[1fr] group-hover/pill:opacity-100 group-focus-visible/pill:ml-1.5 group-focus-visible/pill:grid-cols-[1fr] group-focus-visible/pill:opacity-100"),
                 )}
-                stroke={2}
-              />
+                data-slot="conversation-header-chevron"
+              >
+                <span className="min-w-0 overflow-hidden">
+                  <IconChevronRight
+                    className={cn(
+                      "size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none",
+                      pillPressed && "rotate-90 text-foreground",
+                    )}
+                    stroke={2}
+                  />
+                </span>
+              </span>
             </span>
           </SecondaryGlassButton>
         ) : (
