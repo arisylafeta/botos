@@ -22,13 +22,14 @@ export const Route = createFileRoute("/_authed/admin/components/")({
 });
 
 /**
- * The stage a preview is drawn on: the app's own ambient wash, so it follows the theme and the skin.
- * It replaced a pale multicolour artwork that stayed pale in dark mode. The preview's own notice
+ * The stage a preview is drawn on: the quiet tonal inset fill, so it follows the theme and the skin
+ * and sits into the card without a second border. It replaced a pale multicolour artwork that
+ * stayed pale in dark mode. The preview's own notice
  * ("This one is only drawn in a conversation.") is written for that pale artwork, so its colour is
  * set back to a token here.
  */
 const PREVIEW_STAGE =
-  "glass-backdrop relative overflow-hidden rounded-[12px] [&_.text-slate-700]:text-muted-foreground";
+  "liquid-inset relative overflow-hidden rounded-[12px] [&_.text-slate-700]:text-muted-foreground";
 
 /**
  * One tile's shape, for the shimmer and the loaded card alike, so nothing moves when they swap.
@@ -37,14 +38,14 @@ const PREVIEW_STAGE =
 const TILE = "liquid-card flex flex-col gap-3 rounded-[16px] p-1 max-sm:pb-3";
 
 /**
- * The stage inside a tile: an inset with a hairline, so it reads as set into the card in both themes.
+ * The stage inside a tile: a tonal inset with no ring, so it reads as set into the card rather than
+ * as a second bordered box inside it.
  *
  * Not on a phone. A component lays out at the conversation's width and is scaled to fit, which on a
  * 350px tile is too small to read, and a component that is only drawn in a conversation left a
  * 220px tile saying so under every name. Its own page has the preview.
  */
-const TILE_STAGE =
-  "aspect-[16/10] ring-1 ring-hairline ring-inset max-sm:hidden";
+const TILE_STAGE = "aspect-[16/10] max-sm:hidden";
 
 function RouteComponent() {
   const components = useQuery(componentListQueryOptions());
@@ -52,6 +53,7 @@ function RouteComponent() {
   return (
     <PageShell
       description="Choose which components each Bot can display. Published components are available to all Bots by default. Changes and blocked requests appear in Activity."
+      descriptionAsTooltip
       title="UI components"
     >
       {/*

@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { PrimaryButton } from "@/components/liquid";
 import {
   ChangeRows,
   PermissionsPreview,
@@ -11,6 +10,7 @@ import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { saveCapabilityChangesMutationOptions } from "@/lib/capability-changes/mutations";
@@ -91,6 +91,7 @@ function DescribePermissionsPage() {
     <PageShell
       backButton={BACK}
       description="Say who may use what, and your model writes the permission changes. Nothing changes until you save them."
+      descriptionAsTooltip
       title="Describe who can do what"
     >
       <form
@@ -123,7 +124,7 @@ function DescribePermissionsPage() {
           <FieldGroup>
             <DescribeField
               action="Write changes"
-              description="Say in a sentence who may or may not do something, and your model writes the changes from this Supabots' roles and teams. A second reading that never sees your words says what the changes do."
+              description="One sentence on who may or may not do something."
               id="permissions-english"
               label="Describe the change"
               placeholder="Contractors can't use their own computer"

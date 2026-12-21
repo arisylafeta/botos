@@ -122,6 +122,7 @@ function WhatIfPage() {
   return (
     <PageShell
       description="Ask what Supabots would do if a Bot took an action. Every control answers in the order Supabots checks them, and you see which one decides."
+      descriptionAsTooltip
       title="What would happen"
     >
       <form
@@ -152,11 +153,8 @@ function WhatIfPage() {
       </form>
 
       <PageSection
-        description={
-          asked
-            ? "This is how Supabots read your question. Change anything it got wrong, then check it."
-            : "Ask a question above, or set the action yourself."
-        }
+        description={asked ? "Fix anything it misread, then check." : undefined}
+        info="This is how Supabots reads your question. Ask above, or set the action yourself, then check it."
         title="The action"
       >
         {vocabulary.isError ? (
@@ -221,6 +219,7 @@ function WhatIfPage() {
       {checked ? (
         <PageSection
           description="Each control, in the order Supabots checks them."
+          descriptionAsTooltip
           title="What happens"
         >
           <WhatIfResultView result={checked.result} />

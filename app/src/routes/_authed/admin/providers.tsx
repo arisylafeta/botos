@@ -31,6 +31,7 @@ export function ProvidersPage() {
           ? "See which provider serves your Bots' models, and choose which models people may pick. All changes appear in Activity."
           : "See which provider serves your Bots' models and what they ran on."
       }
+      descriptionAsTooltip
       title="Providers"
     >
       <ProviderSection />

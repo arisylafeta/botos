@@ -44,7 +44,7 @@ export function DescribeAllowlist({
   return (
     <DescribeField
       action="Write list"
-      description="Say in a sentence where Bots may connect, and your model writes the list. A second reading that never sees your words says what becomes reachable."
+      description="One sentence on where Bots may connect."
       id="network-description-english"
       label="Describe the allowlist"
       placeholder="Only Salesforce and Google Workspace"

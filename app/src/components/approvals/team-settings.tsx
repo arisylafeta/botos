@@ -1,23 +1,20 @@
 import {
   IconChevronRight,
-  IconCreditCard,
   IconEyeCheck,
-  IconKey,
-  IconLock,
   IconNotes,
-  IconSend,
-  IconShare,
   IconSparkles,
-  IconSpeakerphone,
   IconTerminal2,
-  IconTrash,
   IconUserCog,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
-import { GlassSwitch } from "@/components/liquid";
+import {
+  PageCard,
+  PageRows,
+  PageSection,
+} from "@/components/layout/page-shell";
+import { GlassSwitch, InlineNotice } from "@/components/liquid";
 import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   Item,
@@ -48,31 +45,18 @@ import {
 } from "./rules";
 import { SharedUseRequests } from "./shared-use-requests";
 
-/** The kinds of action Bots ask about by name, in the order members meet them. */
-const ACTION_KIND_ROWS: {
-  kind: ActionKind;
-  title: string;
-  icon: typeof IconSend;
-}[] = [
-  { kind: "sending", title: "Sending to other people", icon: IconSend },
-  { kind: "deleting", title: "Deleting", icon: IconTrash },
-  { kind: "sharing", title: "Sharing", icon: IconShare },
-  {
-    kind: "publishing",
-    title: "Posting and publishing",
-    icon: IconSpeakerphone,
-  },
-  { kind: "payments", title: "Paying and buying", icon: IconCreditCard },
-  {
-    kind: "security_settings",
-    title: "Security and access settings",
-    icon: IconLock,
-  },
-  {
-    kind: "credentials",
-    title: "Passwords and sign-in details",
-    icon: IconKey,
-  },
+/**
+ * The kinds of action Bots ask about by name, in the order members meet them. Seven rows of the
+ * same shape (a title and a select), so no leading icons: the titles are the scan line.
+ */
+const ACTION_KIND_ROWS: { kind: ActionKind; title: string }[] = [
+  { kind: "sending", title: "Sending to other people" },
+  { kind: "deleting", title: "Deleting" },
+  { kind: "sharing", title: "Sharing" },
+  { kind: "publishing", title: "Posting and publishing" },
+  { kind: "payments", title: "Paying and buying" },
+  { kind: "security_settings", title: "Security and access settings" },
+  { kind: "credentials", title: "Passwords and sign-in details" },
 ];
 
 /** What members can do about one kind of action. Open unless the admin closes it. */
@@ -119,9 +103,7 @@ export function TeamApprovalSettings() {
   return (
     <>
       {error ? (
-        <p className="mt-6 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
+        <InlineNotice className="mt-6">{error.message}</InlineNotice>
       ) : null}
       {settings ? (
         <PageSection title="Organization settings">
@@ -216,16 +198,14 @@ export function TeamApprovalSettings() {
       {settings ? (
         <PageSection
           description="Bots ask before these. With Members choose, a member can allow one once, for a conversation, or always. Ask every time leaves only Allow once and Deny."
+          descriptionAsTooltip
           title="Actions that ask first"
         >
           <PageRows>
-            {ACTION_KIND_ROWS.map(({ kind, title, icon: Icon }, index) => (
+            {ACTION_KIND_ROWS.map(({ kind, title }, index) => (
               <Fragment key={kind}>
                 {index > 0 ? <Separator /> : null}
                 <Item size="sm">
-                  <ItemMedia variant="icon">
-                    <Icon />
-                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>
                   </ItemContent>
@@ -248,6 +228,7 @@ export function TeamApprovalSettings() {
       ) : null}
       <PageSection
         description="These apply to every member's Bots. Members can't change them."
+        descriptionAsTooltip
         title="Organization rules"
       >
         <PageRows>
@@ -279,7 +260,12 @@ export function TeamApprovalSettings() {
               <IconChevronRight className="size-4 text-muted-foreground" />
             </ItemActions>
           </Item>
-          <Separator />
+        </PageRows>
+        {/*
+         * Adding a rule is its own card under the list, not one more row jammed in after a
+         * separator: the list is what applies, this is how to add to it.
+         */}
+        <PageCard className="mt-3 overflow-hidden p-0 [&_[data-slot=item]]:rounded-none [&_button[data-slot=item]]:text-left">
           <RuleForm
             description={
               teamRules.length === 0
@@ -289,7 +275,7 @@ export function TeamApprovalSettings() {
             label="Add an organization rule"
             save={addTeamRule}
           />
-        </PageRows>
+        </PageCard>
       </PageSection>
       <SharedUseRequests />
     </>

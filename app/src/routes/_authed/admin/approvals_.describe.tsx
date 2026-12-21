@@ -1,7 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { PrimaryButton } from "@/components/liquid";
 import {
   RuleRowsEditor,
   RulesBacktest,
@@ -11,6 +10,7 @@ import { InsetNotice } from "@/components/boundaries/inset";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { TeamPage, YourOwnApprovals } from "@/components/edition/for-a-team";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
+import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { saveTeamRulesMutationOptions } from "@/lib/approval-rules/mutations";
@@ -93,7 +93,13 @@ function DescribeTeamRulesPage() {
   return (
     <PageShell
       backButton={BACK}
-      description="Say what Bots should do before an action, and your model writes the organization rules. Nothing changes until you save them."
+      info={
+        <>
+          Say what Bots should do before an action, and your model writes the
+          organization rules. A second reading that never sees your words says
+          what they do. Nothing changes until you save them.
+        </>
+      }
       title="Describe organization rules"
     >
       <form
@@ -126,7 +132,7 @@ function DescribeTeamRulesPage() {
           <FieldGroup>
             <DescribeField
               action="Write rules"
-              description="One sentence on what Bots should do. Your model writes the rules, and a second reading that never sees your words says what they do."
+              description="One sentence on what Bots should do."
               id="team-rules-english"
               label="Describe the rules"
               placeholder="Ask before any Bot sends email from Gmail"

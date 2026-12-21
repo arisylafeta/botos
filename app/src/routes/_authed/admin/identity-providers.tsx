@@ -101,14 +101,15 @@ function IdentityProvidersPage() {
   const failure = remove.error;
 
   /*
-   * Not this organization's: an admin of an organization that does not run OpenBot reads why, and
-   * is offered nothing to press. Sign-in is to OpenBot as a whole, so its providers, requiring SSO
+   * Not this organization's: an admin of an organization that does not run Supabots reads why, and
+   * is offered nothing to press. Sign-in is to Supabots as a whole, so its providers, requiring SSO
    * and directory provisioning are kept by the admins who run it (lib/identity-providers/queries.ts).
    */
   if (providers.data?.managedHere === false)
     return (
       <PageShell
         description="People sign in to Supabots as a whole, before they pick an organization."
+        descriptionAsTooltip
         title="Identity providers"
       >
         <PageEmpty icon={IconBuildingBank} title="Set up for all of Supabots">
@@ -166,10 +167,12 @@ function IdentityProvidersPage() {
         providers.data?.managedHere && registered.length > 0 ? add : undefined
       }
       description="Configure your company’s SAML or OpenID Connect provider. Email domains determine which provider people use to sign in."
+      descriptionAsTooltip
       title="Identity providers"
     >
       <PageSection
         description="Google, Microsoft and Okta are set in the environment. They don't show here."
+        descriptionAsTooltip
         title="Registered"
       >
         {failure ? (
@@ -290,7 +293,7 @@ function IdentityProvidersPage() {
                       onChange={(event) =>
                         setDraft({ ...draft, providerId: event.target.value })
                       }
-                      placeholder="acme-okta"
+                      placeholder="company-okta"
                       required
                       value={draft.providerId}
                     />
@@ -302,7 +305,7 @@ function IdentityProvidersPage() {
                       onChange={(event) =>
                         setDraft({ ...draft, domain: event.target.value })
                       }
-                      placeholder="acme.com"
+                      placeholder="company.example"
                       required
                       value={draft.domain}
                     />
@@ -321,7 +324,7 @@ function IdentityProvidersPage() {
                     onChange={(event) =>
                       setDraft({ ...draft, issuer: event.target.value })
                     }
-                    placeholder="https://acme.okta.com"
+                    placeholder="https://company.okta.com"
                     required
                     type="url"
                     value={draft.issuer}
@@ -337,7 +340,7 @@ function IdentityProvidersPage() {
                         onChange={(event) =>
                           setDraft({ ...draft, entryPoint: event.target.value })
                         }
-                        placeholder="https://acme.okta.com/app/.../sso/saml"
+                        placeholder="https://company.okta.com/app/.../sso/saml"
                         required
                         type="url"
                         value={draft.entryPoint}

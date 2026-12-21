@@ -20,6 +20,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { InfoTip, SearchField } from "@/components/liquid";
 import {
   CodeChip,
   InlineNotice,
@@ -41,7 +42,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -62,12 +62,12 @@ import { Separator } from "@/components/ui/separator";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { terminateMemberComputersMutationOptions } from "@/lib/enterprise/mutations";
+import { useCurrentOrganizationId } from "@/lib/organizations/current";
+import { useOrganizationChoices } from "@/lib/organizations/queries";
 import {
   setPersonAccessMutationOptions,
   setPersonRoleMutationOptions,
 } from "@/lib/people/mutations";
-import { useCurrentOrganizationId } from "@/lib/organizations/current";
-import { useOrganizationChoices } from "@/lib/organizations/queries";
 import { type Person, peopleListQueryOptions } from "@/lib/people/queries";
 import { queryClient } from "@/query-client";
 
@@ -101,8 +101,7 @@ function describe(person: Person, organization: string | undefined): string {
   if (person.configuredAdmin) {
     return `Admin by configuration · ${when}`;
   }
-  if (person.role === "owner")
-    return `Owner · ${providers || "no provider"} · ${when}`;
+  // An owner's row carries an Owner badge on its title line, so this line doesn't repeat it.
   return `${providers || "no provider"} · ${when}`;
 }
 
@@ -119,7 +118,7 @@ function initialsOf(person: Person): string {
 }
 
 /**
- * Under an owner's row, where neither their role nor Remove can be changed: why, and where
+ * Behind the `?` beside an owner's badge, where neither their role nor Remove can be changed: why, and where
  * ownership changes when it can. A person's own organization keeps them as its one owner. In a
  * shared one an owner gives somebody the Owner role from the Members list on Organization settings
  * (organization-settings-page.tsx). Where OpenBot offers no organizations, there is no such page.
@@ -199,7 +198,20 @@ function PeoplePage() {
 
   return (
     <PageShell
-      description="Manage access for people who have signed in. Only admins can access the Admin pages."
+      info={
+        <>
+          <p>
+            Manage access for people who have signed in. Only admins can access
+            the Admin pages.
+          </p>
+          {inFirstOrganization ? (
+            <p className="mt-2">
+              Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> are always
+              admins. You can't change them here.
+            </p>
+          ) : null}
+        </>
+      }
       title="People"
     >
       {/* The page's only section, so it has no title of its own. */}
@@ -208,20 +220,12 @@ function PeoplePage() {
           Server-side search. Filtering what already arrived would only search the first page, which
           is the opposite of what somebody looking for a colleague needs.
         */}
-        <div className="relative">
-          <IconSearch
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            aria-label="Search people"
-            className="pl-9"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name or address"
-            type="search"
-            value={search}
-          />
-        </div>
+        <SearchField
+          aria-label="Search people"
+          onValueChange={setSearch}
+          placeholder="Search by name or address"
+          value={search}
+        />
         {failure ? (
           <InlineNotice className="mt-3">{failure.message}</InlineNotice>
         ) : null}
@@ -308,6 +312,21 @@ function PeoplePage() {
                             You
                           </span>
                         ) : null}
+                        {/*
+                         * The locked Owner badge, and beside it why the role and Remove can't be
+                         * changed here: behind a `?`, so it doesn't add a line to every owner row.
+                         */}
+                        {owner && !person.configuredAdmin ? (
+                          <span className="inline-flex shrink-0 items-center gap-0.5 font-normal">
+                            <StatusPill tone="neutral">
+                              <IconLock aria-hidden="true" className="size-3" />
+                              Owner
+                            </StatusPill>
+                            <InfoTip label={`Why ${nameOf(person)} is locked`}>
+                              {ownerHint(person, isSelf, current)}
+                            </InfoTip>
+                          </span>
+                        ) : null}
                         <StatusPill
                           className="ml-auto sm:hidden"
                           tone={admin ? "accent" : "neutral"}
@@ -330,12 +349,6 @@ function PeoplePage() {
                           {describe(person, organization)}
                         </span>
                       </ItemDescription>
-                      {/* Why the owner's role and Remove can't be changed here. */}
-                      {owner && !person.configuredAdmin ? (
-                        <ItemDescription className="line-clamp-none">
-                          {ownerHint(person, isSelf, current)}
-                        </ItemDescription>
-                      ) : null}
                     </ItemContent>
                     <ItemActions className="max-sm:gap-1">
                       <Select
@@ -353,6 +366,7 @@ function PeoplePage() {
                           aria-label={`Role: ${person.email}`}
                           className="w-28 max-sm:hidden"
                           size="sm"
+                          variant="pill"
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -451,12 +465,6 @@ function PeoplePage() {
               Show more
             </Button>
           </div>
-        ) : null}
-        {rows.length > 0 && inFirstOrganization ? (
-          <p className="mt-4 text-muted-foreground text-xs leading-relaxed">
-            Addresses in <CodeChip>INITIAL_ADMIN_EMAILS</CodeChip> are always
-            admins. You can't change them here.
-          </p>
         ) : null}
         {removing ? (
           <RemovePersonDialog
