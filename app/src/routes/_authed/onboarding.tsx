@@ -44,8 +44,9 @@ const STEP_NUMBER = {
 } as const;
 type StepId = keyof typeof STEP_NUMBER;
 
-const isStepId = (value: unknown): value is StepId =>
-  typeof value === "string" && Object.hasOwn(STEP_NUMBER, value);
+export function isStepId(value: unknown): value is StepId {
+  return typeof value === "string" && Object.hasOwn(STEP_NUMBER, value);
+}
 
 /** The step a stored number names, or null for "not started" and for a number no step has. */
 function stepForNumber(step: number | undefined): StepId | null {

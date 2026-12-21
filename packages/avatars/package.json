@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --external react --external react/jsx-runtime && bunx tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --production --external react --external react/jsx-runtime && bunx tsc -p tsconfig.build.json --emitDeclarationOnly",
     "test": "bun test tests/"
   },
   "peerDependencies": {
