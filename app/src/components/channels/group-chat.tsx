@@ -18,7 +18,9 @@ import {
   approvalInboxOptions,
 } from "@/lib/approvals";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import {
+  type GroupAttachmentInput,
   type GroupMessage,
   groupKeys,
   groupQueryOptions,
@@ -222,6 +224,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
         ) : null}
         <Composer
           agents={toAgentOptions(bots)}
+          channelId={channelId}
           className="relative mt-auto w-full"
           commands={[]}
           compact
@@ -229,8 +232,14 @@ export function GroupChat({ channelId }: { channelId: string }) {
           pending={send.isPending || answer.isPending || working}
           autoFocus
           onSubmit={async (draft) => {
-            if (!draft.text) return;
-            if (question && (!draft.agentId || draft.agentId === askerId)) {
+            const attachments = groupAttachmentsOf(draft.attachments);
+            if (!draft.text && attachments.length === 0) return;
+            if (
+              question &&
+              draft.text &&
+              attachments.length === 0 &&
+              (!draft.agentId || draft.agentId === askerId)
+            ) {
               await answerTo(draft.text, question);
               return;
             }
@@ -238,6 +247,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
               id: newId(),
               text: draft.text,
               agentId: draft.agentId,
+              ...(attachments.length > 0 ? { attachments } : {}),
             });
           }}
         />
@@ -278,11 +288,16 @@ function GroupLine({
               {name}
             </MessageHeader>
           )}
-          <Bubble align={mine ? "end" : "start"} variant="muted">
-            <BubbleContent className={mine ? MINE_BUBBLE : THEIRS_BUBBLE}>
-              <span className="whitespace-pre-wrap">{message.text}</span>
-            </BubbleContent>
-          </Bubble>
+          {message.text ? (
+            <Bubble align={mine ? "end" : "start"} variant="muted">
+              <BubbleContent className={mine ? MINE_BUBBLE : THEIRS_BUBBLE}>
+                <span className="whitespace-pre-wrap">{message.text}</span>
+              </BubbleContent>
+            </Bubble>
+          ) : null}
+          {message.files?.map((file) => (
+            <SentFileCard file={file} key={file.attachmentId} />
+          ))}
         </MessageContent>
       </MessageRow>
     );
@@ -407,6 +422,41 @@ export function isNearBottom(
  *
  * Exported so it can be checked without mounting anything.
  */
+/** Convert uploaded composer attachments into the group message send payload. */
+function groupAttachmentsOf(
+  attachments: readonly Attachment[] | undefined,
+): GroupAttachmentInput[] {
+  const result: GroupAttachmentInput[] = [];
+  for (const attachment of attachments ?? []) {
+    if (attachment.source.type !== "url") continue;
+    const id = /^\/api\/attachments\/([^/?#]+)$/.exec(
+      attachment.source.value,
+    )?.[1];
+    if (!id) continue;
+    const metadata = attachment.metadata as
+      | { filename?: unknown; sizeBytes?: unknown }
+      | undefined;
+    const name =
+      attachment.filename ??
+      (typeof metadata?.filename === "string"
+        ? metadata.filename
+        : "Attachment");
+    const sizeBytes =
+      typeof attachment.size === "number"
+        ? attachment.size
+        : typeof metadata?.sizeBytes === "number"
+          ? metadata.sizeBytes
+          : undefined;
+    result.push({
+      id,
+      name,
+      mimeType: attachment.source.mimeType ?? "application/octet-stream",
+      ...(sizeBytes !== undefined ? { sizeBytes } : {}),
+    });
+  }
+  return result;
+}
+
 export function shouldFollowGroup({
   landed,
   atBottom,
