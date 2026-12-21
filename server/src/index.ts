@@ -7,7 +7,6 @@ import {
   type HeadlessTool,
   HeadlessToolsMiddleware,
 } from "@openbot/toolkit/headless-tools";
-import { createChatTurnRunner } from "./chat/headless-turn";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
@@ -22,6 +21,12 @@ import {
   skillSharingAllowed,
 } from "./admin/controls";
 import { fixSettings } from "./admin/settings-store";
+import {
+  chooseOpenAIApi,
+  normalizeModelBaseUrls,
+  runtimeModelForEnvironment,
+  type ToolSelection,
+} from "./agent-builder";
 import {
   CoworkerUnavailableError,
   createActorAgentResolver,
@@ -57,19 +62,6 @@ import {
   wakeUpTools,
 } from "./agents/wake-up";
 import { createApp } from "./app";
-import {
-  CHAT_PAUSE_TOOL_DEFS,
-  toAgUiMessages,
-  toThreadMessages,
-} from "./chat/pause-tools";
-import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
-import { createChatStore } from "./chat/store";
-import { InMemoryRunHub } from "./chat/stream-bus";
-import {
-  type ChannelMessagePart,
-  type ChannelMessageToolPart,
-  PAUSE_TOOLS,
-} from "./chat/types";
 import { createApprovedActionExecutor } from "./approvals/execute";
 import { createPersonResponseTick } from "./approvals/person-response-sweep";
 import {
@@ -116,6 +108,7 @@ import { personBrowserId, personBrowserInstallId } from "./browser/person";
 import {
   loadAttachmentForTurn,
   markAttachmentsSent,
+  markChannelAttachmentsSent,
 } from "./channels/attachments";
 import {
   createChannelEventHub,
@@ -136,6 +129,20 @@ import {
 } from "./channels/summary";
 import { createThreadIdentity } from "./channels/thread-identity";
 import { createChannelTitler } from "./channels/titler";
+import { createChatTurnRunner } from "./chat/headless-turn";
+import {
+  CHAT_PAUSE_TOOL_DEFS,
+  toAgUiMessages,
+  toThreadMessages,
+} from "./chat/pause-tools";
+import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
+import { createChatStore } from "./chat/store";
+import { InMemoryRunHub } from "./chat/stream-bus";
+import {
+  type ChannelMessagePart,
+  type ChannelMessageToolPart,
+  PAUSE_TOOLS,
+} from "./chat/types";
 import { headlessComponentCatalog } from "./components/headless";
 import { createSandboxedStore } from "./components/sandboxed";
 import { createComponentStore } from "./components/store";
@@ -161,12 +168,6 @@ import {
 } from "./computer/provider";
 import { createSnapshotStore } from "./computer/snapshot-store";
 import { loadConfig } from "./config";
-import {
-  chooseOpenAIApi,
-  normalizeModelBaseUrls,
-  runtimeModelForEnvironment,
-  type ToolSelection,
-} from "./agent-builder";
 import {
   createCredentialAdminService,
   createCredentialStore,
@@ -2565,6 +2566,8 @@ const groupConversations = createGroupConversations({
   // A Team Bot's consent card raised in a group turn is drawn in the shared transcript.
   listenForConsent: (ownerUserId, agentId) =>
     teamBots.listenForConsent(ownerUserId, agentId),
+  markAttachmentsSent: ({ actorId, channelId, ids }) =>
+    markChannelAttachmentsSent(database, { actorId, channelId }, ids),
 });
 
 const approvalSweep = repeatAfterEach(
@@ -3482,6 +3485,8 @@ const app = createApp(
         store: chatStore,
         streamBus: chatStreamBus,
         workerId: chatWorkerId,
+        markAttachmentsSent: ({ actorId, threadId, ids }) =>
+          markAttachmentsSent(database, { actorId, threadId }, ids),
         runner: {
           store: chatStore,
           streamBus: chatStreamBus,

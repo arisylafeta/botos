@@ -40,6 +40,7 @@ import { sayingWhenUnreachable } from "./agents/unreachable";
 import type { AuditInitiator } from "./audit";
 import {
   attachmentIdsIn,
+  newInlineBudget,
   resolveAttachmentParts,
   type StoredAttachment,
 } from "./channels/attachment-parts";
@@ -52,8 +53,8 @@ import {
 } from "./memory/tools";
 import type { RunChoice } from "./model-catalogue";
 import type { SelectableSkill, Selection } from "./plugins/selection";
-import { inlineToolImages } from "./tool-images";
 import { PiAgUiAgent, type PiRuntimeTool } from "./runtime/pi-agent";
+import { inlineToolImages } from "./tool-images";
 
 export type IdentifyUser = (
   request: Request,
@@ -426,6 +427,59 @@ function buildPiTools(tools: readonly GrantedTool[]): PiRuntimeTool[] {
   }));
 }
 
+/**
+ * Resolves `/api/attachments/<id>` content parts on user messages newest-first under the
+ * per-run byte budget. The latest user message fails loudly if an attachment is missing or
+ * unauthorized; older history degrades to an unavailable note.
+ */
+export async function inlineMessageAttachments(
+  messages: AgentMessage[],
+  threadId: string,
+  loadAttachment?: LoadAttachment,
+  markAttachmentsSent?: MarkAttachmentsSent,
+): Promise<AgentMessage[]> {
+  let next = messages;
+  if (loadAttachment) {
+    const asked = messages.reduce(
+      (latest, message, index) => (message.role === "user" ? index : latest),
+      -1,
+    );
+    const budget = newInlineBudget();
+    const inlined = [...messages];
+    let sentIds: readonly string[] = [];
+    let changed = false;
+
+    for (let index = messages.length - 1; index >= 0; index--) {
+      const message = messages[index];
+      if (message?.role !== "user") continue;
+      const content = await resolveAttachmentParts(
+        message.content,
+        (id) => loadAttachment(id, threadId),
+        index === asked ? "fail" : "note",
+        budget,
+      );
+      if (index === asked) {
+        sentIds = attachmentIdsIn(message.content);
+      }
+      if (content !== message.content) {
+        inlined[index] = {
+          ...message,
+          content: content as typeof message.content,
+        };
+        changed = true;
+      }
+    }
+
+    if (markAttachmentsSent && sentIds.length > 0) {
+      await markAttachmentsSent(sentIds, threadId);
+    }
+    if (changed) {
+      next = inlined;
+    }
+  }
+  return inlineToolImages(next);
+}
+
 async function buildRemoteAgent(
   agent: RegisteredRemoteAgent,
   stallGuard: StallGuard | undefined,
@@ -544,33 +598,13 @@ export async function buildAgents(
         ),
         tools: buildPiTools(baseTools),
         hooks: {
-          inline: async (messages, threadId) => {
-            let next = messages;
-            if (loadAttachment) {
-              const ids = attachmentIdsIn(messages);
-              if (ids.length > 0) {
-                const loaded = new Map<string, StoredAttachment>();
-                await Promise.all(
-                  ids.map(async (id) => {
-                    const row = await loadAttachment(id, threadId).catch(
-                      () => null,
-                    );
-                    if (row) loaded.set(id, row);
-                  }),
-                );
-                next = (await resolveAttachmentParts(
-                  next,
-                  async (id) => loaded.get(id) ?? null,
-                )) as typeof next;
-                if (markAttachmentsSent) {
-                  await markAttachmentsSent([...loaded.keys()], threadId).catch(
-                    () => undefined,
-                  );
-                }
-              }
-            }
-            return inlineToolImages(next);
-          },
+          inline: (messages, threadId) =>
+            inlineMessageAttachments(
+              messages,
+              threadId,
+              loadAttachment,
+              markAttachmentsSent,
+            ),
           observe: (stream) =>
             sayingProviderRefusals(
               observeModelConnection(stream),
@@ -630,35 +664,13 @@ export async function buildAgents(
                 ),
                 tools: buildPiTools(turnTools),
                 hooks: {
-                  inline: async (messages, threadId) => {
-                    let next = messages;
-                    if (loadAttachment) {
-                      const ids = attachmentIdsIn(messages);
-                      if (ids.length > 0) {
-                        const loaded = new Map<string, StoredAttachment>();
-                        await Promise.all(
-                          ids.map(async (id) => {
-                            const row = await loadAttachment(
-                              id,
-                              threadId,
-                            ).catch(() => null);
-                            if (row) loaded.set(id, row);
-                          }),
-                        );
-                        next = (await resolveAttachmentParts(
-                          next,
-                          async (id) => loaded.get(id) ?? null,
-                        )) as typeof next;
-                        if (markAttachmentsSent) {
-                          await markAttachmentsSent(
-                            [...loaded.keys()],
-                            threadId,
-                          ).catch(() => undefined);
-                        }
-                      }
-                    }
-                    return inlineToolImages(next);
-                  },
+                  inline: (messages, threadId) =>
+                    inlineMessageAttachments(
+                      messages,
+                      threadId,
+                      loadAttachment,
+                      markAttachmentsSent,
+                    ),
                   observe: (stream) =>
                     sayingProviderRefusals(
                       observeModelConnection(stream),

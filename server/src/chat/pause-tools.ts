@@ -1,5 +1,36 @@
-import type { Message, Tool } from "@ag-ui/client";
-import type { ChannelMessageRecord, ChannelMessageToolPart } from "./types";
+import type { ContentPart, Message, Tool } from "@ag-ui/client";
+import { attachmentUrl, mediaTypeOf } from "@openbot/shared/attachments";
+import type {
+  ChannelMessageFilePart,
+  ChannelMessagePart,
+  ChannelMessageRecord,
+  ChannelMessageToolPart,
+} from "./types";
+
+const ATTACHMENT_URL_PREFIX = attachmentUrl("");
+
+/**
+ * Extracts unique attachment IDs referenced by AI SDK `file` parts whose URL starts with
+ * `/api/attachments/`. Preserves part order and safely skips non-object or non-attachment parts.
+ */
+export function attachmentIdsFromParts(
+  parts: readonly ChannelMessagePart[],
+): string[] {
+  const ids = new Set<string>();
+  for (const part of parts) {
+    if (
+      part &&
+      typeof part === "object" &&
+      part.type === "file" &&
+      typeof part.url === "string" &&
+      part.url.startsWith(ATTACHMENT_URL_PREFIX)
+    ) {
+      const id = part.url.slice(ATTACHMENT_URL_PREFIX.length);
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
 
 /**
  * Pause-tool definitions handed to Pi in `runInput.tools` without a server-side `execute` handler.
@@ -224,6 +255,46 @@ export function toAgUiMessages(
           });
         }
       }
+      continue;
+    }
+
+    if (msg.role === "user") {
+      const fileParts = msg.parts.filter(
+        (part): part is ChannelMessageFilePart =>
+          part.type === "file" &&
+          typeof part.url === "string" &&
+          part.url.length > 0,
+      );
+      if (fileParts.length === 0) {
+        if (text) out.push({ id: msg.id, role: "user", content: text });
+        continue;
+      }
+
+      const content: ContentPart[] = [];
+      if (text) {
+        content.push({ type: "text", text });
+      }
+      for (const part of fileParts) {
+        const mediaType = mediaTypeOf(part.mediaType ?? "");
+        const isImage = mediaType.startsWith("image/");
+        const attachmentId = part.url.startsWith(ATTACHMENT_URL_PREFIX)
+          ? part.url.slice(ATTACHMENT_URL_PREFIX.length)
+          : undefined;
+        const metadata = {
+          ...(attachmentId ? { attachmentId } : {}),
+          ...(part.filename ? { filename: part.filename } : {}),
+        };
+        content.push({
+          type: isImage ? "image" : "document",
+          source: {
+            type: "url",
+            value: part.url,
+            ...(mediaType ? { mimeType: mediaType } : {}),
+          },
+          ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+        });
+      }
+      out.push({ id: msg.id, role: "user", content });
       continue;
     }
 
