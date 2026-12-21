@@ -16,7 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { type AgentProfile, agentKeys } from "@/lib/agents/queries";
-import { deploymentKeys } from "@/lib/deployment/queries";
+import { type RoutineRecord, routineKeys } from "@/lib/routines/queries";
 import { Route as HomeRoute } from "@/routes/_authed/_app/index";
 
 /**
@@ -147,15 +147,6 @@ function renderHome(queryClient: QueryClient) {
 test("a failed roster on / reports the failure and explains the disabled composer", async () => {
   const view = renderHome(failingQueryClient());
 
-  expect(
-    await view.findByText(
-      "Couldn't load the Bots shared with you.",
-      {},
-      HOME_FIND_TIMEOUT,
-    ),
-  ).toBeTruthy();
-  expect(view.queryByText("Nobody has shared a Bot with you yet.")).toBeNull();
-
   // The composer goes `disabled={!fallback}` on the very same failure, with nothing on screen
   // saying why unless this alert renders.
   expect(
@@ -183,14 +174,11 @@ test("a failed REFETCH on / keeps the roster and does not disclaim the composer"
   const view = renderHome(queryClient);
   await waitForFailedRefetch(queryClient);
 
-  expect(
-    await view.findByText("Shared Agent", {}, HOME_FIND_TIMEOUT),
-  ).toBeTruthy();
   // Only renders while `fallback` is set, which the retained roster still supplies — the direct
   // evidence that the composer is not the disabled, nothing-to-send-to state its alert describes.
   expect(
     await view.findByText(
-      "OpenBot picks the right Bot.",
+      "Supabots picks the right Bot.",
       { exact: false },
       HOME_FIND_TIMEOUT,
     ),
@@ -200,71 +188,88 @@ test("a failed REFETCH on / keeps the roster and does not disclaim the composer"
       "Couldn't load your Bots, so there's no one to send this to.",
     ),
   ).toBeNull();
-  expect(
-    view.queryByText("Couldn't load the Bots shared with you."),
-  ).toBeNull();
 });
 
+/** A running routine, overridable per test. */
+function routine(
+  overrides: Partial<RoutineRecord> & { id: string },
+): RoutineRecord {
+  return {
+    botId: "mine-1",
+    schedule: "Every weekday at 9:00",
+    cron: "0 9 * * 1-5",
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    instruction: "Summarize my inbox",
+    title: null,
+    conversation: { id: "c-1", name: "Agent", title: "Inbox", gone: false },
+    enabled: true,
+    nextRunAt: new Date(Date.now() + 3_600_000).toISOString(),
+    lastRun: null,
+    goalId: null,
+    createdAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
 /*
- * A failed REFETCH can also land on cache that is ASYMMETRIC: one slice populated, its sibling
- * genuinely empty. `?.length` cannot tell "loaded, and this slice is empty" apart from "never
- * loaded" — both read as falsy — so gating the destructive arm on `failed` alone (once the
- * populated-list check above it doesn't fire) puts the "couldn't be loaded" card on the empty
- * sibling, right beside a section rendering real cards from that very same query. The real cards
- * are the proof: the response came back, and this slice of it is just empty.
+ * Home is the greeting and the box. The Bots live in the sidebar, so there is no Explore section;
+ * with no routines there is nothing at all under the box's hint.
  */
-test("a failed REFETCH on / with explore empty shows it as empty, not broken", async () => {
+test("Home draws no Explore Bots and nothing below the hint without routines", async () => {
   const mine = agent({ id: "mine-1", name: "Mine Agent", mine: true });
   const queryClient = staleQueryClient([mine]);
+  queryClient.setQueryData(routineKeys.list(), { routines: [] });
 
   const view = renderHome(queryClient);
   await waitForFailedRefetch(queryClient);
 
   expect(
     await view.findByText(
-      "Nobody has shared a Bot with you yet.",
-      {},
+      "Supabots picks the right Bot.",
+      { exact: false },
       HOME_FIND_TIMEOUT,
     ),
   ).toBeTruthy();
-  expect(
-    view.queryByText("Couldn't load the Bots shared with you."),
-  ).toBeNull();
-  // `agents` loaded (it holds "Mine Agent"), so `fallback` falls back to it and the composer is
-  // enabled — the alert claiming a load failure must not appear beside that working composer.
-  expect(
-    view.queryByText(
-      "Couldn't load your Bots, so there's no one to send this to.",
-    ),
-  ).toBeNull();
+  expect(view.queryByRole("heading", { name: "Explore Bots" })).toBeNull();
+  expect(view.queryByText("Mine Agent")).toBeNull();
+  expect(view.queryByRole("heading", { name: "Routines" })).toBeNull();
+  expect(view.queryByText("All routines")).toBeNull();
 });
 
-/*
- * The personal edition is one person on their own computer, and nobody can share a Bot with them.
- * Its Home said "Nobody has shared a Bot with you yet." under Explore Bots all the same. With
- * nothing to explore there, the section is not shown; the team edition keeps its sentence (above).
- */
-test("on the personal edition, an empty Explore Bots says nothing about sharing", async () => {
+test("Home shows up to four running routines, each linking to its page", async () => {
   const mine = agent({ id: "mine-1", name: "Mine Agent", mine: true });
   const queryClient = staleQueryClient([mine]);
-  queryClient.setQueryData(deploymentKeys.capabilities(), {
-    edition: "personal",
+  queryClient.setQueryData(routineKeys.list(), {
+    routines: [
+      routine({ id: "r-1", title: "Morning brief" }),
+      routine({ id: "r-2", title: "Paused one", enabled: false }),
+      routine({ id: "r-3", title: "Weekly review" }),
+      routine({
+        id: "r-4",
+        title: "Gone one",
+        conversation: { id: "c-2", name: null, title: null, gone: true },
+      }),
+      routine({ id: "r-5", title: "Ship notes" }),
+      routine({ id: "r-6", title: "Standup" }),
+      routine({ id: "r-7", title: "Fifth running" }),
+    ],
   });
 
   const view = renderHome(queryClient);
-  await waitForFailedRefetch(queryClient);
 
-  // The composer has a Bot to send to: Home has drawn with the roster loaded.
   expect(
-    await view.findByText(
-      "OpenBot picks the right Bot.",
-      { exact: false },
-      HOME_FIND_TIMEOUT,
-    ),
+    await view.findByRole("heading", { name: "Routines" }, HOME_FIND_TIMEOUT),
   ).toBeTruthy();
-  expect(view.queryByText("Nobody has shared a Bot with you yet.")).toBeNull();
+  const link = view.getByText("Morning brief").closest("a");
+  expect(link?.getAttribute("href")).toBe("/routines/schedules/r-1");
+  for (const shown of ["Weekly review", "Ship notes", "Standup"]) {
+    expect(view.getByText(shown)).toBeTruthy();
+  }
+  for (const hidden of ["Paused one", "Gone one", "Fifth running"]) {
+    expect(view.queryByText(hidden)).toBeNull();
+  }
+  expect(view.getAllByText("Every weekday at 9:00").length).toBe(4);
   expect(
-    view.queryByText("Couldn't load the Bots shared with you."),
-  ).toBeNull();
-  expect(view.queryByRole("heading", { name: "Explore Bots" })).toBeNull();
+    view.getByText("All routines").closest("a")?.getAttribute("href"),
+  ).toBe("/routines");
 });

@@ -65,6 +65,13 @@
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
   --glass-pane-fill: color-mix(in oklch, var(--background) 62%, transparent);
   --glass-card-fill: color-mix(in oklch, var(--card) 66%, transparent);
+  /*
+   * Frost: the composer, and chat surfaces while a backdrop moves behind them. Dense enough that an
+   * animated scene blurs into an even tint and never reads through the text on top. In oklab: an
+   * oklch mix with `transparent` loses the hue, and a near-neutral card then tints pink.
+   */
+  --glass-frost-fill: color-mix(in oklab, var(--card) 84%, transparent);
+  --glass-blur-frost: 28px;
   /* A card is lit from above: more of its own colour at the top, more of the page at the foot. */
   --glass-card-surface: linear-gradient(
     to bottom,
@@ -186,6 +193,7 @@
     0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
   --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
   --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+  --glass-frost-fill: color-mix(in oklab, var(--card) 80%, transparent);
   --glass-card-surface: linear-gradient(
     to bottom,
     color-mix(in oklch, var(--foreground) 7.5%, transparent),
@@ -240,6 +248,8 @@
   --glass-blur-pane: 0px;
   --glass-blur-float: 0px;
   --glass-blur-bar: 0px;
+  --glass-blur-frost: 0px;
+  --glass-frost-fill: var(--card);
   --glass-float-fill: var(--popover);
   --glass-ambient-strength: 0;
   --glass-highlight: inset 0 0 0 1px var(--glass-hairline);
@@ -264,6 +274,8 @@
     --glass-blur-pane: 0px;
     --glass-blur-float: 0px;
     --glass-blur-bar: 0px;
+    --glass-blur-frost: 0px;
+    --glass-frost-fill: var(--card);
     --glass-float-fill: var(--popover);
     --glass-ambient-strength: 0;
   }

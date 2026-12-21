@@ -1,7 +1,6 @@
 import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React from "react";
-import { BackdropPicker } from "@/components/layout/backdrop-picker";
 import {
   PageRows,
   PageSection,
@@ -12,6 +11,7 @@ import { AiModelSection } from "@/components/settings/ai-connection";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
 import { StarOnGitHubSection } from "@/components/settings/star-on-github";
+import { ThemePackPicker } from "@/components/settings/theme-studio";
 import { UsageDataSection } from "@/components/settings/usage-data";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -25,7 +25,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { formatHotkey, HOTKEYS } from "@/lib/hotkeys/hotkeys";
 import type { ThemePreference } from "@/lib/theme";
-import { SkinPicker } from "@/skins/skin-picker";
 
 export const Route = createFileRoute("/_authed/settings/")({
   component: RouteComponent,
@@ -101,9 +100,7 @@ function RouteComponent() {
             </ItemActions>
           </Item>
           <Separator />
-          <SkinPicker />
-          <Separator />
-          <BackdropPicker />
+          <ThemePackPicker />
         </PageRows>
       </PageSection>
       {/*
