@@ -91,7 +91,7 @@ jobs:
           bun test
           server/tests/config.test.ts
           server/tests/runtime/
-          server/tests/threads/
+          server/tests/chat/
           server/tests/v2/
           tests/workspace.test.ts
 
