@@ -24,9 +24,9 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { BotAvatar } from "botos-avatars";
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { BotDesignAvatar } from "@/components/agents/bot-avatar";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
 import { CustomAgentCta } from "@/components/agents/custom-agent-cta";
 import { HarnessMark, MarkPlate } from "@/components/agents/harness-mark";
@@ -777,11 +777,15 @@ function AvatarButton({
         disabled={disabled}
         type="button"
       >
-        <BotDesignAvatar
-          className="pointer-events-none"
-          design={value}
-          size={46}
+        <BotAvatar
+          color={value.color}
+          eyewear={value.eyewear}
+          finish={value.finish}
+          className="pointer-events-none -m-1.5"
+          shape={value.shape}
+          size={68}
           theme={theme}
+          topper={value.topper}
         />
         {/* The pencil says it can be pressed; it sits on the popover colour so it reads on any face. */}
         <span
@@ -849,12 +853,14 @@ function CreatedView({
           layoutId={AVATAR_LAYOUT_ID}
           transition={{ type: "spring", bounce: 0.25, duration: 0.7 }}
         >
-          <BotDesignAvatar
-            design={avatar}
-            interactive
-            name={name}
-            size={80}
+          <BotAvatar
+            color={avatar.color}
+            eyewear={avatar.eyewear}
+            finish={avatar.finish}
+            shape={avatar.shape}
+            size={96}
             theme={theme}
+            topper={avatar.topper}
           />
         </motion.div>
         <motion.span
