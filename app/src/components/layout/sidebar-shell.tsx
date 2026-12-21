@@ -10,6 +10,7 @@ import {
   SidebarProvider,
   SidebarResizeProvider,
 } from "@/components/ui/sidebar";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import {
   applySidebarOpen,
   parseStoredSidebarOpen,
@@ -44,6 +45,7 @@ export function SidebarShell({
   children: ReactNode;
   className?: string;
 }) {
+  useDismissBootShell();
   // Read before the first paint, so a shell somebody left collapsed never flashes open.
   const [open, setOpen] = useState(() =>
     parseStoredSidebarOpen(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)),
