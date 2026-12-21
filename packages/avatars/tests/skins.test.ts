@@ -9,6 +9,7 @@ import {
   mixHex,
   SHAPE_BY_ID,
   SHAPES,
+  type ShapeId,
 } from "../src/bot/skins";
 
 const HEX6_RE = /^#[0-9a-f]{6}$/i;
@@ -88,7 +89,7 @@ describe("BotOS 5B shapes & analytical radial profiles", () => {
   });
 
   test("all 12 selectable shapes exist, with distinct geometry", () => {
-    const ids = [
+    const ids: ShapeId[] = [
       "squircle",
       "dome",
       "hexagon",
