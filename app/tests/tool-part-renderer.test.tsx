@@ -61,7 +61,7 @@ describe("ToolPartRenderer", () => {
           input: {
             title: "Demo Widget",
             html: "<div id='root'>Hello</div>",
-            css: "body { color: black; }",
+            css: "body { color: black; } </STYLE><script>bad()</script>",
             jsFunctions: "console.log(window.__args);",
             args: { greeting: "hi" },
           },
@@ -71,7 +71,13 @@ describe("ToolPartRenderer", () => {
     const frame = view.getByTitle("Demo Widget") as HTMLIFrameElement;
     expect(frame.tagName).toBe("IFRAME");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(frame.getAttribute("srcdoc") ?? "").toContain('"greeting":"hi"');
+    expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
+    const srcdoc = frame.getAttribute("srcdoc") ?? "";
+    expect(srcdoc).toContain('"greeting":"hi"');
+    expect(srcdoc).toContain('http-equiv="Content-Security-Policy"');
+    expect(srcdoc).toContain("default-src 'none'");
+    expect(srcdoc).toContain("<\\/style>");
+    expect(srcdoc).not.toContain("</STYLE>");
   });
 
   it("renders TerminalBlock for computer_run_command", () => {

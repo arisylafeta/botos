@@ -9,6 +9,13 @@ function escapeInlineScript(value: string): string {
   return value.replaceAll("</", "<\\/");
 }
 
+function escapeInlineStyle(value: string): string {
+  return value.replace(/<\/style/gi, "<\\/style");
+}
+
+const SANDBOX_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:;";
+
 function buildSrcDoc(options: {
   frameId: string;
   html: string;
@@ -18,17 +25,19 @@ function buildSrcDoc(options: {
 }): string {
   const serializedArgs = escapeInlineScript(JSON.stringify(options.args));
   const safeJs = escapeInlineScript(options.jsFunctions);
+  const safeCss = escapeInlineStyle(options.css);
   const safeFrameId = escapeInlineScript(JSON.stringify(options.frameId));
   return [
     "<!doctype html>",
     '<html lang="en">',
     "<head>",
+    `<meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}" />`,
     '<meta charset="utf-8" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1" />',
     "<style>",
     "*, *::before, *::after { box-sizing: border-box; }",
     "html, body { margin: 0; padding: 0; background: transparent; color: #111827; font-family: system-ui, -apple-system, sans-serif; }",
-    options.css,
+    safeCss,
     "</style>",
     "</head>",
     "<body>",
@@ -117,6 +126,7 @@ export function SandboxedHtmlFrame({
     <iframe
       className={cn("block w-full border-0 bg-white", className)}
       ref={iframeRef}
+      referrerPolicy="no-referrer"
       sandbox="allow-scripts"
       srcDoc={srcDoc}
       style={{ height: `${height}px` }}
