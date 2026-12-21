@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AbstractAgent, Message } from "@ag-ui/client";
+import type { AbstractAgent, Message, RunAgentInput } from "@ag-ui/client";
 import {
   CopilotKitIntelligence,
   IntelligenceAgentRunner,
@@ -63,6 +63,8 @@ import {
   wakeUpTools,
 } from "./agents/wake-up";
 import { createApp } from "./app";
+import { createChatStore } from "./chat/store";
+import { InMemoryRunHub } from "./chat/stream-bus";
 import { createDecisionWaits } from "./approvals/decision-waits";
 import { createApprovedActionExecutor } from "./approvals/execute";
 import { createPersonResponseTick } from "./approvals/person-response-sweep";
@@ -3456,6 +3458,136 @@ const app = createApp(
       };
     })(),
     approvals: approvalService,
+    chat: (() => {
+      const workerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+      const store = createChatStore(database);
+      const streamBus = new InMemoryRunHub();
+      const multiNode = Boolean(process.env.REDIS_URL?.trim());
+      void store
+        .sweepStaleRuns({ multiNode })
+        .then((swept) => {
+          if (swept.length > 0) {
+            console.info(
+              JSON.stringify({
+                type: "chat-stale-runs-swept",
+                count: swept.length,
+                multiNode,
+              }),
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn(
+            JSON.stringify({
+              type: "chat-stale-runs-sweep-failed",
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        });
+      return {
+        store,
+        streamBus,
+        workerId,
+        runner: {
+          store,
+          streamBus,
+          resolveExecution: async ({ ctx, runId, messages, signal }) => {
+            if (!ctx.actorUserId) {
+              throw new Error("A chat run requires an actorUserId.");
+            }
+            const roles = await roleRepository.rolesForUser(ctx.actorUserId);
+            const role = roles.includes("admin") ? "admin" : "user";
+            const agent = await actorAgentResolver.resolveAgentForActor(
+              { id: ctx.actorUserId, role },
+              ctx.agentId,
+              {
+                initiator: ctx.initiator,
+                ...(ctx.handoffDepth !== undefined
+                  ? { depth: ctx.handoffDepth }
+                  : {}),
+                ...(ctx.modelOverride
+                  ? { modelOverride: ctx.modelOverride }
+                  : {}),
+              },
+            );
+            const agUiMessages: Message[] = messages.map((msg) => ({
+              id: msg.id,
+              role: msg.role,
+              content: msg.parts
+                .map((part) => (part.type === "text" ? part.text : ""))
+                .filter(Boolean)
+                .join("\n"),
+            }));
+            const runInput: RunAgentInput = {
+              threadId: ctx.threadId,
+              runId,
+              state: {},
+              messages: agUiMessages,
+              tools: [],
+              context: [],
+              forwardedProps: {},
+            };
+            const events = {
+              async *[Symbol.asyncIterator]() {
+                const queue: Array<
+                  Record<string, unknown> & { type?: unknown }
+                > = [];
+                let done = false;
+                let failure: unknown = null;
+                let notify: (() => void) | null = null;
+                const wake = () => {
+                  const fn = notify;
+                  notify = null;
+                  fn?.();
+                };
+                const sub = agent.run(runInput).subscribe({
+                  next(event) {
+                    queue.push(
+                      event as unknown as Record<string, unknown> & {
+                        type?: unknown;
+                      },
+                    );
+                    wake();
+                  },
+                  error(err) {
+                    failure = err;
+                    done = true;
+                    wake();
+                  },
+                  complete() {
+                    done = true;
+                    wake();
+                  },
+                });
+                const onAbort = () => {
+                  sub.unsubscribe();
+                  done = true;
+                  wake();
+                };
+                signal.addEventListener("abort", onAbort, { once: true });
+                try {
+                  while (true) {
+                    while (queue.length > 0) {
+                      const next = queue.shift();
+                      if (next) yield next;
+                    }
+                    if (failure !== null) throw failure;
+                    if (done) break;
+                    await new Promise<void>((resolve) => {
+                      notify = resolve;
+                    });
+                  }
+                } finally {
+                  signal.removeEventListener("abort", onAbort);
+                  sub.unsubscribe();
+                }
+              },
+            };
+            return { kind: "ag_ui_events" as const, events };
+          },
+        },
+      };
+    })(),
     shared: { modes: accountModes, use: sharedUseStore },
     ...(signInService ? { passwords: signInService } : {}),
     recorder: recorderExtension,

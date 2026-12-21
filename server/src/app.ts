@@ -79,6 +79,7 @@ import { type ChannelStore, createChannelRoutes } from "./channels/routes";
 import type { ThreadIdentity } from "./channels/thread-identity";
 import { createThreadRoutes } from "./channels/thread-routes";
 import { createThreadReader } from "./channels/thread-status";
+import { type ChatRouteDeps, createChatRoutes } from "./chat/routes";
 import { createComponentRoutes } from "./components/routes";
 import type { SandboxedStore } from "./components/sandboxed";
 import { createSandboxedRoutes } from "./components/sandboxed-routes";
@@ -570,6 +571,10 @@ export function createApp(
       loadRecentChat?: LiveVoiceRecentChatLoader;
       brainModel?: string;
     };
+    /**
+     * Dark Slice 1 AI SDK chat routes (`/api/chat/*`). Absent leaves `/api/chat/*` unmounted.
+     */
+    chat?: Omit<ChatRouteDeps, "requireUser">;
   },
   /**
    * Whether to offer help self-hosting, which also hides it from a deployment that pays for
@@ -863,6 +868,15 @@ export function createApp(
         : undefined,
     ),
   );
+  if (coworker?.chat) {
+    app.route(
+      "/api/chat",
+      createChatRoutes({
+        ...coworker.chat,
+        requireUser,
+      }),
+    );
+  }
 
   app.get("/api/me", requireUser, async (context) =>
     context.json({
