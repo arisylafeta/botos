@@ -1929,6 +1929,7 @@ function brokeredApp(
           },
           title: row.title,
           mode: "shared" as const,
+          appId: row.id,
         };
       }
       return {
@@ -1939,6 +1940,7 @@ function brokeredApp(
         },
         title: row.title,
         mode: "personal" as const,
+        appId: row.id,
       };
     },
     brokeredConnection: async (input: {

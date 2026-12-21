@@ -137,8 +137,10 @@ describe("naming a tool call", () => {
     // A component's line is drawn before its renderer may have loaded, and a model can call a name
     // it was never offered. Either way the line says it in words, from the first frame.
     expect(readToolName("showBarChart")).toEqual({ label: "Show bar chart" });
-    expect(readToolName("web_search", true)).toEqual({ label: "Web search" });
-    expect(readToolName("web_search")).toEqual({ label: "Web search" });
+    expect(readToolName("custom_lookup", true)).toEqual({
+      label: "Custom lookup",
+    });
+    expect(readToolName("custom_lookup")).toEqual({ label: "Custom lookup" });
     expect(readToolName("", true)).toEqual({ label: "Using a tool" });
     expect(readToolName("__")).toEqual({ label: "Used a tool" });
   });

@@ -528,18 +528,22 @@ test("sha256HexSync matches the platform's SHA-256, and needs no crypto.subtle",
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode("737")),
   ).toString("hex");
   const subtle = Object.getOwnPropertyDescriptor(globalThis.crypto, "subtle");
-  Object.defineProperty(globalThis.crypto, "subtle", {
-    value: undefined,
-    configurable: true,
-  }); // an insecure http page
-  try {
+  if (!subtle || subtle.configurable) {
+    Object.defineProperty(globalThis.crypto, "subtle", {
+      value: undefined,
+      configurable: true,
+    }); // an insecure http page
+    try {
+      expect(sha256HexSync("737")).toBe(platform737);
+    } finally {
+      if (subtle) Object.defineProperty(globalThis.crypto, "subtle", subtle);
+      // subtle is a getter on Crypto's prototype; deleting the own override restores it
+      else delete (globalThis.crypto as { subtle?: unknown }).subtle;
+    }
+    expect(typeof globalThis.crypto.subtle?.digest).toBe("function");
+  } else {
     expect(sha256HexSync("737")).toBe(platform737);
-  } finally {
-    if (subtle) Object.defineProperty(globalThis.crypto, "subtle", subtle);
-    // subtle is a getter on Crypto's prototype; deleting the own override restores it
-    else delete (globalThis.crypto as { subtle?: unknown }).subtle;
   }
-  expect(typeof globalThis.crypto.subtle?.digest).toBe("function");
 });
 
 test("a hyphenated UUID is redacted by the long-token rule, by design (Decision 15)", () => {

@@ -26,8 +26,12 @@ const scan = builtInTools(repoRoot);
 const DECIDED_AT_RUN_TIME: Record<string, string> = {
   "server/src/plugins/tools.ts: tool.toolName":
     "An app's tool, offered as mcp__<app>__<tool>, which readToolName names from the app and the action.",
-  "server/src/copilot.ts: tool.name":
-    "A Bot's own tools, and its learned skills, handed on to the model or a remote Bot. Each is registered, and checked, where it is made.",
+  "server/src/agent-builder.ts: tool.name":
+    "A Bot's own tools, and its learned skills, handed on to the Pi runtime. Each is registered, and checked, where it is made.",
+  "server/src/runtime/pi-agent.ts: tool.name":
+    "Server and client tools adapted into Pi AgentTool instances. Each is registered, and checked, where it is made.",
+  "server/src/web/tinyfish-tools.ts: tool.definition.name":
+    "TinyFish web_search and web_fetch HeadlessTools adapted to GrantedTools in the same file.",
   "server/src/index.ts: tool.name":
     "A responsibility run's tools handed to the headless runner. Each is registered, and checked, where it is made.",
   "server/src/responsibilities/wiring.ts: tool.name":
@@ -38,10 +42,6 @@ const DECIDED_AT_RUN_TIME: Record<string, string> = {
     "A hidden refusal standing in for a tool a check-in was not given. The tool itself is registered elsewhere.",
   "server/src/components/headless.ts: spec.name":
     "A gallery component drawn where no browser is. It draws itself and is named by whoever wrote it.",
-  "app/src/lib/copilot/gallery-tools.tsx: spec.name":
-    "A gallery component. It draws itself and is named by whoever wrote it.",
-  "app/src/lib/copilot/sandboxed-tools.tsx: component.name":
-    "A component somebody wrote in the browser. It draws itself and is named by whoever wrote it.",
 };
 
 describe("the tools OpenBot offers a Bot", () => {
@@ -49,12 +49,12 @@ describe("the tools OpenBot offers a Bot", () => {
     const names = new Set(scan.named.map((tool) => tool.name));
     // One per way a name is written, so a scan that stopped reading one of them cannot pass quietly.
     for (const name of [
-      "list_bots", // a literal, in a browser tool
+      "askApproval", // a literal, in a server pause tool definition
       "show_app_access", // a constant from another package
       "remember_personal_fact", // a helper's parameter, followed to its calls
       "pause_goal", // a template literal over a for...of
       "computer_screenshot", // a headless computer tool's definition
-      "copilotkit_load_skill", // an AG-UI tool the runtime hands the model
+      "web_search", // a TinyFish web tool definition
       "search_tools", // a constant in the same file
     ])
       expect(names).toContain(name);

@@ -105,7 +105,14 @@ function fixture(
       },
       bind: async (input) => {
         calls.push({ bind: input });
-        return { ...bound, ...input };
+        return {
+          ...bound,
+          ...input,
+          id: bound.id,
+          mentionId: bound.mentionId ?? null,
+          createdAt: new Date(0),
+          optedOutAt: null,
+        };
       },
       updateSmsStatus: async (...input) => {
         calls.push(input);

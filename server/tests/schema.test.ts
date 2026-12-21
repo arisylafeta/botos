@@ -198,14 +198,19 @@ describe("OpenBot database schema", () => {
     );
     expect(tables.length).toBeGreaterThan(20);
 
-    expect(tables.map(getTableName)).not.toContain("documents");
-    expect(tables.map(getTableName)).not.toContain("chunks");
-    expect(tables.map(getTableName)).not.toContain("document_acls");
+    const tableName = (table: unknown) =>
+      getTableName(table as Parameters<typeof getTableName>[0]);
+    const tableConfig = (table: unknown) =>
+      getTableConfig(table as Parameters<typeof getTableConfig>[0]);
+
+    expect(tables.map(tableName)).not.toContain("documents");
+    expect(tables.map(tableName)).not.toContain("chunks");
+    expect(tables.map(tableName)).not.toContain("document_acls");
 
     const vectorColumns = tables.flatMap((table) =>
-      getTableConfig(table)
+      tableConfig(table)
         .columns.filter((column) => column.getSQLType().startsWith("vector"))
-        .map((column) => `${getTableName(table)}.${column.name}`),
+        .map((column) => `${tableName(table)}.${column.name}`),
     );
     expect(vectorColumns).toEqual([]);
   });

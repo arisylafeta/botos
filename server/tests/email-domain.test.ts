@@ -195,12 +195,16 @@ describe("auth exact-email allowlist hooks", () => {
     const beforeCreateUser = auth.options.databaseHooks?.user?.create?.before;
     expect(beforeCreateUser).toBeDefined();
 
-    await expect(
-      beforeCreateUser?.({ email: "Ari.Sylafeta@GMAIL.COM" } as never),
-    ).resolves.toEqual({ data: { email: "Ari.Sylafeta@GMAIL.COM" } });
-    await expect(
-      beforeCreateUser?.({ email: "colleague@example.com" } as never),
-    ).resolves.toEqual({ data: { email: "colleague@example.com" } });
+    expect(
+      (await beforeCreateUser?.({
+        email: "Ari.Sylafeta@GMAIL.COM",
+      } as never)) as unknown,
+    ).toEqual({ data: { email: "Ari.Sylafeta@GMAIL.COM" } });
+    expect(
+      (await beforeCreateUser?.({
+        email: "colleague@example.com",
+      } as never)) as unknown,
+    ).toEqual({ data: { email: "colleague@example.com" } });
     expect(events).toHaveLength(0);
 
     for (const email of [

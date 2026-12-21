@@ -110,18 +110,24 @@ function createFakeChatStore() {
 function createMockAgent(events: BaseEvent[]) {
   let seenMessages: Message[] = [];
   let seenInput: RunAgentInput | undefined;
+  let agentMessages: Message[] = [];
+  let agentState: unknown = {};
   const agent = {
     agentId: "bot-1",
     threadId: "",
-    state: {},
-    messages: [] as Message[],
+    get state() {
+      return agentState;
+    },
+    get messages() {
+      return agentMessages;
+    },
     pendingInterrupts: [],
     setMessages(next: Message[]) {
-      this.messages = [...next];
+      agentMessages = [...next];
       seenMessages = [...next];
     },
     setState(next: unknown) {
-      this.state = next;
+      agentState = next;
     },
     use() {},
     abortRun() {},

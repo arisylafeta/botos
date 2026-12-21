@@ -582,6 +582,28 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   // A voice conversation handing what was said to the Bot behind it.
   ask_agent: { running: "Asking the Bot", done: "Asked the Bot" },
 
+  // Pause tools and interactive UI widgets.
+  askApproval: {
+    running: "Waiting for your approval",
+    done: "Asked for your approval",
+  },
+  askChoice: {
+    running: "Waiting for your choice",
+    done: "Asked you to choose",
+  },
+  askForm: {
+    running: "Waiting for your answer",
+    done: "Asked you to fill in a form",
+  },
+  generateSandboxedUi: {
+    running: "Drawing an interactive widget",
+    done: "Drew an interactive widget",
+  },
+
+  // Built-in web search and fetch tools.
+  web_search: { running: "Searching the web", done: "Searched the web" },
+  web_fetch: { running: "Reading a page", done: "Read a page" },
+
   // Skills: the ones it learned, and the ones a person writes with it.
   copilotkit_load_skill: { running: "Using a skill", done: "Used a skill" },
   copilotkit_read_skill_file: {

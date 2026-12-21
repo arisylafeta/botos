@@ -64,15 +64,11 @@ test("the example environment and the changelog name the variable and that a bad
     changelog.indexOf("## Unreleased"),
     changelog.search(/^## 0\.2\.0$/m),
   );
-  const runtime = JSON.parse(
-    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-  ).dependencies["@copilotkit/runtime"];
   for (const term of [
     "0066_recorder_extension",
     "OPENBOT_RECORDER_EXTRA_EXTENSION_IDS",
     "stops the server at boot",
     "Settings → Browsers",
-    `CopilotKit ${runtime}`,
     "COPILOTKIT_OPENAI_API=responses",
   ]) {
     expect(notes).toContain(term);

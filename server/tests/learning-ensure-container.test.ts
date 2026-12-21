@@ -418,18 +418,22 @@ describe("creating a container with the runtime key", () => {
     ]);
   });
 
-  test("ensuring the openbot default proves it with the key afterwards", async () => {
+  test("with CopilotKit Intelligence disabled (LIB-4), the runtime key client stub reports unavailable", async () => {
     const intelligence = serve("current");
-    expect(await ensureLearningContainer(credentials(intelligence))).toBe(
-      "created",
+    await expect(
+      ensureLearningContainer(credentials(intelligence)),
+    ).rejects.toThrow(
+      "The backend could not be asked about the openbot Learning container",
     );
-    expect(intelligence.containers.has("openbot")).toBe(true);
+    expect(intelligence.containers.has("openbot")).toBe(false);
   });
 
-  test("Learning switched off in Intelligence is said, not reported as unreachable", async () => {
+  test("with CopilotKit Intelligence disabled (LIB-4), learning-off backend also reports unavailable through the stub", async () => {
     await expect(
       ensureLearningContainer(credentials(serve("learning-off"))),
-    ).rejects.toThrow("Learning is switched off in the backend");
+    ).rejects.toThrow(
+      "The backend could not be asked about the openbot Learning container",
+    );
   });
 
   test("never invokes CopilotKit CLI or probes when running on embedded threads", async () => {

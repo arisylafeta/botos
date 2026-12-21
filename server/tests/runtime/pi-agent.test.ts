@@ -9,7 +9,7 @@ import {
 } from "@mariozechner/pi-ai";
 import { finalize, lastValueFrom, toArray } from "rxjs";
 import { z } from "zod";
-import { buildAgents } from "../../src/copilot";
+import { buildAgents } from "../../src/agent-builder";
 import { createPiRuntimeAgent, PiAgUiAgent } from "../../src/runtime";
 
 const TEST_MODEL: Model<Api> = {
@@ -176,10 +176,13 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       EventType.RUN_FINISHED,
     ]);
 
-    const startEvt = events[1] as { messageId: string; role: string };
+    const startEvt = events[1] as unknown as {
+      messageId: string;
+      role: string;
+    };
     const deltas = events
       .filter((e) => e.type === EventType.TEXT_MESSAGE_CONTENT)
-      .map((e) => (e as { delta: string }).delta);
+      .map((e) => (e as unknown as { delta: string }).delta);
     expect(startEvt.role).toBe("assistant");
     expect(deltas.join("")).toBe("Hello BotOS!");
   });
@@ -260,7 +263,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
 
     const reasoningDeltas = events
       .filter((e) => e.type === EventType.REASONING_MESSAGE_CONTENT)
-      .map((e) => (e as { delta: string }).delta);
+      .map((e) => (e as unknown as { delta: string }).delta);
     expect(reasoningDeltas.join("")).toBe("Step 1: analyze. Step 2: answer.");
   });
 
@@ -383,7 +386,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
 
     const resultEvent = events.find(
       (e) => e.type === EventType.TOOL_CALL_RESULT,
-    ) as { toolCallId: string; content: string; role: string };
+    ) as unknown as { toolCallId: string; content: string; role: string };
     expect(resultEvent.toolCallId).toBe("tc-weather-1");
     expect(resultEvent.role).toBe("tool");
     expect(JSON.parse(resultEvent.content)).toEqual({
@@ -489,7 +492,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       EventType.RUN_STARTED,
       EventType.RUN_ERROR,
     ]);
-    expect((events[1] as { message: string }).message).toContain(
+    expect((events[1] as unknown as { message: string }).message).toContain(
       "Provider rate limit exceeded",
     );
   });
@@ -729,10 +732,38 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     const prevRuntime = process.env.BOTOS_RUNTIME;
     const prevBotosProvider = process.env.BOTOS_PROVIDER;
     const prevBotosModel = process.env.BOTOS_MODEL;
+    const prevOpenAiBaseUrl = process.env.OPENAI_BASE_URL;
+    const prevOpenRouterKey = process.env.OPENROUTER_API_KEY;
     delete process.env.PICKED_HARNESS_URL;
     delete process.env.BOTOS_RUNTIME;
+    delete process.env.OPENROUTER_API_KEY;
     process.env.BOTOS_PROVIDER = "openrouter";
     process.env.BOTOS_MODEL = "should-not-override-run-model";
+
+    const captured: {
+      auth: string | null;
+      body: {
+        model?: string;
+        tools?: { function?: { name?: string } }[];
+      } | null;
+    } = { auth: null, body: null };
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        captured.auth = request.headers.get("authorization");
+        captured.body = (await request.json()) as typeof captured.body;
+        const body = [
+          `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "gpt-4.1-mini", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }] })}\n\n`,
+          `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "gpt-4.1-mini", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}\n\n`,
+          "data: [DONE]\n\n",
+        ].join("");
+        return new Response(body, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    process.env.OPENAI_BASE_URL = `http://127.0.0.1:${server.port}/v1`;
 
     try {
       // Create 20 searchable tools (above tool search threshold) to verify Pi skips planToolSearch
@@ -741,6 +772,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
         description: `Tool ${i}`,
         parameters: z.object({ q: z.string() }),
         searchable: true,
+        ref: `test/tool_${i}`,
         execute: async () => "ok",
       }));
 
@@ -756,7 +788,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
         { provider: "openai", defaultModel: "gpt-4.1" },
         "sk-openai-only-key",
         undefined,
-        async () => searchableTools,
+        async () => searchableTools as never,
         undefined,
         undefined,
         undefined,
@@ -778,48 +810,21 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
         }),
       );
 
-      // RunBuiltAgent wraps the per-run builder; invoke its internal build with a run input
-      const wrapper = agents["general-assistant"] as unknown as {
-        buildForRun?: (
-          input: RunAgentInput,
-          signal: AbortSignal,
-        ) => Promise<PiAgUiAgent>;
-        build?: (
-          input: RunAgentInput,
-          signal: AbortSignal,
-        ) => Promise<PiAgUiAgent>;
-      };
-      const buildFn = wrapper.buildForRun ?? wrapper.build;
-      expect(typeof buildFn).toBe("function");
-      const builtForRun = await buildFn!.call(
-        wrapper,
-        makeInput(),
-        new AbortController().signal,
-      );
-      expect(builtForRun).toBeInstanceOf(PiAgUiAgent);
+      const agent = agents["general-assistant"];
+      expect(agent).toBeInstanceOf(PiAgUiAgent);
 
-      const opts = (
-        builtForRun as unknown as {
-          options: {
-            provider?: string;
-            model?: string;
-            apiKey?: string | null;
-            thinkingLevel?: string;
-            tools?: { name: string }[];
-            hooks?: { waiting?: ReadonlySet<string> };
-          };
-        }
-      ).options;
-
-      // Must use per-run runModel (not BOTOS_PROVIDER / BOTOS_MODEL)
-      expect(opts.provider).toBe("openai");
-      expect(opts.model).toBe("gpt-4.1-mini");
-      expect(opts.thinkingLevel).toBe("high");
-      expect(opts.apiKey).toBe("sk-openai-only-key");
-      // Must NOT inject search_tools or hold tools in waiting
-      expect(opts.tools?.some((t) => t.name === "search_tools")).toBe(false);
-      expect(opts.hooks?.waiting).toBeUndefined();
+      const events = await lastValueFrom(agent!.run(makeInput()).pipe(toArray()));
+      expect(events[events.length - 1]?.type).toBe(EventType.RUN_FINISHED);
+      expect(captured.auth).toBe("Bearer sk-openai-only-key");
+      expect(captured.body?.model).toBe("gpt-4.1-mini");
+      // Must NOT inject search_tools
+      expect(
+        captured.body?.tools?.some(
+          (t) => t.function?.name === "search_tools",
+        ) ?? false,
+      ).toBe(false);
     } finally {
+      server.stop(true);
       if (prevHarness !== undefined)
         process.env.PICKED_HARNESS_URL = prevHarness;
       else delete process.env.PICKED_HARNESS_URL;
@@ -831,6 +836,12 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       if (prevBotosModel !== undefined)
         process.env.BOTOS_MODEL = prevBotosModel;
       else delete process.env.BOTOS_MODEL;
+      if (prevOpenAiBaseUrl !== undefined)
+        process.env.OPENAI_BASE_URL = prevOpenAiBaseUrl;
+      else delete process.env.OPENAI_BASE_URL;
+      if (prevOpenRouterKey !== undefined)
+        process.env.OPENROUTER_API_KEY = prevOpenRouterKey;
+      else delete process.env.OPENROUTER_API_KEY;
     }
   });
 

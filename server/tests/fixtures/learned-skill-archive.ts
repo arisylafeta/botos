@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
-import type { LearnedSkillsSnapshotResult } from "@copilotkit/runtime/v2";
+
+type LearnedSkillsSnapshotResult = {
+  status: "snapshot";
+  bytes: Uint8Array;
+  revision: string;
+  etag: string;
+  contentType: string;
+};
 
 /**
  * A published learned-skills snapshot holding the named Skills, built the way Intelligence builds one: a ZIP with a

@@ -9,7 +9,7 @@ import {
 import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import type { OAuthCredentials } from "@mariozechner/pi-ai";
 import { lastValueFrom, toArray } from "rxjs";
-import { buildAgents } from "../../src/copilot";
+import { buildAgents } from "../../src/agent-builder";
 import {
   PiAgUiAgent,
   type PiAgUiAgentOptions,

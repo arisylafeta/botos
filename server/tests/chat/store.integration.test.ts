@@ -41,10 +41,6 @@ beforeAll(async () => {
   await database.insert(agents).values({
     id: botId,
     name: "Chat Test Bot",
-    title: "Test",
-    roleDescription: "Integration test bot",
-    avatarSeed: "test",
-    visibility: "shared",
     type: "built_in",
     configuration: {},
   });
