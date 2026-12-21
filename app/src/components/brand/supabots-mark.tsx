@@ -1,30 +1,21 @@
 import { type ComponentProps, useId } from "react";
 
 /*
- * Supabots brand mark: "01 Twin Blobs" in the Arcade Vivid palette.
+ * Supabots brand mark: "01 Twin Blobs" in the flat, airy in-app bot palette.
  *
- * Geometry is the exact output of `logoSVG(CONCEPTS[0], { palette: "arcade", expr: "eyes" })` from
- * the Supabots logo playground (viewBox 0 0 64 64): a sky-blue cloud bot peeking over the shoulder
- * of a coral squircle bot, cut apart by a 2.4-unit negative-space seam (a mask stroking the front
- * squircle at twice the seam), with sphere-projected capsule eyes and a matte radial highlight.
- * Pure SVG, no filters. `public/favicon.svg` carries the same drawing.
+ * Geometry is the exact "01 Twin Blobs" silhouette (viewBox 0 0 64 64): an airy sky-blue cloud bot
+ * peeking over the shoulder of a warm light-coral squircle bot, separated by a 2.4-unit
+ * negative-space seam, with flat fills and sphere-projected black eyes + white catchlight twinkles
+ * matching our in-app flat bloub avatars. Pure SVG, no filters or gradients.
+ * `public/favicon.svg` carries the exact same drawing.
  */
 
-/** Arcade Vivid: coral front bot, blue back bot, and the matte light/shade stops for each. */
-export const SUPABOTS_ARCADE_VIVID = {
-  coral: {
-    light: "#fc8a75",
-    base: "#FF4522",
-    shade: "#f83414",
-    edge: "#f42608",
-  },
-  blue: {
-    light: "#769cef",
-    base: "#2563EB",
-    shade: "#1351e9",
-    edge: "#1048dd",
-  },
-  eye: "#fafafa",
+/** Supabots flat brand palette: airy coral front bot, sky-blue back bot, ink eyes + white twinkle. */
+export const SUPABOTS_MARK_PALETTE = {
+  coral: "#FF9F89",
+  blue: "#94B8FF",
+  eye: "#14151D",
+  twinkle: "#FFFFFF",
 } as const;
 
 const SQUIRCLE =
@@ -53,12 +44,10 @@ export function SupabotsMark({
   title,
   ...props
 }: SupabotsMarkProps) {
-  // One id per instance, so two marks on a page never share a mask or gradient.
+  // One id per instance, so two marks on a page never share a mask.
   const id = useId().replace(/:/g, "");
   const seam = `sb-${id}-seam`;
-  const blue = `sb-${id}-blue`;
-  const coral = `sb-${id}-coral`;
-  const { coral: c, blue: b, eye } = SUPABOTS_ARCADE_VIVID;
+  const { coral, blue, eye, twinkle } = SUPABOTS_MARK_PALETTE;
 
   return (
     <svg
@@ -90,43 +79,27 @@ export function SupabotsMark({
             strokeWidth={SEAM_STROKE}
           />
         </mask>
-        <radialGradient cx="34%" cy="28%" fx="28%" fy="22%" id={blue} r="80%">
-          <stop offset="0" stopColor={b.light} />
-          <stop offset="0.48" stopColor={b.base} />
-          <stop offset="0.9" stopColor={b.shade} />
-          <stop offset="1" stopColor={b.edge} />
-        </radialGradient>
-        <radialGradient cx="34%" cy="28%" fx="28%" fy="22%" id={coral} r="80%">
-          <stop offset="0" stopColor={c.light} />
-          <stop offset="0.48" stopColor={c.base} />
-          <stop offset="0.9" stopColor={c.shade} />
-          <stop offset="1" stopColor={c.edge} />
-        </radialGradient>
       </defs>
       <g mask={`url(#${seam})`}>
-        <path d={CLOUD} fill={`url(#${blue})`} />
-        <path
-          d={CLOUD_EYE}
-          fill={eye}
-          transform="matrix(0.99,-0.09,0.03,0.83,40.57,14.94)"
-        />
-        <path
-          d={CLOUD_EYE}
-          fill={eye}
-          transform="matrix(0.92,0.2,0.03,0.83,48.41,15.81)"
-        />
+        <path d={CLOUD} fill={blue} />
+        <g transform="matrix(0.99,-0.09,0.03,0.83,40.57,14.94)">
+          <path d={CLOUD_EYE} fill={eye} />
+          <circle cx="-0.48" cy="-1.35" fill={twinkle} r="0.62" />
+        </g>
+        <g transform="matrix(0.92,0.2,0.03,0.83,48.41,15.81)">
+          <path d={CLOUD_EYE} fill={eye} />
+          <circle cx="-0.48" cy="-1.35" fill={twinkle} r="0.62" />
+        </g>
       </g>
-      <path d={SQUIRCLE} fill={`url(#${coral})`} />
-      <path
-        d={SQUIRCLE_EYE}
-        fill={eye}
-        transform="matrix(0.89,-0.32,0.42,0.86,29.03,31.85)"
-      />
-      <path
-        d={SQUIRCLE_EYE}
-        fill={eye}
-        transform="matrix(0.66,-0.06,0.42,0.86,38,29.1)"
-      />
+      <path d={SQUIRCLE} fill={coral} />
+      <g transform="matrix(0.89,-0.32,0.42,0.86,29.03,31.85)">
+        <path d={SQUIRCLE_EYE} fill={eye} />
+        <circle cx="-0.62" cy="-1.75" fill={twinkle} r="0.82" />
+      </g>
+      <g transform="matrix(0.66,-0.06,0.42,0.86,38,29.1)">
+        <path d={SQUIRCLE_EYE} fill={eye} />
+        <circle cx="-0.62" cy="-1.75" fill={twinkle} r="0.82" />
+      </g>
     </svg>
   );
 }
