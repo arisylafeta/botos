@@ -1058,7 +1058,7 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ text: "hello world" });
     expect(capturedPath).toBe("/api/audio/transcriptions");
-    expect(capturedHeader).toBe("1");
+    expect(capturedHeader as string | null).toBe("1");
   });
 
   test("#2 POST /bots/:botId/stop-handoff delegates to /api/bots/:botId/activity/handoffs/stop with { id }", async () => {

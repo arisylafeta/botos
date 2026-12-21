@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { AbstractAgent, type RunAgentInput } from "@ag-ui/client";
+import { AbstractAgent, EventType } from "@ag-ui/client";
 import { and, eq, inArray } from "drizzle-orm";
-import { EMPTY } from "rxjs";
+import { of } from "rxjs";
 import { createDatabase } from "../src/db/client";
 import { agents, users } from "../src/db/schema/core";
 import { responsibilityRuns } from "../src/db/schema/responsibilities";
@@ -73,8 +73,34 @@ function lockRefused(retryable = true) {
 }
 
 class Agent extends AbstractAgent {
-  run() {
-    return EMPTY;
+  run(input: { threadId: string; runId: string }) {
+    const messageId = `reply-${input.runId}`;
+    return of(
+      {
+        type: EventType.RUN_STARTED,
+        threadId: input.threadId,
+        runId: input.runId,
+      },
+      {
+        type: EventType.TEXT_MESSAGE_START,
+        messageId,
+        role: "assistant",
+      },
+      {
+        type: EventType.TEXT_MESSAGE_CONTENT,
+        messageId,
+        delta: "Checked the releases.",
+      },
+      {
+        type: EventType.TEXT_MESSAGE_END,
+        messageId,
+      },
+      {
+        type: EventType.RUN_FINISHED,
+        threadId: input.threadId,
+        runId: input.runId,
+      },
+    );
   }
 }
 
@@ -84,42 +110,43 @@ let retryable = true;
 const acquired: string[] = [];
 const replies: string[] = [];
 
-const intelligence = {
-  getOrCreateThread: async () => ({}),
-  getThreadMessages: async () => ({ messages: [] }),
-  ɵacquireThreadLock: async (input: { runId: string; threadId: string }) => {
+const chatStore = {
+  listMessages: async () => [],
+  startRun: async (input: {
+    id: string;
+    threadId: string;
+    agentId: string;
+    actorUserId: string;
+    workerId: string;
+  }) => {
     if (busyFor > 0) {
       busyFor -= 1;
       throw lockRefused(retryable);
     }
-    acquired.push(input.runId);
-    return { ...input, joinToken: "token" };
+    acquired.push(input.id);
+    return {
+      ...input,
+      status: "running",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
   },
-  ɵrenewThreadLock: async () => ({ ttlSeconds: 120 }),
-  ɵcleanupThreadLock: async () => undefined,
+  appendMessage: async (input: { id: string }) => input,
+  heartbeatRun: async () => true,
+  finishRunCas: async () => true,
+};
+
+const chatStreamBus = {
+  publish: async () => {},
+  subscribe: () => () => {},
 };
 
 const engine = createServerResponsibilityEngine({
   database,
   responsibilityStore: store,
-  routineIntelligence: intelligence as never,
-  routineAgentRunner: {
-    run: (request: { agent: AbstractAgent; input: RunAgentInput }) => ({
-      subscribe(observer: { complete(): void }) {
-        request.agent.setMessages([
-          ...request.agent.messages,
-          {
-            id: `reply-${request.input.runId}`,
-            role: "assistant",
-            content: "Checked the releases.",
-          },
-        ]);
-        observer.complete();
-        return { unsubscribe() {} };
-      },
-    }),
-    stop: async () => true,
-  } as never,
+  chatStore: chatStore as never,
+  chatStreamBus: chatStreamBus as never,
+  chatWorkerId: `${prefix}-worker`,
   componentCatalog: { names: new Set(), toolsForTurn: async () => [] },
   buildAgentFor: async () => new Agent({ agentId: botId }),
   actorFor: async (id) => ({ id, role: "user" }),
@@ -127,7 +154,6 @@ const engine = createServerResponsibilityEngine({
   agentProfileStore: {} as never,
   bootAuditStore: {} as never,
   signInService: undefined,
-  copilotRuntime: { learning: undefined } as never,
   channelStore: { recordActivity: async () => undefined } as never,
   notify: async (_scope, input) => {
     replies.push(input.text);

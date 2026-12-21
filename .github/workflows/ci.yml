@@ -41,7 +41,74 @@ jobs:
           packages/avatars/src
           tests/botos-guardrails.test.ts
       - name: Architectural & Dockerfile sync guardrails
-        run: bun test tests/botos-guardrails.test.ts tests/workspace.test.ts
+        run: >-
+          bun test
+          tests/botos-guardrails.test.ts
+          tests/workspace.test.ts
+          tests/bunfig-preload.test.ts
+          server/tests/bunfig-preload.test.ts
+      - name: API contract & client-boundary guardrails
+        run: bun test api/
+
+  tier1-unit:
+    name: Tier 1 (fast unit tests — no DB/browser)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter botos-avatars build
+      - name: Run fast unit suites
+        run: >-
+          bun test
+          shared/
+          toolkit/
+          cli/tests/
+          packages/avatars/tests/
+          app/src/
+          app/tests/tool-name.test.ts
+          app/tests/voice-live-session.test.ts
+          app/tests/voice-live-turns.test.ts
+          app/tests/voice-session.test.ts
+          app/tests/voice-transcript.test.ts
+          app/tests/voice-context.test.ts
+          app/tests/voice-outbox.test.ts
+          app/tests/voice-archive.test.ts
+          app/tests/chat-transport.test.ts
+          server/src/voice/
+          server/tests/config.test.ts
+          server/tests/runtime/
+          server/tests/chat/headless-turn.test.ts
+          server/tests/chat/pause-tools.test.ts
+          server/tests/chat/remote-agent.test.ts
+          server/tests/chat/routes.test.ts
+          server/tests/chat/runner.test.ts
+          server/tests/chat/stream-bus.test.ts
+          server/tests/chat/ui-tools.test.ts
+          server/tests/built-in-tool-labels.test.ts
+          server/tests/recorder-config.test.ts
+          server/tests/learning-ensure-container.test.ts
+          server/tests/voice-provider.test.ts
+          server/tests/voice-routes.test.ts
+          server/tests/voice-session-routes.test.ts
+          server/tests/voice-sessions.test.ts
+          server/tests/broker-return-url-voice.test.ts
+          server/tests/broker-unconfigured-voice.test.ts
+          server/tests/voice-live-sideband.test.ts
+
+  tier1-typecheck-tests:
+    name: Tier 1 (server tests typecheck baseline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Typecheck server/tests against frozen baseline
+        run: bun scripts/typecheck-tests.ts
 
   avatars:
     name: Avatars (botos-avatars npm package)

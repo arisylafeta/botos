@@ -200,7 +200,7 @@ describe("deployment configuration", () => {
     }
     expect(proxied.runtime.intelligence.gatewayProxy).toBe(true);
     expect(proxied.runtime.intelligence.browserGatewayWsUrl).toBe(
-      "/api/intelligence/client",
+      "/ws/intelligence",
     );
     // The server still reaches the gateway where it is.
     expect(proxied.runtime.intelligence.gatewayWsUrl).toBe(
@@ -216,7 +216,7 @@ describe("deployment configuration", () => {
       throw new Error("expected the Intelligence runtime");
     }
     expect(published.runtime.intelligence.browserGatewayWsUrl).toBe(
-      "wss://openbot.example.com/api/intelligence/client",
+      "wss://openbot.example.com/ws/intelligence",
     );
 
     const off = loadConfig({
@@ -278,7 +278,7 @@ describe("deployment configuration", () => {
     );
     expect(config.runtime.intelligence.gatewayProxy).toBe(true);
     expect(config.runtime.intelligence.browserGatewayWsUrl).toBe(
-      "/api/intelligence/client",
+      "/ws/intelligence",
     );
   });
 

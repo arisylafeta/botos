@@ -44,7 +44,10 @@ test("an unconfirmed call survives clearing memory and remains isolated by user 
 
 test("anonymous calls are not written to another user's outbox", () => {
   expect(rememberVoiceCall(call)).toBe(false);
-  expect(localStorage.length).toBe(0);
+  const outboxKeys = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i),
+  ).filter((name) => name?.startsWith("openbot:voice-outbox:"));
+  expect(outboxKeys).toEqual([]);
 });
 
 test("the captured call owner allows recovery when signing out clears authentication before hangup", () => {

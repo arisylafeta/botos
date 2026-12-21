@@ -402,7 +402,11 @@ describe("createPiVoiceBrainRunner", () => {
         },
       },
       execute: async (args) => {
-        const plan = typeof args.plan === "string" ? args.plan : "Unknown";
+        const record =
+          args !== null && typeof args === "object"
+            ? (args as { plan?: unknown })
+            : undefined;
+        const plan = typeof record?.plan === "string" ? record.plan : "Unknown";
         return `${plan}: $8.75/seat`;
       },
     };
@@ -1025,6 +1029,7 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
         ],
         onComplete: async (finalText) => {
           persisted.push(finalText);
+          return true;
         },
         agent: {
           run: (runInput) => {
@@ -1083,6 +1088,7 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
       threadId: "thread-shared-123",
       onComplete: () => {
         abortCompleteCalled = true;
+        return true;
       },
       agent: {
         run: () => new Observable<BaseEvent>(() => {}),
@@ -1115,6 +1121,7 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
       threadId: "thread-shared-123",
       onComplete: (finalText, toolCalls) => {
         completed.push({ text: finalText, calls: toolCalls });
+        return true;
       },
       agent: {
         run: (runInput) =>

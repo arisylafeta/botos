@@ -1,4 +1,10 @@
-import type { LearnedSkillsSnapshotResult } from "@copilotkit/runtime/v2";
+type LearnedSkillsSnapshotResult = {
+  status: "snapshot";
+  bytes: Uint8Array;
+  revision: string;
+  etag: string;
+  contentType: string;
+};
 
 // Synthetic published snapshots with a supporting file; hashes/ZIP manifest use the SDK contract.
 const fixtures = {

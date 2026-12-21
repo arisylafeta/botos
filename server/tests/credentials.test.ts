@@ -754,7 +754,12 @@ describe("admin credential API", () => {
       undefined,
       {
         list: async () => [],
-        create: async (input) => {
+        create: async (input: {
+          kind: string;
+          provider: string;
+          keyId: string;
+          metadata: Record<string, unknown>;
+        }) => {
           created.push(input);
           return {
             id: "credential-1",
@@ -765,7 +770,7 @@ describe("admin credential API", () => {
             revokedAt: null,
           };
         },
-      },
+      } as unknown as Parameters<typeof createApp>[4],
     );
 
     const response = await app.request(

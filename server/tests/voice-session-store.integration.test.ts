@@ -70,7 +70,7 @@ afterAll(async () => {
   await database.$client.close();
 });
 
-function input(id = randomUUID()): SaveVoiceSessionInput {
+function input(id: string = randomUUID()): SaveVoiceSessionInput {
   return {
     id: `${prefix}-${id}`,
     channelId,

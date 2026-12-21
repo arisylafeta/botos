@@ -446,6 +446,25 @@ export const ALLOWED: Allowed[] = [
     rule: "runtime",
     why: "whether the port answers as OpenBot before stopping it",
   },
+  // Remote server discovery before sign-in (mobile and desktop launcher).
+  {
+    file: "mobile/src/server-url.ts",
+    what: "/health",
+    rule: "before-sign-in",
+    why: "whether a BotOS server answers at the address a person entered before signing in",
+  },
+  {
+    file: "mobile/src/server-url.ts",
+    what: "/api/v2/organizations/default/deployment",
+    rule: "hand-built-v2",
+    why: "whether the address a person entered is a BotOS server, asked before sign-in and before an organization is selected",
+  },
+  {
+    file: "desktop/src/remoteServerUrl.ts",
+    what: "/health",
+    rule: "before-sign-in",
+    why: "whether anything answers at a remote BotOS server address before opening its web app",
+  },
 ];
 
 /**

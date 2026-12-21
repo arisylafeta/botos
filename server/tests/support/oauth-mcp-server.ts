@@ -91,19 +91,21 @@ export function startOAuthMcpServer(
       "save_note",
       {
         description: "Save a short note to the signed-in person's notebook.",
-        inputSchema: { text: z.string().describe("The note to save.") },
-      },
-      async ({ text }) => {
+        inputSchema: {
+          text: z.string().describe("The note to save."),
+        },
+      } as unknown as { description: string },
+      (async ({ text }: { text: string }) => {
         notes.push(text);
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: `Saved note #${notes.length} for ${user}: ${text}`,
             },
           ],
         };
-      },
+      }) as never,
     );
     server.registerTool(
       "list_notes",

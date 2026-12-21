@@ -45,10 +45,13 @@ describe("streamRemoteAgentChunks", () => {
     ];
 
     let capturedBody = "";
-    const fetchFn: typeof fetch = async (_url, init) => {
-      capturedBody = String(init?.body ?? "");
-      return sseResponseFromChunks(slices);
-    };
+    const fetchFn = Object.assign(
+      async (_url: URL | RequestInfo, init?: RequestInit) => {
+        capturedBody = String(init?.body ?? "");
+        return sseResponseFromChunks(slices);
+      },
+      { preconnect: () => {} },
+    ) as typeof fetch;
 
     const chunks: ChatStreamChunk[] = [];
     for await (const chunk of streamRemoteAgentChunks({
@@ -101,10 +104,13 @@ describe("streamRemoteAgentChunks", () => {
   });
 
   test("maps RUN_ERROR events to AI SDK error chunks", async () => {
-    const fetchFn: typeof fetch = async () =>
-      sseResponseFromChunks([
-        `data: ${JSON.stringify({ type: "RUN_ERROR", message: "boom" })}\n\n`,
-      ]);
+    const fetchFn = Object.assign(
+      async () =>
+        sseResponseFromChunks([
+          `data: ${JSON.stringify({ type: "RUN_ERROR", message: "boom" })}\n\n`,
+        ]),
+      { preconnect: () => {} },
+    ) as typeof fetch;
 
     const chunks: ChatStreamChunk[] = [];
     for await (const chunk of streamRemoteAgentChunks({
@@ -122,8 +128,10 @@ describe("streamRemoteAgentChunks", () => {
   });
 
   test("throws on non-OK HTTP status", async () => {
-    const fetchFn: typeof fetch = async () =>
-      new Response("bad gateway", { status: 502 });
+    const fetchFn = Object.assign(
+      async () => new Response("bad gateway", { status: 502 }),
+      { preconnect: () => {} },
+    ) as typeof fetch;
 
     await expect(async () => {
       for await (const _chunk of streamRemoteAgentChunks({
