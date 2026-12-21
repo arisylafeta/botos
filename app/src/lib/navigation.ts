@@ -1,10 +1,9 @@
 import {
   type Icon,
-  IconBolt,
-  IconPlug,
+  IconCpu,
+  IconRobot,
   IconSettings,
   IconShieldLock,
-  IconSitemap,
   IconUsersGroup,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -73,7 +72,7 @@ export const NAVIGATION: readonly NavigationItem[] = [
     id: "bots",
     label: "Bots",
     to: "/bots",
-    icon: IconBolt,
+    icon: IconRobot,
     section: "primary",
   },
   {
@@ -81,7 +80,7 @@ export const NAVIGATION: readonly NavigationItem[] = [
     id: "agents",
     label: "Agents",
     to: "/agents",
-    icon: IconSitemap,
+    icon: IconCpu,
     section: "primary",
   },
   {
@@ -118,7 +117,8 @@ export const NAVIGATION: readonly NavigationItem[] = [
     id: "connections",
     label: "Connections",
     to: "/connections",
-    icon: IconPlug,
+    // The apps a Bot reaches as you: the same mark as the Apps primitive.
+    icon: primitive("apps").icon,
     section: "primary",
   },
   {

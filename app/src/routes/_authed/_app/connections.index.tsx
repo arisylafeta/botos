@@ -19,14 +19,16 @@ import {
   type DirectoryAdd,
   useDirectoryAdd,
 } from "@/components/connections/use-directory-add";
-import { PageEmpty } from "@/components/layout/page-shell";
 import {
-  WorkspaceCard,
-  WorkspaceGrid,
-  WorkspaceSection,
-  WorkspaceShell,
-  workspaceCardClasses,
-} from "@/components/layout/workspace-shell";
+  SURFACE_CARD_CLASSES,
+  SurfaceCard,
+} from "@/components/layout/page-parts";
+import {
+  PageEmpty,
+  PageRows,
+  PageSection,
+  PageShell,
+} from "@/components/layout/page-shell";
 import {
   SearchField,
   SecondaryGlassButton,
@@ -46,6 +48,7 @@ import {
   ItemDescription,
   ItemTitle,
 } from "@/components/ui/item";
+import { Separator } from "@/components/ui/separator";
 import {
   appSetupQueryOptions,
   appsQueryOptions,
@@ -468,7 +471,7 @@ function RouteComponent() {
   const actionError = connectApp.error ?? directoryAdd.error;
 
   return (
-    <WorkspaceShell
+    <PageShell
       /*
        * An MCP server OpenBot doesn't list, added by its address. Its own screen, because it takes a
        * name, an address and sometimes a key. A quiet glass pill: the page's presses are its apps.
@@ -538,7 +541,7 @@ function RouteComponent() {
        * The first section has no heading: it holds the search, which filters every section under it,
        * the broker's directory included.
        */}
-      <WorkspaceSection>
+      <PageSection>
         {/*
          * BOTH APP READS DECIDE THIS. Apps beside a listConnections that failed would leave every
          * row asserting "Connect" over accounts somebody already has, so either failure is one
@@ -677,26 +680,26 @@ function RouteComponent() {
             a moment.
           </InlineNotice>
         ) : null}
-      </WorkspaceSection>
+      </PageSection>
       {ready && personal && yourApps.length > 0 ? (
-        <WorkspaceSection count={yourApps.length} title="Your apps">
+        <PageSection title="Your apps">
           <ConnectionRows connectApp={connectApp} rows={yourApps} />
-        </WorkspaceSection>
+        </PageSection>
       ) : null}
       {ready && personal && builtIns.length > 0 ? (
-        <WorkspaceSection count={builtIns.length} title="Built in">
-          <WorkspaceGrid>
+        <PageSection title="Built in">
+          <div className={GRID}>
             {builtIns.map((row) => (
               <BuiltInCard connectApp={connectApp} key={row.key} row={row} />
             ))}
-          </WorkspaceGrid>
-        </WorkspaceSection>
+          </div>
+        </PageSection>
       ) : null}
       {ready &&
       directoryOn &&
       !directoryBroken &&
       (query ? shownHits.length > 0 : true) ? (
-        <WorkspaceSection
+        <PageSection
           action={
             <Link
               className="liquid-focus inline-flex items-center gap-0.5 rounded-full font-medium text-[12px] text-[color-mix(in_oklch,var(--ring)_80%,var(--foreground))] hover:underline"
@@ -715,7 +718,7 @@ function RouteComponent() {
           {directory.isPending ? (
             <DirectoryLoading />
           ) : (
-            <WorkspaceGrid>
+            <div className={GRID}>
               {(query ? shownHits : popular).map((entry) => (
                 <DirectoryCard
                   add={directoryAdd}
@@ -723,9 +726,9 @@ function RouteComponent() {
                   key={entry.id}
                 />
               ))}
-            </WorkspaceGrid>
+            </div>
           )}
-        </WorkspaceSection>
+        </PageSection>
       ) : null}
       {directoryOff && !query ? <DirectorySetupCard /> : null}
       {ready && directoryBroken && !query ? (
@@ -740,10 +743,10 @@ function RouteComponent() {
        * Settings; this row is a way in from beside the apps that use them.
        */}
       {query ? null : (
-        <WorkspaceSection title={personal ? "Logins and keys" : "Saved logins"}>
-          <WorkspaceGrid>
+        <PageSection title={personal ? "Logins and keys" : "Saved logins"}>
+          <PageRows className="[&_[data-slot=item]]:rounded-none">
             <Item
-              className={TILE}
+              className={ROW}
               render={<Link to="/settings/vault" />}
               size="sm"
             >
@@ -758,11 +761,11 @@ function RouteComponent() {
               </ItemContent>
               <Chevron />
             </Item>
-          </WorkspaceGrid>
-        </WorkspaceSection>
+          </PageRows>
+        </PageSection>
       )}
       {directoryAdd.consentStep}
-    </WorkspaceShell>
+    </PageShell>
   );
 }
 
@@ -776,6 +779,9 @@ const isKeyVariant = (row: ConnectionRow) => row.key.endsWith("-authenticated");
 const isYours = (row: ConnectionRow) =>
   row.state !== "available" || row.notConnected === true;
 
+/** Two across once the page column is wide enough. */
+const GRID = "mt-2 grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
+
 /** Typography shared by rows and cards: System Settings' 13px label over an 11.5px caption. */
 const TITLE =
   "block w-auto truncate font-medium text-[13px] leading-[18px] tracking-[-0.005em]";
@@ -784,20 +790,16 @@ const SUMMARY =
 /** The caption on a card, cut to one line so every card is the same height. */
 const SUMMARY_LINE =
   "block truncate text-[11.5px] text-muted-foreground leading-[15px]";
+const ROW = "min-h-[52px] gap-3 px-3 py-2 text-left max-md:min-h-14";
+
 /**
- * One app card, three across on a wide canvas: its 36px mark, its name over one line, and where it
- * stands (or the one press left) at its end. Every card on the page is this height.
+ * One app card, two across: the same quiet plate a `PageRows` group sits on, so the cards and the
+ * grouped lists read as one material.
  */
-const CARD_LAYOUT = "flex min-h-[68px] min-w-0 items-center gap-3 px-3.5 py-3";
-const CARD = workspaceCardClasses({ className: CARD_LAYOUT });
-/** The same card as one press: it opens the app's page, or connects it. */
-const TILE = workspaceCardClasses({
-  className: cn(
-    CARD_LAYOUT,
-    "@container/tile flex-nowrap text-left [a]:hover:bg-card [button]:hover:bg-card dark:[a]:hover:bg-white/[0.055] dark:[button]:hover:bg-white/[0.055]",
-  ),
-  interactive: true,
-});
+const CARD = cn(
+  SURFACE_CARD_CLASSES.default,
+  "flex min-h-[60px] min-w-0 items-center gap-3 px-3 py-2.5",
+);
 
 /** The press on a card: a small glass pill, App Store's "Get". */
 const CARD_BUTTON = "h-7 min-w-[60px] px-3 text-[12px]";
@@ -849,46 +851,48 @@ function ConnectionRows({
   connectApp: ReturnType<typeof useConnectApp>;
 }) {
   return (
-    <WorkspaceGrid>
-      {rows.map((row) => {
+    <PageRows className="[&_[data-slot=item]:has([data-slot=app-icon])+[data-slot=separator][data-orientation=horizontal]]:ml-[60px]">
+      {rows.map((row, index) => {
         const press =
           row.state === "available" && row.action === "connect"
             ? () => void connectApp.run(row.key, "connect")
             : undefined;
         const pending = connectApp.pending === row.key;
         return (
-          <Item
-            className={TILE}
-            data-testid={`account-${row.key}`}
-            key={row.key}
-            render={
-              press ? (
-                <button disabled={pending} onClick={press} type="button" />
-              ) : (
-                <Link params={{ key: row.key }} to="/connections/$key" />
-              )
-            }
-            size="sm"
-          >
-            <RowIcon row={row} />
-            <ItemContent className="min-w-0 gap-0.5">
-              <ItemTitle className={TITLE} title={row.title}>
-                {row.title}
-              </ItemTitle>
-              {row.summary ? (
-                <ItemDescription className={SUMMARY} title={row.summary}>
-                  {row.summary}
-                </ItemDescription>
-              ) : null}
-            </ItemContent>
-            <ItemActions className="shrink-0 gap-2.5">
-              <RowState pending={pending} row={row} />
-              {press ? null : <Chevron />}
-            </ItemActions>
-          </Item>
+          <React.Fragment key={row.key}>
+            {index > 0 ? <Separator /> : null}
+            <Item
+              className={ROW}
+              data-testid={`account-${row.key}`}
+              render={
+                press ? (
+                  <button disabled={pending} onClick={press} type="button" />
+                ) : (
+                  <Link params={{ key: row.key }} to="/connections/$key" />
+                )
+              }
+              size="sm"
+            >
+              <RowIcon row={row} />
+              <ItemContent className="min-w-0 gap-0.5">
+                <ItemTitle className={TITLE} title={row.title}>
+                  {row.title}
+                </ItemTitle>
+                {row.summary ? (
+                  <ItemDescription className={SUMMARY} title={row.summary}>
+                    {row.summary}
+                  </ItemDescription>
+                ) : null}
+              </ItemContent>
+              <ItemActions className="shrink-0 gap-2.5">
+                <RowState pending={pending} row={row} />
+                {press ? null : <Chevron />}
+              </ItemActions>
+            </Item>
+          </React.Fragment>
         );
       })}
-    </WorkspaceGrid>
+    </PageRows>
   );
 }
 
@@ -904,7 +908,7 @@ function RowState({ row, pending }: { row: ConnectionRow; pending: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
       <StateText
-        className="@max-[20rem]/tile:sr-only"
+        className="@max-[26rem]:sr-only"
         data-testid="tile-not-connected"
       >
         Not connected
@@ -1061,8 +1065,8 @@ function DirectoryCard({
 function DirectoryLoading() {
   return (
     <DelayedShimmer label="Loading popular apps" role="progressbar">
-      <WorkspaceGrid>
-        {[88, 120, 72, 104, 96, 64].map((width) => (
+      <div className={GRID}>
+        {[88, 120, 72, 104].map((width) => (
           <div className={CARD} key={width}>
             <ShimmerBar h={36} radius={10} w={36} />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -1072,7 +1076,7 @@ function DirectoryLoading() {
             <ShimmerBar h={28} round w={60} />
           </div>
         ))}
-      </WorkspaceGrid>
+      </div>
     </DelayedShimmer>
   );
 }
@@ -1096,8 +1100,8 @@ function DirectorySetupCard({
 } = {}) {
   const broken = onRetry !== undefined;
   return (
-    <section className="mt-8">
-      <WorkspaceCard className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap">
+    <section className="mt-6">
+      <SurfaceCard className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap">
         <div aria-hidden="true" className="flex shrink-0 -space-x-1.5">
           {TEASER_APPS.map((slug) => (
             <AppIcon
@@ -1137,7 +1141,7 @@ function DirectorySetupCard({
             <Link to="/settings/setup">{broken ? "Open Setup" : "Set up"}</Link>
           </SecondaryGlassButton>
         </div>
-      </WorkspaceCard>
+      </SurfaceCard>
     </section>
   );
 }
@@ -1154,7 +1158,7 @@ function ConnectionGrid({
   connectApp: ReturnType<typeof useConnectApp>;
 }) {
   return (
-    <WorkspaceGrid>
+    <div className={cn(GRID, "mt-3")}>
       {rows.map((row) => (
         <ConnectionItem
           key={row.key}
@@ -1169,7 +1173,7 @@ function ConnectionGrid({
           row={row}
         />
       ))}
-    </WorkspaceGrid>
+    </div>
   );
 }
 
@@ -1181,17 +1185,20 @@ function ConnectionsLoading() {
   return (
     <DelayedShimmer label="Loading your connections">
       <div className="liquid-field h-10 md:h-9" />
-      <WorkspaceGrid className="mt-8">
-        {[112, 84, 136].map((width) => (
-          <div className={CARD} key={width}>
-            <ShimmerBar h={36} radius={10} w={36} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <ShimmerBar h={11} w={width} />
-              <ShimmerBar h={9} w="60%" />
+      <PageRows className="mt-8">
+        {[112, 84, 136].map((width, index) => (
+          <React.Fragment key={width}>
+            {index > 0 ? <Separator /> : null}
+            <div className="flex min-h-[52px] items-center gap-3 px-3 py-2">
+              <ShimmerBar h={36} radius={10} w={36} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <ShimmerBar h={11} w={width} />
+                <ShimmerBar h={9} w="60%" />
+              </div>
             </div>
-          </div>
+          </React.Fragment>
         ))}
-      </WorkspaceGrid>
+      </PageRows>
     </DelayedShimmer>
   );
 }
@@ -1208,7 +1215,10 @@ function ConnectionItem({
 }) {
   return (
     <Item
-      className={TILE}
+      className={cn(
+        SURFACE_CARD_CLASSES.interactive,
+        "@container/tile min-h-[60px] min-w-0 flex-nowrap gap-3 px-3 py-2.5 text-left",
+      )}
       data-testid={`account-${row.key}`}
       render={
         onPress ? (

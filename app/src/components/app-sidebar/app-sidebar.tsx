@@ -20,7 +20,7 @@ import {
 } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { BrandName } from "@/components/edition/brand-name";
@@ -38,6 +38,7 @@ import { useSwitchOrganization } from "@/components/organizations/use-switch-org
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -476,6 +477,23 @@ function SearchResults({
  * dropdown with all primary workspace destinations while keeping Bots attention notifications and
  * live recording status visible via a corner indicator on the button.
  */
+/** The Capabilities menu's groups, in order. Anything not named here gets a group of its own at the end. */
+const APP_MENU_GROUPS: readonly (readonly NavigationItem["id"][])[] = [
+  ["bots", "agents"],
+  ["routines", "memory", "skills", "voice-chats"],
+  ["connections"],
+];
+
+function appMenuGroups(items: readonly NavigationItem[]): NavigationItem[][] {
+  const named = new Set(APP_MENU_GROUPS.flat());
+  return [
+    ...APP_MENU_GROUPS.map((ids) =>
+      items.filter((item) => ids.includes(item.id)),
+    ),
+    items.filter((item) => !named.has(item.id)),
+  ].filter((group) => group.length > 0);
+}
+
 function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
   const recording = useLiveRecording();
   const pathname = useRouterState({
@@ -538,7 +556,20 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
         side="top"
         sideOffset={8}
       >
-        {items.map(renderNavItem)}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="px-2">Capabilities</DropdownMenuLabel>
+        </DropdownMenuGroup>
+        {/*
+         * Who works (Bots, Agents), what they do and know (Routines, Memory, Skills, Voice chats),
+         * what they reach (Connections). Empty groups are dropped before separators go in, so a
+         * missing entry (Memory in the personal edition) never leaves a doubled or trailing rule.
+         */}
+        {appMenuGroups(items).map((group) => (
+          <Fragment key={group[0]?.id}>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>{group.map(renderNavItem)}</DropdownMenuGroup>
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

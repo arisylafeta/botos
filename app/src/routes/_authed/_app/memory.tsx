@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { WorkspaceShell } from "@/components/layout/workspace-shell";
+import { PageShell } from "@/components/layout/page-shell";
 import { MemoryList, RememberFact } from "@/components/memory/memories";
 import { deploymentOffersMemory } from "@/lib/deployment/queries";
 
@@ -21,12 +21,13 @@ export const Route = createFileRoute("/_authed/_app/memory")({
 
 function MemoryPage() {
   return (
-    <WorkspaceShell
+    <PageShell
       action={<RememberFact />}
+      className="@container"
       description="Manage what your Bots remember about you. Facts you add are shared with all Bots; learned facts stay with the Bot that learned them."
       title="Memory"
     >
       <MemoryList />
-    </WorkspaceShell>
+    </PageShell>
   );
 }
