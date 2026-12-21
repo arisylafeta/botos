@@ -1,6 +1,7 @@
 import { IconChevronRight, IconUsersGroup } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { ShimmerGroup, ShimmerText } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -45,8 +46,8 @@ import { queryClient } from "@/query-client";
 /** How the row sits in the card it is drawn in. */
 type Placement = {
   /**
-   * Where the divider between this row and its neighbour goes. The row draws it, so nothing is
-   * left dangling while the row has no answer yet and draws nothing.
+   * Where the divider between this row and its neighbour goes. The row draws it, so the divider
+   * always comes and goes with the row itself.
    */
   separator: "before" | "after";
   /** The leading icon. Left out in a card whose other rows have none. */
@@ -130,66 +131,77 @@ function TeamGrantsRow({
   const teams = useQuery(teamListQueryOptions());
   const [open, setOpen] = useState(false);
 
-  // Nothing while either read is open: a row with half its answer would name no team or the wrong ones.
-  if (granted.isPending || teams.isPending) return null;
-
-  const failed = granted.error ?? teams.error;
   const media = icon ? (
     <ItemMedia variant="icon">
       <IconUsersGroup />
     </ItemMedia>
   ) : null;
-  const row =
-    failed || !granted.data || !teams.data ? (
-      <Item size="sm">
+  const failed = granted.error ?? teams.error;
+  /*
+   * The row's own title and mark while either read is open, its answer a shimmer: a row with half
+   * its answer would name no team or the wrong ones, and no row at all would pop the card taller.
+   */
+  const pending = granted.isPending || teams.isPending;
+  const row = pending ? (
+    <Item size="sm">
+      {media}
+      <ItemContent>
+        <ItemTitle>Teams</ItemTitle>
+        <ShimmerGroup label="Loading teams">
+          <ShimmerText h={8} lineHeight={15} w="45%" />
+        </ShimmerGroup>
+      </ItemContent>
+    </Item>
+  ) : failed || !granted.data || !teams.data ? (
+    <Item size="sm">
+      {media}
+      <ItemContent>
+        <ItemTitle>Teams</ItemTitle>
+        <ItemDescription role="alert">
+          {failed?.message ??
+            "Couldn't load the teams it's given to. Try again in a moment."}
+        </ItemDescription>
+      </ItemContent>
+    </Item>
+  ) : (
+    <>
+      <Item
+        render={
+          <button
+            onClick={() => {
+              onOpen();
+              setOpen(true);
+            }}
+            type="button"
+          />
+        }
+        size="sm"
+      >
         {media}
         <ItemContent>
           <ItemTitle>Teams</ItemTitle>
-          <ItemDescription role="alert">
-            {failed?.message ??
-              "Couldn't load the teams it's given to. Try again in a moment."}
+          {/* Every name is read, so the line wraps instead of being cut at two. */}
+          <ItemDescription className="line-clamp-none">
+            {grantedSummary(granted.data, teams.data.teams)}
           </ItemDescription>
         </ItemContent>
+        <ItemActions>
+          <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+        </ItemActions>
       </Item>
-    ) : (
-      <>
-        <Item
-          render={
-            <button
-              onClick={() => {
-                onOpen();
-                setOpen(true);
-              }}
-              type="button"
-            />
-          }
-          size="sm"
-        >
-          {media}
-          <ItemContent>
-            <ItemTitle>Teams</ItemTitle>
-            {/* Every name is read, so the line wraps instead of being cut at two. */}
-            <ItemDescription className="line-clamp-none">
-              {grantedSummary(granted.data, teams.data.teams)}
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-          </ItemActions>
-        </Item>
-        {open ? (
-          <TeamGrantsDialog
-            error={saveError}
-            granted={granted.data}
-            onClose={() => setOpen(false)}
-            onSave={onSave}
-            saving={saving}
-            teams={teams.data.teams}
-            title={title}
-          />
-        ) : null}
-      </>
-    );
+      {open ? (
+        <TeamGrantsDialog
+          error={saveError}
+          granted={granted.data}
+          onClose={() => setOpen(false)}
+          onSave={onSave}
+          saving={saving}
+          teams={teams.data.teams}
+          title={title}
+        />
+      ) : null}
+    </>
+  );
 
   return (
     <>

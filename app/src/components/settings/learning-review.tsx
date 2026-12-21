@@ -9,6 +9,7 @@ import {
 } from "@/components/layout/page-shell";
 import { ProposalDialog } from "@/components/learning/proposal-dialog";
 import { GlassSwitch } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -185,7 +186,19 @@ export function LearningReview() {
     const timer = setInterval(() => void refetchReview(), 30_000);
     return () => clearInterval(timer);
   }, [awaitingRun, refetchReview]);
-  if (review.isPending) return null;
+  // The title most people land on, over the Learn now row the loaded section opens with.
+  if (review.isPending) {
+    return (
+      <PageSection title="New skills">
+        <GroupedListSkeleton
+          label="Loading skills to review"
+          media="none"
+          rows={1}
+          trailing="button"
+        />
+      </PageSection>
+    );
+  }
   // A read that failed after one that answered leaves what that one said on screen, with why it may be out of date.
   if (!review.data) {
     return (

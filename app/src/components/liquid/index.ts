@@ -1,4 +1,4 @@
-// OpenBot's shared frosted-glass primitives (pure CSS + motion; no WebGL).
+// Supabots' shared frosted-glass primitives (pure CSS + motion; no WebGL).
 //
 // Rules every screen follows with these:
 // - Anything pressed, typed into, switched or dragged is CSS glass from here or `@/components/ui`.
@@ -54,8 +54,12 @@ export {
 export {
   Loading,
   type LoadingProps,
+  Shimmer,
   ShimmerBar,
   type ShimmerBarProps,
+  ShimmerGroup,
+  type ShimmerGroupProps,
+  type ShimmerProps,
   ShimmerText,
   type ShimmerTextProps,
 } from "./shimmer";

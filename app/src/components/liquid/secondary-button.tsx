@@ -13,7 +13,7 @@ type GlassTempo = "default" | "quick";
 
 const SIZES: Record<GlassButtonSize, string> = {
   sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",
-  md: "h-10 gap-2 px-5 text-sm [&_svg:not([class*='size-'])]:size-4",
+  md: "h-9 gap-1.5 px-4 text-sm [&_svg:not([class*='size-'])]:size-4",
   lg: "h-12 gap-2 px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
   xl: "h-16 gap-2.5 px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
 };
@@ -39,7 +39,7 @@ export function SecondaryGlassButton({
   className,
   icon,
   iconPosition = "start",
-  size = "sm",
+  size = "md",
   tone = "default",
   asChild = false,
   type = "button",
@@ -49,7 +49,7 @@ export function SecondaryGlassButton({
   ...rest
 }: SecondaryGlassButtonProps) {
   const classes = cn(
-    "liquid-btn-glass liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:shrink-0",
+    "liquid-btn-glass liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium text-foreground outline-none disabled:text-muted-foreground aria-disabled:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed aria-disabled:pointer-events-none [&_svg]:shrink-0",
     SIZES[size],
     tone === "danger" && "text-destructive!",
     className,

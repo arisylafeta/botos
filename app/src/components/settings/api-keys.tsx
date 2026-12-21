@@ -7,6 +7,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -95,7 +96,13 @@ export function ApiKeysPage() {
     >
       {/* One section, so it carries no heading: the page title already names it. */}
       <PageSection>
-        {list.isPending ? null : list.error ? (
+        {list.isPending ? (
+          <GroupedListSkeleton
+            label="Loading your API keys"
+            rows={2}
+            trailing="button"
+          />
+        ) : list.error ? (
           <p className="text-destructive text-sm" role="alert">
             Couldn't load your API keys. Try again in a moment.
           </p>

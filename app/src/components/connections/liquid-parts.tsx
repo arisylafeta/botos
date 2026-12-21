@@ -7,8 +7,11 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
-import { useEffect, useState } from "react";
-import { PrimaryButton, type PrimaryButtonProps } from "@/components/liquid";
+import {
+  PrimaryButton,
+  type PrimaryButtonProps,
+  ShimmerGroup,
+} from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -279,19 +282,10 @@ export function PrimaryAction({
   );
 }
 
-/** True once `ms` have passed, so a load that answers at once never flashes its shimmer. */
-export function useDelayed(ms = 150): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), ms);
-    return () => window.clearTimeout(timer);
-  }, [ms]);
-  return shown;
-}
-
 /**
  * Wraps a shimmer layout: reserves its box at once and fades the bars in after 150ms, so a read
- * that answers straight away shows nothing and nothing moves when the content arrives.
+ * that answers straight away shows nothing and nothing moves when the content arrives. A thin
+ * alias of `ShimmerGroup`.
  */
 export function DelayedShimmer({
   children,
@@ -309,36 +303,10 @@ export function DelayedShimmer({
    */
   role?: "status" | "progressbar";
 }) {
-  const shown = useDelayed();
-  const bars = (
-    <div
-      aria-hidden="true"
-      className={cn(
-        "transition-opacity duration-fast ease-out",
-        shown ? "opacity-100" : "opacity-0",
-      )}
-    >
+  return (
+    <ShimmerGroup className={className} label={label} role={role}>
       {children}
-    </div>
-  );
-  return role === "progressbar" ? (
-    <div
-      aria-busy="true"
-      aria-label={label}
-      className={className}
-      role="progressbar"
-    >
-      {bars}
-    </div>
-  ) : (
-    <div
-      aria-busy="true"
-      aria-label={label}
-      className={className}
-      role="status"
-    >
-      {bars}
-    </div>
+    </ShimmerGroup>
   );
 }
 

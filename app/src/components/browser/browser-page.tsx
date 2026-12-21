@@ -10,11 +10,10 @@ import { useEffect, useRef } from "react";
 import {
   InlineNotice,
   PrimaryAction,
-  useDelayed,
 } from "@/components/connections/liquid-parts";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageSection, PageShell } from "@/components/layout/page-shell";
-import { ShimmerBar } from "@/components/liquid";
+import { ShimmerBar, ShimmerGroup } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { buttonVariants } from "@/components/ui/button";
 import { openBrowserMutationOptions } from "@/lib/browser/mutations";
 import {
@@ -165,31 +164,17 @@ function refused(error: unknown): boolean {
  * them.
  */
 function ReadingBrowser() {
-  const shown = useDelayed();
   return (
     <PageShell description={DESCRIPTION} title={TITLE}>
-      <div
-        aria-busy="true"
-        aria-label="Loading Teach a Bot"
-        className={cn(
-          "transition-opacity duration-fast ease-out",
-          shown ? "opacity-100" : "opacity-0",
-        )}
-        role="status"
-      >
-        <div
-          aria-hidden="true"
-          className="liquid-card flex flex-col gap-2.5 rounded-card p-4"
-        >
-          <ShimmerBar className="h-3.5 w-48 max-w-full" />
-          <ShimmerBar className="h-2.5 w-4/5 max-w-md" />
+      <ShimmerGroup label="Loading Teach a Bot">
+        <div className="liquid-card flex flex-col gap-2.5 rounded-card p-4">
+          <ShimmerBar className="w-48 max-w-full" h={14} />
+          <ShimmerBar className="w-4/5 max-w-md" h={10} />
         </div>
         <PageSection title="Your recordings">
-          <div aria-hidden="true">
-            <LoadingRows label="Loading your recordings" rows={2} />
-          </div>
+          <GroupedListSkeleton nested rows={2} />
         </PageSection>
-      </div>
+      </ShimmerGroup>
     </PageShell>
   );
 }

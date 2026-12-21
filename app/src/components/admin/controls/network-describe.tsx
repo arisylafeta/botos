@@ -5,6 +5,7 @@ import { DescribeField } from "@/components/boundaries/describe-rule";
 import { ReadingStatus } from "@/components/boundaries/rule-reading";
 import { PageRows } from "@/components/layout/page-shell";
 import { InlineNotice, StatusPill } from "@/components/manage/liquid-parts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Item,
@@ -125,7 +126,7 @@ export function AllowlistPreview({
     placeholderData: keepPreviousData,
   });
 
-  if (!settled || preview.isPending) return null;
+  if (!settled) return null;
   /*
    * A fieldset laid out as a field, not a Field: a Field holding the host rows' horizontal separators
    * balances its descriptions, which squeezed the headline and the honest line to half the dialog.
@@ -137,7 +138,13 @@ export function AllowlistPreview({
       className="flex w-full min-w-0 flex-col gap-2 *:w-full"
     >
       <FieldLabel id="network-preview">On recent page visits</FieldLabel>
-      {preview.error ? (
+      {preview.isPending ? (
+        <GroupedListSkeleton
+          label="Loading recent page visits"
+          rows={2}
+          trailing="pill"
+        />
+      ) : preview.error ? (
         <InlineNotice
           onRetry={() => void preview.refetch()}
           retrying={preview.isRefetching}

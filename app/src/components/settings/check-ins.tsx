@@ -2,6 +2,7 @@ import { IconRadar } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { GlassSwitch } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   Item,
   ItemActions,
@@ -41,7 +42,14 @@ export function CheckInsSection() {
   const on = chosen === "on" && !byAdmin;
   return (
     <PageSection>
-      {preferences.isPending ? null : preferences.error ? (
+      {preferences.isPending ? (
+        <GroupedListSkeleton
+          label="Loading check-ins"
+          media="icon"
+          rows={1}
+          trailing="switch"
+        />
+      ) : preferences.error ? (
         <p className="mt-4 text-destructive text-sm" role="alert">
           Couldn't load your check-ins. Try again in a moment.
         </p>

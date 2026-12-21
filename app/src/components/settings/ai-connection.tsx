@@ -9,6 +9,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -92,7 +93,11 @@ import { queryClient } from "@/query-client";
 export function AiModelSection() {
   const connection = useQuery(aiConnectionQueryOptions());
   const support = useQuery(desktopAiSupportQueryOptions());
-  if (connection.isPending || support.isPending) return null;
+  if (connection.isPending || support.isPending) {
+    return (
+      <GroupedListSkeleton label="Loading AI model" media="icon" rows={1} />
+    );
+  }
   if (
     connection.error ||
     support.error ||

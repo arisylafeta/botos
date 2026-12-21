@@ -1,7 +1,7 @@
 import type * as React from "react";
-import { useEffect, useState } from "react";
 import { PageRows } from "@/components/layout/page-shell";
-import { Loading, Notice, ShimmerBar } from "@/components/liquid";
+import { Notice } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { cn } from "@/lib/utils";
 
 /*
@@ -181,22 +181,9 @@ export function BotEmpty({
   );
 }
 
-/** True once `ms` have passed, so a load that answers at once never flashes its shimmer. */
-export function useDelayed(ms = 150): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShown(true), ms);
-    return () => window.clearTimeout(timer);
-  }, [ms]);
-  return shown;
-}
-
-const BAR_WIDTHS = [148, 116, 172, 132, 160] as const;
-
 /**
- * The shape of a card of rows that hasn't loaded: the same card, the same 32px mark and two bars
- * per row, at the loaded rows' height, so nothing moves when they arrive. Waits 150ms before it
- * draws; the box is reserved meanwhile.
+ * The shape of a card of rows that hasn't loaded: `GroupedListSkeleton`, which reserves its box at
+ * once and fades in after 150ms. Kept under this name for the Bots screens that use it.
  */
 export function RowsShimmer({
   label,
@@ -210,38 +197,12 @@ export function RowsShimmer({
   media?: "icon" | "avatar" | "none";
   className?: string;
 }) {
-  const shown = useDelayed();
   return (
-    <Loading className={className} label={label}>
-      <div
-        aria-hidden
-        className={cn(
-          LIQUID_CARD,
-          "mt-3 flex flex-col p-1 transition-opacity duration-fast",
-          shown ? "opacity-100" : "opacity-0",
-        )}
-      >
-        {Array.from({ length: rows }, (_, index) => (
-          <div
-            className="flex h-[62px] items-center gap-3 px-3 max-md:h-[66px]"
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
-            key={index}
-          >
-            {media === "none" ? null : (
-              <ShimmerBar
-                h={32}
-                radius={media === "avatar" ? 999 : 8}
-                round={media === "avatar"}
-                w={32}
-              />
-            )}
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <ShimmerBar h={12} w={BAR_WIDTHS[index % BAR_WIDTHS.length]} />
-              <ShimmerBar className="max-w-[60%]" h={10} w={220} />
-            </div>
-          </div>
-        ))}
-      </div>
-    </Loading>
+    <GroupedListSkeleton
+      className={cn("mt-3", className)}
+      label={label}
+      media={media}
+      rows={rows}
+    />
   );
 }

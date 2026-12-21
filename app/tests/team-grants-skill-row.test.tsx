@@ -144,11 +144,18 @@ function open(edition: "team" | "personal" = "team") {
 
 /** The Teams row, once it has its answer. */
 async function teamsRow(view: ReturnType<typeof render>) {
-  // ItemTitle wraps its words in a span of their own, inside the title's slot.
-  const title = await view.findByText("Teams", {
-    selector: "[data-slot=item-title] > span",
+  // While loading the row shows its title over a shimmer; wait for its answer.
+  return waitFor(() => {
+    // ItemTitle wraps its words in a span of their own, inside the title's slot.
+    const title = view.getByText("Teams", {
+      selector: "[data-slot=item-title] > span",
+    });
+    const row = title.closest("[data-slot=item]") as HTMLElement;
+    if (row.querySelector('[aria-busy="true"]')) {
+      throw new Error("The Teams row is still loading");
+    }
+    return row;
   });
-  return title.closest("[data-slot=item]") as HTMLElement;
 }
 
 test("a skill's Teams row names the teams it is granted to, and Save grants it to the teams ticked", async () => {

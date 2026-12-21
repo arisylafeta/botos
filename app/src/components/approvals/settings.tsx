@@ -13,6 +13,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { GlassSwitch } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   Item,
   ItemActions,
@@ -75,6 +76,25 @@ function ReadMore({ children }: { children: ReactNode }) {
 }
 
 /**
+ * What always asks, whatever the settings say (server/src/approvals/policy.ts), in the same words as
+ * onboarding's Welcome (ask-first-copy.ts). A Bot's own workspace is left out of what always asks on
+ * purpose: deleting a file there is an ordinary change, as the last sentence says. Drawn while the
+ * settings load too, so the rows land under it without the section moving.
+ */
+function BeforeABotActsDescription() {
+  return (
+    <ReadMore>
+      {ALWAYS_ASKS} They also ask before every edit or command in a folder on
+      your own computer. {HANDED_TO_YOU} Bots can create, edit, and delete files
+      in their own workspace without asking, unless your settings or rules say
+      so.
+    </ReadMore>
+  );
+}
+
+const BEFORE_A_BOT_ACTS = "Before a Bot acts";
+
+/**
  * The person's own approval settings: whether their Bots ask before changing things, and the rules
  * that apply to every one of their Bots. Team rules are listed so the person can see them, locked;
  * administrators change them in Admin → Approvals. Rules for a single Bot are on that Bot's page.
@@ -97,7 +117,20 @@ export function ApprovalSettings() {
   const revoke = useMutation(revokeApprovalRuleMutationOptions(queryClient));
   const error =
     inbox.error ?? preferences.error ?? changeRule.error ?? revoke.error;
-  if (inbox.isPending && !error) return null;
+  if (inbox.isPending && !error) {
+    return (
+      <PageSection
+        description={<BeforeABotActsDescription />}
+        title={BEFORE_A_BOT_ACTS}
+      >
+        <GroupedListSkeleton
+          label="Loading your approval settings"
+          rows={3}
+          trailing="switch"
+        />
+      </PageSection>
+    );
+  }
   const enforced = inbox.data?.team?.enforceAutoReview ?? false;
   const rulesOff = inbox.data?.team?.customRulesEnabled === false;
   const everyBot = (inbox.data?.rules ?? []).filter(
@@ -138,21 +171,8 @@ export function ApprovalSettings() {
         </p>
       ) : null}
       <PageSection
-        description={
-          /*
-           * What asks whatever these settings say (server/src/approvals/policy.ts), in the same words
-           * as onboarding's Welcome (ask-first-copy.ts). A Bot's own workspace is left out of what
-           * always asks on purpose: deleting a file there is an ordinary change, as the last sentence
-           * says.
-           */
-          <ReadMore>
-            {ALWAYS_ASKS} They also ask before every edit or command in a folder
-            on your own computer. {HANDED_TO_YOU} Bots can create, edit, and
-            delete files in their own workspace without asking, unless your
-            settings or rules say so.
-          </ReadMore>
-        }
-        title="Before a Bot acts"
+        description={<BeforeABotActsDescription />}
+        title={BEFORE_A_BOT_ACTS}
       >
         <PageRows>
           <Item size="sm">

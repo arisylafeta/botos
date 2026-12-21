@@ -2,6 +2,7 @@ import { IconBuilding, IconMail, IconMailOff } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { PageEmpty, PageRows, PageShell } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -150,7 +151,13 @@ export function InvitationsPage() {
       description="Accept an invitation to join an organization. You keep working where you are until you switch."
       title="Invitations"
     >
-      {invitations.isPending ? null : invitations.error ? (
+      {invitations.isPending ? (
+        <GroupedListSkeleton
+          label="Loading your invitations"
+          rows={2}
+          trailing="button"
+        />
+      ) : invitations.error ? (
         <p className="text-destructive text-sm" role="alert">
           {invitations.error.message}
         </p>
@@ -192,7 +199,13 @@ export function InvitationPage({ invitationId }: { invitationId: string }) {
       backButton={{ label: "Invitations", linkProps: { to: "/invitations" } }}
       title="Invitation"
     >
-      {invitation.isPending ? null : invitation.error ? (
+      {invitation.isPending ? (
+        <GroupedListSkeleton
+          label="Loading this invitation"
+          rows={1}
+          trailing="button"
+        />
+      ) : invitation.error ? (
         <p className="text-destructive text-sm" role="alert">
           {invitation.error.message}
         </p>

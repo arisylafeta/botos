@@ -21,7 +21,9 @@ import {
   ReplayRows,
 } from "@/components/boundaries/dry-run-changes";
 import { InsetNotice, InsetRows } from "@/components/boundaries/inset";
+import { ShimmerGroup, ShimmerText } from "@/components/liquid";
 import { StatusPill } from "@/components/manage/liquid-parts";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
@@ -262,7 +264,21 @@ export function PermissionsPreview({
   preview: UseQueryResult<CapabilityPreview>;
   teams: Teams;
 }) {
-  if (preview.isPending) return null;
+  // The loaded preview's shape: its label, the headline and the line under it, then a person or two.
+  if (preview.isPending)
+    return (
+      <Field>
+        <FieldLabel>Who it changes</FieldLabel>
+        <ShimmerGroup
+          className="flex flex-col"
+          label="Working out who these changes affect"
+        >
+          <ShimmerText h={10} lineHeight={20} w="48%" />
+          <ShimmerText className="mt-1" h={9} lineHeight={20} w="72%" />
+          <GroupedListSkeleton nested rows={2} />
+        </ShimmerGroup>
+      </Field>
+    );
   if (preview.error)
     return (
       <Field>

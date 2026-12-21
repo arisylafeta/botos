@@ -9,6 +9,7 @@ import {
   PageSection,
 } from "@/components/layout/page-shell";
 import { MetaTag } from "@/components/needs-you/board-row";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -78,7 +79,17 @@ export function BotDelegation({ agent }: { agent: AgentProfile }) {
    * "Saved." has to outlive that.
    */
   const [saved, setSaved] = useState(false);
-  if (delegation.isPending) return null;
+  // The "Hand work to agents" switch row, the first thing the loaded form draws.
+  if (delegation.isPending)
+    return (
+      <PageSection>
+        <GroupedListSkeleton
+          label="Loading how this Bot works"
+          rows={1}
+          trailing="switch"
+        />
+      </PageSection>
+    );
   if (delegation.error)
     return (
       <p className="text-destructive text-sm" role="alert">

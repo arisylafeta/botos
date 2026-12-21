@@ -101,8 +101,8 @@ import {
   learningRunsQueryOptions,
   learningSettingsQueryOptions,
 } from "@/lib/learning/queries";
-import { cn } from "@/lib/utils";
 import { useCurrentOrganizationName } from "@/lib/organizations/queries";
+import { cn } from "@/lib/utils";
 import { queryClient as appQueryClient } from "@/query-client";
 
 export const Route = createFileRoute("/_authed/admin/learning")({
@@ -396,7 +396,11 @@ function ParticipationLoading() {
         <div className="mt-12 flex min-h-8 items-center">
           <ShimmerText h={14} w={48} />
         </div>
-        <LoadingRows label="" media="avatar" rows={4} />
+        <LoadingRows
+          label="Loading which Bots take part"
+          media="avatar"
+          rows={4}
+        />
       </div>
     </>
   );

@@ -18,6 +18,7 @@ import { Link } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import { GlassSwitch } from "@/components/liquid";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   Item,
   ItemActions,
@@ -101,7 +102,17 @@ export function TeamApprovalSettings() {
   );
   const error =
     inbox.error ?? team.error ?? changeTeamRule.error ?? revokeTeam.error;
-  if (inbox.isPending && !error) return null;
+  if (inbox.isPending && !error) {
+    return (
+      <PageSection title="Organization settings">
+        <GroupedListSkeleton
+          label="Loading organization approval settings"
+          rows={4}
+          trailing="switch"
+        />
+      </PageSection>
+    );
+  }
   const settings = inbox.data?.team;
   const teamRules = inbox.data?.teamRules ?? [];
 

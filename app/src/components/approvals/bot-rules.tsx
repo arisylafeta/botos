@@ -7,6 +7,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Separator } from "@/components/ui/separator";
 import {
   approvalInboxOptions,
@@ -17,6 +18,26 @@ import {
 } from "@/lib/approvals";
 import { queryClient } from "@/query-client";
 import { RuleForm, RuleRow } from "./rules";
+
+/** Drawn while the rules load too, so the rows land under it without the section moving. */
+function RulesDescription({ rulesOff }: { rulesOff: boolean }) {
+  return (
+    <>
+      The strictest matching rule wins. An "ask" rule beats an "allow" rule.
+      Rules for every Bot are in{" "}
+      <Link
+        className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+        to="/settings/approvals"
+      >
+        Settings → Approvals
+      </Link>
+      .
+      {rulesOff
+        ? " An admin has turned off personal rules. Yours are kept but don't apply."
+        : ""}
+    </>
+  );
+}
 
 /**
  * The person's approval rules for one Bot, and the team rules that reach it, locked, as one card of
@@ -31,7 +52,20 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
   );
   const revoke = useMutation(revokeApprovalRuleMutationOptions(queryClient));
   const error = inbox.error ?? changeRule.error ?? revoke.error;
-  if (inbox.isPending && !error) return null;
+  if (inbox.isPending && !error) {
+    return (
+      <PageSection
+        description={<RulesDescription rulesOff={false} />}
+        title="Rules"
+      >
+        <GroupedListSkeleton
+          label="Loading this Bot's rules"
+          rows={2}
+          trailing="pill"
+        />
+      </PageSection>
+    );
+  }
   const rulesOff = inbox.data?.team?.customRulesEnabled === false;
   // Rules naming this Bot, including a pattern that covers it; rules for every Bot are in Settings.
   const mine = (inbox.data?.rules ?? []).filter(
@@ -45,22 +79,7 @@ export function BotApprovalRules({ agentId }: { agentId: string }) {
 
   return (
     <PageSection
-      description={
-        <>
-          The strictest matching rule wins. An "ask" rule beats an "allow" rule.
-          Rules for every Bot are in{" "}
-          <Link
-            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-            to="/settings/approvals"
-          >
-            Settings → Approvals
-          </Link>
-          .
-          {rulesOff
-            ? " An admin has turned off personal rules. Yours are kept but don't apply."
-            : ""}
-        </>
-      }
+      description={<RulesDescription rulesOff={rulesOff} />}
       title="Rules"
     >
       {error ? (

@@ -4,6 +4,7 @@ import {
   IconCirclePlus,
   IconSearch,
 } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import {
   type ColumnDef,
   type ColumnFiltersState,
@@ -16,12 +17,11 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { useQuery } from "@tanstack/react-query";
 import type * as React from "react";
 import { useMemo, useState } from "react";
 import { PageEmpty } from "@/components/layout/page-shell";
-import { Loading, ShimmerBar } from "@/components/liquid";
-import { StatusPill, surface } from "@/components/manage/liquid-parts";
+import { StatusPill } from "@/components/manage/liquid-parts";
+import { TableSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -193,7 +193,13 @@ export function AuditTable({
         }),
       })}
       {loading ? (
-        <AuditTableShimmer />
+        <TableSkeleton
+          className="mx-4 mb-4 flex-1"
+          columns={5}
+          label="Loading events"
+          lines={2}
+          rows={8}
+        />
       ) : rows.length === 0 ? (
         <div className="px-4 pb-4">
           {events.length === 0 ? (
@@ -315,77 +321,6 @@ const ROW =
 /** Under 640px a row is a grid: what happened and the time; the Bot and the decision under. */
 const ROW_STACKED =
   "max-sm:grid max-sm:h-auto max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-4 max-sm:py-3 max-sm:active:bg-surface-pressed";
-
-const SHIMMER_ROWS = [
-  { what: 132, on: 88, decision: 168 },
-  { what: 168, on: 120, decision: 96 },
-  { what: 112, on: 72, decision: 204 },
-  { what: 148, on: 104, decision: 132 },
-  { what: 124, on: 96, decision: 180 },
-  { what: 176, on: 64, decision: 112 },
-  { what: 136, on: 112, decision: 156 },
-  { what: 120, on: 80, decision: 196 },
-] as const;
-
-/**
- * The table before its first page arrives: the same card, header strip and two-line rows, so the
- * rows land where the bars were.
- */
-function AuditTableShimmer() {
-  return (
-    <Loading
-      className={cn(
-        surface.card,
-        "mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden",
-      )}
-      label="Loading events"
-    >
-      <div
-        aria-hidden="true"
-        className="grid h-9 shrink-0 grid-cols-[0.5rem_5.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)] items-center gap-x-6 px-4 shadow-[inset_0_-1px_0_var(--glass-hairline)] max-sm:hidden"
-      >
-        <span />
-        <ShimmerBar h={8} w={36} />
-        <ShimmerBar h={8} w={32} />
-        <ShimmerBar h={8} w={24} />
-        <ShimmerBar h={8} w={52} />
-      </div>
-      {SHIMMER_ROWS.map((row, index) => (
-        <div
-          className={cn(
-            ROW,
-            "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3 sm:grid-cols-[0.5rem_5.5rem_minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-6 sm:py-2.5",
-          )}
-          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
-          key={index}
-        >
-          <ShimmerBar className="mt-1.5 max-sm:hidden" h={8} round w={8} />
-          <div className="flex flex-col gap-2 py-1 max-sm:order-3 max-sm:items-end">
-            <ShimmerBar h={10} w={60} />
-            <ShimmerBar h={8} w={76} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-2 py-1">
-            <ShimmerBar h={10} w={row.what} />
-            <ShimmerBar h={8} w={row.on} />
-          </div>
-          <div className="flex flex-col gap-2 py-1 max-sm:hidden">
-            <ShimmerBar h={10} w={72} />
-            <ShimmerBar h={8} w={104} />
-          </div>
-          <div className="py-1 max-sm:order-4 max-sm:col-span-2">
-            <ShimmerBar className="max-sm:hidden" h={10} w={row.decision} />
-            <ShimmerBar
-              className="sm:hidden"
-              h={20}
-              radius={10}
-              w={row.on + 24}
-            />
-          </div>
-        </div>
-      ))}
-    </Loading>
-  );
-}
 
 /** A row passes when its value is one of those ticked. */
 function anyOf(

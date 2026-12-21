@@ -19,14 +19,9 @@ import {
   SURFACE_CARD_CLASSES,
   SurfaceCard,
 } from "@/components/layout/page-parts";
-import {
-  Loading,
-  Pill,
-  PrimaryButton,
-  ShimmerBar,
-  ShimmerText,
-} from "@/components/liquid";
+import { Loading, Pill, PrimaryButton, ShimmerBar } from "@/components/liquid";
 import { NewRoutineDialog } from "@/components/routines/new-routine-dialog";
+import { BotCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -79,28 +74,11 @@ const TILE_LIMIT = 4;
 function ProfileShimmer({ footer }: { footer?: ReactNode }) {
   return (
     <div className="flex w-full flex-col gap-6 p-6">
-      <Loading className="flex flex-col gap-5" label="Loading this Bot">
-        <div className="flex flex-col items-center gap-3">
-          <ShimmerBar h={72} round w={72} />
-          <div className="flex w-full flex-col items-center gap-1">
-            <ShimmerBar h={20} w={168} />
-            <ShimmerBar h={12} w={112} />
-          </div>
-          <ShimmerBar h={20} round w={64} />
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <ShimmerBar h={44} />
-          <ShimmerBar h={44} />
-        </div>
-        <SurfaceCard className="grid gap-2 p-4">
-          <ShimmerBar h={10} w={76} />
-          <div className="flex flex-col gap-1">
-            <ShimmerText h={11} lineHeight={22} w="94%" />
-            <ShimmerText h={11} lineHeight={22} w="86%" />
-            <ShimmerText h={11} lineHeight={22} w="62%" />
-          </div>
-        </SurfaceCard>
-      </Loading>
+      <BotCardSkeleton
+        avatarSize={72}
+        label="Loading this Bot"
+        variant="profile"
+      />
       {footer ? <div className="pt-2">{footer}</div> : null}
     </div>
   );

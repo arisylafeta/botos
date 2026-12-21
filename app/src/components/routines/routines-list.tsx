@@ -14,15 +14,15 @@ import {
   type PillTone,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
-import { SegmentedTabs } from "@/components/liquid";
+import { SegmentedTabs, Shimmer, ShimmerGroup } from "@/components/liquid";
 import { KIND_LABEL } from "@/components/responsibilities/triggers";
 import { useGoalTriggers } from "@/components/responsibilities/use-goal-reads";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   checkInStatus,
   useCheckInsBlocked,
@@ -508,7 +508,14 @@ export function RoutinesList({
        * list that already has rows keeps them while it refetches: `isPending` is the first load only.
        */}
       {pending ? (
-        <LoadingRows label="Loading your routines" />
+        /*
+         * With the filter's 34px bar above the card, where the loaded list draws it once it holds two
+         * kinds, so the rows don't drop under the tabs when they land.
+         */
+        <ShimmerGroup label="Loading your routines">
+          <Shimmer className="mt-3 max-w-full" h={34} round w={280} />
+          <GroupedListSkeleton nested />
+        </ShimmerGroup>
       ) : rows.length === 0 ? (
         failed.length > 0 ? null : (
           <PageEmpty

@@ -9,6 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { useRef } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
+import { Shimmer } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -187,13 +188,12 @@ export function ModelPicker({
 /** The model pill's room while it loads: the pill's height and a typical label's width. */
 function ModelPickerPlaceholder({ className }: { className?: string }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-block h-7 w-[124px] shrink-0 animate-pulse rounded-full bg-surface-hover motion-reduce:animate-none",
-        className,
-      )}
+    <Shimmer
+      className={cn("inline-block", className)}
       data-slot="composer-model-placeholder"
+      h={28}
+      round
+      w={124}
     />
   );
 }

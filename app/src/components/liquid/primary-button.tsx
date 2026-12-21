@@ -13,7 +13,7 @@ type GlassTempo = "default" | "quick";
 
 const SIZES: Record<GlassButtonSize, string> = {
   sm: "h-8 gap-1.5 px-4 text-[13px] [&_svg:not([class*='size-'])]:size-3.5",
-  md: "h-10 gap-2 px-5 text-sm [&_svg:not([class*='size-'])]:size-4",
+  md: "h-9 gap-1.5 px-4 text-sm [&_svg:not([class*='size-'])]:size-4",
   lg: "h-12 gap-2 px-6 text-[15px] [&_svg:not([class*='size-'])]:size-[18px]",
   xl: "h-16 gap-2.5 px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
 };
@@ -47,7 +47,7 @@ export function PrimaryButton({
   ...rest
 }: PrimaryButtonProps) {
   const classes = cn(
-    "liquid-btn-glass-primary liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:shrink-0",
+    "liquid-btn-glass-primary liquid-press inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:cursor-not-allowed aria-disabled:pointer-events-none [&_svg]:shrink-0",
     SIZES[size],
     className,
   );

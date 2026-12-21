@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { TeamPage } from "@/components/edition/for-a-team";
 import { PageEmpty, PageRows, PageShell } from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -52,7 +53,9 @@ function Teams() {
        * One list, so no section and no second heading: the page's title already names it, and the
        * frame puts whatever comes first 32px under the title block.
        */}
-      {list.isPending ? null : list.error ? (
+      {list.isPending ? (
+        <GroupedListSkeleton label="Loading your teams" rows={4} />
+      ) : list.error ? (
         <p className="text-destructive text-sm" role="alert">
           {list.error.message}
         </p>
