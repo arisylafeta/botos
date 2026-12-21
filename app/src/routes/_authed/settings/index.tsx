@@ -9,7 +9,6 @@ import {
 } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
 import { AiModelSection } from "@/components/settings/ai-connection";
-import { MessageListPreference } from "@/components/settings/message-list-preference";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
 import { StarOnGitHubSection } from "@/components/settings/star-on-github";
@@ -105,8 +104,6 @@ function RouteComponent() {
           <SkinPicker />
           <Separator />
           <BackdropPicker />
-          <Separator />
-          <MessageListPreference />
         </PageRows>
       </PageSection>
       {/*
