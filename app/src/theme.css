@@ -102,8 +102,13 @@ body {
   min-height: 100vh;
   background: var(--background);
   color: var(--foreground);
-  /* "Inter Variable" is the face @fontsource-variable/inter loads; plain Inter matches only one installed locally. */
-  font-family: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
+  /*
+   * "Plus Jakarta Sans Variable" is the face @fontsource-variable/plus-jakarta-sans loads (styles.css);
+   * Inter stays as the fallback for any glyph Jakarta lacks. Plain names match only locally installed copies.
+   */
+  font-family:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter Variable",
+    "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 /*
@@ -139,7 +144,9 @@ body {
   --text-3xl: 1.7578125rem; /* 28.125px */
   --text-4xl: 2.109375rem; /* 33.75px */
   --font-heading: var(--font-sans);
-  --font-sans: "Inter Variable", sans-serif;
+  --font-sans:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter Variable",
+    "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

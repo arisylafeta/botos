@@ -12,16 +12,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="BotOS" />
+    <meta name="apple-mobile-web-app-title" content="Supabots" />
     <meta name="theme-color" content="#14161E" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#B4C8FF" media="(prefers-color-scheme: light)" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/svg+xml" href="/favicon-light.svg" media="(prefers-color-scheme: light)" />
-    <link rel="icon" type="image/svg+xml" href="/favicon-dark.svg" media="(prefers-color-scheme: dark)" />
-    <link rel="icon" type="image/png" href="/favicon-light.png" media="(prefers-color-scheme: light)" />
-    <link rel="icon" type="image/png" href="/favicon-dark.png" media="(prefers-color-scheme: dark)" />
-    <title>BotOS</title>
+    <!-- Supabots Twin Blobs (Arcade Vivid): saturated enough to read on light and dark tabs alike. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Supabots</title>
     <!-- Sets the theme before the first paint. Must stay inline and classic: `defer` or `type="module"` runs too late. -->
     <script>
       // localStorage throws in some privacy modes; a theme is not worth taking the app down for.
@@ -111,7 +109,7 @@
         z-index: 9999;
         pointer-events: none;
         display: flex;
-        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+        font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
         background: var(--boot-canvas);
         transition: opacity 140ms ease-out;
       }
@@ -151,6 +149,9 @@
         padding: 0 8px;
       }
       #boot-shell .bs-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin-right: auto;
         padding-left: 8px;
         font-size: 14px;
@@ -522,7 +523,7 @@
     <!-- The app's frame, drawn before any script arrives. Removed by src/lib/boot-shell.ts. -->
     <div id="boot-shell" aria-hidden="true">
       <div class="bs-rail">
-        <div class="bs-head"><span class="bs-brand">BotOS</span><i></i><i></i></div>
+        <div class="bs-head"><span class="bs-brand"><img src="/favicon.svg" width="22" height="22" alt="" />Supabots</span><i></i><i></i></div>
         <div class="bs-bots">
           <div class="bs-bot"><i></i><b></b></div>
           <div class="bs-bot"><i></i><b></b></div>
