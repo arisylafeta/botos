@@ -199,7 +199,7 @@ function Hero({ profile }: { profile: Bot }) {
   const design: BotAvatarDesign = saved ?? {
     shape: derived.shape as BotAvatarDesign["shape"],
     color: derived.color as BotAvatarDesign["color"],
-    finish: derived.finish as BotAvatarDesign["finish"],
+    finish: "flat",
     eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
     topper: derived.topper as BotAvatarDesign["topper"],
   };
