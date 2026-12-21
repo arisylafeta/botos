@@ -17,7 +17,7 @@ import {
 export type UseChannelChatOptions = {
   threadId: string;
   getTurnOptions?: () => { modelOverride?: string; effort?: string };
-  onFinish?: () => void;
+  onFinish?: (lastAssistantText?: string) => void;
 };
 
 /**
@@ -65,9 +65,14 @@ export function useChannelChat({
         void refetchRef.current();
       }
     },
-    onFinish: () => {
+    onFinish: ({ message }) => {
       void refetchRef.current();
-      onFinishRef.current?.();
+      const text = message.parts
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .filter(Boolean)
+        .join("\n")
+        .trim();
+      onFinishRef.current?.(text || undefined);
     },
   });
 
