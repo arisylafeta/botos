@@ -57,12 +57,12 @@ describe.each(Object.entries(avatars))("%s", (_, Avatar) => {
   test("is an orb where Bots are orbs", () => {
     const view = renderAs("orb", <Avatar />);
     expect(view.container.querySelector("[data-variant]")).not.toBeNull();
-    expect(view.container.querySelector("svg")).not.toBeNull();
+    expect(view.container.querySelector("canvas")).not.toBeNull();
   });
 
   test("is a face where they are not", () => {
     const view = renderAs("face", <Avatar />);
-    expect(view.container.querySelector("svg")).not.toBeNull();
+    expect(view.container.querySelector("canvas")).not.toBeNull();
     expect(view.container.querySelector("[data-variant]")).toBeNull();
   });
 });

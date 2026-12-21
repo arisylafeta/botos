@@ -105,6 +105,103 @@ function toolInputDetail(input: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
+function toolNameOf(part: Pick<ToolPartLike, "type">): string {
+  return part.type.startsWith("tool-")
+    ? part.type.slice("tool-".length)
+    : part.type;
+}
+
+const DECISION_TOOLS = new Set(["askApproval", "askChoice", "askForm"]);
+const HUMAN_WAIT_TOOLS = new Set([
+  "computer_request_secret",
+  "computer_request_help",
+  "computer_request_sign_in",
+]);
+const GALLERY_TOOLS = new Set([
+  "showTable",
+  "showBarChart",
+  "showLineChart",
+  "showAreaChart",
+  "showPieChart",
+  "showProgressChart",
+  "showMetrics",
+  "showChecklist",
+  "showNotice",
+  "showQuote",
+  "showRecordCard",
+  "showActivityReport",
+]);
+const INLINE_TOOLS = new Set([
+  "generateSandboxedUi",
+  "computer_run_command",
+  "computer_send_file",
+]);
+
+/**
+ * Whether a tool call is background work — a search, a fetch, an MCP call — that can be folded into
+ * the working bar while it runs and into one quiet disclosure once it is done. Questions for the
+ * person, drawn cards, terminals, sent files and refusals are the reply itself and stay inline.
+ */
+export function isFoldableToolPart(part: ToolPartLike): boolean {
+  const name = toolNameOf(part);
+  if (
+    DECISION_TOOLS.has(name) ||
+    HUMAN_WAIT_TOOLS.has(name) ||
+    GALLERY_TOOLS.has(name) ||
+    INLINE_TOOLS.has(name)
+  ) {
+    return false;
+  }
+  return refusalReason(part.output) === null;
+}
+
+const DETAIL_MAX = 48;
+
+function shortDetail(input: Record<string, unknown>): string | undefined {
+  const raw = toolInputDetail(input);
+  if (!raw) return undefined;
+  let text = raw.replace(/\s+/g, " ");
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      text = new URL(text).hostname.replace(/^www\./, "");
+    } catch {
+      // Not a URL after all: keep the text.
+    }
+  }
+  return text.length > DETAIL_MAX
+    ? `${text.slice(0, DETAIL_MAX - 1).trimEnd()}…`
+    : text;
+}
+
+/** One line for what a tool call is doing (or did): "Searching the web · Bitcoin price today". */
+export function describeToolActivity(
+  part: ToolPartLike,
+  running: boolean,
+): string {
+  const label = toolDisplayLabel(toolNameOf(part), running).replace(/…$/, "");
+  const detail = shortDetail(asObject(part.input));
+  return detail ? `${label} · ${detail}` : label;
+}
+
+/** The disclosure line for a finished run of folded tool calls. */
+export function summarizeToolRun(parts: readonly ToolPartLike[]): string {
+  const labels = [
+    ...new Set(
+      parts.map((p) =>
+        toolDisplayLabel(toolNameOf(p), false).replace(/…$/, ""),
+      ),
+    ),
+  ];
+  const failed = parts.filter((p) => p.state === "output-error").length;
+  const base =
+    parts.length === 1 && parts[0]
+      ? describeToolActivity(parts[0], false)
+      : labels.length <= 2
+        ? labels.join(" · ")
+        : `Used ${parts.length} tools`;
+  return failed > 0 ? `${base} · ${failed} failed` : base;
+}
+
 function DecisionToolCard({
   toolName,
   part,
@@ -353,9 +450,7 @@ export function ToolPartRenderer({
   computerId,
   onSubmitToolOutput,
 }: ToolPartRendererProps) {
-  const toolName = part.type.startsWith("tool-")
-    ? part.type.slice("tool-".length)
-    : part.type;
+  const toolName = toolNameOf(part);
   const input = asObject(part.input);
   const running =
     part.state === "input-streaming" || part.state === "input-available";
@@ -404,19 +499,7 @@ export function ToolPartRenderer({
   }
 
   // Native Gallery Components — single-pass render directly from `part.input`.
-  const isGallery =
-    toolName === "showTable" ||
-    toolName === "showBarChart" ||
-    toolName === "showLineChart" ||
-    toolName === "showAreaChart" ||
-    toolName === "showPieChart" ||
-    toolName === "showProgressChart" ||
-    toolName === "showMetrics" ||
-    toolName === "showChecklist" ||
-    toolName === "showNotice" ||
-    toolName === "showQuote" ||
-    toolName === "showRecordCard" ||
-    toolName === "showActivityReport";
+  const isGallery = GALLERY_TOOLS.has(toolName);
 
   if (isGallery) {
     if (part.state === "input-streaming") {

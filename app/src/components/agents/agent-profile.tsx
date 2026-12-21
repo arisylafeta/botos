@@ -8,8 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { avatarFromSeed } from "botos-avatars";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
 import { HarnessMark } from "@/components/agents/harness-mark";
@@ -60,9 +59,8 @@ import {
 import { setRoutineEnabledMutationOptions } from "@/lib/routines/mutations";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import {
-  type BotAvatarDesign,
   saveBotAvatarStyle,
-  useBotAvatarStyle,
+  useBotAvatarDesign,
 } from "@/lib/settings/bot-avatars";
 import { saveBotModel, useBotModel } from "@/lib/settings/bot-models";
 import { cn } from "@/lib/utils";
@@ -191,18 +189,7 @@ export function AgentProfile({
 
 /** The Bot's face, name and subtitle. The face opens the avatar designer. */
 function Hero({ profile }: { profile: Bot }) {
-  const saved = useBotAvatarStyle(profile.avatarSeed);
-  const derived = useMemo(
-    () => avatarFromSeed(profile.avatarSeed),
-    [profile.avatarSeed],
-  );
-  const design: BotAvatarDesign = saved ?? {
-    shape: derived.shape as BotAvatarDesign["shape"],
-    color: derived.color as BotAvatarDesign["color"],
-    finish: derived.finish as BotAvatarDesign["finish"],
-    eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
-    topper: derived.topper as BotAvatarDesign["topper"],
-  };
+  const design = useBotAvatarDesign(profile.avatarSeed);
 
   return (
     <header className="flex flex-col items-center gap-3 text-center">

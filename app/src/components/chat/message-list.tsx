@@ -1,5 +1,5 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef } from "react";
-import { BotWorkingStrip } from "@/components/channels/bot-working-strip";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -16,13 +16,20 @@ import {
   replyRemarkPlugins,
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
-import { type ToolPartLike, ToolPartRenderer } from "./tool-part-renderer";
+import {
+  describeToolActivity,
+  isFoldableToolPart,
+  summarizeToolRun,
+  type ToolPartLike,
+  ToolPartRenderer,
+} from "./tool-part-renderer";
 
 export type MessageListProps = {
   messages: readonly BotChatMessage[];
   isStreaming: boolean;
   loading?: boolean;
   activeRunId?: string | null;
+  /** The Bot's name and seed. The working bar that uses them lives over the composer. */
   botName: string;
   botSeed: string;
   computerId?: string;
@@ -36,10 +43,89 @@ export type MessageListProps = {
   ) => Promise<SubmitToolOutputResult>;
 };
 
-function isToolPart(
-  part: BotChatMessage["parts"][number],
-): part is ToolPartLike & BotChatMessage["parts"][number] {
+type ChatPart = BotChatMessage["parts"][number];
+type ToolPart = ToolPartLike & ChatPart;
+
+function isToolPart(part: ChatPart): part is ToolPart {
   return part.type.startsWith("tool-") && "toolCallId" in part;
+}
+
+/** Parts that draw nothing (step boundaries, empty text, data parts) never split a run of tools. */
+function drawsSomething(part: ChatPart): boolean {
+  if (part.type === "text" || part.type === "reasoning") {
+    return part.text.trim().length > 0;
+  }
+  return part.type === "file" || isToolPart(part);
+}
+
+function isRunning(part: ToolPartLike): boolean {
+  return part.state === "input-streaming" || part.state === "input-available";
+}
+
+/**
+ * What the working bar over the composer says while a Bot has the turn, read off the newest part
+ * of the reply: the tool it is running ("Searching the web · Bitcoin price today"), or Thinking /
+ * Writing. Null when nothing is streaming.
+ */
+export function deriveLiveWorkingLabel(
+  messages: readonly BotChatMessage[],
+  isStreaming: boolean,
+): string | null {
+  if (!isStreaming) return null;
+  const last = messages.at(-1);
+  if (last?.role !== "assistant") return "Thinking";
+  const part = last.parts.findLast(drawsSomething);
+  if (!part) return "Thinking";
+  if (isToolPart(part)) {
+    return isRunning(part) ? describeToolActivity(part, true) : "Thinking";
+  }
+  if (part.type === "text") return "Writing";
+  return "Thinking";
+}
+
+type Segment =
+  | { kind: "part"; part: ChatPart; index: number }
+  | { kind: "tools"; parts: ToolPart[] };
+
+/** Consecutive foldable tool calls gather into one segment; everything else stands alone. */
+function segmentParts(parts: readonly ChatPart[]): Segment[] {
+  const segments: Segment[] = [];
+  parts.forEach((part, index) => {
+    if (!drawsSomething(part)) return;
+    if (isToolPart(part) && isFoldableToolPart(part)) {
+      const prev = segments.at(-1);
+      if (prev?.kind === "tools") prev.parts.push(part);
+      else segments.push({ kind: "tools", parts: [part] });
+      return;
+    }
+    segments.push({ kind: "part", part, index });
+  });
+  return segments;
+}
+
+/** A finished run of background tool calls: one quiet line that opens onto each call. */
+function ToolRunDisclosure({
+  parts,
+  renderTool,
+}: {
+  parts: readonly ToolPart[];
+  renderTool: (part: ToolPart) => ReactNode;
+}) {
+  return (
+    <details className="group/tools my-1 min-w-0" data-slot="tool-run">
+      <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full text-[13px] text-muted-foreground leading-5 outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
+        <span className="truncate">{summarizeToolRun(parts)}</span>
+        <IconChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none"
+          stroke={2}
+        />
+      </summary>
+      <div className="mt-1 flex flex-col border-border/60 border-l pl-3">
+        {parts.map(renderTool)}
+      </div>
+    </details>
+  );
 }
 
 function ReasoningPart({
@@ -66,20 +152,113 @@ function ReasoningPart({
   );
 }
 
+/** An assistant message's parts, with background tool calls folded (see `segmentParts`). */
+function AssistantParts({
+  message,
+  live,
+  runId,
+  computerId,
+  onSubmitToolOutput,
+}: {
+  message: BotChatMessage;
+  /** This is the reply being streamed right now. */
+  live: boolean;
+  runId?: string | null;
+  computerId?: string;
+  onSubmitToolOutput?: MessageListProps["onSubmitToolOutput"];
+}) {
+  const renderTool = (part: ToolPart) => (
+    <ToolPartRenderer
+      computerId={computerId}
+      key={part.toolCallId}
+      onSubmitToolOutput={onSubmitToolOutput}
+      part={part}
+      runId={runId}
+    />
+  );
+  const renderPart = (part: ChatPart, partIdx: number) => {
+    const partKey = `${message.id}-p-${partIdx}`;
+    if (part.type === "reasoning") {
+      return (
+        <ReasoningPart
+          key={partKey}
+          streaming={live && part.state === "streaming"}
+          text={part.text}
+        />
+      );
+    }
+    if (part.type === "text") {
+      if (!part.text.trim()) return null;
+      return (
+        <Bubble
+          align="start"
+          aria-busy={live}
+          className="w-full"
+          key={partKey}
+          variant="ghost"
+        >
+          <BubbleContent className={cn("w-full", BOT_PROSE)}>
+            <BotMarkdown
+              components={markdownComponents}
+              mode={live ? "streaming" : "static"}
+              plugins={markdownPlugins}
+              remarkPlugins={replyRemarkPlugins}
+            >
+              {part.text}
+            </BotMarkdown>
+          </BubbleContent>
+        </Bubble>
+      );
+    }
+    if (part.type === "file") {
+      return (
+        <SentFileCard
+          file={{
+            attachmentId: `${message.id}-p-${partIdx}`,
+            name: part.filename ?? "File",
+            url: part.url,
+            mimeType: part.mediaType,
+            sizeBytes: 0,
+          }}
+          key={partKey}
+        />
+      );
+    }
+    if (isToolPart(part)) return renderTool(part);
+    return null;
+  };
+  const segments = segmentParts(message.parts);
+  return segments.map((segment, segIdx) => {
+    if (segment.kind === "part") {
+      return renderPart(segment.part, segment.index);
+    }
+    const first = segment.parts[0]?.toolCallId ?? segIdx;
+    // The run still under way is said by the working bar, not drawn here.
+    if (live && segIdx === segments.length - 1) return null;
+    return (
+      <ToolRunDisclosure
+        key={`${message.id}-tools-${first}`}
+        parts={segment.parts}
+        renderTool={renderTool}
+      />
+    );
+  });
+}
+
 /**
  * Scrollable AI SDK transcript rendering typed `UIMessage.parts`:
  * - User text in dark charcoal pill (`MINE_BUBBLE`)
  * - Assistant text directly on canvas (`BOT_PROSE` + `BotMarkdown`) per `DESIGN.md`
  * - Collapsible `reasoning`, `file` attachments, and `tool-*` via `ToolPartRenderer`
- * - `<BotWorkingStrip>` while streaming and `<LiveVoiceTurns>` during live calls.
+ * - Background tool calls (searches, fetches, MCP calls) folded: the one running now is said by the
+ *   working bar over the composer, and a finished run collapses into one quiet disclosure
+ * - `<LiveVoiceTurns>` during live calls.
  */
 export function MessageList({
   messages,
   isStreaming,
   loading = false,
   activeRunId,
-  botName,
-  botSeed,
   computerId,
   intro,
   notice,
@@ -131,7 +310,7 @@ export function MessageList({
       onScroll={handleScroll}
       ref={scrollerRef}
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-8">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-12">
         {notice}
         {showEmptyIntro && intro ? <div className="pt-8">{intro}</div> : null}
 
@@ -188,71 +367,13 @@ export function MessageList({
           return (
             <MessageRow align="start" key={message.id}>
               <MessageContent className="w-full min-w-0">
-                {message.parts.map((part, partIdx) => {
-                  const partKey = `${message.id}-p-${partIdx}`;
-                  if (part.type === "reasoning") {
-                    return (
-                      <ReasoningPart
-                        key={partKey}
-                        streaming={
-                          isStreaming && isLast && part.state === "streaming"
-                        }
-                        text={part.text}
-                      />
-                    );
-                  }
-                  if (part.type === "text") {
-                    if (!part.text.trim()) return null;
-                    return (
-                      <Bubble
-                        align="start"
-                        aria-busy={isStreaming && isLast}
-                        className="w-full"
-                        key={partKey}
-                        variant="ghost"
-                      >
-                        <BubbleContent className={cn("w-full", BOT_PROSE)}>
-                          <BotMarkdown
-                            components={markdownComponents}
-                            mode={
-                              isStreaming && isLast ? "streaming" : "static"
-                            }
-                            plugins={markdownPlugins}
-                            remarkPlugins={replyRemarkPlugins}
-                          >
-                            {part.text}
-                          </BotMarkdown>
-                        </BubbleContent>
-                      </Bubble>
-                    );
-                  }
-                  if (part.type === "file") {
-                    return (
-                      <SentFileCard
-                        file={{
-                          attachmentId: `${message.id}-p-${partIdx}`,
-                          name: part.filename ?? "File",
-                          url: part.url,
-                          mimeType: part.mediaType,
-                          sizeBytes: 0,
-                        }}
-                        key={partKey}
-                      />
-                    );
-                  }
-                  if (isToolPart(part)) {
-                    return (
-                      <ToolPartRenderer
-                        computerId={computerId}
-                        key={part.toolCallId}
-                        onSubmitToolOutput={onSubmitToolOutput}
-                        part={part}
-                        runId={runId}
-                      />
-                    );
-                  }
-                  return null;
-                })}
+                <AssistantParts
+                  computerId={computerId}
+                  live={isStreaming && isLast}
+                  message={message}
+                  onSubmitToolOutput={onSubmitToolOutput}
+                  runId={runId}
+                />
               </MessageContent>
             </MessageRow>
           );
@@ -260,16 +381,7 @@ export function MessageList({
 
         {liveVoiceTurns}
 
-        {isStreaming ? (
-          <BotWorkingStrip
-            avatarSeed={botSeed}
-            label={`${botName} is working…`}
-            name={botName}
-            status="working"
-          />
-        ) : (
-          workingExtra
-        )}
+        {isStreaming ? null : workingExtra}
 
         {error ? (
           <p className="text-destructive text-sm" role="alert">
