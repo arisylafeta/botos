@@ -32,7 +32,7 @@ import {
   EmptyTurnError,
   PICKED_SKILL_PROP,
   type TurnRunner,
-} from "@openbot/toolkit/run-turn";
+} from "@openbot/toolkit/turn-types";
 import { toAgUiMessages } from "./pause-tools";
 import { runChannelTurn } from "./runner";
 import { type ChatStore, RunAlreadyActiveError } from "./store";

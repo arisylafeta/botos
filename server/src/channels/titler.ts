@@ -3,7 +3,7 @@
  * not part of the conversation it names, so there is no runtime work and no thread to hold.
  */
 import { type PlanModelConfig, PlanModel } from "../agents/plan-model";
-import type { RuntimeModel } from "../copilot";
+import type { RuntimeModel } from "../agent-builder";
 import { anthropicMessagesUrl, chatCompletionsUrl } from "../routing/model";
 import { oneLine } from "./text";
 
@@ -143,7 +143,9 @@ async function askPlan(
       abortSignal: controller.signal,
     });
     const answer = result.content
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .flatMap((part: { type: string; text?: string }) =>
+        part.type === "text" ? [part.text ?? ""] : [],
+      )
       .join("")
       .trim();
     return answer.length > 0 ? answer : null;

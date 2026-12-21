@@ -1,4 +1,7 @@
-import type { Attachment, AttachmentsConfig } from "@copilotkit/react-core/v2";
+import type {
+  Attachment,
+  AttachmentsConfig,
+} from "@/lib/chat/attachment-types";
 import {
   deleteAttachment,
   uploadConversationAttachment,

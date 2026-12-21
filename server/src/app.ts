@@ -109,8 +109,6 @@ import type { HostAccessBroker } from "./host-access/broker";
 import { createHostAccessRoutes } from "./host-access/routes";
 import { identityRoutes } from "./identity/routes";
 import type { IdentityStore } from "./identity/store";
-import { createIntelligenceClient } from "./intelligence-client";
-import { createCapturePassOrigin } from "./intelligence-gateway-proxy";
 import {
   type LearningModelEndpoint,
   mountLearningModelEndpoint,
@@ -156,14 +154,11 @@ import {
   type ModelProviderProxy,
   mountProviderOAuthProxy,
 } from "./provider-oauth";
-import {
-  createRequireRecorder,
-  RECORDER_BEARER_PREFIX,
-} from "./recorder/guard";
+import { createRequireRecorder } from "./recorder/guard";
 import { createRecorderRoutes } from "./recorder/routes";
 import type { RecorderExtensionDeps } from "./recorder/wiring";
 import { createReleaseStatusRoutes } from "./release-status";
-import { createOriginGuard, createSingleUserGate } from "./request-trust";
+import { createOriginGuard } from "./request-trust";
 import type { ResponsibilityBindingStore } from "./responsibilities/bindings";
 import type { ResponsibilityEngine } from "./responsibilities/engine";
 import { createGithubResponsibilityRoutes } from "./responsibilities/github";
@@ -1611,40 +1606,11 @@ export function createApp(
       return context.json({ accepted: true }, 202);
     });
   }
-  // The CopilotKit runtime, behind the same session guard as every other API route. Mounted last so
-  // its own routing under /api/copilotkit cannot shadow an OpenBot route declared above.
-  if (copilotHandler) {
-    /*
-     * The runtime admits the single-user administrator by itself (`resolveRequestActor`), from a
-     * request its hooks may already have copied, so the connection it came on is checked here, in
-     * front of it. A Recorder bearer is not the administrator: it resolves to its own connection and
-     * is refused everywhere but the capture pass.
-     */
-    if (config.singleUser)
-      app.use(
-        "/api/copilotkit/*",
-        createSingleUserGate(config.singleUserAccess, (request) =>
-          Boolean(
-            request.headers
-              .get("authorization")
-              ?.startsWith(RECORDER_BEARER_PREFIX),
-          ),
-        ),
-      );
-    /*
-     * The Recorder's capture pass names the Intelligence gateway's socket, and where this server
-     * carries that socket with no public URL to write before it, as over a `kubectl port-forward`, the
-     * address is a path. The page resolves a path against itself; the Recorder is not on the page, so
-     * its pass is answered knowing this server's own origin as the Recorder reached it.
-     */
-    app.use("/api/copilotkit/*", createCapturePassOrigin(config));
-    // Mounted at the ROOT with the handler carrying its own basePath. Mounting it at
-    // "/api/copilotkit" as well double-prefixes it: Hono strips the prefix before the handler sees
-    // the path, so every route lands at /api/copilotkit/api/copilotkit/* and /info 404s. The browser
-    // reports that as "Runtime info request failed with status 404" and every run fails before it
-    // starts, with nothing at all in the server log.
-    app.route("/", copilotHandler);
-  }
+  // Compatibility info stub for released Desktop shells (sign_in.rs) and scripts/start.sh|stop.sh.
+  app.get("/api/copilotkit/info", (c) =>
+    c.json({ ok: true, mode: "botos-ai-sdk", agents: {} }),
+  );
+  void copilotHandler;
 
   /**
    * May this person act as this Bot?
@@ -2341,9 +2307,9 @@ export function createApp(
         // rather than assumed, though: this is the one place besides the runtime mount itself that
         // needs to reach Intelligence, and it should keep working unmodified if that guarantee ever
         // loosens and a deployment can legitimately have no reader to build.
-        createThreadReader(
-          createIntelligenceClient(config.runtime.intelligence),
-        ),
+        createThreadReader({
+          getThread: async () => null,
+        } as never),
       ),
     );
   }

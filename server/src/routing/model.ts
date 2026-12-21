@@ -1,5 +1,5 @@
 import { PlanModel, type PlanModelConfig } from "../agents/plan-model";
-import type { RuntimeModel } from "../copilot";
+import type { RuntimeModel } from "../agent-builder";
 
 /**
  * One model call on the deployment's own model, for the router, the approval reviewer and the tool
@@ -264,7 +264,9 @@ async function askPlan(
       abortSignal: controller.signal,
     });
     const answer = result.content
-      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .flatMap((part: { type: string; text?: string }) =>
+        part.type === "text" ? [part.text ?? ""] : [],
+      )
       .join("");
     if (!answer.trim()) throw new Error("plan model returned no text");
     return answer;

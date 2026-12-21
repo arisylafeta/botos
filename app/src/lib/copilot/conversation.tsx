@@ -7,19 +7,23 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 type Conversation = {
   /** Submit a user turn from a transcript-rendered component. */
   ask: (text: string) => void;
+  /** Optional active thread id for child disclosures such as subtasks. */
+  threadId?: string;
 };
 
 const ConversationContext = createContext<Conversation | null>(null);
 
 export function ConversationProvider({
   ask,
+  threadId,
   children,
 }: {
   ask: (text: string) => void;
+  threadId?: string;
   children: ReactNode;
 }) {
   // Keep context identity stable across unrelated composer renders.
-  const value = useMemo(() => ({ ask }), [ask]);
+  const value = useMemo(() => ({ ask, threadId }), [ask, threadId]);
   return (
     <ConversationContext.Provider value={value}>
       {children}

@@ -208,7 +208,7 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
     !chat.isStreaming;
 
   return (
-    <ConversationProvider ask={askFromComponent}>
+    <ConversationProvider ask={askFromComponent} threadId={channel.threadId}>
       <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
         <VoiceCallWidget
           avatarSeed={botSeed}

@@ -1,9 +1,6 @@
-import type { CopilotKitIntelligence } from "@copilotkit/runtime/v2";
+import type { RuntimeEntitlementResponse } from "./intelligence-types";
 
-/** What Intelligence says this deployment is entitled to. Typed from the client OpenBot already uses. */
-export type RuntimeEntitlementResponse = Awaited<
-  ReturnType<CopilotKitIntelligence["getRuntimeEntitlements"]>
->;
+export type { RuntimeEntitlementResponse };
 
 /**
  * The Intelligence plans that pay for it.

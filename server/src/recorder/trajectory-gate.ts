@@ -1,7 +1,7 @@
 import type {
   CopilotRuntimeHooks,
   GetTrajectoryLearningContainerIds,
-} from "@copilotkit/runtime/v2";
+} from "../intelligence-types";
 import {
   joinedLearningContainer,
   type LearningSpaceState,

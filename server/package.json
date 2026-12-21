@@ -22,8 +22,6 @@
     "@better-auth/scim": "1.7.1",
     "@better-auth/sso": "^1.7.1",
     "@composio/core": "^0.18.1",
-    "@copilotkit/runtime": "1.85.0",
-    "@copilotkit/shared": "1.85.0",
     "@langfuse/otel": "^6.2.0",
     "@langfuse/tracing": "^6.2.0",
     "@mariozechner/pi-agent-core": "^0.73.1",
@@ -61,7 +59,6 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@copilotkit/aimock": "1.43.0",
     "@earendil-works/pi-ai": "1.4.0",
     "@types/ws": "^8.18.1",
     "drizzle-kit": "^0.31.10"

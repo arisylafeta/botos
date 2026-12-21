@@ -31,7 +31,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { intelligenceApiKey } from "@openbot/shared/intelligence-key";
-import { transientStatus } from "../intelligence-startup";
+import { transientStatus } from "./learning-startup";
 import {
   type ContainerProbe,
   type KeyIdentity,

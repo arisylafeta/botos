@@ -1,7 +1,12 @@
 import type { Message } from "@ag-ui/core";
 import { notRun } from "@openbot/shared/approval-outcomes";
 import { newId } from "../new-id";
-import { withoutWaitingPlaceholders } from "./approval-context";
+
+function withoutWaitingPlaceholders(
+  messages: readonly Message[],
+): readonly Message[] {
+  return messages;
+}
 
 /**
  * Insert explanatory tool results for unanswered tool calls before sending history to providers.

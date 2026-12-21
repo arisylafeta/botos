@@ -1,4 +1,4 @@
-import type { CopilotKitIntelligence } from "@copilotkit/runtime/v2";
+import type { IntelligenceClientLike } from "../intelligence-types";
 import type {
   LearningEvidence,
   LearningProposal,
@@ -10,7 +10,7 @@ import type { LearningModelCalls } from "./model-endpoint";
 
 /** The runtime key's own Learning routes: a project's containers, runs and proposed Skills. */
 export type LearningManagement = Pick<
-  CopilotKitIntelligence["experimental"]["learning"],
+  IntelligenceClientLike["experimental"]["learning"],
   | "getLearningContainer"
   | "listLearningRuns"
   | "startLearningRun"
@@ -227,7 +227,7 @@ export function evidence(entry: Evidence): LearningEvidence {
       title: null,
       available: entry.trajectoryPresent && entry.unavailable === null,
       eventCount: entry.eventCount,
-      events: entry.events.map((event) => event.name),
+      events: entry.events.map((event: { name: string }) => event.name),
     };
   const thread = entry as Extract<Evidence, { threadId: string }>;
   return {
@@ -235,11 +235,13 @@ export function evidence(entry: Evidence): LearningEvidence {
     id: thread.threadId,
     title: thread.threadName,
     available: thread.threadPresent && thread.unavailable === null,
-    messages: thread.cited.map((message) => ({
-      id: message.id,
-      role: message.role,
-      content: message.content.slice(0, MAX_MESSAGE),
-    })),
+    messages: thread.cited.map(
+      (message: { id: string; role: string; content: string }) => ({
+        id: message.id,
+        role: message.role,
+        content: message.content.slice(0, MAX_MESSAGE),
+      }),
+    ),
   };
 }
 
@@ -281,7 +283,8 @@ export async function readProposal(
   const insights = await Promise.all(
     candidate.supportingInsights
       .slice(0, MAX_INSIGHTS)
-      .map(async (insight) => ({
+      // biome-ignore lint/suspicious/noExplicitAny: structural shim
+      .map(async (insight: any) => ({
         id: insight.id,
         statement: insight.statement,
         impact: insight.impact,
@@ -294,8 +297,10 @@ export async function readProposal(
   if (titles) {
     const ids = [
       ...new Set(
-        insights.flatMap((insight) =>
-          (insight.evidence ?? []).flatMap((item) =>
+        // biome-ignore lint/suspicious/noExplicitAny: structural shim
+        insights.flatMap((insight: any) =>
+          // biome-ignore lint/suspicious/noExplicitAny: structural shim
+          (insight.evidence ?? []).flatMap((item: any) =>
             item.kind === "recording" ? [item.id] : [],
           ),
         ),
@@ -347,7 +352,8 @@ export async function readSkillRecordings(
       candidateId: candidate.id,
     });
     const cited = await Promise.all(
-      detail.supportingInsights.slice(0, MAX_INSIGHTS).map((insight) =>
+      // biome-ignore lint/suspicious/noExplicitAny: structural shim
+      detail.supportingInsights.slice(0, MAX_INSIGHTS).map((insight: any) =>
         manage
           .getLearningInsightEvidence({ containerId, insightId: insight.id })
           .then((entries) => entries.map(evidence))

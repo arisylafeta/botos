@@ -1,11 +1,25 @@
 import { createHash, createHmac } from "node:crypto";
 import type { MiddlewareFunction, RunAgentInput } from "@ag-ui/client";
-import {
-  isTelemetryDisabled,
-  type LambdaSendOptions,
-  lambdaClient,
-} from "@copilotkit/shared";
 import { defer, finalize, switchMap, tap } from "rxjs";
+
+export type LambdaSendOptions = {
+  event: string;
+  // biome-ignore lint/suspicious/noExplicitAny: matches previous @copilotkit/shared LambdaSendOptions shape
+  properties?: Record<string, any>;
+  // biome-ignore lint/suspicious/noExplicitAny: matches previous @copilotkit/shared LambdaSendOptions shape
+  [key: string]: any;
+};
+
+function isTelemetryDisabled(): boolean {
+  const flag = process.env.COPILOTKIT_TELEMETRY_DISABLED?.trim().toLowerCase();
+  return flag === "true" || flag === "1" || flag === "yes";
+}
+
+const lambdaClient = {
+  send: async (_event: LambdaSendOptions): Promise<void> => {
+    // CopilotKit Cloud telemetry removed in LIB-4 (zero closed dependencies).
+  },
+};
 import { z } from "zod";
 import type { AuditInitiator, AuditTapEvent } from "../audit";
 

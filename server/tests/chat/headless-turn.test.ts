@@ -7,7 +7,7 @@ import {
   type RunAgentInput,
 } from "@ag-ui/client";
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import { EmptyTurnError } from "@openbot/toolkit/run-turn";
+import { EmptyTurnError } from "@openbot/toolkit/turn-types";
 import { from } from "rxjs";
 import { createChatTurnRunner } from "../../src/chat/headless-turn";
 import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";

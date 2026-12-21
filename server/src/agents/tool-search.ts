@@ -1,5 +1,5 @@
-import type { BuiltInAgentClassicConfig } from "@copilotkit/runtime/v2";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
+import type { PlanLanguageModelV3 } from "../intelligence-types";
 import {
   SEARCH_TOOLS,
   TOOLS_FOUND_LINE,
@@ -89,10 +89,7 @@ const FOUND_LIMIT = 24;
 const FOUND_LINE = TOOLS_FOUND_LINE;
 
 // Use the model contract of the runtime we actually ship, without a second AI SDK version.
-type SearchingModel = Extract<
-  BuiltInAgentClassicConfig["model"],
-  { specificationVersion: "v3" }
->;
+type SearchingModel = PlanLanguageModelV3;
 type CallOptions = Parameters<SearchingModel["doStream"]>[0];
 type ModelTool = NonNullable<CallOptions["tools"]>[number];
 type Prompt = CallOptions["prompt"];
@@ -641,7 +638,7 @@ export function loadedBySearch(
 ): string[] {
   const seen = new Map<string, number>();
   // Where the window opens: the person's message FOUND_TURNS turns back, or the start.
-  const asked = prompt.flatMap((message, index) =>
+  const asked = prompt.flatMap((message: { role: string }, index: number) =>
     message.role === "user" ? [index] : [],
   );
   const opens = asked[asked.length - FOUND_TURNS] ?? 0;

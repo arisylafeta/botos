@@ -1,6 +1,6 @@
 import { DEV_ACTOR } from "./auth/dev-actor";
 import type { OpenBotRole } from "./auth/roles";
-import type { IdentifyActor, IdentifyUser } from "./copilot";
+import type { IdentifyActor, IdentifyUser } from "./agent-builder";
 import {
   RECORDER_BEARER_PREFIX,
   type RecorderResolver,

@@ -1,6 +1,6 @@
-import type { CopilotRuntimeHooks } from "@copilotkit/runtime/v2";
-import type { createTurnRunner, TurnRunner } from "@openbot/toolkit/run-turn";
-import type { IdentifyActor } from "../copilot";
+import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { CopilotRuntimeHooks } from "../intelligence-types";
+import type { IdentifyActor } from "../agent-builder";
 import type { DeliveryInbox } from "../delivery/types";
 import {
   appAnalyticsContext,
@@ -9,6 +9,11 @@ import {
   type RunPreparation,
   triggerForInitiator,
 } from "./product";
+
+type HeadlessPrepareRunInput = (
+  input: import("@ag-ui/client").RunAgentInput,
+  turn: Parameters<import("@openbot/toolkit/turn-types").TurnRunner>[0],
+) => Promise<import("@ag-ui/client").RunAgentInput>;
 
 export function productRuntimeHook(
   telemetry: ProductTelemetry,
@@ -77,7 +82,7 @@ export async function prepareProductRequest(
 }
 export function productHeadlessBoundary(
   telemetry: ProductTelemetry,
-): NonNullable<Parameters<typeof createTurnRunner>[0]["prepareRunInput"]> {
+): HeadlessPrepareRunInput {
   return async (input, turn) => {
     const lineage = turn.telemetry;
     const context = await telemetry.prepare({

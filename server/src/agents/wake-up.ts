@@ -390,7 +390,7 @@ export function wakeUpInstruction(payload: WakeUpPayload): string {
 
 export type WakeUpTurn = (input: {
   telemetry?: Parameters<
-    import("@openbot/toolkit/run-turn").TurnRunner
+    import("@openbot/toolkit/turn-types").TurnRunner
   >[0]["telemetry"];
   ownerUserId: string;
   routineId: string;

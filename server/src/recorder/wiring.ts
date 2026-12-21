@@ -1,7 +1,7 @@
 import type {
   CopilotRuntimeHooks,
   GetTrajectoryLearningContainerIds,
-} from "@copilotkit/runtime/v2";
+} from "../intelligence-types";
 import { eq } from "drizzle-orm";
 import type { AuditStore } from "../audit";
 import type { AuthenticatedActor, RoleRepository } from "../auth/guards";

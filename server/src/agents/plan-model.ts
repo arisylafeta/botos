@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { HttpAgent, type Message, type RunAgentInput } from "@ag-ui/client";
 import { EventSchemas } from "@ag-ui/core/schemas";
-import type { BuiltInAgentClassicConfig } from "@copilotkit/runtime/v2";
-import { PLAN_RUN_COMPLETED } from "@openbot/toolkit/copilotkit/agents";
+import type { PlanLanguageModelV3 } from "../intelligence-types";
+import { PLAN_RUN_COMPLETED } from "@openbot/toolkit/turn-types";
 import type { Subscription } from "rxjs";
 import {
   clearDesktopConnectionFailure,
@@ -10,10 +10,7 @@ import {
 } from "../desktop-connection-failure";
 
 // Use the model contract of the runtime we actually ship, without a second AI SDK version.
-export type PlanLanguageModel = Extract<
-  BuiltInAgentClassicConfig["model"],
-  { specificationVersion: "v3" }
->;
+export type PlanLanguageModel = PlanLanguageModelV3;
 type Options = Parameters<PlanLanguageModel["doStream"]>[0];
 type StreamResult = Awaited<ReturnType<PlanLanguageModel["doStream"]>>;
 type Part = StreamResult["stream"] extends ReadableStream<infer T> ? T : never;
@@ -107,20 +104,23 @@ export function planMessages(prompt: Options["prompt"]): Message[] {
       messages.push({ id, role: "system", content: message.content });
     } else if (
       message.role === "user" &&
-      message.content.every((part) => part.type === "text")
+      message.content.every((part: { type: string }) => part.type === "text")
     ) {
       messages.push({
         id,
         role: "user",
         content: message.content
-          .map((part) => (part.type === "text" ? part.text : ""))
+          .map((part: { type: string; text?: string }) =>
+            part.type === "text" ? (part.text ?? "") : "",
+          )
           .join("\n\n"),
       });
     } else if (message.role === "user") {
       messages.push({
         id,
         role: "user",
-        content: message.content.map((part) => {
+        // biome-ignore lint/suspicious/noExplicitAny: structural shim
+        content: message.content.map((part: any) => {
           if (part.type === "text") return { type: "text", text: part.text };
           if (!part.mediaType.startsWith("image/"))
             throw new Error(
@@ -144,7 +144,8 @@ export function planMessages(prompt: Options["prompt"]): Message[] {
         }),
       });
     } else if (message.role === "assistant") {
-      const toolCalls = message.content.flatMap((part) =>
+      // biome-ignore lint/suspicious/noExplicitAny: structural shim
+      const toolCalls = message.content.flatMap((part: any) =>
         part.type === "tool-call"
           ? [
               {
@@ -162,7 +163,9 @@ export function planMessages(prompt: Options["prompt"]): Message[] {
         id,
         role: "assistant",
         content: message.content
-          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .flatMap((part: { type: string; text?: string }) =>
+            part.type === "text" ? [part.text ?? ""] : [],
+          )
           .join(""),
         ...(toolCalls.length ? { toolCalls } : {}),
       });
@@ -305,7 +308,8 @@ export class PlanModel implements PlanLanguageModel {
     const messages = planMessages(options.prompt);
     const answerOnly = options.toolChoice?.type === "none";
     // The plan harnesses consume AG-UI tools, not the AI SDK's toolChoice. Omit the tools too.
-    const tools = (answerOnly ? [] : (options.tools ?? [])).map((tool) => {
+    // biome-ignore lint/suspicious/noExplicitAny: structural shim
+    const tools = (answerOnly ? [] : (options.tools ?? [])).map((tool: any) => {
       if (tool.type !== "function")
         throw new Error(
           "Built-in plan Bots only support caller-owned function tools.",
@@ -316,7 +320,7 @@ export class PlanModel implements PlanLanguageModel {
         parameters: tool.inputSchema,
       };
     });
-    const names = new Set(tools.map((tool) => tool.name));
+    const names = new Set(tools.map((tool: { name: string }) => tool.name));
     const agent = new HttpAgent({
       url: this.config.endpoint.href,
       headers: { "x-openbot-agent-token": this.config.token },

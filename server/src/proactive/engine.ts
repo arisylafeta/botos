@@ -27,7 +27,7 @@
  */
 
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import { EmptyTurnError, type TurnRunner } from "@openbot/toolkit/run-turn";
+import { EmptyTurnError, type TurnRunner } from "@openbot/toolkit/turn-types";
 import { z } from "zod";
 import { recordHeadlessUsage } from "../admin/controls";
 import type { AuditInitiator } from "../audit";

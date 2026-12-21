@@ -252,18 +252,6 @@ export const ALLOWED: Allowed[] = [
     why: "the native AI SDK chat CAS stop endpoint",
   },
   {
-    file: "app/src/lib/copilot/provider.tsx",
-    what: "/api/copilotkit",
-    rule: "runtime",
-    why: "the CopilotKit runtime the app's runs go through",
-  },
-  {
-    file: "app/src/lib/copilot/thread-messages.ts",
-    what: "/api/copilotkit/threads/{}/messages?agentId={}",
-    rule: "runtime",
-    why: "a conversation's stored runs, read back from the runtime to replay them",
-  },
-  {
     file: "shared/recorder-api.ts",
     what: "/api/copilotkit/trajectory/{}/connect",
     rule: "runtime",

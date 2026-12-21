@@ -2,7 +2,7 @@ import { completeSimple } from "@mariozechner/pi-ai";
 import type { VoiceTranscriptEntry } from "@openbot/shared/voice-session";
 import { PlanModel } from "../agents/plan-model";
 import type { TitlerOptions } from "../channels/titler";
-import type { RuntimeModel } from "../copilot";
+import type { RuntimeModel } from "../agent-builder";
 import { anthropicMessagesUrl, chatCompletionsUrl } from "../routing/model";
 import { omitDisabledThinking, resolvePiProviderAuth } from "../runtime";
 
@@ -59,7 +59,9 @@ export function createVoiceSummarizer(
         });
         return validatedSummary(
           result.content
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
+            .flatMap((part: { type: string; text?: string }) =>
+              part.type === "text" ? [part.text ?? ""] : [],
+            )
             .join(""),
         );
       } finally {

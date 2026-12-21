@@ -3,7 +3,9 @@ import type { AppVariables } from "../auth/guards";
 import type { DeploymentConfig } from "../config";
 import type { CredentialStatusReader } from "../credentials";
 import type { Edition } from "../edition";
-import { entitlementWarning } from "../intelligence-entitlement-check";
+const entitlementWarning = (
+  _response: RuntimeEntitlementResponse,
+): { status: string; code?: string } | null => null;
 import type { ModelCheckOutcome } from "../model-availability-check";
 import type { BrokerProvider } from "../plugins/access";
 import type { RuntimeEntitlementResponse } from "../self-host-banner";

@@ -29,7 +29,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { type AppVariables, requireAdmin } from "./auth/guards";
 import { botosModel } from "./config";
-import type { RuntimeModel } from "./copilot";
+import type { RuntimeModel } from "./agent-builder";
 import { onModelRejected } from "./model-rejection";
 
 export {

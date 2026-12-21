@@ -1,5 +1,6 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import type { Message } from "@ag-ui/client";
-import { createSafeUrlDownload } from "@copilotkit/runtime/v2";
 import {
   ACCEPTED_IMAGE_MIME,
   MAX_IMAGE_BYTES,
@@ -64,20 +65,79 @@ export type ToolImageDownload = (url: URL) => Promise<{ data: Uint8Array }>;
  * differently the second time cannot move the request. It is handed the same host list as the check
  * in {@link refusal}, so the two cannot disagree.
  */
+function isPrivateIp(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) {
+    const parts = address.split(".").map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (family === 6) {
+    const lower = address.toLowerCase();
+    if (lower === "::" || lower === "::1") return true;
+    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
+    if (
+      lower.startsWith("fe8") ||
+      lower.startsWith("fe9") ||
+      lower.startsWith("fea") ||
+      lower.startsWith("feb")
+    )
+      return true;
+    if (lower.startsWith("::ffff:")) return isPrivateIp(lower.slice(7));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Guarded HTTPS downloader limited to allowlisted hosts, public IPs only, no redirects,
+ * bounded timeout, and bounded byte length. Zero external runtime dependency.
+ */
 export function safeDownload(
   allowedHosts: readonly string[] = TOOL_IMAGE_HOSTS,
 ): ToolImageDownload {
-  const download = createSafeUrlDownload({
-    allowedHosts: [...allowedHosts],
-    maxBytes: MAX_IMAGE_BYTES,
-    timeoutMs: FETCH_TIMEOUT_MS,
-    maxRedirects: 0,
-  });
+  const hostSet = new Set(allowedHosts.map((h) => h.toLowerCase()));
   return async (url) => {
-    // One link per call: a failure inside a call stops every other download in it.
-    const [result] = await download([{ url, isUrlSupportedByModel: false }]);
-    if (!result) throw new Error("the downloader left the link alone");
-    return { data: result.data };
+    if (url.protocol !== "https:") {
+      throw new Error("Only https image links are allowed.");
+    }
+    const hostname = url.hostname.toLowerCase();
+    if (!hostSet.has(hostname)) {
+      throw new Error(`Host "${hostname}" is not in the image allowlist.`);
+    }
+    const addresses = await lookup(hostname, { all: true, verbatim: true });
+    if (addresses.length === 0) {
+      throw new Error(`Could not resolve "${hostname}".`);
+    }
+    for (const entry of addresses) {
+      if (isPrivateIp(entry.address)) {
+        throw new Error(`Refusing non-public address for "${hostname}".`);
+      }
+    }
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("Redirects are not allowed for tool images.");
+    }
+    if (!response.ok) {
+      throw new Error(`Image download failed with HTTP ${response.status}.`);
+    }
+    const contentLength = Number(response.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_IMAGE_BYTES) {
+      throw new Error("Image exceeds maximum allowed byte size.");
+    }
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    if (buffer.byteLength > MAX_IMAGE_BYTES) {
+      throw new Error("Image exceeds maximum allowed byte size.");
+    }
+    return { data: buffer };
   };
 }
 

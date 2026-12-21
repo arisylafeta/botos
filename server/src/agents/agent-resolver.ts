@@ -18,7 +18,7 @@ import {
   resolveRuntimeAgents,
   type SignRun,
   type ToolSelection,
-} from "../copilot";
+} from "../agent-builder";
 import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
 import { NameContextMiddleware } from "../people/name-context";

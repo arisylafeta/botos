@@ -1,4 +1,3 @@
-import { CopilotChatSuggestionView } from "@copilotkit/react-core/v2";
 import { isStarterTourAgent } from "@openbot/shared/starter-tour";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -126,17 +125,19 @@ function StarterSuggestionChoices({ onSelect, disabled = false }: Props) {
       aria-label="Starter tasks"
       className="relative mb-3 w-full max-w-2xl [&>div]:gap-2 [&>div]:bg-transparent"
     >
-      <CopilotChatSuggestionView
-        suggestions={STARTER_SUGGESTIONS}
-        suggestion={{
-          disabled: disabled || sending,
-          className:
-            "liquid-card liquid-press h-8 rounded-full px-3 text-sm leading-5 font-normal text-foreground/85 transition-[background-color,color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_5%)] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50",
-        }}
-        onSelectSuggestion={(_suggestion, index) => {
-          void choose(index);
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        {STARTER_SUGGESTIONS.map((item, index) => (
+          <button
+            className="liquid-card liquid-press h-8 rounded-full px-3 text-sm leading-5 font-normal text-foreground/85 transition-[background-color,color,transform] duration-fast ease-out hover:bg-[color-mix(in_oklch,var(--card),var(--foreground)_5%)] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+            disabled={disabled || sending}
+            key={item.title}
+            onClick={() => void choose(index)}
+            type="button"
+          >
+            {item.title}
+          </button>
+        ))}
+      </div>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-destructive">
           {error}

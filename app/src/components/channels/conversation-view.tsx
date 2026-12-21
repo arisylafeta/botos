@@ -1,5 +1,5 @@
 import type { Message } from "@ag-ui/core";
-import type { Attachment } from "@copilotkit/react-core/v2";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import {
   type ReactNode,
   useCallback,

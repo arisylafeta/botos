@@ -1,9 +1,9 @@
-import { useCopilotChatConfiguration } from "@copilotkit/react-core/v2";
 import { ANSWERED_DIRECTLY } from "@openbot/shared/subagent";
 import { humanise, readToolName } from "@openbot/shared/tool-name";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { TurnInFlightContext } from "@/components/gallery/streaming";
+import { useConversation } from "@/lib/copilot/conversation";
 import { subagentStepsQueryOptions } from "@/lib/subagents/queries";
 import { toVisibleChatItems, type VisibleChatItem } from "./chat-messages";
 import {
@@ -44,7 +44,7 @@ export function SubtaskStep({
   /** The turn this step belongs to is still in flight. */
   active: boolean;
 }) {
-  const chat = useCopilotChatConfiguration();
+  const chat = useConversation();
   const [open, setOpen] = useState(false);
   const toolCallId = step.subtask?.toolCallId ?? step.id;
   const result = step.subtask?.result ?? null;
@@ -58,14 +58,18 @@ export function SubtaskStep({
     toolCallId,
     parentThreadId: chat?.threadId,
     threadId: result?.threadId,
-    agentId: chat?.agentId ?? "default",
+    agentId: "default",
     live: running,
   });
   const thread = useQuery({
     ...options,
     enabled: open && options.enabled !== false,
   });
-  const steps = (thread.data ? toVisibleChatItems(thread.data.messages) : [])
+  const steps = (
+    thread.data?.state === "found"
+      ? toVisibleChatItems(thread.data.messages)
+      : []
+  )
     .filter((item): item is ToolItem => item.kind === "tool")
     .map(stepDetails);
   const count = Math.max(steps.length, result?.steps ?? 0);

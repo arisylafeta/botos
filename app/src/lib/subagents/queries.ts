@@ -1,20 +1,85 @@
+import type { Message } from "@ag-ui/core";
 import { subagentThreadId } from "@openbot/shared/subagent";
 import { queryOptions } from "@tanstack/react-query";
-import {
-  readThreadMessages,
-  type StoredThread,
-} from "@/lib/copilot/thread-messages";
+import { fetchChatMessages } from "@/lib/chat/transport";
+import { type BotChatMessage, toBotChatMessage } from "@/lib/chat/types";
+
+export type StoredThread =
+  | { state: "found"; messages: Message[] }
+  | { state: "missing" };
+
+function chatMessagesToAgUi(messages: readonly BotChatMessage[]): Message[] {
+  const out: Message[] = [];
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      const text = msg.parts
+        .filter(
+          (part): part is { type: "text"; text: string } =>
+            part.type === "text",
+        )
+        .map((part) => part.text)
+        .join("");
+      out.push({ id: msg.id, role: "user", content: text });
+      continue;
+    }
+    if (msg.role === "assistant") {
+      const text = msg.parts
+        .filter(
+          (part): part is { type: "text"; text: string } =>
+            part.type === "text",
+        )
+        .map((part) => part.text)
+        .join("");
+      const toolCalls: NonNullable<
+        Extract<Message, { role: "assistant" }>["toolCalls"]
+      > = [];
+      const toolResults: Message[] = [];
+      for (const part of msg.parts) {
+        if (typeof part.type === "string" && part.type.startsWith("tool-")) {
+          const p = part as {
+            toolCallId: string;
+            input?: unknown;
+            output?: unknown;
+            state?: string;
+          };
+          toolCalls.push({
+            id: p.toolCallId,
+            type: "function",
+            function: {
+              name: part.type.slice("tool-".length),
+              arguments: JSON.stringify(p.input ?? {}),
+            },
+          });
+          if (p.state === "output-available" || p.output !== undefined) {
+            toolResults.push({
+              id: `${p.toolCallId}-result`,
+              role: "tool",
+              toolCallId: p.toolCallId,
+              content:
+                typeof p.output === "string"
+                  ? p.output
+                  : JSON.stringify(p.output ?? ""),
+            });
+          }
+        }
+      }
+      out.push({
+        id: msg.id,
+        role: "assistant",
+        ...(text ? { content: text } : {}),
+        ...(toolCalls.length > 0 ? { toolCalls } : {}),
+      });
+      out.push(...toolResults);
+    }
+  }
+  return out;
+}
 
 /**
- * A subagent's steps, read from its own thread through the same route a conversation's history is.
- *
- * The thread is its owner's, so the read needs nothing new: the person who started the conversation
- * is the person the subagent ran as. While it is still working there is no result to name the thread,
- * so it is derived from the conversation and the call, as the server derived it.
+ * A subagent's steps, read from its own thread through `/api/chat/:threadId/messages`.
  */
 export const subagentKeys = {
   all: ["subagents"] as const,
-  /** `settled` is its own entry, so the read after it finishes is a fresh one, not the last poll. */
   steps: (
     toolCallId: string,
     parentThreadId: string | undefined,
@@ -24,25 +89,29 @@ export const subagentKeys = {
 
 export function subagentStepsQueryOptions(input: {
   toolCallId: string;
-  /** The conversation the call is in. Enough to find the thread before the result names it. */
   parentThreadId: string | undefined;
-  /** The thread the result named, once there is one. */
   threadId: string | undefined;
   agentId: string;
-  /** Read again every moment while the subagent is working. */
   live: boolean;
 }) {
-  const { toolCallId, parentThreadId, threadId, agentId, live } = input;
+  const { toolCallId, parentThreadId, threadId, live } = input;
   return queryOptions({
     queryKey: subagentKeys.steps(toolCallId, parentThreadId, !live),
-    queryFn: async (): Promise<StoredThread> =>
-      readThreadMessages(
-        threadId ?? (await subagentThreadId(parentThreadId ?? "", toolCallId)),
-        agentId,
-      ),
+    queryFn: async (): Promise<StoredThread> => {
+      const target =
+        threadId ?? (await subagentThreadId(parentThreadId ?? "", toolCallId));
+      try {
+        const res = await fetchChatMessages(target);
+        return {
+          state: "found",
+          messages: chatMessagesToAgUi(res.messages.map(toBotChatMessage)),
+        };
+      } catch {
+        return { state: "missing" };
+      }
+    },
     enabled: Boolean(threadId ?? parentThreadId),
     refetchInterval: live ? 1500 : false,
-    // The steps already drawn stay while the settled read arrives, so the list never blinks empty.
     placeholderData: (previous) => previous,
   });
 }

@@ -1,4 +1,3 @@
-import type { FrontendToolHandlerContext } from "@copilotkit/react-core/v2";
 import {
   createContext,
   type ReactNode,
@@ -95,7 +94,11 @@ export type CallingAgent = { agentId?: string; runtimeAgentId?: string };
  * cannot drift from it. Every part optional: a handler is also called by tests and by the approval
  * gate's wrapper, which pass only what they have.
  */
-export type ToolCallContext = Partial<FrontendToolHandlerContext>;
+export type ToolCallContext = {
+  agent?: CallingAgent;
+  toolCall?: { id: string; name?: string };
+  signal?: AbortSignal;
+};
 
 /**
  * The Bot a tool call was made by, which is not always the Bot on screen.

@@ -1,4 +1,3 @@
-import { resolveModel } from "@copilotkit/runtime/v2";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import {
   type AuditInitiator,
@@ -40,17 +39,13 @@ export type ToolLimit = {
  */
 export function toolLimitFor(
   model: { provider: "openai" | "anthropic"; defaultModel: string },
-  apiKey?: string,
+  _apiKey?: string,
 ): ToolLimit | null {
   if (model.provider !== "openai") return null;
-  try {
-    const resolved = resolveModel(`openai/${model.defaultModel}`, apiKey);
-    return typeof resolved === "object" && resolved.provider === "openai.chat"
-      ? { provider: "OpenAI", limit: MODEL_TOOL_LIMIT }
-      : null;
-  } catch {
-    return null;
-  }
+  const api = process.env.COPILOTKIT_OPENAI_API?.trim().toLowerCase();
+  const baseUrl = process.env.OPENAI_BASE_URL?.trim();
+  const usesChat = api === "chat" || (Boolean(baseUrl) && api !== "responses");
+  return usesChat ? { provider: "OpenAI", limit: MODEL_TOOL_LIMIT } : null;
 }
 
 /**

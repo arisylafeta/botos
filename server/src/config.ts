@@ -26,7 +26,13 @@ import {
   transcriptionConfig,
 } from "./dictation/config";
 import { type Edition, parseEdition } from "./edition";
-import { proxiedClientSocketUrl } from "./intelligence-gateway-proxy";
+function proxiedClientSocketUrl(publicUrl?: string): string {
+  if (!publicUrl) return "/ws/intelligence";
+  const parsed = new URL(publicUrl);
+  parsed.protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
+  parsed.pathname = `${parsed.pathname.replace(/\/+$/, "")}/ws/intelligence`;
+  return parsed.toString();
+}
 import type { BrokerProvider } from "./plugins/access";
 import { type VoiceConfig, voiceConfig } from "./voice/config";
 import { type WebBotAuth, webBotAuthFromEnv } from "./web-bot-auth";

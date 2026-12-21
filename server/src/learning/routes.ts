@@ -167,9 +167,11 @@ async function managedOverview(
     configuration: "configured",
     container,
     pendingCandidateCount: candidates.filter(
-      (candidate) => candidate.status === "pending_review",
+      (candidate: { status: string }) => candidate.status === "pending_review",
     ).length,
-    hasActiveRun: runs.some((run) => !FINISHED_RUNS.has(run.status)),
+    hasActiveRun: runs.some(
+      (run: { status: string }) => !FINISHED_RUNS.has(run.status),
+    ),
     latestRunStatus: latest?.status ?? null,
   };
 }
@@ -889,7 +891,9 @@ export function createLearningRoutes(
       const runs = await manage.listLearningRuns({ containerId });
       return context.json({
         containerId,
-        runs: runs.map((run) => runSummary(run)),
+        runs: runs.map((run: Parameters<typeof runSummary>[0]) =>
+          runSummary(run),
+        ),
       });
     } catch (error) {
       const failure = learningFailure(error, dependencies.modelUnavailable);

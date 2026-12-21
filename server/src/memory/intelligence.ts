@@ -1,11 +1,11 @@
-import type { CopilotKitIntelligence } from "@copilotkit/runtime/v2";
+import type { IntelligenceClientLike } from "../intelligence-types";
 
 /**
- * The slice of the Intelligence client memory needs. Typed from the client OpenBot already uses, so a
- * test can hand in a fake without standing up the platform.
+ * The slice of the Intelligence client memory needs. Typed structurally so tests can pass a fake
+ * and zero `@copilotkit/*` package is required.
  */
 export type IntelligenceMemoryClient = Pick<
-  CopilotKitIntelligence,
+  IntelligenceClientLike,
   | "getRuntimeEntitlements"
   | "listMemories"
   | "createMemory"

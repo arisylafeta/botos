@@ -20,7 +20,6 @@ import {
   refusedForNotBeingItsApp,
   signedInUser,
 } from "../lib/auth/queries";
-import { CopilotProvider } from "../lib/copilot/provider";
 import { ReportedErrorComponent, reportAppError } from "../lib/error-reporting";
 import { AppHotkeys } from "../lib/hotkeys/app-hotkeys";
 import { setCurrentOrganization } from "../lib/organizations/current";
@@ -77,22 +76,20 @@ export const Route = createFileRoute("/_authed")({
   component: () => (
     // Built again for each organization the person works in, the conversation that was running too.
     <OrganizationBoundary>
-      <CopilotProvider>
-        {/*
-         * Around everything, the command palette included. It sat outside, so it drew every Bot as a
-         * face in the colors of another palette while the sidebar and the Bots list drew its orb.
-         */}
-        <BotLookProvider value="orb">
-          <AppHotkeys />
-          {/* The skin saved on the account, drawn over the browser's cached one once it loads. */}
-          <SkinAccountSync />
-          {/* Opened by New organization in the account menu, for somebody who may create one. */}
-          <NewOrganizationDialog />
-          {/* The command palette, from Cmd/Ctrl+K. */}
-          <CommandMenu />
-          <Outlet />
-        </BotLookProvider>
-      </CopilotProvider>
+      {/*
+       * Around everything, the command palette included. It sat outside, so it drew every Bot as a
+       * face in the colors of another palette while the sidebar and the Bots list drew its orb.
+       */}
+      <BotLookProvider value="orb">
+        <AppHotkeys />
+        {/* The skin saved on the account, drawn over the browser's cached one once it loads. */}
+        <SkinAccountSync />
+        {/* Opened by New organization in the account menu, for somebody who may create one. */}
+        <NewOrganizationDialog />
+        {/* The command palette, from Cmd/Ctrl+K. */}
+        <CommandMenu />
+        <Outlet />
+      </BotLookProvider>
     </OrganizationBoundary>
   ),
 });

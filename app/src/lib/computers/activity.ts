@@ -1,5 +1,4 @@
 import type { Message } from "@ag-ui/core";
-import { useCopilotKit } from "@copilotkit/react-core/v2";
 import {
   DECLINED_BY_PERSON,
   declinedByPerson,
@@ -1059,27 +1058,11 @@ export function useConversationActivity(
   computerId: string,
   messages: readonly Message[],
 ): void {
-  const { copilotkit } = useCopilotKit();
   // The person's answers on the steps' cards: the same inbox the conversation's cards read.
   const decisions = useQuery({
     ...approvalInboxOptions(),
     select: decisionsIn,
   }).data;
-  useEffect(
-    () =>
-      copilotkit.subscribe({
-        onToolExecutionStart: ({ toolCallId, toolName }) => {
-          // A card's handler starts when it is drawn to be answered, here.
-          if (
-            KINDS[toolName] ||
-            isBrowserStep(toolName) ||
-            toolName === ASK_APPROVAL
-          )
-            noteWatched(toolCallId);
-        },
-      }).unsubscribe,
-    [copilotkit],
-  );
   useEffect(() => {
     recordActivity(
       computerId,

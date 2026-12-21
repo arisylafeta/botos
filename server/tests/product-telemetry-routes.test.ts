@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { LambdaSendOptions } from "@copilotkit/shared";
+import type { LambdaSendOptions } from "../src/telemetry/product";
 import { Hono, type MiddlewareHandler } from "hono";
 
 import type { AppVariables } from "../src/auth/guards";

@@ -18,7 +18,6 @@ import type {
   RunContext,
 } from "../chat/types";
 import type { DeploymentConfig } from "../config";
-import type { mountCopilotRuntime } from "../copilot";
 import type { Database } from "../db/client";
 import {
   agentProfiles,
@@ -117,7 +116,14 @@ export async function startHandoffDelivery(deps: {
   database: Database;
   bootAuditStore: AuditStore;
   actorFor: (ownerUserId: string) => Promise<AgentActor>;
-  copilotRuntime: Pick<ReturnType<typeof mountCopilotRuntime>, "agentFor">;
+  copilotRuntime: {
+    agentFor: (input: {
+      actor: AgentActor;
+      botId: string;
+      initiator?: import("../audit").AuditInitiator;
+      depth?: number;
+    }) => Promise<import("@ag-ui/client").AbstractAgent>;
+  };
   chatStore: ChatStore;
   chatStreamBus: StreamBus;
   chatWorkerId: string;

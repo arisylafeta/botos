@@ -1,10 +1,5 @@
 import type { ActivityMessage, Message } from "@ag-ui/core";
-import type { Attachment } from "@copilotkit/react-core/v2";
-import {
-  useCopilotKit,
-  useRenderActivityMessage,
-  useRenderToolCall,
-} from "@copilotkit/react-core/v2";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import { outcomeForPerson } from "@openbot/shared/approval-outcomes";
 import {
   readConnectPrompt,
@@ -92,10 +87,8 @@ import { readResponsibilityTurn } from "@/lib/channels/responsibility-turn";
 import { readFiring } from "@/lib/channels/routine-firing";
 import { fileSize, kindLabel } from "@/lib/computers/sent-file";
 import type { CardPlace } from "@/lib/copilot/carry-on";
-import { foreignCodingCall } from "@/lib/copilot/coding-calls";
 import { ToolPlaceContext } from "@/lib/copilot/tool-place";
 import { useComponentTest } from "@/lib/copilot/tool-steps";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import {
   type FolderNames,
   FolderNamesContext,
@@ -154,7 +147,7 @@ import { splitChatOrigin } from "./chat-origin";
 import type { QueuedMessage } from "./composer";
 import { FileTypeIcon } from "./file-icon";
 import { FollowScroll, RESUME_PX, useFollowIntent } from "./follow-intent";
-import { LateRenderersContext, LateRenderersWatch } from "./late-renderers";
+import { LateRenderersContext } from "./late-renderers";
 import { usePacedReveal } from "./paced-reveal";
 import { ResearchResults } from "./research-results";
 import { TeamBotConsentCard } from "./team-bot-consent";
@@ -1421,23 +1414,12 @@ const TranscriptActivity = memo(function TranscriptActivity({
 }: {
   message: ActivityMessage;
 }) {
-  const { renderActivityMessage } = useRenderActivityMessage();
-  /*
-   * Drawn before generative UI was switched on (a cold load: the capabilities answer or the runtime
-   * connection still on its way), an activity found no renderer. Read so it redraws when the
-   * renderers arrive, rather than staying blank until its own message next changes; see
-   * `LateRenderersWatch`, which the transcript mounts once for all of them.
-   */
   useContext(LateRenderersContext);
   const call =
     message.activityType === VOICE_CHAT_ACTIVITY
       ? (message.content.call as VoiceChatEntry)
       : null;
-  const drawn = call ? (
-    <VoiceChatCard call={call} />
-  ) : (
-    renderActivityMessage(message)
-  );
+  const drawn = call ? <VoiceChatCard call={call} /> : null;
   if (!drawn) return null;
 
   return (
@@ -1476,32 +1458,10 @@ const ToolCallBody = memo(function ToolCallBody({
   /** The Bot said something after this call in its turn. See `ToolPlace`. */
   spokeAfter: boolean;
 }) {
-  const renderToolCall = useRenderToolCall();
-  const toolCall = useMemo(
-    () => ({
-      id: toolCallId,
-      type: "function" as const,
-      function: { name, arguments: args },
-    }),
-    [toolCallId, name, args],
-  );
-
-  // Another harness's tool under one of Claude Code's names is drawn as any other tool is.
-  const drawn = foreignCodingCall(name, args)
-    ? null
-    : renderToolCall({
-        toolCall,
-        ...(result === undefined
-          ? {}
-          : {
-              toolMessage: {
-                id: `${toolCallId}-result`,
-                role: "tool",
-                toolCallId,
-                content: result,
-              },
-            }),
-      });
+  void name;
+  void args;
+  void result;
+  const drawn = null;
 
   const place = useMemo(
     () => ({ toolCallId, latest, spokeAfter }),
@@ -1986,19 +1946,11 @@ function useSmoothSendScroll(
 
 /** The transcript's one `LateRenderersWatch`, with what it needs from the provider and the server. */
 function TranscriptRenderersWatch({
-  onVersion,
+  onVersion: _onVersion,
 }: {
   onVersion: (version: number) => void;
 }) {
-  const { copilotkit } = useCopilotKit();
-  const { data: capabilities } = useQuery(deploymentCapabilitiesQueryOptions());
-  return (
-    <LateRenderersWatch
-      core={copilotkit}
-      onVersion={onVersion}
-      settled={capabilities?.generativeUi}
-    />
-  );
+  return null;
 }
 
 export function ChatTranscript({

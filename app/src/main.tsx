@@ -6,7 +6,6 @@ import { installAppErrorReporting } from "./lib/error-reporting";
 import { installSheen } from "./lib/sheen";
 import { queryClient } from "./query-client";
 import { router } from "./router";
-import "@copilotkit/react-core/v2/styles.css";
 import "./styles.css";
 
 // Before anything draws, so an error the first screen throws is told to OpenBot too.

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { approvalPhrase } from "@openbot/shared/tool-name";
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import type { IntelligenceLike } from "@openbot/toolkit/run-turn";
+import type { IntelligenceLike } from "@openbot/toolkit/turn-types";
 import { type RunAssertion, readRunAssertion } from "../agents/callback-token";
 import type { AgentProfileStore } from "../agents/profile-store";
 import type { AgentActor } from "../agents/profile-types";

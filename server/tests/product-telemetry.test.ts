@@ -129,7 +129,7 @@ test("consumption accepts existing actions and refuses identity/content injectio
 });
 
 import { EventType } from "@ag-ui/client";
-import type { LambdaSendOptions } from "@copilotkit/shared";
+import type { LambdaSendOptions } from "../src/telemetry/product";
 import { createProductTelemetry } from "../src/telemetry/product";
 
 async function adapter(

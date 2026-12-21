@@ -1,4 +1,3 @@
-import { CopilotKitContext } from "@copilotkit/react-core/v2/context";
 import { outcomeForPerson } from "@openbot/shared/approval-outcomes";
 import {
   readConnectPrompt,
@@ -25,13 +24,7 @@ import {
   IconTool,
   IconWorld,
 } from "@tabler/icons-react";
-import {
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { PendingApprovals } from "@/components/approvals/inline-approval";
 import { codingLook, foreignCodingCall } from "@/lib/copilot/coding-calls";
 import {
@@ -193,8 +186,6 @@ function foldable(item: ToolItem, isDrawn: (name: string) => boolean): boolean {
   return !asksThePerson(item.result);
 }
 
-const NOTHING_DRAWN: readonly { name: string }[] = [];
-
 /**
  * Whether the app draws a tool itself, read from CopilotKit's own renderer registry.
  *
@@ -205,23 +196,7 @@ const NOTHING_DRAWN: readonly { name: string }[] = [];
  * nothing is drawn. A `*` renderer draws every tool it is asked about, so nothing outside MCP folds.
  */
 export function useDrawnTool(): (name: string) => boolean {
-  const copilotkit = useContext(CopilotKitContext)?.copilotkit;
-  const subscribe = useCallback(
-    (onChange: () => void) =>
-      copilotkit
-        ? copilotkit.subscribe({ onRenderToolCallsChanged: onChange })
-            .unsubscribe
-        : () => {},
-    [copilotkit],
-  );
-  const renderers = useSyncExternalStore(
-    subscribe,
-    () => copilotkit?.renderToolCalls ?? NOTHING_DRAWN,
-  );
-  return useMemo(() => {
-    const names = new Set(renderers.map((renderer) => renderer.name));
-    return names.has("*") ? () => true : (name) => names.has(name);
-  }, [renderers]);
+  return useMemo(() => () => false, []);
 }
 
 /**

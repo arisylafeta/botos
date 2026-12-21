@@ -1,4 +1,4 @@
-import { CopilotKitIntelligence } from "@copilotkit/runtime/v2";
+import type { IntelligenceClientLike } from "../intelligence-types";
 import {
   AUTOMATIC_LEARNING_CONTAINER_ID,
   type LearningAutoAssignState,
@@ -12,7 +12,7 @@ import {
 import {
   askWhileIntelligenceStarts,
   type StartupClock,
-} from "../intelligence-startup";
+} from "./learning-startup";
 import type {
   ConfiguredLearningContainer,
   LearningSettingsStore,
@@ -94,10 +94,10 @@ const UNNAMED_REFUSALS = new Set([
  * Intelligence's own code: Learning switched off, a missing container, or Learning not licensed.
  */
 export async function probeLearningContainer(
-  client: Pick<CopilotKitIntelligence, "getLearnedSkillsSnapshot"> & {
+  client: Pick<IntelligenceClientLike, "getLearnedSkillsSnapshot"> & {
     experimental?: {
       learning: Pick<
-        CopilotKitIntelligence["experimental"]["learning"],
+        IntelligenceClientLike["experimental"]["learning"],
         "getLearningContainer"
       >;
     };
@@ -145,7 +145,7 @@ export type KeyProject = { organizationSlug: string; projectSlug: string };
  * unreadable is `undefined`, and callers treat that as "cannot prove it".
  */
 export async function keyProject(
-  client: Pick<CopilotKitIntelligence, "getInspectorLearning">,
+  client: Pick<IntelligenceClientLike, "getInspectorLearning">,
   timeoutMs = 10_000,
 ): Promise<KeyProject | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -194,7 +194,7 @@ export type KeyIdentity = KeyProject & {
  */
 export async function keyIdentity(
   client: Pick<
-    CopilotKitIntelligence,
+    IntelligenceClientLike,
     "getInspectorLearning" | "getInspectorMetadata"
   >,
   timeoutMs = 10_000,
@@ -228,17 +228,38 @@ export async function keyIdentity(
   }
 }
 
-/** A client holding only a runtime key, for helpers that run without the server. */
+/** Stub retained for compatibility; CopilotKit Cloud Intelligence client removed in LIB-4. */
 export function runtimeKeyClient(
-  apiUrl: string,
-  apiKey: string,
-  wsUrl?: string,
-) {
-  return new CopilotKitIntelligence({
-    apiUrl,
-    apiKey,
-    ...(wsUrl ? { wsUrl } : {}),
-  });
+  _apiUrl: string,
+  _apiKey: string,
+  _wsUrl?: string,
+): IntelligenceClientLike {
+  const unavailable = async () => {
+    throw new Error("CopilotKit Intelligence is disabled in BotOS.");
+  };
+  return {
+    getRuntimeEntitlements: async () => ({ status: "not_configured" }),
+    getThreadMessages: async () => ({ messages: [] }),
+    getLearnedSkillsSnapshot: unavailable,
+    getInspectorLearning: unavailable,
+    getInspectorMetadata: unavailable,
+    listMemories: async () => ({ memories: [] }),
+    createMemory: unavailable,
+    updateMemory: unavailable,
+    removeMemory: unavailable,
+    recallMemories: async () => ({ memories: [] }),
+    experimental: {
+      learning: {
+        getLearningContainer: unavailable,
+        listLearningRuns: unavailable,
+        startLearningRun: unavailable,
+        listLearningCandidates: unavailable,
+        getLearningCandidate: unavailable,
+        getLearningInsightEvidence: unavailable,
+        reviewLearningCandidate: unavailable,
+      },
+    },
+  };
 }
 
 /** What creating the container with a credential that can did. `skipped`: nothing here could. */

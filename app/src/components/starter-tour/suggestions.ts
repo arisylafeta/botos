@@ -1,6 +1,8 @@
-import type { CopilotChatSuggestionViewProps } from "@copilotkit/react-core/v2";
-
-type StarterSuggestion = CopilotChatSuggestionViewProps["suggestions"][number];
+export type StarterSuggestion = {
+  title: string;
+  message: string;
+  isLoading?: boolean;
+};
 
 /** Draws editable controls, so it needs generated interfaces switched on for this installation. */
 export const INTERACTIVE_STARTER: StarterSuggestion = {
@@ -15,28 +17,27 @@ export const INTERACTIVE_STARTER: StarterSuggestion = {
  * interface it draws. Starter requests are ordinary user messages, never Bot instructions or
  * generated suggestions.
  */
-export const STARTER_SUGGESTIONS: CopilotChatSuggestionViewProps["suggestions"] =
-  [
-    {
-      title: "Chart Hacker News",
-      message:
-        "Use web search to find the top 10 stories on the Hacker News front page right now. Show me a bar chart of them by points, then list them with their points and links.",
-      isLoading: false,
-    },
-    {
-      title: "Browse Google Maps",
-      message:
-        "Use your browser to open Google Maps and check the British Museum's Saturday opening hours. Then get walking directions from King's Cross station, list them step by step, and tell me when to leave to arrive at opening time. Don't sign in or change anything.",
-      isLoading: false,
-    },
-    {
-      title: "Triage my inbox",
-      message:
-        "Use Gmail to read my emails from the past 24 hours and tell me the top 2 that need my attention, and why. Don't mark anything as read or change anything. If Gmail isn't connected, help me connect it here, then continue this request.",
-      isLoading: false,
-    },
-    INTERACTIVE_STARTER,
-  ];
+export const STARTER_SUGGESTIONS: StarterSuggestion[] = [
+  {
+    title: "Chart Hacker News",
+    message:
+      "Use web search to find the top 10 stories on the Hacker News front page right now. Show me a bar chart of them by points, then list them with their points and links.",
+    isLoading: false,
+  },
+  {
+    title: "Browse Google Maps",
+    message:
+      "Use your browser to open Google Maps and check the British Museum's Saturday opening hours. Then get walking directions from King's Cross station, list them step by step, and tell me when to leave to arrive at opening time. Don't sign in or change anything.",
+    isLoading: false,
+  },
+  {
+    title: "Triage my inbox",
+    message:
+      "Use Gmail to read my emails from the past 24 hours and tell me the top 2 that need my attention, and why. Don't mark anything as read or change anything. If Gmail isn't connected, help me connect it here, then continue this request.",
+    isLoading: false,
+  },
+  INTERACTIVE_STARTER,
+];
 
 export type StarterTourState = {
   starterTourChannelId?: string;

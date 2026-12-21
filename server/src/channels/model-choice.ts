@@ -21,7 +21,7 @@
 import { and, eq } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
-import type { RuntimeModel } from "../copilot";
+import type { RuntimeModel } from "../agent-builder";
 import type { Database } from "../db/client";
 import { intelligenceChannelMappings } from "../db/schema";
 import type { ModelCatalogueReader, RunChoice } from "../model-catalogue";

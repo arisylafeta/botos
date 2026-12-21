@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { approvalPhrase } from "@openbot/shared/tool-name";
-import type { DrawnComponent } from "@openbot/toolkit/run-turn";
+import type { DrawnComponent } from "@openbot/toolkit/turn-types";
 import { z } from "zod";
 import {
   type ApprovalDecision,
