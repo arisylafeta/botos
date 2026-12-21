@@ -233,3 +233,41 @@ export function toAgUiMessages(
   }
   return out;
 }
+
+export type ThreadMessage = {
+  id: string;
+  role: string;
+  content?: unknown;
+  toolCalls?: { id: string; name: string; args: string }[];
+  toolCallId?: string;
+};
+
+/**
+ * Converts persisted `channel_messages` rows into the `{ messages }` thread-history shape used by
+ * approval verification (`savedToolCall`), channel auto-titling, and delivery history.
+ */
+export function toThreadMessages(messages: readonly ChannelMessageRecord[]): {
+  messages: ThreadMessage[];
+} {
+  return {
+    messages: toAgUiMessages(messages).map((msg) => {
+      const toolCalls =
+        "toolCalls" in msg && Array.isArray(msg.toolCalls)
+          ? msg.toolCalls.map((call) => ({
+              id: call.id,
+              name: call.function.name,
+              args: call.function.arguments,
+            }))
+          : undefined;
+      return {
+        id: msg.id,
+        role: msg.role,
+        ...("content" in msg && msg.content !== undefined
+          ? { content: msg.content }
+          : {}),
+        ...(toolCalls ? { toolCalls } : {}),
+        ...(msg.role === "tool" ? { toolCallId: msg.toolCallId } : {}),
+      };
+    }),
+  };
+}

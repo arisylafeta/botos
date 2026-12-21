@@ -78,7 +78,10 @@ export function createServerApprovalService(deps: {
   actorFor: (ownerUserId: string) => Promise<AgentActor>;
   database: Database;
   authoriseQuestion: (question: PersonQuestion) => Promise<void>;
-  routineIntelligence: Pick<IntelligenceLike, "getThreadMessages">;
+  readThreadMessages: (params: {
+    threadId: string;
+    userId: string;
+  }) => Promise<ThreadHistory>;
   approvalComputerTools: (
     ownerUserId: string,
     agentId: string,
@@ -98,7 +101,7 @@ export function createServerApprovalService(deps: {
     actorFor,
     database,
     authoriseQuestion,
-    routineIntelligence,
+    readThreadMessages,
     approvalComputerTools,
   } = deps;
   return createApprovalService(
@@ -169,7 +172,7 @@ export function createServerApprovalService(deps: {
         );
       const saved = await savedToolCall(
         () =>
-          routineIntelligence.getThreadMessages({
+          readThreadMessages({
             threadId: snapshot.threadId,
             userId: ownerUserId,
           }),

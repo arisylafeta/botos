@@ -57,7 +57,11 @@ import {
   wakeUpTools,
 } from "./agents/wake-up";
 import { createApp } from "./app";
-import { CHAT_PAUSE_TOOL_DEFS, toAgUiMessages } from "./chat/pause-tools";
+import {
+  CHAT_PAUSE_TOOL_DEFS,
+  toAgUiMessages,
+  toThreadMessages,
+} from "./chat/pause-tools";
 import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
 import { createChatStore } from "./chat/store";
 import { InMemoryRunHub } from "./chat/stream-bus";
@@ -236,7 +240,6 @@ import {
 } from "./learning/sharing";
 import { createMemoryDefaults } from "./memory/defaults";
 import { createMemoryIngestion } from "./memory/ingestion";
-import { createIntelligenceMemory } from "./memory/intelligence";
 import { createMemoryRuntime } from "./memory/runtime";
 import { createMemoryStore } from "./memory/store";
 import { offeredMemoryTools } from "./memory/tools";
@@ -931,7 +934,11 @@ const readWhatIfQuestions = createModelCompleter({
  * connection, but its `threads` map is per instance, and a runner per turn would fragment the
  * already-running check that keeps two turns off one thread. See `toolkit/run-turn.ts`.
  */
-const routineIntelligence = runtimeKeyClient("", "");
+// Lazy over `chatStore` (assigned further down): read only when approvals, titling, or delivery run.
+const readChatThreadMessages = async (params: {
+  threadId: string;
+  userId: string;
+}) => toThreadMessages(await chatStore.listMessages(params.threadId));
 const approvalComputerTools = async (
   ownerUserId: string,
   agentId: string,
@@ -961,7 +968,7 @@ const approvalService = createServerApprovalService({
   actorFor,
   database,
   authoriseQuestion,
-  routineIntelligence,
+  readThreadMessages: readChatThreadMessages,
   approvalComputerTools,
   review: (prompt, signal) => reviewActions(prompt, signal),
   // Assigned further down, once delivery is wired.
@@ -1669,14 +1676,8 @@ const hostAccessBroker = createHostAccessBroker(Date.now, {
 // grant, the policy and the audit row are exactly where they were. Host-folder tools are also
 // server-dispatched: the selected Bot and the signed-in owner are bound here, then the desktop worker
 // receives only opaque grant ids and relative paths.
-// Memory lives in CopilotKit Intelligence when this deployment is entitled to it, and in OpenBot's own
-// tables when it is not; see memory/store.ts. Its own client, like the thread reader's: the
-// constructor opens nothing.
-const personalMemoryStore = createMemoryStore(database, {
-  intelligence: createIntelligenceMemory({
-    client: runtimeKeyClient("", ""),
-  }),
-});
+// Memory lives in OpenBot's own tables (see memory/store.ts).
+const personalMemoryStore = createMemoryStore(database);
 const recorderExtension = createRecorderExtension({
   config,
   database,
@@ -2965,10 +2966,9 @@ repeatAfterEach(
 const channelSummaries = {
   database,
   queue: createWorkQueue(database),
-  // Not `routineIntelligence`: this sweep runs on every replica and often asks about a conversation
-  // before its first run has created the thread, and the base client printed that ordinary 404 as
-  // `Intelligence platform request failed` on whichever replica claimed it.
-  transcript: runtimeKeyClient("", ""),
+  transcript: {
+    getThreadMessages: readChatThreadMessages,
+  },
   title: createChannelTitler({
     provider: runtimeModel.provider,
     model: runtimeModel.defaultModel,
@@ -3772,7 +3772,7 @@ const app = createApp(
         listConversations: async (owner, cursor) =>
           channelStore.list(await actorFor(owner), { cursor, limit: 100 }),
         history: (scope) =>
-          routineIntelligence.getThreadMessages({
+          readChatThreadMessages({
             threadId: scope.threadId,
             userId: scope.ownerUserId,
           }),

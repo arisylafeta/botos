@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { toAgUiMessages } from "../../src/chat/pause-tools";
+import { savedToolCall } from "../../src/approvals/wiring";
+import { toAgUiMessages, toThreadMessages } from "../../src/chat/pause-tools";
 import type { ChannelMessageRecord } from "../../src/chat/types";
 
 describe("toAgUiMessages", () => {
@@ -86,5 +87,94 @@ describe("toAgUiMessages", () => {
     const agui = toAgUiMessages(messages);
     expect(agui).toHaveLength(1);
     expect(agui[0]?.role).toBe("assistant");
+  });
+});
+
+describe("toThreadMessages", () => {
+  it("maps unanswered and answered tool calls for savedToolCall and preserves text for summaries/history", async () => {
+    const messages: ChannelMessageRecord[] = [
+      {
+        id: "u1",
+        threadId: "t1",
+        runId: "r1",
+        seq: 1,
+        role: "user",
+        parts: [
+          { type: "text", text: "Click the submit button", state: "done" },
+        ],
+        createdAt: new Date("2026-12-21T00:00:00Z"),
+      },
+      {
+        id: "a1",
+        threadId: "t1",
+        runId: "r1",
+        seq: 2,
+        role: "assistant",
+        parts: [
+          { type: "text", text: "Clicking submit now.", state: "done" },
+          {
+            type: "tool-computer_click",
+            toolCallId: "tc-1",
+            state: "input-available",
+            input: { ref: "f2e7" },
+          },
+        ],
+        createdAt: new Date("2026-12-21T00:00:01Z"),
+      },
+    ];
+
+    const history = toThreadMessages(messages);
+    expect(history.messages).toEqual([
+      { id: "u1", role: "user", content: "Click the submit button" },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Clicking submit now.",
+        toolCalls: [
+          {
+            id: "tc-1",
+            name: "computer_click",
+            args: JSON.stringify({ ref: "f2e7" }),
+          },
+        ],
+      },
+    ]);
+
+    const unanswered = await savedToolCall(
+      async () => history,
+      {
+        toolCallId: "tc-1",
+        toolName: "computer_click",
+        args: { ref: "f2e7" },
+      },
+      { attempts: 0 },
+    );
+    expect(unanswered).toEqual({ matches: true, answered: false });
+
+    const answeredHistory = toThreadMessages([
+      messages[0]!,
+      {
+        ...messages[1]!,
+        parts: [
+          {
+            type: "tool-computer_click",
+            toolCallId: "tc-1",
+            state: "output-available",
+            input: { ref: "f2e7" },
+            output: { ok: true },
+          },
+        ],
+      },
+    ]);
+    const answered = await savedToolCall(
+      async () => answeredHistory,
+      {
+        toolCallId: "tc-1",
+        toolName: "computer_click",
+        args: { ref: "f2e7" },
+      },
+      { attempts: 0 },
+    );
+    expect(answered).toEqual({ matches: true, answered: true });
   });
 });
