@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react";
+import type { BackdropEngine } from "@/lib/themes/schema";
+import { useActiveThemePack } from "@/lib/themes/store";
 
 /**
  * An ambient backdrop drawn behind the content panel, under the glass. Purely for fun and kept in
@@ -20,6 +22,9 @@ export type BackdropId = (typeof BACKDROP_IDS)[number];
  */
 export type BackdropScene = "none" | "ascii-wave" | "ascii-rain";
 
+/** Every scene `<AmbientBackdrop />` can draw: the legacy ones plus each theme pack engine. */
+export type AnyBackdropScene = BackdropScene | BackdropEngine;
+
 /** Slot 2: the play on the composer's rim, drawn by `<ComposerAtmosphere />`. */
 export type ComposerChrome = "none" | "snow-cap" | "ascii-lip";
 
@@ -31,10 +36,11 @@ export type AgentAccessory = "none" | "santa-hat";
  * a new look for one slot is a new case in that slot's renderer, and nothing else has to know.
  */
 export type Atmosphere = {
-  id: BackdropId;
+  /** A legacy `BackdropId`, or the id of the active theme pack. */
+  id: string;
   name: string;
   description: string;
-  backdrop: BackdropScene;
+  backdrop: AnyBackdropScene;
   composerChrome: ComposerChrome;
   agentAccessory: AgentAccessory;
 };
@@ -129,7 +135,20 @@ export function useBackdrop(): BackdropId {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT);
 }
 
-/** The picked atmosphere with all three slots. */
+/**
+ * The atmosphere with all three slots. An active theme pack owns all three (its backdrop engine,
+ * composer chrome and Bot accessory); with none active, the legacy backdrop pick still applies.
+ */
 export function useAtmosphere(): Atmosphere {
-  return BACKDROPS[useBackdrop()];
+  const legacy = BACKDROPS[useBackdrop()];
+  const pack = useActiveThemePack();
+  if (!pack) return legacy;
+  return {
+    id: pack.id,
+    name: pack.name,
+    description: pack.description,
+    backdrop: pack.backdrop.engine,
+    composerChrome: pack.chrome.composer,
+    agentAccessory: pack.chrome.agentAccessory,
+  };
 }

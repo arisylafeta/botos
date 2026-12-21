@@ -1,7 +1,6 @@
 import { IconDeviceDesktop, IconMoon, IconSun } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import React from "react";
-import { BackdropPicker } from "@/components/layout/backdrop-picker";
 import {
   PageRows,
   PageSection,
@@ -12,6 +11,7 @@ import { AiModelSection } from "@/components/settings/ai-connection";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
 import { StarOnGitHubSection } from "@/components/settings/star-on-github";
+import { ThemePackPicker } from "@/components/settings/theme-studio";
 import { UsageDataSection } from "@/components/settings/usage-data";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -103,7 +103,8 @@ function RouteComponent() {
           <Separator />
           <SkinPicker />
           <Separator />
-          <BackdropPicker />
+          {/* A theme pack sits over the skin: picking "Default" hands the colours back to it. */}
+          <ThemePackPicker />
         </PageRows>
       </PageSection>
       {/*

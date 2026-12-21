@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster, toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDesktopOpenRequests } from "@/lib/desktop/open-requests";
+import { applyActiveThemePack } from "@/lib/themes/store";
 import type { RouterContext } from "../router-context";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -141,7 +142,18 @@ function useOfflineNotice() {
   }, [online]);
 }
 
+/*
+ * The active theme pack, drawn once the app's own stylesheets are in so it sits after them. Every
+ * later change re-applies from the store itself; this only settles what the boot script injected.
+ */
+function useThemePackBoot() {
+  useEffect(() => {
+    applyActiveThemePack();
+  }, []);
+}
+
 function RootComponent() {
+  useThemePackBoot();
   useUnclaimedDropGuard();
   useOfflineNotice();
   // OpenBot Desktop opens a notice's page here, as a route change. See `lib/desktop/open-requests.ts`.

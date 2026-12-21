@@ -42,6 +42,17 @@
         const skin = window.localStorage.getItem("openbot-skin");
         if (skin && skin !== "openbot") document.documentElement.dataset.skin = skin;
       } catch {}
+      try {
+        // The active theme pack's compiled tokens (lib/themes/store.ts), so a reload never flashes
+        // the default palette. The app moves this element after its own stylesheets on boot.
+        const packCss = window.localStorage.getItem("botos.theme-pack.boot-css.v1");
+        if (packCss) {
+          const style = document.createElement("style");
+          style.id = "botos-theme-pack-style";
+          style.textContent = packCss;
+          document.head.appendChild(style);
+        }
+      } catch {}
       /*
        * The instant shell (#boot-shell below) and the boot prefetch. Both only for the app's own
        * screens: sign-in, onboarding and invitations draw something else entirely.
