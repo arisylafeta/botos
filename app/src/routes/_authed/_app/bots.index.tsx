@@ -9,18 +9,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { BotRoster } from "@/components/bots/bot-roster";
-import { BotRows } from "@/components/bots/liquid";
-import { PageSection, PageShell } from "@/components/layout/page-shell";
-import { PrimaryButton } from "@/components/liquid";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
+  WorkspaceGrid,
+  WorkspaceSection,
+  WorkspaceShell,
+  workspaceCardClasses,
+} from "@/components/layout/workspace-shell";
+import { PrimaryButton } from "@/components/liquid";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   deploymentCapabilitiesQueryOptions,
   useOffersMemory,
@@ -40,8 +36,10 @@ function BotsPage() {
   const navigate = Route.useNavigate();
   const personal =
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
+  // The Bots on the person's list (hidden ones aside), from the roster's own read.
+  const count = useQuery(agentListQueryOptions()).data?.length;
   return (
-    <PageShell
+    <WorkspaceShell
       action={
         <PrimaryButton
           asChild
@@ -56,6 +54,7 @@ function BotsPage() {
           </Link>
         </PrimaryButton>
       }
+      count={count}
       description={
         personal
           ? "Your Bots for everyday work."
@@ -86,7 +85,7 @@ function BotsPage() {
         }}
         open={creating === true}
       />
-    </PageShell>
+    </WorkspaceShell>
   );
 }
 
@@ -98,42 +97,64 @@ function BotsPage() {
 function WhatYourBotsLearn() {
   const memory = useOffersMemory();
   return (
-    <PageSection title="What your Bots learn">
-      <BotRows>
+    <WorkspaceSection title="What your Bots learn">
+      <WorkspaceGrid cols={2}>
         {memory ? (
-          <>
-            <Item render={<Link to="/memory" />} size="sm">
-              <ItemMedia variant="icon">
-                <IconBrain />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Memory</ItemTitle>
-                <ItemDescription>
-                  Your Bots remember facts about you and your work here.
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </ItemActions>
-            </Item>
-            <Separator />
-          </>
+          <LearnCard
+            description="Your Bots remember facts about you and your work here."
+            icon={IconBrain}
+            title="Memory"
+            to="/memory"
+          />
         ) : null}
-        <Item render={<Link to="/skills" />} size="sm">
-          <ItemMedia variant="icon">
-            <IconBook />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>Skills</ItemTitle>
-            <ItemDescription>
-              Step-by-step instructions you wrote, taught or your Bots learned.
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-          </ItemActions>
-        </Item>
-      </BotRows>
-    </PageSection>
+        <LearnCard
+          description="Step-by-step instructions you wrote, taught or your Bots learned."
+          icon={IconBook}
+          title="Skills"
+          to="/skills"
+        />
+      </WorkspaceGrid>
+    </WorkspaceSection>
+  );
+}
+
+function LearnCard({
+  description,
+  icon: Icon,
+  title,
+  to,
+}: {
+  description: string;
+  icon: typeof IconBook;
+  title: string;
+  to: "/memory" | "/skills";
+}) {
+  return (
+    <Link
+      className={workspaceCardClasses({
+        className: "flex items-center gap-3 py-3.5",
+        interactive: true,
+      })}
+      to={to}
+    >
+      <span
+        aria-hidden="true"
+        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/75"
+      >
+        <Icon className="size-[18px]" stroke={1.75} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-[13.5px] leading-[18px] tracking-[-0.005em]">
+          {title}
+        </span>
+        <span className="mt-0.5 block truncate text-[12px] text-muted-foreground leading-4">
+          {description}
+        </span>
+      </span>
+      <IconChevronRight
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 ease-out group-hover/card:translate-x-0.5 motion-reduce:transition-none"
+      />
+    </Link>
   );
 }

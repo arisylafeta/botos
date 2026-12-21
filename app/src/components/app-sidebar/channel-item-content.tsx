@@ -27,7 +27,7 @@ export function ChannelItemContent({
   revealing?: boolean;
 }) {
   const primaryText = `text-[12.5px] leading-[17px] tracking-[-0.01em] ${unread ? "font-semibold" : "font-medium"}`;
-  const secondaryText = "text-[11px] leading-[15px] text-muted-foreground";
+  const secondaryText = "text-[11px] leading-[15px] text-muted-foreground/80";
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -52,11 +52,11 @@ export function ChannelItemContent({
            * right now: said as well as shown by the orb, and the time is news only once the work is done.
            */}
           {busy ? (
-            <span className="shrink-0 whitespace-nowrap font-medium text-[color-mix(in_oklch,var(--ring)_78%,var(--foreground))] text-[11px] leading-[15px]">
+            <span className="shrink-0 whitespace-nowrap font-medium text-[11px] text-[color-mix(in_oklch,var(--ring)_78%,var(--foreground))] leading-[15px]">
               Working
             </span>
           ) : (
-            <span className="shrink-0 whitespace-nowrap text-muted-foreground text-[11px] leading-[15px] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground/60 leading-[15px] tabular-nums">
               {lastMessageAt}
             </span>
           )}
@@ -68,7 +68,7 @@ export function ChannelItemContent({
           ) : null}
         </div>
         <div
-          className={`mt-px truncate ${emphasis === "thread" ? primaryText : secondaryText}`}
+          className={`truncate ${emphasis === "thread" ? primaryText : secondaryText}`}
           title={title}
         >
           {displayedTitle}

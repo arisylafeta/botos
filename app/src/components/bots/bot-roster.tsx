@@ -1,4 +1,4 @@
-import { IconBolt } from "@tabler/icons-react";
+import { IconBolt, IconChevronRight } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -8,15 +8,13 @@ import {
   useStoppedTasks,
   waitingOnYou,
 } from "@/components/bot-profile/attention";
+import { BotEmpty, InlineError, useDelayed } from "@/components/bots/liquid";
 import {
-  auraStyle,
-  BotEmpty,
-  InlineError,
-  LIQUID_CARD,
-  LIQUID_FOCUS,
-  useDelayed,
-} from "@/components/bots/liquid";
-import { PageSection } from "@/components/layout/page-shell";
+  WorkspaceCard,
+  WorkspaceGrid,
+  WorkspaceSection,
+  workspaceCardClasses,
+} from "@/components/layout/workspace-shell";
 import { Loading, Pill, ShimmerBar } from "@/components/liquid";
 import { NeedsYouBoard } from "@/components/needs-you/board";
 import { DoneTasks, useNeedsYou } from "@/components/needs-you/needs-you";
@@ -29,7 +27,6 @@ import {
   botAttentionQueryOptions,
 } from "@/lib/bot-lifecycle/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { orbPalette } from "@/lib/orb-palette";
 import { cn } from "@/lib/utils";
 
 /**
@@ -54,9 +51,9 @@ export function BotRoster() {
 
   if (agents.isPending)
     return (
-      <PageSection>
+      <WorkspaceSection>
         <RosterShimmer />
-      </PageSection>
+      </WorkspaceSection>
     );
   // Only when nothing ever loaded: a failed background refetch keeps the roster it had.
   if (agents.data === undefined) {
@@ -86,26 +83,27 @@ export function BotRoster() {
        * a Bot they could talk to. The way to make one is the page's own New Bot, in its header.
        */}
       {pinned.length ? (
-        <PageSection title="Pinned">
+        <WorkspaceSection count={pinned.length} title="Pinned">
           <RosterRows agents={pinned} byId={byId} />
-        </PageSection>
+        </WorkspaceSection>
       ) : null}
       {yours.length ? (
-        <PageSection title="Yours">
+        <WorkspaceSection count={yours.length} title="Yours">
           <RosterRows agents={yours} byId={byId} />
-        </PageSection>
+        </WorkspaceSection>
       ) : null}
       {shared.length ? (
-        <PageSection
+        <WorkspaceSection
+          count={shared.length}
           title={personal ? "Included with OpenBot" : "Shared with you"}
         >
           <RosterRows agents={shared} byId={byId} />
-        </PageSection>
+        </WorkspaceSection>
       ) : null}
       {available === 0 ? (
         // Waits for the hidden list, so it never says "No Bots yet" to someone who hid theirs.
         hidden.isPending ? null : (
-          <PageSection>
+          <WorkspaceSection>
             <BotEmpty
               icon={IconBolt}
               title={hiddenCount ? "No Bots on your list" : "No Bots yet"}
@@ -114,7 +112,7 @@ export function BotRoster() {
                 ? "The Bots you hid are below. Create one for a specific job with New Bot."
                 : "A Bot does one job for you. Create the first with New Bot."}
             </BotEmpty>
-          </PageSection>
+          </WorkspaceSection>
         )
       ) : null}
       <DoneTasks done={list.done} />
@@ -141,7 +139,7 @@ function HiddenSection({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <PageSection
+    <WorkspaceSection
       action={
         // Short on screen; to a screen reader it says which list it opens, beside Done's own Show.
         <Button
@@ -155,10 +153,11 @@ function HiddenSection({
         </Button>
       }
       description={`${agents.length} ${agents.length === 1 ? "Bot" : "Bots"} you hid.${personal ? "" : " Only your list changes."}`}
+      count={agents.length}
       title="Hidden"
     >
       {open ? <RosterRows agents={agents} byId={byId} /> : null}
-    </PageSection>
+    </WorkspaceSection>
   );
 }
 
@@ -170,24 +169,21 @@ function RosterRows({
   byId: Map<string, BotAttention>;
 }) {
   return (
-    <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+    <WorkspaceGrid as="ul">
       {agents.map((agent) => (
         <li className="min-w-0" key={agent.id}>
           <BotTile agent={agent} state={byId.get(agent.id)} />
         </li>
       ))}
-    </ul>
+    </WorkspaceGrid>
   );
 }
 
 /**
- * One Bot, opening its page: a tile of glass holding the Bot's orb, with the orb's own colours
- * washed into its corner, so a roster reads as its Bots and not as a table. The count is
- * everything from it that waits on the person, its check-in items and tasks included, so a Bot
- * whose items are listed under Needs you still says so wherever it sits.
- *
- * The glass is the foundation's card as a link (a roster can be long, and the kit's canvas glass
- * is for a few controls): lit from above, a light that follows the pointer, a press that gives.
+ * One Bot, opening its page: its free-floating orb, its name, two lines of what it does (or what
+ * from it waits on the person), and its badges in the corner. The count is everything from it that
+ * waits on the person, its check-in items and tasks included, so a Bot whose items are listed under
+ * Needs you still says so wherever it sits.
  */
 function BotTile({
   agent,
@@ -202,39 +198,36 @@ function BotTile({
   const waiting = state ? waitingOnYou(state) : 0;
   return (
     <Link
-      className={cn(
-        LIQUID_CARD,
-        LIQUID_FOCUS,
-        // A row on a phone (orb, words, count), so a screen holds the roster; a tile from `sm` up.
-        "group/tile grid h-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 overflow-hidden px-3 py-2.5 sm:min-h-32 sm:grid-rows-[auto_1fr] sm:items-start sm:p-4",
-      )}
+      className={workspaceCardClasses({
+        className: "flex h-full items-start gap-3",
+        interactive: true,
+      })}
       params={{ agentId: agent.id }}
       to="/bots/$agentId"
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] opacity-90 transition-opacity duration-base ease-out group-hover/tile:opacity-100 dark:opacity-60"
-        style={auraStyle(orbPalette(agent.avatarSeed))}
-      />
-      <span className="col-start-1 row-start-1 flex">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+      <span className="flex shrink-0">
+        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={36} />
       </span>
-      <span className="col-start-3 row-start-1 flex min-h-5 items-center gap-1.5 justify-self-end">
-        {state?.paused ? <Pill>Paused</Pill> : null}
-        {waiting > 0 ? (
-          <Pill aria-label={`${waiting} waiting on you`} tone="solid">
-            {waiting}
-          </Pill>
-        ) : null}
-      </span>
-      <span className="col-start-2 row-start-1 block min-w-0 sm:col-span-3 sm:col-start-1 sm:row-start-2 sm:self-end sm:pt-4">
-        <span
-          className="block truncate font-medium text-sm tracking-[-0.01em]"
-          title={agent.name}
-        >
-          {agent.name}
+      <span className="block min-w-0 flex-1 pt-px">
+        <span className="flex min-h-5 items-center gap-1.5">
+          <span
+            className="min-w-0 flex-1 truncate font-semibold text-[14px] leading-5 tracking-[-0.01em]"
+            title={agent.name}
+          >
+            {agent.name}
+          </span>
+          {state?.paused ? <Pill>Paused</Pill> : null}
+          {waiting > 0 ? (
+            <Pill aria-label={`${waiting} waiting on you`} tone="solid">
+              {waiting}
+            </Pill>
+          ) : null}
+          <IconChevronRight
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground/60 opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover/card:translate-x-0.5 group-hover/card:opacity-100 motion-reduce:transition-none"
+          />
         </span>
-        <span className="mt-0.5 block truncate text-muted-foreground text-xs leading-4 max-sm:text-[0.8125rem] sm:line-clamp-2 sm:min-h-8 sm:whitespace-normal sm:text-pretty">
+        <span className="mt-0.5 line-clamp-2 min-h-8 text-pretty text-[12px] text-muted-foreground leading-4">
           {summary || shownSubtitle(agent.title)}
         </span>
       </span>
@@ -242,35 +235,32 @@ function BotTile({
   );
 }
 
-/** The roster before it has loaded: the same tiles, at their size. */
+/** The roster before it has loaded: the same cards, at their size. */
 function RosterShimmer() {
   const shown = useDelayed();
   return (
     <Loading label="Loading your Bots">
-      <div
+      <WorkspaceGrid
         aria-hidden
         className={cn(
-          "mt-3 grid grid-cols-1 gap-2 transition-opacity duration-fast sm:grid-cols-3 sm:gap-3",
+          "transition-opacity duration-fast",
           shown ? "opacity-100" : "opacity-0",
         )}
       >
         {Array.from({ length: 6 }, (_, index) => (
-          <div
-            className={cn(
-              LIQUID_CARD,
-              "flex items-center gap-3 px-3 py-2.5 sm:min-h-32 sm:flex-col sm:items-start sm:gap-0 sm:p-4",
-            )}
+          <WorkspaceCard
+            className="flex items-start gap-3"
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity of their own.
             key={index}
           >
-            <ShimmerBar h={32} round w={32} />
-            <div className="flex flex-col gap-2 sm:mt-auto sm:pt-4">
+            <ShimmerBar h={36} round w={36} />
+            <div className="flex min-w-0 flex-col gap-2 pt-1">
               <ShimmerBar h={12} w={index % 2 ? 72 : 96} />
               <ShimmerBar className="max-w-full" h={10} w={132} />
             </div>
-          </div>
+          </WorkspaceCard>
         ))}
-      </div>
+      </WorkspaceGrid>
     </Loading>
   );
 }
