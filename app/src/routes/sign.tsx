@@ -15,6 +15,7 @@ import {
   signInWithEmailDomain,
 } from "@/lib/auth/client";
 import { resumeUrlFor, verifierPathFor } from "@/lib/auth/resume";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { appConfig } from "@/lib/generated/application-config";
 import { searchText, searchTextEntry } from "@/lib/search-text";
 import {
@@ -107,6 +108,7 @@ export const Route = createFileRoute("/sign")({
 });
 
 function SignScreen() {
+  useDismissBootShell();
   const { flow_id: flowId, preview } = Route.useSearch();
   // Which provider is being opened, rather than whether one is: with three buttons, a single
   // boolean would put "Opening…" on all of them.

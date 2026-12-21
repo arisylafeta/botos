@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { AppErrorSource } from "@/lib/api/generated/model";
 import { recordAppError } from "@/lib/api/generated/product-events/product-events";
 import { idempotencyKey } from "@/lib/api/request";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { desktopShell } from "@/lib/desktop/shell";
 import { currentOrganizationId } from "@/lib/organizations/current";
 
@@ -120,6 +121,7 @@ export function installAppErrorReporting(): void {
 
 /** The router's own error screen, as before, reporting the error it shows once. */
 export function ReportedErrorComponent(props: ErrorComponentProps) {
+  useDismissBootShell();
   const { error } = props;
   useEffect(() => {
     reportAppError("error_boundary", error);

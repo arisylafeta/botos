@@ -44,9 +44,212 @@
         const skin = window.localStorage.getItem("openbot-skin");
         if (skin && skin !== "openbot") document.documentElement.dataset.skin = skin;
       } catch {}
+      /*
+       * The instant shell (#boot-shell below) and the boot prefetch. Both only for the app's own
+       * screens: sign-in, onboarding and invitations draw something else entirely.
+       * The shell is removed by `dismissBootShell` (src/lib/boot-shell.ts) the moment React draws a
+       * real screen; the prefetched answers are taken by `consumeBootPrefetch` (src/lib/boot-prefetch.ts).
+       */
+      try {
+        const root = document.documentElement;
+        const path = location.pathname;
+        const isAppRoute =
+          !path.startsWith("/sign") && !path.startsWith("/onboarding") && !path.startsWith("/invite");
+        root.dataset.bootShell = isAppRoute ? "app" : "none";
+        // Home centres its composer; a conversation keeps it at the bottom.
+        root.dataset.bootRoute = path === "/" ? "home" : "page";
+        let collapsed = /(?:^|;\s*)sidebar_state=false(?:;|$)/.test(document.cookie);
+        let width = 340;
+        try {
+          // The same keys and bounds as lib/sidebar.ts, so the rail is where the real one will be.
+          collapsed = collapsed || localStorage.getItem("openbot-sidebar") === "collapsed";
+          const stored = Number(
+            localStorage.getItem("openbot-sidebar-width") ??
+              localStorage.getItem("openbot-sidebar-width:app"),
+          );
+          if (Number.isFinite(stored) && stored >= 220 && stored <= 480) width = stored;
+        } catch {}
+        root.dataset.bootSidebar = collapsed ? "collapsed" : "expanded";
+        root.style.setProperty("--boot-sidebar-width", `${width}px`);
+        if (isAppRoute && typeof fetch === "function") {
+          let orgId = "default";
+          try {
+            const stored = localStorage.getItem("botos.org.current.v1");
+            if (stored && /^[a-zA-Z0-9_-]+$/.test(stored)) orgId = stored;
+          } catch {}
+          // Same request lib/client.ts makes: the session cookie and this app's name.
+          const ask = (url) =>
+            fetch(url, {
+              credentials: "include",
+              headers: { Accept: "application/json", "OpenBot-Client": "__OPENBOT_CLIENT_NAME__" },
+            }).catch(() => null);
+          const org = `/api/v2/organizations/${encodeURIComponent(orgId)}`;
+          window.__botosBootPrefetch = {
+            orgId,
+            at: Date.now(),
+            deployment: ask(`${org}/deployment`),
+            me: ask(`${org}/people/me`),
+          };
+        }
+      } catch {}
     </script>
+    <style id="boot-shell-style">
+      #boot-shell {
+        --boot-canvas: var(--background, #ffffff);
+        --boot-rail: var(--sidebar, #f6f6f7);
+        --boot-line: rgb(0 0 0 / 7%);
+        --boot-fill: rgb(0 0 0 / 4.5%);
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        pointer-events: none;
+        display: flex;
+        background: var(--boot-canvas);
+        transition: opacity 140ms ease-out;
+      }
+      #boot-shell,
+      #boot-shell * {
+        box-sizing: border-box;
+      }
+      html.dark #boot-shell {
+        --boot-canvas: var(--background, #101013);
+        --boot-rail: var(--sidebar, #0a0a0c);
+        --boot-line: rgb(255 255 255 / 7%);
+        --boot-fill: rgb(255 255 255 / 5%);
+      }
+      html[data-boot-shell="none"] #boot-shell,
+      html[data-boot-shell="done"] #boot-shell {
+        display: none;
+      }
+      /* The sidebar as AppSidebar lays it out: header row, Bots row, then the list. */
+      #boot-shell .bs-rail {
+        display: none;
+        flex: 0 0 var(--boot-sidebar-width, 340px);
+        flex-direction: column;
+        padding: 7px 9px 12px 16px;
+        background: var(--boot-rail);
+        border-right: 1px solid var(--boot-line);
+      }
+      html[data-boot-sidebar="collapsed"] #boot-shell .bs-rail {
+        display: none;
+      }
+      #boot-shell .bs-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+      }
+      #boot-shell .bs-title {
+        width: 44px;
+        height: 10px;
+        margin-right: auto;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-head i,
+      #boot-shell .bs-bots i {
+        flex: none;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-head i {
+        width: 32px;
+        height: 32px;
+      }
+      #boot-shell .bs-bots {
+        display: flex;
+        gap: 20px;
+        padding: 13px 0 34px;
+      }
+      #boot-shell .bs-bots i {
+        width: 44px;
+        height: 44px;
+      }
+      #boot-shell .bs-list {
+        flex: 1;
+        margin-right: 7px;
+        border-radius: 14px;
+        background: linear-gradient(var(--boot-fill), transparent 60%);
+        opacity: 0.55;
+      }
+      #boot-shell .bs-main {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+      #boot-shell .bs-composer {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+        width: min(672px, calc(100% - 32px));
+        height: 52px;
+        transform: translateX(-50%);
+        border-radius: 999px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      /* Home: the composer card in the middle of the canvas, under its heading. */
+      html[data-boot-route="home"] #boot-shell .bs-composer {
+        top: calc(50% - 219px);
+        bottom: auto;
+        height: 120px;
+        border-radius: 24px;
+      }
+      #boot-shell .bs-tabs {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+        width: 274px;
+        height: 52px;
+        transform: translateX(-50%);
+        border-radius: 999px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      @media (min-width: 768px) {
+        #boot-shell .bs-rail {
+          display: flex;
+        }
+        #boot-shell .bs-composer {
+          bottom: 24px;
+          width: min(672px, calc(100% - 64px));
+        }
+        html[data-boot-route="home"] #boot-shell .bs-composer {
+          top: calc(50% - 166px);
+        }
+        #boot-shell .bs-tabs {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-shell {
+          transition: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <!-- The app's frame, drawn before any script arrives. Removed by src/lib/boot-shell.ts. -->
+    <div id="boot-shell" aria-hidden="true">
+      <div class="bs-rail">
+        <div class="bs-head"><span class="bs-title"></span><i></i><i></i></div>
+        <div class="bs-bots"><i></i><i></i></div>
+        <div class="bs-list"></div>
+      </div>
+      <div class="bs-main">
+        <div class="bs-composer"></div>
+        <div class="bs-tabs"></div>
+      </div>
+    </div>
+    <script>
+      // Never let the frame stand over an app that failed to start: its error screen must show.
+      setTimeout(() => {
+        try {
+          document.documentElement.dataset.bootShell = "done";
+          document.getElementById("boot-shell")?.remove();
+        } catch {}
+      }, 8000);
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

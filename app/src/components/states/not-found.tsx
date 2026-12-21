@@ -1,6 +1,7 @@
 import { IconCompassOff } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { buttonVariants } from "@/components/ui/button";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { appConfig } from "@/lib/generated/application-config";
 import { cn } from "@/lib/utils";
 import { type StateLayout, StatePage } from "./state-page";
@@ -18,6 +19,7 @@ export function NotFound({
   layout?: StateLayout;
   what?: string;
 }) {
+  useDismissBootShell();
   return (
     <StatePage
       actions={

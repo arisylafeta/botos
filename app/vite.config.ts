@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { CLIENT_HEADER, clientToken } from "@openbot/shared/client-version";
 import { listenPort } from "@openbot/shared/listen-port";
 import { appListenHosts, isLoopbackHost } from "@openbot/shared/this-machine";
 import tailwindcss from "@tailwindcss/vite";
@@ -60,6 +61,22 @@ function announceServerPort(port: number): Plugin {
         response.setHeader("content-type", "text/html; charset=utf-8");
         response.end(inject(html));
       });
+    },
+  };
+}
+
+/*
+ * The boot prefetch in index.html names this app the way lib/client.ts does (`OpenBot-Client:
+ * web/<release>`), so the server treats it exactly like the request it stands in for.
+ */
+function nameBootPrefetchClient(): Plugin {
+  return {
+    name: "openbot-boot-prefetch-client",
+    transformIndexHtml(html) {
+      return html.replaceAll(
+        `"${CLIENT_HEADER}": "__OPENBOT_CLIENT_NAME__"`,
+        `"${CLIENT_HEADER}": ${JSON.stringify(clientToken("web"))}`,
+      );
     },
   };
 }
@@ -193,12 +210,17 @@ export function selectOpenBotManualChunk(id: string): string | undefined {
   if (routePath === "sign.tsx") {
     return "route-sign";
   }
-  if (
-    routePath === "_authed.tsx" ||
-    routePath === "_authed/_app.tsx" ||
-    routePath.startsWith("_authed/_app/channel/")
-  ) {
-    return "route-chat-core";
+  // The signed-in frame and its sidebar: every app screen needs it, so it stays small.
+  if (routePath === "_authed.tsx" || routePath === "_authed/_app.tsx") {
+    return "route-shell";
+  }
+  // Home, on its own: it must not drag in the goal or broker pages beside it.
+  if (routePath === "_authed/_app/index.tsx") {
+    return "route-home";
+  }
+  // A conversation: the channel view, its transcript and markdown.
+  if (routePath.startsWith("_authed/_app/channel/")) {
+    return "route-channel";
   }
   if (routePath.startsWith("_authed/admin/")) {
     return "route-admin";
@@ -215,6 +237,18 @@ export function selectOpenBotManualChunk(id: string): string | undefined {
   return undefined;
 }
 
+/*
+ * Chunks only ever wanted after something on screen asks for them: diagrams, maths, highlighted
+ * code, a terminal, a graph, a call. Vite would otherwise preload them beside whatever imports them,
+ * which on a slow connection puts megabytes in front of the first screen.
+ */
+const LAZY_ONLY_CHUNK =
+  /(?:^|\/)(?:mermaid\.core|katex|shiki|xterm|cytoscape|livekit|computer-terminal|goal-page|broker-directory-page)[^/]*\.js$/;
+
+export function eagerModulePreloads(dependencies: string[]): string[] {
+  return dependencies.filter((dependency) => !LAZY_ONLY_CHUNK.test(dependency));
+}
+
 export const routeBuildRollupOutputOptions = {
   onlyExplicitManualChunks: true,
   manualChunks: selectOpenBotManualChunk,
@@ -224,6 +258,7 @@ export default defineConfig({
   plugins: [
     thisMachineOnly(loadEnv("", path.resolve(__dirname, ".."), "")),
     announceServerPort(apiPort.port),
+    nameBootPrefetchClient(),
     tanstackRouter({
       autoCodeSplitting: true,
       codeSplittingOptions: routeCodeSplittingOptions,
@@ -249,6 +284,10 @@ export default defineConfig({
   server: serving,
   preview: serving,
   build: {
+    modulePreload: {
+      resolveDependencies: (_filename, dependencies) =>
+        eagerModulePreloads(dependencies),
+    },
     rollupOptions: {
       output: routeBuildRollupOutputOptions,
     },

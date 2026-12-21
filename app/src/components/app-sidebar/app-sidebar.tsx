@@ -363,13 +363,19 @@ function ChannelRowSkeleton({
     <Loading className="flex flex-col gap-0.5" label={label}>
       {CHANNEL_SKELETON_ROWS.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2 rounded-xl px-2 py-1.5"
+          className="flex w-full flex-row items-center gap-2.5 rounded-xl border border-transparent px-2 py-1.5"
           key={row.id}
         >
+          {/* Same geometry as ChannelItemContent: 28px avatar slot, a 15px line, 1px gap, a 17px line. */}
           <ShimmerBar h={28} round w={28} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <ShimmerText h={11} lineHeight={20} w={row.title} />
-            <ShimmerText h={10} lineHeight={16} w={row.preview} />
+            <ShimmerText h={11} lineHeight={15} w={row.title} />
+            <ShimmerText
+              className="mt-px"
+              h={12}
+              lineHeight={17}
+              w={row.preview}
+            />
           </div>
         </div>
       ))}
@@ -726,7 +732,7 @@ function SectionAccordion({
       <div className="flex items-center gap-1 pr-1">
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-muted-foreground text-xs transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-[11.5px] text-muted-foreground transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
           onClick={onToggle}
           type="button"
         >

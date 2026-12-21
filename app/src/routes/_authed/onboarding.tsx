@@ -19,6 +19,7 @@ import {
 } from "@/components/onboarding/onboarding-wizard";
 import { InlineNotice } from "@/components/states";
 import { currentUserQueryOptions, needsOnboarding } from "@/lib/auth/queries";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { appConfig } from "@/lib/generated/application-config";
 import {
   advanceOnboardingMutationOptions,
@@ -138,6 +139,7 @@ function welcomeStep(computer: boolean): OnboardingStep {
 }
 
 function RouteComponent() {
+  useDismissBootShell();
   const navigate = useNavigate();
   const router = useRouter();
   const location = useLocation();
