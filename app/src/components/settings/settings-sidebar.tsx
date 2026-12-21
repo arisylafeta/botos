@@ -11,6 +11,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkOptions } from "@tanstack/react-router";
 import type * as React from "react";
 import {
+  RAIL_ACTIVE,
+  RAIL_BADGE,
+  RAIL_GROUP,
+  RAIL_GROUP_LABEL,
+  RAIL_HEADER,
+  RAIL_ICON,
+  RAIL_ICON_STROKE,
+  RAIL_MENU,
+  RAIL_ROW,
+} from "@/components/layout/rail-styles";
+import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -52,7 +63,7 @@ type SettingsSidebarItem = {
   exact?: boolean;
   /** Shown only in the personal edition. */
   personalOnly?: boolean;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; stroke?: number }>;
   linkOptions: LinkOptions;
   title: string;
   setup?: boolean;
@@ -190,15 +201,18 @@ export function SettingsSidebar({
   );
   return (
     <Sidebar variant="sidebar" {...props}>
-      {/* Compact macOS System Settings header */}
-      <SidebarHeader className="h-11 justify-center px-2 py-0">
+      {/* Compact macOS System Settings header, shared with Admin (`rail-styles.ts`). */}
+      <SidebarHeader className={RAIL_HEADER}>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="h-[30px] gap-2.5 rounded-[8px] px-2.5 font-medium text-[13px] hover:bg-foreground/[0.05] active:bg-foreground/[0.08] [&_svg]:size-4"
+              className={RAIL_ROW}
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
-                  <IconArrowLeft className="size-4 shrink-0" />
+                  <IconArrowLeft
+                    className={RAIL_ICON}
+                    stroke={RAIL_ICON_STROKE}
+                  />
                   Back to app
                 </Link>
               )}
@@ -215,26 +229,26 @@ export function SettingsSidebar({
           const entries = items.filter((option) => option.group === group.id);
           if (entries.length === 0) return null;
           return (
-            <SidebarGroup className="px-2 py-1.5" key={group.id}>
-              <SidebarGroupLabel className="h-6 px-2.5 font-semibold text-[11px] text-muted-foreground/75 tracking-[0.01em]">
+            <SidebarGroup className={RAIL_GROUP} key={group.id}>
+              <SidebarGroupLabel className={RAIL_GROUP_LABEL}>
                 {group.label}
               </SidebarGroupLabel>
-              <SidebarMenu className="gap-0.5">
+              <SidebarMenu className={RAIL_MENU}>
                 {entries.map((option) => (
                   <SidebarMenuItem key={option.title}>
                     <SidebarMenuButton
-                      className="h-[30px] gap-2.5 rounded-[8px] px-2.5 font-medium text-[13px] hover:bg-foreground/[0.05] active:bg-foreground/[0.08] data-[active=true]:bg-foreground/[0.09] data-[active=true]:text-foreground [&_svg]:size-4"
+                      className={RAIL_ROW}
                       render={(props) => (
                         <Link
                           {...option.linkOptions}
                           activeOptions={{ exact: option.exact ?? false }}
-                          activeProps={{
-                            className:
-                              "bg-foreground/[0.09] font-medium text-foreground hover:bg-foreground/[0.09]",
-                          }}
+                          activeProps={{ className: RAIL_ACTIVE }}
                           {...props}
                         >
-                          <option.icon className="size-4 shrink-0" />
+                          <option.icon
+                            className={RAIL_ICON}
+                            stroke={RAIL_ICON_STROKE}
+                          />
                           {option.title}
                           {option.setup && toFix > 0 ? (
                             <span className="sr-only">
@@ -245,7 +259,10 @@ export function SettingsSidebar({
                       )}
                     />
                     {option.setup && toFix > 0 ? (
-                      <SidebarMenuBadge aria-hidden="true">
+                      <SidebarMenuBadge
+                        aria-hidden="true"
+                        className={RAIL_BADGE}
+                      >
                         {toFix}
                       </SidebarMenuBadge>
                     ) : null}

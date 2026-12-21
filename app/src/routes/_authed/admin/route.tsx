@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
 import { ConnectionBanner } from "@/components/layout/connection-banner";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import {
@@ -45,7 +46,9 @@ function RouteComponent() {
        */}
       <MobileTabBarShell>
         <AdminSidebar />
-        <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
+        {/* Same backdrop as the app and Settings, so Admin's glass frosts over the same scene. */}
+        <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
+          <AmbientBackdrop />
           <ConnectionBanner />
           {/* Admin's screens list every Bot in the organization (lib/agents/list-scope.tsx). */}
           <BotListScopeProvider scope="organization">

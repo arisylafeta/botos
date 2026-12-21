@@ -23,8 +23,12 @@ import { cn } from "@/lib/utils";
  * the foundation's classes and Tailwind utilities.
  */
 export const surface = {
-  /** An L3 card: translucent, hairline, top highlight, no blur. 14px. */
-  card: "liquid-card rounded-card",
+  /**
+   * The resting content surface, the same one `PageRows`, `PageCard` and `SurfaceCard` draw:
+   * translucent, hairline, top highlight, a calm 1px lift, no blur. 14px. Add `pressable` only
+   * when the whole card is a link or a button.
+   */
+  card: "liquid-surface rounded-card",
   /** A group inside a card. Never a second card. 12px unless the call site says otherwise. */
   inset: "liquid-inset rounded-[var(--radius-lg)]",
   /**
