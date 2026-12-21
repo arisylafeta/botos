@@ -1,0 +1,51 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-smoke:
+    name: Tier 3 (Playwright browser E2E smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: botos_e2e
+          POSTGRES_PASSWORD: botos_e2e
+          POSTGRES_DB: botos_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U botos_e2e -d botos_e2e"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Build botos-avatars and web app
+        run: |
+          bun run --filter botos-avatars build
+          bun run --filter app build
+      - name: Install Playwright Chromium
+        run: bunx playwright-core install --with-deps chromium
+      - name: Run Tier 3 E2E smoke suite
+        env:
+          DATABASE_URL: postgres://botos_e2e:botos_e2e@127.0.0.1:5432/botos_e2e
+        run: bun run test:e2e

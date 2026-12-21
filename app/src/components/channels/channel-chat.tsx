@@ -95,15 +95,17 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
         ...(resolved?.effort ? { effort: resolved.effort } : {}),
       };
     },
-    onFinish: () => {
-      void recordActivityRef.current
-        .mutateAsync({
-          channelId: channel.id,
-          text: "",
-          agentId: runtimeAgentId,
-          at: new Date().toISOString(),
-        })
-        .catch(() => undefined);
+    onFinish: (lastAssistantText) => {
+      if (lastAssistantText) {
+        void recordActivityRef.current
+          .mutateAsync({
+            channelId: channel.id,
+            text: lastAssistantText,
+            agentId: runtimeAgentId,
+            at: new Date().toISOString(),
+          })
+          .catch(() => undefined);
+      }
       void queryClient.invalidateQueries({ queryKey: ["channels"] });
     },
   });
