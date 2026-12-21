@@ -1,0 +1,574 @@
+import { readToolName } from "@openbot/shared/tool-name";
+import {
+  IconCheck,
+  IconKey,
+  IconLock,
+  IconTerminal2,
+} from "@tabler/icons-react";
+import { useState } from "react";
+import { SentFileCard } from "@/components/channels/sent-file-card";
+import { ToolLine } from "@/components/channels/tool-line";
+import {
+  commandStatus,
+  TerminalBlock,
+} from "@/components/computer/terminal-block";
+import { ActivityReportCard } from "@/components/gallery/activity";
+import {
+  ChecklistCard,
+  MetricsCard,
+  NoticeCard,
+  RecordCard,
+} from "@/components/gallery/cards";
+import {
+  AreaChartCard,
+  BarChartCard,
+  LineChartCard,
+  PieChartCard,
+  ProgressChartCard,
+} from "@/components/gallery/charts";
+import { ApprovalCard, ChoiceCard } from "@/components/gallery/decisions";
+import { FormCard } from "@/components/gallery/form";
+import { GalleryFrame } from "@/components/gallery/frame";
+import { QuoteCard } from "@/components/gallery/quote";
+import { RefusedCard } from "@/components/gallery/refused";
+import { DataTable } from "@/components/gallery/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type {
+  SubmitToolOutputPayload,
+  SubmitToolOutputResult,
+} from "@/lib/chat/types";
+import { sentFileOf } from "@/lib/computers/sent-file";
+import { SandboxedHtmlFrame } from "./sandboxed-html-frame";
+
+const NOT_SHOWN_PREFIX = "[not shown]";
+
+export type ToolPartLike = {
+  type: string;
+  toolCallId: string;
+  state:
+    | "input-streaming"
+    | "input-available"
+    | "output-available"
+    | "output-error"
+    | "output-denied";
+  input?: unknown;
+  output?: unknown;
+  errorText?: string;
+};
+
+export type ToolPartRendererProps = {
+  part: ToolPartLike;
+  runId?: string | null;
+  computerId?: string;
+  onSubmitToolOutput?: (
+    payload: SubmitToolOutputPayload,
+  ) => Promise<SubmitToolOutputResult>;
+};
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function stringifyResult(output: unknown): string | undefined {
+  if (output === undefined) return undefined;
+  if (typeof output === "string") return output;
+  try {
+    return JSON.stringify(output);
+  } catch {
+    return String(output);
+  }
+}
+
+function refusalReason(output: unknown): string | null {
+  if (typeof output !== "string") return null;
+  if (!output.startsWith(NOT_SHOWN_PREFIX)) return null;
+  return output.slice(NOT_SHOWN_PREFIX.length).trim() || "Not available.";
+}
+
+function toolDisplayLabel(toolName: string, running: boolean): string {
+  const friendly = readToolName(toolName, running).label;
+  return friendly || toolName;
+}
+
+function toolInputDetail(input: Record<string, unknown>): string | undefined {
+  for (const key of ["url", "path", "command", "query", "title", "site"]) {
+    const val = input[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return undefined;
+}
+
+function DecisionToolCard({
+  toolName,
+  part,
+  runId,
+  onSubmitToolOutput,
+}: {
+  toolName: "askApproval" | "askChoice" | "askForm";
+  part: ToolPartLike;
+  runId?: string | null;
+  onSubmitToolOutput?: ToolPartRendererProps["onSubmitToolOutput"];
+}) {
+  const args = asObject(part.input);
+  const [error, setError] = useState<string | null>(null);
+  const status =
+    part.state === "input-streaming"
+      ? "inProgress"
+      : part.state === "input-available"
+        ? "executing"
+        : "complete";
+
+  const canRespond =
+    part.state === "input-available" && Boolean(runId && onSubmitToolOutput);
+  const requestId =
+    typeof args.requestId === "string" ? args.requestId : undefined;
+
+  const respond = canRespond
+    ? async (value: unknown) => {
+        if (!runId || !onSubmitToolOutput) return;
+        setError(null);
+        const result = await onSubmitToolOutput({
+          runId,
+          toolCallId: part.toolCallId,
+          output: value,
+          ...(requestId ? { requestId } : {}),
+        });
+        if (!result.ok) {
+          setError(result.error);
+        }
+      }
+    : undefined;
+
+  const result = stringifyResult(part.output);
+  type ApprovalExecArgs = Extract<
+    Parameters<typeof ApprovalCard>[0],
+    { status: "executing" }
+  >["args"];
+  type ChoiceExecArgs = Extract<
+    Parameters<typeof ChoiceCard>[0],
+    { status: "executing" }
+  >["args"];
+
+  return (
+    <div className="my-2">
+      {toolName === "askApproval" ? (
+        status === "inProgress" ? (
+          <ApprovalCard
+            args={args as Partial<ApprovalExecArgs>}
+            respond={undefined}
+            result={undefined}
+            status="inProgress"
+          />
+        ) : status === "executing" ? (
+          <ApprovalCard
+            args={args as unknown as ApprovalExecArgs}
+            respond={respond as never}
+            result={undefined}
+            status="executing"
+          />
+        ) : (
+          <ApprovalCard
+            args={args as unknown as ApprovalExecArgs}
+            respond={undefined}
+            result={result ?? ""}
+            status="complete"
+          />
+        )
+      ) : toolName === "askChoice" ? (
+        status === "inProgress" ? (
+          <ChoiceCard
+            args={args as Partial<ChoiceExecArgs>}
+            respond={undefined}
+            result={undefined}
+            status="inProgress"
+          />
+        ) : status === "executing" ? (
+          <ChoiceCard
+            args={args as unknown as ChoiceExecArgs}
+            respond={respond as never}
+            result={undefined}
+            status="executing"
+          />
+        ) : (
+          <ChoiceCard
+            args={args as unknown as ChoiceExecArgs}
+            respond={undefined}
+            result={result ?? ""}
+            status="complete"
+          />
+        )
+      ) : (
+        <FormCard
+          args={args}
+          respond={respond}
+          result={result}
+          status={status}
+        />
+      )}
+      {error ? (
+        <p className="mt-1.5 text-destructive text-xs" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ComputerHumanWaitCard({
+  toolName,
+  part,
+  runId,
+  onSubmitToolOutput,
+}: {
+  toolName:
+    | "computer_request_secret"
+    | "computer_request_help"
+    | "computer_request_sign_in";
+  part: ToolPartLike;
+  runId?: string | null;
+  onSubmitToolOutput?: ToolPartRendererProps["onSubmitToolOutput"];
+}) {
+  const args = asObject(part.input);
+  const [value, setValue] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const done = part.state === "output-available";
+  const waiting = part.state === "input-available";
+  const requestId =
+    typeof args.requestId === "string" ? args.requestId : undefined;
+
+  const title =
+    toolName === "computer_request_secret"
+      ? `Secret requested${typeof args.ref === "string" ? `: ${args.ref}` : ""}`
+      : toolName === "computer_request_sign_in"
+        ? `Sign in required${typeof args.site === "string" ? `: ${args.site}` : ""}`
+        : "Your help is needed";
+  const reason =
+    typeof args.reason === "string" && args.reason.trim()
+      ? args.reason.trim()
+      : "Complete this step and continue when ready.";
+
+  const submit = async (output: unknown) => {
+    if (!runId || !onSubmitToolOutput) return;
+    setSubmitting(true);
+    setError(null);
+    const res = await onSubmitToolOutput({
+      runId,
+      toolCallId: part.toolCallId,
+      output,
+      ...(requestId ? { requestId } : {}),
+    });
+    setSubmitting(false);
+    if (!res.ok) setError(res.error);
+  };
+
+  return (
+    <div className="my-2">
+      <GalleryFrame title={title}>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-start gap-2 text-muted-foreground text-sm">
+            {toolName === "computer_request_secret" ? (
+              <IconKey className="mt-0.5 size-4 shrink-0" />
+            ) : (
+              <IconLock className="mt-0.5 size-4 shrink-0" />
+            )}
+            <p className="min-w-0 leading-relaxed">{reason}</p>
+          </div>
+          {done ? (
+            <p className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+              <IconCheck className="size-3.5" />
+              Completed
+            </p>
+          ) : waiting && runId && onSubmitToolOutput ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {toolName === "computer_request_secret" ? (
+                <Input
+                  autoComplete="off"
+                  className="rounded-full"
+                  onChange={(event) => setValue(event.target.value)}
+                  placeholder={
+                    typeof args.field === "string"
+                      ? args.field
+                      : "Enter secret value"
+                  }
+                  type="password"
+                  value={value}
+                />
+              ) : null}
+              <Button
+                className="rounded-full"
+                disabled={
+                  submitting ||
+                  (toolName === "computer_request_secret" && !value.trim())
+                }
+                onClick={() =>
+                  void submit(
+                    toolName === "computer_request_secret"
+                      ? { provided: true, secret: value }
+                      : { status: "done" },
+                  )
+                }
+                size="sm"
+                type="button"
+              >
+                {toolName === "computer_request_secret"
+                  ? "Send privately"
+                  : "I'm done — continue"}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-xs">
+              Waiting for your response…
+            </p>
+          )}
+          {error ? (
+            <p className="text-destructive text-xs" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </GalleryFrame>
+    </div>
+  );
+}
+
+/**
+ * Pure, stateless renderer mapping typed AI SDK `tool-<name>` parts to:
+ * - 9 Native Gallery components (plus `showAreaChart`, `showProgressChart`, `showRecordCard`)
+ * - `<SandboxedHtmlFrame>` for `generateSandboxedUi`
+ * - Read-only computer displays (`TerminalBlock`, `SentFileCard`, `ToolLine`)
+ * - Interactive reload-safe decision & computer human-wait cards
+ * - Expandable `<ToolLine>` fallback for every other tool call.
+ */
+export function ToolPartRenderer({
+  part,
+  runId,
+  computerId,
+  onSubmitToolOutput,
+}: ToolPartRendererProps) {
+  const toolName = part.type.startsWith("tool-")
+    ? part.type.slice("tool-".length)
+    : part.type;
+  const input = asObject(part.input);
+  const running =
+    part.state === "input-streaming" || part.state === "input-available";
+  const failed = part.state === "output-error";
+  const refused = refusalReason(part.output);
+
+  if (refused) {
+    return (
+      <div className="my-2">
+        <RefusedCard
+          reason={refused}
+          title={toolDisplayLabel(toolName, false)}
+        />
+      </div>
+    );
+  }
+
+  // Interactive decision & computer human-wait tools (pause_tools -> waiting_input).
+  if (
+    toolName === "askApproval" ||
+    toolName === "askChoice" ||
+    toolName === "askForm"
+  ) {
+    return (
+      <DecisionToolCard
+        onSubmitToolOutput={onSubmitToolOutput}
+        part={part}
+        runId={runId}
+        toolName={toolName}
+      />
+    );
+  }
+  if (
+    toolName === "computer_request_secret" ||
+    toolName === "computer_request_help" ||
+    toolName === "computer_request_sign_in"
+  ) {
+    return (
+      <ComputerHumanWaitCard
+        onSubmitToolOutput={onSubmitToolOutput}
+        part={part}
+        runId={runId}
+        toolName={toolName}
+      />
+    );
+  }
+
+  // Native Gallery Components — single-pass render directly from `part.input`.
+  const isGallery =
+    toolName === "showTable" ||
+    toolName === "showBarChart" ||
+    toolName === "showLineChart" ||
+    toolName === "showAreaChart" ||
+    toolName === "showPieChart" ||
+    toolName === "showProgressChart" ||
+    toolName === "showMetrics" ||
+    toolName === "showChecklist" ||
+    toolName === "showNotice" ||
+    toolName === "showQuote" ||
+    toolName === "showRecordCard" ||
+    toolName === "showActivityReport";
+
+  if (isGallery) {
+    if (part.state === "input-streaming") {
+      return (
+        <ToolLine
+          detail={typeof input.title === "string" ? input.title : toolName}
+          label="Drawing"
+          running
+        />
+      );
+    }
+    return (
+      <div className="my-2">
+        {toolName === "showTable" ? (
+          <DataTable {...input} />
+        ) : toolName === "showBarChart" ? (
+          <BarChartCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showLineChart" ? (
+          <LineChartCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showAreaChart" ? (
+          <AreaChartCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showPieChart" ? (
+          <PieChartCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showProgressChart" ? (
+          <ProgressChartCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showMetrics" ? (
+          <MetricsCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showChecklist" ? (
+          <ChecklistCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showNotice" ? (
+          <NoticeCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showQuote" ? (
+          <QuoteCard {...(input as Record<string, unknown>)} />
+        ) : toolName === "showRecordCard" ? (
+          <RecordCard {...(input as Record<string, unknown>)} />
+        ) : (
+          <ActivityReportCard {...(input as Record<string, unknown>)} />
+        )}
+      </div>
+    );
+  }
+
+  // Sandboxed HTML UI component (replaces OpenGenerativeUIActivityRenderer).
+  if (toolName === "generateSandboxedUi") {
+    if (part.state === "input-streaming") {
+      return (
+        <ToolLine
+          detail={typeof input.title === "string" ? input.title : "Component"}
+          label="Drawing"
+          running
+        />
+      );
+    }
+    const html =
+      typeof input.html === "string"
+        ? input.html
+        : Array.isArray(input.html)
+          ? input.html.join("\n")
+          : "";
+    const css = typeof input.css === "string" ? input.css : "";
+    const jsFunctions =
+      typeof input.jsFunctions === "string" ? input.jsFunctions : "";
+    const frameArgs = asObject(input.args);
+    return (
+      <div className="my-2 overflow-hidden rounded-card border border-hairline shadow-glass-1">
+        <SandboxedHtmlFrame
+          args={frameArgs}
+          css={css}
+          html={html}
+          jsFunctions={jsFunctions}
+          title={
+            typeof input.title === "string"
+              ? input.title
+              : "Generated component"
+          }
+        />
+      </div>
+    );
+  }
+
+  // Server-side computer command -> TerminalBlock.
+  if (toolName === "computer_run_command") {
+    const out = asObject(part.output);
+    const stdout = asString(out.stdout);
+    const stderr = asString(out.stderr);
+    const combinedOutput =
+      typeof part.output === "string"
+        ? part.output
+        : [stdout, stderr].filter(Boolean).join("\n") ||
+          (failed ? (part.errorText ?? "Command failed.") : "");
+    const exitCode =
+      typeof out.exitCode === "number" ? out.exitCode : undefined;
+    const status = commandStatus({
+      running,
+      exitCode,
+      failed,
+      starting: out.starting === true,
+      timedOut: out.timedOut === true,
+    });
+    return (
+      <div className="my-2">
+        <TerminalBlock
+          command={asString(input.command)}
+          computerId={computerId}
+          output={combinedOutput}
+          status={status}
+          truncated={out.truncated === true}
+        />
+      </div>
+    );
+  }
+
+  // Server-side computer file transfer -> SentFileCard.
+  if (toolName === "computer_send_file") {
+    const sent = sentFileOf(part.output);
+    if (sent) return <SentFileCard file={sent} />;
+  }
+
+  // Standard server-side computer tools & generic tools -> clean ToolLine disclosure.
+  const detail = failed
+    ? part.errorText
+    : (toolInputDetail(input) ?? undefined);
+  const formattedOutput = stringifyResult(part.output);
+  const hasDetailBody =
+    Object.keys(input).length > 0 || Boolean(formattedOutput);
+
+  return (
+    <ToolLine
+      detail={detail}
+      failed={failed}
+      icon={
+        toolName.startsWith("computer_") ? (
+          <IconTerminal2 aria-hidden className="size-3.5" />
+        ) : undefined
+      }
+      label={toolDisplayLabel(toolName, running)}
+      running={running}
+    >
+      {hasDetailBody ? (
+        <div className="flex flex-col gap-2 font-mono text-[11px]">
+          {Object.keys(input).length > 0 ? (
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-muted-foreground">
+              {JSON.stringify(input, null, 2)}
+            </pre>
+          ) : null}
+          {formattedOutput ? (
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-foreground/90">
+              {formattedOutput}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+    </ToolLine>
+  );
+}

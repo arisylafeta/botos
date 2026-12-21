@@ -1,4 +1,4 @@
-import { OpenGenerativeUIActivityRenderer } from "@copilotkit/react-core/v2";
+import { SandboxedHtmlFrame } from "@/components/chat/sandboxed-html-frame";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { galleryComponent } from "@/lib/copilot/gallery-registry";
@@ -70,27 +70,24 @@ export function ComponentPreview({
         </PreviewNotice>
       );
     }
-    const content = {
-      css: sandboxed.publishedCss ?? "",
-      cssComplete: true,
-      html: [sandboxed.publishedHtml],
-      htmlComplete: true,
-      jsFunctions: `window.__args = ${JSON.stringify(sandboxed.sampleArguments)};\n${sandboxed.publishedJsFunctions ?? ""}`,
-      jsFunctionsComplete: true,
-      generating: false,
-    };
     return (
       <FittedPreview fill={fill}>
         <div
           className="w-full"
           title="Published component with saved sample arguments"
         >
-          <OpenGenerativeUIActivityRenderer
-            activityType="open-generative-ui"
-            agent={null}
-            content={content}
-            key={JSON.stringify(content)}
-            message={null}
+          <SandboxedHtmlFrame
+            args={
+              sandboxed.sampleArguments &&
+              typeof sandboxed.sampleArguments === "object" &&
+              !Array.isArray(sandboxed.sampleArguments)
+                ? (sandboxed.sampleArguments as Record<string, unknown>)
+                : {}
+            }
+            css={sandboxed.publishedCss ?? ""}
+            html={sandboxed.publishedHtml}
+            jsFunctions={sandboxed.publishedJsFunctions ?? ""}
+            title={sandboxed.name}
           />
         </div>
       </FittedPreview>

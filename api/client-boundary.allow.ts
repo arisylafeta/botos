@@ -88,6 +88,11 @@ export const STAYS: { prefix: string; rule: Rule; why: string }[] = [
     why: "the CopilotKit runtime, which carries runs",
   },
   {
+    prefix: "/api/chat",
+    rule: "runtime",
+    why: "the native AI SDK chat SSE runtime, which carries runs and resumes",
+  },
+  {
     prefix: "/api/agent-tools",
     rule: "machine-credential",
     why: "a Bot's harness calling back for a tool",
@@ -222,6 +227,30 @@ export const ALLOWED: Allowed[] = [
     why: "OpenBot Desktop's window finishes an app account's verification in the background, at the verifier resume.ts names",
   },
   // The runtime and the sockets.
+  {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}",
+    rule: "runtime",
+    why: "the native AI SDK chat POST endpoint for turns and human-wait tool output",
+  },
+  {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/messages",
+    rule: "runtime",
+    why: "the native AI SDK chat history endpoint on mount/reload and voice sync",
+  },
+  {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/stream",
+    rule: "runtime",
+    why: "the native AI SDK chat SSE resume endpoint",
+  },
+  {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/stop",
+    rule: "runtime",
+    why: "the native AI SDK chat CAS stop endpoint",
+  },
   {
     file: "app/src/lib/copilot/provider.tsx",
     what: "/api/copilotkit",

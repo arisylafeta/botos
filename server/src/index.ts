@@ -12,7 +12,6 @@ import {
   HeadlessToolsMiddleware,
 } from "@openbot/toolkit/headless-tools";
 import { createTurnRunner } from "@openbot/toolkit/run-turn";
-import { historyOrEmpty } from "@openbot/toolkit/thread-history";
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
@@ -63,8 +62,14 @@ import {
   wakeUpTools,
 } from "./agents/wake-up";
 import { createApp } from "./app";
+import { CHAT_PAUSE_TOOL_DEFS, toAgUiMessages } from "./chat/pause-tools";
 import { createChatStore } from "./chat/store";
 import { InMemoryRunHub } from "./chat/stream-bus";
+import {
+  type ChannelMessagePart,
+  type ChannelMessageToolPart,
+  PAUSE_TOOLS,
+} from "./chat/types";
 import { createDecisionWaits } from "./approvals/decision-waits";
 import { createApprovedActionExecutor } from "./approvals/execute";
 import { createPersonResponseTick } from "./approvals/person-response-sweep";
@@ -3103,6 +3108,10 @@ const identityGithubCallback =
       })
     : undefined;
 
+const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+const chatStore = createChatStore(database);
+const chatStreamBus = new InMemoryRunHub();
+
 const app = createApp(
   config,
   auth,
@@ -3251,7 +3260,15 @@ const app = createApp(
       const voiceBrainModel =
         explicitVoiceBrainModel || runtimeModel.defaultModel;
       // Shared Voice <-> Chat Thread: the user's 1-on-1 channel with this Bot and its bounded,
-      // text-only recent history. Never throws: no channel or no history reads as empty.
+      // text-only recent history read directly from `channel_messages` (never `intelligence_lite.*`).
+      const parseJsonValue = (raw: string): unknown => {
+        if (!raw.trim()) return {};
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return raw;
+        }
+      };
       const directThreadHistory = async (
         actor: Parameters<typeof channelStore.direct>[0],
         botId: string,
@@ -3259,21 +3276,17 @@ const app = createApp(
         const channel = await channelStore
           .direct(actor, botId)
           .catch(() => undefined);
-        const loadedHistory = channel
-          ? await historyOrEmpty(
-              () =>
-                routineIntelligence.getThreadMessages({
-                  threadId: channel.threadId,
-                  userId: actor.id,
-                }),
-              { messages: [] },
-            ).catch(() => ({ messages: [] }))
-          : { messages: [] };
-        const messages: Message[] = loadedHistory.messages
+        const storedMessages = channel
+          ? await chatStore.listMessages(channel.threadId).catch(() => [])
+          : [];
+        const messages: Message[] = storedMessages
           .slice(-MAX_VOICE_THREAD_HISTORY)
           .flatMap((msg): Message[] => {
             if (msg.role !== "user" && msg.role !== "assistant") return [];
-            const content = typeof msg.content === "string" ? msg.content : "";
+            const content = msg.parts
+              .map((part) => (part.type === "text" ? part.text : ""))
+              .filter(Boolean)
+              .join("\n");
             if (!content.trim()) return [];
             return [{ id: msg.id, role: msg.role, content }];
           });
@@ -3424,16 +3437,49 @@ const app = createApp(
                   const { threadId, channelId } = warmed;
                   if (!threadId || !channelId) return false;
                   try {
-                    if (!embeddedThreads) return false;
-                    // Throws on failure, so the call never tells the chat to refresh for nothing.
-                    await embeddedThreads.store.appendCompletedExchange({
-                      threadId,
-                      userId: actor.id,
-                      agentId: botId,
-                      userText,
-                      assistantText: finalText,
-                      toolCalls,
-                    });
+                    // Persist directly into `channel_messages` (shared source of truth with AI SDK chat).
+                    // Throws on failure so `live-sideband.ts` never emits `thread_persisted` for nothing.
+                    if (userText) {
+                      await chatStore.appendMessage({
+                        id: `voice-user-${crypto.randomUUID()}`,
+                        threadId,
+                        runId: null,
+                        role: "user",
+                        parts: [
+                          { type: "text", text: userText, state: "done" },
+                        ],
+                      });
+                    }
+                    const toolParts: ChannelMessageToolPart[] = toolCalls.map(
+                      (tc) => ({
+                        type: `tool-${tc.toolCallName}`,
+                        toolCallId: tc.toolCallId,
+                        state: "output-available",
+                        input: parseJsonValue(tc.argsJson),
+                        output: parseJsonValue(tc.result),
+                      }),
+                    );
+                    const assistantParts: ChannelMessagePart[] = [
+                      ...toolParts,
+                      ...(finalText.trim()
+                        ? [
+                            {
+                              type: "text" as const,
+                              text: finalText,
+                              state: "done" as const,
+                            },
+                          ]
+                        : []),
+                    ];
+                    if (assistantParts.length > 0) {
+                      await chatStore.appendMessage({
+                        id: `voice-assistant-${crypto.randomUUID()}`,
+                        threadId,
+                        runId: null,
+                        role: "assistant",
+                        parts: assistantParts,
+                      });
+                    }
                     return true;
                   } finally {
                     await channelStore
@@ -3459,11 +3505,8 @@ const app = createApp(
     })(),
     approvals: approvalService,
     chat: (() => {
-      const workerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
-      const store = createChatStore(database);
-      const streamBus = new InMemoryRunHub();
       const multiNode = Boolean(process.env.REDIS_URL?.trim());
-      void store
+      void chatStore
         .sweepStaleRuns({ multiNode })
         .then((swept) => {
           if (swept.length > 0) {
@@ -3485,22 +3528,19 @@ const app = createApp(
           );
         });
       return {
-        store,
-        streamBus,
-        workerId,
+        store: chatStore,
+        streamBus: chatStreamBus,
+        workerId: chatWorkerId,
         runner: {
-          store,
-          streamBus,
+          store: chatStore,
+          streamBus: chatStreamBus,
           resolveExecution: async ({ ctx, runId, messages, signal }) => {
             if (!ctx.actorUserId) {
               throw new Error("A chat run requires an actorUserId.");
             }
-            const roles = await roleRepository.rolesForUser(ctx.actorUserId);
-            const role = roles.includes("admin") ? "admin" : "user";
-            const agent = await actorAgentResolver.resolveAgentForActor(
-              { id: ctx.actorUserId, role },
-              ctx.agentId,
-              {
+            const actor = await actorFor(ctx.actorUserId);
+            const [agent, profile, componentTools] = await Promise.all([
+              actorAgentResolver.resolveAgentForActor(actor, ctx.agentId, {
                 initiator: ctx.initiator,
                 ...(ctx.handoffDepth !== undefined
                   ? { depth: ctx.handoffDepth }
@@ -3508,22 +3548,65 @@ const app = createApp(
                 ...(ctx.modelOverride
                   ? { modelOverride: ctx.modelOverride }
                   : {}),
-              },
-            );
-            const agUiMessages: Message[] = messages.map((msg) => ({
-              id: msg.id,
-              role: msg.role,
-              content: msg.parts
-                .map((part) => (part.type === "text" ? part.text : ""))
-                .filter(Boolean)
-                .join("\n"),
-            }));
+              }),
+              agentProfileStore.get(actor, ctx.agentId).catch(() => null),
+              componentCatalog
+                .toolsForTurn({
+                  agentId: ctx.agentId,
+                  ownerUserId: actor.id,
+                  initiator: ctx.initiator,
+                })
+                .catch(() => []),
+            ]);
+            let computerTools: HeadlessTool[] = [];
+            if (computerGateway && profile && canUseComputer(profile, actor)) {
+              try {
+                const seat = await computerGateway.seatFor(
+                  ctx.agentId,
+                  actor.id,
+                );
+                computerTools = createHeadlessComputerTools({
+                  gateway: computerGateway,
+                  seat,
+                  actor: {
+                    id: actor.id,
+                    userId: actor.id,
+                    initiator: ctx.initiator,
+                  },
+                  auditStore: bootAuditStore,
+                  ...(signInService ? { signIn: signInService } : {}),
+                });
+              } catch {
+                computerTools = [];
+              }
+            }
+            // Standard computer actions + the 9 native gallery cards run server-side in a single pass.
+            // Pause tools (askApproval, askChoice, askForm, computer_request_*) stay client-owned so
+            // Pi pauses with `state: "input-available"` and `runChannelTurn` marks `waiting_input`.
+            const serverHeadlessTools = [
+              ...computerTools.filter(
+                (tool) => !PAUSE_TOOLS.has(tool.definition.name),
+              ),
+              ...componentTools,
+            ];
+            if (serverHeadlessTools.length > 0) {
+              agent.use(
+                new HeadlessToolsMiddleware(serverHeadlessTools, ctx.initiator),
+              );
+            }
+            const pauseTools =
+              computerTools.length > 0
+                ? [...CHAT_PAUSE_TOOL_DEFS]
+                : CHAT_PAUSE_TOOL_DEFS.filter(
+                    (tool) => !tool.name.startsWith("computer_"),
+                  );
+            const agUiMessages = toAgUiMessages(messages);
             const runInput: RunAgentInput = {
               threadId: ctx.threadId,
               runId,
               state: {},
               messages: agUiMessages,
-              tools: [],
+              tools: pauseTools,
               context: [],
               forwardedProps: {},
             };

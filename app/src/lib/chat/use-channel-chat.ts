@@ -1,0 +1,245 @@
+import { useChat } from "@ai-sdk/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createBotChatTransport,
+  fetchChatMessages,
+  postToolOutput,
+  stopChatRun,
+} from "./transport";
+import {
+  type ActiveRunInfo,
+  type BotChatMessage,
+  type SubmitToolOutputPayload,
+  type SubmitToolOutputResult,
+  toBotChatMessage,
+} from "./types";
+
+export type UseChannelChatOptions = {
+  threadId: string;
+  getTurnOptions?: () => { modelOverride?: string; effort?: string };
+  onFinish?: () => void;
+};
+
+/**
+ * Single hook powering `ChannelChat` over `/api/chat/:threadId*`:
+ * - Loads persisted `channel_messages` + `activeRun` on mount / thread switch
+ * - Resumes mid-flight runs automatically via `resumeStream()` when `activeRun.status === "running"`
+ * - Sends user messages through AI SDK `useChat` + `DefaultChatTransport` (`tryClient`)
+ * - Submits reload-safe human-wait / decision outputs (`askApproval`, `askChoice`, `askForm`,
+ *   `computer_request_*`) via one-shot Postgres CAS and resumes streaming
+ * - Exposes `refetchMessages()` for voice `thread_persisted` mid-call sync.
+ */
+export function useChannelChat({
+  threadId,
+  getTurnOptions,
+  onFinish,
+}: UseChannelChatOptions) {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [activeRun, setActiveRun] = useState<ActiveRunInfo | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const turnOptionsRef = useRef(getTurnOptions);
+  turnOptionsRef.current = getTurnOptions;
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+  const mountedThreadRef = useRef(threadId);
+  mountedThreadRef.current = threadId;
+
+  const transport = useMemo(
+    () =>
+      createBotChatTransport(threadId, {
+        getTurnOptions: () => turnOptionsRef.current?.() ?? {},
+      }),
+    [threadId],
+  );
+
+  const refetchRef = useRef<() => Promise<ActiveRunInfo | null>>(
+    async () => null,
+  );
+
+  const chat = useChat<BotChatMessage>({
+    id: threadId,
+    transport,
+    onData: (part) => {
+      if (part.type === "data-truncated") {
+        void refetchRef.current();
+      }
+    },
+    onFinish: () => {
+      void refetchRef.current();
+      onFinishRef.current?.();
+    },
+  });
+
+  const { setMessages, resumeStream, sendMessage, stop: stopLocal } = chat;
+
+  const refetchMessages = useCallback(
+    async (signal?: AbortSignal): Promise<ActiveRunInfo | null> => {
+      const targetThread = threadId;
+      try {
+        const data = await fetchChatMessages(targetThread, signal);
+        if (mountedThreadRef.current !== targetThread || signal?.aborted) {
+          return null;
+        }
+        setMessages(data.messages.map(toBotChatMessage));
+        setActiveRun(data.activeRun);
+        setLoadError(null);
+        return data.activeRun;
+      } catch (error) {
+        if (signal?.aborted || mountedThreadRef.current !== targetThread) {
+          return null;
+        }
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Couldn't load this conversation.",
+        );
+        return null;
+      }
+    },
+    [threadId, setMessages],
+  );
+
+  refetchRef.current = () => refetchMessages();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(null);
+    setActionError(null);
+    setActiveRun(null);
+
+    void (async () => {
+      const current = await refetchMessages(controller.signal);
+      if (controller.signal.aborted) return;
+      setLoading(false);
+      if (current?.status === "running") {
+        void resumeStream();
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, [refetchMessages, resumeStream]);
+
+  const send = useCallback(
+    async (
+      text: string,
+      files?: Array<{ url: string; mediaType: string; filename?: string }>,
+    ) => {
+      setActionError(null);
+      const trimmed = text.trim();
+      const fileParts = (files ?? []).map((file) => ({
+        type: "file" as const,
+        url: file.url,
+        mediaType: file.mediaType,
+        ...(file.filename ? { filename: file.filename } : {}),
+      }));
+      if (!trimmed && fileParts.length === 0) return;
+
+      const parts: BotChatMessage["parts"] = [
+        ...fileParts,
+        ...(trimmed ? [{ type: "text" as const, text: trimmed }] : []),
+      ];
+      const turn = turnOptionsRef.current?.() ?? {};
+      await sendMessage(
+        { parts },
+        {
+          body: {
+            ...(turn.modelOverride
+              ? { modelOverride: turn.modelOverride }
+              : {}),
+            ...(turn.effort ? { effort: turn.effort } : {}),
+          },
+        },
+      );
+    },
+    [sendMessage],
+  );
+
+  const stop = useCallback(async () => {
+    setActionError(null);
+    try {
+      await stopLocal();
+    } catch {
+      // Always follow through to server-side CAS stop below.
+    }
+    try {
+      await stopChatRun(threadId);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Couldn't stop this reply.",
+      );
+    } finally {
+      await refetchMessages();
+    }
+  }, [stopLocal, threadId, refetchMessages]);
+
+  const submitToolOutput = useCallback(
+    async (
+      payload: SubmitToolOutputPayload,
+    ): Promise<SubmitToolOutputResult> => {
+      setActionError(null);
+      const turn = turnOptionsRef.current?.() ?? {};
+      let response: Response;
+      try {
+        response = await postToolOutput(threadId, payload, turn);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Couldn't send your answer.";
+        setActionError(message);
+        return { ok: false, status: 0, error: message };
+      }
+
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as {
+          error?: unknown;
+        } | null;
+        const message =
+          typeof body?.error === "string"
+            ? body.error
+            : "This request could not be completed.";
+        setActionError(message);
+        if (response.status === 409) {
+          void refetchMessages();
+        }
+        return { ok: false, status: response.status, error: message };
+      }
+
+      // Close the POST response body cleanly after the server launches the continuation run
+      // decoupled from HTTP, then refresh local messages and tail the live SSE stream via useChat.
+      void response.body?.cancel().catch(() => {});
+      await refetchMessages();
+      void resumeStream();
+      return { ok: true };
+    },
+    [threadId, refetchMessages, resumeStream],
+  );
+
+  const isStreaming =
+    chat.status === "submitted" ||
+    chat.status === "streaming" ||
+    activeRun?.status === "running";
+
+  const errorMessage = actionError ?? loadError ?? chat.error?.message ?? null;
+
+  return {
+    messages: chat.messages,
+    status: chat.status,
+    isStreaming,
+    loading,
+    activeRun,
+    error: errorMessage,
+    clearError: useCallback(() => {
+      setActionError(null);
+      setLoadError(null);
+      chat.clearError();
+    }, [chat]),
+    send,
+    stop,
+    submitToolOutput,
+    refetchMessages,
+    setMessages,
+  };
+}

@@ -1,0 +1,235 @@
+import type { Message, Tool } from "@ag-ui/client";
+import type { ChannelMessageRecord, ChannelMessageToolPart } from "./types";
+
+/**
+ * Pause-tool definitions handed to Pi in `runInput.tools` without a server-side `execute` handler.
+ * When the model calls one of these, Pi emits `TOOL_CALL_START` / `TOOL_CALL_ARGS` / `TOOL_CALL_END`
+ * and stops the turn; `runChannelTurn` marks `channel_runs.status = 'waiting_input'` so the browser
+ * can render an interactive card that survives reload and resumes via `submitToolOutputCas`.
+ */
+export const CHAT_PAUSE_TOOL_DEFS: readonly Tool[] = [
+  {
+    name: "askApproval",
+    description:
+      "Ask the person to approve or decline an action before proceeding, and pause until they answer.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Short question or heading." },
+        summary: {
+          type: "string",
+          description: "Context the person needs to decide (markdown allowed).",
+        },
+        command: {
+          type: "string",
+          description: "Optional exact command or payload to review.",
+        },
+        details: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string" },
+              value: { type: "string" },
+            },
+            required: ["label", "value"],
+          },
+        },
+        approveLabel: { type: "string" },
+        rejectLabel: { type: "string" },
+      },
+      required: ["title", "summary"],
+    },
+  },
+  {
+    name: "askChoice",
+    description:
+      "Ask the person to choose one option from a short list, and pause until they answer.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "The question being asked." },
+        summary: {
+          type: "string",
+          description: "Any context the person needs to choose.",
+        },
+        options: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              label: { type: "string" },
+              description: { type: "string" },
+            },
+            required: ["id", "label"],
+          },
+        },
+      },
+      required: ["title", "options"],
+    },
+  },
+  {
+    name: "askForm",
+    description:
+      "Ask the person to fill out a short structured form, and pause until they submit it.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        summary: { type: "string" },
+        submitLabel: { type: "string" },
+        fields: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              label: { type: "string" },
+              type: {
+                type: "string",
+                enum: ["text", "textarea", "number", "select", "checkbox"],
+              },
+              placeholder: { type: "string" },
+              required: { type: "boolean" },
+              options: { type: "array", items: { type: "string" } },
+            },
+            required: ["name", "label", "type"],
+          },
+        },
+      },
+      required: ["title", "fields"],
+    },
+  },
+  {
+    name: "computer_request_secret",
+    description:
+      "Ask the person to enter a secret privately outside the transcript so you never see its value.",
+    parameters: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "Logical secret reference name." },
+        reason: {
+          type: "string",
+          description: "Why the secret is needed right now.",
+        },
+        field: {
+          type: "string",
+          description: "Optional input field label.",
+        },
+      },
+      required: ["reason"],
+    },
+  },
+  {
+    name: "computer_request_help",
+    description:
+      "Ask the person to take over the computer briefly (e.g. for a CAPTCHA or 2FA step) and confirm when done.",
+    parameters: {
+      type: "object",
+      properties: {
+        reason: { type: "string" },
+        url: { type: "string" },
+      },
+      required: ["reason"],
+    },
+  },
+  {
+    name: "computer_request_sign_in",
+    description:
+      "Ask the person to sign in privately to a website so credentials never appear in chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        site: { type: "string" },
+        reason: { type: "string" },
+      },
+      required: ["site"],
+    },
+  },
+];
+
+function serializeToolOutput(output: unknown): string {
+  if (typeof output === "string") return output;
+  try {
+    return JSON.stringify(output ?? null);
+  } catch {
+    return String(output);
+  }
+}
+
+function serializeToolArgs(input: unknown): string {
+  try {
+    return JSON.stringify(input ?? {});
+  } catch {
+    return "{}";
+  }
+}
+
+/**
+ * Converts persisted `channel_messages` rows into AG-UI `Message[]` including assistant `toolCalls`
+ * and `tool` result messages so resumed `approval_resume` turns deliver the user's answer to Pi.
+ */
+export function toAgUiMessages(
+  messages: readonly ChannelMessageRecord[],
+): Message[] {
+  const out: Message[] = [];
+  for (const msg of messages) {
+    const text = msg.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .filter(Boolean)
+      .join("\n");
+
+    if (msg.role === "assistant") {
+      const toolParts = msg.parts.filter(
+        (part): part is ChannelMessageToolPart =>
+          part.type.startsWith("tool-") && "toolCallId" in part,
+      );
+      if (toolParts.length === 0) {
+        if (text) out.push({ id: msg.id, role: "assistant", content: text });
+        continue;
+      }
+
+      out.push({
+        id: msg.id,
+        role: "assistant",
+        content: text,
+        toolCalls: toolParts.map((part) => ({
+          id: part.toolCallId,
+          type: "function" as const,
+          function: {
+            name: part.type.slice("tool-".length),
+            arguments: serializeToolArgs(part.input),
+          },
+        })),
+      });
+
+      for (const part of toolParts) {
+        if (
+          part.state === "output-available" ||
+          part.state === "output-error" ||
+          part.state === "output-denied"
+        ) {
+          const content =
+            part.state === "output-available"
+              ? serializeToolOutput(part.output)
+              : part.state === "output-error"
+                ? `Error: ${part.errorText ?? "Tool call failed."}`
+                : "Denied by user.";
+          out.push({
+            id: `${msg.id}:${part.toolCallId}:result`,
+            role: "tool",
+            toolCallId: part.toolCallId,
+            content,
+          });
+        }
+      }
+      continue;
+    }
+
+    if (text) {
+      out.push({ id: msg.id, role: msg.role, content: text });
+    }
+  }
+  return out;
+}
