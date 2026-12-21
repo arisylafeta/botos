@@ -15,15 +15,19 @@ import {
 } from "@/components/connections/liquid-parts";
 import { DetailPanel } from "@/components/layout/detail-panel";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import {
-  PageRows,
-  PageSection,
-  PageShell,
-} from "@/components/layout/page-shell";
 import { StaggerItem } from "@/components/layout/stagger";
+import {
+  REVEAL_ON_CARD_HOVER,
+  WorkspaceGrid,
+  WorkspaceSection,
+  WorkspaceShell,
+} from "@/components/layout/workspace-shell";
 import { PrimaryButton, SegmentedTabs, useConfirm } from "@/components/liquid";
 import { LearningReview } from "@/components/settings/learning-review";
-import { LearningSharing } from "@/components/settings/learning-sharing";
+import {
+  LearningSharing,
+  SkillCard,
+} from "@/components/settings/learning-sharing";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -40,7 +44,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
 import { grantRoster } from "@/lib/agents/grant-roster";
 import { grantSummary } from "@/lib/agents/grant-summary";
 import { agentListQueryOptions } from "@/lib/agents/queries";
@@ -153,7 +156,7 @@ export function SkillsSettingsPage({
             render={
               <Button
                 aria-label={`More for ${skill.title}`}
-                className="max-sm:size-11"
+                className={cn("-my-1 max-sm:size-11", REVEAL_ON_CARD_HOVER)}
                 size="icon-sm"
                 variant="ghost"
               >
@@ -306,9 +309,9 @@ export function SkillsSettingsPage({
       ) : null}
 
       {nothingYet && !(loaded && !writtenKnown) ? (
-        <PageSection title="Your skills">
+        <WorkspaceSection title="Your skills">
           <LoadingRows label="Loading your skills" rows={2} />
-        </PageSection>
+        </WorkspaceSection>
       ) : null}
       {shows("yours") ? (
         <LearningSharing written={written} writtenKnown={writtenKnown} />
@@ -319,54 +322,58 @@ export function SkillsSettingsPage({
        * edit it, delete it or choose which Bots carry it. Hidden when there are none.
        */}
       {hasWorkspace && shows("workspace") ? (
-        <PageSection
+        <WorkspaceSection
+          count={everyBot.length}
           description="An admin writes these for everyone and picks which Bots use them."
           title="Workspace skills"
         >
-          <PageRows>
+          <WorkspaceGrid cols={2}>
             {everyBot.map((skill, index) => (
               <StaggerItem index={index} key={skill.id}>
-                <Item size="sm">
-                  <ItemMedia variant="icon">
-                    <IconBook />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{skill.title}</ItemTitle>
-                    {skill.summary ? (
-                      <ItemDescription>{skill.summary}</ItemDescription>
-                    ) : null}
-                  </ItemContent>
-                </Item>
-                {index !== everyBot.length - 1 && <Separator />}
+                <SkillCard>
+                  <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <IconBook />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{skill.title}</ItemTitle>
+                      {skill.summary ? (
+                        <ItemDescription>{skill.summary}</ItemDescription>
+                      ) : null}
+                    </ItemContent>
+                  </Item>
+                </SkillCard>
               </StaggerItem>
             ))}
-          </PageRows>
-        </PageSection>
+          </WorkspaceGrid>
+        </WorkspaceSection>
       ) : null}
 
       {shows("proposed") ? <LearningReview /> : null}
 
       {/* Only where OpenBot can run a browser for this person. */}
       {browser.data?.available && shows("yours") ? (
-        <PageSection title={TEACH_A_BOT}>
-          <PageRows>
-            <Item render={<Link to="/browser" />} size="sm">
-              <ItemMedia variant="icon">
-                <IconChalkboardTeacher />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Record a task</ItemTitle>
-                <ItemDescription>
-                  Show a Bot a task once in your browser, and OpenBot turns the
-                  steps into a skill.
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </ItemActions>
-            </Item>
-          </PageRows>
-        </PageSection>
+        <WorkspaceSection title={TEACH_A_BOT}>
+          <WorkspaceGrid cols={2}>
+            <SkillCard>
+              <Item render={<Link to="/browser" />} size="sm">
+                <ItemMedia variant="icon">
+                  <IconChalkboardTeacher />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>Record a task</ItemTitle>
+                  <ItemDescription>
+                    Show a Bot a task once in your browser, and OpenBot turns
+                    the steps into a skill.
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </ItemActions>
+              </Item>
+            </SkillCard>
+          </WorkspaceGrid>
+        </WorkspaceSection>
       ) : null}
     </>
   );
@@ -383,33 +390,25 @@ export function SkillsSettingsPage({
       onClose={() => navigate({ to: "/skills", search: {} })}
       open={showCreate || showEdit}
     >
-      <PageShell
+      <WorkspaceShell
         action={newSkill}
-        className="@container"
         description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what OpenBot proposes."
         title="Skills"
+        toolbar={
+          showViews ? (
+            <SegmentedTabs
+              aria-label="Which skills to show"
+              onValueChange={setView}
+              options={views}
+              value={shownView}
+            />
+          ) : null
+        }
       >
-        {showViews ? (
-          <SegmentedTabs
-            aria-label="Which skills to show"
-            className="self-start"
-            onValueChange={setView}
-            options={views}
-            value={shownView}
-          />
-        ) : null}
-        {/* With the views above it, the first section sits closer: they are its filter. */}
         {/* One wrapper either way, so the sections don't mount again when the views arrive. */}
-        <div
-          className={cn(
-            showViews ? "mt-6" : "mt-8",
-            "[&>section:first-child]:mt-0",
-          )}
-        >
-          {sections}
-        </div>
+        <div className="[&>section:first-child]:mt-0">{sections}</div>
         {dialog}
-      </PageShell>
+      </WorkspaceShell>
     </DetailPanel>
   );
 }

@@ -7,18 +7,20 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import {
   FieldError,
   InlineNotice,
   StatusPill,
 } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageEmpty } from "@/components/layout/page-shell";
 import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+  REVEAL_ON_CARD_HOVER,
+  WorkspaceCard,
+  WorkspaceGrid,
+  WorkspaceSection,
+} from "@/components/layout/workspace-shell";
 import {
   PrimaryButton,
   SegmentedTabs,
@@ -44,13 +46,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { agentListQueryOptions } from "@/lib/agents/queries";
@@ -61,6 +56,7 @@ import {
   memoriesQueryOptions,
   updateMemoryMutationOptions,
 } from "@/lib/memory";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 /**
@@ -168,8 +164,9 @@ export function MemoryList({
   const all = memories.data ?? [];
   const shown = all.filter(VIEW_FILTER[view]);
   return (
-    <PageSection
+    <WorkspaceSection
       action={action}
+      count={memories.data ? all.length : undefined}
       description={description}
       title="Your memories"
     >
@@ -205,26 +202,27 @@ export function MemoryList({
             ]}
             value={view}
           />
-          <PageRows>
-            {shown.length ? (
-              shown.map((memory, index) => (
-                <Fragment key={memory.id}>
-                  {index > 0 ? <Separator /> : null}
+          {shown.length ? (
+            <WorkspaceGrid cols={2} as="ul">
+              {shown.map((memory) => (
+                <li className="min-w-0" key={memory.id}>
                   <MemoryRow
                     botName={botName(memory.formedByBotId)}
                     confirm={confirm}
                     memory={memory}
                   />
-                </Fragment>
-              ))
-            ) : (
+                </li>
+              ))}
+            </WorkspaceGrid>
+          ) : (
+            <WorkspaceCard className="mt-3 p-1">
               <PageEmpty inline>
                 {view === "review"
                   ? "Nothing needs your review."
                   : "No memory is turned off."}
               </PageEmpty>
-            )}
-          </PageRows>
+            </WorkspaceCard>
+          )}
         </div>
       ) : (
         <PageEmpty icon={IconBrain} title="No memories yet">
@@ -232,7 +230,7 @@ export function MemoryList({
         </PageEmpty>
       )}
       {dialog}
-    </PageSection>
+    </WorkspaceSection>
   );
 }
 
@@ -253,9 +251,9 @@ const WHEN = new Intl.DateTimeFormat(undefined, {
 });
 
 /**
- * One memory, in two lines and one cluster: the fact itself, then one line saying where it came
- * from, and at the row's end whether Bots use it (a switch) and a menu with everything else (Edit,
- * Confirm, Open record, Forget). Forgetting can't be taken back, so the list's one alert asks first.
+ * One memory, as a card: the fact itself, one line saying where it came from, and a footer with who
+ * it belongs to, whether Bots use it (a switch) and a menu with everything else (Edit, Confirm, Open
+ * record, Forget). Forgetting can't be taken back, so the list's one alert asks first.
  */
 function MemoryRow({
   memory,
@@ -296,6 +294,12 @@ function MemoryRow({
         }`
       : null;
   const meta = [memory.provenance, status, origin].filter(Boolean).join(" · ");
+  // Who it belongs to, as the card's badge: a fact the person added reaches every Bot.
+  const attribution = heldByIntelligence
+    ? "Backend"
+    : memory.formedBy === "bot"
+      ? botName
+      : "Shared";
   const SourceIcon = heldByIntelligence
     ? IconDatabase
     : memory.formedBy === "bot"
@@ -303,41 +307,48 @@ function MemoryRow({
       : IconUser;
   const failure = editing ? null : (save.error ?? forget.error);
   return (
-    <Item className="flex-nowrap" size="sm">
-      <ItemContent className="min-w-0 basis-0 gap-1">
-        {/* The fact is the row. Two lines of it; the rest is in Edit. */}
-        <ItemTitle className="w-full" title={memory.content}>
-          {/* In a span of its own: `ItemTitle` cuts bare text to one line, and a fact gets two. */}
-          <span className="line-clamp-2 min-w-0 whitespace-pre-wrap break-words">
-            {memory.content}
-          </span>
-        </ItemTitle>
-        <p
-          className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums"
-          title={meta}
+    <WorkspaceCard
+      className={cn(
+        "flex h-full flex-col gap-2",
+        !heldByIntelligence && !memory.enabled && "bg-transparent",
+      )}
+    >
+      {/* The fact is the card. Four lines of it; the rest is in Edit. */}
+      <p
+        className={cn(
+          "line-clamp-4 min-w-0 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed",
+          !heldByIntelligence && !memory.enabled
+            ? "text-muted-foreground"
+            : "text-foreground",
+        )}
+        title={memory.content}
+      >
+        {memory.content}
+      </p>
+      <p
+        className="min-w-0 truncate text-[12px] text-muted-foreground tabular-nums"
+        title={meta}
+      >
+        {meta}
+      </p>
+      {failure ? <FieldError>{failure.message}</FieldError> : null}
+      {/* The switch is named for a screen reader by the fact it turns on and off. */}
+      <div className="mt-auto flex min-h-7 items-center gap-1.5 pt-1">
+        <span
+          className="inline-flex h-5 min-w-0 items-center gap-1 rounded-full bg-foreground/[0.06] px-2 font-medium text-[11px] text-muted-foreground"
+          title={attribution}
         >
           <SourceIcon
             aria-hidden="true"
-            className="size-3.5 shrink-0"
+            className="size-3 shrink-0"
             stroke={1.75}
           />
-          <span className="min-w-0 truncate">{meta}</span>
-        </p>
+          <span className="truncate">{attribution}</span>
+        </span>
         {unreviewed ? (
-          <StatusPill className="mt-1 self-start sm:hidden" tone="warning">
-            Needs review
-          </StatusPill>
+          <StatusPill tone="warning">Needs review</StatusPill>
         ) : null}
-        {failure ? <FieldError>{failure.message}</FieldError> : null}
-      </ItemContent>
-      {/* On the title's line at every width: the switch, then the menu. The switch is named for a
-          screen reader by the fact it turns on and off. */}
-      <ItemActions className="shrink-0 gap-1.5 self-start">
-        {unreviewed ? (
-          <StatusPill className="max-sm:hidden" tone="warning">
-            Needs review
-          </StatusPill>
-        ) : null}
+        <span className="flex-1" />
         {heldByIntelligence ? null : (
           // Binary and immediate: Bots stop or start using it when switched.
           <Switch
@@ -352,7 +363,10 @@ function MemoryRow({
             render={
               <Button
                 aria-label={`More for this memory: ${clip(memory.content)}`}
-                className="max-sm:-my-1.5 max-sm:size-11"
+                className={cn(
+                  "max-sm:-my-1.5 max-sm:size-11",
+                  REVEAL_ON_CARD_HOVER,
+                )}
                 size="icon-sm"
                 variant="ghost"
               >
@@ -409,7 +423,7 @@ function MemoryRow({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-      </ItemActions>
+      </div>
       {editing ? (
         <EditMemoryDialog
           memory={memory}
@@ -424,7 +438,7 @@ function MemoryRow({
           saving={save.isPending}
         />
       ) : null}
-    </Item>
+    </WorkspaceCard>
   );
 }
 

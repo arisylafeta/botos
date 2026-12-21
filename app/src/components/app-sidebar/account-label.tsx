@@ -86,15 +86,19 @@ export function AccountLabel() {
   return (
     <>
       <UserAvatar />
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-left *:leading-4">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 text-left">
         {!person && isPending ? (
-          <ShimmerBar className="self-center" h={12} w={92} />
+          <span className="flex h-4 items-center">
+            <ShimmerBar h={12} w={92} />
+          </span>
         ) : (
-          <span className="truncate font-medium text-sm">{person}</span>
+          <span className="truncate font-medium text-[12.5px] leading-[16px]">
+            {person}
+          </span>
         )}
-        <OpenBotVersion className="text-right text-muted-foreground text-xs leading-3 tabular-nums" />
+        <OpenBotVersion className="text-right text-[11px] text-muted-foreground/75 leading-[14px] tabular-nums" />
         {organization ? (
-          <span className="col-span-2 truncate text-muted-foreground text-xs">
+          <span className="col-span-2 truncate text-[11px] text-muted-foreground/75 leading-[14px]">
             {organization}
           </span>
         ) : organizationPending ? (

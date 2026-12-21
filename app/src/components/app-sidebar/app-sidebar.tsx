@@ -363,19 +363,20 @@ function ChannelRowSkeleton({
     <Loading className="flex flex-col gap-0.5" label={label}>
       {CHANNEL_SKELETON_ROWS.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2.5 rounded-xl border border-transparent px-2 py-1.5"
+          className="flex w-full flex-row items-center gap-2 rounded-[10px] px-2 py-1.5"
           key={row.id}
         >
-          {/* Same geometry as ChannelItemContent: 28px avatar slot, a 15px line, 1px gap, a 17px line. */}
-          <ShimmerBar h={28} round w={28} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <ShimmerText h={11} lineHeight={15} w={row.title} />
-            <ShimmerText
-              className="mt-px"
-              h={12}
-              lineHeight={17}
-              w={row.preview}
-            />
+          {/* Mirrors ChannelItemContent: gap-2.5, 28px avatar, 15px + 17px lines. */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <ShimmerBar h={28} round w={28} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="flex h-[15px] items-center">
+                <ShimmerText h={11} lineHeight={15} w={row.title} />
+              </span>
+              <span className="flex h-[17px] items-center">
+                <ShimmerText h={12} lineHeight={17} w={row.preview} />
+              </span>
+            </div>
           </div>
         </div>
       ))}
@@ -574,7 +575,7 @@ function SidebarFilterMenu({
               filtered ? "Filter sections (filtered)" : "Filter sections"
             }
             className={cn(
-              "relative rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+              "relative rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground",
               filtered && "text-foreground",
             )}
             size="icon-xs"
@@ -582,7 +583,7 @@ function SidebarFilterMenu({
             type="button"
             variant="ghost"
           >
-            <IconFilter className="size-3.5" stroke={1.9} />
+            <IconFilter className="size-3" stroke={2} />
             {filtered ? (
               <span
                 aria-hidden="true"
@@ -653,7 +654,7 @@ function BotCarousel({
   return (
     <section
       aria-label="Bots"
-      className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-3 pt-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-2.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {isPending ? (
         // Each label's line box is the real name's (`text-[11px] leading-tight`), so the list
@@ -661,13 +662,13 @@ function BotCarousel({
         <>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+            <span className="flex h-[14px] items-center">
               <ShimmerBar h={10} round w={36} />
             </span>
           </div>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+            <span className="flex h-[14px] items-center">
               <ShimmerBar h={10} round w={40} />
             </span>
           </div>
@@ -684,13 +685,15 @@ function BotCarousel({
               onClick={() => onSelectBot(bot)}
               type="button"
             >
-              <span className="liquid-press flex size-11 shrink-0 items-center justify-center rounded-full transition-transform duration-fast ease-out hover:scale-[1.03] group-focus-visible/bot:ring-[3px] group-focus-visible/bot:ring-(--focus-ring)">
+              <span className="liquid-press flex size-11 shrink-0 items-center justify-center rounded-full transition-transform duration-fast ease-out group-hover/bot:scale-[1.04] group-focus-visible/bot:ring-[3px] group-focus-visible/bot:ring-(--focus-ring)">
                 <ChannelAvatar participantIds={[bot.id]} size={44} />
               </span>
               <span
                 className={cn(
-                  "max-w-[54px] truncate text-center text-[11px] font-medium leading-tight",
-                  isActive ? "text-foreground" : "text-foreground/80",
+                  "max-w-[54px] truncate text-center font-medium text-[10.5px] leading-[14px] transition-colors duration-fast ease-out",
+                  isActive
+                    ? "text-foreground"
+                    : "text-muted-foreground group-hover/bot:text-foreground",
                 )}
               >
                 {bot.name}
@@ -709,7 +712,7 @@ function BotCarousel({
           <span className="liquid-btn-glass liquid-press flex size-11 shrink-0 items-center justify-center rounded-full text-foreground/85 transition-colors group-hover/new:text-foreground group-focus-visible/new:ring-[3px] group-focus-visible/new:ring-(--focus-ring)">
             <IconPlus className="size-5" stroke={1.75} />
           </span>
-          <span className="max-w-[54px] truncate text-center text-[11px] font-medium leading-tight text-foreground/80">
+          <span className="max-w-[54px] truncate text-center font-medium text-[10.5px] text-muted-foreground leading-[14px] transition-colors duration-fast ease-out group-hover/new:text-foreground">
             New
           </span>
         </button>
@@ -735,26 +738,26 @@ function SectionAccordion({
 }) {
   return (
     <div className="group/section flex flex-col">
-      <div className="flex items-center gap-1 pr-1">
+      <div className="flex items-center gap-0.5 pr-1">
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-[11.5px] text-muted-foreground transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left font-medium text-[10.5px] text-muted-foreground/70 uppercase leading-[14px] tracking-[0.06em] transition-colors duration-fast ease-out hover:text-foreground"
           onClick={onToggle}
           type="button"
         >
           <IconChevronRight
             className={cn(
-              "size-3.5 shrink-0 transition-transform duration-fast ease-out",
+              "size-3 shrink-0 transition-transform duration-fast ease-out",
               open ? "rotate-90" : "rotate-0",
             )}
-            stroke={1.9}
+            stroke={2}
           />
-          <span className="min-w-0 truncate font-medium">{title}</span>
+          <span className="min-w-0 truncate">{title}</span>
         </button>
         {onDelete ? (
           <Button
             aria-label={`Delete ${title} section`}
-            className="rounded-full text-muted-foreground opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
+            className="rounded-full text-muted-foreground/70 opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
             onClick={onDelete}
             size="icon-xs"
             type="button"
@@ -967,14 +970,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       />
       <Button
         aria-label="New section"
-        className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
         onClick={openNewSectionInput}
         size="icon-xs"
         title="New section"
         type="button"
         variant="ghost"
       >
-        <IconPlus className="size-3.5" stroke={2} />
+        <IconPlus className="size-3" stroke={2} />
       </Button>
     </div>
   );
@@ -1087,7 +1090,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       />
       <SidebarContent
         // The list dissolves into the navigation under it instead of being cut by it.
-        className="[mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
+        className="border-sidebar-border/45 border-t pt-1.5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
         ref={scrollRoot}
       >
         <SidebarMenu>
@@ -1344,7 +1347,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         </SidebarMenu>
       </SidebarContent>
-      <SidebarFooter className="px-2 py-2">
+      <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <AccountMenu>
