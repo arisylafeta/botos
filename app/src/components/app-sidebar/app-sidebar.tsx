@@ -656,14 +656,20 @@ function BotCarousel({
       className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-3 pt-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {isPending ? (
+        // Each label's line box is the real name's (`text-[11px] leading-tight`), so the list
+        // under the carousel does not move when the Bots arrive.
         <>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <ShimmerBar h={10} round w={36} />
+            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+              <ShimmerBar h={10} round w={36} />
+            </span>
           </div>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <ShimmerBar h={10} round w={40} />
+            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+              <ShimmerBar h={10} round w={40} />
+            </span>
           </div>
         </>
       ) : (
@@ -950,6 +956,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const chatsOpen = !(collapsed.chats ?? false);
   const groupsOpen = !(collapsed.groups ?? false);
   const hiddenOpen = !(collapsed.hidden ?? true);
+  /** The `All` header's filter and new-section controls, the same while its rows load and after. */
+  const allSectionTrailing = (
+    <div className="flex items-center gap-1">
+      <SidebarFilterMenu
+        filter={filter}
+        onFilterChange={setFilter}
+        onNewSection={openNewSectionInput}
+        sections={sections}
+      />
+      <Button
+        aria-label="New section"
+        className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        onClick={openNewSectionInput}
+        size="icon-xs"
+        title="New section"
+        type="button"
+        variant="ghost"
+      >
+        <IconPlus className="size-3.5" stroke={2} />
+      </Button>
+    </div>
+  );
 
   return (
     <Sidebar variant="sidebar" {...props}>
@@ -1081,7 +1109,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * holding a typo, a person reads their conversations as gone.
                  */}
                 {channels.isPending ? (
-                  <ChannelRowSkeleton />
+                  /*
+                   * The `All` section's header is drawn around the placeholder rows, so the rows
+                   * that replace them land under a header that was already there, rather than the
+                   * header arriving above them and pushing the list down.
+                   */
+                  shows("direct") ? (
+                    <SectionAccordion
+                      onToggle={() => toggleSectionCollapsed("chats")}
+                      open={chatsOpen}
+                      title="All"
+                      trailing={allSectionTrailing}
+                    >
+                      <ChannelRowSkeleton />
+                    </SectionAccordion>
+                  ) : (
+                    <ChannelRowSkeleton />
+                  )
                 ) : (
                   <>
                     {shows("pinned") &&
@@ -1239,27 +1283,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         onToggle={() => toggleSectionCollapsed("chats")}
                         open={chatsOpen}
                         title="All"
-                        trailing={
-                          <div className="flex items-center gap-1">
-                            <SidebarFilterMenu
-                              filter={filter}
-                              onFilterChange={setFilter}
-                              onNewSection={openNewSectionInput}
-                              sections={sections}
-                            />
-                            <Button
-                              aria-label="New section"
-                              className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-                              onClick={openNewSectionInput}
-                              size="icon-xs"
-                              title="New section"
-                              type="button"
-                              variant="ghost"
-                            >
-                              <IconPlus className="size-3.5" stroke={2} />
-                            </Button>
-                          </div>
-                        }
+                        trailing={allSectionTrailing}
                       >
                         {channels.data?.length === 0 ? (
                           <div className="px-2.5 py-2">

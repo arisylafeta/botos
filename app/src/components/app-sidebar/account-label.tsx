@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAnythingCut } from "@/hooks/use-anything-cut";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
-import { useOrganizationChoices } from "@/lib/organizations/queries";
+import { useOrganizationChoicesState } from "@/lib/organizations/queries";
 import { OpenBotVersion } from "../layout/openbot-version";
 
 function UserAvatar() {
@@ -56,13 +56,15 @@ function UserAvatar() {
 /** The person's name, and the organization they are working in where OpenBot lists them. */
 function useAccountNames() {
   const { data: currentUser, isPending } = useQuery(currentUserQueryOptions());
-  const choices = useOrganizationChoices();
+  const { choices, pending: organizationPending } =
+    useOrganizationChoicesState();
   const organization = choices?.organizations.find(
     (one) => one.id === choices.currentId,
   );
   return {
     person: currentUser?.name || currentUser?.email,
     organization: organization?.name,
+    organizationPending,
     isPending,
   };
 }
@@ -79,7 +81,8 @@ function useAccountNames() {
  * only, so a build's long one never cuts the organization short.
  */
 export function AccountLabel() {
-  const { person, organization, isPending } = useAccountNames();
+  const { person, organization, organizationPending, isPending } =
+    useAccountNames();
   return (
     <>
       <UserAvatar />
@@ -93,6 +96,12 @@ export function AccountLabel() {
         {organization ? (
           <span className="col-span-2 truncate text-muted-foreground text-xs">
             {organization}
+          </span>
+        ) : organizationPending ? (
+          // A team edition still reading its organizations: the line's room is held, so the name
+          // above it does not slide up from the row's centre when the organization arrives.
+          <span className="col-span-2 flex h-4 items-center">
+            <ShimmerBar h={10} w={72} />
           </span>
         ) : null}
       </span>

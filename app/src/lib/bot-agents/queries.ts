@@ -101,14 +101,27 @@ export function botDelegationQueryOptions(botId: string) {
 export function useBotTakesModelChoice(
   bot: { id: string; runsOnOpenBotModel: boolean } | undefined,
 ): boolean {
+  return useBotModelChoice(bot).takes;
+}
+
+/**
+ * `useBotTakesModelChoice`, plus whether the answer is still on its way (`deciding`): the composer
+ * keeps the picker's room while it is, so the pill never pops into the toolbar after first paint.
+ */
+export function useBotModelChoice(
+  bot: { id: string; runsOnOpenBotModel: boolean } | undefined,
+): { takes: boolean; deciding: boolean } {
   const onOpenBotModel = bot?.runsOnOpenBotModel === true;
   const delegation = useQuery({
     ...botDelegationQueryOptions(bot?.id ?? ""),
     enabled: onOpenBotModel,
   });
-  if (!onOpenBotModel) return false;
-  if (delegation.isError) return true;
-  return delegation.isSuccess && delegation.data.mode !== "orchestrate";
+  if (!onOpenBotModel) return { takes: false, deciding: false };
+  if (delegation.isError) return { takes: true, deciding: false };
+  return {
+    takes: delegation.isSuccess && delegation.data.mode !== "orchestrate",
+    deciding: delegation.isPending,
+  };
 }
 
 /**

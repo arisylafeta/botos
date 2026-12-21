@@ -142,6 +142,8 @@ export function useConversationModel(
         ? undefined
         : shownPick(picked, catalogue),
     saving: save.isPending,
+    /** The pick is on its way: the picker holds its place (`ModelPicker`'s `loading`). */
+    loading: catalogue === undefined || (choosable && saved.isPending),
     /**
      * What the composer says about the pick: the chosen model doesn't work with this Bot yet, or
      * it stopped being offered.
