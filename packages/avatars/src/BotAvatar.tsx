@@ -113,13 +113,13 @@ export type BotAvatarProps = {
   inkColor?: string;
 
   /**
-   * Gaze-tracked eyewear accessory (`"none" | "shades" | "round-glasses"`).
+   * Gaze-tracked eyewear accessory (`"none" | "shades" | "round-glasses" | "square-glasses" | "visor"`).
    * @default DEFAULT_EYEWEAR (`"none"`)
    */
   eyewear?: EyewearId;
 
   /**
-   * Top-contour accessory (`"none" | "tuft" | "antenna" | "headphones" | "santa-hat"`).
+   * Top-contour accessory (`"none" | "beanie" | "crown" | "halo" | "sprout" | "headphones" | "tuft" | "antenna" | "santa-hat"`).
    * Anchored to the live crown of the body, so it tilts, bobs and squashes with the bot.
    * @default DEFAULT_TOPPER (`"none"`)
    */

@@ -797,7 +797,7 @@ function AvatarButton({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[336px] gap-0 rounded-[20px] p-3"
+        className="w-[288px] gap-0 rounded-[18px] p-2.5"
         side="bottom"
         sideOffset={10}
       >

@@ -12,6 +12,7 @@ export {
   type EyewearProps,
   renderEyewear,
   renderTopper,
+  SAFE_RADIAL_BOUND,
   TOPPER_OPTIONS,
   type TopperId,
   type TopperProps,
