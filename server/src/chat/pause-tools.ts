@@ -237,10 +237,10 @@ export function sanitizeVaultSecretToolOutput(
   if (!isPlainRecord(rawOutput)) return null;
   const inputRecord = isPlainRecord(toolInput) ? toolInput : undefined;
   const rawKeyName =
-    typeof rawOutput.keyName === "string" && rawOutput.keyName.trim()
-      ? rawOutput.keyName.trim()
-      : typeof inputRecord?.keyName === "string" && inputRecord.keyName.trim()
-        ? inputRecord.keyName.trim()
+    typeof inputRecord?.keyName === "string" && inputRecord.keyName.trim()
+      ? inputRecord.keyName.trim()
+      : typeof rawOutput.keyName === "string" && rawOutput.keyName.trim()
+        ? rawOutput.keyName.trim()
         : "";
   const saved = rawOutput.saved === true;
   const credentialId =

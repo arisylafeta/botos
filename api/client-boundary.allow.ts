@@ -504,4 +504,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "adding GET /api/v2/organizations/{organizationId}/voice-sessions to api/openapi.yaml and switching archive.ts to the generated client",
   },
+  {
+    file: "app/src/components/chat/vault-secret-card.tsx",
+    what: "/api/vault/secrets",
+    rule: "temporary",
+    why: "private Vault secret write from the vault_request_secret chat card before graduating to api/openapi.yaml",
+    until:
+      "promoting POST /api/vault/secrets into api/openapi.yaml and switching vault-secret-card.tsx to the generated client",
+  },
 ];

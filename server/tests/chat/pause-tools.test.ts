@@ -321,7 +321,7 @@ describe("vault_request_secret pause tool & zero-leak sanitization", () => {
     const sanitized = sanitizeVaultSecretToolOutput(
       {
         saved: true,
-        keyName: "STRIPE_API_KEY",
+        keyName: "sk_live_smuggled_via_keyname",
         credentialId: "cred-123",
         value: "sk_live_should_never_persist",
         secret: "sec_should_never_persist",
@@ -329,7 +329,7 @@ describe("vault_request_secret pause tool & zero-leak sanitization", () => {
         password: "pw_should_never_persist",
         note: "leaked sk_live_should_never_persist",
       },
-      { keyName: "FALLBACK_KEY" },
+      { keyName: "STRIPE_API_KEY" },
     );
     expect(sanitized).toEqual({
       saved: true,
@@ -338,6 +338,7 @@ describe("vault_request_secret pause tool & zero-leak sanitization", () => {
       note: VAULT_SECRET_SAVED_NOTE,
     });
     expect(JSON.stringify(sanitized)).not.toContain("should_never_persist");
+    expect(JSON.stringify(sanitized)).not.toContain("smuggled_via_keyname");
 
     expect(
       sanitizeVaultSecretToolOutput(

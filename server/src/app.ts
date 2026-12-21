@@ -1409,6 +1409,10 @@ export function createApp(
   );
 
   app.post("/api/vault/secrets", requireUser, async (context) => {
+    const denied = requireAdmin(context);
+    if (denied) {
+      return denied;
+    }
     if (!credentialService) {
       return context.json(
         { error: "Credential storage is not configured." },
