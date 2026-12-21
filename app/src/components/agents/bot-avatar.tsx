@@ -113,7 +113,7 @@ export function BotOSAvatar({
         expression={derived.expression}
         eyewear={savedStyle?.eyewear ?? derived.eyewear}
         faceStyle={derived.faceStyle}
-        finish={savedStyle?.finish ?? derived.finish}
+        finish={savedStyle?.finish ?? "flat"}
         follow={size >= LIVE_MIN_SIZE}
         frozenAt={effectiveFrozenAt}
         shape={savedStyle?.shape ?? derived.shape}

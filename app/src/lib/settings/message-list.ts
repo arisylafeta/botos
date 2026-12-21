@@ -52,7 +52,7 @@ export function useUserPreferences() {
 }
 
 export function useMessageListEmphasis() {
-  return useUserPreferences().data?.messageListEmphasis ?? "thread";
+  return useUserPreferences().data?.messageListEmphasis ?? "agent";
 }
 
 /**

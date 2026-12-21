@@ -99,7 +99,7 @@ export const Channel = memo(function Channel({
             }
             params={{ channelId }}
             type="button"
-            className="flex w-full flex-row items-center gap-2 rounded-[10px] px-2 py-1.5 outline-none transition-[background-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
+            className="flex w-full flex-row items-center gap-2 rounded-[12px] px-2.5 py-2 outline-none transition-[background-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
             activeProps={{
               className:
                 "bg-sidebar-accent hover:bg-sidebar-accent dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]",
