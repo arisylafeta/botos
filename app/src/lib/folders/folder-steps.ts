@@ -110,7 +110,7 @@ export function folderStepBody(
       names.length > 0
         ? `Folders it can read: ${names.join(", ")}.`
         : "No folders are shared with this Bot.",
-      ...(listing.connected ? [] : ["OpenBot Desktop isn't running."]),
+      ...(listing.connected ? [] : ["Supabots Desktop isn't running."]),
     ].join(" ");
   }
   const trimmed = body.trim();

@@ -4,7 +4,7 @@
  * say it up front, with nothing to check, and from these words alone, so the two can't drift.
  */
 export const DOESNT_UPDATE_ITSELF =
-  "This version of OpenBot doesn't update itself. Install a released version of OpenBot to get updates.";
+  "This version of Supabots doesn't update itself. Install a released version of Supabots to get updates.";
 
 /**
  * How ready a newer OpenBot Desktop is to install, as the desktop app says
@@ -29,14 +29,14 @@ export function updateOffered(
   ready?: UpdateReadiness | null,
 ): string {
   if (ready?.state === "ready") {
-    return `OpenBot ${version} is ready to install. It takes a few minutes.`;
+    return `Supabots ${version} is ready to install. It takes a few minutes.`;
   }
   if (ready?.state === "preparing") {
     const share =
       ready.total > 0
         ? Math.min(99, Math.floor((ready.done / ready.total) * 100))
         : 0;
-    return `OpenBot ${version} is downloading in the background (${share}%).`;
+    return `Supabots ${version} is downloading in the background (${share}%).`;
   }
-  return `OpenBot ${version} is available.`;
+  return `Supabots ${version} is available.`;
 }

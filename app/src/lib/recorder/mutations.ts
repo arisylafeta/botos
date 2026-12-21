@@ -77,7 +77,7 @@ export function connectRecorderHereMutationOptions(queryClient: QueryClient) {
 }
 
 /** What the Browser button says when the Recorder it asked did not answer at all. */
-const UNANSWERED = "The OpenBot Recorder didn't answer. Try again.";
+const UNANSWERED = "The Supabots Recorder didn't answer. Try again.";
 
 /** `openbot.record` or `openbot.stop`, with the Recorder's refusal thrown in its own sentence. */
 async function askRecorderHere(

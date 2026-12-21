@@ -61,7 +61,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         title: "Automatic learning",
         description:
-          "Review and publish the skills OpenBot proposes from finished conversations.",
+          "Review and publish the skills Supabots proposes from finished conversations.",
         icon: IconBulb,
         linkOptions: { to: "/admin/learning" },
       },
@@ -120,7 +120,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
       {
         /* Which of the two above, or Permissions, decides an action: they are what it asks about. */
         title: "What would happen",
-        description: "Ask what OpenBot would do if a Bot took an action.",
+        description: "Ask what Supabots would do if a Bot took an action.",
         icon: IconZoomQuestion,
         linkOptions: { to: "/admin/what-if" },
       },

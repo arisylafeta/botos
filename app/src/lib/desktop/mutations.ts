@@ -133,8 +133,8 @@ export function intelligenceMutationOptions(queryClient: QueryClient) {
       if (report.outcome !== "completed")
         throw new Error(
           action === "start"
-            ? "OpenBot's services didn't start. Try again."
-            : "OpenBot's services didn't stop. Try again.",
+            ? "Supabots' services didn't start. Try again."
+            : "Supabots' services didn't stop. Try again.",
         );
     },
     onSettled: () => invalidateDesktop(queryClient),

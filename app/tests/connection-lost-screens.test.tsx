@@ -4,7 +4,7 @@
  *
  * Inside OpenBot Desktop connected to an OpenBot that runs somewhere else, every request goes to the
  * desktop app's relay, which answers the page itself when that OpenBot does not: a 502, text/plain,
- * "OpenBot could not be reached." (desktop/src-tauri/src/connected/relay.rs). Seen on a real Windows
+ * "Supabots could not be reached." (desktop/src-tauri/src/connected/relay.rs). Seen on a real Windows
  * computer: the line named the cause, and under it every section stacked its own "Couldn't load ..."
  * notice; and once OpenBot answered, those notices stayed until the person went elsewhere and back.
  *
@@ -47,7 +47,7 @@ let openbot: "answers" | "unreachable";
 const originalFetch = globalThis.fetch;
 
 function relayUnreachable(): Response {
-  return new Response("OpenBot could not be reached.", {
+  return new Response("Supabots could not be reached.", {
     status: 502,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });

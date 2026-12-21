@@ -38,7 +38,7 @@ import {
  * it from an OpenBot row id without a lookup, and so it can never collide with one.
  */
 const INTELLIGENCE_ID_PREFIX = "intelligence:";
-const INTELLIGENCE_PROVENANCE = "OpenBot memory";
+const INTELLIGENCE_PROVENANCE = "Supabots memory";
 
 const digestOf = (content: string) =>
   createHash("sha256").update(content).digest("hex");

@@ -48,7 +48,7 @@ test("a Composio deployment's words are OpenBot's", () => {
     envVar: "COMPOSIO_API_KEY",
   });
   expect(moreAppsSectionDescription("composio")).toBe(
-    "More apps people can connect through OpenBot. Nobody here has reviewed them.",
+    "More apps people can connect through Supabots. Nobody here has reviewed them.",
   );
   expect(moreAppsRow("composio", true)).toEqual({
     title: "Browse apps",
@@ -63,15 +63,15 @@ test("a Composio deployment's words are OpenBot's", () => {
     linked: false,
   });
   expect(brokeredConnectionDescription("composio")).toBe(
-    "Each person connects their own account through OpenBot.",
+    "Each person connects their own account through Supabots.",
   );
   expect(brokeredReach("composio")).toEqual({
     description:
       "This deployment holds one key for every app like this. Each person connects their own account, and a Bot sees only what that person can see. There is no token to paste.",
-    badge: "Through OpenBot",
+    badge: "Through Supabots",
   });
   expect(brokeredDisconnectNote("composio")).toBe(
-    "Disconnecting also removes OpenBot's access to your account.",
+    "Disconnecting also removes Supabots' access to your account.",
   );
 });
 

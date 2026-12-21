@@ -16,7 +16,7 @@
  */
 
 /** The relay's own body when the OpenBot it carries requests to could not be reached. */
-export const RELAY_UNREACHABLE = "OpenBot could not be reached.";
+export const RELAY_UNREACHABLE = "Supabots could not be reached.";
 
 let unreachable = false;
 const listeners = new Set<() => void>();

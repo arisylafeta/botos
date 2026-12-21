@@ -89,7 +89,7 @@ afterEach(() => {
   global.fetch = originalFetch;
 });
 
-const FOR_A_TEAM = "This applies when OpenBot runs for a team.";
+const FOR_A_TEAM = "This applies when Supabots runs for a team.";
 
 /** Every path the page asked the server for. */
 let asked: string[] = [];
@@ -184,7 +184,7 @@ test.each([
   [
     "Automatic learning",
     LearningRoute,
-    "Review what OpenBot learns on Skills.",
+    "Review what Supabots learns on Skills.",
   ],
 ])(
   "%s keeps its page and says it applies to a team",

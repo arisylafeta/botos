@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_authed/settings/setup")({
 });
 
 const DESCRIPTION =
-  "See what's ready and what still needs setting up. After you change a setting and restart OpenBot, check again here.";
+  "See what's ready and what still needs setting up. After you change a setting and restart Supabots, check again here.";
 
 function SetupSettingsPending() {
   return (

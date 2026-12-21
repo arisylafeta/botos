@@ -57,7 +57,7 @@ export function SavedLogins() {
       ) : logins.error instanceof ClientError && logins.error.status === 404 ? (
         // No Bot computer, so no sign-in form and nowhere a login is saved: nothing to retry.
         <PageEmpty icon={IconKey} title="No saved logins yet">
-          Logins are saved when you sign a Bot in on its computer. This OpenBot
+          Logins are saved when you sign a Bot in on its computer. This Supabots
           has no Bot computer yet.
         </PageEmpty>
       ) : logins.error ? (
@@ -79,8 +79,8 @@ export function SavedLogins() {
             icon={IconDeviceDesktopOff}
             title="Saved logins aren't available"
           >
-            Saved logins need a computer for Bots, and this OpenBot has none. An
-            admin can set computers up.
+            Saved logins need a computer for Bots, and this Supabots has none.
+            An admin can set computers up.
           </PageEmpty>
         ) : (
           <PageEmpty icon={IconLockOff} title="Saved logins are off">

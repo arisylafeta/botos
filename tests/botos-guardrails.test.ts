@@ -119,4 +119,91 @@ describe("BotOS architectural guardrails", () => {
 
     expect(violations).toEqual([]);
   });
+
+  test("user-facing app surfaces contain zero OpenBot or BotOS brand strings", () => {
+    const allowedTokens = [
+      // Real external documentation / repository URLs
+      "https://github.com/CopilotKit/OpenBot",
+      // HTTP headers (wire contract)
+      "OpenBot-Client",
+      "OpenBot-Organization",
+      "x-botos-chat",
+      // Internal TypeScript identifiers & component/prop/mutation names
+      "BotOSAvatar",
+      "BotOSAvatarProps",
+      "OpenBotLogo",
+      "OpenBotVersion",
+      "OpenBotQueryClient",
+      "OpenBotSection",
+      "askWhetherOpenBotAnswers",
+      "isOpenBotActor",
+      "withoutOpenBotWorking",
+      "fromOpenBot",
+      "keyFromOpenBot",
+      "runsOnOpenBotModel",
+      "onOpenBotModel",
+      "restartOpenBotMutationOptions",
+      "stopOpenBotMutationOptions",
+      "signOutOfConnectedOpenBotMutationOptions",
+      "waitingForOpenBot",
+      "OPENBOT_REPO_URL",
+      "USAGE_DATA_DOC",
+    ];
+    const allowedRe = new RegExp(
+      allowedTokens
+        .sort((a, b) => b.length - a.length)
+        .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("|"),
+      "g",
+    );
+    const brandRe = /\b(?:OpenBot|BotOS)\b/;
+
+    const files = [
+      join(REPO_ROOT, "app/index.html"),
+      join(REPO_ROOT, "app/public/manifest.webmanifest"),
+      join(REPO_ROOT, "examples/fintech/brand.yaml"),
+      join(REPO_ROOT, "examples/personal/brand.yaml"),
+      ...walkFiles(
+        join(REPO_ROOT, "app/src"),
+        new Set([".ts", ".tsx", ".css", ".html", ".json"]),
+      ),
+    ];
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const rel = relative(REPO_ROOT, file).replaceAll("\\", "/");
+      if (rel.startsWith("app/src/lib/api/generated/")) continue;
+      if (rel.endsWith(".test.ts") || rel.endsWith(".test.tsx")) continue;
+      const lines = readFileSync(file, "utf8").split(/\r?\n/);
+      let inBlock = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? "";
+        const s = line.trim();
+        let isComment = false;
+        if (inBlock) {
+          isComment = true;
+          if (s.includes("*/")) inBlock = false;
+        } else if (
+          s.startsWith("//") ||
+          s.startsWith("* ") ||
+          s === "*" ||
+          s.startsWith("<!--") ||
+          s.startsWith("{/*") ||
+          s.startsWith("import ")
+        ) {
+          isComment = true;
+        } else if (s.startsWith("/*")) {
+          isComment = true;
+          if (!s.includes("*/")) inBlock = true;
+        }
+        if (isComment) continue;
+        const scrubbed = line.replace(allowedRe, "");
+        if (brandRe.test(scrubbed)) {
+          violations.push(`${rel}:${i + 1}: ${line.trim()}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
 });

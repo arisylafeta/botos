@@ -198,7 +198,7 @@ export function deploymentQueryOptions() {
     queryFn: ({ signal }): Promise<Deployment> =>
       readDeployment({
         signal,
-        fallback: "Couldn't load BotOS deployment details.",
+        fallback: "Couldn't load Supabots deployment details.",
       }),
   });
 }
@@ -327,7 +327,7 @@ export function deploymentCapabilitiesQueryOptions() {
  */
 export async function askWhetherOpenBotAnswers(): Promise<void> {
   await getDeployment(DEPLOYMENT_ORGANIZATION, {
-    fallback: "Couldn't reach BotOS.",
+    fallback: "Couldn't reach Supabots.",
   }).catch(() => undefined);
 }
 

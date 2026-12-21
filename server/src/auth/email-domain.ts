@@ -158,8 +158,8 @@ export function emailAllowed(
 
 /** What a refused person is told. Names the rule, not the list, which is nobody else's business. */
 export const DOMAIN_REFUSAL_MESSAGE =
-  "OpenBot doesn't accept that email domain. Sign in with your work account, or ask an admin to add your domain.";
+  "Supabots doesn't accept that email domain. Sign in with your work account, or ask an admin to add your domain.";
 
 /** What a refused person is told when exact-email invite-only mode is enabled. */
 export const EMAIL_REFUSAL_MESSAGE =
-  "BotOS is invite-only on this server. Ask the owner to add your email address.";
+  "Supabots is invite-only on this server. Ask the owner to add your email address.";

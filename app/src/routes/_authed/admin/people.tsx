@@ -509,7 +509,7 @@ function RemovePersonDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Remove {nameOf(person)} from {organization ?? "OpenBot"}?
+            Remove {nameOf(person)} from {organization ?? "Supabots"}?
           </DialogTitle>
           {organization ? (
             <DialogDescription>

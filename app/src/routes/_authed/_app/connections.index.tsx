@@ -174,7 +174,7 @@ export const AUTHORIZATION_NOTICES: ReadonlyMap<string, string> = new Map([
   ],
   [
     "vendor-unavailable",
-    "The app didn't answer when OpenBot tried to finish that authorization, so nothing was recorded. Try the link again in a moment.",
+    "The app didn't answer when Supabots tried to finish that authorization, so nothing was recorded. Try the link again in a moment.",
   ],
   [
     "not-your-authorization",
@@ -194,7 +194,7 @@ export const AUTHORIZATION_NOTICES: ReadonlyMap<string, string> = new Map([
   ],
   [
     "name-changed",
-    "That authorization was started before an update changed how OpenBot signs you in to the app, so nothing was recorded. Press Connect on the app's page to start again.",
+    "That authorization was started before an update changed how Supabots signs you in to the app, so nothing was recorded. Press Connect on the app's page to start again.",
   ],
   [
     "not-permitted",
@@ -231,7 +231,7 @@ export const PERSONAL_AUTHORIZATION_NOTICES: ReadonlyMap<string, string> =
     ],
     [
       "not-recorded",
-      "Couldn't record that authorization, so nothing was saved. Start again from the app's page, or check OpenBot's logs if it keeps happening.",
+      "Couldn't record that authorization, so nothing was saved. Start again from the app's page, or check Supabots' logs if it keeps happening.",
     ],
   ]);
 
@@ -604,7 +604,7 @@ function RouteComponent() {
             {edition === "team"
               ? "Apps show up here once an admin turns them on."
               : edition === "personal"
-                ? "Apps show up here once OpenBot is set up to reach them."
+                ? "Apps show up here once Supabots is set up to reach them."
                 : "Apps show up here once they're turned on."}
           </PageEmpty>
         ) : (

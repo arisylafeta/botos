@@ -35,7 +35,7 @@ import {
  * answer a 503 problem (`computer_not_configured` and friends). Never a raw 404.
  */
 
-const NO_COMPUTER = "This OpenBot has no computer set up for its Bots.";
+const NO_COMPUTER = "This Supabots has no computer set up for its Bots.";
 
 const query = (c: V2Context) => new URL(c.req.url).searchParams;
 
@@ -152,7 +152,7 @@ export function createV2RecorderPublicRoutes(deps: V2Deps) {
   const unavailable = (c: V2Context) =>
     notAvailable(
       c,
-      "This OpenBot does not accept the Recorder.",
+      "This Supabots does not accept the Recorder.",
       "recorder_not_configured",
       503,
     );
@@ -396,7 +396,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
           fallback: (ctx) =>
             notAvailable(
               ctx,
-              "This OpenBot has no browser set up for people.",
+              "This Supabots has no browser set up for people.",
               "browser_not_configured",
               503,
             ),
@@ -410,7 +410,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
   const componentsUnavailable = (c: V2Context) =>
     notAvailable(
       c,
-      "This OpenBot does not keep a component catalogue.",
+      "This Supabots does not keep a component catalogue.",
       "components_not_configured",
       503,
     );
@@ -682,7 +682,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
   const noHost = (c: V2Context) =>
     notAvailable(
       c,
-      "Local computer access needs OpenBot Desktop.",
+      "Local computer access needs Supabots Desktop.",
       "host_access_not_configured",
       503,
     );
@@ -740,7 +740,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
   const noRecorder = (c: V2Context) =>
     notAvailable(
       c,
-      "This OpenBot does not accept the Recorder.",
+      "This Supabots does not accept the Recorder.",
       "recorder_not_configured",
       503,
     );
@@ -820,7 +820,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
   const noPasswords = (c: V2Context) =>
     notAvailable(
       c,
-      "This OpenBot has no password manager.",
+      "This Supabots has no password manager.",
       "password_manager_not_configured",
       503,
     );
@@ -1015,7 +1015,7 @@ export function createV2ComputerRoutes(deps: V2Deps) {
     if (!data.modelKey) {
       return notAvailable(
         c,
-        "This OpenBot's Bots do not read a model key from the vault.",
+        "This Supabots' Bots do not read a model key from the vault.",
         "model_key_not_configured",
         404,
       );

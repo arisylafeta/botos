@@ -154,7 +154,7 @@ function PageUpdate({ security }: { security: boolean }) {
       ) : (
         <>
           <Heading>{APP_UPDATE_SENTENCE}</Heading>
-          <Line>This page is from an older version of OpenBot.</Line>
+          <Line>This page is from an older version of Supabots.</Line>
         </>
       )}
       <Button className="mt-8 w-full" onClick={loadAgain} size="lg">
@@ -169,7 +169,7 @@ function ServerUpdate() {
   return (
     <>
       <Heading>{SERVER_UPDATE_SENTENCE}</Heading>
-      <Line>This OpenBot is on a release this page can't use yet.</Line>
+      <Line>This Supabots is on a release this page can't use yet.</Line>
       <Button
         className="mt-8 w-full"
         onClick={loadAgain}
@@ -206,8 +206,8 @@ function DesktopUpdate({
       </Heading>
       <Line>
         {minimum
-          ? `This OpenBot needs OpenBot Desktop ${minimum} or later.`
-          : "This OpenBot needs a newer OpenBot Desktop."}
+          ? `This Supabots needs Supabots Desktop ${minimum} or later.`
+          : "This Supabots needs a newer Supabots Desktop."}
       </Line>
       {offer.isLoading ? null : updatesItself ? (
         <Button

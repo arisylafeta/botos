@@ -45,7 +45,7 @@ import type { RecorderExtensionDeps } from "../recorder/wiring";
 import { personBrowserId, personBrowserInstallId } from "./person";
 
 /** What the person sees their OpenBot browser called in Settings, Browsers, and what its connection's trail names. */
-export const OPENBOT_BROWSER_LABEL = "OpenBot browser";
+export const OPENBOT_BROWSER_LABEL = "Supabots browser";
 
 /** Where people's browsers run here: the computers carry them as they carry Bots' (browser/host.ts). */
 export type BrowserComputers = {
@@ -255,14 +255,14 @@ const NARRATION_AHEAD_MS = 2 * 60_000;
 const NARRATION_BEHIND_MS = 10 * 60_000;
 
 const SENTENCES = {
-  unavailable: "This OpenBot cannot open a browser for you.",
+  unavailable: "This Supabots cannot open a browser for you.",
   notSetUp:
-    "Your browser can't open right now. Ask an admin to check OpenBot's setup.",
+    "Your browser can't open right now. Ask an admin to check Supabots' setup.",
   /** `notSetUp` where the person is the admin: nobody else to ask, and something they can do (OpenBot Desktop checks
    * its setup again as it starts, the Recorder included). Never "read the logs": every sentence is for the
    * person, as Desktop's own are. */
   notSetUpSingleUser:
-    "Your browser can't open right now. Quit OpenBot, open it again, and try once more.",
+    "Your browser can't open right now. Quit Supabots, open it again, and try once more.",
   tooMany:
     "Too many connection codes were asked for at once. Wait a few minutes and try again.",
   notConnected: "Your browser could not be connected. Try again.",
@@ -275,11 +275,11 @@ const SENTENCES = {
   /** `notAnswering` where the person runs OpenBot themselves: quitting OpenBot stops its computer, and the browser on
    * it, and opening it again starts both afresh. */
   notAnsweringSingleUser:
-    "Your browser isn't answering. If it doesn't come back soon, quit OpenBot and open it again.",
+    "Your browser isn't answering. If it doesn't come back soon, quit Supabots and open it again.",
   notWeb: "Only web addresses open here.",
   /** The profile is gone, and its row on the trail could not be written. */
   clearedNotFinished:
-    "Your browser was cleared, but OpenBot couldn't finish. Clear it again.",
+    "Your browser was cleared, but Supabots couldn't finish. Clear it again.",
   phraseTimes:
     "That phrase's times do not fit the recording, so it was not added.",
 } as const;
@@ -290,7 +290,7 @@ const SENTENCES = {
  * for the computer's own setup failures. The fourth end-to-end run showed sentences like this one on the Browser page.
  */
 const NO_ADDRESS =
-  "This OpenBot has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set OPENBOT_PUBLIC_URL to this OpenBot's https address.";
+  "This Supabots has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set OPENBOT_PUBLIC_URL to this Supabots' https address.";
 
 /** OpenBot did not get the computer's answer: 502 when nothing answered, 504 when it took too long to. */
 export class BrowserCallError extends Error {

@@ -346,7 +346,7 @@ export function SkillsSettingsPage({
 
       {shows("proposed") ? <LearningReview /> : null}
 
-      {/* Only where OpenBot can run a browser for this person. */}
+      {/* Only where Supabots can run a browser for this person. */}
       {browser.data?.available && shows("yours") ? (
         <PageSection title={TEACH_A_BOT}>
           <PageRows>
@@ -357,7 +357,7 @@ export function SkillsSettingsPage({
               <ItemContent>
                 <ItemTitle>Record a task</ItemTitle>
                 <ItemDescription>
-                  Show a Bot a task once in your browser, and OpenBot turns the
+                  Show a Bot a task once in your browser, and Supabots turns the
                   steps into a skill.
                 </ItemDescription>
               </ItemContent>
@@ -386,7 +386,7 @@ export function SkillsSettingsPage({
       <PageShell
         action={newSkill}
         className="@container"
-        description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what OpenBot proposes."
+        description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what Supabots proposes."
         title="Skills"
       >
         {showViews ? (

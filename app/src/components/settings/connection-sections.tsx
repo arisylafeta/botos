@@ -109,7 +109,7 @@ function SignOutRow({ host }: { host: string }) {
         <ItemContent>
           <ItemTitle>Sign out</ItemTitle>
           <ItemDescription className="line-clamp-none">
-            Sign out of this OpenBot on this computer.
+            Sign out of this Supabots on this computer.
           </ItemDescription>
         </ItemContent>
         <ItemActions>
@@ -123,8 +123,8 @@ function SignOutRow({ host }: { host: string }) {
           <DialogHeader>
             <DialogTitle>Sign out of {host}?</DialogTitle>
             <DialogDescription>
-              You'll sign in again in your browser the next time you use OpenBot
-              here. Your Bots and conversations stay as they are.
+              You'll sign in again in your browser the next time you use
+              Supabots here. Your Bots and conversations stay as they are.
             </DialogDescription>
           </DialogHeader>
           {signOut.error ? (
@@ -172,14 +172,14 @@ export function ConnectInsteadSection() {
             <IconDeviceLaptop className="size-4" />
           </RowMark>
           <ItemContent>
-            <ItemTitle>OpenBot runs on this computer</ItemTitle>
+            <ItemTitle>Supabots runs on this computer</ItemTitle>
             <ItemDescription className="line-clamp-none">
-              You can connect to an OpenBot your company runs instead.
+              You can connect to a Supabots server your company runs instead.
             </ItemDescription>
           </ItemContent>
           <ItemActions>
             <Button onClick={() => setOpen(true)} size="sm" variant="outline">
-              Connect to an OpenBot
+              Connect to Supabots
             </Button>
           </ItemActions>
         </Item>
@@ -187,11 +187,11 @@ export function ConnectInsteadSection() {
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Connect to an OpenBot instead?</DialogTitle>
+            <DialogTitle>Connect to a Supabots server instead?</DialogTitle>
             <DialogDescription>
-              OpenBot stops on this computer and setup opens, where you type the
-              address of the OpenBot to connect to. Nothing on this computer is
-              lost, and you can come back to it later.
+              Supabots stops on this computer and setup opens, where you type
+              the address of the Supabots to connect to. Nothing on this
+              computer is lost, and you can come back to it later.
             </DialogDescription>
           </DialogHeader>
           {change.error ? (
@@ -210,7 +210,7 @@ export function ConnectInsteadSection() {
               onClick={() => change.mutate()}
               size="sm"
             >
-              {leaving ? "Stopping OpenBot…" : "Stop and open setup"}
+              {leaving ? "Stopping Supabots…" : "Stop and open setup"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -231,9 +231,9 @@ function UseThisComputerRow({ host }: { host: string }) {
           <IconDeviceLaptop className="size-4" />
         </RowMark>
         <ItemContent>
-          <ItemTitle>Use OpenBot on this computer instead</ItemTitle>
+          <ItemTitle>Use Supabots on this computer instead</ItemTitle>
           <ItemDescription className="line-clamp-none">
-            Run every part of OpenBot on this computer.
+            Run every part of Supabots on this computer.
           </ItemDescription>
         </ItemContent>
         <ItemActions>
@@ -245,10 +245,10 @@ function UseThisComputerRow({ host }: { host: string }) {
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Use OpenBot on this computer instead?</DialogTitle>
+            <DialogTitle>Use Supabots on this computer instead?</DialogTitle>
             <DialogDescription>
               This signs you out of {host} and opens setup, where you choose
-              where OpenBot runs. Nothing on this computer is lost, and you can
+              where Supabots runs. Nothing on this computer is lost, and you can
               connect to {host} again later.
             </DialogDescription>
           </DialogHeader>

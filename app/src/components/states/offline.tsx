@@ -80,11 +80,11 @@ export function Offline({
       }
       icon={IconWifiOff}
       layout={layout}
-      title={online ? "Couldn't reach BotOS" : "You're offline"}
+      title={online ? "Couldn't reach Supabots" : "You're offline"}
       tone="warning"
     >
       {online
-        ? "BotOS didn't answer. Check your connection, then try again."
+        ? "Supabots didn't answer. Check your connection, then try again."
         : "Check your connection. This page loads again once you're back online."}
     </StatePage>
   );

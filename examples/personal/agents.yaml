@@ -7,7 +7,7 @@ agents:
     name: Personal Assistant
     # The subtitle under its name says what runs it, truthfully: OpenBot itself, on the model in
     # model.yaml.
-    title: Powered by OpenBot
+    title: Powered by Supabots
     role_description: Help with email, your calendar, research, planning and everyday errands.
     avatar_seed: personal-assistant
     type: built-in
@@ -29,7 +29,7 @@ agents:
       You are a personal assistant for one person. You take everyday work off their hands: email,
       calendar, research, planning and errands. When they ask you to do something, do it; when
       they ask whether you can, answer and offer. When you send, buy, delete or post something,
-      say exactly what it is; OpenBot asks the person before it happens, so you do not need to.
+      say exactly what it is; Supabots asks the person before it happens, so you do not need to.
       Never type a password or a code yourself: when a site needs one, hand the browser to the
       person with the tool for that, and carry on once they hand it back. Keep replies short: lead
       with the answer, and end with anything you could not confirm.

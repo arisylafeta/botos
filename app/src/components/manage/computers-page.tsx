@@ -208,11 +208,11 @@ export function ComputersPage({
    */
   const titleOf = (computer: ComputerProfile): string => {
     if (isOwnBrowser(computer)) {
-      if (personal) return "Your OpenBot browser";
+      if (personal) return "Your Supabots browser";
       const owner = computer.person?.name ?? computer.person?.email;
       return owner
-        ? `${owner}'s OpenBot browser`
-        : "A person's OpenBot browser";
+        ? `${owner}'s Supabots browser`
+        : "A person's Supabots browser";
     }
     // One person, so a row is one of their Bots.
     if (personal) return computer.botId ? nameFor(computer.botId) : "Computer";
@@ -306,7 +306,7 @@ export function ComputersPage({
         </InlineNotice>
       ) : null}
 
-      {/* On one Bot's page, folders only where they exist: inside OpenBot Desktop. */}
+      {/* On one Bot's page, folders only where they exist: inside Supabots Desktop. */}
       {agentId && hostAccess.data?.desktop === false ? null : (
         <HostFoldersSection
           connected={hostAccess.data?.connected ?? false}
@@ -365,7 +365,7 @@ export function ComputersPage({
               icon={IconDeviceDesktopOff}
               title="No computers for Bots"
             >
-              Bots can't browse or run commands on this OpenBot. Set up
+              Bots can't browse or run commands on this Supabots. Set up
               computers for Bots, and they show up here.
             </PageEmpty>
           ) : problem ? (
@@ -379,7 +379,7 @@ export function ComputersPage({
                   : "Couldn't load the computers"
               }
             >
-              Check that OpenBot is running, then try again.
+              Check that Supabots is running, then try again.
             </InlineNotice>
           ) : computers === null ? (
             <LoadingRows
@@ -585,7 +585,7 @@ export function ComputersPage({
           Stop browser closes a browser and keeps its sign-ins. Reset deletes a
           Bot's browser profile and signs it out of everything.{" "}
           {computers.some(isOwnBrowser)
-            ? "Clear browser data does the same for your OpenBot browser. "
+            ? "Clear browser data does the same for your Supabots browser. "
             : null}
           Each shows in{" "}
           <Link className="underline underline-offset-4" {...paths.audit()}>
@@ -683,7 +683,7 @@ function HostFoldersSection({
 
   return (
     <PageSection
-      description="Choose folders a Bot can read on this computer. The desktop app asks before each edit or command. Access ends when you stop OpenBot."
+      description="Choose folders a Bot can read on this computer. The desktop app asks before each edit or command. Access ends when you stop Supabots."
       title="Folders on this computer"
     >
       {problem ? (
@@ -707,11 +707,11 @@ function HostFoldersSection({
       ) : !desktop ? (
         <InlineNotice
           className="mt-3"
-          title="Needs OpenBot Desktop"
+          title="Needs Supabots Desktop"
           tone="info"
         >
-          This OpenBot isn't running in the desktop app. Use OpenBot Desktop to
-          let Bots read folders on this computer.
+          This Supabots isn't running in the desktop app. Use Supabots Desktop
+          to let Bots read folders on this computer.
         </InlineNotice>
       ) : botIds.length === 0 ? (
         <PageEmpty icon={IconBolt} title="No Bots yet">
@@ -914,11 +914,11 @@ function pendingSentence(
   if (personal) {
     switch (request.kind) {
       case "write_file":
-        return "A file change is waiting for you. OpenBot Desktop is asking you in a window.";
+        return "A file change is waiting for you. Supabots Desktop is asking you in a window.";
       case "run_command":
-        return "A command is waiting for you or still running. OpenBot Desktop asks you in a window.";
+        return "A command is waiting for you or still running. Supabots Desktop asks you in a window.";
       default:
-        return "Folder access is waiting for you. OpenBot Desktop is asking you in a window.";
+        return "Folder access is waiting for you. Supabots Desktop is asking you in a window.";
     }
   }
   const owner = ownerLabel(request);

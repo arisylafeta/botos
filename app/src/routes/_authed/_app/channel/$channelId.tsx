@@ -294,7 +294,7 @@ function ChannelBody({
     // While OpenBot can't be reached the wait has no end in sight, and the line above already says why.
     return waitingForOpenBot ? (
       <p className="p-8 text-sm text-muted-foreground">
-        This conversation will show here when OpenBot answers.
+        This conversation will show here when Supabots answers.
       </p>
     ) : (
       <PendingChannelShell agentId={listedAgentId} />

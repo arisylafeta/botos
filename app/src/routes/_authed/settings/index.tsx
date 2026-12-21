@@ -49,7 +49,7 @@ function RouteComponent() {
    */
   return (
     <PageShell
-      description="Set your name, how OpenBot looks, and the instructions every Bot follows."
+      description="Set your name, how Supabots looks, and the instructions every Bot follows."
       title="General"
     >
       {/*
@@ -63,9 +63,9 @@ function RouteComponent() {
           <StandingInstructionsRow />
         </PageRows>
       </PageSection>
-      {/* Only in OpenBot Desktop, which holds the AI connection and changes it in its own window. */}
+      {/* Only in Supabots Desktop, which holds the AI connection and changes it in its own window. */}
       <AiModelSection />
-      {/* Only in OpenBot Desktop, which sends usage data and keeps this choice. */}
+      {/* Only in Supabots Desktop, which sends usage data and keeps this choice. */}
       <UsageDataSection />
       <PageSection title="Appearance">
         <PageRows>
@@ -139,7 +139,7 @@ function RouteComponent() {
           ))}
         </PageRows>
       </PageSection>
-      {/* Last: OpenBot itself rather than this person's OpenBot. Gone when the deployment says so. */}
+      {/* Last: Supabots itself rather than this person's Supabots. Gone when the deployment says so. */}
       <StarOnGitHubSection />
     </PageShell>
   );

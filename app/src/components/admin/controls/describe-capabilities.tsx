@@ -226,7 +226,7 @@ function activityWords(
 ): string | null {
   if (!loses(capability)) return null;
   if (unmapped.has(capability.capability))
-    return "OpenBot doesn't record its use.";
+    return "Supabots doesn't record its use.";
   const activity = capability.activity;
   if (!activity) return null;
   if (activity.count === 0) return `Not used in the last ${days} days.`;
@@ -310,7 +310,7 @@ export function PermissionsPreview({
           <p className="font-medium text-sm">{previewHeadline(data.counts)}</p>
           <FieldDescription className="mt-1">
             Worked out for all {plural(data.counts.people, "person", "people")}{" "}
-            with the rule OpenBot enforces.
+            with the rule Supabots enforces.
             {data.counts.unchanged > 0
               ? ` ${plural(data.counts.unchanged, "person isn't", "people aren't")} affected.`
               : ""}
@@ -397,7 +397,7 @@ export function PermissionsPreview({
         ) : null}
         {data.activity.unmapped.length > 0 ? (
           <FieldDescription>
-            OpenBot doesn't record use of{" "}
+            Supabots doesn't record use of{" "}
             {data.activity.unmapped.map((entry) => entry.title).join(", ")}, so
             recent use isn't shown for it.
           </FieldDescription>

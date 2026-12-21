@@ -202,7 +202,7 @@ export function ThisBrowser({
               <IconBrowser stroke={1.75} />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>OpenBot Recorder</ItemTitle>
+              <ItemTitle>Supabots Recorder</ItemTitle>
               {/* Connected is the row's state, said once, as its pill. */}
               {connected ? null : (
                 <ItemDescription className="line-clamp-none">
@@ -266,17 +266,18 @@ function describe(
   connected: boolean,
   attempt: Attempt,
 ): string {
-  if (!detected) return "The OpenBot Recorder isn't installed in this browser.";
+  if (!detected)
+    return "The Supabots Recorder isn't installed in this browser.";
   if (connected) return "Connected";
   switch (attempt.state) {
     case "awaiting":
-      return "Confirm in the OpenBot Recorder tab that opened.";
+      return "Confirm in the Supabots Recorder tab that opened.";
     case "expired":
       return "The request expired. Try again.";
     case "cancelled":
-      return "You cancelled in the OpenBot Recorder tab. Nothing was connected.";
+      return "You cancelled in the Supabots Recorder tab. Nothing was connected.";
     case "closed":
-      return "The OpenBot Recorder tab closed before you confirmed. Nothing was connected.";
+      return "The Supabots Recorder tab closed before you confirmed. Nothing was connected.";
     case "failed":
       return attempt.message;
     default:

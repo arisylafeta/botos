@@ -21,9 +21,9 @@ const TOKEN = `obr_${"a".repeat(43)}`;
 const SECOND_TOKEN = `obr_${"b".repeat(43)}`;
 const STRANGER_TOKEN = `obr_${"c".repeat(43)}`;
 const SIGNED_OUT_SENTENCE =
-  "This browser is no longer connected to OpenBot. Connect it again.";
+  "This browser is no longer connected to Supabots. Connect it again.";
 const ORGANIZATION_SENTENCE =
-  "Your organization sign-in ended. Connect this browser to OpenBot again.";
+  "Your organization sign-in ended. Connect this browser to Supabots again.";
 
 type Refusal = Parameters<RecorderRefusalSink>[0];
 type UserRow = {

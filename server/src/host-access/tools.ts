@@ -53,6 +53,7 @@ function resultText(result: unknown): string {
  * server. Exported for the test that holds the two sides together.
  */
 export const DENIED_ON_DESKTOP: ReadonlySet<string> = new Set([
+  "Declined in Supabots Desktop.",
   "Declined in OpenBot Desktop.",
   "The local owner denied this operation.",
 ]);
@@ -181,8 +182,8 @@ async function answer(
  */
 export function noFolders(): string {
   return currentEdition() === "personal"
-    ? "This Bot has no folders it can read right now. Folder access ends when you stop OpenBot. To give it a folder, use Choose folder in Settings → Computer."
-    : "This Bot has no folders it can read right now. Folder access ends when OpenBot stops. An admin gives a Bot a folder with Choose folder in Admin → Computers.";
+    ? "This Bot has no folders it can read right now. Folder access ends when you stop Supabots. To give it a folder, use Choose folder in Settings → Computer."
+    : "This Bot has no folders it can read right now. Folder access ends when Supabots stops. An admin gives a Bot a folder with Choose folder in Admin → Computers.";
 }
 
 export function hostAccessTools(options: {

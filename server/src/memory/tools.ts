@@ -57,10 +57,12 @@ export class PersonalMemoryMiddleware extends Middleware {
             ],
             context: [
               ...input.context.filter(
-                (entry) => entry.description !== "OpenBot personal memory",
+                (entry) =>
+                  entry.description !== "Supabots personal memory" &&
+                  entry.description !== "OpenBot personal memory",
               ),
               ...(content
-                ? [{ description: "OpenBot personal memory", value: content }]
+                ? [{ description: "Supabots personal memory", value: content }]
                 : []),
             ],
           },

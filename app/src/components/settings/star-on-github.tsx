@@ -38,16 +38,16 @@ export function StarOnGitHubSection() {
   if (capabilities?.edition !== "personal") return null;
 
   return (
-    <PageSection title="OpenBot">
+    <PageSection title="Supabots">
       <PageRows>
         <Item size="sm">
           <ItemMedia variant="icon">
             <IconStar />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle>Star OpenBot on GitHub</ItemTitle>
+            <ItemTitle>Star Supabots on GitHub</ItemTitle>
             <ItemDescription>
-              OpenBot is open source. A star helps us keep making it better.
+              Supabots is open source. A star helps us keep making it better.
             </ItemDescription>
           </ItemContent>
           <ItemActions>

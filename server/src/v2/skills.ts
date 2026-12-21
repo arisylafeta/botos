@@ -373,11 +373,11 @@ function parseGrantId(grantId: string): {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-const APPS_UNCONFIGURED = "Apps aren't set up on this OpenBot.";
+const APPS_UNCONFIGURED = "Apps aren't set up on this Supabots.";
 const SHARED_UNCONFIGURED =
-  "Shared app accounts aren't set up on this OpenBot.";
+  "Shared app accounts aren't set up on this Supabots.";
 const TEAMS_UNAVAILABLE =
-  "Teams aren't available in this edition of OpenBot, so nothing can be granted to one.";
+  "Teams aren't available in this edition of Supabots, so nothing can be granted to one.";
 
 export function createV2SkillRoutes(deps: V2Deps) {
   const routes = new Hono<{ Variables: V2Variables }>();
@@ -681,7 +681,7 @@ export function createV2SkillRoutes(deps: V2Deps) {
     } else if (source === "directory") {
       return notAvailable(
         c,
-        "The wider app directory isn't set up on this OpenBot.",
+        "The wider app directory isn't set up on this Supabots.",
         "directory_unavailable",
         503,
       );

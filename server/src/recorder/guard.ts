@@ -249,8 +249,8 @@ export function createRequireRecorder(
       {
         error:
           reason === "organization"
-            ? "Your organization sign-in ended. Connect this browser to OpenBot again."
-            : "This browser is no longer connected to OpenBot. Connect it again.",
+            ? "Your organization sign-in ended. Connect this browser to Supabots again."
+            : "This browser is no longer connected to Supabots. Connect it again.",
         code: RECORDER_SIGNED_OUT,
         reason:
           reason === "removed"

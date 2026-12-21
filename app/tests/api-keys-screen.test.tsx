@@ -337,7 +337,7 @@ test("an OpenBot with no sign-in says it has no API keys, in a sentence and not 
   );
   const view = draw();
 
-  await view.findByText("API keys aren't available on this OpenBot");
+  await view.findByText("API keys aren't available on this Supabots");
   expect(view.queryByRole("alert")).toBeNull();
   expect(view.queryByRole("button", { name: "Create key" })).toBeNull();
 });
@@ -368,7 +368,7 @@ test("refused for not being signed in on the web, in a browser it says where to 
   );
   const view = draw();
 
-  await view.findByText("Create API keys from OpenBot in your browser.");
+  await view.findByText("Create API keys from Supabots in your browser.");
   expect(view.queryByRole("alert")).toBeNull();
   expect(view.queryByRole("button", { name: "Create key" })).toBeNull();
   expect(view.queryByRole("button", { name: "Open in browser" })).toBeNull();
@@ -397,7 +397,7 @@ test("refused in OpenBot Desktop, a link opens this page at the OpenBot it is co
   );
   const view = draw();
 
-  await view.findByText("Create API keys from OpenBot in your browser.");
+  await view.findByText("Create API keys from Supabots in your browser.");
   // A link for a new tab, which the desktop window hands to the person's own browser. Its address
   // is the OpenBot's own, never the window's, which only the desktop app can use.
   const link = await view.findByRole("button", { name: "Open in browser" });

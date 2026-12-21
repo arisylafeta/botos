@@ -15,7 +15,7 @@ installSheen();
 const rootElement = document.getElementById("root");
 
 if (!rootElement) {
-  throw new Error("OpenBot could not find the application root element.");
+  throw new Error("Supabots could not find the application root element.");
 }
 
 createRoot(rootElement).render(

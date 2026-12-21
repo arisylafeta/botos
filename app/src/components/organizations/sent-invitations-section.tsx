@@ -275,7 +275,7 @@ function InviteDialog({
             <DialogHeader>
               <DialogTitle>Invite to {organization.name}</DialogTitle>
               <DialogDescription>
-                They see the invitation in OpenBot when they sign in with this
+                They see the invitation in Supabots when they sign in with this
                 address. It lasts 7 days.
               </DialogDescription>
             </DialogHeader>

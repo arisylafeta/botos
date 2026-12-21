@@ -87,14 +87,14 @@ export const ALWAYS_ON_REFUSAL = "Routines are always on, for every Bot.";
 
 /** What the personal edition's server answers when somebody tries to take an app from one Bot. */
 export const EVERY_BOT_REFUSAL =
-  "In OpenBot Personal every Bot can use every app you connect. Turn the app off to take it from all of them.";
+  "In Supabots Personal every Bot can use every app you connect. Turn the app off to take it from all of them.";
 
 /**
  * What the personal edition's server answers when somebody tries to stop one Bot asking another.
  * Every Bot there is the one person's, so each can ask the others (see `botsReachableFrom`).
  */
 export const EVERY_BOT_ASKS_REFUSAL =
-  "In OpenBot Personal every Bot can ask your other Bots for help.";
+  "In Supabots Personal every Bot can ask your other Bots for help.";
 
 /**
  * Gives Bots every tool of these apps they don't hold yet. Writes nothing when they hold them all,
@@ -358,11 +358,11 @@ export function startPersonalDefaultApps(
       const waiting = await ensurePersonalDefaultApps(store, deps, memory);
       if (waiting.length === 0) return;
       warnOnce(
-        `${waiting.join(", ")} could not list its tools, so web search is not ready yet. OpenBot will keep trying.`,
+        `${waiting.join(", ")} could not list its tools, so web search is not ready yet. Supabots will keep trying.`,
       );
     } catch (error) {
       warnOnce(
-        `OpenBot could not turn on its default apps (${reasonWithoutStatement(error)}). It will keep trying.`,
+        `Supabots could not turn on its default apps (${reasonWithoutStatement(error)}). It will keep trying.`,
       );
     }
     if (stopped) return;

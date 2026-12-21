@@ -333,7 +333,7 @@ test("a plan that needs signing in again is said as that, not as a broken stream
   )(context());
   expect(answer.stopReason).toBe("error");
   expect(answer.errorMessage).toContain(
-    "The model plan OpenBot is signed in to needs signing in again.",
+    "The model plan Supabots is signed in to needs signing in again.",
   );
 });
 
@@ -362,13 +362,13 @@ test("a failed run says why, from what reached OpenBot while it ran", async () =
   // What the live check met: the agent's every call failed with "Connection error." and none
   // reached OpenBot.
   expect(runFailure(run, record())).toBe(
-    "Learning couldn't reach OpenBot to use your model plan. Quit OpenBot and open it again, then choose Learn now.",
+    "Learning couldn't reach Supabots to use your model plan. Quit Supabots and open it again, then choose Learn now.",
   );
   expect(runFailure(run, record("answered", "sign-in"))).toBe(
-    "Your model plan needs signing in again. Sign in to it in OpenBot, then choose Learn now.",
+    "Your model plan needs signing in again. Sign in to it in Supabots, then choose Learn now.",
   );
   expect(runFailure(run, record("refused"))).toBe(
-    "Learning couldn't sign in to OpenBot. Quit OpenBot and open it again, then choose Learn now.",
+    "Learning couldn't sign in to Supabots. Quit Supabots and open it again, then choose Learn now.",
   );
   expect(runFailure(run, record("unanswered"))).toBe(
     "Your model plan didn't answer Learning. Try Learn now again in a few minutes.",
@@ -378,7 +378,7 @@ test("a failed run says why, from what reached OpenBot while it ran", async () =
     Date.parse("2026-11-08T09:00:00.000Z"),
   );
   earlier.record("sign-in");
-  expect(runFailure(run, earlier)).toContain("couldn't reach OpenBot");
+  expect(runFailure(run, earlier)).toContain("couldn't reach Supabots");
 
   // On a key, Learning never calls OpenBot.
   expect(runFailure(run)).toBe(

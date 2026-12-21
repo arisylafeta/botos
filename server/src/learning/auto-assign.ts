@@ -235,7 +235,7 @@ export function runtimeKeyClient(
   _wsUrl?: string,
 ): IntelligenceClientLike {
   const unavailable = async () => {
-    throw new Error("CopilotKit Intelligence is disabled in BotOS.");
+    throw new Error("CopilotKit Intelligence is disabled in Supabots.");
   };
   return {
     getRuntimeEntitlements: async () => ({ status: "not_configured" }),
@@ -374,7 +374,7 @@ export function createLearningAutoAssign(options: {
 
   const instructions =
     options.instructions ??
-    `Run bun scripts/setup-learning.ts, or create a container with ID "${containerId}" in the backend dashboard; OpenBot assigns it within ${Math.round((options.retryMs ?? RETRY_MS) / 60_000)} minutes.`;
+    `Run bun scripts/setup-learning.ts, or create a container with ID "${containerId}" in the backend dashboard; Supabots assigns it within ${Math.round((options.retryMs ?? RETRY_MS) / 60_000)} minutes.`;
   /** Whether this process already tried `create`: once at boot, again only when Admin asks. */
   let createTried = false;
   let createError: string | undefined;
@@ -429,7 +429,7 @@ export function createLearningAutoAssign(options: {
   const sayUnavailable = () =>
     once("unavailable", {
       message:
-        "Intelligence could not be asked about the Learning container. OpenBot tries again.",
+        "Intelligence could not be asked about the Learning container. Supabots tries again.",
     });
 
   const absent = (): LearningAutoAssignState => ({
@@ -455,7 +455,7 @@ export function createLearningAutoAssign(options: {
     once("configured_absent", {
       containerId: target.containerId,
       variable: "CPK_INTELLIGENCE_LEARNING_CONTAINER_ID",
-      message: `CPK_INTELLIGENCE_LEARNING_CONTAINER_ID is "${target.containerId}", but this Intelligence has no Learning container with that ID, so OpenBot ignores it${options.enabled ? ` and assigns "${containerId}" instead` : ""}. Remove it from the environment, or set it to a container this Intelligence has.`,
+      message: `CPK_INTELLIGENCE_LEARNING_CONTAINER_ID is "${target.containerId}", but this Intelligence has no Learning container with that ID, so Supabots ignores it${options.enabled ? ` and assigns "${containerId}" instead` : ""}. Remove it from the environment, or set it to a container this Intelligence has.`,
     });
     return "forgotten";
   };
@@ -482,7 +482,7 @@ export function createLearningAutoAssign(options: {
     options.store.setAside(saved.containerId);
     once("saved_absent", {
       containerId: saved.containerId,
-      message: `The saved default Learning container is "${saved.containerId}", but this Intelligence has no Learning container with that ID, so OpenBot ignores it here${options.enabled ? ` and uses "${containerId}" instead` : ""}. The saved choice is kept, for an Intelligence that has it. Saving another default container replaces it.`,
+      message: `The saved default Learning container is "${saved.containerId}", but this Intelligence has no Learning container with that ID, so Supabots ignores it here${options.enabled ? ` and uses "${containerId}" instead` : ""}. The saved choice is kept, for an Intelligence that has it. Saving another default container replaces it.`,
     });
     return { checked: "set_aside", containerId: saved.containerId };
   };
@@ -535,7 +535,7 @@ export function createLearningAutoAssign(options: {
     if (found === "learning_off") {
       once("learning_off", {
         message:
-          "Learning is switched off in this Intelligence, so Automatic Learning collects nothing. Turn it on in Intelligence (learning.enabled in its Helm chart); OpenBot checks again.",
+          "Learning is switched off in this Intelligence, so Automatic Learning collects nothing. Turn it on in Intelligence (learning.enabled in its Helm chart); Supabots checks again.",
       });
       return { state: "learning_off" };
     }
@@ -586,7 +586,7 @@ export function createLearningAutoAssign(options: {
         once("error", {
           errorType: error instanceof Error ? error.name : typeof error,
           message:
-            "Automatic Learning container assignment failed. OpenBot tries again.",
+            "Automatic Learning container assignment failed. Supabots tries again.",
         });
         return { state: "unavailable" } as LearningAutoAssignState;
       })

@@ -71,7 +71,7 @@ export async function connectAi({
         desktopProblem =
           error instanceof Error
             ? error.message
-            : "OpenBot Desktop couldn't finish the switch.";
+            : "Supabots Desktop couldn't finish the switch.";
       }
     }
     return { connection, desktopProblem };

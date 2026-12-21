@@ -132,7 +132,7 @@ export function transientAnswer(answer: {
 function saysItWasTried(error: unknown, tries: number): unknown {
   if (error instanceof Error) {
     try {
-      error.message = `${error.message.trim().replace(/\.?$/, ".")} OpenBot tried it ${tries} times over a few seconds and it failed each time.`;
+      error.message = `${error.message.trim().replace(/\.?$/, ".")} Supabots tried it ${tries} times over a few seconds and it failed each time.`;
     } catch {
       // A message that cannot be written is given back as it was.
     }

@@ -85,7 +85,7 @@ export function WhyButton({ event }: { event: AuditEvent }) {
           <DialogHeader>
             <DialogTitle>Why did this happen?</DialogTitle>
             <DialogDescription>
-              Each of OpenBot's controls, asked about this event's own facts
+              Each of Supabots' controls, asked about this event's own facts
               with today's settings.
             </DialogDescription>
           </DialogHeader>

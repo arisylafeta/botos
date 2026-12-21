@@ -387,7 +387,7 @@ function RouteComponent() {
               // Said out loud: a message that silently reaches somebody you did not choose is the
               // kind of surprise that costs trust the first time it happens.
               <>
-                OpenBot picks the right Bot. Type{" "}
+                Supabots picks the right Bot. Type{" "}
                 <kbd className="liquid-inset rounded-xs px-1 py-0.5 font-mono text-foreground/80">
                   @
                 </kbd>{" "}

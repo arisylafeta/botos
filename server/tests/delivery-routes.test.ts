@@ -277,7 +277,7 @@ test("a link code binds the verified sender to the challenge's own scope", async
 });
 const IDENTITY_CODE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const EXPIRED =
-  "That link code expired, was already used, or is for another app. Create a new one in OpenBot.";
+  "That link code expired, was already used, or is for another app. Create a new one in Supabots.";
 function identityFixture(
   outcome?: "linked" | "conflict" | "invalid",
   live = true,
@@ -325,12 +325,12 @@ test("an identity code from a Slack sender is redeemed through the adapter", asy
     ...linkMessage(IDENTITY_CODE),
   });
   expect(said(result.events)).toBe(
-    "Linked your Slack account to OpenBot. You can see it under Connections.",
+    "Linked your Slack account to Supabots. You can see it under Connections.",
   );
   expect(redeemed).toEqual([[IDENTITY_CODE, { teamId: "T1", userId: "U1" }]]);
 });
 const CANCELLED =
-  "That code was posted where others could see it, so I cancelled it. Create a new one in OpenBot and send it to me in a direct message.";
+  "That code was posted where others could see it, so I cancelled it. Create a new one in Supabots and send it to me in a direct message.";
 test("an identity code sent where others can read it is cancelled, never redeemed", async () => {
   for (const conversation of [{ id: "C0123456789", kind: "channel" }, null]) {
     const { f, redeemed, discarded } = identityFixture("linked");
@@ -552,7 +552,7 @@ test("an identity code conflict gets the already-linked reply", async () => {
     ...linkMessage(IDENTITY_CODE),
   });
   expect(said(result.events)).toBe(
-    "This Slack account is already linked to another OpenBot user.",
+    "This Slack account is already linked to another Supabots user.",
   );
 });
 test("an invalid identity code gets the expired reply", async () => {

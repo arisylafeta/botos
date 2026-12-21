@@ -280,19 +280,19 @@ export function learningNextWords(
     return {
       heading: `Saved “${title}”`,
       sentence:
-        "Your recording is kept. OpenBot learns a skill from it once Learning can run.",
+        "Your recording is kept. Supabots learns a skill from it once Learning can run.",
     };
   if (!canReview)
     return {
       heading: `Saved “${title}”`,
       sentence:
-        "OpenBot learns a skill from it, and an admin reviews it. Once it's approved, ask any Bot to do it.",
+        "Supabots learns a skill from it, and an admin reviews it. Once it's approved, ask any Bot to do it.",
     };
   return {
     heading: `Saved “${title}”`,
     sentence: autoApprove
-      ? "OpenBot learns a skill from it, and you'll find it on the Skills page. Once it's learned, ask any Bot to do it."
-      : "OpenBot learns a skill from it, and you'll see it on the Skills page to review. Once you approve it, ask any Bot to do it.",
+      ? "Supabots learns a skill from it, and you'll find it on the Skills page. Once it's learned, ask any Bot to do it."
+      : "Supabots learns a skill from it, and you'll see it on the Skills page to review. Once you approve it, ask any Bot to do it.",
   };
 }
 

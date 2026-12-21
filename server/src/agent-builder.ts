@@ -262,7 +262,7 @@ function identityGuidance(
 ): string {
   const subtitle = title?.trim();
   return [
-    `You are ${name}, a Bot in OpenBot.`,
+    `You are ${name}, a Bot in Supabots.`,
     ...(subtitle ? [/[.!?]$/.test(subtitle) ? subtitle : `${subtitle}.`] : []),
     selfAddressGuidance(name),
     ...(framework ? [frameworkGuidance(framework)] : []),
@@ -357,7 +357,7 @@ export function onOpenBotRunner(agent: RegisteredAgent): RegisteredAgent {
     name: agent.name,
     type: "built_in",
     systemPrompt: agent.standingMessage.content,
-    framework: "BotOS",
+    framework: "Supabots",
   };
 }
 

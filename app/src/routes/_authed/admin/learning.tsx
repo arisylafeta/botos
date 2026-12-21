@@ -173,7 +173,7 @@ function automaticMessage(
     settings.defaultTarget?.containerId === automatic.containerId
   )
     return own === null
-      ? `OpenBot assigned this project's "${automatic.containerId}" container automatically. You can change it here.`
+      ? `Supabots assigned this project's "${automatic.containerId}" container automatically. You can change it here.`
       : `${organization ? `Bots in ${organization}` : "Bots"} learn into this organization's default container. You can change it here.`;
   if (automatic.state === "absent")
     return own === null
@@ -184,7 +184,7 @@ function automaticMessage(
   if (automatic.state === "learning_off")
     return "Learning is switched off in the backend. Nothing is collected until it's turned on there.";
   if (automatic.state === "unavailable")
-    return "Couldn't reach the backend to find this project's Learning container. OpenBot will try again.";
+    return "Couldn't reach the backend to find this project's Learning container. Supabots will try again.";
   return undefined;
 }
 
@@ -521,7 +521,7 @@ export function LearningPage() {
   return (
     <PageShell
       title="Automatic learning"
-      description="Learn from finished conversations, review the skills OpenBot proposes, and give published skills to Bots."
+      description="Learn from finished conversations, review the skills Supabots proposes, and give published skills to Bots."
     >
       {/*
        * Four tabs with their full names are wider than a phone, so a phone gets the set with the
@@ -586,7 +586,7 @@ export function LearningPage() {
                     <ItemTitle>Automatic learning</ItemTitle>
                     <ItemDescription className="line-clamp-none">
                       {settings.enabled
-                        ? "OpenBot learns from finished conversations and delivers published skills."
+                        ? "Supabots learns from finished conversations and delivers published skills."
                         : "Off. Settings and conversation assignments are kept."}
                     </ItemDescription>
                   </ItemContent>
@@ -605,7 +605,7 @@ export function LearningPage() {
               <PageSection
                 description={
                   own === null
-                    ? "Where Bots learn unless they have a container of their own. It must already exist in the same project. Until you save here, OpenBot uses that project's openbot container."
+                    ? "Where Bots learn unless they have a container of their own. It must already exist in the same project. Until you save here, Supabots uses that project's openbot container."
                     : "Where Bots learn unless they have a container of their own. Until you choose another, it is this organization's default container."
                 }
                 title="Default container"
@@ -1079,12 +1079,12 @@ function ProposedSkills({ agentId }: { agentId?: string }) {
         </InlineNotice>
       ) : !containerId ? (
         <PageEmpty icon={IconSparkles} title="No container">
-          Choose a container under Participation to see the skills OpenBot
+          Choose a container under Participation to see the skills Supabots
           proposes for it.
         </PageEmpty>
       ) : proposals.data.proposals.length === 0 ? (
         <PageEmpty icon={IconSparkles} title="No proposed skills yet">
-          OpenBot proposes skills once it has learned from finished
+          Supabots proposes skills once it has learned from finished
           conversations. Learn now starts it.
         </PageEmpty>
       ) : (
@@ -1373,7 +1373,7 @@ function PublishedSkills({ agentId }: { agentId?: string }) {
 function LearningPageInEveryEdition() {
   return (
     <TeamPage
-      description="Learn from finished conversations, review the skills OpenBot proposes, and give published skills to Bots."
+      description="Learn from finished conversations, review the skills Supabots proposes, and give published skills to Bots."
       more={<YourOwnLearning />}
       title="Automatic learning"
     >

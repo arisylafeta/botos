@@ -44,15 +44,15 @@ export function UsageDataSection() {
             <ItemTitle>Share usage data</ItemTitle>
             <ItemDescription className="line-clamp-none">
               {offByEnvironment
-                ? "Turned off on this computer. OpenBot sends no usage data."
-                : "OpenBot sends usage data, linked to your OpenBot account. It never sends your conversations, files or keys. Changes apply the next time OpenBot starts."}{" "}
+                ? "Turned off on this computer. Supabots sends no usage data."
+                : "Supabots sends usage data, linked to your Supabots account. It never sends your conversations, files or keys. Changes apply the next time Supabots starts."}{" "}
               <a
                 className="underline underline-offset-2 hover:text-foreground"
                 href={USAGE_DATA_DOC}
                 rel="noopener noreferrer"
                 target="_blank"
               >
-                What OpenBot sends
+                What Supabots sends
               </a>
             </ItemDescription>
             {change.error ? (

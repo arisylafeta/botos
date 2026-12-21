@@ -151,10 +151,10 @@ function DescribeTeamRulesPage() {
                   // No rules says so itself, with the model's reason.
                   written.rules.length === 0
                     ? ""
-                    : "These rules don't check, so OpenBot won't save them."
+                    : "These rules don't check, so Supabots won't save them."
                 }
                 heading="What these rules do"
-                passed="Checks. Every rule matches tools and Bots this OpenBot has."
+                passed="Checks. Every rule matches tools and Bots this Supabots has."
                 warning={written.warning}
               />
             ) : null}

@@ -199,7 +199,7 @@ export function createPersonalLearningSpaces(deps: {
         const name = (await deps.nameFor?.(userId).catch(() => null))?.trim();
         const result = await create({
           id: containerId,
-          name: `OpenBot: ${name || containerId}`.slice(0, 255),
+          name: `Supabots: ${name || containerId}`.slice(0, 255),
         });
         if (result === "skipped") return false;
         // A key that can answer and still cannot see it means the credential made it in another project.

@@ -204,7 +204,7 @@ export function createComponentRoutes(
         "component.description_updated",
         name,
         {
-          note: "Its description follows this version of OpenBot. Nobody had edited it here.",
+          note: "Its description follows this version of Supabots. Nobody had edited it here.",
         },
         DEPLOYMENT_INITIATOR,
       );
@@ -235,7 +235,7 @@ export function createComponentRoutes(
             name,
             {
               functions: given,
-              note: "Given by OpenBot Personal, where everything it reads is yours.",
+              note: "Given by Supabots Personal, where everything it reads is yours.",
             },
             DEPLOYMENT_INITIATOR,
           );

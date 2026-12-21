@@ -80,18 +80,20 @@ function renderGeneral() {
   );
 }
 
-test("Share usage data says what is sent and when a change applies, and links what OpenBot sends", async () => {
+test("Share usage data says what is sent and when a change applies, and links what Supabots sends", async () => {
   const view = renderGeneral();
   await view.findByRole("heading", { name: "Privacy" });
   const toggle = view.getByRole("switch", { name: "Share usage data" });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   expect(
     view.getByText(
-      /It never sends your conversations, files or keys\. Changes apply the next time OpenBot starts\./,
+      /It never sends your conversations, files or keys\. Changes apply the next time Supabots starts\./,
     ),
   ).toBeTruthy();
   expect(
-    view.getByRole("link", { name: "What OpenBot sends" }).getAttribute("href"),
+    view
+      .getByRole("link", { name: "What Supabots sends" })
+      .getAttribute("href"),
   ).toBe(
     "https://github.com/CopilotKit/OpenBot/blob/main/desktop/TELEMETRY.md",
   );

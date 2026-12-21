@@ -326,13 +326,13 @@ const PERSON_REFUSALS: Record<
       "That goal is complete, so a routine can't run it. Choose another one.",
     // The time zone is the browser's own, and New routine has nothing to choose it with.
     unknown_timezone:
-      "Your browser's time zone isn't one OpenBot knows. Ask your Bot to set this up instead.",
+      "Your browser's time zone isn't one Supabots knows. Ask your Bot to set this up instead.",
   },
   enable: {
     goal_complete:
       "Its goal is complete, so this schedule can't be switched on. To do it again, make a new routine.",
     unknown_timezone:
-      "This routine's time zone isn't one OpenBot knows. Ask its Bot to change its schedule.",
+      "This routine's time zone isn't one Supabots knows. Ask its Bot to change its schedule.",
   },
   run: {},
   runs: {},
