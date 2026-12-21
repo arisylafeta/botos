@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AbstractAgent, EventType } from "@ag-ui/client";
 import { and, eq, inArray } from "drizzle-orm";
 import { of } from "rxjs";
+import { InMemoryRunHub } from "../src/chat/stream-bus";
 import { createDatabase } from "../src/db/client";
 import { agents, users } from "../src/db/schema/core";
 import { responsibilityRuns } from "../src/db/schema/responsibilities";
@@ -136,16 +137,13 @@ const chatStore = {
   finishRunCas: async () => true,
 };
 
-const chatStreamBus = {
-  publish: async () => {},
-  subscribe: () => () => {},
-};
+const chatStreamBus = new InMemoryRunHub();
 
 const engine = createServerResponsibilityEngine({
   database,
   responsibilityStore: store,
   chatStore: chatStore as never,
-  chatStreamBus: chatStreamBus as never,
+  chatStreamBus,
   chatWorkerId: `${prefix}-worker`,
   componentCatalog: { names: new Set(), toolsForTurn: async () => [] },
   buildAgentFor: async () => new Agent({ agentId: botId }),
