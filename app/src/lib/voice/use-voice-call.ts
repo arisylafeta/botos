@@ -6,14 +6,35 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { queryClient } from "@/query-client";
 import { saveVoiceSession } from "./archive";
-import { connectVoice, voiceSupported } from "./connection";
+import { voiceSupported } from "./connection";
 import { connectLiveVoice, fetchLiveVoiceConfig } from "./live";
 import { LiveVoiceWidgetSession, type VoiceCallSession } from "./live-session";
 import { voiceCallOwner } from "./outbox";
-import { VoiceSession } from "./session";
+import type { VoiceState } from "./session";
+
+const INERT_VOICE_STATE: VoiceState = {
+  phase: "idle",
+  muted: false,
+  listening: false,
+  speaking: false,
+  working: false,
+  seconds: 0,
+  transcript: "",
+  reply: "",
+  threadSyncVersion: 0,
+};
+
+const noop = () => {};
+
+const INERT_VOICE_SESSION: VoiceCallSession = {
+  getSnapshot: () => INERT_VOICE_STATE,
+  subscribe: () => noop,
+  start: async () => {},
+  end: noop,
+  mute: noop,
+};
 
 export function useVoiceCall(options: {
   channelId: string;
@@ -26,7 +47,6 @@ export function useVoiceCall(options: {
   const callbacks = useRef(options);
   const ownerId = useRef(voiceCallOwner());
   callbacks.current = options;
-  const { data } = useQuery(deploymentCapabilitiesQueryOptions(), queryClient);
   const { data: liveConfig } = useQuery(
     {
       queryKey: ["voice", "live", "config"] as const,
@@ -36,24 +56,14 @@ export function useVoiceCall(options: {
     queryClient,
   );
   const liveBotId = liveConfig?.enabled === true ? options.botId : undefined;
-  const available = data?.voice === true || Boolean(liveBotId);
+  const available = Boolean(liveBotId);
 
   const session: VoiceCallSession = useMemo(() => {
-    if (liveBotId) {
-      return new LiveVoiceWidgetSession({
-        channelId: options.channelId,
-        botId: liveBotId,
-        connect: connectLiveVoice,
-        anchorMessageId: () => callbacks.current.anchorMessageId(),
-        onEnd: (call) => saveVoiceSession(call, ownerId.current),
-      });
-    }
-    return new VoiceSession({
+    if (!liveBotId) return INERT_VOICE_SESSION;
+    return new LiveVoiceWidgetSession({
       channelId: options.channelId,
-      connect: connectVoice,
-      askAgent: (request, signal) =>
-        callbacks.current.askAgent(request, signal),
-      context: () => callbacks.current.context(),
+      botId: liveBotId,
+      connect: connectLiveVoice,
       anchorMessageId: () => callbacks.current.anchorMessageId(),
       onEnd: (call) => saveVoiceSession(call, ownerId.current),
     });

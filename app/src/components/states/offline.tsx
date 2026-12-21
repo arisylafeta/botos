@@ -34,7 +34,7 @@ export function isOfflineError(error: unknown): boolean {
   );
 }
 
-/** The page could not be reached: no network, or OpenBot did not answer. */
+/** The page could not be reached: no network, or BotOS did not answer. */
 export function Offline({
   layout,
   onRetry,
@@ -80,11 +80,11 @@ export function Offline({
       }
       icon={IconWifiOff}
       layout={layout}
-      title={online ? "Couldn't reach OpenBot" : "You're offline"}
+      title={online ? "Couldn't reach BotOS" : "You're offline"}
       tone="warning"
     >
       {online
-        ? "OpenBot didn't answer. Check your connection, then try again."
+        ? "BotOS didn't answer. Check your connection, then try again."
         : "Check your connection. This page loads again once you're back online."}
     </StatePage>
   );

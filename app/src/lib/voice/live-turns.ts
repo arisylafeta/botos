@@ -44,8 +44,8 @@ export type LiveVoiceTurn = {
    * of the same entry keep the bubble current.
    */
   userSeq?: number;
-  /** Tools started and not yet finished. */
-  openTools: number;
+  /** Tools started and not yet finished, oldest first. */
+  activeTools: readonly string[];
   /** Tools this turn has finished, oldest first, drawn as small chips under the answer. */
   doneTools: readonly LiveDoneTool[];
   /** Visible text ended (a tool or reasoning came next), so the next chunk starts a new span. */
@@ -152,7 +152,7 @@ export function applyLiveTurnEvent(
         phase: "THINKING",
         activity: THINKING_LABEL,
         text: "",
-        openTools: 0,
+        activeTools: [],
         doneTools: [],
         spanClosed: false,
       } satisfies Partial<LiveVoiceTurn>;
@@ -197,7 +197,8 @@ export function applyLiveTurnEvent(
   switch (event.kind) {
     case "thinking":
       return replaceAt(turns, index, {
-        activity: turn.openTools > 0 ? turn.activity : THINKING_LABEL,
+        activeTools: [],
+        activity: THINKING_LABEL,
         phase: turn.text ? turn.phase : "THINKING",
         spanClosed: turn.text.length > 0,
       });
@@ -205,6 +206,7 @@ export function applyLiveTurnEvent(
       return replaceAt(turns, index, {
         phase: "PARTIAL",
         activity: undefined,
+        activeTools: [],
         spanClosed: false,
         text: capped(turn.spanClosed ? event.delta : turn.text + event.delta),
       });
@@ -212,20 +214,32 @@ export function applyLiveTurnEvent(
       return replaceAt(turns, index, {
         phase: "THINKING",
         activity: toolActivityLabel(event.toolName),
-        openTools: turn.openTools + 1,
+        activeTools: [...turn.activeTools, event.toolName],
         spanClosed: turn.text.length > 0,
       });
     case "tool_end": {
-      const openTools = Math.max(0, turn.openTools - 1);
-      const name = toolDisplayName(event.toolName) || "tool";
+      const targetName = toolDisplayName(event.toolName);
+      const name = targetName || "tool";
       const seq = (turn.doneTools.at(-1)?.seq ?? 0) + 1;
+      let activeTools = turn.activeTools;
+      if (activeTools.length > 0) {
+        const matchIndex = activeTools.findIndex(
+          (tool) => toolDisplayName(tool) === targetName,
+        );
+        const removeIndex = matchIndex !== -1 ? matchIndex : 0;
+        activeTools = [
+          ...activeTools.slice(0, removeIndex),
+          ...activeTools.slice(removeIndex + 1),
+        ];
+      }
+      const nextTool = activeTools.at(-1);
       return replaceAt(turns, index, {
-        openTools,
+        activeTools,
         doneTools: [
           ...turn.doneTools,
           event.error ? { seq, name, failed: true } : { seq, name },
         ].slice(-MAX_DONE_TOOLS),
-        ...(openTools === 0 ? { activity: THINKING_LABEL } : {}),
+        activity: nextTool ? toolActivityLabel(nextTool) : THINKING_LABEL,
       });
     }
     case "commentary":
@@ -233,14 +247,14 @@ export function applyLiveTurnEvent(
       return replaceAt(turns, index, {
         phase: "IDLE",
         activity: undefined,
-        openTools: 0,
+        activeTools: [],
         text: capped(event.text),
       });
     case "delegation_done":
       return replaceAt(turns, index, {
         phase: event.status === "error" ? "ERROR" : "IDLE",
         activity: undefined,
-        openTools: 0,
+        activeTools: [],
       });
     default:
       return turns;

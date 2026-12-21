@@ -198,7 +198,7 @@ export function deploymentQueryOptions() {
     queryFn: ({ signal }): Promise<Deployment> =>
       readDeployment({
         signal,
-        fallback: "Couldn't load OpenBot deployment details.",
+        fallback: "Couldn't load BotOS deployment details.",
       }),
   });
 }
@@ -327,7 +327,7 @@ export function deploymentCapabilitiesQueryOptions() {
  */
 export async function askWhetherOpenBotAnswers(): Promise<void> {
   await getDeployment(DEPLOYMENT_ORGANIZATION, {
-    fallback: "Couldn't reach OpenBot.",
+    fallback: "Couldn't reach BotOS.",
   }).catch(() => undefined);
 }
 

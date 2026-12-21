@@ -257,6 +257,77 @@ describe("applyLiveTurnEvent", () => {
     ]);
     expect(turns[0]?.phase).toBe("ERROR");
     expect(turns[0]?.activity).toBeUndefined();
+    expect(turns[0]?.activeTools).toEqual([]);
+  });
+
+  test("parallel tools track names, remove matching or oldest on tool_end, and never leave web search stuck", () => {
+    let turns = fold([
+      user(1, "Research pricing"),
+      start("d1", "Research pricing"),
+      { kind: "tool", toolName: "web_search", delegationId: "d1" },
+      { kind: "tool", toolName: "mcp:fetchPage", delegationId: "d1" },
+    ]);
+    expect(turns[0]?.activeTools).toEqual(["web_search", "mcp:fetchPage"]);
+    expect(turns[0]?.activity).toBe("Using fetch page…");
+
+    // Ending the matching tool removes it and surfaces the remaining active tool.
+    turns = applyLiveTurnEvent(turns, {
+      kind: "tool_end",
+      toolName: "fetch_page",
+      delegationId: "d1",
+    });
+    expect(turns[0]?.activeTools).toEqual(["web_search"]);
+    expect(turns[0]?.activity).toBe("Using web search…");
+
+    // A mismatched tool_end shifts the oldest remaining tool so it cannot get stuck.
+    turns = applyLiveTurnEvent(turns, {
+      kind: "tool_end",
+      toolName: "other_tool",
+      delegationId: "d1",
+    });
+    expect(turns[0]?.activeTools).toEqual([]);
+    expect(turns[0]?.activity).toBe(THINKING_LABEL);
+  });
+
+  test("thinking and brain_delta clear stale active tools from missed parallel tool_end events", () => {
+    let turns = fold([
+      user(1, "Search twice"),
+      start("d1", "Search twice"),
+      { kind: "tool", toolName: "web_search", delegationId: "d1" },
+      { kind: "tool", toolName: "web_search", delegationId: "d1" },
+      { kind: "tool_end", toolName: "web_search", delegationId: "d1" },
+    ]);
+    expect(turns[0]?.activeTools).toEqual(["web_search"]);
+    expect(turns[0]?.activity).toBe("Using web search…");
+
+    // Pi resumes thinking after a missed tool_end: clears stale web search pill.
+    turns = applyLiveTurnEvent(turns, {
+      kind: "thinking",
+      delegationId: "d1",
+    });
+    expect(turns[0]?.activeTools).toEqual([]);
+    expect(turns[0]?.activity).toBe(THINKING_LABEL);
+
+    // Same if brain_delta arrives directly while a tool entry is still stale.
+    turns = applyLiveTurnEvent(turns, {
+      kind: "tool",
+      toolName: "web_search",
+      delegationId: "d1",
+    });
+    turns = applyLiveTurnEvent(turns, {
+      kind: "brain_delta",
+      delegationId: "d1",
+      delta: "Here is what I found.",
+    });
+    expect(turns[0]?.activeTools).toEqual([]);
+    expect(turns[0]?.activity).toBeUndefined();
+
+    // Subsequent thinking must not resurrect the stale web search label.
+    turns = applyLiveTurnEvent(turns, {
+      kind: "thinking",
+      delegationId: "d1",
+    });
+    expect(turns[0]?.activity).toBe(THINKING_LABEL);
   });
 
   test("replayed delegation events change nothing and the list is capped", () => {
