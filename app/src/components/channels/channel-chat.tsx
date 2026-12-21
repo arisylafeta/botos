@@ -9,12 +9,16 @@ import {
   useState,
 } from "react";
 import { ConversationAllowances } from "@/components/approvals/conversation-allowances";
+import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
 import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { takeFirstMessage } from "@/components/channels/transcript-messages";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
-import { MessageList } from "@/components/chat/message-list";
+import {
+  deriveLiveWorkingLabel,
+  MessageList,
+} from "@/components/chat/message-list";
 import { IconWaveform } from "@/components/icons/waveform";
 import { GlassIconButton } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
@@ -200,6 +204,9 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
     }
   };
 
+  /** What the working bar over the composer says; null once the turn is over. */
+  const workingLabel = deriveLiveWorkingLabel(chat.messages, chat.isStreaming);
+
   const showStarterSuggestions =
     channel.agentIds.length === 1 &&
     channel.active &&
@@ -274,98 +281,109 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
               />
             ) : null}
 
-            <form
-              className="chat-glass chat-glass-focus flex w-full flex-col gap-1.5 rounded-[26px] px-3 py-2"
-              onSubmit={handleSubmit}
-            >
-              <textarea
-                aria-label={`Message ${botName}`}
-                className={cn(
-                  "max-h-[180px] min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-foreground text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60",
-                )}
-                disabled={!channel.active}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  resizeTextarea();
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  chat.isStreaming
-                    ? "Reply is streaming…"
-                    : `Message ${botName}…`
+            <div className="relative w-full">
+              <BotWorkingStripSlot
+                avatarSeed={botSeed}
+                name={botName}
+                step={
+                  workingLabel
+                    ? { status: "working", label: workingLabel }
+                    : null
                 }
-                ref={textareaRef}
-                rows={1}
-                value={draft}
               />
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <ModelPicker
-                    catalogue={picksModel ? models.data : undefined}
-                    disabled={!channel.active}
-                    // Hold the pill's room until it is known whether, and on what, this Bot runs.
-                    loading={
-                      agentsPending ||
-                      modelChoice.deciding ||
-                      (picksModel && (models.isPending || runModel.loading))
-                    }
-                    onChange={runModel.choose}
-                    saving={runModel.saving}
-                    value={runModel.value}
-                  />
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {voice.call.available ? (
-                    <GlassIconButton
-                      aria-label={
-                        voice.call.active
-                          ? "Voice call active"
-                          : "Start voice call"
-                      }
-                      disabled={
-                        !channel.active ||
-                        !voice.call.supported ||
-                        voice.call.active
-                      }
-                      onClick={voice.call.open}
-                      size="sm"
-                      title={
-                        voice.call.supported
-                          ? "Voice call"
-                          : "Voice calls aren't supported in this browser"
-                      }
-                    >
-                      <IconWaveform className="size-4" />
-                    </GlassIconButton>
-                  ) : null}
-
-                  {chat.isStreaming ? (
-                    <GlassIconButton
-                      aria-label="Stop reply"
-                      onClick={handleStop}
-                      size="sm"
-                      title="Stop"
-                      tone="primary"
-                    >
-                      <IconPlayerStopFilled className="size-3.5" />
-                    </GlassIconButton>
-                  ) : (
-                    <GlassIconButton
-                      aria-label="Send message"
-                      disabled={!canSend}
-                      size="sm"
-                      title="Send"
-                      tone="primary"
-                      type="submit"
-                    >
-                      <IconArrowUp className="size-4" stroke={2.2} />
-                    </GlassIconButton>
+              <form
+                className="chat-glass chat-glass-focus flex w-full flex-col gap-1.5 rounded-[26px] px-3 py-2"
+                onSubmit={handleSubmit}
+              >
+                <textarea
+                  aria-label={`Message ${botName}`}
+                  className={cn(
+                    "max-h-[180px] min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-foreground text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60",
                   )}
+                  disabled={!channel.active}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    resizeTextarea();
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder={
+                    chat.isStreaming
+                      ? "Reply is streaming…"
+                      : `Message ${botName}…`
+                  }
+                  ref={textareaRef}
+                  rows={1}
+                  value={draft}
+                />
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <ModelPicker
+                      catalogue={picksModel ? models.data : undefined}
+                      disabled={!channel.active}
+                      // Hold the pill's room until it is known whether, and on what, this Bot runs.
+                      loading={
+                        agentsPending ||
+                        modelChoice.deciding ||
+                        (picksModel && (models.isPending || runModel.loading))
+                      }
+                      onChange={runModel.choose}
+                      saving={runModel.saving}
+                      value={runModel.value}
+                    />
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {voice.call.available ? (
+                      <GlassIconButton
+                        aria-label={
+                          voice.call.active
+                            ? "Voice call active"
+                            : "Start voice call"
+                        }
+                        disabled={
+                          !channel.active ||
+                          !voice.call.supported ||
+                          voice.call.active
+                        }
+                        onClick={voice.call.open}
+                        size="sm"
+                        title={
+                          voice.call.supported
+                            ? "Voice call"
+                            : "Voice calls aren't supported in this browser"
+                        }
+                      >
+                        <IconWaveform className="size-4" />
+                      </GlassIconButton>
+                    ) : null}
+
+                    {chat.isStreaming ? (
+                      <GlassIconButton
+                        aria-label="Stop reply"
+                        onClick={handleStop}
+                        size="sm"
+                        title="Stop"
+                        tone="primary"
+                      >
+                        <IconPlayerStopFilled className="size-3.5" />
+                      </GlassIconButton>
+                    ) : (
+                      <GlassIconButton
+                        aria-label="Send message"
+                        disabled={!canSend}
+                        size="sm"
+                        title="Send"
+                        tone="primary"
+                        type="submit"
+                      >
+                        <IconArrowUp className="size-4" stroke={2.2} />
+                      </GlassIconButton>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         </div>
       </div>

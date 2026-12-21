@@ -51,34 +51,57 @@ export type BotWorkingStripProps = {
   name: string;
   status: BotWorkingStatus;
   label: string;
+  /** Keep the words for screen readers only: the avatar alone says the Bot is busy. */
+  hideLabel?: boolean;
   className?: string;
 };
 
+/** Three dots breathing in turn after the words; still with reduced motion. */
+function WorkingDots() {
+  return (
+    <span aria-hidden className="ml-px inline-flex gap-[2px]">
+      {[0, 160, 320].map((delay) => (
+        <span
+          className="size-[3px] translate-y-[3px] animate-pulse rounded-full bg-current motion-reduce:animate-none"
+          key={delay}
+          style={{ animationDelay: `${delay}ms`, animationDuration: "1.1s" }}
+        />
+      ))}
+    </span>
+  );
+}
+
 /**
- * One calm indicator above the composer (and inline on live voice turns) while a Bot has the turn:
- * its own avatar, animating silently with no visible status text. The label stays screen-reader
- * accessible via `sr-only`.
+ * One calm line above the composer (and inline on live voice turns) while a Bot has the turn: its
+ * own avatar, hopping, beside what it is doing right now — "Searching the web · Bitcoin price".
  */
 export function BotWorkingStrip({
   avatarSeed,
   name,
   label,
+  hideLabel = false,
   className,
 }: BotWorkingStripProps) {
+  const words = label.replace(/(?:…|\.\.\.)$/, "");
   return (
     <div
-      className={cn("flex h-8 items-center px-3 pb-1.5", className)}
+      aria-live="polite"
+      className={cn("flex h-9 min-w-0 items-center gap-2 px-2", className)}
       data-slot="bot-working-strip"
+      role="status"
     >
-      <BotOSAvatar
-        agentStatus="working"
-        name={name}
-        seed={avatarSeed}
-        size={24}
-      />
-      <span aria-live="polite" className="sr-only" role="status">
-        {label}
+      <span aria-hidden className="contents">
+        <BotOSAvatar agentStatus="working" seed={avatarSeed} size={28} />
       </span>
+      {hideLabel ? (
+        <span className="sr-only">{`${name}: ${words}`}</span>
+      ) : (
+        <span className="flex min-w-0 items-baseline text-[13.5px] text-muted-foreground leading-5">
+          <span className="sr-only">{`${name}: `}</span>
+          <span className="truncate">{words}</span>
+          <WorkingDots />
+        </span>
+      )}
     </div>
   );
 }

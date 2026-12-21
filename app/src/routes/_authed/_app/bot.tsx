@@ -16,12 +16,16 @@ import {
 } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelAvatar } from "@/components/channels/avatar";
+import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
 import {
   ConversationHeader,
   ConversationNotice,
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
-import { MessageList } from "@/components/chat/message-list";
+import {
+  deriveLiveWorkingLabel,
+  MessageList,
+} from "@/components/chat/message-list";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
@@ -277,6 +281,9 @@ function DirectBotThread({
   const chat = useChannelChat({ threadId });
   const [draft, setDraft] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  /** What the working bar over the composer says; null once the turn is over. */
+  const workingLabel = deriveLiveWorkingLabel(chat.messages, chat.isStreaming);
+
   const canSend = !chat.isStreaming && draft.trim().length > 0;
 
   const resizeTextarea = useCallback(() => {
@@ -337,52 +344,65 @@ function DirectBotThread({
         />
         <div className="relative z-10 shrink-0 px-3 pt-1 pb-3 md:px-6 md:pb-5">
           <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
-            <form
-              className="chat-glass chat-glass-focus flex w-full flex-col gap-1.5 rounded-[26px] px-3 py-2"
-              onSubmit={handleSubmit}
-            >
-              <textarea
-                aria-label={`Message ${name}`}
-                className={cn(
-                  "max-h-[180px] min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-foreground text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60",
-                )}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  resizeTextarea();
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  chat.isStreaming ? "Reply is streaming…" : `Message ${name}…`
+            <div className="relative w-full">
+              <BotWorkingStripSlot
+                avatarSeed={avatarSeed}
+                name={name}
+                step={
+                  workingLabel
+                    ? { status: "working", label: workingLabel }
+                    : null
                 }
-                ref={textareaRef}
-                rows={1}
-                value={draft}
               />
-              <div className="flex items-center justify-end gap-1.5">
-                {chat.isStreaming ? (
-                  <GlassIconButton
-                    aria-label="Stop reply"
-                    onClick={() => void chat.stop()}
-                    size="sm"
-                    title="Stop"
-                    tone="primary"
-                  >
-                    <IconPlayerStopFilled className="size-3.5" />
-                  </GlassIconButton>
-                ) : (
-                  <GlassIconButton
-                    aria-label="Send message"
-                    disabled={!canSend}
-                    size="sm"
-                    title="Send"
-                    tone="primary"
-                    type="submit"
-                  >
-                    <IconArrowUp className="size-4" stroke={2.2} />
-                  </GlassIconButton>
-                )}
-              </div>
-            </form>
+              <form
+                className="chat-glass chat-glass-focus flex w-full flex-col gap-1.5 rounded-[26px] px-3 py-2"
+                onSubmit={handleSubmit}
+              >
+                <textarea
+                  aria-label={`Message ${name}`}
+                  className={cn(
+                    "max-h-[180px] min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-foreground text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60",
+                  )}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    resizeTextarea();
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder={
+                    chat.isStreaming
+                      ? "Reply is streaming…"
+                      : `Message ${name}…`
+                  }
+                  ref={textareaRef}
+                  rows={1}
+                  value={draft}
+                />
+                <div className="flex items-center justify-end gap-1.5">
+                  {chat.isStreaming ? (
+                    <GlassIconButton
+                      aria-label="Stop reply"
+                      onClick={() => void chat.stop()}
+                      size="sm"
+                      title="Stop"
+                      tone="primary"
+                    >
+                      <IconPlayerStopFilled className="size-3.5" />
+                    </GlassIconButton>
+                  ) : (
+                    <GlassIconButton
+                      aria-label="Send message"
+                      disabled={!canSend}
+                      size="sm"
+                      title="Send"
+                      tone="primary"
+                      type="submit"
+                    >
+                      <IconArrowUp className="size-4" stroke={2.2} />
+                    </GlassIconButton>
+                  )}
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       </div>
