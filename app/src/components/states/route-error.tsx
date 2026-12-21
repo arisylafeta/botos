@@ -2,6 +2,7 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { ClientError } from "@/lib/client";
 import { Forbidden } from "./forbidden";
 import { NotFound } from "./not-found";
@@ -27,6 +28,7 @@ export function RouteError({
   layout,
   reset,
 }: ErrorComponentProps & { layout?: StateLayout }) {
+  useDismissBootShell();
   const router = useRouter();
   const retry = async () => {
     await router.invalidate();

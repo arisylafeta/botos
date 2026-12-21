@@ -1,11 +1,12 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { GetPersonResponse } from "@/lib/api/generated/model";
 import { getPerson } from "@/lib/api/generated/people/people";
+import { consumeBootPrefetch } from "@/lib/boot-prefetch";
 import { ClientError } from "@/lib/client";
-import { knownRole } from "./roles";
 import { readDeployment } from "@/lib/deployment/queries";
 import { currentOrganizationId } from "@/lib/organizations/current";
 import { ensureCurrentOrganization } from "@/lib/organizations/queries";
+import { knownRole } from "./roles";
 
 /**
  * Where this person is in first-run onboarding.
@@ -93,6 +94,25 @@ export function authProvidersQueryOptions() {
   });
 }
 
+/**
+ * Not being signed in is an answer here, not a failure: the API refuses with 401, and the `_authed`
+ * gate reads null as "go and sign in". Any other refusal is a failed request.
+ */
+async function askForMe(
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<GetPersonResponse | null> {
+  try {
+    return await getPerson(organizationId, "me", {
+      ...(signal ? { signal } : {}),
+      fallback: "Could not load the current user",
+    });
+  } catch (error) {
+    if (error instanceof ClientError && error.status === 401) return null;
+    throw error;
+  }
+}
+
 async function currentUser(
   queryClient: QueryClient,
   signal?: AbortSignal,
@@ -105,20 +125,17 @@ async function currentUser(
   const organizationId =
     currentOrganizationId() ?? (await ensureCurrentOrganization(queryClient));
   if (organizationId === undefined) return null;
-  /*
-   * Not being signed in is an answer here, not a failure: the API refuses with 401, and the `_authed`
-   * gate reads null as "go and sign in". Any other refusal is a failed request.
-   */
-  let answer: GetPersonResponse;
-  try {
-    answer = await getPerson(organizationId, "me", {
-      ...(signal ? { signal } : {}),
-      fallback: "Could not load the current user",
-    });
-  } catch (error) {
-    if (error instanceof ClientError && error.status === 401) return null;
-    throw error;
-  }
+  // Asked by index.html before the app's script arrived, of the same organization: taken once.
+  // A 401 there is the same answer as a 401 here, nobody signed in.
+  const prefetched = await consumeBootPrefetch<GetPersonResponse>(
+    "me",
+    organizationId,
+  );
+  if (prefetched && !prefetched.ok && prefetched.status === 401) return null;
+  const answer = prefetched?.ok
+    ? prefetched.body
+    : await askForMe(organizationId, signal);
+  if (answer === null) return null;
   const { person } = answer;
   return {
     id: person.id,
@@ -172,6 +189,12 @@ export function currentUserQueryOptions() {
 export async function signedInUser(
   queryClient: QueryClient,
 ): Promise<AuthenticatedUser | null> {
-  if ((await ensureCurrentOrganization(queryClient)) === undefined) return null;
+  // Known already (remembered from last time), the person is asked for at once, with no wait on
+  // the list of organizations in front of it.
+  if (
+    currentOrganizationId() === undefined &&
+    (await ensureCurrentOrganization(queryClient)) === undefined
+  )
+    return null;
   return queryClient.ensureQueryData(currentUserQueryOptions());
 }

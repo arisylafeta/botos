@@ -1,3 +1,4 @@
+import type { Message } from "@ag-ui/core";
 import { IconUpload } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
@@ -8,9 +9,10 @@ import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
-import { RestoringTranscript } from "@/components/channels/chat-transcript";
+import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationActions } from "@/components/channels/conversation-actions";
 import { ConversationHeader } from "@/components/channels/conversation-header";
+import { ConversationView } from "@/components/channels/conversation-view";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
@@ -18,6 +20,8 @@ import { DetailPanel } from "@/components/layout/detail-panel";
 import { GlassIconButton, ShimmerBar } from "@/components/liquid";
 import { TaskDetails } from "@/components/tasks/task-details";
 import { toast } from "@/components/ui/toast";
+import { agentListQueryOptions } from "@/lib/agents/queries";
+import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import {
@@ -167,6 +171,8 @@ function RouteComponent() {
             ? () => show(isSettingsOpen ? null : "settings")
             : undefined
         }
+        // Pending, not just unclickable: the pill keeps the button's shape while the read is on its way.
+        pillPending={channel.isPending}
         pillLabel={
           named?.name ? `Open ${named.name} details` : "Open Bot details"
         }
@@ -239,6 +245,7 @@ function RouteComponent() {
       ) : null}
       <ChannelBody
         channel={channel.data}
+        listedAgentId={named?.agentIds[0]}
         isPending={channel.isPending}
         waitingForOpenBot={lost}
         failure={
@@ -264,6 +271,7 @@ function RouteComponent() {
  */
 function ChannelBody({
   channel,
+  listedAgentId,
   isPending,
   waitingForOpenBot,
   failure,
@@ -271,6 +279,8 @@ function ChannelBody({
   retrying,
 }: {
   channel: AgentChannel | undefined;
+  /** The conversation's Bot as the sidebar's list names it, while its own read is on the way. */
+  listedAgentId: string | undefined;
   isPending: boolean;
   /** The connection line shows: the read waits for OpenBot, however long that takes. */
   waitingForOpenBot: boolean;
@@ -287,9 +297,7 @@ function ChannelBody({
         This conversation will show here when OpenBot answers.
       </p>
     ) : (
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-end px-4 pb-6">
-        <RestoringTranscript />
-      </div>
+      <PendingChannelShell agentId={listedAgentId} />
     );
   }
   if (failure || !channel) {
@@ -325,3 +333,45 @@ function ChannelBody({
     />
   );
 }
+
+/**
+ * THE CONVERSATION'S OWN LAYOUT WHILE ITS READ IS ON THE WAY: the same `ConversationView` the chat
+ * draws, restoring its transcript and with its composer docked at the bottom, so nothing moves when
+ * `ChannelChat` takes over. It used to be the placeholder transcript alone, filling the pane, and
+ * the composer arriving under it pushed everything up.
+ *
+ * The composer is disabled rather than open: the chat mounts its own box, and words typed into this
+ * one would be lost with it. The model pill's room is held as the chat holds it, unless the Bot is
+ * already known to take no pick.
+ */
+function PendingChannelShell({ agentId }: { agentId: string | undefined }) {
+  const agents = useQuery(agentListQueryOptions());
+  const bot = agentId
+    ? agents.data?.find((profile) => profile.id === agentId)
+    : undefined;
+  const choice = useBotModelChoice(bot);
+  const holdsModel = bot === undefined || choice.deciding || choice.takes;
+  return (
+    // The same wrapper `ChannelChat` draws around its view, so the two share one geometry.
+    <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+      <ConversationView
+        disabled
+        messages={NO_MESSAGES}
+        modelPicker={
+          <ModelPicker
+            catalogue={undefined}
+            loading={holdsModel}
+            onChange={ignorePick}
+            value={undefined}
+          />
+        }
+        onSubmit={ignoreSubmit}
+        restoring
+      />
+    </div>
+  );
+}
+
+const NO_MESSAGES: readonly Message[] = [];
+const ignorePick = () => undefined;
+const ignoreSubmit = () => undefined;

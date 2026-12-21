@@ -154,13 +154,29 @@ type SwrBootCachePayload = {
   entries: SwrBootCacheEntry[];
 };
 
+/**
+ * How many conversations' own reads (`channels/detail`) the boot cache keeps: the most recently
+ * read, so a reload of a conversation opened lately draws its chat at once instead of waiting on
+ * `getConversation`, and the stored payload stays a few hundred bytes for them.
+ */
+export const SWR_BOOT_CACHE_MAX_CHANNEL_DETAILS = 5;
+
+function isChannelDetailKey(queryKey: QueryKey): boolean {
+  return (
+    queryKey[0] === "channels" &&
+    queryKey[1] === "detail" &&
+    typeof queryKey[2] === "string"
+  );
+}
+
 function isWhitelistedSwrKey(queryKey: QueryKey): boolean {
   const [root, second] = queryKey;
   if (root === "deployment") return true;
   if (root === "organizations") return second === "mine";
   if (root === "auth") return second === "current-user";
   if (root === "agents") return second === "list";
-  if (root === "channels") return second === "list";
+  if (root === "channels")
+    return second === "list" || isChannelDetailKey(queryKey);
   if (root === "models") return second === "catalogue";
   if (root === "settings") return second === "preferences";
   return false;
@@ -177,7 +193,38 @@ function isInfiniteQueryData(
   );
 }
 
+/**
+ * A conversation's metadata, and only that: its id, name, Bots, thread, whether it is active and
+ * when it was last used. No message ever rides on `channels/detail`, and naming the fields rather
+ * than copying the object keeps it so should the server add any. `work` is left out too: what a
+ * conversation was waiting on at the last save is not what it waits on now, and the refetch that
+ * follows a boot from this cache reads it fresh.
+ */
+function channelDetailMetadata(data: unknown): unknown {
+  if (typeof data !== "object" || data === null) return undefined;
+  const channel = data as Record<string, unknown>;
+  if (
+    typeof channel.id !== "string" ||
+    typeof channel.name !== "string" ||
+    !Array.isArray(channel.agentIds) ||
+    typeof channel.threadId !== "string" ||
+    typeof channel.active !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    id: channel.id,
+    name: channel.name,
+    agentIds: channel.agentIds.filter((id) => typeof id === "string"),
+    threadId: channel.threadId,
+    active: channel.active,
+    lastMessageAt:
+      typeof channel.lastMessageAt === "string" ? channel.lastMessageAt : null,
+  };
+}
+
 function serializeSwrData(queryKey: QueryKey, data: unknown): unknown {
+  if (isChannelDetailKey(queryKey)) return channelDetailMetadata(data);
   if (
     queryKey[0] === "channels" &&
     queryKey[1] === "list" &&
@@ -215,7 +262,8 @@ export function clearSwrBootCache(): void {
   }
 }
 
-function hydrateSwrBootCache(client: QueryClient): void {
+/** Exported for tests; the app hydrates its own client once, below. */
+export function hydrateSwrBootCache(client: QueryClient): void {
   try {
     if (typeof localStorage === "undefined") return;
     const raw = localStorage.getItem(SWR_BOOT_CACHE_KEY);
@@ -226,6 +274,7 @@ function hydrateSwrBootCache(client: QueryClient): void {
       return;
     }
     const org = currentOrganizationId();
+    let channelDetails = 0;
     for (const entry of parsed.entries) {
       if (
         !entry ||
@@ -236,35 +285,63 @@ function hydrateSwrBootCache(client: QueryClient): void {
       ) {
         continue;
       }
+      let data: unknown = entry.data;
+      if (isChannelDetailKey(entry.queryKey)) {
+        // Read back through the same narrowing and cap it was written with.
+        if (channelDetails >= SWR_BOOT_CACHE_MAX_CHANNEL_DETAILS) continue;
+        data = channelDetailMetadata(data);
+        if (data === undefined) continue;
+        channelDetails += 1;
+      }
       if (
         belongsToOrganization(entry.queryKey) &&
         (org === undefined || parsed.org !== org)
       ) {
         continue;
       }
-      client.setQueryData(entry.queryKey, entry.data, { updatedAt: 0 });
+      client.setQueryData(entry.queryKey, data, { updatedAt: 0 });
     }
   } catch {
     clearSwrBootCache();
   }
 }
 
-function saveSwrBootCache(client: QueryClient): void {
+/** Exported for tests; the app saves its own client on a debounce, below. */
+export function saveSwrBootCache(client: QueryClient): void {
   try {
     if (typeof localStorage === "undefined") return;
     const org = currentOrganizationId();
     const entries: SwrBootCacheEntry[] = [];
     // Keep track of serialized payload size so we stay strictly within the ~250KB budget.
     let estimatedBytes = 64;
-    for (const query of client.getQueryCache().getAll()) {
-      if (query.state.status !== "success") continue;
-      if (query.state.data === undefined || query.state.data === null) continue;
-      if (!isWhitelistedSwrKey(query.queryKey)) continue;
-      if (belongsToOrganization(query.queryKey) && org === undefined) continue;
-      const entry: SwrBootCacheEntry = {
-        queryKey: query.queryKey,
-        data: serializeSwrData(query.queryKey, query.state.data),
-      };
+    const saved = client
+      .getQueryCache()
+      .getAll()
+      .filter(
+        (query) =>
+          query.state.status === "success" &&
+          query.state.data !== undefined &&
+          query.state.data !== null &&
+          isWhitelistedSwrKey(query.queryKey) &&
+          !(belongsToOrganization(query.queryKey) && org === undefined),
+      );
+    /*
+     * Only the most recently read conversations. A conversation that is opened is read again (its
+     * data goes stale in 30s and every visit refetches it), so its last update is its last visit.
+     * The sort is stable, so ones hydrated at `updatedAt: 0` keep the order they were saved in.
+     */
+    const recentChannelDetails = saved
+      .filter((query) => isChannelDetailKey(query.queryKey))
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+      .slice(0, SWR_BOOT_CACHE_MAX_CHANNEL_DETAILS);
+    for (const query of [
+      ...saved.filter((query) => !isChannelDetailKey(query.queryKey)),
+      // Newest first, so a later boot that keeps fewer keeps the newest.
+      ...recentChannelDetails,
+    ]) {
+      const data = serializeSwrData(query.queryKey, query.state.data);
+      if (data === undefined) continue;
+      const entry: SwrBootCacheEntry = { queryKey: query.queryKey, data };
       const entryJson = JSON.stringify(entry);
       if (estimatedBytes + entryJson.length + 1 > SWR_BOOT_CACHE_MAX_BYTES) {
         continue;

@@ -1,4 +1,5 @@
 import { buttonVariants } from "@/components/ui/button";
+import { useDismissBootShell } from "@/lib/boot-shell";
 import { DESKTOP_LINK } from "./desktop-return";
 
 /**
@@ -10,6 +11,7 @@ import { DESKTOP_LINK } from "./desktop-return";
  * forward. The same page as /desktop-return, so the two read as one place.
  */
 export function OpenFromApp() {
+  useDismissBootShell();
   return (
     <main className="grid min-h-svh place-items-center bg-background p-6 text-foreground">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">

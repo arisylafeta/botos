@@ -17,6 +17,7 @@ export function ConversationHeader({
   children,
   actions,
   onPillClick,
+  pillPending = false,
   pillPressed,
   pillLabel,
   ...props
@@ -25,6 +26,11 @@ export function ConversationHeader({
   actions?: ReactNode;
   /** When set, the centered header pill acts as a button (e.g. toggling the Bot detail pane). */
   onPillClick?: () => void;
+  /**
+   * The pill will be a button once what it opens has loaded: draw it as that button (glass, padding
+   * and chevron) from the first frame, inert until then, so it does not swap shape when it arrives.
+   */
+  pillPending?: boolean;
   pillPressed?: boolean;
   pillLabel?: string;
 }) {
@@ -41,11 +47,15 @@ export function ConversationHeader({
         <SidebarToggle />
       </div>
       {children ? (
-        onPillClick ? (
+        onPillClick || pillPending ? (
           <SecondaryGlassButton
+            aria-busy={onPillClick ? undefined : true}
             aria-label={pillLabel}
             aria-pressed={pillPressed}
-            className="h-10 max-w-full pl-1.5! pr-3! font-medium text-sm"
+            className={cn(
+              "h-10 max-w-full pl-1.5! pr-3! font-medium text-sm",
+              onPillClick ? null : "cursor-default",
+            )}
             onClick={onPillClick}
             size="sm"
           >
@@ -70,7 +80,12 @@ export function ConversationHeader({
         <div />
       )}
       {actions ? (
-        <div className="flex shrink-0 flex-row items-center justify-end gap-1.5">
+        /*
+         * Hugs its buttons at the row's end rather than stretching across the `1fr` column: stretched,
+         * its box moved every time the centred pill changed width (a shimmer becoming a name), even
+         * though the buttons inside it held still.
+         */
+        <div className="flex shrink-0 flex-row items-center justify-end gap-1.5 justify-self-end">
           {actions}
         </div>
       ) : (

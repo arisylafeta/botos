@@ -53,7 +53,7 @@ import {
   carryingOnAfterApproval,
   leftAnswers,
 } from "@/lib/approvals";
-import { useBotTakesModelChoice } from "@/lib/bot-agents/queries";
+import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { attachmentUrl } from "@/lib/channels/attachments";
 import {
   recordChannelActivityMutationOptions,
@@ -560,7 +560,9 @@ export function ChannelChat({
   // The core attaches the frontend tool registry; direct agent runs do not.
   const { copilotkit } = useCopilotKit();
   // Mentions are scoped to the channel's permitted agents.
-  const { data: agentProfiles } = useQuery(agentListQueryOptions());
+  const { data: agentProfiles, isPending: agentsPending } = useQuery(
+    agentListQueryOptions(),
+  );
   const botProfile = agentProfiles?.find(
     (profile) => profile.id === runtimeAgentId,
   );
@@ -1075,7 +1077,8 @@ export function ChannelChat({
    * Not a Bot that hands work to agents either: its own model is set on its Agents page, and each
    * agent keeps its own.
    */
-  const picksModel = useBotTakesModelChoice(botProfile);
+  const modelChoice = useBotModelChoice(botProfile);
+  const picksModel = modelChoice.takes;
   const models = useQuery({
     ...modelCatalogueQueryOptions(),
     enabled: picksModel,
@@ -1994,6 +1997,12 @@ export function ChannelChat({
               <ModelPicker
                 catalogue={picksModel ? models.data : undefined}
                 disabled={!channel.active}
+                // The pill's room is held until it is known whether, and on what, this Bot runs.
+                loading={
+                  agentsPending ||
+                  modelChoice.deciding ||
+                  (picksModel && (models.isPending || runModel.loading))
+                }
                 onChange={runModel.choose}
                 saving={runModel.saving}
                 value={runModel.value}

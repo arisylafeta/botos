@@ -109,8 +109,11 @@ function ModelMark({ model }: { model: ModelOption }) {
  * Esc or a click outside closes it. The level marked as the model's default saves none, so the
  * default follows the model and the provider rather than being pinned.
  *
- * With one model and nothing to pick, the model shows as a quiet label that does nothing. Renders
- * nothing before the catalogue and the pick have loaded.
+ * With one model and nothing to pick, the model shows as a quiet label that does nothing. While the
+ * catalogue or the pick is still on its way (`loading`), a quiet placeholder of the pill's own size
+ * holds its slot in the toolbar, so nothing shifts when it arrives; once they are in and there is
+ * nothing to show (or the Bot takes no pick, and the caller says it is not loading), it renders
+ * nothing.
  */
 export function ModelPicker({
   catalogue,
@@ -118,6 +121,7 @@ export function ModelPicker({
   onChange,
   disabled,
   saving,
+  loading = false,
   className,
 }: {
   catalogue: ModelCatalogue | undefined;
@@ -126,9 +130,12 @@ export function ModelPicker({
   disabled?: boolean;
   /** A pick is being saved: the picker shows it and holds still until the save settles. */
   saving?: boolean;
+  /** The catalogue or the pick is still on its way: hold the pill's room with a placeholder. */
+  loading?: boolean;
   className?: string;
 }) {
-  if (!catalogue || !value) return null;
+  if (!catalogue || !value)
+    return loading ? <ModelPickerPlaceholder className={className} /> : null;
   const selected =
     catalogue.models.find((model) => model.id === value.model) ??
     catalogue.models.find((model) => model.id === catalogue.default);
@@ -174,6 +181,20 @@ export function ModelPicker({
         />
       ) : null}
     </div>
+  );
+}
+
+/** The model pill's room while it loads: the pill's height and a typical label's width. */
+function ModelPickerPlaceholder({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block h-7 w-[124px] shrink-0 animate-pulse rounded-full bg-surface-hover motion-reduce:animate-none",
+        className,
+      )}
+      data-slot="composer-model-placeholder"
+    />
   );
 }
 

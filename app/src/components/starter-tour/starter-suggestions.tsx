@@ -2,6 +2,7 @@ import { CopilotChatSuggestionView } from "@copilotkit/react-core/v2";
 import { isStarterTourAgent } from "@openbot/shared/starter-tour";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { ShimmerBar } from "@/components/liquid";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { userPreferencesQueryOptions } from "@/lib/settings/message-list";
@@ -16,28 +17,64 @@ type Props = {
   bot: { packageBotId?: string | null } | undefined;
   channelId?: string;
   disabled?: boolean;
+  /**
+   * Hold the row's room while whether it shows is still being read, where dropping it in would push
+   * something the person is about to use (Home's centred composer).
+   */
+  holdRoom?: boolean;
+  /** `bot` is undefined only because the roster is still loading. Read with `holdRoom`. */
+  botPending?: boolean;
   onSelect: (message: string) => unknown | Promise<unknown>;
 };
 
 /** Independent of the Bot's name, harness attribution and conversation introduction. */
 export function StarterSuggestions(props: Props) {
+  if (props.holdRoom && props.bot === undefined && props.botPending)
+    return <StarterSuggestionsPlaceholder />;
   if (!isStarterTourAgent(props.bot?.packageBotId)) return null;
   return <EligibleStarterSuggestions {...props} />;
 }
 
+/** Roughly each starter chip's width at `text-sm px-3`, so the held row wraps as the real one does. */
+const PLACEHOLDER_CHIP_WIDTHS = [148, 162, 128, 150] as const;
+
+/**
+ * THE ROW'S ROOM WHILE WHETHER IT SHOWS IS STILL BEING READ: the real row's `h-8` chips and `mb-3`,
+ * so the composer under it does not drop when the chips arrive. Drawn only while something it
+ * depends on is pending; once the answer is "no tour" it is gone, with no gap left behind. On a warm
+ * boot every input comes from the SWR boot cache and this never draws.
+ */
+function StarterSuggestionsPlaceholder() {
+  return (
+    <div
+      aria-hidden="true"
+      className="mb-3 flex w-full max-w-2xl flex-wrap items-center gap-2"
+      data-slot="starter-suggestions-placeholder"
+    >
+      {PLACEHOLDER_CHIP_WIDTHS.map((width) => (
+        <ShimmerBar h={32} key={width} round w={width} />
+      ))}
+    </div>
+  );
+}
+
 function EligibleStarterSuggestions(props: Props) {
-  const { data: user } = useQuery(currentUserQueryOptions());
+  const { data: user, isPending: userPending } = useQuery(
+    currentUserQueryOptions(),
+  );
   const preferences = useQuery({
     ...userPreferencesQueryOptions(user?.id),
     // A tour claimed in another window must not repeat on return.
     refetchOnWindowFocus: true,
   });
-  if (
-    !user ||
-    !preferences.data ||
-    !showStarterTour(preferences.data, props.channelId)
-  )
-    return null;
+  if (!user || !preferences.data) {
+    // Still reading whether the tour was claimed: hold the row where asked, rather than drop it in.
+    const reading = !user
+      ? userPending
+      : preferences.isPending && preferences.fetchStatus !== "idle";
+    return props.holdRoom && reading ? <StarterSuggestionsPlaceholder /> : null;
+  }
+  if (!showStarterTour(preferences.data, props.channelId)) return null;
   return <StarterSuggestionChoices {...props} />;
 }
 

@@ -9,12 +9,15 @@ import {
   MobileTabBarShell,
 } from "@/components/navigation/mobile-tab-bar";
 import { SidebarInset } from "@/components/ui/sidebar";
+import { useDismissBootShell } from "@/lib/boot-shell";
 
 export const Route = createFileRoute("/_authed/_app")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
+  // The real shell is in the DOM from here: the boot frame index.html drew can go.
+  useDismissBootShell();
   return (
     /*
      * Full-bleed edge-to-edge split layout: seamless sidebar separated from the full-height

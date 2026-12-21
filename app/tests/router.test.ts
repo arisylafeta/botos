@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { router } from "../src/router";
 import {
+  eagerModulePreloads,
   routeBuildRollupOutputOptions,
   routeCodeSplittingOptions,
   selectedRouteSplitBehavior,
@@ -52,7 +53,22 @@ test("uses explicit manual chunks for route components", () => {
     selectOpenBotManualChunk(
       "C:\\repo\\app\\src\\routes\\_authed\\_app\\channel\\$channelId.tsx?tsr-split=component",
     ),
-  ).toBe("route-chat-core");
+  ).toBe("route-channel");
+  expect(
+    selectOpenBotManualChunk(
+      "/repo/app/src/routes/_authed.tsx?tsr-split=component",
+    ),
+  ).toBe("route-shell");
+  expect(
+    selectOpenBotManualChunk(
+      "/repo/app/src/routes/_authed/_app.tsx?tsr-split=component",
+    ),
+  ).toBe("route-shell");
+  expect(
+    selectOpenBotManualChunk(
+      "/repo/app/src/routes/_authed/_app/index.tsx?tsr-split=component",
+    ),
+  ).toBe("route-home");
   expect(
     selectOpenBotManualChunk(
       "/repo/app/src/routes/_authed/admin/credentials.tsx?tsr-split=component",
@@ -96,4 +112,18 @@ test("does not manually chunk lazy content or dependencies", () => {
       "/repo/node_modules/.bun/react-dom@19.2.0/node_modules/react-dom/client.js",
     ),
   ).toBeUndefined();
+});
+
+test("keeps heavy lazy-only chunks out of eager module preloads", () => {
+  expect(
+    eagerModulePreloads([
+      "assets/route-home-abc.js",
+      "assets/mermaid.core-abc.js",
+      "assets/katex-abc.js",
+      "assets/computer-terminal-abc.js",
+      "assets/goal-page-abc.js",
+      "assets/broker-directory-page-abc.js",
+      "assets/compose-state-abc.js",
+    ]),
+  ).toEqual(["assets/route-home-abc.js", "assets/compose-state-abc.js"]);
 });

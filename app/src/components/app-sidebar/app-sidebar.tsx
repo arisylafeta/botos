@@ -363,13 +363,19 @@ function ChannelRowSkeleton({
     <Loading className="flex flex-col gap-0.5" label={label}>
       {CHANNEL_SKELETON_ROWS.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2 rounded-xl px-2 py-1.5"
+          className="flex w-full flex-row items-center gap-2.5 rounded-xl border border-transparent px-2 py-1.5"
           key={row.id}
         >
+          {/* Same geometry as ChannelItemContent: 28px avatar slot, a 15px line, 1px gap, a 17px line. */}
           <ShimmerBar h={28} round w={28} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <ShimmerText h={11} lineHeight={20} w={row.title} />
-            <ShimmerText h={10} lineHeight={16} w={row.preview} />
+            <ShimmerText h={11} lineHeight={15} w={row.title} />
+            <ShimmerText
+              className="mt-px"
+              h={12}
+              lineHeight={17}
+              w={row.preview}
+            />
           </div>
         </div>
       ))}
@@ -650,14 +656,20 @@ function BotCarousel({
       className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-3 pt-1 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {isPending ? (
+        // Each label's line box is the real name's (`text-[11px] leading-tight`), so the list
+        // under the carousel does not move when the Bots arrive.
         <>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <ShimmerBar h={10} round w={36} />
+            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+              <ShimmerBar h={10} round w={36} />
+            </span>
           </div>
           <div className="flex shrink-0 flex-col items-center gap-1.5">
             <ShimmerBar h={44} round w={44} />
-            <ShimmerBar h={10} round w={40} />
+            <span className="flex h-[1lh] items-center text-[11px] leading-tight">
+              <ShimmerBar h={10} round w={40} />
+            </span>
           </div>
         </>
       ) : (
@@ -726,7 +738,7 @@ function SectionAccordion({
       <div className="flex items-center gap-1 pr-1">
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-muted-foreground text-xs transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left text-[11.5px] text-muted-foreground transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground"
           onClick={onToggle}
           type="button"
         >
@@ -944,6 +956,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const chatsOpen = !(collapsed.chats ?? false);
   const groupsOpen = !(collapsed.groups ?? false);
   const hiddenOpen = !(collapsed.hidden ?? true);
+  /** The `All` header's filter and new-section controls, the same while its rows load and after. */
+  const allSectionTrailing = (
+    <div className="flex items-center gap-1">
+      <SidebarFilterMenu
+        filter={filter}
+        onFilterChange={setFilter}
+        onNewSection={openNewSectionInput}
+        sections={sections}
+      />
+      <Button
+        aria-label="New section"
+        className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        onClick={openNewSectionInput}
+        size="icon-xs"
+        title="New section"
+        type="button"
+        variant="ghost"
+      >
+        <IconPlus className="size-3.5" stroke={2} />
+      </Button>
+    </div>
+  );
 
   return (
     <Sidebar variant="sidebar" {...props}>
@@ -1075,7 +1109,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * holding a typo, a person reads their conversations as gone.
                  */}
                 {channels.isPending ? (
-                  <ChannelRowSkeleton />
+                  /*
+                   * The `All` section's header is drawn around the placeholder rows, so the rows
+                   * that replace them land under a header that was already there, rather than the
+                   * header arriving above them and pushing the list down.
+                   */
+                  shows("direct") ? (
+                    <SectionAccordion
+                      onToggle={() => toggleSectionCollapsed("chats")}
+                      open={chatsOpen}
+                      title="All"
+                      trailing={allSectionTrailing}
+                    >
+                      <ChannelRowSkeleton />
+                    </SectionAccordion>
+                  ) : (
+                    <ChannelRowSkeleton />
+                  )
                 ) : (
                   <>
                     {shows("pinned") &&
@@ -1233,27 +1283,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         onToggle={() => toggleSectionCollapsed("chats")}
                         open={chatsOpen}
                         title="All"
-                        trailing={
-                          <div className="flex items-center gap-1">
-                            <SidebarFilterMenu
-                              filter={filter}
-                              onFilterChange={setFilter}
-                              onNewSection={openNewSectionInput}
-                              sections={sections}
-                            />
-                            <Button
-                              aria-label="New section"
-                              className="rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-                              onClick={openNewSectionInput}
-                              size="icon-xs"
-                              title="New section"
-                              type="button"
-                              variant="ghost"
-                            >
-                              <IconPlus className="size-3.5" stroke={2} />
-                            </Button>
-                          </div>
-                        }
+                        trailing={allSectionTrailing}
                       >
                         {channels.data?.length === 0 ? (
                           <div className="px-2.5 py-2">

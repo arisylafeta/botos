@@ -307,14 +307,27 @@ export function offersOrganizations(
  * OpenBot lists none. The personal edition has one person and one organization, so it never asks.
  */
 export function useOrganizationChoices(): OwnOrganizations | undefined {
+  return useOrganizationChoicesState().choices;
+}
+
+/**
+ * `useOrganizationChoices`, plus `pending`: a team edition whose organizations are still on their
+ * way, so a row that names the organization can hold that line's room rather than grow into it.
+ */
+export function useOrganizationChoicesState(): {
+  choices: OwnOrganizations | undefined;
+  pending: boolean;
+} {
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
+  const team = capabilities.data?.edition === "team";
   const mine = useQuery({
     ...ownOrganizationsQueryOptions(),
-    enabled: capabilities.data?.edition === "team",
+    enabled: team,
   });
-  return capabilities.data?.edition === "team" && offersOrganizations(mine.data)
-    ? mine.data
-    : undefined;
+  return {
+    choices: team && offersOrganizations(mine.data) ? mine.data : undefined,
+    pending: team && mine.isPending,
+  };
 }
 
 const MEMBERS_FALLBACK = "Couldn't load the members. Try again in a moment.";

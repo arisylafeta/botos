@@ -14,6 +14,7 @@ import type { Deployment } from "@/lib/api/generated/model";
 import { getDeployment } from "@/lib/api/generated/organization-settings/organization-settings";
 import { listOrganizations } from "@/lib/api/generated/organizations/organizations";
 import { DEPLOYMENT_ORGANIZATION } from "@/lib/api/request";
+import { consumeBootPrefetch } from "@/lib/boot-prefetch";
 import {
   type AttachmentLimits,
   attachmentLimitsFrom,
@@ -111,6 +112,12 @@ async function fetchDeployment(
   known: string | undefined,
   fallback: string,
 ): Promise<Deployment> {
+  // Asked by index.html before the app's script arrived, of the same organization: taken once.
+  const prefetched = await consumeBootPrefetch<Deployment>(
+    "deployment",
+    known ?? DEPLOYMENT_ORGANIZATION,
+  );
+  if (prefetched?.ok) return prefetched.body;
   try {
     return await getDeployment(known ?? DEPLOYMENT_ORGANIZATION, { fallback });
   } catch (error) {

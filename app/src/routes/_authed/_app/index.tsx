@@ -325,6 +325,10 @@ function RouteComponent() {
         >
           <StarterSuggestions
             bot={fallback}
+            // Above the centred composer: its room is held while the roster is read, so the box
+            // does not drop under the person's cursor when the chips arrive.
+            botPending={loading}
+            holdRoom
             disabled={pending}
             onSelect={async (message) => {
               if (!fallback) return;
@@ -348,6 +352,7 @@ function RouteComponent() {
               <ModelPicker
                 catalogue={models.data}
                 disabled={!fallback}
+                loading={models.isPending}
                 onChange={draftModel.choose}
                 value={draftModel.value}
               />
