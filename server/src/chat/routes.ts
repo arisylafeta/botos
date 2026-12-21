@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createUIMessageStreamResponse, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
+import { attachmentIdsFromParts } from "./pause-tools";
 import {
   type ChatRunnerDeps,
   createChunkStreamFromSubscription,
@@ -38,6 +39,12 @@ export type ChatRouteDeps = {
   workerId: string;
   keepaliveMs?: number;
   generateId?: () => string;
+  /** Optional hook to validate and commit `/api/attachments/<id>` references on sent user messages. */
+  markAttachmentsSent?: (input: {
+    actorId: string;
+    threadId: string;
+    ids: readonly string[];
+  }) => Promise<void>;
   /** Optional hook to launch background turn execution (injectable for tests). */
   launchTurn?: (
     ctx: RunContext,
@@ -377,6 +384,25 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       const userParts: ChannelMessagePart[] = msg.parts ?? [
         { type: "text", text: msg.content ?? "", state: "done" },
       ];
+      const attachmentIds = attachmentIdsFromParts(userParts);
+      if (attachmentIds.length > 0 && deps.markAttachmentsSent) {
+        try {
+          await deps.markAttachmentsSent({
+            actorId: context.var.actor.id,
+            threadId,
+            ids: attachmentIds,
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Attachments could not be saved.";
+          await deps.store
+            .finishRunCas(runId, "failed", message)
+            .catch(() => {});
+          return context.json({ error: message }, 400);
+        }
+      }
       try {
         await deps.store.appendMessage({
           id: msg.id ?? generateId(),

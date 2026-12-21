@@ -9,10 +9,10 @@ import {
   ToolOutputExpiredError,
 } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
-import {
-  type ChannelMessageRecord,
-  type ChannelRunRecord,
-  type ChatStreamChunk,
+import type {
+  ChannelMessageRecord,
+  ChannelRunRecord,
+  ChatStreamChunk,
 } from "../../src/chat/types";
 
 function createHarness(options: {
@@ -21,6 +21,12 @@ function createHarness(options: {
   activeRunConflict?: boolean;
   toolOutputError?: Error;
   maxChunks?: number;
+  markAttachmentsSent?: (input: {
+    actorId: string;
+    threadId: string;
+    ids: readonly string[];
+  }) => Promise<void>;
+  onLaunchTurn?: () => void;
 }) {
   const authorized = options.authorizedThreads ?? new Set(["t-1"]);
   const messages: ChannelMessageRecord[] = [];
@@ -79,7 +85,7 @@ function createHarness(options: {
     },
     finishRunCas: async (runId, status, error) => {
       const run = runs.get(runId);
-      if (!run || run.status !== "running") return null;
+      if (run?.status !== "running") return null;
       const updated = {
         ...run,
         status,
@@ -136,6 +142,7 @@ function createHarness(options: {
   };
 
   const app = new Hono<{ Variables: AppVariables }>();
+  const launched: unknown[] = [];
   app.route(
     "/api/chat",
     createChatRoutes({
@@ -144,6 +151,14 @@ function createHarness(options: {
       streamBus,
       workerId: "w-1",
       keepaliveMs: 25,
+      markAttachmentsSent: options.markAttachmentsSent,
+      launchTurn: options.onLaunchTurn
+        ? (ctx, input) => {
+            launched.push({ ctx, input });
+            options.onLaunchTurn?.();
+            streamBus.finish(ctx.threadId, input.runId, "completed");
+          }
+        : undefined,
       runner: {
         store,
         streamBus,
@@ -159,7 +174,7 @@ function createHarness(options: {
     }),
   );
 
-  return { app, store, streamBus, runs, messages };
+  return { app, store, streamBus, runs, messages, launched };
 }
 
 describe("chat routes", () => {
@@ -338,5 +353,107 @@ describe("chat routes", () => {
     expect(json).toEqual({ stopped: true, runId: run.id, status: "stopped" });
     expect(controller.signal.aborted).toBe(true);
     expect(streamBus.getActiveRunId("t-1")).toBeNull();
+  });
+
+  test("marks referenced /api/attachments/<id> parts sent before persisting and launching a turn", async () => {
+    const id1 = "11111111-1111-4111-8111-111111111111";
+    const id2 = "22222222-2222-4222-8222-222222222222";
+    const order: string[] = [];
+    const markedCalls: Array<{
+      actorId: string;
+      threadId: string;
+      ids: readonly string[];
+    }> = [];
+    const { app, messages, launched } = createHarness({
+      markAttachmentsSent: async (input) => {
+        order.push("mark");
+        markedCalls.push(input);
+      },
+      onLaunchTurn: () => {
+        order.push("launch");
+      },
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        message: {
+          id: "u-attach",
+          parts: [
+            {
+              type: "file",
+              url: `/api/attachments/${id1}`,
+              mediaType: "image/png",
+              filename: "diagram.png",
+            },
+            {
+              type: "file",
+              url: `/api/attachments/${id1}`,
+              mediaType: "image/png",
+              filename: "diagram.png",
+            },
+            {
+              type: "file",
+              url: "https://example.com/public.png",
+              mediaType: "image/png",
+            },
+            {
+              type: "file",
+              url: `/api/attachments/${id2}`,
+              mediaType: "text/plain",
+              filename: "log.txt",
+            },
+            { type: "text", text: "Review these", state: "done" },
+          ],
+        },
+      }),
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+
+    expect(markedCalls).toEqual([
+      { actorId: "u-1", threadId: "t-1", ids: [id1, id2] },
+    ]);
+    expect(order).toEqual(["mark", "launch"]);
+    expect(launched).toHaveLength(1);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.parts).toHaveLength(5);
+  });
+
+  test("rejects foreign/unowned attachment IDs on POST /api/chat/:threadId without persisting or launching", async () => {
+    const foreignId = "44444444-4444-4444-8444-444444444444";
+    const { app, messages, launched, store } = createHarness({
+      markAttachmentsSent: async () => {
+        throw new Error(
+          `Your message wasn't sent because an attachment on it couldn't be saved ("${foreignId}").`,
+        );
+      },
+      onLaunchTurn: () => {},
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        message: {
+          id: "u-foreign",
+          parts: [
+            {
+              type: "file",
+              url: `/api/attachments/${foreignId}`,
+              mediaType: "image/png",
+              filename: "other.png",
+            },
+          ],
+        },
+      }),
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain(foreignId);
+    expect(messages).toHaveLength(0);
+    expect(launched).toHaveLength(0);
+    expect(await store.getActiveRun("t-1")).toBeNull();
   });
 });

@@ -381,6 +381,7 @@ export function createV2ConversationRoutes(deps: V2Deps) {
       text?: unknown;
       botId?: unknown;
       agentId?: unknown;
+      attachments?: unknown;
     } | null;
     if (!body || typeof body !== "object") {
       return problem(c, 400, "Message payload must be a JSON object.");
@@ -393,12 +394,15 @@ export function createV2ConversationRoutes(deps: V2Deps) {
         method: "POST",
         body: {
           id: body.id,
-          text: body.text,
+          ...(body.text !== undefined ? { text: body.text } : {}),
           ...(body.botId !== undefined
             ? { agentId: body.botId }
             : body.agentId !== undefined
               ? { agentId: body.agentId }
               : {}),
+          ...(body.attachments !== undefined
+            ? { attachments: body.attachments }
+            : {}),
         },
       },
     );

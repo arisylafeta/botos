@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { savedToolCall } from "../../src/approvals/wiring";
-import { toAgUiMessages, toThreadMessages } from "../../src/chat/pause-tools";
+import {
+  attachmentIdsFromParts,
+  toAgUiMessages,
+  toThreadMessages,
+} from "../../src/chat/pause-tools";
 import type { ChannelMessageRecord } from "../../src/chat/types";
 
 describe("toAgUiMessages", () => {
@@ -87,6 +91,111 @@ describe("toAgUiMessages", () => {
     const agui = toAgUiMessages(messages);
     expect(agui).toHaveLength(1);
     expect(agui[0]?.role).toBe("assistant");
+  });
+
+  it("forwards AI SDK file parts as AG-UI multimodal content and preserves file-only messages", () => {
+    const messages: ChannelMessageRecord[] = [
+      {
+        id: "u-img",
+        threadId: "t1",
+        runId: "r1",
+        seq: 1,
+        role: "user",
+        parts: [
+          {
+            type: "file",
+            url: "/api/attachments/11111111-1111-4111-8111-111111111111",
+            mediaType: "image/png;charset=utf-8",
+            filename: "shot.png",
+          },
+          { type: "text", text: "What is in this screenshot?", state: "done" },
+        ],
+        createdAt: new Date("2026-12-21T00:00:00Z"),
+      },
+      {
+        id: "u-doc-only",
+        threadId: "t1",
+        runId: "r2",
+        seq: 2,
+        role: "user",
+        parts: [
+          {
+            type: "file",
+            url: "/api/attachments/22222222-2222-4222-8222-222222222222",
+            mediaType: "text/plain",
+            filename: "notes.txt",
+          },
+        ],
+        createdAt: new Date("2026-12-21T00:00:01Z"),
+      },
+    ];
+
+    const agui = toAgUiMessages(messages);
+    expect(agui).toEqual([
+      {
+        id: "u-img",
+        role: "user",
+        content: [
+          { type: "text", text: "What is in this screenshot?" },
+          {
+            type: "image",
+            source: {
+              type: "url",
+              value: "/api/attachments/11111111-1111-4111-8111-111111111111",
+              mimeType: "image/png",
+            },
+            metadata: {
+              attachmentId: "11111111-1111-4111-8111-111111111111",
+              filename: "shot.png",
+            },
+          },
+        ],
+      },
+      {
+        id: "u-doc-only",
+        role: "user",
+        content: [
+          {
+            type: "document",
+            source: {
+              type: "url",
+              value: "/api/attachments/22222222-2222-4222-8222-222222222222",
+              mimeType: "text/plain",
+            },
+            metadata: {
+              attachmentId: "22222222-2222-4222-8222-222222222222",
+              filename: "notes.txt",
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("extracts deduplicated internal attachment IDs from file parts", () => {
+    const id1 = "11111111-1111-4111-8111-111111111111";
+    const id2 = "22222222-2222-4222-8222-222222222222";
+    expect(
+      attachmentIdsFromParts([
+        { type: "text", text: "hi" },
+        {
+          type: "file",
+          url: `/api/attachments/${id1}`,
+          mediaType: "image/png",
+        },
+        {
+          type: "file",
+          url: `/api/attachments/${id1}`,
+          mediaType: "image/png",
+        },
+        {
+          type: "file",
+          url: "https://example.com/external.png",
+          mediaType: "image/png",
+        },
+        { type: "file", url: `/api/attachments/${id2}`, mediaType: "text/csv" },
+      ]),
+    ).toEqual([id1, id2]);
   });
 });
 
