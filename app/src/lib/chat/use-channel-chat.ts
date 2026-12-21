@@ -1,5 +1,6 @@
 import { useChat } from "@ai-sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Attachment } from "./attachment-types";
 import {
   createBotChatTransport,
   fetchChatMessages,
@@ -13,6 +14,36 @@ import {
   type SubmitToolOutputResult,
   toBotChatMessage,
 } from "./types";
+
+/** A file riding a user message, as `send` takes it and the transcript's `file` part stores it. */
+export type ChatFile = { url: string; mediaType: string; filename?: string };
+
+/**
+ * The files a composer draft carries, as `send` takes them.
+ *
+ * Only attachments the server already holds (`source.type === "url"`): their `value` is the stored
+ * `/api/attachments/<id>` form, which is what a sent message keeps and what the server resolves.
+ * It is NOT run through `attachmentAddress` here; `SentFileCard` does that when it draws the file.
+ * A held (`data`) attachment never reaches this from a composer that has a `channelId`.
+ */
+export function chatFilesOf(
+  attachments: readonly Attachment[] | undefined,
+): ChatFile[] {
+  const files: ChatFile[] = [];
+  for (const attachment of attachments ?? []) {
+    if (attachment.source.type !== "url") continue;
+    const metadata = attachment.metadata as { filename?: unknown } | undefined;
+    const filename =
+      attachment.filename ??
+      (typeof metadata?.filename === "string" ? metadata.filename : undefined);
+    files.push({
+      url: attachment.source.value,
+      mediaType: attachment.source.mimeType ?? "application/octet-stream",
+      ...(filename ? { filename } : {}),
+    });
+  }
+  return files;
+}
 
 export type UseChannelChatOptions = {
   threadId: string;
@@ -129,10 +160,7 @@ export function useChannelChat({
   }, [refetchMessages, resumeStream]);
 
   const send = useCallback(
-    async (
-      text: string,
-      files?: Array<{ url: string; mediaType: string; filename?: string }>,
-    ) => {
+    async (text: string, files?: readonly ChatFile[]) => {
       setActionError(null);
       const trimmed = text.trim();
       const fileParts = (files ?? []).map((file) => ({

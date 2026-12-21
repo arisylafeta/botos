@@ -245,6 +245,7 @@ function RouteComponent() {
       ) : null}
       <ChannelBody
         channel={channel.data}
+        channelId={channelId}
         listedAgentId={named?.agentIds[0]}
         isPending={channel.isPending}
         waitingForOpenBot={lost}
@@ -270,6 +271,7 @@ function RouteComponent() {
  * redirects to its shared transcript at `/group/$channelId`.
  */
 function ChannelBody({
+  channelId,
   channel,
   listedAgentId,
   isPending,
@@ -278,6 +280,8 @@ function ChannelBody({
   onRetry,
   retrying,
 }: {
+  /** The conversation's id from the URL, known before its read lands. */
+  channelId: string;
   channel: AgentChannel | undefined;
   /** The conversation's Bot as the sidebar's list names it, while its own read is on the way. */
   listedAgentId: string | undefined;
@@ -297,7 +301,7 @@ function ChannelBody({
         This conversation will show here when Supabots answers.
       </p>
     ) : (
-      <PendingChannelShell agentId={listedAgentId} />
+      <PendingChannelShell agentId={listedAgentId} channelId={channelId} />
     );
   }
   if (failure || !channel) {
@@ -344,7 +348,14 @@ function ChannelBody({
  * one would be lost with it. The model pill's room is held as the chat holds it, unless the Bot is
  * already known to take no pick.
  */
-function PendingChannelShell({ agentId }: { agentId: string | undefined }) {
+function PendingChannelShell({
+  agentId,
+  channelId,
+}: {
+  agentId: string | undefined;
+  /** So the `+` holds its place from the first frame, disabled until `ChannelChat` takes over. */
+  channelId: string;
+}) {
   const agents = useQuery(agentListQueryOptions());
   const bot = agentId
     ? agents.data?.find((profile) => profile.id === agentId)
@@ -355,6 +366,7 @@ function PendingChannelShell({ agentId }: { agentId: string | undefined }) {
     // The same wrapper `ChannelChat` draws around its view, so the two share one geometry.
     <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
       <ConversationView
+        channelId={channelId}
         disabled
         messages={NO_MESSAGES}
         modelPicker={

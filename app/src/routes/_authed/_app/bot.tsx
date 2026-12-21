@@ -1,22 +1,11 @@
-import {
-  IconArrowUp,
-  IconPlayerStopFilled,
-  IconPlus,
-  IconRobot,
-} from "@tabler/icons-react";
+import { IconPlus, IconRobot } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
+import { Composer, type ComposerDraft } from "@/components/channels/composer";
 import {
   ConversationHeader,
   ConversationNotice,
@@ -29,7 +18,6 @@ import {
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { GlassIconButton } from "@/components/liquid";
 import { StarPrompt } from "@/components/star-prompt/star-prompt";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +36,7 @@ import {
 } from "@/lib/agents/queries";
 import { getBot } from "@/lib/api/generated/bots/bots";
 import { organizationId } from "@/lib/api/request";
-import { useChannelChat } from "@/lib/chat/use-channel-chat";
+import { chatFilesOf, useChannelChat } from "@/lib/chat/use-channel-chat";
 import { ClientError } from "@/lib/client";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { useActiveBot } from "@/lib/copilot/active-bot";
@@ -56,7 +44,6 @@ import { useBotThread } from "@/lib/copilot/bot-thread";
 import { ConversationProvider } from "@/lib/copilot/conversation";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { searchTextEntry } from "@/lib/search-text";
-import { cn } from "@/lib/utils";
 import "@/components/channels/chat-liquid.css";
 
 export const Route = createFileRoute("/_authed/_app/bot")({
@@ -279,47 +266,22 @@ function DirectBotThread({
   threadId: string;
 }) {
   const chat = useChannelChat({ threadId });
-  const [draft, setDraft] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   /** What the working bar over the composer says; null once the turn is over. */
   const workingLabel = deriveLiveWorkingLabel(chat.messages, chat.isStreaming);
 
-  const canSend = !chat.isStreaming && draft.trim().length > 0;
-
-  const resizeTextarea = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, []);
-
-  const submitDraft = useCallback(async () => {
-    const text = draft.trim();
-    if (!text || chat.isStreaming) return;
-    setDraft("");
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
-    try {
-      await chat.send(text);
-    } catch {
-      setDraft(text);
-    }
-  }, [draft, chat]);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void submitDraft();
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      void submitDraft();
-    }
-  };
+  /*
+   * NO `channelId`, SO THIS COMPOSER TAKES NO FILES, and that is not an oversight. This thread is
+   * minted by Intelligence (`useBotThread`) and the client is never told a channel for it, while an
+   * upload can only land in a channel (`/conversations/:channelId/attachments`). `holdsFilesUntilSent`
+   * would show the `+` and then have nowhere to send what it held. `chatFilesOf` is still applied
+   * so the send path is the one every other chat uses, the day this thread knows its channel.
+   */
+  const submitDraft = useCallback(
+    async (draft: ComposerDraft) => {
+      await chat.send(draft.text, chatFilesOf(draft.attachments));
+    },
+    [chat],
+  );
 
   const askFromComponent = useCallback(
     (text: string) => {
@@ -354,54 +316,16 @@ function DirectBotThread({
                     : null
                 }
               />
-              <form
-                className="chat-glass chat-glass-focus flex w-full flex-col gap-1.5 rounded-[26px] px-3 py-2"
-                onSubmit={handleSubmit}
-              >
-                <textarea
-                  aria-label={`Message ${name}`}
-                  className={cn(
-                    "max-h-[180px] min-h-9 w-full resize-none bg-transparent px-2 py-1.5 text-foreground text-sm leading-relaxed placeholder:text-muted-foreground focus:outline-none disabled:opacity-60",
-                  )}
-                  onChange={(event) => {
-                    setDraft(event.target.value);
-                    resizeTextarea();
-                  }}
-                  onKeyDown={handleKeyDown}
-                  placeholder={
-                    chat.isStreaming
-                      ? "Reply is streaming…"
-                      : `Message ${name}…`
-                  }
-                  ref={textareaRef}
-                  rows={1}
-                  value={draft}
-                />
-                <div className="flex items-center justify-end gap-1.5">
-                  {chat.isStreaming ? (
-                    <GlassIconButton
-                      aria-label="Stop reply"
-                      onClick={() => void chat.stop()}
-                      size="sm"
-                      title="Stop"
-                      tone="primary"
-                    >
-                      <IconPlayerStopFilled className="size-3.5" />
-                    </GlassIconButton>
-                  ) : (
-                    <GlassIconButton
-                      aria-label="Send message"
-                      disabled={!canSend}
-                      size="sm"
-                      title="Send"
-                      tone="primary"
-                      type="submit"
-                    >
-                      <IconArrowUp className="size-4" stroke={2.2} />
-                    </GlassIconButton>
-                  )}
-                </div>
-              </form>
+              <Composer
+                autoFocus
+                className="relative w-full"
+                compact
+                onStop={chat.isStreaming ? () => void chat.stop() : undefined}
+                onSubmit={submitDraft}
+                pending={chat.isStreaming}
+                placeholder={`Message ${name}…`}
+                stoppable={chat.isStreaming}
+              />
             </div>
           </div>
         </div>
