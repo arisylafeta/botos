@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from "bun:test";
 import {
   type AgentStatus,
   avatarFromSeed,
@@ -9,16 +9,16 @@ import {
   STATE_BY_ID,
   statusToCycle,
   TOPPER_OPTIONS,
-} from '../src/index';
+} from "../src/index";
 
-describe('avatarFromSeed — deterministic styling & non-pill invariant', () => {
-  test('is 100% deterministic for identical seeds', () => {
-    for (const seed of ['bot-alpha', 'researcher-1', '', 'unicode-🤖-seed']) {
+describe("avatarFromSeed — deterministic styling & non-pill invariant", () => {
+  test("is 100% deterministic for identical seeds", () => {
+    for (const seed of ["bot-alpha", "researcher-1", "", "unicode-🤖-seed"]) {
       expect(avatarFromSeed(seed)).toEqual(avatarFromSeed(seed));
     }
   });
 
-  test('never outputs capsule across 200 seeds and covers face styles & toppers', () => {
+  test("never outputs capsule across 200 seeds and covers face styles & toppers", () => {
     const shapes = new Set<string>();
     const colors = new Set<string>();
     const faceStyles = new Set<string>();
@@ -26,9 +26,9 @@ describe('avatarFromSeed — deterministic styling & non-pill invariant', () => 
 
     for (let i = 0; i < 200; i++) {
       const style = avatarFromSeed(`botos-agent-${i}-${i * 37}`);
-      expect(style.shape).not.toBe('capsule');
-      expect(style.finish).toBe('matte-3d');
-      expect(style.eyewear).toBe('none');
+      expect(style.shape).not.toBe("capsule");
+      expect(style.finish).toBe("matte-3d");
+      expect(style.eyewear).toBe("none");
       expect(FACE_STYLES).toContain(style.faceStyle);
       expect(TOPPER_OPTIONS).toContain(style.topper);
 
@@ -41,36 +41,38 @@ describe('avatarFromSeed — deterministic styling & non-pill invariant', () => 
     expect(shapes.size).toBeGreaterThanOrEqual(4);
     expect(colors.size).toBeGreaterThanOrEqual(4);
     expect(faceStyles.size).toBe(FACE_STYLES.length);
-    expect(toppers.size).toBe(TOPPER_OPTIONS.length);
+    // the Santa hat is seasonal (Christmas atmosphere), never seeded
+    expect(toppers.has("santa-hat")).toBe(false);
+    expect(toppers.size).toBe(TOPPER_OPTIONS.length - 1);
   });
 
-  test('supports partial overrides cleanly', () => {
-    const base = avatarFromSeed('planner-bot');
-    const overridden = avatarFromSeed('planner-bot', {
-      faceStyle: 'terminal',
-      topper: 'tuft',
-      eyewear: 'shades',
+  test("supports partial overrides cleanly", () => {
+    const base = avatarFromSeed("planner-bot");
+    const overridden = avatarFromSeed("planner-bot", {
+      faceStyle: "terminal",
+      topper: "tuft",
+      eyewear: "shades",
     });
 
     expect(overridden.shape).toBe(base.shape);
     expect(overridden.color).toBe(base.color);
-    expect(overridden.faceStyle).toBe('terminal');
-    expect(overridden.topper).toBe('tuft');
-    expect(overridden.eyewear).toBe('shades');
+    expect(overridden.faceStyle).toBe("terminal");
+    expect(overridden.topper).toBe("tuft");
+    expect(overridden.eyewear).toBe("shades");
   });
 });
 
-describe('statusToCycle — all 6 AgentStatus choreographies', () => {
+describe("statusToCycle — all 6 AgentStatus choreographies", () => {
   const ALL_STATUSES: AgentStatus[] = [
-    'idle',
-    'thinking',
-    'working',
-    'speaking',
-    'error',
-    'sleeping',
+    "idle",
+    "thinking",
+    "working",
+    "speaking",
+    "error",
+    "sleeping",
   ];
 
-  test('returns valid, engine-safe blocks for all 6 AgentStatus values', () => {
+  test("returns valid, engine-safe blocks for all 6 AgentStatus values", () => {
     for (const status of ALL_STATUSES) {
       const blocks = statusToCycle(status);
       expect(blocks.length).toBeGreaterThan(0);
@@ -82,25 +84,31 @@ describe('statusToCycle — all 6 AgentStatus choreographies', () => {
         // Every state in the cycle samples cleanly without NaN
         const engine = new BotEngine(RAYON, b.state);
         const frame = engine.sample(0.4);
-        expect(frame.bodyPath.startsWith('M')).toBe(true);
-        expect(frame.bodyPath).not.toContain('NaN');
+        expect(frame.bodyPath.startsWith("M")).toBe(true);
+        expect(frame.bodyPath).not.toContain("NaN");
       }
     }
   });
 
-  test('working cycle uses lively floating/eye-movement states and sleeping uses sleep', () => {
-    const workingStates = statusToCycle('working').map((b) => b.state);
-    expect(workingStates.length).toBeGreaterThanOrEqual(3);
-    expect(workingStates).toContain('swirl');
-    expect(workingStates).toContain('wide');
+  test("idle, working and thinking keep the bot's own shape (baseBody only) and idle never forces a wink", () => {
+    for (const status of ["idle", "working", "thinking"] as const) {
+      for (const b of statusToCycle(status)) {
+        expect(STATE_BY_ID.get(b.state)?.baseBody).toBe(true);
+      }
+    }
+    expect(statusToCycle("idle").map((b) => b.state)).toEqual(["idle"]);
 
-    const thinkingStates = statusToCycle('thinking').map((b) => b.state);
-    expect(thinkingStates).toContain('thinking');
+    const workingStates = statusToCycle("working").map((b) => b.state);
+    expect(workingStates).toContain("busy");
+    expect(workingStates).not.toContain("thinking");
 
-    const sleepingStates = statusToCycle('sleeping').map((b) => b.state);
-    expect(sleepingStates).toEqual(['sleep']);
+    const thinkingStates = statusToCycle("thinking").map((b) => b.state);
+    expect(thinkingStates).toContain("ponder");
 
-    const errorStates = statusToCycle('error').map((b) => b.state);
-    expect(errorStates).toContain('alert');
+    const sleepingStates = statusToCycle("sleeping").map((b) => b.state);
+    expect(sleepingStates).toEqual(["sleep"]);
+
+    const errorStates = statusToCycle("error").map((b) => b.state);
+    expect(errorStates).toContain("alert");
   });
 });

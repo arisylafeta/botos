@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'bun:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { blend, closedPath, toPoints } from "../src/bot/shape";
 import {
   type AgentStatus,
   avatarFromSeed,
@@ -17,29 +18,30 @@ import {
   SHAPES,
   STATES,
   statusToCycle,
-} from '../src/index';
-import { blend, closedPath, toPoints } from '../src/bot/shape';
+} from "../src/index";
 
-describe('BotEngine — 14 measured animation states & radial morphing', () => {
-  test('preserves all 14 measured sequence states plus swirl', () => {
+describe("BotEngine — 14 measured animation states & radial morphing", () => {
+  test("preserves all 14 measured sequence states plus swirl, busy and ponder", () => {
     expect(SEQUENCE.length).toBe(14);
-    expect(STATES.length).toBe(15);
+    expect(STATES.length).toBe(17);
     const ids = new Set(STATES.map((s) => s.id));
     for (const id of SEQUENCE) {
       expect(ids.has(id)).toBe(true);
     }
-    expect(ids.has('swirl')).toBe(true);
+    expect(ids.has("swirl")).toBe(true);
+    expect(ids.has("busy")).toBe(true);
+    expect(ids.has("ponder")).toBe(true);
   });
 
-  test('every state samples cleanly with valid path, silhouette, gaze, and topVertex', () => {
+  test("every state samples cleanly with valid path, silhouette, gaze, and topVertex", () => {
     for (const def of STATES) {
       const engine = new BotEngine(RAYON, def.id);
       const t = POSES[def.id] ?? 0;
       const frame = engine.sample(t);
 
-      expect(frame.bodyPath.startsWith('M')).toBe(true);
-      expect(frame.bodyPath).not.toContain('NaN');
-      expect(frame.bodyPath).not.toContain('Infinity');
+      expect(frame.bodyPath.startsWith("M")).toBe(true);
+      expect(frame.bodyPath).not.toContain("NaN");
+      expect(frame.bodyPath).not.toContain("Infinity");
       expect(frame.scale).toBe(RAYON);
       expect(Number.isFinite(frame.topVertex.x)).toBe(true);
       expect(Number.isFinite(frame.topVertex.y)).toBe(true);
@@ -49,8 +51,8 @@ describe('BotEngine — 14 measured animation states & radial morphing', () => {
       expect(frame.silhouette.radii.length).toBeGreaterThan(0);
 
       for (const eye of frame.eyes) {
-        expect(eye.d.startsWith('M')).toBe(true);
-        expect(eye.matrix).not.toContain('NaN');
+        expect(eye.d.startsWith("M")).toBe(true);
+        expect(eye.matrix).not.toContain("NaN");
         expect(Number.isFinite(eye.x)).toBe(true);
         expect(Number.isFinite(eye.y)).toBe(true);
         expect(eye.open).toBeGreaterThan(0);
@@ -59,8 +61,8 @@ describe('BotEngine — 14 measured animation states & radial morphing', () => {
     }
   });
 
-  test('sample(t) is pure and deterministic for identical timestamps', () => {
-    const engine = new BotEngine(RAYON, 'thinking');
+  test("sample(t) is pure and deterministic for identical timestamps", () => {
+    const engine = new BotEngine(RAYON, "thinking");
     const a = engine.sample(1.25);
     const b = engine.sample(1.25);
     expect(a.bodyPath).toBe(b.bodyPath);
@@ -68,10 +70,10 @@ describe('BotEngine — 14 measured animation states & radial morphing', () => {
     expect(a.topVertex).toEqual(b.topVertex);
   });
 
-  test('radial morphing blends smoothly between shapes and states without NaN', () => {
-    const circle = SHAPE_BY_ID.get('cercle')!;
-    const squircle = SHAPE_BY_ID.get('squircle')!;
-    const engine = new BotEngine(RAYON, 'idle', circle.radii);
+  test("radial morphing blends smoothly between shapes and states without NaN", () => {
+    const circle = SHAPE_BY_ID.get("cercle")!;
+    const squircle = SHAPE_BY_ID.get("squircle")!;
+    const engine = new BotEngine(RAYON, "idle", circle.radii);
 
     engine.setShape(squircle.radii, 0);
     const start = engine.sample(0);
@@ -80,26 +82,26 @@ describe('BotEngine — 14 measured animation states & radial morphing', () => {
 
     expect(start.bodyPath).not.toBe(mid.bodyPath);
     expect(mid.bodyPath).not.toBe(end.bodyPath);
-    expect(mid.bodyPath).not.toContain('NaN');
+    expect(mid.bodyPath).not.toContain("NaN");
 
     // Direct radial silhouette blend
     const silA = { cx: 0, cy: 0, sx: 1, sy: 1, rot: 0, radii: circle.radii };
     const silB = { cx: 0, cy: 0, sx: 1, sy: 1, rot: 0, radii: squircle.radii };
     const blended = blend(silA, silB, 0.5);
     const path = closedPath(toPoints(blended, RAYON));
-    expect(path.startsWith('M')).toBe(true);
-    expect(path).not.toContain('NaN');
+    expect(path.startsWith("M")).toBe(true);
+    expect(path).not.toContain("NaN");
 
     // State transition morph
-    engine.setState('orbit', 1.0);
+    engine.setState("orbit", 1.0);
     const morphing = engine.sample(1.1);
-    expect(morphing.bodyPath).not.toContain('NaN');
+    expect(morphing.bodyPath).not.toContain("NaN");
     expect(morphing.arcs.length).toBeGreaterThan(0);
   });
 
-  test('all shapes keep topVertex within viewBox bounds', () => {
+  test("all shapes keep topVertex within viewBox bounds", () => {
     for (const shape of SHAPES) {
-      const engine = new BotEngine(RAYON, 'idle', shape.radii);
+      const engine = new BotEngine(RAYON, "idle", shape.radii);
       const frame = engine.sample(0);
       const dist = Math.hypot(frame.topVertex.x, frame.topVertex.y);
       expect(dist).toBeLessThanOrEqual(DEMI_VIEWBOX);
@@ -107,89 +109,95 @@ describe('BotEngine — 14 measured animation states & radial morphing', () => {
   });
 });
 
-describe('BotAvatar — direct layered SVG rendering & invariants', () => {
-  test('renders zero <filter> and zero <mask> elements across all finishes and states', () => {
+describe("BotAvatar — direct layered SVG rendering & invariants", () => {
+  test("renders zero <filter> and zero <mask> elements across all finishes and states", () => {
     for (const finish of FINISHES) {
-      for (const state of ['idle', 'thinking', 'notify', 'orbit', 'burst'] as const) {
+      for (const state of [
+        "idle",
+        "thinking",
+        "notify",
+        "orbit",
+        "burst",
+      ] as const) {
         const html = renderToStaticMarkup(
           createElement(BotAvatar, {
             size: 64,
             state,
             finish,
             frozenAt: POSES[state] ?? 0,
-          })
+          }),
         );
-        expect(html).toContain('<svg');
-        expect(html).not.toContain('<filter');
-        expect(html).not.toContain('<feDropShadow');
-        expect(html).not.toContain('<mask');
+        expect(html).toContain("<svg");
+        expect(html).not.toContain("<filter");
+        expect(html).not.toContain("<feDropShadow");
+        expect(html).not.toContain("<mask");
         expect(html).toContain('data-layer="body"');
       }
     }
   });
 
-  test('uses contrasting face ink directly on body (dark ink on light body, light ink on dark body)', () => {
-    expect(contrastInkForColor('#0a0a0c')).toBe('#fafafa');
-    expect(contrastInkForColor('#f1efe9')).toBe('#141418');
+  test("uses contrasting face ink directly on body (dark ink on light body, light ink on dark body)", () => {
+    expect(contrastInkForColor("#0a0a0c")).toBe("#fafafa");
+    expect(contrastInkForColor("#f1efe9")).toBe("#141418");
 
     const darkBodyHtml = renderToStaticMarkup(
-      createElement(BotAvatar, { color: 'encre', frozenAt: 0 })
+      createElement(BotAvatar, { color: "encre", frozenAt: 0 }),
     );
     expect(darkBodyHtml).toContain('data-layer="face"');
     expect(darkBodyHtml).toContain('fill="#fafafa"');
 
     const lightBodyHtml = renderToStaticMarkup(
-      createElement(BotAvatar, { color: 'creme', frozenAt: 0 })
+      createElement(BotAvatar, { color: "creme", frozenAt: 0 }),
     );
     expect(lightBodyHtml).toContain('data-layer="face"');
     expect(lightBodyHtml).toContain('fill="#141418"');
   });
 
-  test('scopes SVG <defs> IDs uniquely with React useId() across multiple instances', () => {
+  test("scopes SVG <defs> IDs uniquely with React useId() across multiple instances", () => {
     const html = renderToStaticMarkup(
       createElement(
-        'div',
+        "div",
         null,
-        createElement(BotAvatar, { state: 'orbit', frozenAt: POSES.orbit }),
-        createElement(BotAvatar, { state: 'orbit', frozenAt: POSES.orbit })
-      )
+        createElement(BotAvatar, { state: "orbit", frozenAt: POSES.orbit }),
+        createElement(BotAvatar, { state: "orbit", frozenAt: POSES.orbit }),
+      ),
     );
     const ids = [...html.matchAll(/<linearGradient[^>]*id="([^"]+)"/g)].map(
-      (m) => m[1]
+      (m) => m[1],
     );
     expect(ids.length).toBeGreaterThanOrEqual(2);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  test('BloubBot alias renders identically to BotAvatar for a frozen frame', () => {
+  test("BloubBot alias renders identically to BotAvatar for a frozen frame", () => {
     const a = renderToStaticMarkup(
-      createElement(BotAvatar, { size: 96, shape: 'squircle', frozenAt: 0.5 })
+      createElement(BotAvatar, { size: 96, shape: "squircle", frozenAt: 0.5 }),
     );
     const b = renderToStaticMarkup(
-      createElement(BloubBot, { size: 96, shape: 'squircle', frozenAt: 0.5 })
+      createElement(BloubBot, { size: 96, shape: "squircle", frozenAt: 0.5 }),
     );
     expect(a).toBe(b);
   });
 
-  test('avatarFromSeed is deterministic and excludes capsule', () => {
-    const first = avatarFromSeed('agent-alpha');
-    const second = avatarFromSeed('agent-alpha');
+  test("avatarFromSeed is deterministic and excludes capsule", () => {
+    const first = avatarFromSeed("agent-alpha");
+    const second = avatarFromSeed("agent-alpha");
     expect(first).toEqual(second);
 
     for (let i = 0; i < 64; i++) {
       const style = avatarFromSeed(`seed-${i}`);
-      expect(style.shape).not.toBe('capsule');
+      expect(style.shape).not.toBe("capsule");
     }
   });
 
-  test('statusToCycle returns valid blocks for every AgentStatus', () => {
+  test("statusToCycle returns valid blocks for every AgentStatus", () => {
     const statuses: AgentStatus[] = [
-      'idle',
-      'thinking',
-      'working',
-      'speaking',
-      'error',
-      'sleeping',
+      "idle",
+      "thinking",
+      "working",
+      "speaking",
+      "error",
+      "sleeping",
     ];
     for (const status of statuses) {
       const blocks = statusToCycle(status);

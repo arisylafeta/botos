@@ -1,4 +1,5 @@
 import { createElement, Fragment, type ReactNode } from "react";
+import { type HeadGaze, REST_GAZE } from "./face";
 import { r2 } from "./math";
 import { DEMI_VIEWBOX, RAYON } from "./repere";
 import { radiusAtAngle, type Silhouette } from "./shape";
@@ -10,15 +11,48 @@ import { radiusAtAngle, type Silhouette } from "./shape";
  * `<linearGradient>`, `<path>`, `<ellipse>`) with ZERO `<filter>` / `<feDropShadow>`
  * elements so 60fps animations stay smooth on iOS Safari and low-power GPUs.
  */
-export type FinishId = "matte-3d" | "liquid-glass" | "flat";
+export type FinishId = "matte-3d" | "flat";
 
-export const FINISHES: readonly FinishId[] = [
-  "matte-3d",
-  "liquid-glass",
-  "flat",
-] as const;
+/** Exactly two finishes: soft-lit `3D` clay and a solid `Flat` fill. */
+export const FINISHES: readonly FinishId[] = ["matte-3d", "flat"] as const;
 
 export const DEFAULT_FINISH: FinishId = "matte-3d";
+
+/**
+ * Resolve any stored or legacy finish id to one of the two supported finishes.
+ * `"flat"` stays flat; everything else (including the retired `"liquid-glass"`)
+ * becomes `"matte-3d"`.
+ */
+export function normalizeFinish(value: unknown): FinishId {
+  return value === "flat" ? "flat" : "matte-3d";
+}
+
+/**
+ * Where the soft key light sits on the body, as gradient percentages, for a
+ * given head orientation.
+ *
+ * The highlight rolls WITH the head: turn right and the lit cap slides right,
+ * look up and it climbs. Offsets are measured from the resting gaze (so a bot
+ * at rest is lit exactly as before) and softened with `tanh`, so a full head
+ * turn moves the light a few percent at most — the shading drifts, it never
+ * swings.
+ */
+export function lightFocus(gaze?: HeadGaze): {
+  cx: number;
+  cy: number;
+  fx: number;
+  fy: number;
+} {
+  const dx = gaze ? Math.tanh((gaze.yaw - REST_GAZE.yaw) / 40) : 0;
+  const dy = gaze ? Math.tanh((gaze.pitch - REST_GAZE.pitch) / 35) : 0;
+  return {
+    cx: 34 + dx * 7,
+    cy: 28 - dy * 6,
+    // the focal point leads the centre slightly, which reads as curvature
+    fx: 28 + dx * 10,
+    fy: 22 - dy * 8.5,
+  };
+}
 
 const FALLBACK_HEX = "#181a24";
 
@@ -168,178 +202,87 @@ export function renderFinishDefs(
   finish: FinishId,
   color: string,
   idPrefix: string,
+  gaze?: HeadGaze,
 ): ReactNode {
-  if (finish === "flat") return null;
+  if (normalizeFinish(finish) === "flat") return null;
 
   const base = normalizeHex(color);
+  const light = lightFocus(gaze);
 
-  if (finish === "matte-3d") {
-    const highlight = lightenHex(base, 0.52);
-    const midShade = darkenHex(base, 0.45);
-    const edgeShade = darkenHex(base, 0.85);
-
-    return createElement(
-      Fragment,
-      null,
-      createElement(
-        "radialGradient",
-        {
-          id: `${idPrefix}-body-grad`,
-          cx: "34%",
-          cy: "28%",
-          r: "76%",
-          fx: "28%",
-          fy: "22%",
-        },
-        createElement("stop", { offset: "0%", stopColor: highlight }),
-        createElement("stop", { offset: "46%", stopColor: base }),
-        createElement("stop", { offset: "84%", stopColor: midShade }),
-        createElement("stop", { offset: "100%", stopColor: edgeShade }),
-      ),
-      createElement(
-        "linearGradient",
-        {
-          id: `${idPrefix}-rim-grad`,
-          x1: "12%",
-          y1: "8%",
-          x2: "88%",
-          y2: "92%",
-        },
-        createElement("stop", {
-          offset: "0%",
-          stopColor: "#ffffff",
-          stopOpacity: 0.78,
-        }),
-        createElement("stop", {
-          offset: "42%",
-          stopColor: "#ffffff",
-          stopOpacity: 0.16,
-        }),
-        createElement("stop", {
-          offset: "76%",
-          stopColor: midShade,
-          stopOpacity: 0.14,
-        }),
-        createElement("stop", {
-          offset: "100%",
-          stopColor: edgeShade,
-          stopOpacity: 0.36,
-        }),
-      ),
-      createElement(
-        "radialGradient",
-        {
-          id: `${idPrefix}-shadow-grad`,
-          cx: "50%",
-          cy: "50%",
-          r: "50%",
-        },
-        createElement("stop", {
-          offset: "0%",
-          stopColor: "#0f172a",
-          stopOpacity: 0.18,
-        }),
-        createElement("stop", {
-          offset: "55%",
-          stopColor: "#0f172a",
-          stopOpacity: 0.07,
-        }),
-        createElement("stop", {
-          offset: "100%",
-          stopColor: "#0f172a",
-          stopOpacity: 0,
-        }),
-      ),
-    );
-  }
-
-  // `liquid-glass`: translucent smoked/frosted Apple Liquid Glass finish
-  const glassTop = lightenHex(base, 0.42);
-  const glassBottom = darkenHex(base, 0.65);
-  const rimTint = lightenHex(base, 0.25);
+  const highlight = lightenHex(base, 0.52);
+  const midShade = darkenHex(base, 0.45);
+  const edgeShade = darkenHex(base, 0.85);
 
   return createElement(
     Fragment,
     null,
     createElement(
-      "linearGradient",
-      {
-        id: `${idPrefix}-glass-grad`,
-        x1: "14%",
-        y1: "8%",
-        x2: "86%",
-        y2: "94%",
-      },
-      createElement("stop", {
-        offset: "0%",
-        stopColor: glassTop,
-        stopOpacity: 0.88,
-      }),
-      createElement("stop", {
-        offset: "50%",
-        stopColor: base,
-        stopOpacity: 0.76,
-      }),
-      createElement("stop", {
-        offset: "100%",
-        stopColor: glassBottom,
-        stopOpacity: 0.86,
-      }),
-    ),
-    createElement(
       "radialGradient",
       {
-        id: `${idPrefix}-sheen-grad`,
-        cx: "30%",
-        cy: "24%",
-        r: "56%",
-        fx: "24%",
-        fy: "18%",
+        id: `${idPrefix}-body-grad`,
+        cx: `${r2(light.cx)}%`,
+        cy: `${r2(light.cy)}%`,
+        r: "76%",
+        fx: `${r2(light.fx)}%`,
+        fy: `${r2(light.fy)}%`,
       },
-      createElement("stop", {
-        offset: "0%",
-        stopColor: "#ffffff",
-        stopOpacity: 0.64,
-      }),
-      createElement("stop", {
-        offset: "42%",
-        stopColor: "#ffffff",
-        stopOpacity: 0.18,
-      }),
-      createElement("stop", {
-        offset: "100%",
-        stopColor: "#ffffff",
-        stopOpacity: 0,
-      }),
+      createElement("stop", { offset: "0%", stopColor: highlight }),
+      createElement("stop", { offset: "46%", stopColor: base }),
+      createElement("stop", { offset: "84%", stopColor: midShade }),
+      createElement("stop", { offset: "100%", stopColor: edgeShade }),
     ),
     createElement(
       "linearGradient",
       {
         id: `${idPrefix}-rim-grad`,
-        x1: "10%",
-        y1: "6%",
-        x2: "90%",
-        y2: "94%",
+        x1: "12%",
+        y1: "8%",
+        x2: "88%",
+        y2: "92%",
       },
       createElement("stop", {
         offset: "0%",
         stopColor: "#ffffff",
-        stopOpacity: 0.92,
+        stopOpacity: 0.78,
       }),
       createElement("stop", {
-        offset: "35%",
+        offset: "42%",
         stopColor: "#ffffff",
-        stopOpacity: 0.36,
+        stopOpacity: 0.16,
       }),
       createElement("stop", {
-        offset: "72%",
-        stopColor: rimTint,
-        stopOpacity: 0.18,
+        offset: "76%",
+        stopColor: midShade,
+        stopOpacity: 0.14,
       }),
       createElement("stop", {
         offset: "100%",
-        stopColor: "#ffffff",
-        stopOpacity: 0.52,
+        stopColor: edgeShade,
+        stopOpacity: 0.36,
+      }),
+    ),
+    createElement(
+      "radialGradient",
+      {
+        id: `${idPrefix}-shadow-grad`,
+        cx: "50%",
+        cy: "50%",
+        r: "50%",
+      },
+      createElement("stop", {
+        offset: "0%",
+        stopColor: "#0f172a",
+        stopOpacity: 0.18,
+      }),
+      createElement("stop", {
+        offset: "55%",
+        stopColor: "#0f172a",
+        stopOpacity: 0.07,
+      }),
+      createElement("stop", {
+        offset: "100%",
+        stopColor: "#0f172a",
+        stopOpacity: 0,
       }),
     ),
   );
@@ -355,7 +298,7 @@ export function renderBodySurface(
   idPrefix: string,
   silhouette: Silhouette,
 ): ReactNode {
-  if (finish === "flat") {
+  if (normalizeFinish(finish) === "flat") {
     return createElement("path", {
       "data-layer": "body",
       d: bodyPathD,
@@ -363,65 +306,39 @@ export function renderBodySurface(
     });
   }
 
-  if (finish === "matte-3d") {
-    const bottomR =
-      silhouette.radii.length > 0
-        ? radiusAtAngle(silhouette.radii, Math.PI / 2 - silhouette.rot)
-        : 1;
-    const shadowCx = r2(silhouette.cx * RAYON);
-    const shadowRy = 13;
-    const rawShadowCy = (silhouette.cy + bottomR * silhouette.sy) * RAYON + 10;
-    const shadowCy = r2(Math.min(DEMI_VIEWBOX - shadowRy - 2, rawShadowCy));
-    const shadowRx = r2(Math.max(24, 68 * Math.abs(silhouette.sx)));
+  const bottomR =
+    silhouette.radii.length > 0
+      ? radiusAtAngle(silhouette.radii, Math.PI / 2 - silhouette.rot)
+      : 1;
+  const shadowCx = r2(silhouette.cx * RAYON);
+  const shadowRy = 13;
+  const rawShadowCy = (silhouette.cy + bottomR * silhouette.sy) * RAYON + 10;
+  const shadowCy = r2(Math.min(DEMI_VIEWBOX - shadowRy - 2, rawShadowCy));
+  const shadowRx = r2(Math.max(24, 68 * Math.abs(silhouette.sx)));
 
-    return createElement(
-      Fragment,
-      null,
-      createElement("ellipse", {
-        "data-layer": "shadow",
-        cx: shadowCx,
-        cy: shadowCy,
-        rx: shadowRx,
-        ry: shadowRy,
-        fill: `url(#${idPrefix}-shadow-grad)`,
-      }),
-      createElement("path", {
-        "data-layer": "body",
-        d: bodyPathD,
-        fill: `url(#${idPrefix}-body-grad)`,
-      }),
-      createElement("path", {
-        "data-layer": "rim",
-        d: bodyPathD,
-        fill: "none",
-        stroke: `url(#${idPrefix}-rim-grad)`,
-        strokeWidth: 2.5,
-        opacity: 0.65,
-      }),
-    );
-  }
-
-  // `liquid-glass`
   return createElement(
     Fragment,
     null,
+    createElement("ellipse", {
+      "data-layer": "shadow",
+      cx: shadowCx,
+      cy: shadowCy,
+      rx: shadowRx,
+      ry: shadowRy,
+      fill: `url(#${idPrefix}-shadow-grad)`,
+    }),
     createElement("path", {
       "data-layer": "body",
       d: bodyPathD,
-      fill: `url(#${idPrefix}-glass-grad)`,
-      fillOpacity: 0.78,
-    }),
-    createElement("path", {
-      "data-layer": "sheen",
-      d: bodyPathD,
-      fill: `url(#${idPrefix}-sheen-grad)`,
+      fill: `url(#${idPrefix}-body-grad)`,
     }),
     createElement("path", {
       "data-layer": "rim",
       d: bodyPathD,
       fill: "none",
       stroke: `url(#${idPrefix}-rim-grad)`,
-      strokeWidth: 3.5,
+      strokeWidth: 2.5,
+      opacity: 0.65,
     }),
   );
 }

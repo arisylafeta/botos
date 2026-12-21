@@ -162,9 +162,14 @@ function block(state: StateId, seconds: number): Block {
 /**
  * Map a BotOS `AgentStatus` to a looping animation block sequence.
  *
- * - `idle`: calm resting cycle with natural blinks + subtle curious glance/wink
- * - `working`: gentle floating/orbiting rings + active eye movement (`swirl` / `wide` / `wink` / `idle`)
- * - `thinking`: pulsing thinking dots + attentive eye movement + gentle swirl
+ * `idle`, `working` and `thinking` keep the bot's own body (`baseBody` states only), so a
+ * cloud stays a cloud and its apparel stays on while it works:
+ *
+ * - `idle`: one long resting block; breathing, drift and natural blinks come from the
+ *   engine's liveliness, so no scripted wink interrupts it
+ * - `working`: curious look around + rhythmic bob with squash-and-stretch (`busy`),
+ *   with a short wide-eyed beat as it finds something
+ * - `thinking`: slow upward, sideways look (`ponder`) easing into the working bob
  * - `speaking`: expressive happy/attentive rhythm (`play` / `wink` / `wide`)
  * - `error`: brief surprised/alert state (`alert` / `wide`)
  * - `sleeping`: calm bobbing sleep state (`sleep`)
@@ -172,14 +177,9 @@ function block(state: StateId, seconds: number): Block {
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
     case "working":
-      return [
-        block("swirl", 1.4),
-        block("wide", 1.4),
-        block("wink", 1.2),
-        block("idle", 1.4),
-      ];
+      return [block("busy", 6.9), block("wide", 1.4)];
     case "thinking":
-      return [block("thinking", 2.6), block("wide", 1.5), block("swirl", 1.3)];
+      return [block("ponder", 5.6), block("busy", 2.3)];
     case "speaking":
       return [block("play", 2.0), block("wink", 1.4), block("wide", 1.4)];
     case "error":
@@ -187,6 +187,6 @@ export function statusToCycle(status: AgentStatus): Block[] {
     case "sleeping":
       return [block("sleep", 2.8)];
     default:
-      return [block("idle", 3.6), block("wink", 1.4), block("idle", 4.0)];
+      return [block("idle", 10)];
   }
 }

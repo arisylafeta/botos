@@ -153,6 +153,10 @@ function spinningTriangle(rot: number): Silhouette {
 
 export type StateId =
   | "idle"
+  /** working loop that keeps the bot's own shape: hors `SEQUENCE` */
+  | "busy"
+  /** thinking loop that keeps the bot's own shape: hors `SEQUENCE` */
+  | "ponder"
   | "thinking"
   | "wink"
   | "wide"
@@ -207,6 +211,32 @@ function dotPulse(t: number, index: number): number {
   return clamp(k * 2);
 }
 
+/**
+ * Smooth glance in -1..1 that lingers at each end and glides through the middle,
+ * so a bot looking around reads as curious rather than oscillating.
+ */
+function dwell(t: number, period: number): number {
+  return Math.tanh(2.2 * Math.sin((t / period) * TAU)) / Math.tanh(2.2);
+}
+
+/**
+ * Gentle rhythmic bob with squash at the bottom and a slight stretch at the top,
+ * volume-preserving. `phase` 0 = resting on the floor.
+ */
+function bob(
+  t: number,
+  period: number,
+  lift: number,
+  squash: number,
+): { offY: number; sx: number; sy: number } {
+  const c = Math.cos((t / period) * TAU);
+  return {
+    offY: -lift * (0.5 - 0.5 * c),
+    sy: 1 - squash * c,
+    sx: 1 + squash * 0.6 * c,
+  };
+}
+
 export const STATES: StateDef[] = [
   {
     id: "idle",
@@ -216,6 +246,71 @@ export const STATES: StateDef[] = [
     baseFace: true,
     baseBody: true,
     pose: () => base(),
+  },
+
+  {
+    /**
+     * Working, in a chat row or on a profile. Not from the reference video: the
+     * bot KEEPS its own body (`baseBody`) so its shape and apparel stay put, and
+     * shows effort through a curious look around its work, a soft rhythmic bob
+     * with squash-and-stretch, and eyes that narrow a touch when it focuses.
+     * Loops seamlessly, so any block length works.
+     */
+    id: "busy",
+    duration: 4.6,
+    morph: 0.5,
+    blinkIn: false,
+    baseFace: false,
+    baseBody: true,
+    pose: (t) => {
+      const b = bob(t, 1.15, 0.03, 0.022);
+      const look = dwell(t, 4.6);
+      // short focus beat each time the glance settles on one side
+      const focus = Math.max(0, Math.abs(look) - 0.85) / 0.15;
+      const h = 0.43 - 0.06 * focus;
+      return base({
+        sil: circle(1, { sx: b.sx, sy: b.sy }),
+        offY: b.offY,
+        gaze: {
+          yaw: 12 + 24 * look,
+          pitch: 6 + 7 * dwell(t + 1.3, 6.9),
+          roll: -9 + 6 * look,
+        },
+        split: 16,
+        eyes: [
+          { w: 0.2, h, open: 1, tilt: -2 },
+          { w: 0.2, h, open: 1, tilt: 2 },
+        ],
+      });
+    },
+  },
+
+  {
+    /**
+     * Thinking, with the bot's own shape kept (`baseBody`): a slow upward,
+     * sideways look, as if recalling something, and a slower, shallower bob.
+     */
+    id: "ponder",
+    duration: 5.2,
+    morph: 0.55,
+    blinkIn: false,
+    baseFace: false,
+    baseBody: true,
+    pose: (t) => {
+      const b = bob(t, 2.4, 0.018, 0.014);
+      const drift = dwell(t, 5.6);
+      return base({
+        sil: circle(1, { sx: b.sx, sy: b.sy }),
+        offY: b.offY,
+        gaze: {
+          yaw: 30 + 12 * drift,
+          pitch: 34 + 5 * dwell(t + 2.1, 7.4),
+          roll: -15 + 3 * drift,
+        },
+        split: 15,
+        eyes: pair(0.19, 0.37),
+      });
+    },
   },
 
   {
@@ -592,6 +687,8 @@ export const STATE_BY_ID = new Map(STATES.map((s) => [s.id, s]));
  */
 export const POSES: Record<StateId, number> = {
   idle: 1,
+  busy: 1.2,
+  ponder: 1.4,
   thinking: 1.1,
   wink: 0.8,
   wide: 0.8,

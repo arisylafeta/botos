@@ -1,7 +1,9 @@
 import { createElement, type ReactNode } from "react";
 import type { BotFrame } from "./engine";
+import { REST_GAZE } from "./face";
 import { clamp, r2 } from "./math";
 import { DEMI_VIEWBOX } from "./repere";
+import { radiusAtAngle } from "./shape";
 
 export type EyewearId = "none" | "shades" | "round-glasses";
 
@@ -13,13 +15,14 @@ export const EYEWEAR_OPTIONS: readonly EyewearId[] = [
 
 export const DEFAULT_EYEWEAR: EyewearId = "none";
 
-export type TopperId = "none" | "tuft" | "antenna" | "headphones";
+export type TopperId = "none" | "tuft" | "antenna" | "headphones" | "santa-hat";
 
 export const TOPPER_OPTIONS: readonly TopperId[] = [
   "none",
   "tuft",
   "antenna",
   "headphones",
+  "santa-hat",
 ] as const;
 
 export const DEFAULT_TOPPER: TopperId = "none";
@@ -275,6 +278,14 @@ const TOPPER_EXTENTS: Record<
     { x: 5.5, y: -21, pad: 2 },
     { x: 0, y: 3, pad: 2.2 },
   ],
+  // Rough hull of the hat around the crown: cuff ends, crest, flopped tail and pom-pom.
+  "santa-hat": [
+    { x: -66, y: 26, pad: 3 },
+    { x: 66, y: 26, pad: 3 },
+    { x: -2, y: -50, pad: 2 },
+    { x: 72, y: 2, pad: 2 },
+    { x: 70, y: 12, pad: 13 },
+  ],
   headphones: [
     { x: 0, y: -20, pad: 4 },
     { x: -64, y: 0, pad: 4 },
@@ -375,8 +386,12 @@ export function computeTopperPlacement(
 export function renderTopper(props: TopperProps): ReactNode {
   const { frame, topper, bodyColor, size } = props;
   if (topper === "none") return null;
-  if (size < 24) return null;
   if (frame.bodyAlpha < 0.2) return null;
+  // The hat is chunky enough to read on a 20px sidebar avatar; the rest need 24px.
+  if (topper === "santa-hat") {
+    return size < 20 ? null : renderSantaHat(frame, size < 32);
+  }
+  if (size < 24) return null;
 
   const placement = computeTopperPlacement(frame, topper);
   const ink = topperInkForBody(bodyColor);
@@ -486,6 +501,305 @@ export function renderTopper(props: TopperProps): ReactNode {
       rx: 2,
       fill: bodyColor,
       opacity: 0.75,
+    }),
+  );
+}
+
+/* ------------------------------------------------------------- santa hat */
+
+type Vec = { x: number; y: number };
+
+/** Half-angle of the fur cuff around the crown, in radians (~40deg each side). */
+const CUFF_SPAN = 0.7;
+/** Half-angle of the felt cone's base, a little inside the cuff ends. */
+const CONE_SPAN = 0.56;
+/**
+ * Fur cuff thickness and how far it sinks into the body, in viewBox units at scale 1.
+ * Sinking it means the hat is WORN (it hugs the top of the head) rather than balanced.
+ */
+const CUFF_THICK = 18;
+const CUFF_SINK = 11;
+/** Resting rake of the hat to the right, in radians. */
+const HAT_RAKE = 0.17;
+/** Pivot of the flopped tail, in hat-local units (x right, y down from the cuff top). */
+const FOLD: Vec = { x: 24, y: -36 };
+const POM_R = 13;
+
+const FELT = "#d42a31";
+const FELT_SHADE = "#9c1219";
+const FUR = "#fbfbfd";
+const FUR_SHADE = "#c9d6e4";
+
+export interface SantaHatGeometry {
+  felt: string;
+  shade: string;
+  crease: string;
+  sheen: string;
+  cuff: string;
+  cuffLine: string;
+  pom: { x: number; y: number; r: number };
+  /** Max radial distance from the viewBox centre of any hat point, padding included. */
+  maxRadius: number;
+}
+
+/**
+ * Santa hat geometry for one frame, in viewBox units.
+ *
+ * - The fur cuff is TRACED on the live body contour around `frame.topVertex`, so it sits
+ *   flush on a squircle's flat top, a diamond's point or a cloud's bumps alike, and follows
+ *   breath, bob and squash at 60fps.
+ * - The felt cone and pom live in a hat-local frame pinned to the top of the cuff. That
+ *   frame takes `computeTopperPlacement`'s scale (so the hat shrinks with a collapsing
+ *   body) and tilts with the body roll plus a resting rake.
+ * - The tail swings about its fold, against the head turn (`gaze.yaw`) and the body roll
+ *   (`silhouette.rot`), and drops a little when the body squashes: secondary motion that
+ *   makes it read as soft felt rather than a sticker. Pure function of the frame.
+ * - Everything is kept within `SAFE_RADIAL_BOUND`; no `<filter>`, no gradient ids.
+ */
+export function santaHatGeometry(frame: BotFrame): SantaHatGeometry {
+  const sil = frame.silhouette;
+  const R = frame.scale;
+  const placement = computeTopperPlacement(frame, "santa-hat");
+  const roll = Math.sin(sil.rot);
+  const tilt = HAT_RAKE + roll * 0.6;
+  const up: Vec = { x: Math.sin(tilt), y: -Math.cos(tilt) };
+  const right: Vec = { x: Math.cos(tilt), y: Math.sin(tilt) };
+  const cuffScale = placement.scale;
+
+  /** Point on the body outline seen from its centre along screen angle `a`, pushed by `out`. */
+  const contour = (a: number, out: number): Vec => {
+    const r = radiusAtAngle(sil.radii, a - sil.rot);
+    const cx = sil.cx * R;
+    const cy = sil.cy * R;
+    const px = cx + Math.cos(a) * r * sil.sx * R;
+    const py = cy + Math.sin(a) * r * sil.sy * R;
+    return { x: px + Math.cos(a) * out, y: py + Math.sin(a) * out };
+  };
+
+  const a0 = -Math.PI / 2 + tilt;
+  const thick = CUFF_THICK * cuffScale;
+  const sink = CUFF_SINK * cuffScale;
+  const anchor = contour(a0, thick - sink);
+
+  // Secondary sway of the tail about the fold, in radians (positive = clockwise = down).
+  const yawK = Math.tanh((frame.gaze.yaw - REST_GAZE.yaw) / 40);
+  const sway = clamp(-yawK * 0.22 - roll * 0.5 + (1 - sil.sy) * 3, -0.45, 0.45);
+  const cs = Math.cos(sway);
+  const sn = Math.sin(sway);
+  const swung = (p: Vec): Vec => {
+    const dx = p.x - FOLD.x;
+    const dy = p.y - FOLD.y;
+    return { x: FOLD.x + dx * cs - dy * sn, y: FOLD.y + dx * sn + dy * cs };
+  };
+
+  const build = (s: number) => {
+    const W = (p: Vec): Vec => ({
+      x: anchor.x + (right.x * p.x - up.x * p.y) * s,
+      y: anchor.y + (right.y * p.x - up.y * p.y) * s,
+    });
+    /** World -> hat-local, for the cone base points read off the cuff. */
+    const L = (w: Vec): Vec => {
+      const dx = w.x - anchor.x;
+      const dy = w.y - anchor.y;
+      return {
+        x: (dx * right.x + dy * right.y) / s,
+        y: -(dx * up.x + dy * up.y) / s,
+      };
+    };
+    // cone base tucked under the middle of the cuff, never below it
+    const bl = L(contour(a0 - CONE_SPAN, thick * 0.5 - sink));
+    const br = L(contour(a0 + CONE_SPAN, thick * 0.5 - sink));
+    const tailTop = swung({ x: 72, y: 2 });
+    const tailBot = swung({ x: 60, y: 10 });
+    const pom = swung({ x: 70, y: 12 });
+    const pts = {
+      bl,
+      br,
+      c1: { x: bl.x + 4, y: bl.y - 30 },
+      c2: { x: -24, y: -44 },
+      crest: { x: -2, y: -44 },
+      c3: { x: 22, y: -46 },
+      c4: swung({ x: 56, y: -30 }),
+      tailTop,
+      tailBot,
+      c5: swung({ x: 50, y: 6 }),
+      c6: { x: br.x + 4, y: br.y - 8 },
+      pom,
+    };
+    let maxR = 0;
+    for (const p of Object.values(pts)) {
+      const w = W(p);
+      maxR = Math.max(maxR, Math.hypot(w.x, w.y) + 2 * s);
+    }
+    const pw = W(pom);
+    maxR = Math.max(maxR, Math.hypot(pw.x, pw.y) + POM_R * s);
+    return { W, pts, maxR };
+  };
+
+  // Shrink the cone (never the cuff, which must stay flush) until it fits the bound.
+  let s = placement.scale;
+  let cone = build(s);
+  for (let i = 0; i < 8 && cone.maxR > SAFE_RADIAL_BOUND; i++) {
+    s *= 0.92;
+    cone = build(s);
+  }
+  const { W, pts } = cone;
+  const P = (p: Vec) => {
+    const w = W(p);
+    return `${r2(w.x)} ${r2(w.y)}`;
+  };
+
+  const baseLine: string[] = [];
+  for (let k = 1; k < 8; k++) {
+    const w = contour(
+      a0 + CONE_SPAN - (2 * CONE_SPAN * k) / 8,
+      thick * 0.5 - sink,
+    );
+    baseLine.push(`L ${r2(w.x)} ${r2(w.y)}`);
+  }
+  const felt = [
+    `M ${P(pts.bl)}`,
+    `C ${P(pts.c1)} ${P(pts.c2)} ${P(pts.crest)}`,
+    `C ${P(pts.c3)} ${P(pts.c4)} ${P(pts.tailTop)}`,
+    `L ${P(pts.tailBot)}`,
+    `C ${P(pts.c5)} ${P(pts.c6)} ${P(pts.br)}`,
+    // close along the cuff's mid-line, not a straight chord, so no felt ever shows
+    // below the cuff on a pointed crown (diamond) or a bumpy one (cloud)
+    ...baseLine,
+    "Z",
+  ].join(" ");
+
+  // Shadowed right side of the cone and the underside of the flop.
+  const shade = [
+    `M ${P({ x: 18, y: -30 })}`,
+    `C ${P({ x: 30, y: -38 })} ${P(swung({ x: 50, y: -22 }))} ${P(pts.tailBot)}`,
+    `C ${P(pts.c5)} ${P(pts.c6)} ${P(pts.br)}`,
+    `C ${P({ x: pts.br.x - 8, y: pts.br.y - 14 })} ${P({ x: 22, y: -14 })} ${P({ x: 18, y: -30 })}`,
+    "Z",
+  ].join(" ");
+
+  const crease = `M ${P({ x: 18, y: -30 })} Q ${P({ x: 30, y: -42 })} ${P(swung({ x: 50, y: -26 }))}`;
+  const sheen = `M ${P({ x: pts.bl.x + 12, y: pts.bl.y - 12 })} Q ${P({ x: -16, y: -36 })} ${P({ x: -2, y: -40 })}`;
+
+  // Fur cuff: inner edge on the contour, scalloped outer edge, rounded ends.
+  const N = 6;
+  const outerAt = (k: number) =>
+    contour(a0 - CUFF_SPAN + (2 * CUFF_SPAN * k) / N, thick - sink);
+  const innerAt = (k: number) =>
+    contour(a0 - CUFF_SPAN + (2 * CUFF_SPAN * k) / N, -sink);
+  const bump = 1.6 * cuffScale;
+  const fmt = (v: Vec) => `${r2(v.x)} ${r2(v.y)}`;
+  const parts: string[] = [`M ${fmt(innerAt(0))}`];
+  const o0 = outerAt(0);
+  const i0 = innerAt(0);
+  // rounded left end: bulge outward along the cuff's tangent
+  const endL = {
+    x: (o0.x + i0.x) / 2 - right.x * thick * 0.55,
+    y: (o0.y + i0.y) / 2 - right.y * thick * 0.55,
+  };
+  parts.push(`Q ${fmt(endL)} ${fmt(o0)}`);
+  for (let k = 1; k <= N; k++) {
+    const b = outerAt(k);
+    const mid = a0 - CUFF_SPAN + (2 * CUFF_SPAN * (k - 0.5)) / N;
+    const ctrl = contour(mid, thick - sink + bump * 2);
+    parts.push(`Q ${fmt(ctrl)} ${fmt(b)}`);
+  }
+  const oN = outerAt(N);
+  const iN = innerAt(N);
+  const endR = {
+    x: (oN.x + iN.x) / 2 + right.x * thick * 0.55,
+    y: (oN.y + iN.y) / 2 + right.y * thick * 0.55,
+  };
+  parts.push(`Q ${fmt(endR)} ${fmt(iN)}`);
+  for (let k = N - 1; k >= 0; k--) parts.push(`L ${fmt(innerAt(k))}`);
+  parts.push("Z");
+  const cuff = parts.join(" ");
+
+  const lineAt = (k: number) =>
+    contour(
+      a0 - CUFF_SPAN * 0.86 + (1.72 * CUFF_SPAN * k) / N,
+      thick * 0.22 - sink,
+    );
+  const lineParts: string[] = [`M ${fmt(lineAt(0))}`];
+  for (let k = 1; k <= N; k++) lineParts.push(`L ${fmt(lineAt(k))}`);
+  const cuffLine = lineParts.join(" ");
+
+  const pomW = W(pts.pom);
+  let maxRadius = cone.maxR;
+  for (let k = 0; k <= N; k++) {
+    const o = outerAt(k);
+    maxRadius = Math.max(maxRadius, Math.hypot(o.x, o.y) + bump * 2);
+  }
+
+  return {
+    felt,
+    shade,
+    crease,
+    sheen,
+    cuff,
+    cuffLine,
+    pom: { x: pomW.x, y: pomW.y, r: POM_R * s },
+    maxRadius,
+  };
+}
+
+function renderSantaHat(frame: BotFrame, simplify: boolean): ReactNode {
+  const g = santaHatGeometry(frame);
+  return createElement(
+    "g",
+    { "data-layer": "topper", "data-topper": "santa-hat" },
+    createElement("path", { d: g.felt, fill: FELT }),
+    createElement("path", { d: g.shade, fill: FELT_SHADE, opacity: 0.3 }),
+    simplify
+      ? null
+      : createElement("path", {
+          d: g.crease,
+          fill: "none",
+          stroke: FELT_SHADE,
+          strokeWidth: 1.8,
+          strokeLinecap: "round",
+          opacity: 0.55,
+        }),
+    simplify
+      ? null
+      : createElement("path", {
+          d: g.sheen,
+          fill: "none",
+          stroke: "#ffffff",
+          strokeWidth: 3,
+          strokeLinecap: "round",
+          opacity: 0.3,
+        }),
+    createElement("path", { d: g.cuff, fill: FUR }),
+    simplify
+      ? null
+      : createElement("path", {
+          d: g.cuffLine,
+          fill: "none",
+          stroke: FUR_SHADE,
+          strokeWidth: 1.6,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          opacity: 0.5,
+        }),
+    createElement("circle", {
+      cx: r2(g.pom.x),
+      cy: r2(g.pom.y),
+      r: r2(g.pom.r),
+      fill: FUR,
+    }),
+    createElement("circle", {
+      cx: r2(g.pom.x + g.pom.r * 0.22),
+      cy: r2(g.pom.y + g.pom.r * 0.26),
+      r: r2(g.pom.r * 0.62),
+      fill: FUR_SHADE,
+      opacity: 0.45,
+    }),
+    createElement("circle", {
+      cx: r2(g.pom.x - g.pom.r * 0.12),
+      cy: r2(g.pom.y - g.pom.r * 0.14),
+      r: r2(g.pom.r * 0.66),
+      fill: FUR,
     }),
   );
 }

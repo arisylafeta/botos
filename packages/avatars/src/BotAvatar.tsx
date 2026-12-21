@@ -31,15 +31,17 @@ import {
 import {
   DEFAULT_FACE_STYLE,
   type FaceStyleId,
+  REST_GAZE,
   renderFaceLayer,
 } from "./bot/face";
 import {
   DEFAULT_FINISH,
   type FinishId,
+  normalizeFinish,
   renderBodySurface,
   renderFinishDefs,
 } from "./bot/finishes";
-import { type GazeScript, lookTarget, TURN_TIME } from "./bot/gaze";
+import { followTarget, type GazeScript, TURN_TIME } from "./bot/gaze";
 import { clamp, easings } from "./bot/math";
 import { DEMI_VIEWBOX, RAYON } from "./bot/repere";
 import { type AgentStatus, statusToCycle } from "./bot/seed";
@@ -84,8 +86,9 @@ export type BotAvatarProps = {
   color?: string;
 
   /**
-   * Pure-vector surface finish (`"matte-3d" | "liquid-glass" | "flat"`).
+   * Pure-vector surface finish (`"matte-3d" | "flat"`).
    * Rendered with zero SVG `<filter>` elements for 60fps Safari performance.
+   * A legacy `"liquid-glass"` value renders as `"matte-3d"`.
    * @default DEFAULT_FINISH (`"matte-3d"`)
    */
   finish?: FinishId;
@@ -116,7 +119,8 @@ export type BotAvatarProps = {
   eyewear?: EyewearId;
 
   /**
-   * Top-contour accessory (`"none" | "tuft" | "antenna" | "headphones"`).
+   * Top-contour accessory (`"none" | "tuft" | "antenna" | "headphones" | "santa-hat"`).
+   * Anchored to the live crown of the body, so it tilts, bobs and squashes with the bot.
    * @default DEFAULT_TOPPER (`"none"`)
    */
   topper?: TopperId;
@@ -172,7 +176,7 @@ export type BotAvatarProps = {
   cycle?: Block[];
 
   /**
-   * When `true`, eyes track the pointer (after a short turn-in).
+   * When `true`, eyes smoothly track the pointer; the body leans after them a beat later.
    * Ignored while `frozenAt` is set or reduced motion is active.
    * @default false
    */
@@ -250,6 +254,12 @@ export type BloubBotHandle = BotAvatarHandle;
 const R = RAYON;
 const VB = DEMI_VIEWBOX;
 const SCRIPT_MORPH = 1 / 60;
+/**
+ * Catch-up time handed to the engine on every pointer frame. Because the target is
+ * re-set each frame, this acts as a smoothing time constant (~170ms at 60fps): the eyes
+ * glide after the cursor instead of snapping to it.
+ */
+const FOLLOW_MORPH = 0.8;
 
 const DARK_INK = "#141418";
 const LIGHT_INK = "#fafafa";
@@ -334,7 +344,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       size = 320,
       shape = DEFAULT_SHAPE,
       color = DEFAULT_COLOR,
-      finish = DEFAULT_FINISH,
+      finish: finishProp = DEFAULT_FINISH,
       faceStyle = DEFAULT_FACE_STYLE,
       expression: expressionId = DEFAULT_EXPRESSION,
       inkColor: inkColorProp,
@@ -362,6 +372,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       style,
     } = props;
 
+    const finish = normalizeFinish(finishProp);
     const cycle = useMemo(
       () =>
         cycleProp ??
@@ -413,6 +424,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       dernierBloc: -1,
       pointer: null as { x: number; y: number } | null,
       aiming: false,
+      hadPointer: false,
       turnSince: 0,
       gazeSince: 0,
       scripted: false,
@@ -538,32 +550,40 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
         }
         const box = svgRef.current?.getBoundingClientRect();
         if (!box || box.width === 0 || box.height === 0) return;
-        if (!c.aiming) c.turnSince = c.clock;
+        const pointer = c.pointer;
+        // Ease in afresh whenever a pointer (re)appears, so the first glance is a turn, not a snap.
+        if (!c.aiming || (pointer && !c.hadPointer)) c.turnSince = c.clock;
+        c.hadPointer = pointer !== null;
         const demiLargeur = Math.max(1, window.innerWidth / 2);
         const demiHauteur = Math.max(1, window.innerHeight / 2);
-        const pointer = c.pointer;
+        const rest = c.expression?.gaze ?? REST_GAZE;
         engine.setLook(
-          lookTarget({
-            nx: pointer
-              ? clamp(
-                  (pointer.x - (box.left + box.width / 2)) / demiLargeur,
-                  -1,
-                  1,
-                )
-              : 0,
-            ny: pointer
-              ? clamp(
-                  (pointer.y - (box.top + box.height / 2)) / demiHauteur,
-                  -1,
-                  1,
-                )
-              : 0,
-            tour: easings.easeOutQuint(
-              clamp((c.clock - c.turnSince) / TURN_TIME),
-            ),
-            pointer: pointer !== null,
-          }),
+          followTarget(
+            {
+              nx: pointer
+                ? clamp(
+                    (pointer.x - (box.left + box.width / 2)) / demiLargeur,
+                    -1,
+                    1,
+                  )
+                : 0,
+              ny: pointer
+                ? clamp(
+                    (pointer.y - (box.top + box.height / 2)) / demiHauteur,
+                    -1,
+                    1,
+                  )
+                : 0,
+              tour: easings.easeInOutCubic(
+                clamp((c.clock - c.turnSince) / TURN_TIME),
+              ),
+              pointer: pointer !== null,
+            },
+            rest.yaw,
+            rest.pitch,
+          ),
           c.clock,
+          FOLLOW_MORPH,
         );
         c.aiming = true;
       };
@@ -789,7 +809,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       >
         {/* Layer 1: Pure-vector <defs> (ZERO <filter> / <mask> elements) */}
         <defs>
-          {renderFinishDefs(finish, bodyHex, uid)}
+          {renderFinishDefs(finish, bodyHex, uid, frame.gaze)}
 
           {frame.arcs.map((arc) => (
             <linearGradient
@@ -870,7 +890,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
 
         {frame.notif ? (
           <g data-layer="notif">
-            {frame.notch && finish !== "liquid-glass" ? (
+            {frame.notch ? (
               <circle
                 cx={frame.notch.x}
                 cy={frame.notch.y}
