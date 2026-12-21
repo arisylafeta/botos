@@ -797,14 +797,19 @@ function AvatarButton({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[344px] gap-3 rounded-[20px] p-3"
+        className="w-[336px] gap-0 rounded-[20px] p-3"
         side="bottom"
         sideOffset={10}
       >
-        <PopoverTitle className="px-0.5 font-semibold text-[13px] tracking-[-0.005em]">
-          Avatar
-        </PopoverTitle>
-        <BotAvatarDesigner onChange={onChange} value={value} />
+        <BotAvatarDesigner
+          onChange={onChange}
+          title={
+            <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
+              Avatar
+            </PopoverTitle>
+          }
+          value={value}
+        />
       </PopoverContent>
     </Popover>
   );

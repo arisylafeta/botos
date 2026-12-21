@@ -231,15 +231,17 @@ function Hero({ profile }: { profile: Bot }) {
         </PopoverTrigger>
         <PopoverContent
           align="center"
-          className="w-[320px] gap-3 rounded-[20px] p-3"
+          className="w-[336px] gap-0 rounded-[20px] p-3"
           side="bottom"
           sideOffset={10}
         >
-          <PopoverTitle className="px-0.5 font-semibold text-[13px] tracking-[-0.005em]">
-            Avatar
-          </PopoverTitle>
           <BotAvatarDesigner
             onChange={(next) => saveBotAvatarStyle(profile.avatarSeed, next)}
+            title={
+              <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
+                Avatar
+              </PopoverTitle>
+            }
             value={design}
           />
         </PopoverContent>
