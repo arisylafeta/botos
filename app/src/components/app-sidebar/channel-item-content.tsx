@@ -26,8 +26,9 @@ export function ChannelItemContent({
   pinned?: boolean;
   revealing?: boolean;
 }) {
-  const primaryText = `text-[12.5px] leading-[17px] tracking-[-0.01em] ${unread ? "font-semibold" : "font-medium"}`;
-  const secondaryText = "text-[11px] leading-[15px] text-muted-foreground/80";
+  const primaryText = `text-[12px] leading-[16px] tracking-[-0.005em] text-foreground/90 ${unread ? "font-medium" : "font-normal"}`;
+  const secondaryText =
+    "text-[10.5px] leading-[14px] font-normal text-muted-foreground/75";
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -52,11 +53,11 @@ export function ChannelItemContent({
            * right now: said as well as shown by the orb, and the time is news only once the work is done.
            */}
           {busy ? (
-            <span className="shrink-0 whitespace-nowrap font-medium text-[11px] text-[color-mix(in_oklch,var(--ring)_78%,var(--foreground))] leading-[15px]">
+            <span className="shrink-0 whitespace-nowrap font-medium text-[10.5px] text-[color-mix(in_oklch,var(--ring)_78%,var(--foreground))] leading-[14px]">
               Working
             </span>
           ) : (
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground/60 leading-[15px] tabular-nums">
+            <span className="shrink-0 whitespace-nowrap text-[10.5px] text-muted-foreground/55 leading-[14px] tabular-nums">
               {lastMessageAt}
             </span>
           )}

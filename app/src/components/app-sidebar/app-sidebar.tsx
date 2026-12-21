@@ -367,15 +367,15 @@ function ChannelRowSkeleton({
           className="flex w-full flex-row items-center gap-2 rounded-[10px] px-2 py-1.5"
           key={row.id}
         >
-          {/* Mirrors ChannelItemContent: gap-2.5, 28px avatar, 15px + 17px lines. */}
+          {/* Mirrors ChannelItemContent: gap-2.5, 28px avatar, 14px + 16px lines. */}
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <ShimmerBar h={28} round w={28} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="flex h-[15px] items-center">
-                <ShimmerText h={11} lineHeight={15} w={row.title} />
+              <span className="flex h-[14px] items-center">
+                <ShimmerText h={10} lineHeight={14} w={row.title} />
               </span>
-              <span className="flex h-[17px] items-center">
-                <ShimmerText h={12} lineHeight={17} w={row.preview} />
+              <span className="flex h-[16px] items-center">
+                <ShimmerText h={11} lineHeight={16} w={row.preview} />
               </span>
             </div>
           </div>
