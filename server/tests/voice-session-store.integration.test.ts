@@ -138,6 +138,47 @@ test("pagination handles equal timestamps without missing or repeating sessions"
   );
 });
 
+test("the cross-conversation archive lists members' calls newest first, named by Bot, and pages cleanly", async () => {
+  const later = await store.save(owner, {
+    ...input("archive-later"),
+    startedAt: "2026-09-22T00:00:00.000Z",
+    endedAt: "2026-09-22T00:00:33.000Z",
+  });
+  const first = await store.listAll(member, { limit: 2 });
+  expect(first.sessions).toHaveLength(2);
+  expect(first.sessions[0]).toMatchObject({
+    id: later.id,
+    durationSeconds: 33,
+    botId: agentId,
+    botName: "Voice test",
+  });
+  expect(typeof first.sessions[0]?.botAvatarSeed).toBe("string");
+  expect(first.nextCursor).not.toBeNull();
+  // Walk every page: nothing repeats, nothing is missed, order never goes back in time.
+  const seen = [...first.sessions];
+  let cursor = first.nextCursor;
+  while (cursor) {
+    const page = await store.listAll(member, { limit: 100, cursor });
+    seen.push(...page.sessions);
+    cursor = page.nextCursor;
+  }
+  expect(new Set(seen.map(({ id }) => id)).size).toBe(seen.length);
+  const ours = seen.filter(({ channelId: id }) => id === channelId);
+  const stored = await database
+    .select({ id: voiceSessions.id })
+    .from(voiceSessions)
+    .where(eq(voiceSessions.channelId, channelId));
+  expect(ours.length).toBe(stored.length);
+  for (let index = 1; index < seen.length; index++)
+    expect(
+      (seen[index - 1]?.startedAt ?? "") >= (seen[index]?.startedAt ?? ""),
+    ).toBe(true);
+  expect((await store.listAll(outsider)).sessions).toEqual([]);
+  await expect(
+    store.listAll(owner, { cursor: "not-a-cursor" }),
+  ).rejects.toThrow("Invalid voice history cursor");
+});
+
 test("deleted agents make voice writes inactive while existing history stays readable", async () => {
   await database
     .update(agentProfiles)

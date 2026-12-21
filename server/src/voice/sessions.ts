@@ -4,12 +4,24 @@ import type {
   VoiceSessionRecord,
   VoiceTranscriptEntry,
 } from "@openbot/shared/voice-session";
-import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { AgentActor } from "../agents/profile-types";
 import type { ChannelStore } from "../channels/routes";
 import type { Database } from "../db/client";
 import {
   agentProfiles,
+  agents,
   channelAgents,
   channelMemberships,
   channels,
@@ -99,6 +111,19 @@ export function parseVoiceSessionInput(body: unknown): SaveVoiceSessionInput {
   };
 }
 
+/** A saved call with what the archive needs to name it: whose call it was, and where. */
+export type VoiceSessionArchiveEntry = VoiceSessionRecord & {
+  botId: string | null;
+  botName: string | null;
+  botAvatarSeed: string | null;
+  channelTitle: string | null;
+};
+
+export type VoiceSessionArchivePage = {
+  sessions: VoiceSessionArchiveEntry[];
+  nextCursor: string | null;
+};
+
 export type VoiceSessionStore = {
   save(
     actor: AgentActor,
@@ -109,12 +134,48 @@ export type VoiceSessionStore = {
     channelId: string,
     cursor?: string,
   ): Promise<VoiceSessionPage>;
+  /**
+   * Every saved call in every conversation the person belongs to, newest first, each named by its
+   * Bot and conversation. For the archive page, which is not scoped to one conversation.
+   */
+  listAll(
+    actor: AgentActor,
+    options?: { limit?: number; cursor?: string },
+  ): Promise<VoiceSessionArchivePage>;
   summarize(
     actor: AgentActor,
     id: string,
     summary: string,
   ): Promise<VoiceSessionRecord>;
 };
+
+/** A page position: the call it follows, by start time then id. Opaque to the client. */
+function encodeCursor(session: VoiceSessionRecord): string {
+  return Buffer.from(
+    JSON.stringify({ at: session.startedAt, id: session.id }),
+  ).toString("base64url");
+}
+
+function decodeCursor(cursor: string): { at: Date; id: string } {
+  try {
+    const value: unknown = JSON.parse(
+      Buffer.from(cursor, "base64url").toString(),
+    );
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("at" in value) ||
+      typeof value.at !== "string" ||
+      !("id" in value) ||
+      !identifier(value.id) ||
+      !Number.isFinite(Date.parse(value.at))
+    )
+      throw new Error("cursor");
+    return { at: new Date(value.at), id: value.id };
+  } catch {
+    throw new VoiceSessionError("Invalid voice history cursor.", 400);
+  }
+}
 
 function record(row: typeof voiceSessions.$inferSelect): VoiceSessionRecord {
   return {
@@ -223,27 +284,7 @@ export function createVoiceSessionStore(
     },
     async list(actor, channelId, cursor) {
       await requireChannel(actor, channelId);
-      let after: { at: Date; id: string } | undefined;
-      if (cursor) {
-        try {
-          const value: unknown = JSON.parse(
-            Buffer.from(cursor, "base64url").toString(),
-          );
-          if (
-            !value ||
-            typeof value !== "object" ||
-            !("at" in value) ||
-            typeof value.at !== "string" ||
-            !("id" in value) ||
-            !identifier(value.id) ||
-            !Number.isFinite(Date.parse(value.at))
-          )
-            throw new Error("cursor");
-          after = { at: new Date(value.at), id: value.id };
-        } catch {
-          throw new VoiceSessionError("Invalid voice history cursor.", 400);
-        }
-      }
+      const after = cursor ? decodeCursor(cursor) : undefined;
       const rows = await database
         .select({ session: voiceSessions })
         .from(voiceSessions)
@@ -281,12 +322,90 @@ export function createVoiceSessionStore(
       const last = sessions.at(-1);
       return {
         sessions,
-        nextCursor:
-          rows.length > 50 && last
-            ? Buffer.from(
-                JSON.stringify({ at: last.startedAt, id: last.id }),
-              ).toString("base64url")
-            : null,
+        nextCursor: rows.length > 50 && last ? encodeCursor(last) : null,
+      };
+    },
+    async listAll(actor, options = {}) {
+      const limit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 50)));
+      const before = options.cursor ? decodeCursor(options.cursor) : undefined;
+      const rows = await database
+        .select({
+          session: voiceSessions,
+          channelTitle: sql<
+            string | null
+          >`coalesce(${channels.title}, ${channels.summary}, ${channels.opening})`,
+        })
+        .from(voiceSessions)
+        .innerJoin(
+          channels,
+          and(
+            eq(channels.id, voiceSessions.channelId),
+            isNull(channels.deletedAt),
+          ),
+        )
+        .innerJoin(
+          channelMemberships,
+          and(
+            eq(channelMemberships.channelId, channels.id),
+            eq(channelMemberships.userId, actor.id),
+          ),
+        )
+        .where(
+          before
+            ? or(
+                lt(voiceSessions.startedAt, before.at),
+                and(
+                  eq(voiceSessions.startedAt, before.at),
+                  lt(voiceSessions.id, before.id),
+                ),
+              )
+            : undefined,
+        )
+        .orderBy(desc(voiceSessions.startedAt), desc(voiceSessions.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      /*
+       * Bots are looked up after paging, not joined into it: a conversation with several Bots would
+       * otherwise repeat each of its calls once per Bot and throw the page size off. A call is named
+       * by its conversation's first Bot, which for a 1-on-1 chat is the only one.
+       */
+      const channelIds = [...new Set(page.map((row) => row.session.channelId))];
+      const bots = new Map<
+        string,
+        { botId: string; botName: string; botAvatarSeed: string }
+      >();
+      if (channelIds.length > 0) {
+        const botRows = await database
+          .select({
+            channelId: channelAgents.channelId,
+            botId: agents.id,
+            botName: agents.name,
+            botAvatarSeed: agentProfiles.avatarSeed,
+          })
+          .from(channelAgents)
+          .innerJoin(agents, eq(agents.id, channelAgents.agentId))
+          .innerJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+          .where(inArray(channelAgents.channelId, channelIds))
+          .orderBy(asc(channelAgents.channelId), asc(channelAgents.agentId));
+        for (const { channelId, ...bot } of botRows)
+          if (!bots.has(channelId)) bots.set(channelId, bot);
+      }
+      const sessions = page.map(
+        ({ session, channelTitle }): VoiceSessionArchiveEntry => {
+          const bot = bots.get(session.channelId);
+          return {
+            ...record(session),
+            botId: bot?.botId ?? null,
+            botName: bot?.botName ?? null,
+            botAvatarSeed: bot?.botAvatarSeed ?? null,
+            channelTitle: channelTitle ?? null,
+          };
+        },
+      );
+      const last = sessions.at(-1);
+      return {
+        sessions,
+        nextCursor: rows.length > limit && last ? encodeCursor(last) : null,
       };
     },
     async summarize(actor, id, summary) {

@@ -4,14 +4,19 @@ import type {
   VoiceSessionPage,
   VoiceSessionRecord,
 } from "@openbot/shared/voice-session";
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { channelKeys } from "@/lib/channels/queries";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useQuery,
+} from "@tanstack/react-query";
 import type { VoiceSession } from "@/lib/api/generated/model";
 import {
   listVoiceSessions,
   saveVoiceSession as saveVoiceSessionAtApi,
 } from "@/lib/api/generated/voice/voice";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
+import { channelKeys } from "@/lib/channels/queries";
+import { client } from "@/lib/client";
 import { queryClient } from "@/query-client";
 import { closingOf } from "./cut";
 import {
@@ -27,6 +32,7 @@ export type VoiceChatEntry = VoiceSessionRecord & {
   saveError?: string;
 };
 const keys = {
+  archive: () => ["voice-session-archive"] as const,
   saved: (channelId: string) => ["voice-sessions", channelId] as const,
   pending: (channelId: string) => ["voice-session-drafts", channelId] as const,
 };
@@ -37,6 +43,58 @@ function recordOf({
   ...rest
 }: VoiceSession): VoiceSessionRecord {
   return { ...rest, channelId: conversationId };
+}
+
+/** A call's length as a clock reads it: `00:33`, `12:04`, `75:10`. */
+export function formatVoiceDuration(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)
+    .toString()
+    .padStart(2, "0")}:${(whole % 60).toString().padStart(2, "0")}`;
+}
+
+/** A saved call as the archive lists it: named by its conversation's Bot and title. */
+export type VoiceSessionArchiveEntry = VoiceSessionRecord & {
+  botId: string | null;
+  botName: string | null;
+  botAvatarSeed: string | null;
+  channelTitle: string | null;
+};
+
+export type VoiceSessionArchivePage = {
+  sessions: VoiceSessionArchiveEntry[];
+  nextCursor: string | null;
+};
+
+/**
+ * Every saved call across the person's conversations, newest first, a page at a time.
+ *
+ * `GET /api/voice/sessions` with no `channelId` answers this list; with one it answers that
+ * conversation's history, which `voiceSessionQueryOptions` reads through the v2 API.
+ */
+export function voiceSessionsArchiveQueryOptions() {
+  return infiniteQueryOptions({
+    queryKey: keys.archive(),
+    initialPageParam: null as string | null,
+    queryFn: async ({
+      pageParam,
+      signal,
+    }): Promise<VoiceSessionArchivePage> => {
+      const query = new URLSearchParams({ limit: "50" });
+      if (pageParam) query.set("cursor", pageParam);
+      const response = await client(`/api/voice/sessions?${query}`, {
+        signal,
+        fallback: "Couldn't load voice chats.",
+      });
+      const page = (await response
+        .json()
+        .catch(() => null)) as Partial<VoiceSessionArchivePage> | null;
+      if (!page || !Array.isArray(page.sessions))
+        throw new Error("Couldn't load voice chats.");
+      return { sessions: page.sessions, nextCursor: page.nextCursor ?? null };
+    },
+    getNextPageParam: (page) => page.nextCursor,
+  });
 }
 
 export function voiceSessionQueryOptions(channelId: string) {
@@ -137,7 +195,10 @@ export function saveVoiceSession(
         ...session,
         ...(saved.notice === undefined ? {} : { saveError: saved.notice }),
       });
-      await queryClient.invalidateQueries({ queryKey: channelKeys.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: channelKeys.all }),
+        queryClient.invalidateQueries({ queryKey: keys.archive() }),
+      ]);
     } catch (error) {
       update({
         ...pending,

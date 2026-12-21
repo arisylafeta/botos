@@ -460,4 +460,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting /api/voice/live/* into api/openapi.yaml and updating app/serve.ts to match the v2 paths",
   },
+  {
+    file: "app/src/lib/voice/archive.ts",
+    what: /^\/api\/voice\/sessions(\?\{\})?$/,
+    rule: "temporary",
+    why: "cross-channel voice chats archive list (GET /api/voice/sessions without channelId) before graduating to api/openapi.yaml",
+    until:
+      "adding GET /api/v2/organizations/{organizationId}/voice-sessions to api/openapi.yaml and switching archive.ts to the generated client",
+  },
 ];

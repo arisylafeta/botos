@@ -34,9 +34,27 @@ export function createVoiceSessionRoutes(services?: VoiceSessionServices) {
       );
     const channelId = context.req.query("channelId");
     const cursor = context.req.query("cursor");
-    if (!channelId || channelId.length > 256 || (cursor?.length ?? 0) > 2048)
-      return context.json({ error: "A valid channel is required." }, 400);
+    if ((cursor?.length ?? 0) > 2048)
+      return context.json({ error: "Invalid voice history cursor." }, 400);
     try {
+      // No conversation named: every call across the person's conversations, newest first.
+      if (channelId === undefined) {
+        const limitParam = context.req.query("limit");
+        const limit = limitParam === undefined ? undefined : Number(limitParam);
+        if (limit !== undefined && !Number.isInteger(limit))
+          return context.json(
+            { error: "A whole-number limit is required." },
+            400,
+          );
+        return context.json(
+          await services.store.listAll(context.var.actor, {
+            ...(limit === undefined ? {} : { limit }),
+            ...(cursor ? { cursor } : {}),
+          }),
+        );
+      }
+      if (!channelId || channelId.length > 256)
+        return context.json({ error: "A valid channel is required." }, 400);
       return context.json(
         await services.store.list(context.var.actor, channelId, cursor),
       );
