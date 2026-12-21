@@ -1,45 +1,60 @@
 import { IconDice5 } from "@tabler/icons-react";
-import { botAvatarPresets } from "bot-avatars";
+import { BotAvatar } from "botos-avatars";
 import { type ReactNode, useState } from "react";
-import { BotDesignAvatar } from "@/components/agents/bot-avatar";
 import { GlassIconButton, SegmentedTabs } from "@/components/liquid";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
-import {
-  BOT_AVATAR_COLORS,
-  BOT_AVATAR_SHAPES,
-  type BotAvatarDesign,
-} from "@/lib/settings/bot-avatars";
+import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 
-const SHAPES = BOT_AVATAR_SHAPES.map((id) => ({
-  id,
-  label: botAvatarPresets[id].label,
-}));
+const SHAPES: ReadonlyArray<{ id: BotAvatarDesign["shape"]; label: string }> = [
+  { id: "squircle", label: "Squircle" },
+  { id: "dome", label: "Dome" },
+  { id: "hexagon", label: "Hexagon" },
+  { id: "diamond", label: "Diamond" },
+  { id: "cloud", label: "Cloud" },
+  { id: "circle", label: "Circle" },
+];
+
+const COLORS: ReadonlyArray<{
+  id: BotAvatarDesign["color"];
+  label: string;
+  hex: string;
+}> = [
+  { id: "cream", label: "Cream", hex: "#FAF6EA" },
+  { id: "mint", label: "Mint", hex: "#A8F0D1" },
+  { id: "apricot", label: "Apricot", hex: "#FFC9A3" },
+  { id: "lilac", label: "Lilac", hex: "#D7C2FF" },
+  { id: "sky", label: "Sky", hex: "#B4C8FF" },
+  { id: "butter", label: "Butter", hex: "#FFE89E" },
+  { id: "coral", label: "Coral", hex: "#FFAD99" },
+  { id: "ink", label: "Ink", hex: "#181A24" },
+];
 
 const FINISHES: ReadonlyArray<{
-  id: BotAvatarDesign["shading"];
+  id: BotAvatarDesign["finish"];
   label: string;
 }> = [
-  { id: "plastic", label: "Glossy" },
-  { id: "fabric", label: "Plush" },
+  { id: "matte-3d", label: "Matte" },
+  { id: "liquid-glass", label: "Glass" },
 ];
 
-const HATS: ReadonlyArray<{ id: BotAvatarDesign["hat"]; label: string }> = [
-  { id: "none", label: "None" },
-  { id: "beanie", label: "Beanie" },
-  { id: "beret", label: "Beret" },
-  { id: "party", label: "Party" },
-  { id: "crown", label: "Crown" },
-];
-
-const GLASSES: ReadonlyArray<{
-  id: BotAvatarDesign["glasses"];
+const EYEWEAR: ReadonlyArray<{
+  id: BotAvatarDesign["eyewear"];
   label: string;
 }> = [
   { id: "none", label: "None" },
-  { id: "round", label: "Round" },
-  { id: "square", label: "Square" },
   { id: "shades", label: "Shades" },
+  { id: "round-glasses", label: "Round" },
+];
+
+const TOPPERS: ReadonlyArray<{
+  id: BotAvatarDesign["topper"];
+  label: string;
+}> = [
+  { id: "none", label: "None" },
+  { id: "tuft", label: "Tuft" },
+  { id: "antenna", label: "Antenna" },
+  { id: "headphones", label: "Phones" },
 ];
 
 type Tab = "character" | "style";
@@ -49,29 +64,18 @@ const TABS = [
   { value: "style", label: "Style" },
 ] as const;
 
-/** Floating choice: nothing behind it at rest, a soft halo and hairline ring once chosen. */
+/** Floating choice: no card behind it at rest, a soft halo and hairline ring once chosen. */
 const TILE =
-  "group/tile relative flex cursor-pointer select-none flex-col items-center justify-center outline-none transition-[background-color,box-shadow] duration-150 ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none";
+  "group/tile relative flex cursor-pointer select-none flex-col items-center justify-center rounded-[14px] outline-none transition-[background-color,box-shadow,transform] duration-150 ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none";
 const TILE_ACTIVE =
   "bg-foreground/[0.06] shadow-[inset_0_0_0_1.5px_color-mix(in_oklch,var(--foreground)_24%,transparent)] dark:bg-white/[0.07]";
+const TILE_IDLE = "hover:bg-foreground/[0.035] dark:hover:bg-white/[0.04]";
 /** The bot inside a tile lifts on hover and gives on press; reduced motion holds it still. */
 const LIFT =
-  "pointer-events-none grid place-items-center transition-transform duration-150 ease-out group-hover/tile:scale-[1.08] group-active/tile:scale-[0.96] motion-reduce:transition-none motion-reduce:group-hover/tile:scale-100 motion-reduce:group-active/tile:scale-100";
+  "pointer-events-none grid place-items-center transition-transform duration-150 ease-out group-hover/tile:scale-[1.07] group-active/tile:scale-[0.96] motion-reduce:transition-none motion-reduce:group-hover/tile:scale-100 motion-reduce:group-active/tile:scale-100";
 
-function pickRandom<T>(items: ReadonlyArray<T>): T {
-  return items[Math.floor(Math.random() * items.length)] as T;
-}
-
-function sameDesign(a: BotAvatarDesign, b: BotAvatarDesign): boolean {
-  return (
-    a.shape === b.shape &&
-    a.color === b.color &&
-    a.shading === b.shading &&
-    a.hat === b.hat &&
-    a.glasses === b.glasses &&
-    a.headphones === b.headphones &&
-    a.bowTie === b.bowTie
-  );
+function pickRandom<T>(items: ReadonlyArray<{ id: T }>): T {
+  return items[Math.floor(Math.random() * items.length)].id;
 }
 
 /**
@@ -95,35 +99,43 @@ export function BotAvatarDesigner({
 
   const handleRandomize = () => {
     let next: BotAvatarDesign = {
-      shape: pickRandom(SHAPES).id,
-      color: pickRandom(BOT_AVATAR_COLORS).hex,
-      shading: pickRandom(FINISHES).id,
-      // Mostly bare-headed: a dice that always dresses the bot up gets tiring.
-      hat: Math.random() < 0.35 ? pickRandom(HATS).id : "none",
-      glasses: Math.random() < 0.35 ? pickRandom(GLASSES).id : "none",
-      headphones: Math.random() < 0.2,
-      bowTie: Math.random() < 0.2,
+      shape: pickRandom(SHAPES),
+      color: pickRandom(COLORS),
+      finish: pickRandom(FINISHES),
+      eyewear: pickRandom(EYEWEAR),
+      topper: pickRandom(TOPPERS),
     };
-    if (sameDesign(next, value)) {
-      const i = BOT_AVATAR_COLORS.findIndex((c) => c.hex === value.color);
-      next = {
-        ...next,
-        color: BOT_AVATAR_COLORS[(i + 1) % BOT_AVATAR_COLORS.length].hex,
-      };
+    if (
+      next.shape === value.shape &&
+      next.color === value.color &&
+      next.finish === value.finish &&
+      next.eyewear === value.eyewear &&
+      next.topper === value.topper
+    ) {
+      const nextColorIdx =
+        (COLORS.findIndex((c) => c.id === value.color) + 1) % COLORS.length;
+      next = { ...next, color: COLORS[nextColorIdx].id };
     }
     onChange(next);
   };
 
-  const preview = (patch: Partial<BotAvatarDesign>, size: number) => (
-    <span aria-hidden className={LIFT}>
-      <BotDesignAvatar
-        design={{ ...value, ...patch }}
-        paused
-        size={size}
-        theme={theme}
-      />
-    </span>
-  );
+  const preview = (patch: Partial<BotAvatarDesign>, size: number) => {
+    const d = { ...value, ...patch };
+    return (
+      <span aria-hidden className={LIFT}>
+        <BotAvatar
+          color={d.color}
+          eyewear={d.eyewear}
+          finish={d.finish}
+          frozenAt={0}
+          shape={d.shape}
+          size={size}
+          theme={theme}
+          topper={d.topper}
+        />
+      </span>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -147,7 +159,7 @@ export function BotAvatarDesigner({
 
       <div className="grid [&>*]:col-start-1 [&>*]:row-start-1">
         <Panel active={tab === "character"} label="Character">
-          <div className="grid grid-cols-6 gap-x-1 gap-y-1.5 px-1">
+          <div className="grid grid-cols-3 gap-1.5 px-2">
             {SHAPES.map((s) => {
               const active = value.shape === s.id;
               return (
@@ -156,15 +168,15 @@ export function BotAvatarDesigner({
                   aria-pressed={active}
                   className={cn(
                     TILE,
-                    "aspect-square rounded-full",
-                    active && TILE_ACTIVE,
+                    "h-[64px]",
+                    active ? TILE_ACTIVE : TILE_IDLE,
                   )}
                   key={s.id}
                   onClick={() => onChange({ ...value, shape: s.id })}
                   title={s.label}
                   type="button"
                 >
-                  {preview({ shape: s.id }, 36)}
+                  {preview({ shape: s.id }, 44)}
                 </button>
               );
             })}
@@ -172,23 +184,23 @@ export function BotAvatarDesigner({
 
           <div aria-hidden className="mx-2 h-px bg-border/60" />
 
-          <div className="flex items-center justify-between px-2 pb-0.5">
-            {BOT_AVATAR_COLORS.map((c) => {
-              const active = value.color === c.hex;
+          <div className="flex items-center justify-between px-3">
+            {COLORS.map((c) => {
+              const active = value.color === c.id;
               return (
                 <button
                   aria-label={c.label}
                   aria-pressed={active}
                   className={cn(
-                    "size-5.5 cursor-pointer rounded-full outline-none ring-offset-2 ring-offset-popover transition-transform duration-150 ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none",
-                    // A hairline inside every swatch so white holds an edge on white and slate on charcoal.
+                    "size-6 cursor-pointer rounded-full outline-none ring-offset-2 ring-offset-popover transition-transform duration-150 ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none",
+                    // A hairline inside every swatch so cream/butter hold an edge on white and ink on charcoal.
                     "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)]",
                     active
-                      ? "ring-2 ring-foreground/80"
+                      ? "ring-[1.5px] ring-foreground/75"
                       : "hover:scale-110 active:scale-95 motion-reduce:hover:scale-100",
                   )}
                   key={c.id}
-                  onClick={() => onChange({ ...value, color: c.hex })}
+                  onClick={() => onChange({ ...value, color: c.id })}
                   style={{ backgroundColor: c.hex }}
                   title={c.label}
                   type="button"
@@ -200,58 +212,48 @@ export function BotAvatarDesigner({
 
         <Panel active={tab === "style"} label="Style">
           <Group label="Finish">
-            {FINISHES.map((f) => (
-              <Tile
-                active={value.shading === f.id}
-                key={f.id}
-                label={f.label}
-                onSelect={() => onChange({ ...value, shading: f.id })}
-              >
-                {preview({ shading: f.id }, 28)}
-              </Tile>
-            ))}
+            <div className="grid grid-cols-4 gap-1">
+              {FINISHES.map((f) => (
+                <Tile
+                  active={value.finish === f.id}
+                  key={f.id}
+                  label={f.label}
+                  onSelect={() => onChange({ ...value, finish: f.id })}
+                >
+                  {preview({ finish: f.id }, 32)}
+                </Tile>
+              ))}
+            </div>
           </Group>
-          <Group label="Hat">
-            {HATS.map((h) => (
-              <Tile
-                active={value.hat === h.id}
-                key={h.id}
-                label={h.label}
-                onSelect={() => onChange({ ...value, hat: h.id })}
-              >
-                {preview({ hat: h.id }, 28)}
-              </Tile>
-            ))}
+          <div aria-hidden className="mx-2 h-px bg-border/60" />
+          <Group label="Eyewear">
+            <div className="grid grid-cols-4 gap-1">
+              {EYEWEAR.map((e) => (
+                <Tile
+                  active={value.eyewear === e.id}
+                  key={e.id}
+                  label={e.label}
+                  onSelect={() => onChange({ ...value, eyewear: e.id })}
+                >
+                  {preview({ eyewear: e.id }, 30)}
+                </Tile>
+              ))}
+            </div>
           </Group>
-          <Group label="Glasses">
-            {GLASSES.map((g) => (
-              <Tile
-                active={value.glasses === g.id}
-                key={g.id}
-                label={g.label}
-                onSelect={() => onChange({ ...value, glasses: g.id })}
-              >
-                {preview({ glasses: g.id }, 28)}
-              </Tile>
-            ))}
-          </Group>
-          <Group label="Extras">
-            <Tile
-              active={value.headphones}
-              label="Headphones"
-              onSelect={() =>
-                onChange({ ...value, headphones: !value.headphones })
-              }
-            >
-              {preview({ headphones: true }, 28)}
-            </Tile>
-            <Tile
-              active={value.bowTie}
-              label="Bow tie"
-              onSelect={() => onChange({ ...value, bowTie: !value.bowTie })}
-            >
-              {preview({ bowTie: true }, 28)}
-            </Tile>
+          <div aria-hidden className="mx-2 h-px bg-border/60" />
+          <Group label="Topper">
+            <div className="grid grid-cols-4 gap-1">
+              {TOPPERS.map((t) => (
+                <Tile
+                  active={value.topper === t.id}
+                  key={t.id}
+                  label={t.label}
+                  onSelect={() => onChange({ ...value, topper: t.id })}
+                >
+                  {preview({ topper: t.id }, 30)}
+                </Tile>
+              ))}
+            </div>
           </Group>
         </Panel>
       </div>
@@ -293,7 +295,7 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
       >
         {label}
       </span>
-      <div className="grid grid-cols-5 gap-1">{children}</div>
+      {children}
     </div>
   );
 }
@@ -314,10 +316,8 @@ function Tile({
       aria-pressed={active}
       className={cn(
         TILE,
-        "h-[54px] gap-1 rounded-[14px] pt-1",
-        active
-          ? TILE_ACTIVE
-          : "hover:bg-foreground/[0.035] dark:hover:bg-white/[0.04]",
+        "h-[58px] gap-1 pt-1",
+        active ? TILE_ACTIVE : TILE_IDLE,
       )}
       onClick={onSelect}
       type="button"
@@ -325,7 +325,7 @@ function Tile({
       {children}
       <span
         className={cn(
-          "max-w-full truncate font-medium text-[11px] leading-none tracking-tight transition-colors",
+          "font-medium text-[11px] leading-none transition-colors",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >

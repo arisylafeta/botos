@@ -1,4 +1,16 @@
-import { BotAvatar, type BotAvatarState } from "bot-avatars";
+import {
+  type AgentStatus,
+  type Block,
+  BotAvatar,
+  COLOR_BY_ID,
+  type ExpressionId,
+  type EyewearId,
+  type FaceStyleId,
+  type FinishId,
+  makeBlock,
+  type ShapeId,
+  type TopperId,
+} from "botos-avatars";
 import {
   type MotionValue,
   motion,
@@ -14,11 +26,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useThemeKey } from "@/components/states/use-theme-key";
-import {
-  BOT_AVATAR_COLORS,
-  type BotAvatarDesign,
-  botAvatarSeedNumber,
-} from "@/lib/settings/bot-avatars";
 
 /**
  * The crew standing on the sign-in horizon: a handful of Bots, each a different shape and colour,
@@ -29,38 +36,36 @@ import {
  * is the card beside it.
  */
 
-type CrewStatus = "idle" | "working" | "thinking" | "speaking";
-
 type CrewMember = {
   role: string;
-  look: BotAvatarDesign;
-  /** Avatar box, in px. The body fills most of it. */
+  shape: ShapeId;
+  color: string;
+  finish: FinishId;
+  faceStyle?: FaceStyleId;
+  expression: ExpressionId;
+  eyewear: EyewearId;
+  topper: TopperId;
+  /** Avatar box, in px. The body itself is about 63% of it. */
   size: number;
   /** Horizontal position, px from the top of the horizon's arc. */
   dx: number;
   /** How far back the Bot stands: 0 is the front row. Further back is higher up and drifts less. */
   back: number;
-  status: CrewStatus;
+  status: AgentStatus;
   /** Levitation period, seconds. */
   float: number;
 };
 
-const HEX = Object.fromEntries(
-  BOT_AVATAR_COLORS.map((c) => [c.id, c.hex]),
-) as Record<(typeof BOT_AVATAR_COLORS)[number]["id"], string>;
-const BARE = {
-  shading: "plastic",
-  hat: "none",
-  glasses: "none",
-  headphones: false,
-  bowTie: false,
-} as const;
-
 const DESKTOP_CREW: CrewMember[] = [
   {
     role: "Facilitator",
-    look: { ...BARE, shape: "square", color: HEX.mint, headphones: true },
-    size: 88,
+    shape: "squircle",
+    color: "mint",
+    finish: "matte-3d",
+    expression: "attentif",
+    eyewear: "none",
+    topper: "headphones",
+    size: 136,
     dx: -380,
     back: 0,
     status: "speaking",
@@ -68,14 +73,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Researcher",
-    look: {
-      ...BARE,
-      shape: "cloud",
-      color: HEX.violet,
-      shading: "fabric",
-      glasses: "round",
-    },
-    size: 112,
+    shape: "cloud",
+    color: "lilac",
+    finish: "liquid-glass",
+    expression: "curieux",
+    eyewear: "round-glasses",
+    topper: "none",
+    size: 172,
     dx: -255,
     back: 1,
     status: "thinking",
@@ -83,8 +87,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Builder",
-    look: { ...BARE, shape: "droid", color: HEX.tangerine, hat: "beanie" },
-    size: 124,
+    shape: "dome",
+    color: "apricot",
+    finish: "matte-3d",
+    expression: "fier",
+    eyewear: "none",
+    topper: "antenna",
+    size: 192,
     dx: -118,
     back: 0,
     status: "working",
@@ -92,8 +101,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Writer",
-    look: { ...BARE, shape: "circle", color: HEX.sky, glasses: "shades" },
-    size: 160,
+    shape: "circle",
+    color: "sky",
+    finish: "matte-3d",
+    expression: "heureux",
+    eyewear: "shades",
+    topper: "tuft",
+    size: 250,
     dx: 36,
     back: 1,
     status: "idle",
@@ -101,8 +115,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Designer",
-    look: { ...BARE, shape: "flower", color: HEX.coral, hat: "beret" },
-    size: 112,
+    shape: "hexagon",
+    color: "coral",
+    finish: "matte-3d",
+    expression: "excite",
+    eyewear: "none",
+    topper: "none",
+    size: 172,
     dx: 196,
     back: 0,
     status: "working",
@@ -110,8 +129,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Analyst",
-    look: { ...BARE, shape: "pill", color: HEX.white, bowTie: true },
-    size: 94,
+    shape: "capsule",
+    color: "cream",
+    finish: "matte-3d",
+    expression: "attentif",
+    eyewear: "none",
+    topper: "none",
+    size: 144,
     dx: 326,
     back: 1,
     status: "thinking",
@@ -119,8 +143,13 @@ const DESKTOP_CREW: CrewMember[] = [
   },
   {
     role: "Scheduler",
-    look: { ...BARE, shape: "star", color: HEX.amber, shading: "fabric" },
-    size: 72,
+    shape: "diamond",
+    color: "butter",
+    finish: "matte-3d",
+    expression: "timide",
+    eyewear: "none",
+    topper: "tuft",
+    size: 110,
     dx: 430,
     back: 0,
     status: "idle",
@@ -129,29 +158,42 @@ const DESKTOP_CREW: CrewMember[] = [
 ];
 
 const MOBILE_CREW: CrewMember[] = [
-  { ...(DESKTOP_CREW[0] as CrewMember), size: 50, dx: -138 },
-  { ...(DESKTOP_CREW[1] as CrewMember), size: 62, dx: -76 },
-  { ...(DESKTOP_CREW[3] as CrewMember), size: 90, dx: 8 },
-  { ...(DESKTOP_CREW[4] as CrewMember), size: 62, dx: 92 },
-  { ...(DESKTOP_CREW[6] as CrewMember), size: 44, dx: 150 },
+  { ...(DESKTOP_CREW[0] as CrewMember), size: 76, dx: -138 },
+  { ...(DESKTOP_CREW[1] as CrewMember), size: 96, dx: -76 },
+  { ...(DESKTOP_CREW[3] as CrewMember), size: 140, dx: 8 },
+  { ...(DESKTOP_CREW[4] as CrewMember), size: 96, dx: 92 },
+  { ...(DESKTOP_CREW[6] as CrewMember), size: 68, dx: 150 },
 ];
 
-const STATUSES: CrewStatus[] = ["idle", "working", "thinking", "speaking"];
+const STATUSES: AgentStatus[] = ["idle", "working", "thinking", "speaking"];
 
-const STATUS_WORD: Record<CrewStatus, string> = {
+const STATUS_WORD: Record<AgentStatus, string> = {
   idle: "Ready",
   working: "Working",
   thinking: "Thinking",
   speaking: "Speaking",
+  error: "Stuck",
+  sleeping: "Resting",
 };
 
-/** Busy Bots hop and spin; a speaking or resting one idles, glancing about. */
-const CREW_STATE: Record<CrewStatus, BotAvatarState> = {
-  idle: "default",
-  working: "working",
-  thinking: "working",
-  speaking: "default",
+const PERKED_CYCLE: Block[] = [makeBlock("wink"), makeBlock("idle")];
+
+/*
+ * The crew's own montages. `statusToCycle` dissolves a busy Bot into dots (`swirl`, `thinking`) or
+ * morphs it into a play button (`play`): right for a chat row, wrong for a character standing on a
+ * stage, which should keep its silhouette. What each one is doing is said by its tag instead.
+ */
+const CREW_CYCLES: Record<AgentStatus, Block[]> = {
+  idle: [makeBlock("idle"), makeBlock("wink"), makeBlock("idle")],
+  working: [makeBlock("wide"), makeBlock("notify"), makeBlock("wink")],
+  thinking: [makeBlock("wide"), makeBlock("idle")],
+  speaking: [makeBlock("wink"), makeBlock("wide"), makeBlock("idle")],
+  error: [makeBlock("alert")],
+  sleeping: [makeBlock("sleep")],
 };
+
+/** One settled frame for reduced motion: a resting Bot, its shape fully formed. */
+const STILL_CYCLE: Block[] = [makeBlock("idle")];
 
 /** How far each row drifts with the pointer, in px at the edge of the window. */
 const DRIFT = [
@@ -160,7 +202,7 @@ const DRIFT = [
 ] as const;
 
 /** Space between the bottom of the avatar box and its body, as a share of the box. */
-const BODY_FOOT = 0.02;
+const BODY_FOOT = 0.17;
 
 /** Pixels the horizon's arc has dropped `dx` px from its top, for a circle of radius `r`. */
 function sag(dx: number, r: number): number {
@@ -181,7 +223,7 @@ function useViewportWidth(): number {
 }
 
 /** Each Bot changes what it is doing now and then, one at a time, so the crew never moves in step. */
-function useCrewStatuses(crew: CrewMember[], live: boolean): CrewStatus[] {
+function useCrewStatuses(crew: CrewMember[], live: boolean): AgentStatus[] {
   const [statuses, setStatuses] = useState(() => crew.map((m) => m.status));
 
   useEffect(() => {
@@ -270,7 +312,7 @@ function CrewBot({
   reduceMotion: boolean;
   springX: MotionValue<number>;
   springY: MotionValue<number>;
-  status: CrewStatus;
+  status: AgentStatus;
   theme: "light" | "dark";
 }) {
   const [perked, setPerked] = useState(false);
@@ -285,7 +327,7 @@ function CrewBot({
     return () => window.clearTimeout(timer);
   }, [perked]);
 
-  const hex = member.look.color;
+  const hex = COLOR_BY_ID.get(member.color)?.hex ?? member.color;
   const scale = 1 - member.back * 0.06;
 
   return (
@@ -339,20 +381,27 @@ function CrewBot({
             />
             <BotAvatar
               aria-label={member.role}
-              bowTie={member.look.bowTie}
-              className="relative"
-              color={member.look.color}
-              glasses={member.look.glasses}
-              hat={member.look.hat}
-              headphones={member.look.headphones}
-              interactive={follow}
-              paused={reduceMotion}
-              seed={botAvatarSeedNumber(member.role)}
-              shading={member.look.shading}
+              className="relative block"
+              color={member.color}
+              cycle={
+                reduceMotion
+                  ? STILL_CYCLE
+                  : perked
+                    ? PERKED_CYCLE
+                    : CREW_CYCLES[status]
+              }
+              expression={perked ? "heureux" : member.expression}
+              eyewear={member.eyewear}
+              faceStyle={member.faceStyle}
+              finish={member.finish}
+              follow={follow}
+              // Seconds into the still cycle: the very first instant can be mid-morph.
+              frozenAt={reduceMotion ? 3 : undefined}
+              playing
+              shape={member.shape}
               size={member.size}
-              state={perked ? "working" : CREW_STATE[status]}
               theme={theme}
-              type={member.look.shape}
+              topper={member.topper}
             />
           </span>
         </motion.div>
@@ -362,7 +411,7 @@ function CrewBot({
         style={{
           opacity: perked ? 1 : 0,
           translate: perked ? "-50% -4px" : "-50% 4px",
-          bottom: "calc(100% + 6px)",
+          bottom: `calc(100% - ${member.size * 0.12}px)`,
         }}
       >
         <span

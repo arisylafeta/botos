@@ -32,22 +32,22 @@
 /* ---------- Snow cap ---------- */
 
 .composer-atmosphere {
-  /* Snow is white in every skin; these are the only literal colours, and they are the weather. */
+  /* Snow is white in every skin; keep shading whisper-soft without a heavy blue rim. */
   --snow-top: #ffffff;
-  --snow-body: #eef6ff;
-  --snow-shade: rgb(186 220 255 / 0.55);
-  --snow-hollow: rgb(160 198 240 / 0.45);
-  --snow-crest: rgb(255 255 255 / 0.7);
-  --snow-sheen: #cfe6ff;
+  --snow-body: #f5f8fc;
+  --snow-shade: rgb(255 255 255 / 0.14);
+  --snow-hollow: rgb(255 255 255 / 0.18);
+  --snow-crest: rgb(255 255 255 / 0.45);
+  --snow-sheen: rgb(255 255 255 / 0.85);
   --snow-glint: #ffffff;
 }
 
 :root:not(.dark) .composer-atmosphere {
-  --snow-body: #e9f2fd;
-  --snow-shade: rgb(132 176 232 / 0.9);
-  --snow-hollow: rgb(140 180 228 / 0.5);
-  --snow-crest: rgb(100 138 192 / 0.55);
-  --snow-glint: #8fbaf0;
+  --snow-body: #f4f7fb;
+  --snow-shade: rgb(15 23 42 / 0.08);
+  --snow-hollow: rgb(15 23 42 / 0.07);
+  --snow-crest: rgb(15 23 42 / 0.09);
+  --snow-glint: #cbd5e1;
 }
 
 .atmo-snow {
@@ -57,9 +57,8 @@
 }
 
 :root:not(.dark) .atmo-snow {
-  /* On a white canvas the drift needs a whisper of shadow to have an outline at all. */
-  filter: drop-shadow(0 0.5px 0.8px rgb(60 90 140 / 0.4))
-    drop-shadow(0 -0.5px 0.5px rgb(60 90 140 / 0.18));
+  /* Whisper-soft neutral shadow so white snow reads on a light canvas without a blue border. */
+  filter: drop-shadow(0 0.5px 1px rgb(15 23 42 / 0.12));
 }
 
 .atmo-snow-shade {
@@ -182,6 +181,20 @@
 .atmo-lip-tick[data-side="r"] {
   right: -4px;
   border-right: 1px solid var(--lip);
+}
+
+/* ---------- Bot accessories ---------- */
+
+.bot-hat {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  transform: rotate(14deg);
+  transform-origin: 46% 82%;
+}
+
+:root:not(.dark) .bot-hat {
+  filter: drop-shadow(0 0.5px 0.6px rgb(80 20 20 / 0.3));
 }
 
 @media (prefers-reduced-motion: reduce) {
