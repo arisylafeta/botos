@@ -25,7 +25,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { formatHotkey, HOTKEYS } from "@/lib/hotkeys/hotkeys";
 import type { ThemePreference } from "@/lib/theme";
-import { SkinPicker } from "@/skins/skin-picker";
 
 export const Route = createFileRoute("/_authed/settings/")({
   component: RouteComponent,
@@ -101,9 +100,6 @@ function RouteComponent() {
             </ItemActions>
           </Item>
           <Separator />
-          <SkinPicker />
-          <Separator />
-          {/* A theme pack sits over the skin: picking "Default" hands the colours back to it. */}
           <ThemePackPicker />
         </PageRows>
       </PageSection>

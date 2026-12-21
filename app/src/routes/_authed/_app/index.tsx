@@ -1,4 +1,4 @@
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconCalendarTime, IconChevronRight } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -8,9 +8,8 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   Composer,
   type ComposerDraft,
@@ -22,8 +21,8 @@ import { InlineNotice } from "@/components/channels/inline-notice";
 import { WorkingNow } from "@/components/channels/working-now";
 import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { SidebarToggleBar } from "@/components/layout/sidebar-toggle";
-import { ShimmerBar } from "@/components/liquid";
 import { useMobileTabBarVisible } from "@/components/navigation/mobile-tab-bar";
+import { scheduleWords } from "@/components/routines/routine-page";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -32,7 +31,6 @@ import {
   type AgentProfile,
   agentListQueryOptions,
   agentQueryOptions,
-  isSharedWithYou,
 } from "@/lib/agents/queries";
 import { firstConversationGreeting } from "@/lib/auth/greeting";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
@@ -51,11 +49,7 @@ import {
   routeMessage,
 } from "@/lib/channels/route";
 import { useStartChannel } from "@/lib/channels/start";
-import {
-  deploymentCapabilitiesQueryOptions,
-  useAttachmentLimits,
-} from "@/lib/deployment/queries";
-import { editionOf } from "@/lib/edition-guard";
+import { useAttachmentLimits } from "@/lib/deployment/queries";
 import {
   type ConversationModel,
   modelCatalogueQueryOptions,
@@ -64,11 +58,16 @@ import { useDraftModel } from "@/lib/models/run-model";
 import { newId } from "@/lib/new-id";
 import { takeInvitationLink } from "@/lib/organizations/invitation-link";
 import { useAnyBotSkillCommands } from "@/lib/plugins/skill-commands";
+import { routineDoes } from "@/lib/routines/merged";
+import {
+  type RoutineRecord,
+  routinesQueryOptions,
+} from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
-/** How many Bots the home page shows before pointing to the rest. Two rows of two. */
-const EXPLORE_SHOWN = 4;
+/** How many routines Home shows before pointing to the rest. Two rows of two. */
+const ROUTINES_SHOWN = 4;
 
 /**
  * Said when the Bot a message went to takes no model pick, so the pick was not saved. The person
@@ -97,9 +96,7 @@ export const Route = createFileRoute("/_authed/_app/")({
    * box: nothing is sent until the person sends it.
    */
   validateSearch: z.object({ ask: z.string().max(2000).optional() }),
-  // The edition decides whether there is an Explore section at all, so it is read before the page draws and the
-  // composer never moves when it arrives.
-  beforeLoad: async ({ context }) => {
+  beforeLoad: () => {
     /*
      * Somebody who opened an invitation's link before signing in lands here once they have, and
      * is handed on to the invitation they came for (lib/organizations/invitation-link.ts).
@@ -110,7 +107,6 @@ export const Route = createFileRoute("/_authed/_app/")({
         to: "/invitations/$invitationId",
         params: { invitationId },
       });
-    await editionOf(context.queryClient);
   },
   component: RouteComponent,
 });
@@ -125,15 +121,7 @@ function RouteComponent() {
     isFetching: refetchingAgents,
     refetch: refetchAgents,
   } = useQuery(agentListQueryOptions());
-  const explore = agents?.filter(isSharedWithYou);
-  const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
   const attachmentLimits = useAttachmentLimits();
-  /*
-   * The personal edition has nobody to share a Bot with. Its Explore lists the Bots included with
-   * OpenBot, and when there are none it shows nothing: "Nobody has shared a Bot with you yet" was
-   * not true of it. A Bots list that fails to load is said under the composer already.
-   */
-  const personal = capabilities.data?.edition === "personal";
   // On a phone the tab bar opens the sidebar, so the toggle's band would be 48px of nothing.
   const tabBar = useMobileTabBarVisible();
   const { start, startChosen, pending } = useStartChannel();
@@ -417,94 +405,12 @@ function RouteComponent() {
           ) : null}
         </div>
         {/*
-         * Up to four Bots, two to a row, as compact cards that fill the column. A teaser under the
-         * composer, not the place to browse: more than four would push the composer up every time
-         * somebody shared another Bot, so the rest are one "All Bots" away. Every state below
-         * reserves the same two rows, so the composer above it does not move when the list settles.
+         * The person's routines, when they have any: a quiet strip under the box. It hangs from a
+         * zero-height anchor, so the box stays centred whether there are none, four, or the read
+         * is still on its way, and the boot frame's composer lands where this one draws.
          */}
-        <div className="mt-8 w-full max-w-2xl md:mt-10">
-          {loading || capabilities.isPending ? (
-            personal ? null : (
-              <ExploreSection>
-                <ul
-                  aria-label="Loading Bots"
-                  className={EXPLORE_GRID}
-                  role="status"
-                >
-                  {EXPLORE_PLACEHOLDERS.map((id) => (
-                    <li
-                      aria-hidden="true"
-                      className="liquid-card flex min-h-16 items-center gap-3 rounded-card px-3 py-2.5"
-                      key={id}
-                    >
-                      <ShimmerBar h={32} round w={32} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-2">
-                        <ShimmerBar h={10} w="40%" />
-                        <ShimmerBar h={8} w="80%" />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </ExploreSection>
-            )
-          ) : explore?.length ? (
-            // Wins over `failed`: a failed background refetch does not clear TanStack Query's
-            // cached `data`, so a stale list here beats an error card claiming there is
-            // nothing to explore, which would be false while this list is still populated.
-            <ExploreSection
-              action={
-                explore.length > EXPLORE_SHOWN ? (
-                  <Button
-                    className="-mr-2 text-muted-foreground hover:text-foreground"
-                    render={<Link to="/bots" />}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    All Bots
-                    <IconChevronRight data-icon="inline-end" />
-                  </Button>
-                ) : null
-              }
-            >
-              <ul className={cn(EXPLORE_GRID, "liquid-fade-in")}>
-                {explore.slice(0, EXPLORE_SHOWN).map((agent) => (
-                  <li className="min-w-0" key={agent.id}>
-                    <ExploreBot agent={agent} />
-                  </li>
-                ))}
-              </ul>
-            </ExploreSection>
-          ) : personal ? null : failed && agents === undefined ? (
-            // `agents === undefined` narrows this to "the query has never once returned
-            // successfully" — not merely "the last request errored". `?.length` alone can't
-            // tell that apart from a slice that loaded and is genuinely empty: TanStack Query
-            // never clears `data` on a failed background refetch, so once the query has
-            // resolved even one response, `agents` stays defined and `explore`'s emptiness is a
-            // fact about that response, not a symptom of the failure. Rendering the error
-            // there would say the opposite of what a populated composer beside it (still
-            // working off that same, successfully loaded `agents`) proves.
-            <ExploreSection>
-              <div className="min-h-[140px]">
-                <InlineNotice
-                  onRetry={() => void refetchAgents()}
-                  retrying={refetchingAgents}
-                >
-                  Couldn't load the Bots shared with you.
-                </InlineNotice>
-              </div>
-            </ExploreSection>
-          ) : (
-            // Reached both when the query never failed and `explore` is genuinely empty, and
-            // when it failed but `agents` is defined — a loaded, empty slice either way. Same
-            // plain copy for both: an empty roster is a fact, not an error.
-            <ExploreSection>
-              <div className="min-h-[140px]">
-                <p className="liquid-inset flex h-16 items-center justify-center rounded-card px-4 text-center text-muted-foreground text-sm">
-                  Nobody has shared a Bot with you yet.
-                </p>
-              </div>
-            </ExploreSection>
-          )}
+        <div className="relative h-0 w-full max-w-2xl">
+          <HomeRoutines />
         </div>
       </div>
       {/* A Bot already working somewhere, and the way to it. Nothing while every Bot is idle. */}
@@ -513,82 +419,94 @@ function RouteComponent() {
   );
 }
 
-/** Two rows of two: the footprint every state of the Explore section keeps. */
-const EXPLORE_GRID =
-  "grid min-h-[140px] grid-cols-1 content-start gap-3 sm:grid-cols-2";
-
-const EXPLORE_PLACEHOLDERS = ["first", "second", "third", "fourth"] as const;
-
-/** The Explore heading and whatever state is under it, with the heading at the same height in all. */
-function ExploreSection({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-}) {
+/**
+ * Up to four of the person's running routines (paused ones and ones whose conversation is gone stay
+ * on the Routines page), each a compact card that opens its own page. Nothing at all with none:
+ * Home stays the greeting and the box. The Bots are a click away in the sidebar already.
+ */
+function HomeRoutines() {
+  const { data } = useQuery(routinesQueryOptions());
+  const active =
+    data?.routines.filter(
+      (routine) => routine.enabled && !routine.conversation.gone,
+    ) ?? [];
+  if (active.length === 0) return null;
   return (
-    <section aria-labelledby="explore-agents-heading">
-      <div className="flex min-h-8 flex-row items-center justify-between gap-4">
+    <section
+      aria-labelledby="home-routines-heading"
+      className="liquid-fade-in absolute inset-x-0 top-0 mt-6 pb-4 max-md:pb-[calc(env(safe-area-inset-bottom,0px)+6.5rem)] md:mt-8"
+    >
+      <div className="flex min-h-8 items-center justify-between gap-4">
         <h2
-          className="font-semibold text-base tracking-[-0.01em]"
-          id="explore-agents-heading"
+          className="font-medium text-muted-foreground text-sm"
+          id="home-routines-heading"
         >
-          Explore Bots
+          Routines
         </h2>
-        {action}
+        <Button
+          className="-mr-2 text-muted-foreground hover:text-foreground"
+          render={<Link to="/routines" />}
+          size="sm"
+          variant="ghost"
+        >
+          All routines
+          <IconChevronRight data-icon="inline-end" />
+        </Button>
       </div>
-      {/*
-       * The tiles' own wash: the two side fields of colour, behind the tiles and reaching a
-       * little past them.
-       */}
-      <div className="chat-tiles relative isolate mt-3">
-        <div aria-hidden="true" className="chat-aurora-tiles liquid-fade-in" />
-        {children}
-      </div>
+      <ul className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {active.slice(0, ROUTINES_SHOWN).map((routine) => (
+          <li className="min-w-0" key={routine.id}>
+            <HomeRoutine routine={routine} />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-/**
- * One Bot to start a conversation with: its orb, its name on one line and what it is for on up to two.
- *
- * The shared interactive surface (`SURFACE_CARD_CLASSES.interactive`), the one every other list of
- * cards uses, over the wash: a single hairline, so it never reads as a bevelled double outline in light. Not the kit's WebGL glass, and that was measured, not
- * assumed: the kit wakes every piece of its glass on each key press anywhere on the page, and two
- * clear tiles beside the composer took typing from 60 frames a second to under 8 with 26 tasks over
- * 100ms (software renderer; docs/liquid-ui/reviews/B-round-4.md). The whole tile is the link; it
- * lights up under the pointer and gives a little under the press.
- */
-function ExploreBot({ agent }: { agent: AgentProfile }) {
+/** What a routine is doing right now, when that is worth a word; else its schedule says enough. */
+function routineState(routine: RoutineRecord): string | null {
+  const outcome = routine.lastRun?.status;
+  if (routine.lastRun && outcome === null) return "Running";
+  if (outcome === "failed") return "Last run failed";
+  return null;
+}
+
+function HomeRoutine({ routine }: { routine: RoutineRecord }) {
+  const title = routine.title ?? routineDoes(routine);
+  const state = routineState(routine);
   return (
     <Link
       className={cn(
         SURFACE_CARD_CLASSES.interactive,
-        "group/tile flex min-h-16 w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left text-sm",
+        "flex min-h-12 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left",
       )}
-      search={{ agent: agent.id }}
-      to="/channel/new"
+      params={{ routineId: routine.id }}
+      to="/routines/schedules/$routineId"
     >
-      <span aria-hidden="true" className="relative flex shrink-0">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
-      </span>
-      <span className="relative flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate font-medium text-sm" title={agent.name}>
-          {agent.name}
-        </span>
-        <span
-          className="line-clamp-2 text-muted-foreground text-xs leading-snug max-sm:text-sm"
-          title={agent.roleDescription}
-        >
-          {agent.roleDescription}
-        </span>
-      </span>
-      <IconChevronRight
+      <IconCalendarTime
         aria-hidden
-        className="relative -mr-1 size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity duration-fast ease-out group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100 max-sm:hidden"
+        className="size-4 shrink-0 text-muted-foreground"
         stroke={1.75}
       />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-sm" title={title}>
+          {title}
+        </span>
+        <span className="truncate text-muted-foreground text-xs max-sm:text-sm">
+          {scheduleWords(routine)}
+          {state ? (
+            <span
+              className={cn(
+                state === "Running" ? "text-foreground" : "text-destructive",
+              )}
+            >
+              {" · "}
+              {state}
+            </span>
+          ) : null}
+        </span>
+      </span>
     </Link>
   );
 }

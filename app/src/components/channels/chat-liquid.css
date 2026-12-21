@@ -15,11 +15,14 @@
    */
   .chat-glass {
     position: relative;
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 94%, transparent) 0%,
-      color-mix(in oklab, var(--card) 76%, transparent) 100%
-    );
+    /*
+     * The frost is a layer of its own under the box's content, never on the box: `backdrop-filter`
+     * makes its element the containing block of every `position: fixed` descendant, and the `@` and
+     * `/` menus are fixed at the caret. `isolation` gives the layer a stacking context to sit at the
+     * back of without doing that.
+     */
+    isolation: isolate;
+    background: none;
     /*
      * The sidebar's edge: the same hairline and the same edge light (`--glass-highlight`), so the
      * composer and the rail read as one family of glass; only its shadow is deeper, as it floats.
@@ -27,24 +30,41 @@
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--glass-highlight), var(--glass-shadow-2);
   }
-  .dark .chat-glass {
+  /*
+   * A dense frost, brighter along the top edge than at the foot: an animated backdrop behind it
+   * blurs into an even tint, so nothing moving ever reads through the words being typed.
+   */
+  .chat-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--card) 92%, transparent) 0%,
+      var(--glass-frost-fill) 100%
+    );
+    backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
+  }
+  .dark .chat-glass::before {
     background: linear-gradient(
       180deg,
       color-mix(
           in oklab,
-          color-mix(in oklab, var(--card), var(--foreground) 9%) 82%,
+          color-mix(in oklab, var(--card), var(--foreground) 8%) 88%,
           transparent
         )
         0%,
       color-mix(
           in oklab,
-          color-mix(in oklab, var(--card), var(--foreground) 3%) 72%,
+          color-mix(in oklab, var(--card), var(--foreground) 3%) 80%,
           transparent
         )
         100%
     );
-    border-color: var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-2);
   }
   /* Keep the multimodal composer calm and steady on focus (no glowing border or lift). */
   .chat-glass-focus {
@@ -70,49 +90,40 @@
   }
 
   /*
-   * Over Home's wash there is something to frost, so there the box lets more of it through and
-   * blurs what is behind it. The blur is on a layer of its own under the box's content, never on
-   * the box: `backdrop-filter` makes its element the containing block of every `position: fixed`
-   * descendant, and the `@` and `/` menus are fixed at the caret. `isolation` gives the layer a
-   * stacking context to sit at the back of without doing that.
+   * ── Over a moving backdrop ──────────────────────────────────────────────────────────────────
+   * While a backdrop is mounted (it is the panel's first child, so its siblings are the pages),
+   * cards trade their light see-through glass for frost, and the chat's own boxes blur what is
+   * behind them. Only the chat's boxes blur: settings lists hold dozens of cards, and re-filtering
+   * each of them on every backdrop frame would cost more than the tint already buys.
    */
+  .ambient-backdrop ~ * {
+    --glass-card-fill: var(--glass-frost-fill);
+    --glass-card-surface: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--card) 90%, transparent),
+      var(--glass-frost-fill)
+    );
+    --glass-card-surface-hover: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--card) 98%, transparent),
+      color-mix(in oklab, var(--card) 90%, transparent)
+    );
+  }
+  .ambient-backdrop
+    ~ *
+    :is(
+      [data-slot="channel-chat"] .liquid-card,
+      [data-slot="composer-drawer"],
+      .chat-bubble-bot,
+      .tool-line > summary
+    ) {
+    backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
+    -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
+  }
+
+  /* Home: the box sits over the Routines strip, and its `@` menu opens downwards out of it. */
   .chat-hero .chat-glass {
-    isolation: isolate;
-    /* Over the Bot tiles below it: the `@` menu opens downwards out of this box. */
     z-index: 1;
-    background: none;
-  }
-  .chat-hero .chat-glass::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--card) 84%, transparent) 0%,
-      color-mix(in oklab, var(--card) 58%, transparent) 100%
-    );
-    backdrop-filter: blur(18px) saturate(170%);
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
-  }
-  .dark .chat-hero .chat-glass::before {
-    background: linear-gradient(
-      180deg,
-      color-mix(
-          in oklab,
-          color-mix(in oklab, var(--card), var(--foreground) 10%) 70%,
-          transparent
-        )
-        0%,
-      color-mix(
-          in oklab,
-          color-mix(in oklab, var(--card), var(--foreground) 4%) 52%,
-          transparent
-        )
-        100%
-    );
   }
 
   /*
@@ -304,13 +315,9 @@
  * over a mostly-card fill, which keeps body copy at AA in light and dark alike.
  */
 .chat-bubble-mine {
-  background: color-mix(
-    in oklab,
-    var(--primary) 10%,
-    color-mix(in oklab, var(--card) 76%, transparent)
-  );
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
+  background: color-mix(in oklab, var(--primary) 10%, var(--glass-frost-fill));
+  -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
   border: 1px solid var(--glass-hairline);
   box-shadow: var(--glass-highlight), var(--glass-shadow-1);
   color: var(--foreground);

@@ -22,6 +22,7 @@ export const BACKDROP_ENGINES = [
   "gradient-ascii",
   "ascii-wave",
   "ascii-rain",
+  "tokyo-leds",
 ] as const;
 export type BackdropEngine = (typeof BACKDROP_ENGINES)[number];
 
@@ -189,6 +190,10 @@ function declarations(t: ThemeTokenSet, mode: "light" | "dark"): string {
     mode === "dark"
       ? "color-mix(in srgb, var(--foreground) 6%, transparent)"
       : "color-mix(in srgb, var(--foreground) 5%, transparent)";
+  const pressed =
+    mode === "dark"
+      ? "color-mix(in srgb, var(--foreground) 9%, transparent)"
+      : "color-mix(in srgb, var(--foreground) 7%, transparent)";
   const vars: Array<[string, string]> = [
     ["color-scheme", mode],
     ["--background", t.background],
@@ -217,8 +222,12 @@ function declarations(t: ThemeTokenSet, mode: "light" | "dark"): string {
     ["--sidebar-border", t.border],
     ["--sidebar-accent", t.sidebarAccent],
     ["--sidebar-accent-foreground", t.foreground],
+    ["--surface-selected", t.sidebarAccent],
     ["--empty-pattern-color", t.mutedForeground],
     ["--surface-hover", hover],
+    ["--surface-pressed", pressed],
+    // Classic skins set their own float tint; without this a pack's menus keep the skin's colour.
+    ["--glass-float-fill", `color-mix(in srgb, ${t.card} 72%, transparent)`],
   ];
   return vars.map(([k, v]) => `  ${k}: ${v};`).join("\n");
 }
@@ -235,6 +244,8 @@ export function compileThemePackCss(pack: BotOSThemePack): string {
     `/* botos-theme/v1: ${parsed.id} */`,
     `:root,\nhtml:root,\nhtml:root[data-skin] {\n${declarations(parsed.tokens.light, "light")}\n}`,
     `html.dark,\nhtml.dark:root,\nhtml.dark:root[data-skin] {\n${declarations(parsed.tokens.dark, "dark")}\n}`,
+    // Matte glass keeps its opaque menus; the pack's float tint above would otherwise outrank it.
+    `html:root[data-glass-level="matte"],\nhtml.dark:root[data-glass-level="matte"],\nhtml.dark:root[data-skin][data-glass-level="matte"] {\n  --glass-float-fill: var(--popover);\n}`,
     "",
   ].join("\n");
 }

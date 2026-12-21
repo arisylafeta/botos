@@ -29,11 +29,14 @@ export const MOTION_LEVELS = ["off", "subtle", "vivid"] as const;
 export type MotionLevel = (typeof MOTION_LEVELS)[number];
 export const DEFAULT_MOTION: MotionLevel = "subtle";
 
-/** How much of a pack's `intensity` each motion level draws. */
+/**
+ * How much of a pack's `intensity` each motion level draws. Subtle is a whisper behind the chat;
+ * Vivid is the full, expressive pack.
+ */
 export const MOTION_SCALE: Record<MotionLevel, number> = {
   off: 0,
-  subtle: 0.65,
-  vivid: 1.25,
+  subtle: 0.35,
+  vivid: 0.95,
 };
 
 export type ThemePackState = {

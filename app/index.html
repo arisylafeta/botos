@@ -474,12 +474,12 @@
       #boot-shell .bs-composer-bar .bs-spacer {
         flex: 1;
       }
-      /* Reserves exact vertical footprint of the hint line + Explore Bots grid below the Home composer. */
+      /* Reserves the hint line under the Home composer (12px gap + 20px line); Routines are out of flow. */
       #boot-shell .bs-hero-below {
         display: none;
         width: 100%;
         max-width: 672px;
-        height: 278px;
+        height: 32px;
         flex: none;
       }
       html[data-boot-route="home"] #boot-shell .bs-hero-below {
@@ -503,8 +503,9 @@
         #boot-shell .bs-main {
           padding: 0 16px 16px;
         }
+        /* The 48px top: the band the real Home keeps for the sidebar toggle above its hero. */
         html[data-boot-route="home"] #boot-shell .bs-main {
-          padding: 0 32px 64px;
+          padding: 48px 32px 64px;
         }
         #boot-shell .bs-page {
           padding: 36px 32px 24px;
@@ -517,7 +518,7 @@
           margin-bottom: 32px;
         }
         #boot-shell .bs-hero-below {
-          height: 208px;
+          height: 32px;
         }
         #boot-shell .bs-tabs {
           display: none;

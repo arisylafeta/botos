@@ -89,6 +89,7 @@ const ENGINE_LABELS: Record<BackdropEngine, string> = {
   "gradient-ascii": "Gradient ASCII",
   "ascii-wave": "ASCII wave",
   "ascii-rain": "ASCII drift",
+  "tokyo-leds": "Tokyo LEDs",
 };
 
 const MOTION_OPTIONS = MOTION_LEVELS.map((value) => ({
@@ -138,7 +139,7 @@ export function ThemePackPicker() {
         id: "my-theme",
         name: "My theme",
         author: "Custom",
-        description: "A custom BotOS theme.",
+        description: "A custom Supabots theme.",
       },
     });
   };

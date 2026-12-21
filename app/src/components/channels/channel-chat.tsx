@@ -218,7 +218,10 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
 
   return (
     <ConversationProvider ask={askFromComponent} threadId={channel.threadId}>
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+        data-slot="channel-chat"
+      >
         <VoiceCallWidget
           avatarSeed={botSeed}
           call={voice.call}

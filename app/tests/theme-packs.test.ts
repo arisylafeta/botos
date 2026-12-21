@@ -3,10 +3,12 @@ import {
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
   dither,
+  tokyoNight,
 } from "../src/lib/themes/built-in";
 import { contrastRatio, parseHex } from "../src/lib/themes/color";
 import { deriveTokenSet } from "../src/lib/themes/derive";
 import {
+  BACKDROP_ENGINES,
   type BotOSThemePack,
   BotOSThemePackSchema,
   compileThemePackCss,
@@ -15,6 +17,7 @@ import {
   serializeThemePack,
 } from "../src/lib/themes/schema";
 import {
+  MOTION_SCALE,
   parseCustomPacks,
   parseMotionLevel,
   removeCustomPack,
@@ -33,16 +36,56 @@ const withColor = (value: string): string =>
   });
 
 describe("built-in theme packs", () => {
-  test("ship the five engines plus Winter Snowfall, with unique ids", () => {
+  test("ship the six engines plus Winter Snowfall, with unique ids", () => {
     expect(BUILT_IN_THEME_PACKS.map((p) => p.id)).toEqual([
       "dither",
       "faulty-terminal",
       "dark-veil",
       "ferrofluid",
       "gradient-ascii",
+      "tokyo-night",
       "winter-snowfall",
     ]);
     expect(BUILT_IN_IDS.size).toBe(BUILT_IN_THEME_PACKS.length);
+  });
+
+  test("Tokyo Night draws the tokyo-leds engine with a violet second hue per mode", () => {
+    expect(BACKDROP_ENGINES).toContain("tokyo-leds");
+    expect(tokyoNight.name).toBe("Tokyo Night");
+    expect(tokyoNight.backdrop).toEqual({
+      engine: "tokyo-leds",
+      intensity: 0.45,
+      speed: 0.7,
+      accentHex: "#bb9af7",
+      accentHexLight: "#7847bd",
+    });
+    expect(tokyoNight.tokens.dark.background).toBe("#1a1b26");
+    expect(tokyoNight.tokens.light.background).toBe("#e8eaf2");
+    const result = parseThemePackJson(serializeThemePack(tokyoNight));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pack).toEqual(tokyoNight);
+  });
+
+  test("Tokyo Night clears 4.5:1 for every text pair in dark and light", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const t = tokyoNight.tokens[mode];
+      for (const surface of [
+        t.background,
+        t.sidebar,
+        t.card,
+        t.sidebarAccent,
+      ]) {
+        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastRatio(t.mutedForeground, surface),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrastRatio(t.primaryForeground, t.primary),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   for (const pack of BUILT_IN_THEME_PACKS) {
@@ -160,6 +203,9 @@ describe("compileThemePackCss", () => {
       "--sidebar-accent",
       "--sidebar-accent-foreground",
       "--surface-hover",
+      "--surface-pressed",
+      "--surface-selected",
+      "--glass-float-fill",
     ]) {
       expect(light).toContain(`${token}:`);
       expect(dark).toContain(`${token}:`);
@@ -167,9 +213,10 @@ describe("compileThemePackCss", () => {
     // Outranks a classic skin's `:root[data-skin]` selectors.
     expect(css).toContain("html:root[data-skin]");
     expect(css).toContain("html.dark:root[data-skin]");
-    // Exactly two rule blocks, nothing else.
-    expect(css.match(/\{/g)?.length).toBe(2);
-    expect(css.match(/\}/g)?.length).toBe(2);
+    // Light, dark, and the Matte-glass float fill: three rule blocks, nothing else.
+    expect(css.match(/\{/g)?.length).toBe(3);
+    expect(css.match(/\}/g)?.length).toBe(3);
+    expect(css).toContain('[data-glass-level="matte"]');
   });
 
   test("refuses to compile a pack with an unsafe colour, even built in code", () => {
@@ -243,6 +290,10 @@ describe("custom packs", () => {
     expect(uniquePackId("My Theme!", [mine])).toBe("my-theme-2");
     expect(uniquePackId("My Theme", [mine], "my-theme")).toBe("my-theme");
     expect(uniquePackId("***", [])).toBe("custom-theme");
+  });
+
+  test("Subtle is a whisper and Vivid stays expressive", () => {
+    expect(MOTION_SCALE).toEqual({ off: 0, subtle: 0.35, vivid: 0.95 });
   });
 
   test("motion level falls back to subtle", () => {
