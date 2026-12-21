@@ -44,6 +44,7 @@ function fixture() {
   let saved = { ...session };
   let failSummary = false;
   let deny = false;
+  const allCalls: { limit?: number; cursor?: string }[] = [];
   const store: VoiceSessionStore = {
     save: async (receivedActor) => {
       expect(receivedActor.id).toBe(actor.id);
@@ -58,6 +59,22 @@ function fixture() {
       expect(channelId).toBe("channel");
       expect(cursor).toBe("cursor");
       return { sessions: [saved], nextCursor: null };
+    },
+    listAll: async (receivedActor, options) => {
+      expect(receivedActor.id).toBe(actor.id);
+      allCalls.push(options ?? {});
+      return {
+        sessions: [
+          {
+            ...saved,
+            botId: "bot",
+            botName: "Maya",
+            botAvatarSeed: "seed",
+            channelTitle: "Launch plan",
+          },
+        ],
+        nextCursor: "next",
+      };
     },
     summarize: async (_actor, id, summary) => {
       expect(id).toBe(session.id);
@@ -84,6 +101,7 @@ function fixture() {
   return {
     app,
     calls,
+    allCalls,
     failSummary: () => {
       failSummary = true;
     },
@@ -131,6 +149,30 @@ test("history remains readable without live voice configured and forwards pagina
     sessions: [session],
     nextCursor: null,
   });
+});
+
+test("without a channel, history lists every conversation's calls and forwards paging", async () => {
+  const f = fixture();
+  const response = await f.app.request("/sessions?limit=20&cursor=abc");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({
+    sessions: [
+      {
+        ...session,
+        botId: "bot",
+        botName: "Maya",
+        botAvatarSeed: "seed",
+        channelTitle: "Launch plan",
+      },
+    ],
+    nextCursor: "next",
+  });
+  expect((await f.app.request("/sessions")).status).toBe(200);
+  expect(f.allCalls).toEqual([{ limit: 20, cursor: "abc" }, {}]);
+  expect((await f.app.request("/sessions?limit=lots")).status).toBe(400);
+  // An empty channelId is still a malformed channel-scoped request, not the archive.
+  expect((await f.app.request("/sessions?channelId=")).status).toBe(400);
 });
 
 test("authentication, membership, malformed data, and CSRF checks prevent summary work", async () => {

@@ -205,6 +205,7 @@ test.each(["user", "admin"] as const)(
       "/routines",
       "/memory",
       "/skills",
+      "/voice-chats",
       "/connections",
     ]);
     // Bots keeps its count of what waits on the person, and only Bots has one.
@@ -265,6 +266,7 @@ test("Admin is in the list for admins only", () => {
     "routines",
     "memory",
     "skills",
+    "voice-chats",
     "connections",
     "teams",
     "settings",
@@ -357,6 +359,7 @@ test("the personal edition has Admin, and nothing the team edition lacks", () =>
     "routines",
     "memory",
     "skills",
+    "voice-chats",
     "connections",
     "admin",
     "settings",
@@ -368,6 +371,7 @@ test("the personal edition has Admin, and nothing the team edition lacks", () =>
     "routines",
     "memory",
     "skills",
+    "voice-chats",
     "connections",
     "settings",
   ]);

@@ -8,6 +8,7 @@ import {
   IconUsersGroup,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { IconWaveform } from "@/components/icons/waveform";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { isOrganizationAdmin } from "@/lib/auth/roles";
 import {
@@ -40,6 +41,7 @@ export type NavigationItem = {
     | "routines"
     | "memory"
     | "skills"
+    | "voice-chats"
     | "connections"
     | "teams"
     | "admin"
@@ -51,6 +53,7 @@ export type NavigationItem = {
     | "/routines"
     | "/memory"
     | "/skills"
+    | "/voice-chats"
     | "/connections"
     | "/teams"
     | "/admin"
@@ -101,6 +104,14 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: primitive("skills").label,
     to: "/skills",
     icon: primitive("skills").icon,
+    section: "primary",
+  },
+  {
+    // Every call with a Bot, across conversations, with its transcript and summary.
+    id: "voice-chats",
+    label: "Voice chats",
+    to: "/voice-chats",
+    icon: IconWaveform,
     section: "primary",
   },
   {
