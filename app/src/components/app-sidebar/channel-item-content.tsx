@@ -26,9 +26,9 @@ export function ChannelItemContent({
   pinned?: boolean;
   revealing?: boolean;
 }) {
-  const primaryText = `text-[13.5px] leading-[19px] tracking-[-0.01em] text-foreground ${unread ? "font-semibold" : "font-medium"}`;
+  const primaryText = `text-[12.5px] leading-[17px] tracking-[-0.01em] text-foreground ${unread ? "font-semibold" : "font-medium"}`;
   const secondaryText =
-    "text-[11px] leading-[15px] font-normal text-muted-foreground/75";
+    "text-[10.5px] leading-[14px] font-normal text-muted-foreground/75";
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">

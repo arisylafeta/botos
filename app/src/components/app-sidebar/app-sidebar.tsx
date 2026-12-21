@@ -367,15 +367,15 @@ function ChannelRowSkeleton({
           className="flex w-full flex-row items-center gap-2 rounded-[12px] px-2.5 py-2"
           key={row.id}
         >
-          {/* Mirrors ChannelItemContent: gap-3, 32px avatar, 19px + 2px + 15px lines. */}
+          {/* Mirrors ChannelItemContent: gap-3, 32px avatar, 17px + 2px + 14px lines. */}
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <ShimmerBar h={32} round w={32} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex h-[19px] items-center">
-                <ShimmerText h={12} lineHeight={19} w={row.title} />
+              <span className="flex h-[17px] items-center">
+                <ShimmerText h={11} lineHeight={17} w={row.title} />
               </span>
-              <span className="flex h-[15px] items-center">
-                <ShimmerText h={10} lineHeight={15} w={row.preview} />
+              <span className="flex h-[14px] items-center">
+                <ShimmerText h={9} lineHeight={14} w={row.preview} />
               </span>
             </div>
           </div>
@@ -772,7 +772,7 @@ function SectionAccordion({
       <div className="flex items-center gap-0.5 pr-1">
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left font-medium text-[10.5px] text-muted-foreground/70 uppercase leading-[14px] tracking-[0.06em] transition-colors duration-fast ease-out hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left font-medium text-[11px] text-muted-foreground/75 leading-[15px] transition-colors duration-fast ease-out hover:text-foreground"
           onClick={onToggle}
           type="button"
         >
