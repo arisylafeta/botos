@@ -8,13 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  cloneElement,
-  Fragment,
-  type ReactElement,
-  type ReactNode,
-  useState,
-} from "react";
+import { Fragment, type ReactElement, useState } from "react";
 import {
   InlineNotice,
   type PillTone,
@@ -26,13 +20,7 @@ import {
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
-import {
-  WorkspaceCard,
-  WorkspaceGrid,
-  WorkspaceSection,
-  workspaceCardClasses,
-} from "@/components/layout/workspace-shell";
-import { Loading, SegmentedTabs, ShimmerBar } from "@/components/liquid";
+import { SegmentedTabs } from "@/components/liquid";
 import { KIND_LABEL } from "@/components/responsibilities/triggers";
 import { useGoalTriggers } from "@/components/responsibilities/use-goal-reads";
 import {
@@ -102,7 +90,6 @@ type RowStatus = {
  */
 function ListRow({
   detail,
-  grid = false,
   icon: Icon,
   kind,
   line,
@@ -110,8 +97,6 @@ function ListRow({
   status,
   title,
 }: {
-  /** Drawn as a card in the Routines page's grid rather than a row in a grouped list. */
-  grid?: boolean;
   /** What comes after the line when there is room: its instruction, its outcome, its focus. */
   detail?: readonly string[];
   icon: Icon;
@@ -124,17 +109,6 @@ function ListRow({
   const more = detail?.filter(Boolean) ?? [];
   // The line's parts (who, when, whether it acts) were joined with " · "; each is drawn on its own.
   const parts = line.split(" · ").filter(Boolean);
-  if (grid)
-    return (
-      <ListCard
-        icon={Icon}
-        kind={kind}
-        meta={[...parts, ...more]}
-        render={render}
-        status={status}
-        title={title}
-      />
-    );
   return (
     <Item render={render} size="sm">
       <ItemMedia variant="icon">
@@ -201,94 +175,6 @@ function ListRow({
 }
 
 /**
- * One routine as a card in the Routines page's grid: its kind (mark and word) with where it stands
- * opposite, then what it is, then who and when. The whole card is the link to its page.
- */
-function ListCard({
-  icon: Icon,
-  kind,
-  meta,
-  render,
-  status,
-  title,
-}: {
-  icon: Icon;
-  kind: "Schedule" | "Goal" | "Check-in";
-  meta: readonly string[];
-  render: ReactElement;
-  status: RowStatus | null;
-  title: string;
-}) {
-  const said = meta.join(" · ");
-  // The row's own link, given the card's look and contents.
-  const link = render as ReactElement<{
-    className?: string;
-    children?: ReactNode;
-  }>;
-  return cloneElement(link, {
-    className: workspaceCardClasses({
-      className: "flex h-full flex-col gap-2.5",
-      interactive: true,
-    }),
-    children: (
-      <>
-        <span className="flex min-h-6 items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-2 text-[11.5px] text-muted-foreground">
-            <span
-              aria-hidden="true"
-              className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-foreground/[0.06] text-foreground/75"
-            >
-              <Icon className="size-[14px]" stroke={1.75} />
-            </span>
-            {kind}
-          </span>
-          {status ? (
-            <StatusPill dot={status.live} tone={status.tone}>
-              {status.text}
-            </StatusPill>
-          ) : null}
-        </span>
-        <span className="block min-w-0">
-          <span
-            className="line-clamp-2 break-words font-medium text-[13.5px] text-foreground leading-[19px] tracking-[-0.005em]"
-            title={title}
-          >
-            {title}
-          </span>
-          {said ? (
-            <span
-              className="mt-1 line-clamp-2 break-words text-[12px] text-muted-foreground leading-4"
-              title={said}
-            >
-              {said}
-            </span>
-          ) : null}
-        </span>
-      </>
-    ),
-  });
-}
-
-/** The grid before its three reads have answered: cards at their size. */
-function CardsLoading({ label }: { label: string }) {
-  return (
-    <Loading label={label}>
-      <WorkspaceGrid aria-hidden cols={2}>
-        {[132, 96, 160, 112].map((width) => (
-          <WorkspaceCard className="flex flex-col gap-3" key={width}>
-            <ShimmerBar h={24} radius={7} w={24} />
-            <div className="flex flex-col gap-2">
-              <ShimmerBar h={12} w={width} />
-              <ShimmerBar className="max-w-full" h={10} w={200} />
-            </div>
-          </WorkspaceCard>
-        ))}
-      </WorkspaceGrid>
-    </Loading>
-  );
-}
-
-/**
  * Where a scheduled routine stands. The first that is true: paused, its conversation gone, a last
  * run worth stopping for (a quiet success is in its details), one running now, and otherwise when
  * it runs next.
@@ -320,9 +206,7 @@ function RoutineItem({
   routine,
   botName,
   agentId,
-  grid,
 }: {
-  grid?: boolean;
   routine: RoutineRecord;
   /** Absent on one Bot's own list. */
   botName?: string;
@@ -340,7 +224,6 @@ function RoutineItem({
   return (
     <ListRow
       detail={routine.title && routine.title !== does ? [does] : undefined}
-      grid={grid}
       icon={IconCalendarTime}
       kind="Schedule"
       line={line}
@@ -371,9 +254,7 @@ function GoalItem({
   routines,
   botName,
   agentId,
-  grid,
 }: {
-  grid?: boolean;
   goal: ResponsibilityRecord;
   /** Undefined when the routines read failed: its starts are then not known. */
   routines: readonly RoutineRecord[] | undefined;
@@ -425,7 +306,6 @@ function GoalItem({
   return (
     <ListRow
       detail={detail}
-      grid={grid}
       icon={IconTarget}
       kind="Goal"
       line={line}
@@ -484,9 +364,7 @@ function CheckInItem({
   blocked,
   showBot,
   agentId,
-  grid,
 }: {
-  grid?: boolean;
   setting: ProactiveSetting;
   botName: string;
   blocked: string | null;
@@ -505,7 +383,6 @@ function CheckInItem({
   return (
     <ListRow
       detail={setting.focus ? [`Looks for: ${setting.focus}`] : undefined}
-      grid={grid}
       icon={IconRadar}
       kind="Check-in"
       line={line}
@@ -547,13 +424,7 @@ export function RoutinesList({
   agentId,
   embedded = false,
   emptyAction = embedded,
-  layout = "rows",
 }: {
-  /**
-   * `grid` draws each routine as a card, two across, for the wide Routines page; `rows` is the
-   * grouped list a Bot's own (narrower) Routines page keeps.
-   */
-  layout?: "rows" | "grid";
   /** Show only this Bot's. Absent shows all of the person's, each with its Bot. */
   agentId?: string;
   /** Where the page section's own top margin is somebody else's spacing. */
@@ -617,38 +488,8 @@ export function RoutinesList({
     // No counts on a phone: four segments with numbers are wider than the screen.
     phone ? undefined : rows.filter((row) => row.kind === kind).length;
 
-  const grid = layout === "grid";
-  const name = (id: string) => bots.get(id)?.name ?? "A Bot";
-  const item = (row: MergedRoutine) =>
-    row.kind === "routine" ? (
-      <RoutineItem
-        agentId={agentId}
-        botName={showBot ? name(row.agentId) : undefined}
-        grid={grid}
-        routine={row.routine}
-      />
-    ) : row.kind === "goal" ? (
-      <GoalItem
-        agentId={agentId}
-        botName={showBot ? name(row.agentId) : undefined}
-        goal={row.goal}
-        grid={grid}
-        routines={routines.error ? undefined : row.routines}
-      />
-    ) : (
-      <CheckInItem
-        agentId={agentId}
-        blocked={blocked}
-        botName={name(row.agentId)}
-        grid={grid}
-        setting={row.checkIn}
-        showBot={showBot}
-      />
-    );
-  const Section = grid ? WorkspaceSection : PageSection;
-
   return (
-    <Section className={embedded ? "mt-0 md:mt-0" : undefined}>
+    <PageSection className={embedded ? "mt-0 md:mt-0" : undefined}>
       {/* One read failing leaves the other two listed, and says which part is missing. */}
       {failed.length > 0 ? (
         <InlineNotice
@@ -667,11 +508,7 @@ export function RoutinesList({
        * list that already has rows keeps them while it refetches: `isPending` is the first load only.
        */}
       {pending ? (
-        grid ? (
-          <CardsLoading label="Loading your routines" />
-        ) : (
-          <LoadingRows label="Loading your routines" />
-        )
+        <LoadingRows label="Loading your routines" />
       ) : rows.length === 0 ? (
         failed.length > 0 ? null : (
           <PageEmpty
@@ -687,12 +524,7 @@ export function RoutinesList({
       ) : (
         <div className="liquid-fade-in">
           {kinds.length > 1 ? (
-            <div
-              className={cn(
-                "flex max-w-full overflow-x-auto",
-                grid ? "mb-1" : "mt-3",
-              )}
-            >
+            <div className="mt-3 flex max-w-full overflow-x-auto">
               <SegmentedTabs<Filter>
                 aria-label="Show"
                 onValueChange={setFilter}
@@ -712,26 +544,45 @@ export function RoutinesList({
               />
             </div>
           ) : null}
-          {grid ? (
-            <WorkspaceGrid cols={2} as="ul">
-              {visible.map((row) => (
-                <li className="min-w-0" key={`${row.kind}:${row.id}`}>
-                  {item(row)}
-                </li>
-              ))}
-            </WorkspaceGrid>
-          ) : (
-            <PageRows>
-              {visible.map((row, index) => (
-                <Fragment key={`${row.kind}:${row.id}`}>
-                  {index > 0 ? <Separator /> : null}
-                  {item(row)}
-                </Fragment>
-              ))}
-            </PageRows>
-          )}
+          <PageRows>
+            {visible.map((row, index) => (
+              <Fragment key={`${row.kind}:${row.id}`}>
+                {index > 0 ? <Separator /> : null}
+                {row.kind === "routine" ? (
+                  <RoutineItem
+                    agentId={agentId}
+                    botName={
+                      showBot
+                        ? (bots.get(row.agentId)?.name ?? "A Bot")
+                        : undefined
+                    }
+                    routine={row.routine}
+                  />
+                ) : row.kind === "goal" ? (
+                  <GoalItem
+                    agentId={agentId}
+                    botName={
+                      showBot
+                        ? (bots.get(row.agentId)?.name ?? "A Bot")
+                        : undefined
+                    }
+                    goal={row.goal}
+                    routines={routines.error ? undefined : row.routines}
+                  />
+                ) : (
+                  <CheckInItem
+                    agentId={agentId}
+                    blocked={blocked}
+                    botName={bots.get(row.agentId)?.name ?? "A Bot"}
+                    setting={row.checkIn}
+                    showBot={showBot}
+                  />
+                )}
+              </Fragment>
+            ))}
+          </PageRows>
         </div>
       )}
-    </Section>
+    </PageSection>
   );
 }

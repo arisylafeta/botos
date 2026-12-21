@@ -143,25 +143,25 @@ export function PageHeader({
   title: string;
 }) {
   return (
-    <header className="flex flex-col gap-1.5" data-slot="page-header">
-      <div className="flex flex-row items-center justify-between gap-4">
+    <header className="flex flex-col" data-slot="page-header">
+      {/*
+       * The title and its action share one row at least as tall as the action (a 32 to 36px pill),
+       * so the button sits centred on the title's line inside the row instead of hanging below it
+       * into the description. Every page gets the same row height, with an action or without.
+       */}
+      <div className="flex min-h-9 flex-row items-center justify-between gap-4">
         <h1
           className="min-w-0 text-balance font-semibold text-[22px] leading-[28px] tracking-[-0.022em]"
           data-slot="page-title"
         >
           {title}
         </h1>
-        {/*
-         * A zero-height box, centred on the title's line: the action (a 32 to 40px button) hangs
-         * on that line without making the row taller than the title, so the title sits at the same
-         * height on every page, with an action or without.
-         */}
         {action ? (
-          <div className="flex h-0 shrink-0 items-center">{action}</div>
+          <div className="flex shrink-0 items-center">{action}</div>
         ) : null}
       </div>
       {description ? (
-        <p className="max-w-[60ch] text-pretty text-[13.5px] text-muted-foreground leading-[20px]">
+        <p className="mt-2.5 max-w-[56ch] text-pretty text-[13px] text-muted-foreground/85 leading-[19px]">
           {description}
         </p>
       ) : null}

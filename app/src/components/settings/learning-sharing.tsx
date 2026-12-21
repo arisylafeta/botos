@@ -9,13 +9,11 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import React from "react";
-import { StatusPill } from "@/components/connections/liquid-parts";
-import { PageEmpty, PageRows } from "@/components/layout/page-shell";
 import {
-  WorkspaceCard,
-  WorkspaceGrid,
-  WorkspaceSection,
-} from "@/components/layout/workspace-shell";
+  PageEmpty,
+  PageRows,
+  PageSection,
+} from "@/components/layout/page-shell";
 import { LearnedSkillDialog } from "@/components/learning/learned-skill-dialog";
 import { GlassSwitch } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -112,19 +110,10 @@ const SKILLS_DESCRIPTION: Record<LearningSharingMode, string> = {
 
 /** How a skill was made, beside its title on the Skills page's one list. */
 export function SkillMark({ children }: { children: React.ReactNode }) {
-  return <StatusPill>{children}</StatusPill>;
-}
-
-/**
- * One skill as a card in the Skills page's grid. The row inside keeps its own press (a link, a
- * button, or a link beside a menu or switch); the card is only its frame, so it fills it edge to
- * edge and the card clips its hover fill to the 14px corners.
- */
-export function SkillCard({ children }: { children: React.ReactNode }) {
   return (
-    <WorkspaceCard className="overflow-hidden p-0 [&>[data-slot=item]]:h-full [&>[data-slot=item]]:flex-nowrap [&>[data-slot=item]]:items-start [&>[data-slot=item]]:rounded-none [&>[data-slot=item]]:p-4">
+    <span className="font-normal text-muted-foreground text-xs">
       {children}
-    </WorkspaceCard>
+    </span>
   );
 }
 
@@ -163,7 +152,10 @@ export function LearningSharing({
   const [reading, setReading] = React.useState<string | null>(null);
   const writtenRows = written.map((row, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the page builds these rows in a fixed order.
-    <SkillCard key={index}>{row}</SkillCard>
+    <React.Fragment key={index}>
+      {index > 0 ? <Separator /> : null}
+      {row}
+    </React.Fragment>
   ));
   // Which edition decides the layout, so nothing draws until it is known. A failed read counts as the team edition.
   if (capabilities.isPending) return null;
@@ -176,16 +168,14 @@ export function LearningSharing({
    */
   if (sharing.isPending || sharing.error) {
     return (
-      <WorkspaceSection action={action} title="Your skills">
+      <PageSection action={action} title="Your skills">
         {sharing.error ? (
           <p className="text-destructive text-sm" role="alert">
             {sharing.error.message}
           </p>
         ) : null}
-        {written.length > 0 ? (
-          <WorkspaceGrid cols={2}>{writtenRows}</WorkspaceGrid>
-        ) : null}
-      </WorkspaceSection>
+        {written.length > 0 ? <PageRows>{writtenRows}</PageRows> : null}
+      </PageSection>
     );
   }
   const data = sharing.data;
@@ -203,7 +193,7 @@ export function LearningSharing({
     const learned = data.skills ?? [];
     const none = learned.length === 0 && written.length === 0;
     return (
-      <WorkspaceSection
+      <PageSection
         action={action}
         title="Your skills"
         // Said only over skills to open: above the empty state it would point at nothing.
@@ -222,10 +212,11 @@ export function LearningSharing({
             </PageEmpty>
           ) : null
         ) : (
-          <WorkspaceGrid cols={2}>
+          <PageRows>
             {writtenRows}
-            {learned.map((skill) => (
-              <SkillCard key={skill.name}>
+            {learned.map((skill, index) => (
+              <React.Fragment key={skill.name}>
+                {index > 0 || written.length > 0 ? <Separator /> : null}
                 <Item
                   size="sm"
                   render={
@@ -249,9 +240,9 @@ export function LearningSharing({
                     <IconChevronRight className="size-4 text-muted-foreground" />
                   </ItemActions>
                 </Item>
-              </SkillCard>
+              </React.Fragment>
             ))}
-          </WorkspaceGrid>
+          </PageRows>
         )}
         <LearnedSkillDialog
           name={reading}
@@ -259,13 +250,13 @@ export function LearningSharing({
           onClose={() => setReading(null)}
           source={{ kind: "personal" }}
         />
-      </WorkspaceSection>
+      </PageSection>
     );
   }
 
   // Below the list: it is a choice about the learned skills in it.
   const choiceSection = (
-    <WorkspaceSection
+    <PageSection
       title="Who else's Bots use your skills"
       description={choiceSentence(data)}
     >
@@ -311,12 +302,12 @@ export function LearningSharing({
           </React.Fragment>
         ))}
       </PageRows>
-    </WorkspaceSection>
+    </PageSection>
   );
   const learned = data.skills ?? [];
   return (
     <>
-      <WorkspaceSection
+      <PageSection
         action={action}
         title="Your skills"
         description={
@@ -336,9 +327,9 @@ export function LearningSharing({
             </PageEmpty>
           ) : null
         ) : (
-          <WorkspaceGrid cols={2}>
+          <PageRows>
             {writtenRows}
-            {learned.map((skill) => {
+            {learned.map((skill, index) => {
               const open =
                 (setOpen.isPending && setOpen.variables?.name === skill.name
                   ? setOpen.variables.open
@@ -349,7 +340,8 @@ export function LearningSharing({
                 skill.approvedBy === "person" &&
                 skill.sharing !== "approved";
               return (
-                <SkillCard key={skill.name}>
+                <React.Fragment key={skill.name}>
+                  {index > 0 || written.length > 0 ? <Separator /> : null}
                   {mode === "choose" || needsAdmin ? (
                     // The row opens the Skill; the Switch sits beside that button, not inside it.
                     <Item size="sm">
@@ -465,10 +457,10 @@ export function LearningSharing({
                       </ItemActions>
                     </Item>
                   )}
-                </SkillCard>
+                </React.Fragment>
               );
             })}
-          </WorkspaceGrid>
+          </PageRows>
         )}
         <LearnedSkillDialog
           name={reading}
@@ -476,7 +468,7 @@ export function LearningSharing({
           onClose={() => setReading(null)}
           source={{ kind: "personal" }}
         />
-      </WorkspaceSection>
+      </PageSection>
       {choiceSection}
       {failure ? (
         <p className="mt-4 text-destructive text-sm" role="alert">

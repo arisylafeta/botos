@@ -1,14 +1,14 @@
 import {
   type Icon,
-  IconBook,
+  IconBook2,
   IconBrain,
   IconChecks,
-  IconClock,
+  IconClockPlay,
   IconDeviceDesktop,
   IconHistory,
   IconLock,
   IconMessages,
-  IconPlug,
+  IconPlugConnected,
   IconSettings,
 } from "@tabler/icons-react";
 
@@ -55,7 +55,7 @@ export const PRIMITIVES: readonly Primitive[] = [
     label: "Routines",
     pair: "Works",
     question: "When does it work without being asked?",
-    icon: IconClock,
+    icon: IconClockPlay,
   },
   {
     id: "memory",
@@ -69,14 +69,14 @@ export const PRIMITIVES: readonly Primitive[] = [
     label: "Skills",
     pair: "Learns",
     question: "What does it know how to do?",
-    icon: IconBook,
+    icon: IconBook2,
   },
   {
     id: "apps",
     label: "Apps",
     pair: "Uses",
     question: "Which of my services can it reach?",
-    icon: IconPlug,
+    icon: IconPlugConnected,
   },
   {
     id: "computer",

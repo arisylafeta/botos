@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { WorkspaceShell } from "@/components/layout/workspace-shell";
+import { PageShell } from "@/components/layout/page-shell";
 import { CheckInsSwitchSection } from "@/components/routines/check-ins-switch";
 import { NewRoutineButton } from "@/components/routines/new-routine-button";
 import { RoutinesList } from "@/components/routines/routines-list";
@@ -18,14 +18,14 @@ export const Route = createFileRoute("/_authed/_app/routines")({
 
 function RoutinesPage() {
   return (
-    <WorkspaceShell
+    <PageShell
       action={<NewRoutineButton />}
       description="Your Bots work on their own: on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
       title="Routines"
     >
       {/* The title row has New routine, so the empty list does not repeat it. */}
-      <RoutinesList emptyAction={false} layout="grid" />
+      <RoutinesList emptyAction={false} />
       <CheckInsSwitchSection />
-    </WorkspaceShell>
+    </PageShell>
   );
 }
