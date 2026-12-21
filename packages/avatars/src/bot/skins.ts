@@ -21,16 +21,16 @@ export type BotOSShapeId =
   | "hexagon"
   | "diamond"
   | "cloud"
-  | "circle";
-
-export type LegacyShapeId =
-  | "cercle"
+  | "circle"
   | "galet"
-  | "capsule"
   | "triangle"
-  | "hexagone"
-  | "nuage"
-  | "goutte";
+  | "goutte"
+  | "capsule"
+  | "star"
+  | "clover";
+
+/** French aliases kept so persisted/legacy values still resolve. */
+export type LegacyShapeId = "cercle" | "hexagone" | "nuage";
 
 export type ShapeId = BotOSShapeId | LegacyShapeId;
 
@@ -106,7 +106,35 @@ const cloudProfile = normalize(
 /** Clean unit circle. */
 const circleProfile = new Array<number>(PROFILE_SAMPLES).fill(1);
 
-/** Legacy pebble: gently organic low-harmonic circle. */
+/**
+ * Plush 4-point sparkle star. Lobes point up/down/left/right; `c^1.6` keeps
+ * the tips round and the 45deg valleys shallow (~0.72 of the peak) so the
+ * face sits comfortably in the wide centre.
+ */
+const starProfile = normalize(
+  ANGLES.map((a) => {
+    const c = (1 + Math.cos(4 * a)) / 2;
+    return 0.8 + 0.3 * c ** 1.6;
+  }),
+  1.02,
+);
+
+/**
+ * Plush 4-lobe clover cushion: a soft core plus four lobes on the diagonals,
+ * so its notches fall on the axes (unlike the 6-lobe `cloud` or the star).
+ */
+const cloverProfile = normalize(
+  unionOfCirclesProfile([
+    { x: 0, y: 0, r: 0.72 },
+    ...Array.from({ length: 4 }, (_, i) => {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      return { x: Math.cos(a) * 0.42, y: Math.sin(a) * 0.42, r: 0.56 };
+    }),
+  ]),
+  1.02,
+);
+
+/** Pebble: gently organic low-harmonic circle. */
 const pebbleProfile = normalize(
   ANGLES.map(
     (a) => 1 + 0.075 * Math.cos(2 * a + 0.5) + 0.035 * Math.cos(3 * a + 2.1),
@@ -114,19 +142,19 @@ const pebbleProfile = normalize(
   1.02,
 );
 
-/** Legacy droplet: round base tapering softly to a top point. */
+/** Droplet: round base tapering softly to a top point. */
 const dropletProfile = normalize(
   profileFromPolygon(hullOfCircles(0, 0.28, 0.66, 0, -0.96, 0.05), 0, 0),
   1.02,
 );
 
-/** Legacy horizontal pill/capsule (excluded from BotOS seed pool). */
+/** Horizontal pill/capsule (selectable, but excluded from the seed pool). */
 const capsuleProfile = normalize(
   profileFromPolygon(hullOfCircles(-0.42, 0, 0.62, 0.42, 0, 0.62), 0, 0),
   1.02,
 );
 
-/** Legacy rounded triangle with top vertex. */
+/** Rounded triangle with top vertex. */
 const triangleProfile = normalize(
   regularPolygonProfile(3, 1.02, 0.3, -90),
   1.02,
@@ -146,15 +174,17 @@ export const SHAPES: BotShape[] = [
   SHAPE_DIAMOND,
   SHAPE_CLOUD,
   SHAPE_CIRCLE,
-  // Legacy bloub-react shapes retained for backwards compatibility
   { id: "galet", radii: pebbleProfile },
   { id: "triangle", radii: triangleProfile },
   { id: "goutte", radii: dropletProfile },
   { id: "capsule", radii: capsuleProfile },
+  { id: "star", radii: starProfile },
+  { id: "clover", radii: cloverProfile },
 ];
 
 /**
- * Curated BotOS 5B seed shape pool (excludes `capsule`/pill and legacy shapes).
+ * Curated BotOS 5B seed shape pool. Deliberately frozen to the original six so
+ * existing bot ids keep their derived avatar when new shapes become selectable.
  */
 export const BOTOS_SEED_SHAPES: readonly BotOSShapeId[] = [
   "squircle",

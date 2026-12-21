@@ -96,3 +96,51 @@ test("a saved liquid-glass finish normalizes to 3D (matte-3d); flat and matte-3d
     window.localStorage.removeItem("botos.bot.avatars.v1");
   }
 });
+
+test("all 12 shapes and the new eyewear/toppers persist; unknown apparel is dropped", () => {
+  const shapes = [
+    "squircle",
+    "dome",
+    "hexagon",
+    "diamond",
+    "cloud",
+    "circle",
+    "galet",
+    "triangle",
+    "goutte",
+    "capsule",
+    "star",
+    "clover",
+  ] as const;
+  const eyewear = ["square-glasses", "visor"] as const;
+  const toppers = ["beanie", "crown", "halo", "sprout"] as const;
+  const saved: Record<string, unknown> = {};
+  shapes.forEach((shape, i) => {
+    saved[`bot-${shape}`] = {
+      shape,
+      color: "sky",
+      finish: "flat",
+      eyewear: eyewear[i % eyewear.length],
+      topper: toppers[i % toppers.length],
+    };
+  });
+  saved.bogus = {
+    shape: "star",
+    color: "sky",
+    finish: "flat",
+    eyewear: "monocle",
+    topper: "none",
+  };
+  window.localStorage.setItem("botos.bot.avatars.v1", JSON.stringify(saved));
+  try {
+    shapes.forEach((shape, i) => {
+      const style = getBotAvatarStyle(`bot-${shape}`);
+      expect(style?.shape).toBe(shape);
+      expect(style?.eyewear).toBe(eyewear[i % eyewear.length]);
+      expect(style?.topper).toBe(toppers[i % toppers.length]);
+    });
+    expect(getBotAvatarStyle("bogus")).toBeUndefined();
+  } finally {
+    window.localStorage.removeItem("botos.bot.avatars.v1");
+  }
+});

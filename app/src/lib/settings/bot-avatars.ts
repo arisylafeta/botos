@@ -1,7 +1,19 @@
 import { useSyncExternalStore } from "react";
 
 export type BotAvatarDesign = {
-  shape: "squircle" | "dome" | "hexagon" | "diamond" | "cloud" | "circle";
+  shape:
+    | "squircle"
+    | "dome"
+    | "hexagon"
+    | "diamond"
+    | "cloud"
+    | "circle"
+    | "galet"
+    | "triangle"
+    | "goutte"
+    | "capsule"
+    | "star"
+    | "clover";
   color:
     | "cream"
     | "mint"
@@ -13,8 +25,16 @@ export type BotAvatarDesign = {
     | "ink";
   /** Two finishes only: soft-lit `3D` clay and solid `Flat`. */
   finish: "matte-3d" | "flat";
-  eyewear: "none" | "shades" | "round-glasses";
-  topper: "none" | "tuft" | "antenna" | "headphones";
+  eyewear: "none" | "shades" | "round-glasses" | "square-glasses" | "visor";
+  topper:
+    | "none"
+    | "beanie"
+    | "crown"
+    | "halo"
+    | "sprout"
+    | "headphones"
+    | "tuft"
+    | "antenna";
 };
 
 export const DEFAULT_BOT_AVATAR_DESIGN: BotAvatarDesign = {
@@ -34,6 +54,12 @@ const VALID_SHAPES = new Set<BotAvatarDesign["shape"]>([
   "diamond",
   "cloud",
   "circle",
+  "galet",
+  "triangle",
+  "goutte",
+  "capsule",
+  "star",
+  "clover",
 ]);
 
 const VALID_COLORS = new Set<BotAvatarDesign["color"]>([
@@ -51,13 +77,19 @@ const VALID_EYEWEAR = new Set<BotAvatarDesign["eyewear"]>([
   "none",
   "shades",
   "round-glasses",
+  "square-glasses",
+  "visor",
 ]);
 
 const VALID_TOPPERS = new Set<BotAvatarDesign["topper"]>([
   "none",
+  "beanie",
+  "crown",
+  "halo",
+  "sprout",
+  "headphones",
   "tuft",
   "antenna",
-  "headphones",
 ]);
 
 type BotAvatarStyleMap = Record<string, BotAvatarDesign>;

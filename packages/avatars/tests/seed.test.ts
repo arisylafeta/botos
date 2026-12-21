@@ -43,7 +43,11 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
     expect(faceStyles.size).toBe(FACE_STYLES.length);
     // the Santa hat is seasonal (Christmas atmosphere), never seeded
     expect(toppers.has("santa-hat")).toBe(false);
-    expect(toppers.size).toBe(TOPPER_OPTIONS.length - 1);
+    // the seed pool is frozen so existing bot ids keep their derived look as new
+    // toppers become selectable
+    expect([...toppers].sort()).toEqual(
+      ["antenna", "headphones", "none", "tuft"].sort(),
+    );
   });
 
   test("supports partial overrides cleanly", () => {
