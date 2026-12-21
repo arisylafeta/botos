@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { AbstractAgent, Message, RunAgentInput } from "@ag-ui/client";
+import type { AbstractAgent, Message } from "@ag-ui/client";
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { workOwner } from "@openbot/shared/work-owner";
@@ -58,6 +58,7 @@ import {
 } from "./agents/wake-up";
 import { createApp } from "./app";
 import { CHAT_PAUSE_TOOL_DEFS, toAgUiMessages } from "./chat/pause-tools";
+import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
 import { createChatStore } from "./chat/store";
 import { InMemoryRunHub } from "./chat/stream-bus";
 import {
@@ -3530,7 +3531,7 @@ const app = createApp(
                 computerTools = [];
               }
             }
-            // Standard computer actions + the 9 native gallery cards run server-side in a single pass.
+            // Standard computer actions + the 9 native gallery cards + generateSandboxedUi run server-side in a single pass.
             // Pause tools (askApproval, askChoice, askForm, computer_request_*) stay client-owned so
             // Pi pauses with `state: "input-available"` and `runChannelTurn` marks `waiting_input`.
             const serverHeadlessTools = [
@@ -3538,6 +3539,7 @@ const app = createApp(
                 (tool) => !PAUSE_TOOLS.has(tool.definition.name),
               ),
               ...componentTools,
+              createGenerateSandboxedUiTool(),
             ];
             if (serverHeadlessTools.length > 0) {
               agent.use(
@@ -3550,16 +3552,20 @@ const app = createApp(
                 : CHAT_PAUSE_TOOL_DEFS.filter(
                     (tool) => !tool.name.startsWith("computer_"),
                   );
+            const seenToolNames = new Set<string>();
+            const tools = [
+              ...serverHeadlessTools
+                .filter((tool) => !tool.hidden)
+                .map((tool) => tool.definition),
+              ...pauseTools,
+            ].filter((tool) => {
+              if (seenToolNames.has(tool.name)) return false;
+              seenToolNames.add(tool.name);
+              return true;
+            });
             const agUiMessages = toAgUiMessages(messages);
-            const runInput: RunAgentInput = {
-              threadId: ctx.threadId,
-              runId,
-              state: {},
-              messages: agUiMessages,
-              tools: pauseTools,
-              context: [],
-              forwardedProps: {},
-            };
+            agent.threadId = ctx.threadId;
+            agent.setMessages?.(agUiMessages);
             const events = {
               async *[Symbol.asyncIterator]() {
                 const queue: Array<
@@ -3573,31 +3579,46 @@ const app = createApp(
                   notify = null;
                   fn?.();
                 };
-                const sub = agent.run(runInput).subscribe({
-                  next(event) {
-                    queue.push(
-                      event as unknown as Record<string, unknown> & {
-                        type?: unknown;
-                      },
-                    );
-                    wake();
-                  },
-                  error(err) {
-                    failure = err;
-                    done = true;
-                    wake();
-                  },
-                  complete() {
-                    done = true;
-                    wake();
-                  },
-                });
                 const onAbort = () => {
-                  sub.unsubscribe();
+                  try {
+                    agent.abortRun();
+                  } catch {
+                    // Ignore abort errors so the loop exits cleanly.
+                  }
                   done = true;
                   wake();
                 };
                 signal.addEventListener("abort", onAbort, { once: true });
+                void agent
+                  .runAgent(
+                    {
+                      runId,
+                      tools,
+                      context: [],
+                      forwardedProps: {},
+                    },
+                    {
+                      onEvent({ event }) {
+                        queue.push(
+                          event as unknown as Record<string, unknown> & {
+                            type?: unknown;
+                          },
+                        );
+                        wake();
+                      },
+                    },
+                  )
+                  .then(
+                    () => {
+                      done = true;
+                      wake();
+                    },
+                    (err) => {
+                      failure = err;
+                      done = true;
+                      wake();
+                    },
+                  );
                 try {
                   while (true) {
                     while (queue.length > 0) {
@@ -3612,7 +3633,6 @@ const app = createApp(
                   }
                 } finally {
                   signal.removeEventListener("abort", onAbort);
-                  sub.unsubscribe();
                 }
               },
             };
