@@ -192,7 +192,7 @@ describe.skipIf(!asked)(
       );
     };
 
-    test("Record before any page has loaded, in a browser opened again on its profile, reaches OpenBot", async () => {
+    test("Record before any page has loaded, in a browser opened again on its profile, reaches Supabots", async () => {
       // The computer's first start: the Recorder is handed its connection and asks OpenBot about it.
       await open(true);
       // The computer starts again: the browser closes, and OpenBot opens it on the same profile with

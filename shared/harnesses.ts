@@ -175,14 +175,30 @@ export function withCurrentFrameworkNames(title: string): string {
       );
     }
   }
+  current = current.replace(
+    /Powered by OpenBot(?![\w(])/g,
+    `Powered by ${OPENBOT_HARNESS_NAME}`,
+  );
   return current;
 }
 
 /**
- * What a Bot that runs inside OpenBot is powered by: its subtitle's "Powered by OpenBot", and the
+ * What a Bot that runs inside Supabots is powered by: its subtitle's "Powered by Supabots", and the
  * framework it is told it runs on.
  */
-export const OPENBOT_HARNESS_NAME = "OpenBot";
+export const OPENBOT_HARNESS_NAME = "Supabots";
+
+/** Legacy built-in harness name stored by earlier releases, normalized on read. */
+const LEGACY_BUILT_IN_HARNESS_NAME = "OpenBot";
+
+/** Whether `name` names the built-in harness (current or legacy). */
+export function isBuiltInHarnessName(
+  name: string | null | undefined,
+): boolean {
+  return (
+    name === OPENBOT_HARNESS_NAME || name === LEGACY_BUILT_IN_HARNESS_NAME
+  );
+}
 
 /**
  * The engine a new Bot that runs inside OpenBot is made on, by harness id: OpenBot's own LangGraph

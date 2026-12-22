@@ -117,14 +117,14 @@ export function earlyDownloadsSaid(
   switch (state) {
     case "downloading": {
       if (downloads.paused) return PAUSED_FOR_SPACE;
-      if (time?.slow) return `Downloading OpenBot. ${leftSaid(null)}.`;
+      if (time?.slow) return `Downloading Supabots. ${leftSaid(null)}.`;
       return time?.left != null
-        ? `Downloading OpenBot. ${leftSaid(time.left)}.`
-        : "Downloading OpenBot.";
+        ? `Downloading Supabots. ${leftSaid(time.left)}.`
+        : "Downloading Supabots.";
     }
     case "short":
       return free != null && needed != null
-        ? `This computer has ${gigabytes(free)} of free space, and OpenBot needs ${gigabytes(needed)}${downloadSaid(download)}. Free up some space and the download starts by itself.`
+        ? `This computer has ${gigabytes(free)} of free space, and Supabots needs ${gigabytes(needed)}${downloadSaid(download)}. Free up some space and the download starts by itself.`
         : null;
     case "done":
       return null;

@@ -70,7 +70,7 @@ const SPEC_REFUSAL = {
   title: "This app is too old for this OpenBot.",
   status: 400,
   detail:
-    "This OpenBot needs OpenBot Desktop 1.2.0 or later. Update OpenBot, then try again.",
+    "This Supabots needs Supabots Desktop 1.2.0 or later. Update Supabots, then try again.",
   code: "CLIENT_UPDATE_REQUIRED",
   category: "validation",
   retryable: false,
@@ -84,7 +84,7 @@ const SPEC_REFUSAL = {
 const SPEC_SECURITY_REFUSAL = {
   ...SPEC_REFUSAL,
   detail:
-    "This version of OpenBot has a security problem. Update to keep using it.",
+    "This version of Supabots has a security problem. Update to keep using it.",
   security: true,
 };
 
@@ -264,7 +264,7 @@ test("an OpenBot whose oldest web app is newer than this one: Update OpenBot, be
     ),
   ).toBeTruthy();
   expect(
-    view.getByText("This page is from an older version of OpenBot."),
+    view.getByText("This page is from an older version of Supabots."),
   ).toBeTruthy();
   expect(view.getByRole("button", { name: "Update" })).toBeTruthy();
   // Nothing behind it: no sign-in screen, no error screen.
@@ -300,7 +300,7 @@ test("an app that speaks only a newer API than the OpenBot serves: ask whoever r
     ),
   ).toBeTruthy();
   expect(
-    view.getByText("This OpenBot is on a release this page can't use yet."),
+    view.getByText("This Supabots is on a release this page can't use yet."),
   ).toBeTruthy();
   expect(view.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(view.queryByRole("heading", { name: /Sign in to/ })).toBeNull();
@@ -408,7 +408,7 @@ test("inside OpenBot Desktop, a refusal naming OpenBot Desktop offers its own Up
     ),
   ).toBeTruthy();
   expect(
-    view.getByText("This OpenBot needs OpenBot Desktop 1.2.0 or later."),
+    view.getByText("This Supabots needs Supabots Desktop 1.2.0 or later."),
   ).toBeTruthy();
   const update = await view.findByRole(
     "button",
@@ -435,7 +435,7 @@ test("inside OpenBot Desktop, a refusal of it for a security problem says so, wi
     ),
   ).toBeTruthy();
   expect(
-    view.getByText("This OpenBot needs OpenBot Desktop 1.2.0 or later."),
+    view.getByText("This Supabots needs Supabots Desktop 1.2.0 or later."),
   ).toBeTruthy();
   expect(
     await view.findByRole(

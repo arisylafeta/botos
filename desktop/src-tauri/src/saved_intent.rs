@@ -173,7 +173,7 @@ pub fn record_settled(root: &Path, intent: ModelIntent) -> Result<(), Problem> {
     }
     record.write(root).map_err(|error| {
         Problem::with(
-            "OpenBot couldn't record the new AI connection for its next start.",
+            "Supabots couldn't record the new AI connection for its next start.",
             error.to_string(),
         )
     })
@@ -243,7 +243,7 @@ fn persist_configuration_with(
                 api_key: api_key.trim().to_string(),
             })
             .map_err(|_| {
-                Problem::plain("OpenBot could not prepare the endpoint key for saving.")
+                Problem::plain("Supabots could not prepare the endpoint key for saving.")
             })?,
         ),
         _ if SavedIntent::read(root)
@@ -260,18 +260,18 @@ fn persist_configuration_with(
     remember(root, &scoped_secrets)?;
     crate::env::write_plan_store(root, credential).map_err(|error| {
         Problem::with(
-            "OpenBot could not save the model sign-in. Try Start again.",
+            "Supabots could not save the model sign-in. Try Start again.",
             error.to_string(),
         )
     })?;
     let mut intent = SavedIntent::read(root);
     intent.record(secrets, credential);
     intent.write(root).map_err(|error| Problem::with(
-        "OpenBot could not record the saved connections. Your previous settings are kept; try Start again.",
+        "Supabots could not record the saved connections. Your previous settings are kept; try Start again.",
         error.to_string(),
     ))?;
     crate::env::write(&root.join(".env"), settings, purge)
-        .map_err(|error| Problem::with("OpenBot could not write its settings.", error.to_string()))
+        .map_err(|error| Problem::with("Supabots could not write its settings.", error.to_string()))
 }
 
 #[cfg(test)]

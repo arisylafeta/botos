@@ -77,7 +77,7 @@ const ENTRY_PAGE: &str = concat!(
     "<!doctype html><html><head><meta charset=\"utf-8\">",
     "<meta name=\"color-scheme\" content=\"light dark\">",
     "<meta http-equiv=\"refresh\" content=\"0;url=/\">",
-    "<title>OpenBot</title></head><body></body></html>"
+    "<title>Supabots</title></head><body></body></html>"
 );
 
 /// The request header that names the organisation the person is working in. A token carries no
@@ -387,7 +387,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         {
             return plain(
                 StatusCode::FORBIDDEN,
-                "This relay is for the OpenBot window.",
+                "This relay is for the Supabots window.",
             );
         }
         // A page, not a redirect: see the module's documentation.
@@ -429,7 +429,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
     if foreign_origin || from_another_site || !has_cookie(request.headers(), &shared.secret) {
         return plain(
             StatusCode::FORBIDDEN,
-            "This relay is for the OpenBot window.",
+            "This relay is for the Supabots window.",
         );
     }
     if request.uri().path().starts_with(OWN_PREFIX) {
@@ -575,7 +575,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         let Some(on_upgrade) = on_upgrade else {
             return plain(
                 StatusCode::BAD_GATEWAY,
-                "OpenBot answered with a socket nobody asked for.",
+                "Supabots answered with a socket nobody asked for.",
             );
         };
         // The two connections joined, each way, until either closes.
@@ -591,7 +591,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
             .unwrap_or_else(|_| {
                 plain(
                     StatusCode::BAD_GATEWAY,
-                    "OpenBot's answer could not be passed on.",
+                    "Supabots' answer could not be passed on.",
                 )
             });
     }
@@ -605,7 +605,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         .unwrap_or_else(|_| {
             plain(
                 StatusCode::BAD_GATEWAY,
-                "OpenBot's answer could not be passed on.",
+                "Supabots' answer could not be passed on.",
             )
         })
 }
@@ -672,7 +672,7 @@ impl Forward {
             return Err(error);
         };
         log::info!(
-            "[relay] the connection to OpenBot closed before it answered {} {}; sending it once more",
+            "[relay] the connection to Supabots closed before it answered {} {}; sending it once more",
             self.method,
             self.destination.path()
         );
@@ -733,7 +733,7 @@ async fn token(
         }
         Ok(Err(_)) | Err(_) => {
             say_unreachable(shared);
-            Err((StatusCode::BAD_GATEWAY, "OpenBot could not be reached."))
+            Err((StatusCode::BAD_GATEWAY, "Supabots could not be reached."))
         }
     }
 }
@@ -763,11 +763,11 @@ fn say_unreachable(shared: &Arc<Shared>) {
 
 fn unreachable(shared: &Arc<Shared>, error: reqwest::Error) -> Response<Body> {
     log::warn!(
-        "[relay] OpenBot did not answer: {}",
+        "[relay] Supabots did not answer: {}",
         super::transport(error)
     );
     say_unreachable(shared);
-    plain(StatusCode::BAD_GATEWAY, "OpenBot could not be reached.")
+    plain(StatusCode::BAD_GATEWAY, "Supabots could not be reached.")
 }
 
 /// A redirect's `Location`, kept on the relay when it points at the typed address, so the window

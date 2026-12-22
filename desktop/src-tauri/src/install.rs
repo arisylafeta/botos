@@ -88,18 +88,18 @@ pub fn podman_download() -> Result<Download, Problem> {
                 "9c7b90b406681e5458d69cdb1164a589f7c9b214cab1ca6705fe375876491c09",
             ),
             ("macos", _) => return Err(Problem::with(
-                "OpenBot can't install the software it runs on on an Intel Mac. Install Docker \
-                 Desktop or Podman Desktop, then start OpenBot again.",
+                "Supabots can't install the software it runs on on an Intel Mac. Install Docker \
+                 Desktop or Podman Desktop, then start Supabots again.",
                 format!("Podman {PODMAN} publishes an arm64 package only"),
             )),
             ("linux", _) => return Err(Problem::with(
-                "On Linux, the software OpenBot runs on comes from your system's own packages. \
-                 Install the podman package, then start OpenBot again.",
+                "On Linux, the software Supabots runs on comes from your system's own packages. \
+                 Install the podman package, then start Supabots again.",
                 "on Linux the engine comes from the distribution's own packages",
             )),
             (os, arch) => {
                 return Err(Problem::with(
-                    "OpenBot can't install the software it runs on on this kind of computer.",
+                    "Supabots can't install the software it runs on on this kind of computer.",
                     format!("no Podman installer for {os} on {arch}"),
                 ))
             }
@@ -145,7 +145,7 @@ pub fn compose_download() -> Result<Download, Problem> {
         ),
         (os, arch) => {
             return Err(Problem::with(
-                "OpenBot can't install the software it runs on on this kind of computer.",
+                "Supabots can't install the software it runs on on this kind of computer.",
                 format!("no Compose build for {os} on {arch}"),
             ))
         }
@@ -167,7 +167,7 @@ pub fn compose_download() -> Result<Download, Problem> {
 fn fetch_verified(download: &Download, into: &Path) -> Result<PathBuf, Problem> {
     fetch_pinned(download, into, &()).map_err(|error| {
         Problem::with(
-            "OpenBot could not download the software it needs to run. Check the internet \
+            "Supabots could not download the software it needs to run. Check the internet \
              connection and try again.",
             format!("{}: {error}", download.url),
         )
@@ -240,7 +240,7 @@ pub fn fetch_compose(
 /// One sentence for every "could not write here", because the person's fix is the same each time.
 fn unwritable(path: &Path, error: &str) -> Problem {
     Problem::with(
-        "OpenBot could not save the software it downloaded. Check there is free disk space and \
+        "Supabots could not save the software it downloaded. Check there is free disk space and \
          try again.",
         format!("{}: {error}", path.display()),
     )

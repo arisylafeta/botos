@@ -130,7 +130,7 @@ export async function apiRequest<T>(
   url: string,
   init: RequestInit = {},
 ): Promise<T> {
-  if (!url.startsWith("/api/")) throw new Error("Use an OpenBot API path.");
+  if (!url.startsWith("/api/")) throw new Error("Use an Supabots API path.");
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, name) => {

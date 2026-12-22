@@ -60,7 +60,7 @@ const BotState = Annotation.Root({
 function toLangChainMessages(input: RunAgentInput): BaseMessage[] {
   const messages: BaseMessage[] = [
     new SystemMessage(
-      "You are a Bot running on LangGraph inside OpenBot. You have a real web browser available " +
+      "You are a Bot running on LangGraph inside Supabots. You have a real web browser available " +
         "through the tools you are given.\n\n" +
         // Page contents must come from a fresh tool result, not from model memory.
         "NEVER state what a page contains unless you have just read it with a tool in this " +

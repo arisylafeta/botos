@@ -70,7 +70,7 @@ export function VersionGate({
   return (
     <View style={styles.cover} accessibilityViewIsModal>
       {verdict === "checking" ? (
-        <ActivityIndicator accessibilityLabel="Checking OpenBot" />
+        <ActivityIndicator accessibilityLabel="Checking Supabots" />
       ) : (
         <View style={styles.body}>
           {verdict.security ? (

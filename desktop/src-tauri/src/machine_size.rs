@@ -369,7 +369,7 @@ pub fn plan_here(short: &Short) -> Option<Plan> {
 /// machine is the one the CLI runs on, never one the window names.
 pub fn resize_here(to: Size) -> Result<(), Stopped> {
     let machine = crate::local_eval::engine_machine()
-        .ok_or_else(|| Stopped::Refused("OpenBot isn't running on a Podman machine".to_string()))?;
+        .ok_or_else(|| Stopped::Refused("Supabots isn't running on a Podman machine".to_string()))?;
     if !cfg!(target_os = "macos") {
         return Err(Stopped::Refused(
             "Podman can change a machine's size only on a Mac".to_string(),

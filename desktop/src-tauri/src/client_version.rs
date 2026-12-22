@@ -36,7 +36,7 @@ pub const APP_TOO_OLD_SECURITY: &str = "app-too-old-security";
 /// What the person reads in place of "Update OpenBot" when the minimum was raised for a security
 /// problem (`shared/client-version.ts` `SECURITY_UPDATE_SENTENCE`).
 pub const SECURITY_UPDATE: &str =
-    "This version of OpenBot has a security problem. Update to keep using it.";
+    "This version of Supabots has a security problem. Update to keep using it.";
 
 static VERSION: OnceLock<String> = OnceLock::new();
 
@@ -282,7 +282,7 @@ pub fn why(deployment: &Deployment, fit: &Fit) -> String {
 
 /// What the person reads when the OpenBot on this computer needs a newer version of this app.
 pub const LOCAL_APP_TOO_OLD: &str =
-    "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.";
+    "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.";
 
 /// The OpenBot on this computer needs a newer version of this app, for `why` in the log: whether its
 /// `deployment` said so, or its release needs a launcher contract this app does not speak

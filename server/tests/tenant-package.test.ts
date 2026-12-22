@@ -2444,9 +2444,9 @@ describe("bundled personal starter", () => {
       database,
       await loadStarter(tenantId, ""),
     );
-    // It runs here, so it says it runs on OpenBot itself.
+    // It runs here, so it says it runs on Supabots itself.
     expect(await profiles.get(actor, "personal-assistant")).toMatchObject({
-      title: "Everyday life. Powered by OpenBot.",
+      title: "Everyday life. Powered by Supabots.",
     });
     await synchronizeTenantPackage(
       database,

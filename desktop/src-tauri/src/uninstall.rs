@@ -91,7 +91,7 @@ pub fn stop_with(
     say: &mut dyn FnMut(&str),
 ) -> Vec<String> {
     log::info!(
-        "[uninstall] stopping what OpenBot runs for {}{}",
+        "[uninstall] stopping what Supabots runs for {}{}",
         root.display(),
         if asked.delete_data {
             ", and deleting its data"
@@ -105,28 +105,28 @@ pub fn stop_with(
     match computer.engine(root) {
         Some(engine) => {
             log::info!("[uninstall] on {engine:?}");
-            say("Stopping OpenBot.");
+            say("Stopping Supabots.");
             let down = computer.compose_down(&engine, root);
             note(
                 &mut failures,
-                "Couldn't stop OpenBot.",
+                "Couldn't stop Supabots.",
                 "compose down",
                 down,
             );
-            say("Stopping OpenBot's services.");
+            say("Stopping Supabots' services.");
             let backend = computer.stop_backend(&engine, root);
             note(
                 &mut failures,
-                "Couldn't stop OpenBot's services.",
+                "Couldn't stop Supabots' services.",
                 "the backend's stop",
                 backend,
             );
             if asked.delete_data {
-                say("Removing OpenBot's services.");
+                say("Removing Supabots' services.");
                 let deleted = computer.delete_backend(&engine, root);
                 note(
                     &mut failures,
-                    "Couldn't remove OpenBot's services.",
+                    "Couldn't remove Supabots' services.",
                     "the backend's delete",
                     deleted,
                 );
@@ -157,21 +157,21 @@ pub fn stop_with(
                 }
             }
             if running {
-                say("Stopping the software OpenBot runs on.");
+                say("Stopping the software Supabots runs on.");
                 let stopped = computer.stop_machine(own);
                 note(
                     &mut failures,
-                    "Couldn't stop the software OpenBot runs on.",
+                    "Couldn't stop the software Supabots runs on.",
                     &format!("podman machine stop {own}"),
                     stopped,
                 );
             }
             if asked.delete_data {
-                say("Removing the software OpenBot runs on.");
+                say("Removing the software Supabots runs on.");
                 let removed = computer.remove_machine(own);
                 note(
                     &mut failures,
-                    "Couldn't remove the software OpenBot runs on.",
+                    "Couldn't remove the software Supabots runs on.",
                     &format!("podman machine rm {own}"),
                     removed,
                 );
@@ -180,7 +180,7 @@ pub fn stop_with(
         Ok(None) => log::info!("[uninstall] no Podman machine named {own}"),
         Err(error) => note(
             &mut failures,
-            "Couldn't check the software OpenBot runs on.",
+            "Couldn't check the software Supabots runs on.",
             "podman machine list",
             Err(error),
         ),
@@ -188,11 +188,11 @@ pub fn stop_with(
 
     // Last, once nothing of OpenBot's runs from it.
     if asked.delete_data {
-        say("Removing OpenBot's files.");
+        say("Removing Supabots' files.");
         let removed = computer.remove_installation(root);
         note(
             &mut failures,
-            "Couldn't remove all of OpenBot's files.",
+            "Couldn't remove all of Supabots' files.",
             "removing the installation's files",
             removed,
         );
@@ -250,7 +250,7 @@ removed as links, never followed.
 */
 pub fn remove_installation(root: &Path, home: Option<&Path>) -> Result<(), String> {
     if !root.is_absolute() || root.parent().is_none() {
-        return Err(format!("{} is not a folder OpenBot made", root.display()));
+        return Err(format!("{} is not a folder Supabots made", root.display()));
     }
     if let Some(home) = home {
         if root == home || home.starts_with(root) {
@@ -259,7 +259,7 @@ pub fn remove_installation(root: &Path, home: Option<&Path>) -> Result<(), Strin
     }
     if !RECORDS.iter().any(|record| root.join(record).exists()) {
         log::info!(
-            "[uninstall] {} holds no OpenBot installation; nothing removed",
+            "[uninstall] {} holds no Supabots installation; nothing removed",
             root.display()
         );
         return Ok(());
@@ -299,7 +299,7 @@ pub fn remove_installation(root: &Path, home: Option<&Path>) -> Result<(), Strin
         }
     } else {
         log::info!(
-            "[uninstall] {} keeps files that are not OpenBot's",
+            "[uninstall] {} keeps files that are not Supabots'",
             root.display()
         );
     }

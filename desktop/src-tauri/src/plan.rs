@@ -649,7 +649,7 @@ def serve(client):
     state = (query.get("state") or [""])[0]
     if is_callback and link_state and not state.startswith(link_state[0]):
         answer(client, "400 Bad Request", "This sign-in link is out of date",
-               "OpenBot started a newer sign-in. Finish it in the newest tab OpenBot opened, or close this one.")
+               "Supabots started a newer sign-in. Finish it in the newest tab Supabots opened, or close this one.")
         return
     claimed = False
     if is_callback:
@@ -657,8 +657,8 @@ def serve(client):
             claimed = not received.is_set()
             received.set()
         if not claimed:
-            answer(client, "200 OK", "OpenBot already has this sign-in",
-                   "You can close this tab and go back to OpenBot.")
+            answer(client, "200 OK", "Supabots already has this sign-in",
+                   "You can close this tab and go back to Supabots.")
             return
     upstream = None
     waited = time.monotonic() + 5
@@ -669,12 +669,12 @@ def serve(client):
             # Some other request's callback went through and the vendor's server has closed. Not
             # when this is that callback: it waits for the server like any request.
             if received.is_set() and not claimed:
-                answer(client, "200 OK", "OpenBot already has this sign-in",
-                       "You can close this tab and go back to OpenBot.")
+                answer(client, "200 OK", "Supabots already has this sign-in",
+                       "You can close this tab and go back to Supabots.")
                 return
             if time.monotonic() > waited:
                 answer(client, "503 Service Unavailable", "This sign-in has ended",
-                       "OpenBot stopped waiting for it. Start the sign-in again from OpenBot.")
+                       "Supabots stopped waiting for it. Start the sign-in again from Supabots.")
                 return
             time.sleep(0.1)
     client.settimeout(None)
@@ -901,15 +901,15 @@ impl SignInOutcome {
     fn page(self) -> String {
         let (heading, lines): (&str, &[&str]) = match self {
             SignInOutcome::SignedIn => (
-                "OpenBot is signed in to ChatGPT",
+                "Supabots is signed in to ChatGPT",
                 &[
-                    "This tab isn't needed. You can close it and go back to OpenBot.",
-                    "To use a different ChatGPT account, sign in again from OpenBot.",
+                    "This tab isn't needed. You can close it and go back to Supabots.",
+                    "To use a different ChatGPT account, sign in again from Supabots.",
                 ],
             ),
             SignInOutcome::Ended => (
                 "This sign-in has ended",
-                &["OpenBot stopped waiting for it. Start the sign-in again from OpenBot."],
+                &["Supabots stopped waiting for it. Start the sign-in again from Supabots."],
             ),
         };
         let lines: String = lines.iter().map(|line| format!("<p>{line}</p>")).collect();
@@ -1129,7 +1129,7 @@ impl SigningInToChatGpt {
                     port.live = None;
                 }
                 return Err(crate::problem::Problem::with(
-                    "OpenBot could not start the sign-in with OpenAI.",
+                    "Supabots could not start the sign-in with OpenAI.",
                     error.to_string(),
                 ));
             }
@@ -1185,7 +1185,7 @@ impl SigningInToChatGpt {
     not a thing to be almost sure about.
     */
     fn gave_up(&mut self) -> crate::problem::Problem {
-        let said = String::from("OpenBot could not start the sign-in with OpenAI.");
+        let said = String::from("Supabots could not start the sign-in with OpenAI.");
         let detail = self
             .output
             .lock()

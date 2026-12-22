@@ -253,10 +253,10 @@ pub fn decide(engine: Engine, readings: &Readings, os: &str, arch: &str) -> Verd
                 // Podman publishes its Mac package for Apple silicon only (see
                 // `install::podman_download`), so there is nothing for OpenBot to install here.
                 return Verdict::CannotUpdate(Problem::with(
-                    "The software OpenBot runs on is too old, and OpenBot can't update it on an \
-                     Intel Mac. Update Podman, then start OpenBot again.",
+                    "The software Supabots runs on is too old, and Supabots can't update it on an \
+                     Intel Mac. Update Podman, then start Supabots again.",
                     format!(
-                        "{}; OpenBot needs Podman {PODMAN} or newer, and Podman publishes its Mac \
+                        "{}; Supabots needs Podman {PODMAN} or newer, and Podman publishes its Mac \
                          installer for Apple silicon only",
                         readings.said(engine)
                     ),
@@ -279,10 +279,10 @@ pub fn decide(engine: Engine, readings: &Readings, os: &str, arch: &str) -> Verd
                 return Verdict::UpdateDockerDesktop;
             }
             Verdict::CannotUpdate(Problem::with(
-                "Docker on this computer is too old to run OpenBot. Update Docker, then start \
-                 OpenBot again.",
+                "Docker on this computer is too old to run Supabots. Update Docker, then start \
+                 Supabots again.",
                 format!(
-                    "{}; OpenBot needs Compose {COMPOSE} or newer and Docker Engine \
+                    "{}; Supabots needs Compose {COMPOSE} or newer and Docker Engine \
                      {DOCKER_ENGINE} or newer, and only Docker Desktop can be updated for you",
                     readings.said(engine)
                 ),
@@ -323,7 +323,7 @@ pub enum Checked {
 
 /// The row's line while OpenBot stops and starts a Podman machine whose API does not answer.
 pub fn restarting_line() -> StepLine {
-    StepLine::here("Restarting the software OpenBot runs on.")
+    StepLine::here("Restarting the software Supabots runs on.")
 }
 
 /**
@@ -354,7 +354,7 @@ pub fn ensure(
         Verdict::CannotUpdate(problem) => return Err(problem),
         Verdict::UpdatePodman { podman, compose } => {
             log::info!(
-                "[engine] {} is too old for OpenBot (Podman {PODMAN}, Compose {COMPOSE}); updating",
+                "[engine] {} is too old for Supabots (Podman {PODMAN}, Compose {COMPOSE}); updating",
                 before.said(engine)
             );
             let mut compose_old = compose;
@@ -366,16 +366,16 @@ pub fn ensure(
             if compose_old {
                 updates.place_compose(progress)?;
             }
-            "OpenBot updated the software it runs on."
+            "Supabots updated the software it runs on."
         }
         Verdict::UpdateDockerDesktop => {
             log::info!(
-                "[engine] {} is too old for OpenBot (Compose {COMPOSE}, first bundled by Docker \
+                "[engine] {} is too old for Supabots (Compose {COMPOSE}, first bundled by Docker \
                  Desktop {DOCKER_DESKTOP}); updating Docker Desktop",
                 before.said(engine)
             );
             updates.update_docker_desktop(progress)?;
-            "OpenBot updated Docker."
+            "Supabots updated Docker."
         }
     };
     let now = updates.read();
@@ -464,16 +464,16 @@ pub fn answering_now(
 
 fn not_answering(engine: Engine, updated: bool, detail: String) -> Problem {
     let said = match (engine, updated) {
-        (Engine::Podman, true) => "OpenBot updated Podman, but Podman isn't answering. Try again.",
-        (Engine::Docker, true) => "OpenBot updated Docker, but Docker isn't answering. Try again.",
-        (_, false) => "The software OpenBot runs on isn't answering. Try again.",
+        (Engine::Podman, true) => "Supabots updated Podman, but Podman isn't answering. Try again.",
+        (Engine::Docker, true) => "Supabots updated Docker, but Docker isn't answering. Try again.",
+        (_, false) => "The software Supabots runs on isn't answering. Try again.",
     };
     Problem::with(said, detail)
 }
 
 fn still_too_old(engine: Engine, before: &Readings, now: &Readings) -> Problem {
     let detail = format!(
-        "after the update: {} (before: {}); OpenBot needs Compose {COMPOSE}{}",
+        "after the update: {} (before: {}); Supabots needs Compose {COMPOSE}{}",
         now.said(engine),
         before.said(engine),
         match engine {
@@ -483,13 +483,13 @@ fn still_too_old(engine: Engine, before: &Readings, now: &Readings) -> Problem {
     );
     match engine {
         Engine::Podman => Problem::with(
-            "OpenBot updated the software it runs on, but an older copy is still in use. Remove \
-             the older Podman, then start OpenBot again.",
+            "Supabots updated the software it runs on, but an older copy is still in use. Remove \
+             the older Podman, then start Supabots again.",
             detail,
         ),
         Engine::Docker => Problem::with(
-            "OpenBot updated Docker, but Docker is still running the old version. Quit Docker \
-             Desktop and open it again, then start OpenBot again.",
+            "Supabots updated Docker, but Docker is still running the old version. Quit Docker \
+             Desktop and open it again, then start Supabots again.",
             detail,
         ),
     }
@@ -518,7 +518,7 @@ impl Updates for OnThisMachine<'_> {
     fn place_compose(&mut self, progress: &mut dyn FnMut(StepLine)) -> Result<(), Problem> {
         progress(
             StepLine::here(
-                "Part of the software OpenBot runs on is too old, so OpenBot is updating it.",
+                "Part of the software Supabots runs on is too old, so Supabots is updating it.",
             )
             .logged(format!(
                 "Compose is older than {COMPOSE}; placing Compose {} in front of it.",

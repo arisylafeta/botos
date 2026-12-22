@@ -11,7 +11,7 @@ import { Command } from "./WindowsBlocker";
 
 /** Said when the native side could not resize the machine and gave no sentence of its own. */
 const COULD_NOT =
-  "OpenBot couldn't resize your Podman machine. Use the steps below instead.";
+  "Supabots couldn't resize your Podman machine. Use the steps below instead.";
 
 /** What the native side said when a resize did not end ready for setup (`ResizeStopped`). */
 function resizeStopped(error: unknown): { said: string; resized: boolean } {
@@ -76,7 +76,7 @@ export function PodmanTooSmall({
   const offered = plan.forThem && failed === null && notReady === null;
   const commands = podmanResizeCommands(shortfall, plan);
   const heading = offered
-    ? "OpenBot can fix this for you"
+    ? "Supabots can fix this for you"
     : notReady !== null
       ? "Your Podman machine is bigger now"
       : "Make your Podman machine bigger";

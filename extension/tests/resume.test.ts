@@ -45,7 +45,7 @@ const ada = { id: "p1", name: "Ada", email: "ada@example.test" };
 const DEAL = "https://crm.example.test/deals/42";
 const NEXT_DEAL = "https://crm.example.test/deals/43";
 const SIGNED_OUT =
-  "This browser was disconnected from OpenBot. Your recording stopped, and everything in it is kept in this browser for 7 days, until you connect again.";
+  "This browser was disconnected from Supabots. Your recording stopped, and everything in it is kept in this browser for 7 days, until you connect again.";
 const START_FAILED = "The recording could not start. Try again.";
 /** A card number typed into a sensitive field before the restart, and the digest the content script sent for it. */
 const SECRET = "4111111111111111";
@@ -671,7 +671,7 @@ test("a discard that cannot finish because the document never reconnects does no
   expect(drains().map((drain) => drain.recordingId)).toEqual(["rec-gone"]);
 });
 
-test("a service-worker restart mid-recording goes on checking the connection with OpenBot every 30 s", async () => {
+test("a service-worker restart mid-recording goes on checking the connection with Supabots every 30 s", async () => {
   startWorker();
   await startRecording(7);
   await restartWorker();

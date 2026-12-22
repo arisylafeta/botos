@@ -185,7 +185,7 @@ pub fn bundle(facts: &Facts, home: Option<&str>) -> String {
         .map(|failure| bounded(failure.trim(), FAILURE_BYTES))
         .filter(|failure| !failure.is_empty());
     let mut out = String::new();
-    out.push_str("# OpenBot troubleshooting logs\n\n");
+    out.push_str("# Supabots troubleshooting logs\n\n");
     out.push_str(&summary(facts, failure));
     out.push_str(&format!("\n{REDACTED_NOTE}\n\n"));
     out.push_str(&format!("{}\n", facts.desktop));
@@ -222,7 +222,7 @@ pub fn bundle(facts: &Facts, home: Option<&str>) -> String {
             None => out.push_str("Not found on this computer.\n"),
         }
     };
-    file(&mut out, "OpenBot Desktop log (end)", &facts.desktop_log);
+    file(&mut out, "Supabots Desktop log (end)", &facts.desktop_log);
     file(&mut out, "Backend CLI log (end)", &facts.cli_log);
     // What a model provider really said when a Bot's turn failed: the server writes it to its own
     // log and nowhere else, and the person reads only a sentence about it.

@@ -252,7 +252,7 @@ mod stop_ipc {
 
         // The command Settings > This computer invokes.
         tauri::async_runtime::block_on(desktop_page::stop(fixture.app.handle().clone()))
-            .expect("OpenBot on this computer stops as it did");
+            .expect("Supabots on this computer stops as it did");
         await_compose(&compose).write_all(&[0]).unwrap();
         wait_until(|| fixture.window.url().unwrap().as_str() == setup);
 
@@ -465,7 +465,7 @@ mod stop_ipc {
             .expect("menu Stop failure should be retained for setup");
         assert_eq!(
             problem.said,
-            "OpenBot could not finish stopping. Try Stop OpenBot again."
+            "Supabots could not finish stopping. Try Stop Supabots again."
         );
         assert!(
             problem
@@ -568,7 +568,7 @@ mod stop_ipc {
         update.join().unwrap().unwrap();
         assert!(
             configured().auto_start,
-            "an update's stop is not the person stopping OpenBot"
+            "an update's stop is not the person stopping Supabots"
         );
 
         // The person's Stop, on what the update started again.
@@ -583,7 +583,7 @@ mod stop_ipc {
         wait_until(|| fixture.window.url().unwrap().as_str() == setup);
         assert!(
             !configured().auto_start,
-            "the person's Stop still holds OpenBot stopped"
+            "the person's Stop still holds Supabots stopped"
         );
     }
 

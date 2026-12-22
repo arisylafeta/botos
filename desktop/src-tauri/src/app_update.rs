@@ -338,26 +338,26 @@ pub fn prompt(asked: &Result<Asked, String>) -> Prompt {
         Ok(Asked::Available {
             version, current, ..
         }) => Prompt {
-            title: format!("OpenBot {version} is available"),
+            title: format!("Supabots {version} is available"),
             message: format!(
-                "You are running {current}. Updating downloads the new version and restarts OpenBot."
+                "You are running {current}. Updating downloads the new version and restarts Supabots."
             ),
             buttons: Some((UPDATE, NOT_NOW)),
         },
         Ok(Asked::UpToDate { current }) => say(
-            "OpenBot is up to date".into(),
-            format!("OpenBot {current} is up to date."),
+            "Supabots is up to date".into(),
+            format!("Supabots {current} is up to date."),
         ),
         Ok(Asked::Installing { version, .. }) => say(
-            "OpenBot is updating".into(),
-            format!("OpenBot is downloading {version} and restarts when it's done."),
+            "Supabots is updating".into(),
+            format!("Supabots is downloading {version} and restarts when it's done."),
         ),
         Ok(Asked::NotOffered { .. }) => say(
-            "This version of OpenBot doesn't update itself".into(),
-            "Install a released version of OpenBot to get updates.".into(),
+            "This version of Supabots doesn't update itself".into(),
+            "Install a released version of Supabots to get updates.".into(),
         ),
         Err(_) => say(
-            "OpenBot couldn't check for updates".into(),
+            "Supabots couldn't check for updates".into(),
             "Check your internet connection and try again.".into(),
         ),
     }
@@ -366,7 +366,7 @@ pub fn prompt(asked: &Result<Asked, String>) -> Prompt {
 /// An install somebody asked for that did not happen. By then they are waiting, so it is said.
 pub fn install_failed(said: &str) -> Prompt {
     Prompt {
-        title: "OpenBot couldn't install the update".into(),
+        title: "Supabots couldn't install the update".into(),
         message: format!("{said}\n\nTry again with {MENU_LABEL}"),
         buttons: None,
     }

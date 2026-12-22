@@ -66,7 +66,7 @@ const parked = () =>
   Response.json(
     {
       code: "INTELLIGENCE_RUNTIME_REQUIRED",
-      message: "OpenBot's backend is not configured.",
+      message: "Supabots' backend is not configured.",
     },
     { status: 503 },
   );

@@ -64,10 +64,10 @@ const server = Bun.serve({
       return Response.json(
         {
           type: "https://open.bot/errors/client-update-required",
-          title: "This app is too old for this OpenBot.",
+          title: "This app is too old for this Supabots.",
           status: 400,
           detail:
-            "This version of OpenBot has a security problem. Update to keep using it.",
+            "This version of Supabots has a security problem. Update to keep using it.",
           code: "CLIENT_UPDATE_REQUIRED",
           category: "validation",
           retryable: false,
@@ -86,10 +86,10 @@ const server = Bun.serve({
       return Response.json(
         {
           type: "https://open.bot/errors/client-update-required",
-          title: "This app is too old for this OpenBot.",
+          title: "This app is too old for this Supabots.",
           status: 400,
           detail:
-            "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+            "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
           code: "CLIENT_UPDATE_REQUIRED",
           category: "validation",
           retryable: false,
@@ -335,7 +335,7 @@ test("switching a skill on gives the Bot its grant, the grant's id one path segm
   ]);
 });
 
-test("every request names the phone app and the OpenBot release it was built from, not Expo's own app version", async () => {
+test("every request names the phone app and the Supabots release it was built from, not Expo's own app version", async () => {
   // The release comes from the repository's root package.json as the app is built, never the store version.
   expect(appConfig.extra?.openbotRelease).toBe(RELEASE);
   expect(appConfig.version).not.toBe(RELEASE);
@@ -346,7 +346,7 @@ test("every request names the phone app and the OpenBot release it was built fro
   for (const header of named) expect(header).toBe(`mobile/${RELEASE}`);
 });
 
-test("before sign-in the app reads the deployment and decides: this release's OpenBot is fine, one that serves only newer phone apps says Update OpenBot", async () => {
+test("before sign-in the app reads the deployment and decides: this release's Supabots is fine, one that serves only newer phone apps says Update Supabots", async () => {
   expect(await checkVersion()).toEqual({ kind: "ok" });
   expect(named).toEqual([`mobile/${RELEASE}`]);
 
@@ -357,18 +357,18 @@ test("before sign-in the app reads the deployment and decides: this release's Op
   expect(await checkVersion()).toEqual({
     kind: "app",
     detail:
-      "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+      "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
   });
 
   deploymentAnswer = { status: 200, body: fixture.deployments["v3-only"] };
   expect(await checkVersion()).toEqual({
     kind: "app",
     detail:
-      "This OpenBot needs a newer OpenBot phone app. Update OpenBot, then try again.",
+      "This Supabots needs a newer Supabots phone app. Update Supabots, then try again.",
   });
 });
 
-test("anything but an app too old for its OpenBot decides nothing: the app opens and its screens say what failed, as before", async () => {
+test("anything but an app too old for its Supabots decides nothing: the app opens and its screens say what failed, as before", async () => {
   // No deployment answer at all.
   deploymentAnswer = {
     status: 404,
@@ -384,12 +384,12 @@ test("anything but an app too old for its OpenBot decides nothing: the app opens
   expect(await checkVersion()).toEqual({ kind: "ok" });
 });
 
-test("an OpenBot that raised the phone app's minimum for a security problem says so, from its deployment and from a refusal", async () => {
+test("an Supabots that raised the phone app's minimum for a security problem says so, from its deployment and from a refusal", async () => {
   deploymentAnswer = { status: 200, body: fixture.deployments.security };
   expect(await checkVersion()).toEqual({
     kind: "app",
     detail:
-      "This version of OpenBot has a security problem. Update to keep using it.",
+      "This version of Supabots has a security problem. Update to keep using it.",
     security: true,
   });
   const heard: [string, boolean][] = [];
@@ -400,7 +400,7 @@ test("an OpenBot that raised the phone app's minimum for a security problem says
     await getBot(ORGANIZATION_ID, "insecure").catch(() => undefined);
     expect(heard).toEqual([
       [
-        "This version of OpenBot has a security problem. Update to keep using it.",
+        "This version of Supabots has a security problem. Update to keep using it.",
         true,
       ],
     ]);
@@ -408,7 +408,7 @@ test("an OpenBot that raised the phone app's minimum for a security problem says
       status: 400,
       body: {
         detail:
-          "This version of OpenBot has a security problem. Update to keep using it.",
+          "This version of Supabots has a security problem. Update to keep using it.",
         code: "CLIENT_UPDATE_REQUIRED",
         minimumVersion: "1.2.0",
         security: true,
@@ -417,7 +417,7 @@ test("an OpenBot that raised the phone app's minimum for a security problem says
     expect(await checkVersion()).toEqual({
       kind: "app",
       detail:
-        "This version of OpenBot has a security problem. Update to keep using it.",
+        "This version of Supabots has a security problem. Update to keep using it.",
       security: true,
     });
   } finally {
@@ -425,7 +425,7 @@ test("an OpenBot that raised the phone app's minimum for a security problem says
   }
 });
 
-test("a refusal of this app as too old, on any request, reaches the root layout as Update OpenBot with the server's sentence", async () => {
+test("a refusal of this app as too old, on any request, reaches the root layout as Update Supabots with the server's sentence", async () => {
   const heard: string[] = [];
   const stop = onUpdateRequired((detail, security) => {
     heard.push(detail);
@@ -440,10 +440,10 @@ test("a refusal of this app as too old, on any request, reaches the root layout 
       status: 400,
       code: "CLIENT_UPDATE_REQUIRED",
       message:
-        "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+        "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
     });
     expect(heard).toEqual([
-      "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+      "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
     ]);
 
     // The deployment read itself can be refused too; the gate says the same.
@@ -451,7 +451,7 @@ test("a refusal of this app as too old, on any request, reaches the root layout 
       status: 400,
       body: {
         detail:
-          "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+          "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
         code: "CLIENT_UPDATE_REQUIRED",
         minimumVersion: "1.2.0",
       },
@@ -459,7 +459,7 @@ test("a refusal of this app as too old, on any request, reaches the root layout 
     expect(await checkVersion()).toEqual({
       kind: "app",
       detail:
-        "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+        "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
     });
   } finally {
     stop();

@@ -155,7 +155,7 @@ fn already_given_with_reader(
         ReadPolicy::FileOnly => crate::env::already_set(env_file, keys),
         ReadPolicy::NoUi => crate::env::read_already_set(env_file, keys).map_err(|error| {
             Problem::with(
-                "OpenBot could not read its settings.",
+                "Supabots could not read its settings.",
                 format!("{}: {error}", env_file.display()),
             )
         })?,
@@ -217,7 +217,7 @@ fn recall_no_ui(root: &Path, name: &str) -> Result<Option<String>, Problem> {
 }
 
 fn cache_problem() -> Problem {
-    Problem::plain("OpenBot could not access its credential cache. Restart OpenBot and try again.")
+    Problem::plain("Supabots could not access its credential cache. Restart Supabots and try again.")
 }
 
 fn recall_no_ui_cached(
@@ -429,7 +429,7 @@ fn dpapi_problem(detail: String) -> Problem {
 #[cfg(any(target_os = "windows", test))]
 fn dpapi_write_problem(detail: String) -> Problem {
     Problem::with(
-        "OpenBot could not save your sign-in details to this computer's protected storage.",
+        "Supabots could not save your sign-in details to this computer's protected storage.",
         detail,
     )
 }
@@ -437,7 +437,7 @@ fn dpapi_write_problem(detail: String) -> Problem {
 #[cfg(any(target_os = "windows", test))]
 fn dpapi_read_problem(detail: String) -> Problem {
     Problem::with(
-        "OpenBot could not read your sign-in details from this computer's protected storage.",
+        "Supabots could not read your sign-in details from this computer's protected storage.",
         detail,
     )
 }

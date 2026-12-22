@@ -95,7 +95,7 @@ const openbot = asked
             ? Response.json(
                 {
                   error:
-                    "This browser is no longer connected to OpenBot. Connect it again.",
+                    "This browser is no longer connected to Supabots. Connect it again.",
                   code: RECORDER_SIGNED_OUT,
                   reason: "revoked",
                 },
@@ -346,7 +346,7 @@ for (const variant of VARIANTS) {
       const { createBrowserHost } = await import("../src/browser-host");
       for (const [dir, says] of [
         [undefined, "OPENBOT_RECORDER_DIR"],
-        [join(REPO, "extension"), "not a built OpenBot Recorder"],
+        [join(REPO, "extension"), "not a built Supabots Recorder"],
       ] as const) {
         const refusing = serve(
           createBrowserHost({
@@ -487,7 +487,7 @@ for (const variant of VARIANTS) {
     }, 60_000);
 
     test.skipIf(variant.window !== "native")(
-      "tabs behind the one in front are behind it, as in any browser, and the tab the person brings to front is the one OpenBot acts on",
+      "tabs behind the one in front are behind it, as in any browser, and the tab the person brings to front is the one Supabots acts on",
       async () => {
         // The fifth end-to-end run: every tab of the Desktop window said it was visible and focused,
         // background ones included, so sites behind the tab in front behaved as if in front, and
@@ -540,7 +540,7 @@ for (const variant of VARIANTS) {
           });
           await until(
             async () => activeTab(await state())?.id === behind.id,
-            "OpenBot to name the tab the person has in front",
+            "Supabots to name the tab the person has in front",
           );
           expect(await seen(tab("/page/behind-again"))).toEqual(inFront);
           expect(await seen(tab("/page/front"))).toEqual(atTheBack);
@@ -1048,7 +1048,7 @@ for (const variant of VARIANTS) {
         const tab = activeTab(
           (await api("/browser/tabs", { action: "new" })).json as BrowserState,
         );
-        await setWebBotAuth({ agent: "https://openbot.example.com", jwk });
+        await setWebBotAuth({ agent: "https://supabots.example.com", jwk });
         try {
           const bots = await headersAt(await profiles.page("bot-signed"));
           const persons = await headersAt(person.active());
@@ -1462,13 +1462,13 @@ for (const variant of VARIANTS) {
         await close();
       }, 60_000);
 
-      test("an open whose connection OpenBot revoked says why and at which step, and closes the browser it launched", async () => {
+      test("an open whose connection Supabots revoked says why and at which step, and closes the browser it launched", async () => {
         said.mockClear();
         const refused = connection("revoked");
         revoked.add(refused.token);
         const answer = await openWith(refused);
         const sentence =
-          "The Recorder could not be connected: OpenBot did not accept this browser's connection. Open the browser from OpenBot again.";
+          "The Recorder could not be connected: Supabots did not accept this browser's connection. Open the browser from Supabots again.";
         expect(answer.status).toBe(502);
         expect(await answer.json()).toEqual({ error: sentence });
         expect(logged("computer-browser-open-failed")).toEqual([

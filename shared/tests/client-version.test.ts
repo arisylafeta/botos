@@ -106,17 +106,17 @@ describe("what this release publishes", () => {
   test("the sentence a refused app reads says to update OpenBot", () => {
     for (const kind of CLIENT_KINDS) {
       const detail = clientUpdateDetail(kind, "1.2.0");
-      expect(detail).toContain("Update OpenBot");
+      expect(detail).toContain("Update Supabots");
       expect(detail).not.toMatch(/reload|refresh|—/i);
     }
     expect(clientUpdateDetail("desktop", "v1.2.0")).toBe(
-      "This OpenBot needs OpenBot Desktop 1.2.0 or later. Update OpenBot, then try again.",
+      "This Supabots needs Supabots Desktop 1.2.0 or later. Update Supabots, then try again.",
     );
   });
 
   test("a minimum raised for a security problem says so, for every app", () => {
     expect(SECURITY_UPDATE_SENTENCE).toBe(
-      "This version of OpenBot has a security problem. Update to keep using it.",
+      "This version of Supabots has a security problem. Update to keep using it.",
     );
     for (const kind of CLIENT_KINDS) {
       expect(clientUpdateDetail(kind, "1.2.0", true)).toBe(

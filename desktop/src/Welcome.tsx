@@ -163,15 +163,15 @@ export function Welcome({
       <div className="lockup">
         <div className="orb" aria-hidden="true" />
         <span>
-          OpenBot
+          Supabots
           <sup className="trademark" aria-hidden="true">
             ™
           </sup>
         </span>
       </div>
-      <h1>Set up OpenBot</h1>
+      <h1>Set up Supabots</h1>
       <fieldset className="picker hosting">
-        <legend className="sr-only">Where OpenBot runs</legend>
+        <legend className="sr-only">Where Supabots runs</legend>
         <label className={rowClass(shown === "this-computer")}>
           <input
             type="radio"
@@ -188,7 +188,7 @@ export function Welcome({
           <HostingMark>
             <IconDeviceLaptop stroke={1.75} />
           </HostingMark>
-          <span className="tile-name">OpenBot (Self-Contained)</span>
+          <span className="tile-name">Supabots (Self-Contained)</span>
           <span className="tile-summary">{SELF_CONTAINED_SUMMARY}</span>
         </label>
         {/* OpenBot for Business, its two ways in one card: both book a call. */}
@@ -200,7 +200,7 @@ export function Welcome({
             <IconBuilding stroke={1.75} />
           </HostingMark>
           <span className="tile-name" id="business-name">
-            OpenBot for Business
+            Supabots for Business
           </span>
           <span className="tile-summary">
             For your whole team. Book a call to see it.
@@ -246,7 +246,7 @@ export function Welcome({
             this app to it. Gone while the address shows, since that is where it leads. */}
         {shown !== "connect" && (
           <p className="tile-aside">
-            Already have OpenBot at work?{" "}
+            Already have Supabots at work?{" "}
             <button
               type="button"
               className="text-link inline-link"
@@ -294,7 +294,7 @@ function SelfContained({
       <section className="needs" aria-labelledby="needs-heading">
         <h2 id="needs-heading">What this computer needs</h2>
         <p className="lede">
-          Every part of OpenBot runs on this computer: the app, its server and
+          Every part of Supabots runs on this computer: the app, its server and
           database, your Bots&apos; memory, and a computer for each Bot to work
           on.
         </p>

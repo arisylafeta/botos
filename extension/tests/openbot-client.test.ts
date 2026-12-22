@@ -185,7 +185,7 @@ afterAll(() => {
   server.stop(true);
 });
 
-test("the generated client reaches OpenBot only at the API's addresses, in its one organization", () => {
+test("the generated client reaches Supabots only at the API's addresses, in its one organization", () => {
   expect({
     connections: getExchangeRecorderConnectCodeUrl(ORGANIZATION_ID),
     currentConnection: getDeleteCurrentRecorderConnectionUrl(ORGANIZATION_ID),
@@ -263,7 +263,7 @@ test("each of the Recorder's operations goes out through the mutator: its addres
   expect(seen?.key).toMatch(/^[0-9a-f]{32}$/);
 });
 
-test("every request names the Recorder and the OpenBot release it was built from, a read and a write, through the generated client and openbotRaw", async () => {
+test("every request names the Recorder and the Supabots release it was built from, a read and a write, through the generated client and openbotRaw", async () => {
   const target = { openbotUrl, token: "obr_t" };
   const named = `recorder/${RELEASE}`;
   await getRecorderIdentity(ORGANIZATION_ID, { target });
@@ -288,10 +288,10 @@ test("every request names the Recorder and the OpenBot release it was built from
   expect(seen).toMatchObject({ path: "/ok", client: named });
 });
 
-test("a call that names no OpenBot is refused before any request is made", async () => {
+test("a call that names no Supabots is refused before any request is made", async () => {
   const { urls } = await recordFetch(async () => {
     await expect(getRecorderIdentity(ORGANIZATION_ID)).rejects.toThrow(
-      "Name the OpenBot",
+      "Name the Supabots",
     );
   });
   expect(urls).toEqual([]);
@@ -357,7 +357,7 @@ test("throws OpenBotError with the status and the server's message on a 4xx", as
 test("a refusal that is not problem details carries no sentence, code or sign-out", async () => {
   const error = await failure("/older-shape");
   expect(error.status).toBe(401);
-  expect(error.message).toBe("OpenBot answered 401.");
+  expect(error.message).toBe("Supabots answered 401.");
   expect(error.body).toBeNull();
   expect(error.signedOut).toBe(false);
 });
@@ -447,7 +447,7 @@ test("every request goes out with credentials omit and redirect error, whatever 
   }
 });
 
-test("refuses a path that leaves OpenBot's origin before any request is made", async () => {
+test("refuses a path that leaves Supabots' origin before any request is made", async () => {
   const target = { openbotUrl, token: "obr_t" };
   for (const path of ["https://evil.test/x", "//evil.test/x"]) {
     let rejected = false;
@@ -476,7 +476,7 @@ test("openbotRaw rejects rather than throws when it refuses a path", async () =>
   }
 });
 
-test("openbotRaw rejects rather than throws on an unparseable OpenBot URL", async () => {
+test("openbotRaw rejects rather than throws on an unparseable Supabots URL", async () => {
   let rejected = false;
   await recordFetch(async () => {
     const pending = openbotRaw({ openbotUrl: "not a url" }, "/x", {});

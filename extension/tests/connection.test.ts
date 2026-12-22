@@ -40,10 +40,10 @@ const HOSTILE =
  * example, for the Recorder. */
 const TOO_OLD = {
   type: "https://open.bot/errors/client-update-required",
-  title: "This app is too old for this OpenBot.",
+  title: "This app is too old for this Supabots.",
   status: 400,
   detail:
-    "This OpenBot needs the OpenBot Recorder 1.2.0 or later. Update OpenBot, then try again.",
+    "This Supabots needs the Supabots Recorder 1.2.0 or later. Update Supabots, then try again.",
   code: "CLIENT_UPDATE_REQUIRED",
   category: "validation",
   retryable: false,
@@ -57,7 +57,7 @@ const TOO_OLD = {
 const INSECURE = {
   ...TOO_OLD,
   detail:
-    "This version of OpenBot has a security problem. Update to keep using it.",
+    "This version of Supabots has a security problem. Update to keep using it.",
   security: true,
 };
 
@@ -376,22 +376,22 @@ test("the same origin asking again after five minutes still reuses its open conn
   });
 });
 
-test("a code OpenBot refuses shows the Recorder's own sentence on the Connect page, never the text the site's server sent, and stores nothing", async () => {
+test("a code Supabots refuses shows the Recorder's own sentence on the Connect page, never the text the site's server sent, and stores nothing", async () => {
   for (const [code, sentence] of [
     [
       "obc_expired",
-      "This connect request has expired or was already used. Choose Connect this browser in OpenBot again.",
+      "This connect request has expired or was already used. Choose Connect this browser in Supabots again.",
     ],
     [
       "obc_refused_403",
-      "This OpenBot does not accept this copy of the Recorder. Ask whoever runs it to add it.",
+      "This Supabots does not accept this copy of the Recorder. Ask whoever runs it to add it.",
     ],
     [
       "obc_refused_429",
-      "OpenBot is taking too many connect requests just now. Try again in a few minutes.",
+      "Supabots is taking too many connect requests just now. Try again in a few minutes.",
     ],
-    ["obc_refused_500", "OpenBot could not connect this browser. Try again."],
-    ["obc_refused_418", "OpenBot could not connect this browser. Try again."],
+    ["obc_refused_500", "Supabots could not connect this browser. Try again."],
+    ["obc_refused_418", "Supabots could not connect this browser. Try again."],
   ] as const) {
     clock += 30 * 1000;
     await connect(code);
@@ -407,7 +407,7 @@ test("a code OpenBot refuses shows the Recorder's own sentence on the Connect pa
   expect(await readLocal("connection")).toBeUndefined();
 });
 
-test("an OpenBot that serves only newer Recorders says so on the Connect page, Update OpenBot, and stores nothing", async () => {
+test("an Supabots that serves only newer Recorders says so on the Connect page, Update Supabots, and stores nothing", async () => {
   await connect("obc_too_old");
   expect(
     await handleConnectionMessage({
@@ -420,7 +420,7 @@ test("an OpenBot that serves only newer Recorders says so on the Connect page, U
   expect(await readLocal("connection")).toBeUndefined();
 });
 
-test("an OpenBot that raised the Recorder's minimum for a security problem says so on the Connect page, and stores nothing", async () => {
+test("an Supabots that raised the Recorder's minimum for a security problem says so on the Connect page, and stores nothing", async () => {
   await connect("obc_insecure");
   expect(
     await handleConnectionMessage({
@@ -432,12 +432,12 @@ test("an OpenBot that raised the Recorder's minimum for a security problem says 
   ).toEqual({
     ok: false,
     error:
-      "This version of OpenBot has a security problem. Update to keep using it.",
+      "This version of Supabots has a security problem. Update to keep using it.",
   });
   expect(await readLocal("connection")).toBeUndefined();
 });
 
-test("an approve that cannot reach OpenBot shows a plain sentence, not the browser's error, and stores nothing", async () => {
+test("an approve that cannot reach Supabots shows a plain sentence, not the browser's error, and stores nothing", async () => {
   await connect("obc_abc");
   const unreachable = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(() => Promise.reject(new TypeError("Failed to fetch")), {
@@ -452,7 +452,7 @@ test("an approve that cannot reach OpenBot shows a plain sentence, not the brows
         label: "x",
         origin,
       }),
-    ).toEqual({ ok: false, error: "OpenBot did not answer. Try again." });
+    ).toEqual({ ok: false, error: "Supabots did not answer. Try again." });
   } finally {
     unreachable.mockRestore();
   }
@@ -463,7 +463,7 @@ test("an approve that cannot reach OpenBot shows a plain sentence, not the brows
   });
 });
 
-test("disconnect tells OpenBot and forgets the token without a notice", async () => {
+test("disconnect tells Supabots and forgets the token without a notice", async () => {
   await connect("obc_abc");
   await handleConnectionMessage({
     type: "page.connect.decide",
@@ -481,7 +481,7 @@ test("disconnect tells OpenBot and forgets the token without a notice", async ()
   expect(await readLocal("notice")).toBeUndefined();
 });
 
-test("a disconnect still telling OpenBot when a reconnect lands forgets only the connection it disconnected", async () => {
+test("a disconnect still telling Supabots when a reconnect lands forgets only the connection it disconnected", async () => {
   await connected("obr_old");
   const deleting = holdAnswer(
     "/api/v2/organizations/default/recorder-connections/current",
@@ -625,7 +625,7 @@ test("the page that asked to connect hears at once that the person cancelled on 
   expect(exchanges.map((exchange) => exchange.code)).toEqual(["obc_ghi"]);
 });
 
-test("a Cancel is said only while a page could still be waiting on it: not after the five minutes, nor once that OpenBot connected another way", async () => {
+test("a Cancel is said only while a page could still be waiting on it: not after the five minutes, nor once that Supabots connected another way", async () => {
   const cancel = async () => {
     await connect(`obc_${clock}`);
     await handleConnectionMessage({
@@ -654,7 +654,7 @@ test("a Cancel is said only while a page could still be waiting on it: not after
 });
 
 const OUT_OF_DATE =
-  "This page is out of date. Close it and choose Connect this browser in OpenBot again.";
+  "This page is out of date. Close it and choose Connect this browser in Supabots again.";
 
 test("a decide naming a site other than the pending one is refused, stores nothing, and keeps the pending connect", async () => {
   await connect("obc_abc");
@@ -864,7 +864,7 @@ async function asBrowser(
   }
 }
 
-test("a connection OpenBot Desktop makes is named for the browser it is in, Edge as Edge and Chrome as Chrome, as OpenBot tells them apart", async () => {
+test("a connection Supabots Desktop makes is named for the browser it is in, Edge as Edge and Chrome as Chrome, as Supabots tells them apart", async () => {
   const desktopConnect = () =>
     connectThroughDesktop({
       askDesktop: async () => ({ openbotUrl: loopback, code: "obc_d" }),
@@ -948,7 +948,7 @@ test("a connection Desktop makes clears the signed-out notice, as an approved Co
   expect(await readLocal("notice")).toBeUndefined();
 });
 
-test("a code OpenBot refuses, or an OpenBot that does not answer, stores nothing and says why", async () => {
+test("a code Supabots refuses, or an Supabots that does not answer, stores nothing and says why", async () => {
   expect(
     await connectThroughDesktop({
       askDesktop: async () => ({ openbotUrl: loopback, code: "obc_expired" }),
@@ -970,7 +970,7 @@ test("a code OpenBot refuses, or an OpenBot that does not answer, stores nothing
   expect(await readSession("pendingConnect")).toBeUndefined();
 });
 
-test("an OpenBot that serves only newer Recorders refuses Desktop's code with its own reason, which the popup says as Update OpenBot", async () => {
+test("an Supabots that serves only newer Recorders refuses Desktop's code with its own reason, which the popup says as Update Supabots", async () => {
   expect(
     await connectThroughDesktop({
       askDesktop: async () => ({ openbotUrl: loopback, code: "obc_too_old" }),
@@ -979,7 +979,7 @@ test("an OpenBot that serves only newer Recorders refuses Desktop's code with it
     }),
   ).toEqual({ connected: false, reason: "client-update-required" });
   expect(desktopSentence("client-update-required")).toBe(
-    "This OpenBot needs a newer OpenBot Recorder. Update OpenBot, then try again.",
+    "This Supabots needs a newer Supabots Recorder. Update Supabots, then try again.",
   );
   expect(await currentConnection()).toBeNull();
   // One raised for a security problem has its own reason, which the popup says as that.
@@ -991,7 +991,7 @@ test("an OpenBot that serves only newer Recorders refuses Desktop's code with it
     }),
   ).toEqual({ connected: false, reason: "client-security-update-required" });
   expect(desktopSentence("client-security-update-required")).toBe(
-    "This version of OpenBot has a security problem. Update to keep using it.",
+    "This version of Supabots has a security problem. Update to keep using it.",
   );
   expect(await currentConnection()).toBeNull();
 });
@@ -1031,7 +1031,7 @@ test("installing registers onInstalled and no message listener (the router owns 
     expect(added).not.toContain(owned);
 });
 
-test("a fresh install creates its secret and connects through OpenBot Desktop with nothing to click, followed up as an approved Connect is", async () => {
+test("a fresh install creates its secret and connects through Supabots Desktop with nothing to click, followed up as an approved Connect is", async () => {
   const followedUp: string[] = [];
   installConnection({
     askDesktop: async () => ({ openbotUrl: loopback, code: "obc_d" }),
@@ -1055,7 +1055,7 @@ test("a fresh install creates its secret and connects through OpenBot Desktop wi
   expect(followedUp).toEqual(["obr_fixture"]);
 });
 
-test("an install with no OpenBot Desktop to answer connects nothing and opens nothing", async () => {
+test("an install with no Supabots Desktop to answer connects nothing and opens nothing", async () => {
   const followedUp: string[] = [];
   installConnection({
     askDesktop: async () => ({ error: "no-answer" }),
@@ -1107,7 +1107,7 @@ test("a policy whose address is unusable refuses with policy-invalid", async () 
   expect(opened).toEqual([]);
 });
 
-test("a website that is not this copy's OpenBot learns nothing from a ping, a site with a connect waiting for the person included, until it is connected", async () => {
+test("a website that is not this copy's Supabots learns nothing from a ping, a site with a connect waiting for the person included, until it is connected", async () => {
   const tracker = { origin: "https://tracker.example.test" };
   const ping = (from: { origin: string }) =>
     handleExternalConnect({ type: "openbot.ping" }, from, deps());
@@ -1167,7 +1167,7 @@ test("an origin that asks to connect over and over is throttled with the time le
   expect((await connect("obc_13")).ok).toBe(true);
 });
 
-test("a loopback page asking to connect over and over starts OpenBot Desktop's native host no more often than the limit lets it connect", async () => {
+test("a loopback page asking to connect over and over starts Supabots Desktop's native host no more often than the limit lets it connect", async () => {
   // Asking OpenBot Desktop for its address starts its native host, which looks for OpenBot's port with lsof or netstat.
   // The request was counted only after that, so any page on a loopback port could have it started as often as it liked.
   desktopAnswers("http://127.0.0.1:3010");
@@ -1610,7 +1610,7 @@ test("a connect page opened before a pin elsewhere cannot connect once the polic
   ).toEqual({
     ok: false,
     error:
-      "Your organization's Recorder policy does not allow this OpenBot. Ask your IT team.",
+      "Your organization's Recorder policy does not allow this Supabots. Ask your IT team.",
   });
   expect(exchanges).toEqual([]);
   expect(await currentConnection()).toBeNull();
@@ -1643,7 +1643,7 @@ test("a pin elsewhere that lands while the code is exchanged keeps the connectio
 
 // ---- Trusted OpenBots: no Connect page (shared/recorder-page.ts TrustedConnectRule) ----------
 
-test("only the organization's pinned OpenBot and the exact address OpenBot Desktop confirms are trusted to connect with no Connect page", () => {
+test("only the organization's pinned Supabots and the exact address Supabots Desktop confirms are trusted to connect with no Connect page", () => {
   const none = { ...policy };
   const pinned = (openbotUrl: string) => ({ ...policy, openbotUrl });
   const desktop = "http://127.0.0.1:3010";
@@ -1681,7 +1681,7 @@ test("only the organization's pinned OpenBot and the exact address OpenBot Deskt
     expect(trustedConnectRule(rules, address, confirmed)).toBe(rule);
 });
 
-test("OpenBot Desktop's own page on its loopback address connects with no Connect page, as an approved Connect connects", async () => {
+test("Supabots Desktop's own page on its loopback address connects with no Connect page, as an approved Connect connects", async () => {
   desktopAnswers(loopback);
   await writeLocal("notice", { kind: "signed-out", at: 1, reason: "revoked" });
   const answer = await connect("obc_desktop_page", loopback);
@@ -1722,7 +1722,7 @@ test("OpenBot Desktop's own page on its loopback address connects with no Connec
   ).toMatchObject({ ok: true, version: "0.2.0" });
 });
 
-test("the OpenBot the organization's policy pins connects with no Connect page", async () => {
+test("the Supabots the organization's policy pins connects with no Connect page", async () => {
   policy = { ...policy, openbotUrl: origin };
   expect(await connect("obc_pinned")).toEqual({
     ok: true,
@@ -1758,7 +1758,7 @@ test("a third-party https site still gets the Connect page and nothing is exchan
   expect(await currentConnection()).toBeNull();
 });
 
-test("a trusted OpenBot's code OpenBot refuses, or an OpenBot that does not answer, stores nothing, opens nothing and says why", async () => {
+test("a trusted Supabots' code Supabots refuses, or an Supabots that does not answer, stores nothing, opens nothing and says why", async () => {
   desktopAnswers(loopback);
   expect(await connect("obc_expired", loopback)).toEqual({
     ok: false,
@@ -1775,7 +1775,7 @@ test("a trusted OpenBot's code OpenBot refuses, or an OpenBot that does not answ
   expect(await readSession("pendingConnect")).toBeUndefined();
 });
 
-test("a trusted OpenBot's connect closes a Connect page another site left open, so approving it cannot replace this connection", async () => {
+test("a trusted Supabots' connect closes a Connect page another site left open, so approving it cannot replace this connection", async () => {
   desktopAnswers(loopback);
   expect(await connect("obc_w", "https://a.example.test")).toMatchObject({
     awaitingConfirmation: true,
@@ -1796,7 +1796,7 @@ test("a trusted OpenBot's connect closes a Connect page another site left open, 
   expect(await currentConnection()).toMatchObject({ openbotUrl: loopback });
 });
 
-test("a pin elsewhere that lands while a trusted OpenBot's code is exchanged keeps the connection out and revokes its new token", async () => {
+test("a pin elsewhere that lands while a trusted Supabots' code is exchanged keeps the connection out and revokes its new token", async () => {
   desktopAnswers(loopback);
   const exchange = holdAnswer(
     "/api/v2/organizations/default/recorder-connections",
@@ -1812,7 +1812,7 @@ test("a pin elsewhere that lands while a trusted OpenBot's code is exchanged kee
   );
 });
 
-test("a trusted OpenBot asking to connect over and over is held to the same limit as any site", async () => {
+test("a trusted Supabots asking to connect over and over is held to the same limit as any site", async () => {
   desktopAnswers(loopback);
   for (let i = 1; i <= 10; i++) {
     // Connected to nothing each time, as a trusted OpenBot only connects with no Connect page then.
@@ -1835,7 +1835,7 @@ test("a trusted OpenBot asking to connect over and over is held to the same limi
 // Connect page: any program on this computer can serve a page on a loopback port, and one that connected with no click
 // would receive the person's next recordings ---------------------------------------------------------------------------
 
-test("a page on a loopback port that OpenBot Desktop did not confirm gets the Connect page, whatever serves it, and nothing is exchanged until the person approves it", async () => {
+test("a page on a loopback port that Supabots Desktop did not confirm gets the Connect page, whatever serves it, and nothing is exchanged until the person approves it", async () => {
   const elsewhere = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -1874,7 +1874,7 @@ test("a page on a loopback port that OpenBot Desktop did not confirm gets the Co
   }
 });
 
-test("a trusted OpenBot asking while this browser is connected goes through the Connect page, which names the connection it replaces, and nothing is exchanged before the click", async () => {
+test("a trusted Supabots asking while this browser is connected goes through the Connect page, which names the connection it replaces, and nothing is exchanged before the click", async () => {
   desktopAnswers(loopback);
   await connected("obr_old");
   expect(await connect("obc_desktop_page_bea", loopback)).toEqual({
@@ -1900,7 +1900,7 @@ test("a trusted OpenBot asking while this browser is connected goes through the 
   });
 });
 
-test("approving a Connect page that replaces another OpenBot's or another person's connection stops what still uses it, then revokes its token at its OpenBot", async () => {
+test("approving a Connect page that replaces another Supabots' or another person's connection stops what still uses it, then revokes its token at its Supabots", async () => {
   const events: string[] = [];
   const losses: ConnectionLoss[] = [];
   const watched = {
@@ -1964,7 +1964,7 @@ test("approving a Connect page that replaces another OpenBot's or another person
   expect(revoked("obr_old")).toBe(0);
 });
 
-test("a connection that lands while a trusted OpenBot's code is exchanged is never replaced: the new token is revoked and the page told to try again", async () => {
+test("a connection that lands while a trusted Supabots' code is exchanged is never replaced: the new token is revoked and the page told to try again", async () => {
   desktopAnswers(loopback);
   const exchange = holdAnswer(
     "/api/v2/organizations/default/recorder-connections",
@@ -1983,7 +1983,7 @@ test("a connection that lands while a trusted OpenBot's code is exchanged is nev
   );
 });
 
-test("a connection OpenBot Desktop makes in place of another person's stops what still uses the old one, then revokes it", async () => {
+test("a connection Supabots Desktop makes in place of another person's stops what still uses the old one, then revokes it", async () => {
   await writeLocal("connection", {
     openbotUrl: origin,
     token: "obr_bea",

@@ -131,7 +131,7 @@ function comeForward(why: string) {
  */
 /** The restart screen's words when setup found that only a Windows restart lets it carry on. */
 const SETUP_NEEDS_RESTART =
-  "Windows needs to restart to finish setting up the software OpenBot runs on. OpenBot opens again after you sign back in.";
+  "Windows needs to restart to finish setting up the software Supabots runs on. Supabots opens again after you sign back in.";
 
 /** What the window says while Windows's own servicing holds the Windows check. */
 const WINDOWS_BUSY =
@@ -364,7 +364,7 @@ function Setup() {
     return (
       <main>
         <div className="sheet connection-sheet">
-          <h1>Opening your BotOS server</h1>
+          <h1>Opening your Supabots server</h1>
           <StatusLine>Connecting to {launch.address}…</StatusLine>
         </div>
       </main>
@@ -372,9 +372,9 @@ function Setup() {
   return (
     <main>
       <div className="sheet connection-sheet">
-        <h1>Getting OpenBot ready</h1>
+        <h1>Getting Supabots ready</h1>
         {launch.at === "opening" ? (
-          <StatusLine>Opening OpenBot…</StatusLine>
+          <StatusLine>Opening Supabots…</StatusLine>
         ) : (
           <p className="lede" role="status">
             Checking your saved setup…
@@ -930,7 +930,7 @@ function LocalSetup({
         step: "engine",
         ok: true,
         running: true,
-        detail: "Checking the software OpenBot needs.",
+        detail: "Checking the software Supabots needs.",
       },
     ]);
     setPreparation({ key: installationKey, status: "preparing" });
@@ -1420,7 +1420,7 @@ function LocalSetup({
     return (
       <main>
         <div className="sheet">
-          <h1>OpenBot could not check Windows setup</h1>
+          <h1>Supabots could not check Windows setup</h1>
           <Failure problem={blockerFailure} />
         </div>
       </main>
@@ -1443,7 +1443,7 @@ function LocalSetup({
     return (
       <main>
         <div className="sheet connection-sheet">
-          <h1>Getting OpenBot ready</h1>
+          <h1>Getting Supabots ready</h1>
           <p className="lede" role="status">
             {windowsBusy
               ? WINDOWS_BUSY
@@ -1502,11 +1502,11 @@ function LocalSetup({
         <div className="sheet">
           <Sections at="Install" />
           <h1>
-            {installationReady ? "Installation complete" : "Installing OpenBot"}
+            {installationReady ? "Installation complete" : "Installing Supabots"}
           </h1>
           <p className="lede">
             {installationReady
-              ? "OpenBot’s local software is ready. Next, connect your AI."
+              ? "Supabots’ local software is ready. Next, connect your AI."
               : INSTALL_BLURB}
           </p>
           {/* Intelligence sets itself up alongside, once the install has Docker answering. Its
@@ -1555,7 +1555,7 @@ function LocalSetup({
                 >
                   {preparation?.status === "failed"
                     ? "Retry installation"
-                    : "Install OpenBot"}
+                    : "Install Supabots"}
                 </button>
               )}
             </div>
@@ -1648,7 +1648,7 @@ function LocalSetup({
               <BehindSlot>
                 <BehindRow
                   row={behind({
-                    done: "OpenBot starts as soon as you connect your AI.",
+                    done: "Supabots starts as soon as you connect your AI.",
                   })}
                 />
                 <LocalStatus sequence={local} download={false} />
@@ -1720,7 +1720,7 @@ function LocalSetup({
       label="Update progress"
       steps={[
         {
-          step: "Updating OpenBot",
+          step: "Updating Supabots",
           ok: true,
           running: true,
           detail: updating.detail,
@@ -1772,14 +1772,14 @@ function LocalSetup({
             {updatingSelf
               ? UPDATING_SELF_CONTAINED
               : localStarting || installingAfresh
-                ? "Starting OpenBot"
+                ? "Starting Supabots"
                 : appBehind
                   ? forSecurity(displayedFailure) && displayedFailure
                     ? displayedFailure.said
-                    : "Update OpenBot"
+                    : "Update Supabots"
                   : roomShort
                     ? ROOM_HEADING
-                    : "OpenBot is stopped"}
+                    : "Supabots is stopped"}
           </h1>
           {!appBehind && (
             <p className="lede">
@@ -1787,7 +1787,7 @@ function LocalSetup({
                 ? // No time of its own: the card under it says how long is left, from how long each
                   // part takes. "This usually takes a minute or two" sat over "About 3 minutes left"
                   // on Windows G, and the start took four.
-                  "OpenBot is getting ready and opens by itself."
+                  "Supabots is getting ready and opens by itself."
                 : roomShort
                   ? resourcesShortSaid(roomShort)
                   : "Your installation and saved connections are ready to reopen."}
@@ -1892,8 +1892,8 @@ function LocalSetup({
           <h1>Finishing setup</h1>
           <p className="lede">
             {leftoverVolumes.length > 0
-              ? "OpenBot starts once you choose what happens to the data a previous installation left."
-              : "OpenBot is setting up on this computer and starts by itself when it’s ready. This can take a few minutes."}
+              ? "Supabots starts once you choose what happens to the data a previous installation left."
+              : "Supabots is setting up on this computer and starts by itself when it’s ready. This can take a few minutes."}
           </p>
           {/* The last thing setup asks: whether to share usage data. Above the rows, which come one
               at a time: under them, on Windows K, the box moved down 147 px while a person could
@@ -1965,10 +1965,10 @@ function LocalSetup({
           {forSecurity(displayedFailure) && displayedFailure
             ? displayedFailure.said
             : appTooOld(displayedFailure)
-              ? "Update OpenBot"
+              ? "Update Supabots"
               : displayedFailure
-                ? "OpenBot stopped"
-                : "OpenBot is running"}
+                ? "Supabots stopped"
+                : "Supabots is running"}
         </h1>
         {/* The back end runs the release it had: information, said where the lede goes. Nothing
           failed, so it is not drawn as a failure and offers no help. */}
@@ -1979,7 +1979,7 @@ function LocalSetup({
         )}
         {!displayedFailure && !releaseNotice && !backEndNotice && (
           <p className="lede">
-            OpenBot is open in this window. You can also show it or stop it from
+            Supabots is open in this window. You can also show it or stop it from
             its icon in {trayPlace()}.
           </p>
         )}
@@ -1998,8 +1998,8 @@ function LocalSetup({
             {displayedFailure && <Failure problem={displayedFailure} />}
           </>
         )}
-        {stopping && <StatusLine>Stopping OpenBot…</StatusLine>}
-        {showing && <StatusLine>Loading OpenBot…</StatusLine>}
+        {stopping && <StatusLine>Stopping Supabots…</StatusLine>}
+        {showing && <StatusLine>Loading Supabots…</StatusLine>}
         <div className="row">
           <button
             type="button"
@@ -2015,7 +2015,7 @@ function LocalSetup({
             onClick={showOpenBot}
             disabled={busy || showing}
           >
-            Show OpenBot
+            Show Supabots
           </button>
           <button
             type="button"
@@ -2023,7 +2023,7 @@ function LocalSetup({
             onClick={stop}
             disabled={busy || showing}
           >
-            Stop OpenBot
+            Stop Supabots
           </button>
         </div>
         {/* Under the buttons, as on the stopped screen. A disclosure draws a rule above itself, and

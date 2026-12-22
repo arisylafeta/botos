@@ -97,7 +97,7 @@ pub fn probe(address: &str) -> Result<Metadata, Problem> {
     let (Some(deployment), Some(edition)) = (deployment.as_ref(), edition) else {
         return Err(Kind::NotOpenBot.problem(
             &host,
-            format!("GET {DEPLOYMENT} answered {status}, not as an OpenBot does"),
+            format!("GET {DEPLOYMENT} answered {status}, not as an Supabots does"),
         ));
     };
     let on_its_own_computer = deployment

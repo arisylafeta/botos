@@ -92,7 +92,7 @@ test("a Quit's bar and time so far never go back, in the gap between its steps",
  * On a Mac where OpenBot paused the person's own Podman while it ran, Quit starts it again last,
  * and says so. Anywhere else there is no such part, and nothing waits on it.
  */
-test("Quit says it is starting the person's Podman again only when OpenBot paused it", () => {
+test("Quit says it is starting the person's Podman again only when Supabots paused it", () => {
   setSystemTime(new Date("2026-11-10T07:14:24Z"));
   const done = (step: string) => ({
     step,

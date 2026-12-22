@@ -184,7 +184,7 @@ test("the old uninstaller runs on the Installing page, silently and as an update
     '!insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"',
   );
   const said = at(
-    'DetailPrint "Removing the previous version of OpenBot. Your Bots and data stay."',
+    'DetailPrint "Removing the previous version of Supabots. Your Bots and data stay."',
   );
   const moving = at("!insertmacro OPENBOT_PROGRESS_MOVING 1");
   // /UPDATE keeps the data and shows no box, /S shows no window of its own, and `_?=` comes last,

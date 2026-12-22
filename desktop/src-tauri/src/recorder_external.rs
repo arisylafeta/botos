@@ -124,7 +124,7 @@ pub fn record_location(os: Os, dirs: UserDirs) -> PathBuf {
             .local_app_data
             .map(Path::to_path_buf)
             .unwrap_or_else(|| dirs.home.join("AppData").join("Local"))
-            .join("OpenBot")
+            .join("Supabots")
             .join("recorder")
             .join(RECORD_FILE),
         Os::Mac | Os::Linux => {
@@ -182,7 +182,7 @@ fn record_text(pairs: &[(Browser, String)]) -> String {
 
 fn failed(detail: String) -> Problem {
     Problem::with(
-        "OpenBot Desktop could not add the Recorder to your browser.",
+        "Supabots Desktop could not add the Recorder to your browser.",
         detail,
     )
 }

@@ -229,7 +229,7 @@ pub fn host_manifest(path_to_exe: &Path) -> Value {
 pub fn host_manifest_with(path_to_exe: &Path, store: &StoreIds) -> Value {
     json!({
         "name": host_name(),
-        "description": "OpenBot Desktop: lets the Recorder find this computer's OpenBot",
+        "description": "Supabots Desktop: lets the Recorder find this computer's Supabots",
         "path": path_to_exe.to_string_lossy(),
         "type": "stdio",
         "allowed_origins": allowed_origins_with(store),
@@ -283,7 +283,7 @@ pub fn data_directory(os: Os, browser: Browser, dirs: UserDirs) -> PathBuf {
 pub fn host_manifest_location(os: Os, browser: Browser, dirs: UserDirs) -> PathBuf {
     match os {
         Os::Windows => windows_local_app_data(dirs)
-            .join("OpenBot")
+            .join("Supabots")
             .join("recorder")
             .join(manifest_file_name()),
         Os::Mac | Os::Linux => data_directory(os, browser, dirs)
@@ -391,7 +391,7 @@ fn stable_host_path_with(
                 Ok(appimage.to_path_buf())
             } else if exe.starts_with("/tmp/.mount_") {
                 Err(Problem::plain(
-                    "Run OpenBot Desktop from its AppImage file to let the Recorder find it.",
+                    "Run Supabots Desktop from its AppImage file to let the Recorder find it.",
                 ))
             } else {
                 Ok(current_exe.to_path_buf())
@@ -407,7 +407,7 @@ fn stable_host_path_with(
             .and_then(|(on, from)| untranslocated(current_exe, &on, &from))
             .filter(|original| !original.starts_with("/Volumes"))
             .ok_or_else(|| {
-                Problem::plain("Move OpenBot Desktop to Applications to let the Recorder find it.")
+                Problem::plain("Move Supabots Desktop to Applications to let the Recorder find it.")
             }),
         Os::Mac | Os::Windows => Ok(current_exe.to_path_buf()),
     }
@@ -425,7 +425,7 @@ fn write_manifest(
     }
     writer.write_file(path, &contents).map_err(|error| {
         Problem::with(
-            "OpenBot Desktop could not set up the Recorder.",
+            "Supabots Desktop could not set up the Recorder.",
             format!("{}: {error}", path.display()),
         )
     })
@@ -446,7 +446,7 @@ pub fn install(
             for argv in registry_commands(browser, &manifest) {
                 writer.run(&argv).map_err(|error| {
                     Problem::with(
-                        "OpenBot Desktop could not set up the Recorder.",
+                        "Supabots Desktop could not set up the Recorder.",
                         format!("{}: {error}", argv.join(" ")),
                     )
                 })?;

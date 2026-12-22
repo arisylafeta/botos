@@ -116,7 +116,7 @@ function strings(
   return [];
 }
 
-test("OpenBot's RUN_STARTED, its 39 tools and 5 context entries far over 16 KiB, is cut in its text only: its ids, its tool names and its schemas' types leave whole", async () => {
+test("Supabots' RUN_STARTED, its 39 tools and 5 context entries far over 16 KiB, is cut in its text only: its ids, its tool names and its schemas' types leave whole", async () => {
   // End-to-end run 3's run, as Intelligence's socket delivered it: the RUN_STARTED left as row 011 with its threadId,
   // its runId and every tool name cut to 23 characters, so the row joined neither its Thread nor its run.
   const fixture = JSON.parse(

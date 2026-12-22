@@ -74,7 +74,7 @@ const LINUX_LAUNCHERS: Record<RealBrowser, string> = {
 
 /** Why these routes are refused here: they act on a person's own desktop, which only OpenBot Desktop's computer is on. */
 export const ONLY_ON_THE_PERSONS_DESKTOP =
-  "The person's own browser is reached only by the computer on their own desktop (OpenBot Desktop).";
+  "The person's own browser is reached only by the computer on their own desktop (Supabots Desktop).";
 
 /** What the person is told when their browser was found and did not do what was asked. The reason goes to the log. */
 const NOT_BROUGHT_FORWARD =

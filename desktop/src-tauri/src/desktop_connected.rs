@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 /// What a page that asks for something of this computer's own OpenBot is told while connected.
-pub const NOTHING_HERE: &str = "This app is connected to an OpenBot that runs somewhere else, so \
+pub const NOTHING_HERE: &str = "This app is connected to an Supabots that runs somewhere else, so \
                                 there's nothing to do here on this computer.";
 
 /// Told to the setup window while OpenBot shows in connected mode: `{ kind, message }`.

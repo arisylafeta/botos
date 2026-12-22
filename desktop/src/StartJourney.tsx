@@ -34,17 +34,17 @@ import {
  */
 export const RELEASE: Plan = {
   milestones: {
-    "Stopping OpenBot.": 2,
+    "Stopping Supabots.": 2,
     "Backing up your data.": 8,
     "Downloading the update.": 21,
     "Installing the update.": 71,
-    "Starting OpenBot.": 73,
+    "Starting Supabots.": 73,
   },
   stages: [
     { said: "Getting the update ready", until: 21 },
     { said: "Downloading the update", until: 71 },
     { said: "Installing the update", until: 73 },
-    { said: "Starting the updated OpenBot", until: 108 },
+    { said: "Starting the updated Supabots", until: 108 },
   ],
   download: { from: 21, to: 71 },
 };
@@ -78,8 +78,8 @@ export function downloadNow(
           downloads: sequence.download,
         }
       : {
-          said: "Downloading the rest of OpenBot",
-          unpacking: "Unpacking OpenBot",
+          said: "Downloading the rest of Supabots",
+          unpacking: "Unpacking Supabots",
           downloads: sequence.download,
         };
   const row = open.find((row) => row.running && row.downloads);
@@ -91,8 +91,8 @@ export function downloadNow(
         downloads: row.downloads,
       }
     : {
-        said: "Downloading the rest of OpenBot",
-        unpacking: "Unpacking OpenBot",
+        said: "Downloading the rest of Supabots",
+        unpacking: "Unpacking Supabots",
         downloads: row.downloads,
       };
 }
@@ -390,7 +390,7 @@ export function journeyTick(
     clock: next,
     view: {
       // Every leg done, for the moment before the screen moves on.
-      said: plans.said || "Opening OpenBot",
+      said: plans.said || "Opening Supabots",
       fraction: next.best,
       left: left === null ? null : Math.round(left),
       bytes: download ? measured(download.downloads) : null,

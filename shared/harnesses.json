@@ -60,7 +60,7 @@
     {
       "id": "langgraph-ts",
       "name": "LangGraph (TypeScript)",
-      "summary": "OpenBot's own LangGraph agent, in TypeScript. What new Bots run on.",
+      "summary": "Supabots' own LangGraph agent, in TypeScript. What new Bots run on.",
       "webSummary": null,
       "image": "agent-langgraph-ts",
       "port": 4215,

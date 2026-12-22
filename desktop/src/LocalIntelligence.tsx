@@ -92,7 +92,7 @@ const DOWNLOAD_EVERY_MS = 1_000;
 export const ROOM_EVERY_MS = 10_000;
 
 const unreadable: Problem = {
-  said: "OpenBot got an answer it couldn't read. Retry. If it happens again, copy the logs below.",
+  said: "Supabots got an answer it couldn't read. Retry. If it happens again, copy the logs below.",
 };
 
 type Phase = "setup" | "connect" | "wait" | "start";
@@ -102,11 +102,11 @@ type Phase = "setup" | "connect" | "wait" | "start";
  * says what OpenBot is doing for them, and the running one how far along it is ("Step 3 of 4").
  */
 const PHASES: [Phase, string][] = [
-  ["setup", "Setting up OpenBot"],
-  ["connect", "Connecting OpenBot"],
-  ["wait", "Getting OpenBot ready"],
+  ["setup", "Setting up Supabots"],
+  ["connect", "Connecting Supabots"],
+  ["wait", "Getting Supabots ready"],
   // Not "Starting OpenBot": that is the screen's own heading.
-  ["start", "Opening OpenBot"],
+  ["start", "Opening Supabots"],
 ];
 
 /** The readiness sentence for one CLI answer or failure category. */
@@ -122,7 +122,7 @@ function said(intelligence: LocalReport | LocalFailure): string {
 function connectionSaid(answered: LocalConnection): string {
   // A conflict has no reason of its own, so it is said in this window's words.
   if (answered.conflicted) {
-    return "Settings OpenBot saved were changed since, so it didn't connect. Retry, or repair the installation.";
+    return "Settings Supabots saved were changed since, so it didn't connect. Retry, or repair the installation.";
   }
   return said({
     outcome: answered.outcome,
@@ -255,18 +255,18 @@ const idle: State = {
  * by the part, as the Status window and Quit name it: OpenBot's own update has a row of its own, and
  * on Windows K the two read as one, "Updating OpenBot · Failed" over a Start still updating OpenBot.
  */
-const UPDATING = "Updating OpenBot's services";
+const UPDATING = "Updating Supabots' services";
 
 /**
  * The back end's row while it updates. How long it takes and what it is doing now are the
  * journey's (`StartJourney`): the row says only what this part is, and that nothing is lost.
  */
 export const UPDATING_SAID =
-  "Updating OpenBot. Your Bots and data stay as they are.";
+  "Updating Supabots. Your Bots and data stay as they are.";
 
 /** The start's row while Start updates OpenBot itself (`upgrade::now_said`). */
 export const RELEASE_SAID =
-  "Updating OpenBot. Your Bots, sign-ins and data stay as they are.";
+  "Updating Supabots. Your Bots, sign-ins and data stay as they are.";
 
 /**
  * An update that failed, and where it stopped once the CLI's record says (`failedStep`), in plain
@@ -287,15 +287,15 @@ function updateFailedSaid(step: string | null, runsWhatItHad = true): string {
     ? ` The update stopped while ${updateStepSaid(step)}.`
     : "";
   if (!runsWhatItHad)
-    return `OpenBot's services couldn't finish updating.${where} Your data is kept. Retry to try the update again.`;
+    return `Supabots' services couldn't finish updating.${where} Your data is kept. Retry to try the update again.`;
   return step
-    ? `OpenBot's services couldn't finish updating, so they run the version they had.${where} Your data is kept, and OpenBot tries again the next time it starts.`
-    : "OpenBot's services couldn't update, so they run the version they had. Your data is kept, and OpenBot tries again the next time it starts.";
+    ? `Supabots' services couldn't finish updating, so they run the version they had.${where} Your data is kept, and Supabots tries again the next time it starts.`
+    : "Supabots' services couldn't update, so they run the version they had. Your data is kept, and Supabots tries again the next time it starts.";
 }
 
 /** An update of the back end that stopped downloading: they run the version they had. */
 const UPDATE_STALLED_SAID =
-  "The update of OpenBot's services stopped downloading, so they run the version they had. OpenBot picks up the download the next time it starts.";
+  "The update of Supabots' services stopped downloading, so they run the version they had. Supabots picks up the download the next time it starts.";
 
 /**
  * An update that failed after it began updating the data (`UpdateState`), said in place of "so they
@@ -308,9 +308,9 @@ const UPDATE_STALLED_SAID =
  */
 const UPDATE_PAST_DATA_SAID: Partial<Record<UpdateState, string>> = {
   migrated:
-    "The update of OpenBot's services didn't finish starting. Your data is kept, and OpenBot finishes the update the next time it starts.",
+    "The update of Supabots' services didn't finish starting. Your data is kept, and Supabots finishes the update the next time it starts.",
   migrating:
-    "The update of OpenBot's services stopped while updating your data. Your data is kept, and OpenBot picks up the update the next time it starts.",
+    "The update of Supabots' services stopped while updating your data. Your data is kept, and Supabots picks up the update the next time it starts.",
 };
 
 /** The note on the update's row: nothing was updated, or the update began and did not finish. */
@@ -681,7 +681,7 @@ export function useLocalSequence({
             if (!current() || !found?.failedJob) return;
             // The Job's name is in the log (`watch_jobs`).
             update({
-              detail: `${updating} Part of the update didn't work, so it will stop. OpenBot waits up to 10 minutes for it first. Your data is kept.`,
+              detail: `${updating} Part of the update didn't work, so it will stop. Supabots waits up to 10 minutes for it first. Your data is kept.`,
             });
           },
           () => {},
@@ -860,7 +860,7 @@ export function useLocalSequence({
       if (comingUp && tries >= pollDelays.length) return stuck(found);
       if (tries >= pollDelays.length) {
         const timedOut =
-          "OpenBot didn't get ready in time. Retry to check again.";
+          "Supabots didn't get ready in time. Retry to check again.";
         // The log says how long it waited and what the back end last said (`back_end_wait_ended`).
         backEndWaitEnded(timedOut);
         update({ blocked: { said: timedOut, reason: null } });
@@ -1016,7 +1016,7 @@ export function useLocalSequence({
         if (!target) return run("wait");
         const outcome = await latest.current.onStart(target);
         if (outcome === "failed") {
-          return stop({ said: "OpenBot did not start." });
+          return stop({ said: "Supabots did not start." });
         }
         go.current = false;
         // Waiting on something else, which gives the go-ahead again when it is done.
@@ -1249,7 +1249,7 @@ export function LocalIntelligence({
           : sequence.steps;
 
   return (
-    <section aria-label="OpenBot on this computer">
+    <section aria-label="Supabots on this computer">
       {journeying && (
         <StartJourney
           sequence={sequence}
@@ -1287,7 +1287,7 @@ export function LocalIntelligence({
             <p className="cannot-cancel">
               {releasing || releaseDue
                 ? "You can't cancel this last step. Stopping it partway could leave the update half done."
-                : "You can't cancel this last step. Stopping it partway could leave OpenBot half started."}
+                : "You can't cancel this last step. Stopping it partway could leave Supabots half started."}
             </p>
           )}
           {/* A Podman machine too small has its Retry in its card (`PodmanTooSmall`). */}
@@ -1302,7 +1302,7 @@ export function LocalIntelligence({
             )}
           {offerStart && !running && at === null && (
             <button type="button" onClick={sequence.start}>
-              Start OpenBot
+              Start Supabots
             </button>
           )}
         </div>
@@ -1348,11 +1348,11 @@ export function LocalStatus({
     if (!download || !sequence.running || !sequence.download) return null;
     return (
       <SetupProgress
-        label="OpenBot download"
+        label="Supabots download"
         showElapsed={false}
         steps={[
           {
-            step: "Downloading the rest of OpenBot",
+            step: "Downloading the rest of Supabots",
             ok: true,
             running: true,
             // The row says the time left from the download's own speed.
@@ -1372,13 +1372,13 @@ export function LocalStatus({
     <section
       className={`local-alert${needs ? " needs" : ""}`}
       role="alert"
-      aria-label={openBot ? "OpenBot" : "Setup"}
+      aria-label={openBot ? "Supabots" : "Setup"}
     >
       <h2>
         {needs
           ? "Setup needs you"
           : openBot
-            ? "OpenBot did not start"
+            ? "Supabots did not start"
             : "Setup stopped"}
       </h2>
       {needs ? (
@@ -1387,7 +1387,7 @@ export function LocalStatus({
         <>
           <p>
             {openBot
-              ? "Everything else is ready. Retry starts OpenBot again."
+              ? "Everything else is ready. Retry starts Supabots again."
               : plan && tooSmall
                 ? podmanTooSmallSaid(tooSmall, plan)
                 : (sequence.blocked?.said ?? sequence.problem?.said)}
@@ -1540,17 +1540,17 @@ function SignInToCopilotKit({ onSignedIn }: { onSignedIn: () => void }) {
   return (
     <div className="local-needs">
       <Lockup byCopilotKit />
-      <p>Sign in to finish setting up OpenBot.</p>
+      <p>Sign in to finish setting up Supabots.</p>
       {waiting ? (
         <CopilotKitSignInWait
           attempt={waiting}
-          waiting="Finish signing in to OpenBot in your browser…"
+          waiting="Finish signing in to Supabots in your browser…"
           onCancel={cancel}
         />
       ) : (
         <div className="row">
           <button type="button" onClick={signIn}>
-            Sign in to OpenBot
+            Sign in to Supabots
           </button>
         </div>
       )}
@@ -1603,8 +1603,8 @@ function AcceptTerms({
     return (
       <div className="local-needs">
         <p className="footnote">
-          OpenBot couldn't record your acceptance. If a coding agent or a script
-          opened OpenBot, quit it, open it yourself, and accept again.
+          Supabots couldn't record your acceptance. If a coding agent or a script
+          opened Supabots, quit it, open it yourself, and accept again.
         </p>
         <div className="row">
           <button type="button" onClick={onRetry}>
@@ -1617,7 +1617,7 @@ function AcceptTerms({
     <div className="local-needs">
       {/* The organization and the agreement's version are the log's, as on the Account step. */}
       <p>
-        To run OpenBot on this computer, accept the OpenBot by CopilotKit
+        To run Supabots on this computer, accept the Supabots
         license agreement.
       </p>
       <p className="footnote">

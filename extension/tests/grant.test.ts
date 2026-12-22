@@ -13,9 +13,9 @@ import {
 import { reservePort } from "../../tests/support/reserved-port";
 
 const BUSY =
-  "OpenBot's backend is busy or unreachable. Retrying; nothing is lost.";
+  "Supabots' backend is busy or unreachable. Retrying; nothing is lost.";
 const MARKETPLACE =
-  "OpenBot's backend needs its marketplace licence before it can capture. Retrying; nothing is lost.";
+  "Supabots' backend needs its marketplace licence before it can capture. Retrying; nothing is lost.";
 /** What the CopilotKit runtime answers `trajectory/connect` with when it cannot reach Intelligence. */
 const COULD_NOT_CONNECT = "Could not connect to Intelligence";
 
@@ -41,7 +41,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     const r = TRAJECTORY_GATE_REFUSALS.invalidId;
     const v = park(classifyGrantError(r.status, r));
     expect(v.hint).toBe(
-      "Learning capture is off: the Recorder sent OpenBot's backend a request it could not read.",
+      "Learning capture is off: the Recorder sent Supabots' backend a request it could not read.",
     );
   });
 
@@ -57,11 +57,11 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     const r = TRAJECTORY_GATE_REFUSALS.forbidden;
     const v = park(classifyGrantError(r.status, r));
     expect(v.hint).toBe(
-      "Learning capture is off: your OpenBot account has no role that may record.",
+      "Learning capture is off: your Supabots account has no role that may record.",
     );
   });
 
-  test("row 4: OpenBot's not found is parked: the recording belongs to another person", () => {
+  test("row 4: Supabots' not found is parked: the recording belongs to another person", () => {
     const b = body(
       404,
       "NOT_FOUND",
@@ -69,7 +69,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     );
     const v = park(classifyGrantError(b.status, b.body));
     expect(v.hint).toBe(
-      "Learning capture is off: OpenBot says this recording belongs to another person.",
+      "Learning capture is off: Supabots says this recording belongs to another person.",
     );
   });
 
@@ -77,7 +77,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     const r = TRAJECTORY_GATE_REFUSALS.authorityUnavailable;
     const v = retry(classifyGrantError(r.status, r));
     expect(v.reason).toBe(
-      "OpenBot could not reach your organization's sign-in. Retrying; nothing is lost.",
+      "Supabots could not reach your organization's sign-in. Retrying; nothing is lost.",
     );
     expect(v.retryAfterMs).toBeUndefined();
     expect(
@@ -98,7 +98,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
   test("row 6: IDENTITY_REQUIRED 401 is held, never signed-out", () => {
     const v = hold(classifyGrantError(401, { code: "IDENTITY_REQUIRED" }));
     expect(v.hint).toBe(
-      "Learning capture is paused: OpenBot could not tell its backend who you are.",
+      "Learning capture is paused: Supabots could not tell its backend who you are.",
     );
   });
 
@@ -107,11 +107,11 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(503, { code: "INTELLIGENCE_RUNTIME_REQUIRED" }),
     );
     expect(v.hint).toBe(
-      "Learning capture is off: this OpenBot is not connected to its backend.",
+      "Learning capture is off: this Supabots is not connected to its backend.",
     );
   });
 
-  test("row 8: could not connect to OpenBot's backend is retried", () => {
+  test("row 8: could not connect to Supabots' backend is retried", () => {
     // The sentence as the CopilotKit runtime writes it (`trajectory/connect`), with the status it sends.
     const b = body(502, "CONNECTION_FAILED", COULD_NOT_CONNECT);
     expect(retry(classifyGrantError(b.status, b.body)).reason).toBe(BUSY);
@@ -131,17 +131,17 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     const b = body(
       502,
       "CONNECTION_FAILED",
-      "OpenBot's back end returned an invalid trajectory connection grant",
+      "Supabots' back end returned an invalid trajectory connection grant",
     );
     const v = hold(classifyGrantError(b.status, b.body));
     expect(v.hint).toBe(
-      "Learning capture is paused: OpenBot's backend answered the capture pass in a form the Recorder cannot use.",
+      "Learning capture is paused: Supabots' backend answered the capture pass in a form the Recorder cannot use.",
     );
   });
 
   test("row 10: a rejected request is retried on 5xx, 408 and 429 and held on any other 4xx", () => {
     const message =
-      "OpenBot's backend rejected the trajectory connection request";
+      "Supabots' backend rejected the trajectory connection request";
     expect(
       retry(classifyGrantError(503, { code: "CONNECTION_FAILED", message }))
         .reason,
@@ -158,7 +158,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(409, { code: "CONNECTION_FAILED", message }),
     );
     expect(v.hint).toBe(
-      "Learning capture is paused: OpenBot's backend refused the capture pass (409).",
+      "Learning capture is paused: Supabots' backend refused the capture pass (409).",
     );
   });
 
@@ -170,7 +170,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       expect(retry(classifyGrantError(503, body)).reason).toBe(BUSY);
       const v = hold(classifyGrantError(409, body));
       expect(v.hint).toBe(
-        "Learning capture is paused: OpenBot's backend refused the capture pass (409).",
+        "Learning capture is paused: Supabots' backend refused the capture pass (409).",
       );
     }
   });
@@ -180,7 +180,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(404, { code: "TRAJECTORIES_UNAVAILABLE" }),
     );
     expect(v.hint).toBe(
-      "Learning capture is off: Product Trajectories are turned off in OpenBot's backend (FF_LEARNING_TRAJECTORIES).",
+      "Learning capture is off: Product Trajectories are turned off in Supabots' backend (FF_LEARNING_TRAJECTORIES).",
     );
   });
 
@@ -189,14 +189,14 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(403, { code: "TRAJECTORIES_NOT_ENABLED" }),
     );
     expect(v.hint).toBe(
-      "Learning capture is paused: OpenBot's backend says this organization's licence does not include Product Trajectories, that its billing is blocked, or that it could not check right now.",
+      "Learning capture is paused: Supabots' backend says this organization's licence does not include Product Trajectories, that its billing is blocked, or that it could not check right now.",
     );
   });
 
   test("row 13: VALIDATION_ERROR is parked", () => {
     const v = park(classifyGrantError(400, { code: "VALIDATION_ERROR" }));
     expect(v.hint).toBe(
-      "Learning capture is off: OpenBot's backend refused the recording's request.",
+      "Learning capture is off: Supabots' backend refused the recording's request.",
     );
   });
 
@@ -205,7 +205,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(409, { code: "TRAJECTORY_APP_USER_CONFLICT" }),
     );
     expect(v.hint).toBe(
-      "Learning capture is off: OpenBot's backend already holds this recording for someone else.",
+      "Learning capture is off: Supabots' backend already holds this recording for someone else.",
     );
   });
 
@@ -214,7 +214,7 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
       classifyGrantError(404, { code: "LEARNING_CONTAINER_NOT_FOUND" }),
     );
     expect(v.hint).toBe(
-      "Learning capture is paused: OpenBot's backend could not find your Learning space.",
+      "Learning capture is paused: Supabots' backend could not find your Learning space.",
     );
   });
 
@@ -263,14 +263,14 @@ describe("classifyGrantError, one assertion per pass row of the table", () => {
     expect(retry(classifyGrantError(500, null)).reason).toBe(BUSY);
   });
 
-  test("row 21: a network failure, an OpenBot 5xx and a body that is not JSON retry", () => {
+  test("row 21: a network failure, an Supabots 5xx and a body that is not JSON retry", () => {
     expect(retry(classifyGrantError(null, null)).reason).toBe(BUSY);
     expect(retry(classifyGrantError(502, null)).reason).toBe(BUSY);
   });
 
   test("row 22: any other 401 is held", () => {
     expect(hold(classifyGrantError(401, null)).hint).toBe(
-      "Learning capture is paused: OpenBot refused the capture pass.",
+      "Learning capture is paused: Supabots refused the capture pass.",
     );
   });
 
@@ -443,7 +443,7 @@ describe("fetchGrant", () => {
     expect((await failure()).kind).toBe("retry");
   });
 
-  test("an unreachable OpenBot retries (row 21)", async () => {
+  test("an unreachable Supabots retries (row 21)", async () => {
     const url = `http://127.0.0.1:${await reservePort()}`;
     try {
       await fetchGrant({ openbotUrl: url, token: "t" }, id);

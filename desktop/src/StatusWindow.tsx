@@ -84,10 +84,10 @@ export function diagnostics(
           )
           .join(", ");
   return [
-    `OpenBot Desktop ${status.version} (${status.build})`,
+    `Supabots Desktop ${status.version} (${status.build})`,
     `Installed in ${status.root}${status.appPort ? `, app on port ${status.appPort}` : ""}`,
     `Container engine: ${status.engine ?? "not answering"}`,
-    `OpenBot: ${status.updating ? "updating" : status.openbotRunning ? "running" : "stopped"}`,
+    `Supabots: ${status.updating ? "updating" : status.openbotRunning ? "running" : "stopped"}`,
     `  processes: ${parts(status.processes)}`,
     `  containers: ${parts(status.containers)}`,
     status.intelligenceStack
@@ -100,7 +100,7 @@ export function diagnostics(
 }
 
 /** What OpenBot runs on, Docker or Podman, in the words setup uses for it. */
-const ENGINE = "Software OpenBot runs on";
+const ENGINE = "Software Supabots runs on";
 
 type Busy =
   | "openbot-start"
@@ -114,12 +114,12 @@ type Busy =
  * The local Intelligence is "OpenBot's services" on this window, as on the Shutting down screen
  * ("Stopping OpenBot's services"). Its parts say what they do (`partNames.ts`).
  */
-const SERVICES = "OpenBot's services";
+const SERVICES = "Supabots' services";
 
 const BUSY_SAID: Record<Busy, string> = {
-  "openbot-start": "Starting OpenBot…",
-  "openbot-restart": "Restarting OpenBot…",
-  "openbot-stop": "Stopping OpenBot…",
+  "openbot-start": "Starting Supabots…",
+  "openbot-restart": "Restarting Supabots…",
+  "openbot-stop": "Stopping Supabots…",
   "intelligence-restart": `Restarting ${SERVICES}…`,
   "intelligence-stop": `Stopping ${SERVICES}…`,
   "intelligence-start": `Starting ${SERVICES}…`,
@@ -151,7 +151,7 @@ export function StatusWindow({ readEveryMs = 5000 }: { readEveryMs?: number }) {
       setStatus(found);
       return found;
     } catch {
-      setSaid("OpenBot could not read its status. Try Refresh.");
+      setSaid("Supabots could not read its status. Try Refresh.");
       return null;
     }
   }, []);
@@ -268,12 +268,12 @@ export function StatusWindow({ readEveryMs = 5000 }: { readEveryMs?: number }) {
       <div className="sheet status-sheet">
         <h1>Status</h1>
         <p className="lede">
-          See what OpenBot is running on this computer and how much memory it
+          See what Supabots is running on this computer and how much memory it
           uses.
         </p>
 
         {!status ? (
-          <StatusLine>Reading OpenBot's status…</StatusLine>
+          <StatusLine>Reading Supabots' status…</StatusLine>
         ) : (
           <>
             <section className="status-part" aria-label="App">
@@ -300,11 +300,11 @@ export function StatusWindow({ readEveryMs = 5000 }: { readEveryMs?: number }) {
                   said Stopped and offered Start. */}
               {updating && (
                 <p className="footnote">
-                  OpenBot is updating and opens by itself when it's done.
+                  Supabots is updating and opens by itself when it's done.
                 </p>
               )}
               {/* Stopped, Start is the main window's own Start OpenBot, run there: the services
-                  first, then OpenBot. After Stop this row offered nothing, and the services' Start
+                  first, then Supabots. After Stop this row offered nothing, and the services' Start
                   below brought up only the services. Below the floor nothing starts here. */}
               {!status.openbotRunning && !updating && !belowFloor && (
                 <div className="row">
@@ -438,7 +438,7 @@ export function StatusWindow({ readEveryMs = 5000 }: { readEveryMs?: number }) {
                 ) : (
                   status.openbotRunning && (
                     <p className="footnote">
-                      OpenBot needs these services while it runs. Stopping them
+                      Supabots needs these services while it runs. Stopping them
                       frees memory until you start them again here.
                     </p>
                   )
@@ -456,7 +456,7 @@ export function StatusWindow({ readEveryMs = 5000 }: { readEveryMs?: number }) {
               </div>
               {!status.engine && (
                 <p className="footnote">
-                  OpenBot needs this to run. If you use Docker Desktop, open it
+                  Supabots needs this to run. If you use Docker Desktop, open it
                   and wait for it to start.
                 </p>
               )}

@@ -204,7 +204,7 @@ pub fn provision(
 pub fn save(root: &Path, key: ProvisionedKey) -> Result<(), Problem> {
     crate::vault::remember(root, PROVISIONED_KEY, &key.0).map_err(|_| {
         Problem::plain(
-            "OpenBot couldn't save your apps securely. Check access to its folder, then choose Connect apps.",
+            "Supabots couldn't save your apps securely. Check access to its folder, then choose Connect apps.",
         )
     })
 }
@@ -251,7 +251,7 @@ fn request_with_cli(
 
 /// What the person reads when apps could not be connected. Nothing the CLI or Ops said is in it.
 pub fn setup_problem() -> Problem {
-    Problem::plain("OpenBot couldn't connect your apps. Check your connection, then choose Connect apps. If it keeps happening, ask an admin.")
+    Problem::plain("Supabots couldn't connect your apps. Check your connection, then choose Connect apps. If it keeps happening, ask an admin.")
 }
 
 fn provision_with(
@@ -276,7 +276,7 @@ fn provision_with(
     }
     if !provider.is_empty() && provider != "composio" {
         return Err(Problem::with(
-            "OpenBot's app settings aren't valid. Ask an admin to check them.",
+            "Supabots' app settings aren't valid. Ask an admin to check them.",
             "OPENBOT_BROKER_PROVIDER must be composio or arcade.",
         ));
     }
@@ -384,7 +384,7 @@ fn installation_identity(root: &Path, configured: Option<&str>) -> Result<String
 }
 
 fn identity_problem() -> Problem {
-    Problem::plain("OpenBot couldn't read this installation's app settings. Check access to its folder, then choose Connect apps.")
+    Problem::plain("Supabots couldn't read this installation's app settings. Check access to its folder, then choose Connect apps.")
 }
 
 #[cfg(test)]

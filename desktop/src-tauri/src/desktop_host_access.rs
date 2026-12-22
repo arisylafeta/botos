@@ -57,7 +57,7 @@ fn bot_label(name: Option<&str>, id: &str) -> String {
 /// Settings → Computer, the page's name in that edition.
 fn folder_access_message(bot: &str, folder: &str) -> String {
     format!(
-        "Bot: {bot}\n\nFolder: {folder}\n\nAllow this Bot to read this folder for this OpenBot session? Each edit and command asks separately. You can revoke access in Settings → Computer."
+        "Bot: {bot}\n\nFolder: {folder}\n\nAllow this Bot to read this folder for this Supabots session? Each edit and command asks separately. You can revoke access in Settings → Computer."
     )
 }
 
@@ -91,13 +91,13 @@ fn lapsed_notice(bot: &str, action: LapsedAction) -> (&'static str, String) {
         LapsedAction::Command => (
             "This command didn't run",
             format!(
-                "OpenBot stopped waiting for your answer, so {bot}'s command didn't run. Ask {bot} again to run it."
+                "Supabots stopped waiting for your answer, so {bot}'s command didn't run. Ask {bot} again to run it."
             ),
         ),
         LapsedAction::FileChange => (
             "This file wasn't changed",
             format!(
-                "OpenBot stopped waiting for your answer, so {bot}'s change wasn't made. Ask {bot} again to make it."
+                "Supabots stopped waiting for your answer, so {bot}'s change wasn't made. Ask {bot} again to make it."
             ),
         ),
     }
@@ -137,7 +137,7 @@ impl<R: tauri::Runtime> NativeApproval<R> {
         let window = self
             .0
             .get_webview_window("main")
-            .ok_or_else(|| refused("The local OpenBot window is closed."))?;
+            .ok_or_else(|| refused("The local Supabots window is closed."))?;
         window.show().map_err(|error| refused(error.to_string()))?;
         crate::focus(&window, "a Bot asks to use this computer");
         Ok(window)
@@ -147,7 +147,7 @@ impl<R: tauri::Runtime> NativeApproval<R> {
         let window = self
             .0
             .get_webview_window("main")
-            .ok_or_else(|| refused("The local OpenBot window is closed."))?;
+            .ok_or_else(|| refused("The local Supabots window is closed."))?;
         window.show().map_err(|error| refused(error.to_string()))?;
         crate::focus(&window, "a Bot asks to use this computer");
         let allowed = self
@@ -176,7 +176,7 @@ impl<R: tauri::Runtime> HostApprovalUi for NativeApproval<R> {
         let window = self
             .0
             .get_webview_window("main")
-            .ok_or_else(|| refused("The local OpenBot window is closed."))?;
+            .ok_or_else(|| refused("The local Supabots window is closed."))?;
         window.show().map_err(|error| refused(error.to_string()))?;
         crate::focus(&window, "a Bot asks to use this computer");
         let picked = self
@@ -201,7 +201,7 @@ impl<R: tauri::Runtime> HostApprovalUi for NativeApproval<R> {
         reviewable(&request.content)?;
         let bot = bot_label(request.bot_name.as_deref(), &request.bot_id);
         self.confirm("Allow this file change?", format!(
-            "Bot: {bot}\nFolder: {}\nFile: {}\n\nNew content:\n{}\n\nAllow this exact change once? OpenBot keeps the previous contents when replacing a file.",
+            "Bot: {bot}\nFolder: {}\nFile: {}\n\nNew content:\n{}\n\nAllow this exact change once? Supabots keeps the previous contents when replacing a file.",
             folder(&request.root), request.relative_path, request.content
         ))
     }
@@ -226,17 +226,17 @@ impl<R: tauri::Runtime> HostApprovalUi for NativeApproval<R> {
         };
         let setting = if offer_always {
             format!(
-                "Your OpenBot setting: {}. Choose \"{ALWAYS_HERE}\" to stop asking about {bot}'s read-only commands in this folder on this computer.",
+                "Your Supabots setting: {}. Choose \"{ALWAYS_HERE}\" to stop asking about {bot}'s read-only commands in this folder on this computer.",
                 request.command_policy.label()
             )
         } else if request.writable && request.command_policy == CommandPolicy::Allow {
             format!(
-                "Your OpenBot setting: {}. Commands that can edit files still ask every time.",
+                "Your Supabots setting: {}. Commands that can edit files still ask every time.",
                 request.command_policy.label()
             )
         } else {
             format!(
-                "Your OpenBot setting: {}. Change it in Settings → Approvals.",
+                "Your Supabots setting: {}. Change it in Settings → Approvals.",
                 request.command_policy.label()
             )
         };

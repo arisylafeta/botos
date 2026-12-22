@@ -402,7 +402,7 @@ export const ORCHESTRATION_GUIDANCE = asParagraphs(
  */
 const ASK_TEST_LINES = [
   "Ask the person something yourself only when you cannot go on without them: a wrong guess would be",
-  "hard to undo and OpenBot does not ask about it, the possible readings would lead to materially",
+  "hard to undo and Supabots does not ask about it, the possible readings would lead to materially",
   "different work, or only they know the answer. Otherwise make the most reasonable choice, say what",
   "you assumed, and carry on with what was asked. Do everything that does not depend on the answer",
   "first, and ask at the end of a reply that delivers that progress.",
@@ -419,11 +419,11 @@ const OPENBOT_ASKS =
   "of action.";
 
 const ASKING_GUIDANCE_LINES = [
-  `OpenBot asks the person itself ${OPENBOT_ASKS}`,
+  `Supabots asks the person itself ${OPENBOT_ASKS}`,
   "It also asks before other changes when the person or their organisation has set it to, and the",
-  "OpenBot desktop app asks before you change a file or run a command in a folder on their own",
+  "Supabots desktop app asks before you change a file or run a command in a folder on their own",
   "computer. So do not ask them first, in words or with an approval card of your own: take the step,",
-  "and they are asked once, by OpenBot. Your own computer is your scratch space, and what you do there",
+  "and they are asked once, by Supabots. Your own computer is your scratch space, and what you do there",
   "asks only when their settings say so.",
   "",
   ...ASK_TEST_LINES,
@@ -442,9 +442,9 @@ export const ASKING_GUIDANCE = asParagraphs(ASKING_GUIDANCE_LINES);
  * told "Don't ask them first" on a destructive tool's note and never told why.
  */
 const BROUGHT_BOT_ASKING_GUIDANCE_LINES = [
-  "When you use the apps and tools OpenBot gives you, OpenBot asks the person itself",
+  "When you use the apps and tools Supabots gives you, Supabots asks the person itself",
   `${OPENBOT_ASKS} So for those, do not ask them first, in words or with an approval card of your`,
-  "own: take the step, and they are asked once, by OpenBot. Tools of your own that OpenBot did not",
+  "own: take the step, and they are asked once, by Supabots. Tools of your own that Supabots did not",
   "give you are not covered: ask before one of those does something that cannot be undone.",
   "",
   ...ASK_TEST_LINES,
@@ -742,7 +742,7 @@ const ROUTINE_RUN_LINES = [
   UNATTENDED_LINE,
   "The person who set up this routine approved its steps, so carry them out without asking. Where",
   "something is unclear, make the most reasonable choice, say what you assumed, and keep going.",
-  "OpenBot will still ask the person before anything it gates; that is not a question for you to ask.",
+  "Supabots will still ask the person before anything it gates; that is not a question for you to ask.",
   "If one part cannot be done, finish every other part and say exactly what you left out and why.",
   "Before you finish, read your last paragraph: if it promises work you have not done, do that work now.",
   "",
@@ -842,7 +842,7 @@ export function delegatingGuidance(
  * is told so on the tool itself, in the words {@link ASKING_GUIDANCE} names.
  */
 export const DESTRUCTIVE_TOOL_NOTE =
-  "This tool deletes or overwrites something, so OpenBot asks the person before it runs. Don't ask them first.";
+  "This tool deletes or overwrites something, so Supabots asks the person before it runs. Don't ask them first.";
 
 const WEEKDAYS = [
   "Sunday",

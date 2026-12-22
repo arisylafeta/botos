@@ -74,44 +74,44 @@ impl Kind {
     /// The sentence for the person. `host` is the OpenBot's, as they typed it.
     pub fn said(self, host: &str) -> String {
         match self {
-            Kind::AddressInvalid => "That isn't an address OpenBot can connect to. Use one that \
+            Kind::AddressInvalid => "That isn't an address Supabots can connect to. Use one that \
                                      starts with https://, such as https://openbot.example.com."
                 .into(),
             Kind::Unreachable => format!(
-                "OpenBot couldn't reach {host}. Check the address and your network, then try again."
+                "Supabots couldn't reach {host}. Check the address and your network, then try again."
             ),
             Kind::NotOpenBot => format!(
-                "There's no OpenBot at {host}. Check the address with whoever runs your OpenBot."
+                "There's no Supabots at {host}. Check the address with whoever runs your Supabots."
             ),
             Kind::SinglePerson => format!(
-                "The OpenBot at {host} is set up for one person on its own computer, so the app \
+                "The Supabots at {host} is set up for one person on its own computer, so the app \
                  can't connect to it."
             ),
             Kind::TooOld => format!(
-                "The OpenBot at {host} is on a release this app can't connect to yet. Ask whoever \
-                 runs it to update OpenBot, or open it in your browser."
+                "The Supabots at {host} is on a release this app can't connect to yet. Ask whoever \
+                 runs it to update Supabots, or open it in your browser."
             ),
             Kind::AppTooOld => format!(
-                "The OpenBot at {host} needs a newer version of this app. Update OpenBot, then \
+                "The Supabots at {host} needs a newer version of this app. Update Supabots, then \
                  connect again."
             ),
             Kind::AppTooOldSecurity => crate::client_version::SECURITY_UPDATE.into(),
             Kind::SignInCancelled => "Sign-in didn't finish. Try again when you're ready.".into(),
             Kind::SignInFailed => format!(
-                "OpenBot couldn't sign you in at {host}. Try again, or ask whoever runs your OpenBot."
+                "Supabots couldn't sign you in at {host}. Try again, or ask whoever runs your Supabots."
             ),
             Kind::AccessRefused => format!(
-                "You signed in, but the OpenBot at {host} didn't let this app in. Ask whoever runs \
+                "You signed in, but the Supabots at {host} didn't let this app in. Ask whoever runs \
                  it to give you access, then sign in again."
             ),
             Kind::SessionEnded => {
                 format!("Your sign-in to {host} has ended. Sign in again to keep going.")
             }
             Kind::CredentialStore => if cfg!(windows) {
-                "OpenBot couldn't save your sign-in on this computer. Check Windows Credential \
+                "Supabots couldn't save your sign-in on this computer. Check Windows Credential \
                  Manager, then try again."
             } else {
-                "OpenBot couldn't save your sign-in on this computer. Unlock your keychain, then \
+                "Supabots couldn't save your sign-in on this computer. Unlock your keychain, then \
                  try again."
             }
             .into(),

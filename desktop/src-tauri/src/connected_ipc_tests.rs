@@ -13,7 +13,7 @@ mod connected_ipc {
     };
     /// A relay's origin, as `show` trusts it: 127.0.0.1 at a port the system picked.
     const RELAY: &str = "http://127.0.0.1:49200";
-    const ADDRESS: &str = "https://openbot.example.com";
+    const ADDRESS: &str = "https://supabots.example.com";
 
     struct Connected {
         app: tauri::App<tauri::test::MockRuntime>,
@@ -166,7 +166,7 @@ mod connected_ipc {
         desktop_connected::showing_for_test(shell.handle(), RELAY);
         for elsewhere in [
             "http://127.0.0.1:3011/",
-            "https://openbot.example.com/",
+            "https://supabots.example.com/",
             "http://127.0.0.1:49200/settings",
         ] {
             for command in [
@@ -229,7 +229,7 @@ mod connected_ipc {
                 "http://127.0.0.1:49201/",
                 "http://localhost:49200/",
                 "http://[::1]:49200/",
-                "https://openbot.example.com/",
+                "https://supabots.example.com/",
             ] {
                 assert!(shell.ask(other, call).is_err(), "{other} reached {call}");
             }
@@ -320,7 +320,7 @@ mod connected_ipc {
             "http://localhost:49200/",
             "http://[::1]:49200/",
             "http://dashboard.localhost:8080/",
-            "https://openbot.example.com/settings/api-keys",
+            "https://supabots.example.com/settings/api-keys",
             "https://app.hubspot.com/oauth/authorize?client_id=x",
             "http://example.com/",
         ] {
@@ -374,12 +374,12 @@ mod connected_ipc {
         std::fs::create_dir_all(&base).unwrap();
         let record = base.join("commands.log");
         std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
-        let root = base.join("OpenBot");
+        let root = base.join("Supabots");
         let asked_the_engine = || record.exists();
 
         // On this computer, as before: the same status question asks the engine.
         let local = Connected::new();
-        let local_root = base.join("OpenBot on this computer");
+        let local_root = base.join("Supabots on this computer");
         remember_selected_root(&local.app.state::<Shell>(), &local_root);
         let status = tauri::async_runtime::block_on(desktop_status(local.handle().clone(), None))
             .unwrap();
@@ -417,7 +417,7 @@ mod connected_ipc {
         );
 
         // What is about this computer's own OpenBot is refused, in the agreed words.
-        let refused = "This app is connected to an OpenBot that runs somewhere else, so there's nothing to do here on this computer.";
+        let refused = "This app is connected to an Supabots that runs somewhere else, so there's nothing to do here on this computer.";
         assert_eq!(
             tauri::async_runtime::block_on(desktop_page::restart(shell.handle().clone())),
             Err(refused.to_owned())
@@ -427,7 +427,7 @@ mod connected_ipc {
             Err(refused.to_owned())
         );
         let shown = tauri::async_runtime::block_on(show_openbot(shell.handle().clone()))
-            .expect_err("there is no OpenBot here to show");
+            .expect_err("there is no Supabots here to show");
         assert_eq!(shown.said, refused);
         assert_eq!(
             desktop_connected::local_only(shell.handle()).unwrap_err().said,
@@ -573,7 +573,7 @@ mod connected_ipc {
     fn every_outcome_after_the_browser_brings_the_app_forward() {
         use openbot_desktop_lib::connected::Kind;
         let shell = Connected::new();
-        let host = "openbot.example.com";
+        let host = "supabots.example.com";
         let outcomes: Vec<Result<(), Problem>> = vec![
             Ok(()),
             Err(Kind::AccessRefused.problem(host, "it answered 403")),
@@ -633,12 +633,12 @@ mod connected_ipc {
             let _ = heard.send(event.payload().to_owned());
         });
 
-        desktop_connected::session_ended(shell.handle(), "openbot.example.com");
+        desktop_connected::session_ended(shell.handle(), "supabots.example.com");
 
         assert_eq!(shell.window.url().unwrap().as_str(), SETUP);
         let said = serde_json::json!({
             "kind": "session-ended",
-            "message": "Your sign-in to openbot.example.com has ended. Sign in again to keep going."
+            "message": "Your sign-in to supabots.example.com has ended. Sign in again to keep going."
         });
         let event: serde_json::Value =
             serde_json::from_str(&events.recv_timeout(Duration::from_secs(5)).unwrap()).unwrap();

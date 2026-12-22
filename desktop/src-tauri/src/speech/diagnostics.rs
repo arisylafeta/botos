@@ -26,7 +26,7 @@ pub fn path() -> Option<PathBuf> {
         std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Logs/OpenBot"))
     } else if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA")
-            .map(|local| PathBuf::from(local).join("OpenBot").join("Logs"))
+            .map(|local| PathBuf::from(local).join("Supabots").join("Logs"))
     } else {
         std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state/openbot"))
     };

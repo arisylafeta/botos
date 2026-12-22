@@ -44,7 +44,7 @@ export class OpenBotError extends Error {
 
 /** What the person reads when OpenBot serves only newer Recorders and its answer names no release we can use. */
 export const RECORDER_UPDATE_REQUIRED =
-  "This OpenBot needs a newer OpenBot Recorder. Update OpenBot, then try again.";
+  "This Supabots needs a newer Supabots Recorder. Update Supabots, then try again.";
 
 /**
  * The sentence for OpenBot refusing this Recorder as too old, or null for any other failure. It is the Recorder's own
@@ -86,7 +86,7 @@ export async function openbotRaw(
   const url = new URL(path, target.openbotUrl);
   if (url.origin !== new URL(target.openbotUrl).origin) {
     throw new Error(
-      `Refusing to send the OpenBot bearer to ${url.origin}; "${path}" leaves ${new URL(target.openbotUrl).origin}.`,
+      `Refusing to send the Supabots bearer to ${url.origin}; "${path}" leaves ${new URL(target.openbotUrl).origin}.`,
     );
   }
   return fetch(url, {
@@ -150,7 +150,7 @@ export async function openbotRequest<T>(
   init: OpenBotRequestInit = {},
 ): Promise<T> {
   const { target, ...request } = init;
-  if (!target) throw new Error(`Name the OpenBot to send "${url}" to.`);
+  if (!target) throw new Error(`Name the Supabots to send "${url}" to.`);
   const method = (request.method ?? "GET").toUpperCase();
   const headers = new Headers(request.headers);
   headers.set("Accept", "application/json");
@@ -165,7 +165,7 @@ export async function openbotRequest<T>(
     const body = await readErrorBody(response);
     throw new OpenBotError(
       response.status,
-      body?.detail ?? `OpenBot answered ${response.status}.`,
+      body?.detail ?? `Supabots answered ${response.status}.`,
       body,
     );
   }

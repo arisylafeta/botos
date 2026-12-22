@@ -73,7 +73,7 @@ pub fn for_commands_in(owned: &Path, var: impl Fn(&str) -> Option<OsString>) -> 
         // The command runs as it always did, with the configuration it inherits.
         Err(error) => {
             log::warn!(
-                "[docker config] could not prepare OpenBot's Docker configuration at {}: {error}",
+                "[docker config] could not prepare Supabots' Docker configuration at {}: {error}",
                 owned.display()
             );
             None
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(prepared, owned);
         let config = read(&owned);
         for key in CREDENTIAL_KEYS {
-            assert!(config.get(key).is_none(), "{key} reached OpenBot's copy");
+            assert!(config.get(key).is_none(), "{key} reached Supabots' copy");
         }
         assert!(
             !String::from_utf8(std::fs::read(owned.join("config.json")).unwrap())

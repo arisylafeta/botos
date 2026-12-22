@@ -52,7 +52,7 @@ export function normalizeServerUrl(
 ): ServerUrlResult {
   const typed = input.trim();
   if (!typed)
-    return { ok: false, reason: "Enter your BotOS server's address." };
+    return { ok: false, reason: "Enter your Supabots server's address." };
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed)
     ? typed
     : `https://${typed}`;
@@ -167,7 +167,7 @@ export async function probeServer(
   if (!health.ok)
     return {
       ok: false,
-      reason: `${origin} answered ${health.status} to its health check. Is this a BotOS server?`,
+      reason: `${origin} answered ${health.status} to its health check. Is this a Supabots server?`,
     };
   let deployment: Response;
   try {
@@ -181,7 +181,7 @@ export async function probeServer(
   if (!deployment.ok)
     return {
       ok: false,
-      reason: `${origin} isn't a BotOS server (its deployment answered ${deployment.status}).`,
+      reason: `${origin} isn't a Supabots server (its deployment answered ${deployment.status}).`,
     };
   try {
     const body: unknown = await deployment.json();
@@ -190,7 +190,7 @@ export async function probeServer(
   } catch {
     return {
       ok: false,
-      reason: `${origin} isn't a BotOS server (its deployment isn't JSON).`,
+      reason: `${origin} isn't a Supabots server (its deployment isn't JSON).`,
     };
   }
   return { ok: true, url: origin };

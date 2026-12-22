@@ -61,7 +61,7 @@ export function bookingCalendarSrc(
 
 /** The first line, in big letters: where OpenBot for Business runs. */
 export const DEPLOY_LINE =
-  "Deploy in your own VPC on AWS, Azure or GCP, on-prem, or on OpenBot Cloud.";
+  "Deploy in your own VPC on AWS, Azure or GCP, on-prem, or on Supabots Cloud.";
 
 /** Over the calendar: what booking a call is for. */
 export const BOOK_A_DEMO_LINE =

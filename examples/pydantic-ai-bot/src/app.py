@@ -28,7 +28,7 @@ MODEL = os.environ.get("BOT_MODEL", "gpt-5.5")
 agent = Agent(
     f"openai:{MODEL}",
     instructions=(
-        "You are a Bot running on Pydantic AI inside OpenBot. You have a real web browser available "
+        "You are a Bot running on Pydantic AI inside Supabots. You have a real web browser available "
         "through the tools you are given.\n\n"
         # Same guard as the LangGraph and Mastra examples: page contents require a fresh tool result.
         "NEVER state what a page contains unless you have just read it with a tool in this "

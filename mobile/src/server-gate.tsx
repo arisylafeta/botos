@@ -86,10 +86,10 @@ function ConnectScreen() {
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <Text accessibilityRole="header" style={heading}>
-        Connect to BotOS
+        Connect to Supabots
       </Text>
       <Text style={muted}>
-        Enter the address of your BotOS server, like https://bots.example.com,
+        Enter the address of your Supabots server, like https://bots.example.com,
         or http://192.168.1.20:3200 on your own network.
       </Text>
       <TextInput

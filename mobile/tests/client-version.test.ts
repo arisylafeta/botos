@@ -49,22 +49,22 @@ test("the phone app's rule decides every case in the shared fixture as the other
   }
 });
 
-test("the update screen names the release it needs when OpenBot said one, in OpenBot's own words for the phone app", () => {
+test("the update screen names the release it needs when Supabots said one, in Supabots' own words for the phone app", () => {
   expect(phoneUpdateDetail("1.2.0")).toBe(
-    "This OpenBot needs the OpenBot phone app 1.2.0 or later. Update OpenBot, then try again.",
+    "This Supabots needs the Supabots phone app 1.2.0 or later. Update Supabots, then try again.",
   );
   // The sentence a server refuses the phone app with, so the screen says the same whichever way it learned.
   expect(phoneUpdateDetail("v1.2.0")).toBe(
     clientUpdateDetail("mobile", "1.2.0"),
   );
   expect(phoneUpdateDetail(undefined)).toBe(
-    "This OpenBot needs a newer OpenBot phone app. Update OpenBot, then try again.",
+    "This Supabots needs a newer Supabots phone app. Update Supabots, then try again.",
   );
 });
 
-test("a minimum raised for a security problem says so, in OpenBot's own words", () => {
+test("a minimum raised for a security problem says so, in Supabots' own words", () => {
   expect(phoneUpdateDetail("1.2.0", true)).toBe(
-    "This version of OpenBot has a security problem. Update to keep using it.",
+    "This version of Supabots has a security problem. Update to keep using it.",
   );
   expect(phoneUpdateDetail("1.2.0", true)).toBe(
     clientUpdateDetail("mobile", "1.2.0", true),

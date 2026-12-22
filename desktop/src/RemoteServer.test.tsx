@@ -88,7 +88,7 @@ test("a kept server that doesn't answer shows its address and why, and this comp
     command === "connection"
       ? {
           mode: "connected",
-          address: "https://openbot.example.com",
+          address: "https://supabots.example.com",
           signedIn: false,
         }
       : null;
@@ -107,7 +107,7 @@ test("a kept server that doesn't answer shows its address and why, and this comp
   expect(localStorage.getItem(REMOTE_SERVER_KEY)).toBe(THIS_COMPUTER);
   await waitFor(() => expect(invokeCalls).toContain("connection"));
   // Back to the shell's own choice of where it runs.
-  expect(await view.findByText("Set up OpenBot")).toBeTruthy();
+  expect(await view.findByText("Set up Supabots")).toBeTruthy();
 });
 
 test("asked from Settings to choose where it runs, a kept server waits on the screen instead of opening", async () => {

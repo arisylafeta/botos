@@ -18,7 +18,7 @@ export function Lockup({ byCopilotKit = false }: { byCopilotKit?: boolean }) {
     <div className="lockup" aria-hidden="true">
       <div className="orb" />
       <span>
-        OpenBot
+        Supabots
         <sup className="trademark" aria-hidden="true">
           ™
         </sup>

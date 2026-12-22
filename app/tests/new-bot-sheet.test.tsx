@@ -321,7 +321,7 @@ test("Create fills in what was left blank, then hands over", async () => {
   // Its subtitle says what runs it: OpenBot itself.
   expect(creates[0]).toMatchObject({
     name: "Expense Review",
-    title: "Powered by OpenBot",
+    title: "Powered by Supabots",
     visibility: "private",
     endpoint: "",
   });

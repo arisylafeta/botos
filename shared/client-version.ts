@@ -50,17 +50,17 @@ export const FIRST_ONE_API_RELEASES: Readonly<Record<ClientKind, string>> = {
 export const LAUNCHER_API: number = policy.compatibility.launcherApi;
 export const EXTENSION_API: number = policy.compatibility.extensionApi;
 
-/** What a person reads when the app is older than the OpenBot it talks to serves. */
-export const APP_UPDATE_SENTENCE = "Update OpenBot";
+/** What a person reads when the app is older than the Supabots it talks to serves. */
+export const APP_UPDATE_SENTENCE = "Update Supabots";
 /**
- * What a person reads, in place of "Update OpenBot", when the minimum the app is below was raised
+ * What a person reads, in place of "Update Supabots", when the minimum the app is below was raised
  * because of a security problem in older releases.
  */
 export const SECURITY_UPDATE_SENTENCE =
-  "This version of OpenBot has a security problem. Update to keep using it.";
-/** What a person reads when the OpenBot is older than the app can use. */
+  "This version of Supabots has a security problem. Update to keep using it.";
+/** What a person reads when Supabots is older than the app can use. */
 export const SERVER_UPDATE_SENTENCE =
-  "Ask whoever runs your OpenBot to update it";
+  "Ask whoever runs your Supabots to update it";
 
 /** The problem code a server answers an app below its minimum with. */
 export const CLIENT_UPDATE_REQUIRED = "CLIENT_UPDATE_REQUIRED";
@@ -179,13 +179,13 @@ export function clientUpdateDetail(
   const version = minimum.replace(/^v/, "");
   switch (kind) {
     case "web":
-      return "This page is from an older version of OpenBot. Update OpenBot to keep going.";
+      return "This page is from an older version of Supabots. Update Supabots to keep going.";
     case "desktop":
-      return `This OpenBot needs OpenBot Desktop ${version} or later. Update OpenBot, then try again.`;
+      return `This Supabots needs Supabots Desktop ${version} or later. Update Supabots, then try again.`;
     case "mobile":
-      return `This OpenBot needs the OpenBot phone app ${version} or later. Update OpenBot, then try again.`;
+      return `This Supabots needs the Supabots phone app ${version} or later. Update Supabots, then try again.`;
     case "recorder":
-      return `This OpenBot needs the OpenBot Recorder ${version} or later. Update OpenBot, then try again.`;
+      return `This Supabots needs the Supabots Recorder ${version} or later. Update Supabots, then try again.`;
   }
 }
 

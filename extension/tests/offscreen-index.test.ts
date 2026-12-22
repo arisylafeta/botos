@@ -97,7 +97,7 @@ function virtualClock(start = CLOCK_START) {
 type Clock = ReturnType<typeof virtualClock>;
 
 /** OpenBot's routes the offscreen document calls, served on the fake gateway's own origin. */
-type OpenBot = {
+type Supabots = {
   passes: {
     trajectoryId: string;
     authorization: string | null;
@@ -115,7 +115,7 @@ const parkedPass = () =>
   Response.json(
     {
       code: "INTELLIGENCE_RUNTIME_REQUIRED",
-      message: "OpenBot's backend is not configured.",
+      message: "Supabots' backend is not configured.",
     },
     { status: 503 },
   );
@@ -132,7 +132,7 @@ const heldPass = () =>
 const signedOutPass = (reason: "revoked" | "removed" | "organization") => () =>
   Response.json(
     {
-      error: "This browser is no longer connected to OpenBot.",
+      error: "This browser is no longer connected to Supabots.",
       code: RECORDER_SIGNED_OUT,
       reason,
     },
@@ -151,7 +151,7 @@ type Message<T extends OffscreenToBackground["type"]> = Extract<
 
 type Harness = {
   gateway: FakeGateway;
-  openbot: OpenBot;
+  openbot: Supabots;
   dbName: string;
   clock: Clock;
   /** "fetch <path>", in the order they happened. */
@@ -180,7 +180,7 @@ const harnesses: Harness[] = [];
 let dbCounter = 0;
 
 async function setup(): Promise<Harness> {
-  const openbot: OpenBot = {
+  const openbot: Supabots = {
     passes: [],
     passScript: [],
     refuse: null,
@@ -578,7 +578,7 @@ describe("offscreen controller", () => {
       capture: {
         intelligence: "off",
         intelligenceReason:
-          "The Recorder could not start sending this recording to OpenBot's backend.",
+          "The Recorder could not start sending this recording to Supabots' backend.",
         events: { sent: 0, pending: 0, rejected: 0, dropped: 2 },
       },
     });
@@ -600,7 +600,7 @@ describe("offscreen controller", () => {
         type: "offscreen.done",
         recordingId: "rec-1",
         failed:
-          "Nothing of this recording reached OpenBot's backend: the Recorder could not start sending it. Try recording again.",
+          "Nothing of this recording reached Supabots' backend: the Recorder could not start sending it. Try recording again.",
       },
     ]);
     const types = h.latest().map((message) => message.type);
@@ -625,7 +625,7 @@ describe("offscreen controller", () => {
         type: "offscreen.kept",
         recordingId: "rec-1",
         reason:
-          "The Recorder could not start sending this recording to OpenBot's backend.",
+          "The Recorder could not start sending this recording to Supabots' backend.",
         parked: true,
         events: 0,
       },

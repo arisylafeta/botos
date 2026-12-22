@@ -3,7 +3,7 @@ import { BUSINESS_URL } from "../../shared/openbot-for-business";
 import { ExternalLink } from "./ExternalLink";
 
 /** The heading Start shows while it updates the OpenBot that runs on this computer. */
-export const UPDATING_SELF_CONTAINED = "Updating OpenBot (Self-Contained)";
+export const UPDATING_SELF_CONTAINED = "Updating Supabots (Self-Contained)";
 
 /**
  * Why updating OpenBot shows a screen at all, under the update's progress: this OpenBot runs
@@ -27,11 +27,11 @@ export function SelfContainedNote() {
       <div className="self-contained-words">
         <h2 id="self-contained-heading">Everything runs on this computer</h2>
         <p className="self-contained-why">
-          This OpenBot is self-contained. Its services run here, so they update
+          This Supabots is self-contained. Its services run here, so they update
           here too.
         </p>
         <p>
-          For teams and production, OpenBot for Business runs in OpenBot Cloud,
+          For teams and production, Supabots for Business runs in Supabots Cloud,
           your own cloud or on-prem.{" "}
           <ExternalLink href={BUSINESS_URL}>Book a demo</ExternalLink>
         </p>

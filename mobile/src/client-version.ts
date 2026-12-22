@@ -17,10 +17,10 @@ export const CLIENT_UPDATE_REQUIRED = "CLIENT_UPDATE_REQUIRED";
 export const API_VERSIONS: readonly string[] = ["v2"];
 
 /** What a person reads when the app is older than the OpenBot it talks to serves. */
-export const APP_UPDATE_SENTENCE = "Update OpenBot";
+export const APP_UPDATE_SENTENCE = "Update Supabots";
 /** What a person reads in its place when the minimum the app is below was raised for a security problem. */
 export const SECURITY_UPDATE_SENTENCE =
-  "This version of OpenBot has a security problem. Update to keep using it.";
+  "This version of Supabots has a security problem. Update to keep using it.";
 
 /** The apps that name themselves, as the server's minimums list them. */
 type ClientKind = "web" | "desktop" | "mobile" | "recorder";
@@ -151,8 +151,8 @@ export function phoneUpdateDetail(
 ): string {
   if (security) return SECURITY_UPDATE_SENTENCE;
   return isVersion(minimum)
-    ? `This OpenBot needs the OpenBot phone app ${minimum.replace(/^v/, "")} or later. Update OpenBot, then try again.`
-    : "This OpenBot needs a newer OpenBot phone app. Update OpenBot, then try again.";
+    ? `This Supabots needs the Supabots phone app ${minimum.replace(/^v/, "")} or later. Update Supabots, then try again.`
+    : "This Supabots needs a newer Supabots phone app. Update Supabots, then try again.";
 }
 
 /** What the root layout shows: the app, or "Update OpenBot" (`security` when it is for a security problem). */

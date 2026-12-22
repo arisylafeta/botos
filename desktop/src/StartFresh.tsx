@@ -58,11 +58,11 @@ export function StartFresh({
     // the alert a failure gets.
     <section className="local-alert needs" aria-labelledby="start-fresh-title">
       <h2 id="start-fresh-title">
-        A previous OpenBot installation left data here
+        A previous Supabots installation left data here
       </h2>
       <p>
         It includes {left}. A new installation does not reuse it. Start fresh
-        permanently deletes that data, then starts OpenBot.
+        permanently deletes that data, then starts Supabots.
       </p>
       <div className="row">
         <button

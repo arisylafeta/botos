@@ -59,7 +59,7 @@ export function isPrivateHost(hostname: string): boolean {
 export function normalizeRemoteServer(typed: string): RemoteServerResult {
   const trimmed = typed.trim();
   if (!trimmed)
-    return { ok: false, reason: "Enter your BotOS server's address." };
+    return { ok: false, reason: "Enter your Supabots server's address." };
   if (/\s/.test(trimmed))
     return { ok: false, reason: "An address has no spaces in it." };
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)

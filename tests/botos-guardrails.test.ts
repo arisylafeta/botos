@@ -167,12 +167,45 @@ describe("BotOS architectural guardrails", () => {
         join(REPO_ROOT, "app/src"),
         new Set([".ts", ".tsx", ".css", ".html", ".json"]),
       ),
+      ...walkFiles(
+        join(REPO_ROOT, "shared"),
+        new Set([".ts", ".tsx", ".json"]),
+      ),
+      ...walkFiles(
+        join(REPO_ROOT, "desktop/src"),
+        new Set([".ts", ".tsx", ".html"]),
+      ),
+      ...walkFiles(
+        join(REPO_ROOT, "extension/src"),
+        new Set([".ts", ".tsx", ".html"]),
+      ),
+      ...walkFiles(
+        join(REPO_ROOT, "mobile/src"),
+        new Set([".ts", ".tsx"]),
+      ),
+    ];
+
+    const ignoredPathPrefixes = [
+      "app/src/lib/api/generated/",
+      "shared/fixtures/",
+      "shared/release-manifest.schema.json",
+      "shared/release-policy.schema.json",
+      "shared/security-floor.json",
+      "shared/harnesses.json",
+      "shared/kubernetes-promotion.ts",
+      "shared/openbot-actor.ts",
+      "mobile/src/security-floor.json",
+    ];
+    const ignoredLines = [
+      /Powered by OpenBot/,
+      /LEGACY_BUILT_IN_HARNESS_NAME/,
+      /https?:\/\/\S+/,
     ];
 
     const violations: string[] = [];
     for (const file of files) {
       const rel = relative(REPO_ROOT, file).replaceAll("\\", "/");
-      if (rel.startsWith("app/src/lib/api/generated/")) continue;
+      if (ignoredPathPrefixes.some((p) => rel.startsWith(p))) continue;
       if (rel.endsWith(".test.ts") || rel.endsWith(".test.tsx")) continue;
       const lines = readFileSync(file, "utf8").split(/\r?\n/);
       let inBlock = false;
@@ -197,6 +230,7 @@ describe("BotOS architectural guardrails", () => {
           if (!s.includes("*/")) inBlock = true;
         }
         if (isComment) continue;
+        if (ignoredLines.some((re) => re.test(line))) continue;
         const scrubbed = line.replace(allowedRe, "");
         if (brandRe.test(scrubbed)) {
           violations.push(`${rel}:${i + 1}: ${line.trim()}`);

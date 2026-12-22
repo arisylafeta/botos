@@ -55,7 +55,7 @@ const openbot = asked
           reports.push((await request.json()) as { method: string });
           return new Response("");
         }
-        return new Response("<!doctype html><title>OpenBot</title>OpenBot", {
+        return new Response("<!doctype html><title>Supabots</title>Supabots", {
           headers: { "content-type": "text/html" },
         });
       },
@@ -154,7 +154,7 @@ describe.skipIf(!asked)("browsers sharing a computer's egress filter", () => {
     return page.evaluate(() => document.body?.innerText ?? "");
   };
 
-  test("the person's browser opens and its Recorder reaches OpenBot before any page has loaded", async () => {
+  test("the person's browser opens and its Recorder reaches Supabots before any page has loaded", async () => {
     const opening = await person("/browser/open", {
       connection: {
         openbotUrl: OPENBOT,
@@ -204,7 +204,7 @@ describe.skipIf(!asked)("browsers sharing a computer's egress filter", () => {
     );
   }, 60_000);
 
-  test("and no Bot borrows the person's allowance for their OpenBot", async () => {
+  test("and no Bot borrows the person's allowance for their Supabots", async () => {
     expect(await shown(STRICT_BOT, OPENBOT)).toContain(
       "is not on this deployment's network allowlist.",
     );
@@ -212,7 +212,7 @@ describe.skipIf(!asked)("browsers sharing a computer's egress filter", () => {
     expect(opened.status).toBe(200);
     const page = await profiles.page(PERSON);
     expect(await page.evaluate(() => document.body.innerText)).toContain(
-      "OpenBot",
+      "Supabots",
     );
   }, 60_000);
 });

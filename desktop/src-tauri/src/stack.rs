@@ -377,7 +377,7 @@ fn volume_inventory(engine: &Address, root: &Path) -> Result<Vec<String>, Proble
 
 fn postgres_volume_problem(detail: impl Into<String>) -> Problem {
     Problem::with(
-        "OpenBot couldn't check whether this installation already has your data saved, so it \
+        "Supabots couldn't check whether this installation already has your data saved, so it \
          changed nothing. Try again.",
         detail,
     )
@@ -627,7 +627,7 @@ impl LeftoverVolumes {
 
 fn leftover_container_problem(detail: impl Into<String>) -> Problem {
     Problem::with(
-        "OpenBot couldn't check what an earlier installation left behind, so it changed nothing. \
+        "Supabots couldn't check what an earlier installation left behind, so it changed nothing. \
          Try again.",
         detail,
     )
@@ -899,7 +899,7 @@ pub fn reset_leftover_volumes(
             .output()
             .map_err(|error| {
                 Problem::with(
-                    format!("OpenBot could not remove {name}. {}", so_far()),
+                    format!("Supabots could not remove {name}. {}", so_far()),
                     format!("Could not run {kind} removal: {error}"),
                 )
             })?;
@@ -910,7 +910,7 @@ pub fn reset_leftover_volumes(
                 "It may still be in use."
             };
             return Err(Problem::with(
-                format!("OpenBot could not remove {name}. {why} {} Stop the installation using it, then try Start again.", so_far()),
+                format!("Supabots could not remove {name}. {why} {} Stop the installation using it, then try Start again.", so_far()),
                 format!("{kind} removal exited with {}. Output omitted because it can contain credentials.", output.status),
             ));
         }
@@ -977,7 +977,7 @@ fn harness_port_overlay(root: &Path, ipv4_only: bool) -> Result<Option<String>, 
     )
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not read the Bot's local port.",
+            "Supabots could not read the Bot's local port.",
             error.to_string(),
         )
     })?;
@@ -1036,7 +1036,7 @@ fn append_compose_overlay(
     if std::fs::read(&overlay).ok().as_deref() != Some(contents.as_bytes()) {
         std::fs::write(&overlay, contents).map_err(|error| {
             Problem::with(
-                "OpenBot couldn't prepare its settings on this computer. Try again.",
+                "Supabots couldn't prepare its settings on this computer. Try again.",
                 error.to_string(),
             )
         })?;
@@ -1094,19 +1094,19 @@ fn compose_start_command(
     }
     let environment = environment.map_err(|error| {
         Problem::with(
-            "OpenBot couldn't read its installation's settings. Repair the installation.",
+            "Supabots couldn't read its installation's settings. Repair the installation.",
             error.to_string(),
         )
     })?;
     if !environment.status.success() {
         return Err(Problem::with(
-            "OpenBot couldn't read its installation's settings. Repair the installation.",
+            "Supabots couldn't read its installation's settings. Repair the installation.",
             command_said(&environment.stderr),
         ));
     }
     let environment = String::from_utf8(environment.stdout).map_err(|_| {
         Problem::with(
-            "OpenBot couldn't read its installation's settings. Repair the installation.",
+            "Supabots couldn't read its installation's settings. Repair the installation.",
             "Compose returned unreadable deployment settings",
         )
     })?;
@@ -1314,7 +1314,7 @@ fn compose_files(root: &Path, environment: &str) -> Result<Vec<String>, Problem>
     ])
     .ok_or_else(|| {
         Problem::with(
-            "Part of OpenBot's installation is missing. Repair the installation.",
+            "Part of Supabots' installation is missing. Repair the installation.",
             "the selected installation has no Compose file",
         )
     })?;
@@ -1393,13 +1393,13 @@ pub fn installation_images_by(
         .output()
         .map_err(|e| {
             Problem::with(
-                "OpenBot could not check which software to install.",
+                "Supabots could not check which software to install.",
                 e.to_string(),
             )
         })?;
     if !output.status.success() {
         return Err(Problem::with(
-            "OpenBot could not check which software to install.",
+            "Supabots could not check which software to install.",
             command_said(&output.stderr),
         ));
     }
@@ -1411,7 +1411,7 @@ pub fn installation_images_by(
         .collect();
     if images.is_empty() {
         return Err(Problem::plain(
-            "This deployment does not identify the software OpenBot needs to install.",
+            "This deployment does not identify the software Supabots needs to install.",
         ));
     }
     Ok(images.into_iter().collect())
@@ -1499,7 +1499,7 @@ pub fn start_alone(
             .output()
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot couldn't start your plan. Try again.",
+                    "Supabots couldn't start your plan. Try again.",
                     format!("could not run {} compose: {error}", engine.engine.binary()),
                 )
             })?;
@@ -1536,7 +1536,7 @@ pub fn recreate_harness(engine: &Address, root: &Path, secrets: &Secrets) -> Res
             .output()
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot couldn't restart your Bot. Try again.",
+                    "Supabots couldn't restart your Bot. Try again.",
                     format!("could not run {} compose: {error}", engine.engine.binary()),
                 )
             })?;
@@ -1558,7 +1558,7 @@ pub fn remove_alone(engine: &Address, root: &Path, alone: Alone) -> Result<(), P
             .output()
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot couldn't stop a plan it no longer uses.",
+                    "Supabots couldn't stop a plan it no longer uses.",
                     format!("could not run {} compose: {error}", engine.engine.binary()),
                 )
             })?;
@@ -1567,7 +1567,7 @@ pub fn remove_alone(engine: &Address, root: &Path, alone: Alone) -> Result<(), P
         }
         let raw = command_said(&output.stderr);
         Err(Problem::with(
-            "OpenBot couldn't stop a plan it no longer uses.",
+            "Supabots couldn't stop a plan it no longer uses.",
             raw,
         ))
     })
@@ -1585,7 +1585,7 @@ pub fn make_sign_in_folder(root: &Path) -> Result<PathBuf, crate::problem::Probl
     let folder = root.join(".openbot");
     std::fs::create_dir_all(&folder).map_err(|error| {
         crate::problem::Problem::with(
-            "OpenBot couldn't prepare its sign-in folder. Try again.",
+            "Supabots couldn't prepare its sign-in folder. Try again.",
             format!("{}: {error}", folder.display()),
         )
     })?;
@@ -1700,20 +1700,20 @@ fn refresh_docker_desktop_share(engine: &Address, root: &Path, secrets: &Secrets
         .output();
     match output {
         Ok(output) if output.status.success() => {
-            log::info!("[compose up] refreshed Docker Desktop's view of the OpenBot folder")
+            log::info!("[compose up] refreshed Docker Desktop's view of the Supabots folder")
         }
         Ok(output) => log::warn!(
-            "[compose up] refreshing Docker Desktop's view of the OpenBot folder failed: {}",
+            "[compose up] refreshing Docker Desktop's view of the Supabots folder failed: {}",
             command_said(&output.stderr)
         ),
         Err(error) => log::warn!(
-            "[compose up] could not refresh Docker Desktop's view of the OpenBot folder: {error}"
+            "[compose up] could not refresh Docker Desktop's view of the Supabots folder: {error}"
         ),
     }
 }
 
 /// What a person is told when Docker Desktop still cannot open the OpenBot folder after a refresh.
-const DOCKER_DESKTOP_STALE_FOLDER: &str = "Docker Desktop is still using an older OpenBot folder, \
+const DOCKER_DESKTOP_STALE_FOLDER: &str = "Docker Desktop is still using an older Supabots folder, \
      so it can't open the new one. Restart Docker Desktop, then try again.";
 
 /**
@@ -1745,7 +1745,7 @@ fn up_retrying(
                 if let (Some(folder), false) = (&refused, refreshed) {
                     refreshed = true;
                     log::warn!(
-                        "[compose up] Docker Desktop cannot open a folder OpenBot mounts; refreshing its file sharing and trying again"
+                        "[compose up] Docker Desktop cannot open a folder Supabots mounts; refreshing its file sharing and trying again"
                     );
                     refresh_docker_desktop_share(engine, root, secrets, folder);
                     continue;
@@ -1792,7 +1792,7 @@ fn up_now(
     // server that does that work itself.
     remove_retired_containers(engine, root).map_err(|detail| {
         crate::problem::Problem::with(
-            "OpenBot couldn't clear what an earlier version left running. Try again.",
+            "Supabots couldn't clear what an earlier version left running. Try again.",
             detail,
         )
     })?;
@@ -2117,7 +2117,7 @@ fn record_windows_host_processes_with(
 ) -> Result<(), Problem> {
     let problem = |detail| {
         Problem::with(
-            "OpenBot could not verify its Windows host process ownership.",
+            "Supabots could not verify its Windows host process ownership.",
             format!(
                 "{}: {detail}; ownership records retained",
                 host_pids_path(root).display()
@@ -2209,7 +2209,7 @@ fn recorded_host_pid_file(root: &Path) -> Result<Option<RecordedHostPidFile>, Pr
     let path = host_pids_path(root);
     let problem = |detail| {
         Problem::with(
-            "OpenBot could not read its recorded host processes.",
+            "Supabots could not read its recorded host processes.",
             format!("{}: {detail}", path.display()),
         )
     };
@@ -2239,7 +2239,7 @@ fn write_host_pid_file<T: Serialize>(root: &Path, value: &T) -> Result<(), Probl
     let path = host_pids_path(root);
     let problem = |operation: &str, error: &dyn std::fmt::Display| {
         Problem::with(
-            "OpenBot could not record its host processes.",
+            "Supabots could not record its host processes.",
             format!("{}: {operation}: {error}", path.display()),
         )
     };
@@ -2329,7 +2329,7 @@ pub fn replace_windows_host_process_with(
     let pid = child.id();
     let problem = |detail| {
         Problem::with(
-            "OpenBot could not verify its Windows replacement process ownership.",
+            "Supabots could not verify its Windows replacement process ownership.",
             format!("{name}, pid {pid}: {detail}; ownership retained"),
         )
     };
@@ -2370,7 +2370,7 @@ pub fn replace_windows_host_process_with(
 #[cfg(unix)]
 fn unix_ownership_problem(detail: impl Into<String>) -> Problem {
     Problem::with(
-        "OpenBot could not verify its host process ownership.",
+        "Supabots could not verify its host process ownership.",
         detail,
     )
 }
@@ -2808,7 +2808,7 @@ where
         return Ok(true);
     }
     Err(Problem::with(
-        "OpenBot could not stop one of its host processes.",
+        "Supabots could not stop one of its host processes.",
         format!(
             "pid {pid} is still running after SIGKILL; ownership ancestor and records retained"
         ),
@@ -2847,7 +2847,7 @@ fn signal_unix_process(pid: i32, signal: i32) -> Result<bool, Problem> {
         return Ok(false);
     }
     Err(Problem::with(
-        "OpenBot could not stop one of its host processes.",
+        "Supabots could not stop one of its host processes.",
         format!("could not send signal {signal} to pid {pid}: {error}"),
     ))
 }
@@ -2889,7 +2889,7 @@ fn stop_windows_processes_with_inventory(
             // A previous Start wrote these PIDs, but a reopened window cannot prove their
             // process instances. Keep that unresolved evidence without authorizing a signal.
             return Err(Problem::with(
-                "OpenBot could not verify its recorded host processes.",
+                "Supabots could not verify its recorded host processes.",
                 format!(
                     "{}: legacy PID-only evidence lacks Windows process-instance identity; cleanup unresolved; ownership records retained",
                     host_pids_path(root).display()
@@ -2930,7 +2930,7 @@ fn stop_windows_processes_under_with(
         })
     }) {
         return Err(Problem::with(
-            "OpenBot could not verify one of its recorded host processes.",
+            "Supabots could not verify one of its recorded host processes.",
             format!(
                 "{}: process inventory lacks usable identity metadata for pid {}; ownership records retained",
                 host_pids_path(root).display(),
@@ -2950,7 +2950,7 @@ fn stop_windows_processes_under_with(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => {
             return Err(Problem::with(
-                "OpenBot could not remove its recorded host processes.",
+                "Supabots could not remove its recorded host processes.",
                 format!("{}: could not remove pidfile: {error}", path.display()),
             ));
         }
@@ -3008,7 +3008,7 @@ where
 
 fn cleanup_spawn_problem(operation: &str, error: std::io::Error) -> Problem {
     Problem::with(
-        "OpenBot could not inspect or stop its host processes.",
+        "Supabots could not inspect or stop its host processes.",
         format!("could not run {operation}: {error}"),
     )
 }
@@ -3026,14 +3026,14 @@ fn cleanup_status_problem(operation: &str, output: &std::process::Output) -> Pro
         detail.push_str(&stdout);
     }
     Problem::with(
-        "OpenBot could not inspect or stop its host processes.",
+        "Supabots could not inspect or stop its host processes.",
         detail,
     )
 }
 
 fn combined_cleanup_problem(failures: Vec<Problem>) -> Problem {
     Problem::with(
-        "OpenBot could not inspect or stop its host processes.",
+        "Supabots could not inspect or stop its host processes.",
         failures
             .into_iter()
             .map(problem_detail)
@@ -3138,7 +3138,7 @@ fn windows_processes_with(powershell: &Path) -> Result<Vec<WindowsProcess>, Prob
     if !output.status.success() {
         // The inventory includes other processes' command lines. Never echo a partial snapshot.
         return Err(Problem::with(
-            "OpenBot could not inspect its Windows host processes.",
+            "Supabots could not inspect its Windows host processes.",
             format!("{operation} exited with status {}", output.status),
         ));
     }
@@ -3149,7 +3149,7 @@ fn windows_processes_with(powershell: &Path) -> Result<Vec<WindowsProcess>, Prob
 fn windows_process_output(output: &[u8]) -> Result<Vec<WindowsProcess>, Problem> {
     let invalid_encoding = || {
         Problem::with(
-            "OpenBot could not inspect its Windows host processes.",
+            "Supabots could not inspect its Windows host processes.",
             "powershell Get-CimInstance Win32_Process returned invalid UTF-8 or UTF-16LE",
         )
     };
@@ -3184,7 +3184,7 @@ enum WindowsProcessListing {
 pub fn windows_processes_in(listing: &str) -> Result<Vec<WindowsProcess>, Problem> {
     let listing = serde_json::from_str::<WindowsProcessListing>(listing).map_err(|error| {
         Problem::with(
-            "OpenBot could not inspect its Windows host processes.",
+            "Supabots could not inspect its Windows host processes.",
             format!(
                 "powershell Get-CimInstance Win32_Process returned invalid process JSON: {error}"
             ),
@@ -3763,7 +3763,7 @@ fn refusal_sentence_in(stderr: &str, compose_log: &str) -> String {
             })
         })
         .unwrap_or_else(|| {
-            "OpenBot can't start until its settings are changed. The details below say why."
+            "Supabots can't start until its settings are changed. The details below say why."
                 .to_owned()
         })
 }
@@ -3791,7 +3791,7 @@ pub fn services_that_exited_among(
         .output()
         .map_err(|error| {
             crate::problem::Problem::with(
-                "OpenBot couldn't check on its own services. Try again.",
+                "Supabots couldn't check on its own services. Try again.",
                 format!("could not run {operation}: {error}"),
             )
         })?;
@@ -3809,7 +3809,7 @@ pub fn services_that_exited_among(
             detail.push_str(&stdout);
         }
         return Err(crate::problem::Problem::with(
-            "OpenBot couldn't check on its own services. Try again.",
+            "Supabots couldn't check on its own services. Try again.",
             detail,
         ));
     }
@@ -3821,7 +3821,7 @@ pub fn services_that_exited_among(
         }
         let Some((service, state)) = line.split_once('\t') else {
             return Err(crate::problem::Problem::with(
-                "OpenBot couldn't check on its own services. Try again.",
+                "Supabots couldn't check on its own services. Try again.",
                 format!("unusable {operation} row: {line}"),
             ));
         };
@@ -3829,7 +3829,7 @@ pub fn services_that_exited_among(
         let state = state.trim();
         if service.is_empty() || state.is_empty() {
             return Err(crate::problem::Problem::with(
-                "OpenBot couldn't check on its own services. Try again.",
+                "Supabots couldn't check on its own services. Try again.",
                 format!("unusable {operation} row: {line}"),
             ));
         }
@@ -3905,13 +3905,13 @@ pub fn server_publishes(engine: &Address, root: &Path, ports: &[u16]) -> Result<
         .output()
         .map_err(|error| {
             Problem::with(
-                "OpenBot couldn't check on its own services. Try again.",
+                "Supabots couldn't check on its own services. Try again.",
                 format!("could not run {operation}: {error}"),
             )
         })?;
     if !output.status.success() {
         return Err(Problem::with(
-            "OpenBot couldn't check on its own services. Try again.",
+            "Supabots couldn't check on its own services. Try again.",
             format!("{operation}: {}", command_said(&output.stderr)),
         ));
     }
@@ -4067,7 +4067,7 @@ fn recreate_openbot_now(engine: &Address, root: &Path, secrets: &Secrets) -> Res
         ])
         .args(installation_uses(root, WORKER).then_some(WORKER))
         .output()
-        .map_err(|error| format!("could not restart OpenBot: {error}"))?;
+        .map_err(|error| format!("could not restart Supabots: {error}"))?;
     if output.status.success() {
         return Ok(());
     }
@@ -4259,7 +4259,7 @@ pub fn project_choosing(engine: &Address, root: &Path, legacy: &str) -> Result<S
     )
     .map_err(|error| {
         Problem::with(
-            "OpenBot couldn't save which parts of OpenBot belong to this installation. Try again.",
+            "Supabots couldn't save which parts of Supabots belong to this installation. Try again.",
             error,
         )
     })?;
@@ -4268,7 +4268,7 @@ pub fn project_choosing(engine: &Address, root: &Path, legacy: &str) -> Result<S
 
 fn project_choice_problem(detail: impl Into<String>) -> Problem {
     Problem::with(
-        "OpenBot couldn't tell which parts of OpenBot belong to this installation, so it changed \
+        "Supabots couldn't tell which parts of Supabots belong to this installation, so it changed \
          nothing. Try again.",
         detail,
     )
@@ -4278,7 +4278,7 @@ fn project_choice_problem(detail: impl Into<String>) -> Problem {
 fn legacy_in_use_problem(legacy: &str, folder: &Path) -> Problem {
     Problem::with(
         format!(
-            "OpenBot found the data of your earlier installation, but another copy of OpenBot on this computer is using it right now, from {}. Stop that copy, then try again. Nothing was changed or deleted.",
+            "Supabots found the data of your earlier installation, but another copy of Supabots on this computer is using it right now, from {}. Stop that copy, then try again. Nothing was changed or deleted.",
             folder.display()
         ),
         format!(
@@ -4541,7 +4541,7 @@ pub fn port_already_taken_except(
         }
         if something_answers(*port) {
             return Some(format!(
-                "Port {port} for the {name} became unavailable. Try Start again so OpenBot can choose another local port."
+                "Port {port} for the {name} became unavailable. Try Start again so Supabots can choose another local port."
             ));
         }
     }
@@ -4651,7 +4651,7 @@ pub fn wait_until_healthy_saying(
     let deadline = started + patience;
     let mut waited = crate::logging::WaitLog::new(
         format!(
-            "OpenBot's services, GET /health on port {} (API) and port {} (app)",
+            "Supabots' services, GET /health on port {} (API) and port {} (app)",
             ready.api, ready.app
         ),
         started,
@@ -4661,7 +4661,7 @@ pub fn wait_until_healthy_saying(
         .default_headers(crate::client_version::headers())
         .build()
         .map_err(|error| {
-            NotReady::NotAnswering(format!("could not ask OpenBot's services: {error}"))
+            NotReady::NotAnswering(format!("could not ask Supabots' services: {error}"))
         })?;
     let mut api_up = false;
 
@@ -4762,7 +4762,7 @@ pub fn startup_problem(problem: Problem, secrets: &Secrets) -> Problem {
         detail.push_str(&cleanup);
     }
     let mut problem = Problem::with(
-        "OpenBot could not finish starting. Try Start again, or share the details below for help.",
+        "Supabots could not finish starting. Try Start again, or share the details below for help.",
         without_credentials(detail, secrets),
     );
     problem.database_reset = database_reset;
@@ -4805,14 +4805,14 @@ fn without_credentials(mut text: String, secrets: &Secrets) -> String {
 pub fn deployment_problem(root: &Path) -> Option<String> {
     if !root.exists() {
         return Some(format!(
-            "{} does not exist yet. OpenBot needs a copy of the deployment there before it can \
+            "{} does not exist yet. Supabots needs a copy of the deployment there before it can \
              start one.",
             root.display()
         ));
     }
     if !root.join("docker-compose.yml").exists() {
         return Some(format!(
-            "{} is not an OpenBot deployment: it has no docker-compose.yml.",
+            "{} is not an Supabots deployment: it has no docker-compose.yml.",
             root.display()
         ));
     }
@@ -4821,7 +4821,7 @@ pub fn deployment_problem(root: &Path) -> Option<String> {
 
 /// Where the shell keeps the deployment it manages.
 pub fn default_root() -> PathBuf {
-    dirs_home().join("OpenBot")
+    dirs_home().join("Supabots")
 }
 
 /// The deployment directory somebody typed, as a path.
