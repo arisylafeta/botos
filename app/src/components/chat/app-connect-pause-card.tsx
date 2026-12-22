@@ -182,8 +182,9 @@ export function AppConnectPauseCard({
   }, [waiting, effectiveAgentId, app, queryClient, triggerBrokeredConfirm]);
 
   const submittedRef = useRef(false);
+  const autoResumedRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const [settledExternally, setSettledExternally] = useState(false);
+  const [conflictNotice, setConflictNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const submitIntent = useCallback(
@@ -191,6 +192,7 @@ export function AppConnectPauseCard({
       if (!runId || !onSubmitToolOutput || submittedRef.current) return;
       submittedRef.current = true;
       setSubmitting(true);
+      setConflictNotice(null);
       setError(null);
       try {
         const res = await onSubmitToolOutput({
@@ -200,12 +202,15 @@ export function AppConnectPauseCard({
           ...(requestId ? { requestId } : {}),
         });
         if (!res.ok) {
+          submittedRef.current = false;
           if (res.status === 409) {
-            // Another tab or process already settled this pause tool.
-            setSettledExternally(true);
+            // 409 may mean either RunAlreadyActiveError (busy) or already settled in another tab.
+            // Keep the card retryable until refetched `part.state` confirms settlement.
+            setConflictNotice(
+              "Another action is in progress or this step already settled. Click Continue to retry if needed.",
+            );
             return;
           }
-          submittedRef.current = false;
           setError(res.error);
         }
       } catch (err) {
@@ -223,12 +228,23 @@ export function AppConnectPauseCard({
   );
 
   const isReady = live.data?.state === "ready";
-  const canInteract =
-    waiting && Boolean(runId && onSubmitToolOutput) && !settledExternally;
+  const canInteract = waiting && Boolean(runId && onSubmitToolOutput);
+  const hasPendingRequest = Boolean(live.data?.request);
+  const isUnactionableByUser =
+    live.data?.state === "shared_not_approved" ||
+    (live.data?.state === "reconnect" && live.data.accountHolder === "owner");
+  const showContinueButton =
+    isReady ||
+    hasPendingRequest ||
+    isUnactionableByUser ||
+    (!live.isPending && !live.data);
+  const continueIntent: "check" | "requested" =
+    !isReady && hasPendingRequest ? "requested" : "check";
 
-  // Auto-resume ONLY when state === "ready" AND this card is still the latest item in the thread.
+  // Auto-resume at most once automatically when state === "ready" AND this card is the latest item.
   useEffect(() => {
-    if (!canInteract || !isReady || !isLatest) return;
+    if (!canInteract || !isReady || !isLatest || autoResumedRef.current) return;
+    autoResumedRef.current = true;
     void submitIntent("check");
   }, [canInteract, isReady, isLatest, submitIntent]);
 
@@ -323,14 +339,10 @@ export function AppConnectPauseCard({
                 <p className="text-muted-foreground text-xs">
                   Preparing connection…
                 </p>
-              ) : settledExternally ? (
-                <p className="text-muted-foreground text-xs" role="status">
-                  This step was already completed.
-                </p>
               ) : live.isPending ? null : live.data ? (
                 <p className="text-muted-foreground text-xs">
                   {isReady
-                    ? isLatest
+                    ? isLatest && submitting
                       ? `${displayName} is connected. Continuing…`
                       : `${displayName} is ready now.`
                     : appAccessSentence(live.data, botName, edition)}
@@ -356,26 +368,15 @@ export function AppConnectPauseCard({
                 />
               ) : null}
 
-              {isReady && !isLatest ? (
+              {showContinueButton ? (
                 <Button
                   disabled={submitting}
-                  onClick={() => void submitIntent("check")}
+                  onClick={() => void submitIntent(continueIntent)}
                   size="sm"
                   type="button"
+                  variant={isReady ? "default" : "outline"}
                 >
                   {submitting ? "Continuing…" : "Continue"}
-                </Button>
-              ) : null}
-
-              {!live.isPending && !live.data ? (
-                <Button
-                  disabled={submitting}
-                  onClick={() => void submitIntent("check")}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Continue
                 </Button>
               ) : null}
 
@@ -389,9 +390,15 @@ export function AppConnectPauseCard({
                 Cancel
               </Button>
             </div>
-          ) : waiting && !settledExternally ? (
+          ) : waiting ? (
             <p className="text-muted-foreground text-xs">
               Waiting for your response…
+            </p>
+          ) : null}
+
+          {conflictNotice ? (
+            <p className="text-muted-foreground text-xs" role="status">
+              {conflictNotice}
             </p>
           ) : null}
 

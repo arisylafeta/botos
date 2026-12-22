@@ -235,7 +235,7 @@ describe("request_app_connect pause tool & server-authoritative verification", (
       serverId: "composio-github",
     });
 
-    // 2. requested (non-admin filed an access request while app is not yet ready)
+    // 2. requested (ONLY when server inspectApp confirms a pending access request exists — M2)
     const requested = await verifyRequestAppConnectOutput({
       rawOutput: { intent: "requested", app: "composio-github" },
       toolInput: { app: "composio-github", reason: "List PRs" },
@@ -247,11 +247,39 @@ describe("request_app_connect pause tool & server-authoritative verification", (
           displayName: "GitHub",
           state: "not_granted",
           granted: false,
+          requestKind: "grant",
+          request: {
+            id: "req-1",
+            kind: "grant",
+            createdAt: "2026-12-22T00:00:00.000Z",
+          },
         }),
     });
     expect(requested).toEqual({
       status: "requested",
       app: "composio-github",
+    });
+
+    // 2b. M2: forged intent: "requested" WITHOUT server-side pending request is rejected -> unavailable
+    const forgedRequested = await verifyRequestAppConnectOutput({
+      rawOutput: { intent: "requested", app: "composio-github" },
+      toolInput: { app: "composio-github", reason: "List PRs" },
+      actorUserId: "u-1",
+      agentId: "bot-1",
+      inspectApp: async () =>
+        makeInspection({
+          key: "composio-github",
+          displayName: "GitHub",
+          state: "not_granted",
+          granted: false,
+          requestKind: "grant",
+          request: null,
+        }),
+    });
+    expect(forgedRequested).toEqual({
+      status: "unavailable",
+      app: "composio-github",
+      reason: "GitHub has not been granted to this Bot yet.",
     });
 
     // 3. cancelled
@@ -301,6 +329,54 @@ describe("request_app_connect pause tool & server-authoritative verification", (
       app: "composio-weird",
       reason: "App directory broker is not configured.",
     });
+
+    // 5b. M1: inspectApp throwing never leaks or 500s — returns sanitized unavailable
+    const failedInspect = await verifyRequestAppConnectOutput({
+      rawOutput: { intent: "check", app: "composio-github" },
+      toolInput: { app: "composio-github", reason: "List PRs" },
+      actorUserId: "u-1",
+      agentId: "bot-1",
+      inspectApp: async () => {
+        throw new Error("DB connection refused: secret_dsn");
+      },
+    });
+    expect(failedInspect).toEqual({
+      status: "unavailable",
+      app: "composio-github",
+      reason: "Could not verify app status right now.",
+    });
+  });
+
+  test("M1: POST /api/chat/:threadId settles cleanly when inspectApp throws instead of returning 500", async () => {
+    const { app, submittedOutputs } = createRouteHarness({
+      inspectApp: async () => {
+        throw new Error("Unexpected upstream timeout");
+      },
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+      },
+      body: JSON.stringify({
+        toolOutput: {
+          runId: "run-1",
+          toolCallId: "tc-connect-1",
+          output: { intent: "check", app: "composio-github" },
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(submittedOutputs).toEqual([
+      {
+        status: "unavailable",
+        app: "composio-github",
+        reason: "Could not verify app status right now.",
+      },
+    ]);
   });
 
   test("ignores spoofed output.app and always verifies authoritative toolInput.app", async () => {

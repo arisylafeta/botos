@@ -321,9 +321,6 @@ export async function verifyRequestAppConnectOutput(input: {
   }
 
   if (!input.inspectApp) {
-    if (intent === "requested") {
-      return { status: "requested", app };
-    }
     return {
       status: "unavailable",
       app,
@@ -331,11 +328,20 @@ export async function verifyRequestAppConnectOutput(input: {
     };
   }
 
-  const inspected = await input.inspectApp({
-    userId: input.actorUserId,
-    agentId: input.agentId,
-    app,
-  });
+  let inspected: AppInspection | null;
+  try {
+    inspected = await input.inspectApp({
+      userId: input.actorUserId,
+      agentId: input.agentId,
+      app,
+    });
+  } catch {
+    return {
+      status: "unavailable",
+      app,
+      reason: "Could not verify app status right now.",
+    };
+  }
 
   if (!inspected) {
     return { status: "unknown_app", app };
@@ -349,7 +355,7 @@ export async function verifyRequestAppConnectOutput(input: {
     };
   }
 
-  if (intent === "requested") {
+  if (intent === "requested" && inspected.access.request !== null) {
     return { status: "requested", app };
   }
 

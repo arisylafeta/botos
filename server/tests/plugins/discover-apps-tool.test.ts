@@ -262,4 +262,42 @@ describe("discover_apps tool", () => {
       source: "enabled",
     });
   });
+
+  test("M3: maps shared_not_approved to status needs_grant rather than needs_connect", async () => {
+    const tool = createDiscoverAppsTool({
+      store: {
+        brokerProvider: "composio",
+        listServers: async () => [
+          makeServer({
+            id: "composio-hubspot",
+            title: "HubSpot",
+            provenance: "composio",
+            url: "composio://hubspot",
+            summary: "Shared CRM",
+          }),
+        ],
+        appAccessForBot: async () => [
+          makeBotApp({
+            key: "composio-hubspot",
+            displayName: "HubSpot",
+            account: "shared",
+            accountMode: "shared",
+            state: "shared_not_approved",
+          }),
+        ],
+      },
+      botId: "bot-1",
+      actorId: "user-1",
+      composioConfigured: true,
+      ownerGrantsAllowed: false,
+    });
+
+    const raw = (await tool.execute({ query: "hubspot" })) as string;
+    const parsed = JSON.parse(raw) as { apps: DiscoveredApp[] };
+    expect(parsed.apps[0]).toMatchObject({
+      id: "composio-hubspot",
+      status: "needs_grant",
+      source: "enabled",
+    });
+  });
 });

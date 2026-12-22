@@ -39,6 +39,7 @@ import {
   APP_CONNECT_CHANNEL,
   broadcastAppConnected,
 } from "@/lib/plugins/app-connect-handoff";
+import { shouldCompleteOAuthChatHandoff } from "@/routes/_authed/_app/connections.$key";
 import { appAccess } from "./app-access-fixture";
 import { botAppResponse } from "./bot-grants-api";
 import { settleReactWork } from "./settle-react-work";
@@ -341,12 +342,19 @@ describe("AppConnectPauseCard", () => {
     });
   });
 
-  test("treats HTTP 409 on submitToolOutput as already-settled without error alert", async () => {
-    const submit409 = mock(async () => ({
-      ok: false as const,
-      status: 409,
-      error: "Run already resumed.",
-    }));
+  test("M5: keeps card retryable on HTTP 409 so clicking Continue retries cleanly without an error alert", async () => {
+    let calls = 0;
+    const submit409ThenOk = mock(async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: "Another run is active.",
+        };
+      }
+      return { ok: true as const };
+    });
     const readyAccess = appAccess({
       key: "composio-github",
       displayName: "GitHub",
@@ -367,17 +375,156 @@ describe("AppConnectPauseCard", () => {
       <AppConnectPauseCard
         agentId="bot-1"
         isLatest
-        onSubmitToolOutput={submit409}
+        onSubmitToolOutput={submit409ThenOk}
         part={makePausePart()}
         runId="run-1"
       />,
     );
 
     await waitFor(() => {
-      expect(submit409).toHaveBeenCalledTimes(1);
-      expect(view.getByText("This step was already completed.")).toBeTruthy();
+      expect(submit409ThenOk).toHaveBeenCalledTimes(1);
+      expect(view.getByRole("status")).toBeTruthy();
+      // M6: Continue button remains available even when isLatest === true
+      expect(view.getByRole("button", { name: "Continue" })).toBeTruthy();
     });
     expect(view.queryByRole("alert")).toBeNull();
+
+    // Clicking Continue retries cleanly (submittedRef was reset on 409)
+    fireEvent.click(view.getByRole("button", { name: "Continue" }));
+    await waitFor(() => {
+      expect(submit409ThenOk).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  test("M6: offers Continue for already-pending request, shared_not_approved, and owner-held reconnect", async () => {
+    // 1. Already-pending request -> Continue submits { intent: "requested", app }
+    const submitPending = mock(async () => ({ ok: true as const }));
+    const pendingAccess = appAccess({
+      key: "composio-github",
+      displayName: "GitHub",
+      state: "not_granted",
+      granted: false,
+      requestKind: "grant",
+      request: {
+        id: "req-existing",
+        kind: "grant",
+        createdAt: "2026-12-22T00:00:00.000Z",
+      },
+    });
+
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/apps/")) return botAppResponse(pendingAccess);
+      if (url.includes("/api/me"))
+        return Response.json({ user: { id: "u-1", role: "member" } });
+      if (url.includes("/api/capabilities"))
+        return Response.json({ edition: "team" });
+      return Response.json({});
+    }) as unknown as typeof fetch;
+
+    const pendingView = mount(
+      <AppConnectPauseCard
+        agentId="bot-1"
+        isLatest
+        onSubmitToolOutput={submitPending}
+        part={makePausePart()}
+        runId="run-1"
+      />,
+    );
+    const pendingContinue = await waitFor(() =>
+      pendingView.getByRole("button", { name: "Continue" }),
+    );
+    fireEvent.click(pendingContinue);
+    await waitFor(() => {
+      expect(submitPending).toHaveBeenCalledWith({
+        runId: "run-1",
+        toolCallId: "tc-app-connect-1",
+        output: { intent: "requested", app: "composio-github" },
+      });
+    });
+    cleanup();
+
+    // 2. shared_not_approved -> Continue submits { intent: "check", app }
+    const submitShared = mock(async () => ({ ok: true as const }));
+    const sharedAccess = appAccess({
+      key: "composio-github",
+      displayName: "GitHub",
+      account: "shared",
+      state: "shared_not_approved",
+    });
+
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/apps/")) return botAppResponse(sharedAccess);
+      if (url.includes("/api/me"))
+        return Response.json({ user: { id: "u-1", role: "member" } });
+      if (url.includes("/api/capabilities"))
+        return Response.json({ edition: "team" });
+      return Response.json({});
+    }) as unknown as typeof fetch;
+
+    const sharedView = mount(
+      <AppConnectPauseCard
+        agentId="bot-1"
+        isLatest
+        onSubmitToolOutput={submitShared}
+        part={makePausePart()}
+        runId="run-1"
+      />,
+    );
+    const sharedContinue = await waitFor(() =>
+      sharedView.getByRole("button", { name: "Continue" }),
+    );
+    fireEvent.click(sharedContinue);
+    await waitFor(() => {
+      expect(submitShared).toHaveBeenCalledWith({
+        runId: "run-1",
+        toolCallId: "tc-app-connect-1",
+        output: { intent: "check", app: "composio-github" },
+      });
+    });
+    cleanup();
+
+    // 3. owner-held reconnect -> Continue submits { intent: "check", app }
+    const submitOwnerReconnect = mock(async () => ({ ok: true as const }));
+    const ownerReconnectAccess = appAccess({
+      key: "composio-github",
+      displayName: "GitHub",
+      state: "reconnect",
+      accountHolder: "owner",
+    });
+
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/apps/")) return botAppResponse(ownerReconnectAccess);
+      if (url.includes("/api/me"))
+        return Response.json({ user: { id: "u-1", role: "member" } });
+      if (url.includes("/api/capabilities"))
+        return Response.json({ edition: "team" });
+      return Response.json({});
+    }) as unknown as typeof fetch;
+
+    const ownerView = mount(
+      <AppConnectPauseCard
+        agentId="bot-1"
+        isLatest
+        onSubmitToolOutput={submitOwnerReconnect}
+        part={makePausePart()}
+        runId="run-1"
+      />,
+    );
+    const ownerContinue = await waitFor(() =>
+      ownerView.getByRole("button", { name: "Continue" }),
+    );
+    fireEvent.click(ownerContinue);
+    await waitFor(() => {
+      expect(submitOwnerReconnect).toHaveBeenCalledWith({
+        runId: "run-1",
+        toolCallId: "tc-app-connect-1",
+        output: { intent: "check", app: "composio-github" },
+      });
+    });
+    cleanup();
   });
 
   test("non-admin Request access immediately submits { intent: 'requested', app }", async () => {
@@ -475,6 +622,21 @@ describe("AppConnectPauseCard", () => {
         })}`,
       }),
     ).toBe(false);
+    // M4: safeParseJson wraps non-JSON tool outputs as { raw: "..." }
+    expect(
+      isFoldableToolPart({
+        type: "tool-mcp__composio-github__GITHUB_LIST_ISSUES",
+        toolCallId: "tc-4",
+        state: "output-available",
+        output: {
+          raw: `Refused. ${connectAppRefusal({
+            serverId: "composio-github",
+            title: "GitHub",
+            message: "Connect GitHub first.",
+          })}`,
+        },
+      }),
+    ).toBe(false);
 
     global.fetch = (async () =>
       botAppResponse(
@@ -484,6 +646,37 @@ describe("AppConnectPauseCard", () => {
           state: "ready",
         }),
       )) as unknown as typeof fetch;
+
+    // M4: ToolPartRenderer unwraps { raw: "..." } and renders AppAccessCard
+    const rawWrappedView = mount(
+      <ToolPartRenderer
+        agentId="bot-1"
+        part={{
+          type: `tool-${SHOW_APP_ACCESS_TOOL}`,
+          toolCallId: "tc-raw-1",
+          state: "output-available",
+          input: { app: "composio-github" },
+          output: {
+            raw: connectAppRefusal({
+              serverId: "composio-github",
+              title: "GitHub",
+              agentId: "bot-1",
+              reason: "access",
+              blocked: false,
+              message: "GitHub is ready.",
+            }),
+          },
+        }}
+      />,
+    );
+    await waitFor(() => {
+      expect(
+        rawWrappedView.container.querySelector(
+          '[data-app-access="composio-github"]',
+        ),
+      ).toBeTruthy();
+    });
+    cleanup();
 
     const connectedView = mount(
       <ToolPartRenderer
@@ -527,5 +720,17 @@ describe("AppConnectPauseCard", () => {
 
     // Ensure BroadcastChannel constant is used consistently
     expect(APP_CONNECT_CHANNEL).toBe("supabots-app-connect");
+
+    // M7: non-brokered OAuth return handoff ignores revoked or missing rows
+    expect(shouldCompleteOAuthChatHandoff(false, undefined)).toBe(false);
+    expect(shouldCompleteOAuthChatHandoff(false, { revoked: true })).toBe(
+      false,
+    );
+    expect(shouldCompleteOAuthChatHandoff(true, { revoked: false })).toBe(
+      false,
+    );
+    expect(shouldCompleteOAuthChatHandoff(false, { revoked: false })).toBe(
+      true,
+    );
   });
 });

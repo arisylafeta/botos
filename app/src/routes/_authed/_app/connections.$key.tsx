@@ -97,6 +97,13 @@ export function brokeredFor(server: PluginServer | undefined): boolean {
   );
 }
 
+export function shouldCompleteOAuthChatHandoff(
+  brokered: boolean,
+  connection: { revoked?: boolean } | undefined,
+): boolean {
+  return !brokered && Boolean(connection) && !connection?.revoked;
+}
+
 /** The longest action name this page will repeat back. Real ones are far shorter. */
 const MAX_LANDED_ACTION = 200;
 
@@ -367,7 +374,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
 
   // Notify chat tab when a non-brokered OAuth connection (e.g. Notion/Drive) finishes returning here.
   useEffect(() => {
-    if (brokered || connection === undefined) return;
+    if (!shouldCompleteOAuthChatHandoff(brokered, connection)) return;
     broadcastAppConnected(key);
     if (hasAppConnectPending(key)) {
       clearAppConnectPending(key);

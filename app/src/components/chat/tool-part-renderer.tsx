@@ -148,8 +148,17 @@ function toolNameOf(part: Pick<ToolPartLike, "type">): string {
 }
 
 function connectPromptOf(output: unknown): ConnectPrompt | null {
-  if (typeof output !== "string") return null;
-  const trimmed = output.replace(/^Refused\.\s*/i, "");
+  const text =
+    typeof output === "string"
+      ? output
+      : output &&
+          typeof output === "object" &&
+          !Array.isArray(output) &&
+          typeof (output as { raw?: unknown }).raw === "string"
+        ? (output as { raw: string }).raw
+        : null;
+  if (!text) return null;
+  const trimmed = text.replace(/^Refused\.\s*/i, "");
   return readConnectPrompt(trimmed);
 }
 

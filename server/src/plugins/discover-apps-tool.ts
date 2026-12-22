@@ -71,8 +71,8 @@ function statusFromAccessState(state: AppAccessState): DiscoveredAppStatus {
     case "not_connected":
     case "reconnect":
     case "shared_not_connected":
-    case "shared_not_approved":
       return "needs_connect";
+    case "shared_not_approved":
     case "not_granted":
     case "owner_grantable":
       return "needs_grant";
