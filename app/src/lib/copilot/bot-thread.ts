@@ -1,110 +1,158 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  createConversationThread,
-  getConversationThread,
+  createConversation,
+  getConversation,
 } from "@/lib/api/generated/conversations/conversations";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
+import { type AgentChannel, channelOf } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
-import { newId } from "../new-id";
 
 /**
- * The thread the direct Bot chat talks in.
+ * The direct channel the `/bot` screen talks in.
  *
- * Two things it has to be. Minted by this deployment, so the conversation says where it came from
- * in a project that may hold more than one. And the same one tomorrow, because a chat that takes a
- * new thread on every load has no history to come back to.
+ * Unlike a bare minted thread ID (which has no `channels` row and no
+ * `intelligence_channel_mappings` row, so `/api/chat/:threadId` returns 404 and attachments have
+ * nowhere to upload), `/bot` backs every Bot conversation with a real direct channel created via
+ * `POST /api/v2/organizations/:organizationId/conversations`.
  *
- * Kept per Bot: the chat is bound to one Bot at a time, and two Bots sharing a thread would read
- * each other's conversation.
- *
- * "Tomorrow" is a promise this module cannot keep on its own, though. The id survives in
- * `localStorage` forever, but Intelligence is free to forget the thread behind it — expiry,
- * environment reset, a wiped dev database. Remembering an id nobody upstream recognises does not
- * fail loudly: every send just opens a new, empty thread under the old id, and the chat answers as
- * if nothing had ever been said, with no error on screen to explain why. So before this hook hands
- * out a remembered id, it asks Intelligence whether that id still means something, and only keeps
- * pretending the history is there when the answer says it is.
+ * Kept per Bot in `localStorage` as `{ channelId, threadId }`, and verified with
+ * `GET /api/v2/organizations/:organizationId/conversations/:channelId` on mount so a deleted or
+ * inaccessible channel is transparently replaced with a fresh one. Legacy bare thread-id strings
+ * stored by earlier builds fail parsing and are replaced immediately.
  */
 
 const KEY = "openbot.bot-thread";
+
+export type RememberedBotChannel = {
+  channelId: string;
+  threadId: string;
+};
 
 /** The one place the storage key is built, so the getter and the setter can never drift apart. */
 export function botThreadKey(agentId: string): string {
   return `${KEY}.${agentId}`;
 }
 
-function remembered(agentId: string): string | null {
+/**
+ * Parse a stored direct-channel record.
+ *
+ * Returns `null` for empty values, malformed JSON, or legacy bare thread-id strings so callers
+ * always upgrade to a real channel carrying both `channelId` and `threadId`.
+ */
+export function parseRememberedBotChannel(
+  raw: string | null,
+): RememberedBotChannel | null {
+  if (!raw) return null;
   try {
-    return window.localStorage.getItem(botThreadKey(agentId));
-  } catch {
-    // Storage can be unavailable or full. A thread for this visit is better than no chat at all.
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      typeof (parsed as { channelId?: unknown }).channelId === "string" &&
+      typeof (parsed as { threadId?: unknown }).threadId === "string"
+    ) {
+      const channelId = (parsed as { channelId: string }).channelId.trim();
+      const threadId = (parsed as { threadId: string }).threadId.trim();
+      if (channelId && threadId) return { channelId, threadId };
+    }
     return null;
-  }
-}
-
-function remember(agentId: string, threadId: string): void {
-  try {
-    window.localStorage.setItem(botThreadKey(agentId), threadId);
-  } catch {
-    // As above: the conversation still works, it just will not be here next time.
-  }
-}
-
-/** A thread's id, and the id live updates about it carry when the server said one. */
-type Minted = { threadId: string; liveThreadId: string | undefined };
-
-async function mint(): Promise<Minted | null> {
-  try {
-    const made = await createConversationThread(organizationId(), {
-      "Idempotency-Key": idempotencyKey(),
-    });
-    return typeof made.threadId === "string"
-      ? { threadId: made.threadId, liveThreadId: liveIdOf(made) }
-      : null;
   } catch {
     return null;
   }
 }
 
-/** The id live updates carry for a thread, when the answer about it names one. */
-function liveIdOf(answer: { liveThreadId?: unknown }): string | undefined {
-  return typeof answer.liveThreadId === "string" && answer.liveThreadId
-    ? answer.liveThreadId
-    : undefined;
+function readRemembered(agentId: string): RememberedBotChannel | null {
+  try {
+    return parseRememberedBotChannel(
+      window.localStorage.getItem(botThreadKey(agentId)),
+    );
+  } catch {
+    // Storage can be unavailable or full. A channel for this visit is better than no chat at all.
+    return null;
+  }
+}
+
+function writeRemembered(agentId: string, channel: AgentChannel): void {
+  try {
+    const record: RememberedBotChannel = {
+      channelId: channel.id,
+      threadId: channel.threadId,
+    };
+    window.localStorage.setItem(botThreadKey(agentId), JSON.stringify(record));
+  } catch {
+    // As above: the conversation still works, it just will not be remembered next time.
+  }
+}
+
+function isValidChannel(value: unknown): value is AgentChannel {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<AgentChannel>;
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    typeof candidate.threadId === "string" &&
+    candidate.threadId.length > 0 &&
+    Array.isArray(candidate.agentIds)
+  );
+}
+
+async function createDirectChannel(
+  agentId: string,
+): Promise<AgentChannel | null> {
+  try {
+    const made = await createConversation(
+      organizationId(),
+      { botIds: [agentId] },
+      { "Idempotency-Key": idempotencyKey() },
+      { fallback: "Couldn't start a conversation." },
+    );
+    if (!made?.conversation) return null;
+    const channel = channelOf(made.conversation);
+    return isValidChannel(channel) ? channel : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Whether Intelligence still has a remembered thread, and whether the question could even be put
- * to it. Those are separate facts: a 404 on this route means no reader is configured on this
- * deployment at all, which says nothing about the thread and must not be read as bad news, while a
- * 400 or a 502 (or the request simply throwing) means the question was asked and failed to get a
- * clean answer.
+ * Verify a remembered direct channel still exists, is active, and belongs solely to `agentId`.
+ *
+ * 400/403/404 mean the channel is invalid, inaccessible, or gone and can safely be replaced with a
+ * fresh direct channel. Transient failures (5xx/network errors) return `known: undefined` and
+ * `unavailable: true` so we keep the remembered channel instead of discarding a real conversation.
  */
-async function checkKnown(threadId: string): Promise<{
+async function verifyChannel(
+  agentId: string,
+  channelId: string,
+): Promise<{
+  channel?: AgentChannel;
   known: boolean | undefined;
   unavailable: boolean;
-  liveThreadId?: string;
 }> {
   try {
-    const status = await getConversationThread(organizationId(), threadId);
-    if (typeof status.known !== "boolean") {
-      // An answer that does not carry the shape this hook asked for is not an answer either.
+    const response = await getConversation(organizationId(), channelId);
+    if (!response?.conversation) {
       return { known: undefined, unavailable: true };
     }
-    return {
-      known: status.known,
-      unavailable: false,
-      liveThreadId: liveIdOf(status),
-    };
+    const channel = channelOf(response.conversation);
+    if (!isValidChannel(channel)) {
+      return { known: undefined, unavailable: true };
+    }
+    const matchesAgent =
+      channel.agentIds.length === 1 &&
+      channel.agentIds[0] === agentId &&
+      channel.active;
+    if (!matchesAgent) {
+      return { known: false, unavailable: false };
+    }
+    return { channel, known: true, unavailable: false };
   } catch (error) {
-    // Not found is this deployment having no way to check, which is what an unconfigured reader
-    // looks like. Behave exactly as this hook did before the check existed: nothing was learned,
-    // nothing changes.
-    if (error instanceof ClientError && error.status === 404)
-      return { known: undefined, unavailable: false };
-    // A 400 means the remembered id was not even a plausible thread id; a 502 means the check
-    // itself failed to reach Intelligence. Either way there is no clean answer, and the safer
-    // read is "unknown" rather than "gone" — see threadToUse for why.
+    if (
+      error instanceof ClientError &&
+      (error.status === 400 || error.status === 403 || error.status === 404)
+    ) {
+      return { known: false, unavailable: false };
+    }
     return { known: undefined, unavailable: true };
   }
 }
@@ -112,14 +160,9 @@ async function checkKnown(threadId: string): Promise<{
 /**
  * Whether to keep the remembered thread id or start over, given what the check above learned.
  *
- * The two ways of not keeping it are not the same mistake. `known: false` is Intelligence saying,
- * plainly, that it has never heard of this id — replacing it loses nothing, because there was
- * never anything there to lose, and keeping it would only mean sending every message into a thread
- * that quietly reopens empty. `known: undefined` is the opposite kind of ignorance: the check
- * failed to get an answer at all, and discarding somebody's conversation on the strength of a
- * network blip is the worse mistake of the two. So only a provable "no" moves this to `"fresh"`;
- * an inconclusive check keeps what was remembered. No remembered id to keep is its own case: with
- * nothing to protect, there is nothing the check could have told us that would change the outcome.
+ * Only a provable "no" (`known: false`) replaces a remembered conversation; an inconclusive check
+ * (`known: undefined`) keeps what was remembered so a transient blip never discards real history.
+ * With nothing remembered, every outcome starts fresh.
  */
 export function threadToUse(input: {
   remembered: string | null;
@@ -130,94 +173,115 @@ export function threadToUse(input: {
 }
 
 export type BotThread = {
-  /** `undefined` until it is known, which is not the same as absent: rendering the chat before
-   * then would let it mint an id of its own, and that is the one this deployment would then be
-   * stuck with. */
+  /** The resolved direct channel, or `undefined` until loaded or when creation failed. */
+  channel: AgentChannel | undefined;
+  /** Convenience alias for `channel?.id`, passed to `<Composer channelId={...} />` for uploads. */
+  channelId: string | undefined;
+  /** The channel's thread id, or `undefined` until resolved. */
   threadId: string | undefined;
-  /**
-   * The id live updates about this thread carry, when the server has said what it is. It is the
-   * thread's own id in the organization `default`. Unknown, the chat listens for its own id, as
-   * it always has (lib/copilot/live-thread-updates.ts).
-   */
+  /** Kept for compatibility with live-thread callers; unused for `/api/chat/:threadId` channels. */
   liveThreadId: string | undefined;
   /**
-   * `"unavailable"` means the check that guards a remembered thread failed to get a clean answer,
-   * so this render is going ahead on a thread id that history may or may not still exist for and
-   * nobody can currently say which. `"ready"` covers every case where that question was either
-   * answered or never needed asking.
+   * `"unavailable"` means verifying a remembered channel hit a transient failure, so this render
+   * keeps the remembered channel while letting the user know earlier history couldn't be confirmed.
    */
   history: "ready" | "unavailable";
-  /** Mints a fresh thread and starts using it from now on, independent of whatever was
-   * remembered. */
+  /** Non-null when no direct channel could be created for this Bot. */
+  error: string | null;
+  /** True while a retry or explicit creation request is in flight. */
+  retrying: boolean;
+  /** Creates a fresh direct channel for this Bot and switches to it. */
   startNew: () => void;
 };
 
+export type UseBotThreadOptions = {
+  /** Called after a new direct channel is created so callers can refresh the channel list cache. */
+  onChannelCreated?: () => void;
+};
+
+const START_ERROR = "Couldn't start a conversation.";
+
 /**
- * The thread the direct Bot chat talks in, resolved once per `agentId` and re-verified on every
- * mount rather than trusted forever — see the module doc for why a remembered id can go stale.
+ * Resolves and remembers a real direct channel for `/bot` per `agentId`.
  */
-export function useBotThread(agentId: string): BotThread {
-  const [threadId, setThreadId] = useState<string | undefined>(undefined);
-  const [liveThreadId, setLiveThreadId] = useState<string | undefined>(
-    undefined,
-  );
+export function useBotThread(
+  agentId: string,
+  options?: UseBotThreadOptions,
+): BotThread {
+  const [channel, setChannel] = useState<AgentChannel | undefined>(undefined);
   const [history, setHistory] = useState<"ready" | "unavailable">("ready");
-  // Mirrors the effect's own `current` flag so `startNew` — which runs from an event handler, not
-  // from the effect — can tell whether it is still safe to touch state: the agent may have changed
-  // or the component may have unmounted while its mint was in flight.
-  const mountedRef = useRef(true);
-  // Shared between the effect's own resolution mint and `startNew`'s mint so the two can never
-  // race each other into two POST /mint calls fighting over the same localStorage slot.
-  const mintingRef = useRef(false);
-  // Set once `startNew` has taken over, so the mount-time check that is still in flight does not
-  // then overwrite the fresh thread with the remembered one. `checkKnown` is a read, not a mint, so
-  // `mintingRef` is clear while it runs and would not have stopped `startNew` starting during it.
+  const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const onChannelCreatedRef = useRef(options?.onChannelCreated);
+  onChannelCreatedRef.current = options?.onChannelCreated;
+
+  // Monotonic generation counter guards against stale async resolutions after agent switches or unmount.
+  const generationRef = useRef(0);
+  // Tracks which generation currently has a channel creation request in flight.
+  const creatingGenRef = useRef<number | null>(null);
+  // Set once `startNew` has adopted a new channel so an in-flight mount check cannot overwrite it.
   const startedNewRef = useRef(false);
+  // Mirrors whether a channel is currently active for this generation so a failed `startNew`
+  // leaves an open conversation intact instead of blanking the screen.
+  const hasChannelRef = useRef(false);
 
   useEffect(() => {
-    let current = true;
-    mountedRef.current = true;
-    // A new agent resolves from scratch, so any earlier `startNew` no longer speaks for this one.
+    const gen = generationRef.current + 1;
+    generationRef.current = gen;
+    creatingGenRef.current = null;
     startedNewRef.current = false;
-    setThreadId(undefined);
-    setLiveThreadId(undefined);
+    hasChannelRef.current = false;
+    setChannel(undefined);
     setHistory("ready");
+    setError(null);
+    setRetrying(false);
 
     const adoptFresh = () => {
-      mintingRef.current = true;
-      void mint().then((minted) => {
-        mintingRef.current = false;
-        if (!current) return;
-        // Falling back to one made here keeps the chat working when the deployment cannot be
-        // asked; it is simply a thread nothing can later attribute.
-        const next = minted?.threadId ?? newId();
-        if (minted) remember(agentId, minted.threadId);
-        // Together with the thread, so the chat never listens for one thread under another's id.
-        setLiveThreadId(minted?.liveThreadId);
-        setThreadId(next);
+      creatingGenRef.current = gen;
+      void createDirectChannel(agentId).then((created) => {
+        if (creatingGenRef.current === gen) creatingGenRef.current = null;
+        if (generationRef.current !== gen) return;
+        if (!created) {
+          setChannel(undefined);
+          hasChannelRef.current = false;
+          setHistory("ready");
+          setError(START_ERROR);
+          return;
+        }
+        writeRemembered(agentId, created);
+        hasChannelRef.current = true;
+        setChannel(created);
         setHistory("ready");
+        setError(null);
+        onChannelCreatedRef.current?.();
       });
     };
 
-    const existing = remembered(agentId);
+    const existing = readRemembered(agentId);
     if (!existing) {
-      // Nothing remembered means nothing the check could protect — minting straight away is both
-      // faster and exactly as safe as asking Intelligence about an id that was never assigned.
       adoptFresh();
     } else {
-      void checkKnown(existing).then((outcome) => {
-        // `startedNewRef` as well as `current`: the agent may have changed (which `current` catches),
-        // or the person may have pressed New chat while this check was in flight, and a check about
-        // the thread they just left must not put it back.
-        if (!current || startedNewRef.current) return;
+      void verifyChannel(agentId, existing.channelId).then((outcome) => {
+        if (generationRef.current !== gen || startedNewRef.current) return;
         const decision = threadToUse({
-          remembered: existing,
+          remembered: existing.channelId,
           known: outcome.known,
         });
         if (decision === "remembered") {
-          setLiveThreadId(outcome.liveThreadId);
-          setThreadId(existing);
+          const resolved: AgentChannel = outcome.channel ?? {
+            id: existing.channelId,
+            name: "",
+            agentIds: [agentId],
+            threadId: existing.threadId,
+            active: true,
+            lastMessageAt: null,
+          };
+          if (outcome.channel) writeRemembered(agentId, outcome.channel);
+          hasChannelRef.current = true;
+          setChannel(resolved);
           setHistory(outcome.unavailable ? "unavailable" : "ready");
+          setError(null);
         } else {
           adoptFresh();
         }
@@ -225,41 +289,42 @@ export function useBotThread(agentId: string): BotThread {
     }
 
     return () => {
-      current = false;
-      mountedRef.current = false;
+      generationRef.current += 1;
+      creatingGenRef.current = null;
     };
   }, [agentId]);
 
   const startNew = useCallback(() => {
-    if (mintingRef.current) return;
-    mintingRef.current = true;
-    void mint().then((minted) => {
-      mintingRef.current = false;
-      if (!mountedRef.current) return;
-      // Leaving the current thread alone here matters: a person pressing "New chat" should never
-      // end up worse off — mid-conversation and suddenly unable to send — than before they pressed
-      // it.
-      if (!minted) return;
-      /*
-       * Latched here rather than at the press, and the difference is a blank screen.
-       *
-       * Set on the press, a mint that then fails leaves the mount-time check disarmed with nothing
-       * having replaced the thread: `bot.tsx` renders the chat only when there is one, so the person
-       * is left looking at an empty pane with no message and no way back but a reload. Set here, a
-       * failed mint disarms nothing and the remembered thread is still restored.
-       *
-       * This is not a weaker guard. Assignment and the check below both run to completion on one
-       * thread, so a `checkKnown` that resolves after this sees it, and one that resolves before it
-       * has already restored a thread that this line is about to replace — which is what the person
-       * asked for.
-       */
+    const gen = generationRef.current;
+    if (creatingGenRef.current === gen) return;
+    creatingGenRef.current = gen;
+    if (!hasChannelRef.current) setRetrying(true);
+    void createDirectChannel(agentId).then((created) => {
+      if (creatingGenRef.current === gen) creatingGenRef.current = null;
+      if (generationRef.current !== gen) return;
+      setRetrying(false);
+      if (!created) {
+        if (!hasChannelRef.current) setError(START_ERROR);
+        return;
+      }
       startedNewRef.current = true;
-      remember(agentId, minted.threadId);
-      setLiveThreadId(minted.liveThreadId);
-      setThreadId(minted.threadId);
+      writeRemembered(agentId, created);
+      hasChannelRef.current = true;
+      setChannel(created);
       setHistory("ready");
+      setError(null);
+      onChannelCreatedRef.current?.();
     });
   }, [agentId]);
 
-  return { threadId, liveThreadId, history, startNew };
+  return {
+    channel,
+    channelId: channel?.id,
+    threadId: channel?.threadId,
+    liveThreadId: undefined,
+    history,
+    error,
+    retrying,
+    startNew,
+  };
 }
