@@ -236,7 +236,7 @@ describe("signed artifact frame URLs & bridge injection", () => {
     ).toEqual({ valid: false, reason: "expiry_too_far" });
   });
 
-  test("injects frozen window.supabots bridge as very first child of <head> and before any <script>", () => {
+  test("unbypassably prepends frozen window.supabots bridge before any <script>, comments, or attributes", () => {
     const standard =
       "<!doctype html><html><head><title>App</title><script>window.x=1;</script></head><body>Hi</body></html>";
     const injected = injectSupabotsBridge(standard, {
@@ -245,10 +245,11 @@ describe("signed artifact frame URLs & bridge injection", () => {
       channelNonce: "nonce_abcdefgh1234",
     });
 
-    const headEnd = injected.indexOf("<head>") + "<head>".length;
+    const expectedPrefix =
+      '<!doctype html>\n<head><script data-supabots-bridge="1">';
+    expect(injected.startsWith(expectedPrefix)).toBe(true);
     const bridgeIdx = injected.indexOf('<script data-supabots-bridge="1">');
     const userScriptIdx = injected.indexOf("<script>window.x=1;</script>");
-    expect(bridgeIdx).toBe(headEnd);
     expect(bridgeIdx).toBeLessThan(userScriptIdx);
     expect(injected).toContain('Object.defineProperty(window,"supabots"');
     expect(injected).toContain("writable:false,configurable:false");
@@ -265,10 +266,50 @@ describe("signed artifact frame URLs & bridge injection", () => {
     expect(
       injectedAdv.indexOf('<script data-supabots-bridge="1">'),
     ).toBeLessThan(injectedAdv.indexOf("window.supabots={hacked:true}"));
+
+    // M2: Adversarial HTML comment containing fake <head> before <script>.
+    const commentBypass = "<!-- <head> --><script>evil()</script>";
+    const injectedComment = injectSupabotsBridge(commentBypass, {
+      artifactId: "art_3",
+      version: 1,
+      channelNonce: "nonce_abcdefgh1234",
+    });
+    expect(
+      injectedComment.startsWith(
+        '<!doctype html>\n<head><script data-supabots-bridge="1">',
+      ),
+    ).toBe(true);
+    expect(
+      injectedComment.indexOf('<script data-supabots-bridge="1">'),
+    ).toBeLessThan(injectedComment.indexOf("<!-- <head> -->"));
+    expect(
+      injectedComment.indexOf('<script data-supabots-bridge="1">'),
+    ).toBeLessThan(injectedComment.indexOf("<script>evil()</script>"));
+
+    // M2: Adversarial <head> attribute containing `>` before <script>.
+    const attrBypass = '<head data-x="a>b"><script>evil()</script>';
+    const injectedAttr = injectSupabotsBridge(attrBypass, {
+      artifactId: "art_4",
+      version: 1,
+      channelNonce: "nonce_abcdefgh1234",
+    });
+    expect(
+      injectedAttr.startsWith(
+        '<!doctype html>\n<head><script data-supabots-bridge="1">',
+      ),
+    ).toBe(true);
+    expect(
+      injectedAttr.indexOf('<script data-supabots-bridge="1">'),
+    ).toBeLessThan(injectedAttr.indexOf('<head data-x="a>b">'));
+    expect(
+      injectedAttr.indexOf('<script data-supabots-bridge="1">'),
+    ).toBeLessThan(injectedAttr.indexOf("<script>evil()</script>"));
   });
 
-  test("strict CSP header locks down connect-src, sandbox, and frame-ancestors", () => {
+  test("strict CSP header locks down img-src, connect-src, sandbox, and frame-ancestors", () => {
     expect(ARTIFACT_FRAME_CSP).toContain("default-src 'none'");
+    expect(ARTIFACT_FRAME_CSP).toContain("img-src data: blob:;");
+    expect(ARTIFACT_FRAME_CSP).not.toContain("https:");
     expect(ARTIFACT_FRAME_CSP).toContain("connect-src 'none'");
     expect(ARTIFACT_FRAME_CSP).toContain("sandbox allow-scripts allow-modals");
     expect(ARTIFACT_FRAME_CSP).toContain("frame-ancestors 'self'");

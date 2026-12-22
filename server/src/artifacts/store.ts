@@ -1714,8 +1714,28 @@ export function createArtifactStore(database: Database): ArtifactStore {
             createdAt: now,
             updatedAt: now,
           })
+          .onConflictDoNothing()
           .returning();
-        if (!created) throw new Error("Failed to insert artifact record.");
+        if (!created) {
+          const [existing] = await tx
+            .select()
+            .from(artifactRecords)
+            .where(
+              and(
+                eq(artifactRecords.id, recordId),
+                eq(artifactRecords.artifactId, artifactId),
+                eq(artifactRecords.collectionName, collectionName),
+              ),
+            )
+            .limit(1);
+          if (!existing) {
+            throw new Error("Failed to insert artifact record.");
+          }
+          throw new ArtifactConflictError(
+            `Record "${recordId}" already exists in collection "${collectionName}".`,
+            toRecordRow(existing),
+          );
+        }
         return toRecordRow(created);
       });
     },
@@ -1753,6 +1773,7 @@ export function createArtifactStore(database: Database): ArtifactStore {
               eq(artifactRecords.collectionName, collectionName),
             ),
           )
+          .for("update")
           .limit(1);
         if (!existing) {
           throw new ArtifactNotFoundError("Record not found.");

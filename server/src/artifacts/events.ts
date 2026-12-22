@@ -45,6 +45,10 @@ export type ArtifactEvent =
       updatedAt: string;
     }
   | {
+      type: "artifact.deleted";
+      artifactId: string;
+    }
+  | {
       type: "artifact.error";
       artifactId: string;
       error: ArtifactRuntimeError;

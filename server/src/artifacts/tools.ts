@@ -174,13 +174,18 @@ function formatToolError(error: unknown): {
   ok: false;
   error: string;
   current?: unknown;
+  untrusted?: string;
 } {
   if (error instanceof ArtifactConflictError) {
-    return {
-      ok: false,
-      error: error.message,
-      current: error.current,
-    };
+    return withUntrustedNotice(
+      {
+        ok: false as const,
+        error: error.message,
+        current: error.current,
+      },
+      "artifact database",
+      ["current"],
+    );
   }
   return {
     ok: false,
@@ -332,18 +337,22 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
           if (!artifact) {
             return { ok: false, error: "Artifact not found." };
           }
-          return {
-            ok: true,
-            artifactId: artifact.id,
-            kind: artifact.kind,
-            title: artifact.title,
-            visibility: artifact.visibility,
-            version: artifact.version,
-            latestVersion: artifact.latestVersion,
-            stateRevision: artifact.stateRevision,
-            sourceText: artifact.sourceText,
-            collections: artifact.collections,
-          };
+          return withUntrustedNotice(
+            {
+              ok: true,
+              artifactId: artifact.id,
+              kind: artifact.kind,
+              title: artifact.title,
+              visibility: artifact.visibility,
+              version: artifact.version,
+              latestVersion: artifact.latestVersion,
+              stateRevision: artifact.stateRevision,
+              sourceText: artifact.sourceText,
+              collections: artifact.collections,
+            },
+            "artifact content",
+            ["title", "sourceText", "collections"],
+          );
         } catch (error) {
           return formatToolError(error);
         }
@@ -377,12 +386,16 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
             if (!artifact) {
               return { ok: false, error: "Artifact not found." };
             }
-            return {
-              ok: true,
-              artifactId: artifact.id,
-              state: artifact.state,
-              revision: artifact.stateRevision,
-            };
+            return withUntrustedNotice(
+              {
+                ok: true,
+                artifactId: artifact.id,
+                state: artifact.state,
+                revision: artifact.stateRevision,
+              },
+              "artifact state",
+              ["state"],
+            );
           }
 
           if (!parsed.data.patch) {
@@ -411,14 +424,18 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
               state: result.state,
             });
           }
-          return {
-            ok: true,
-            artifactId: parsed.data.artifactId,
-            state: result.state,
-            revision: result.revision,
-            batchId: result.batchId,
-            deduplicated: result.deduplicated,
-          };
+          return withUntrustedNotice(
+            {
+              ok: true,
+              artifactId: parsed.data.artifactId,
+              state: result.state,
+              revision: result.revision,
+              batchId: result.batchId,
+              deduplicated: result.deduplicated,
+            },
+            "artifact state",
+            ["state"],
+          );
         } catch (error) {
           return formatToolError(error);
         }
@@ -470,7 +487,11 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
                 artifactId: d.artifactId,
                 collection,
               });
-              return { ok: true, collection };
+              return withUntrustedNotice(
+                { ok: true, collection },
+                "artifact database",
+                ["collection"],
+              );
             }
 
             case "list": {
@@ -488,7 +509,11 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
                   ...(d.cursor !== undefined ? { cursor: d.cursor } : {}),
                 },
               );
-              return { ok: true, ...result };
+              return withUntrustedNotice(
+                { ok: true, ...result },
+                "artifact database",
+                ["records"],
+              );
             }
 
             case "insert": {
@@ -510,7 +535,11 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
                 collectionName: d.collection,
                 record,
               });
-              return { ok: true, record };
+              return withUntrustedNotice(
+                { ok: true, record },
+                "artifact database",
+                ["record"],
+              );
             }
 
             case "update": {
@@ -546,7 +575,11 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
                 collectionName: d.collection,
                 record,
               });
-              return { ok: true, record };
+              return withUntrustedNotice(
+                { ok: true, record },
+                "artifact database",
+                ["record"],
+              );
             }
 
             case "delete": {

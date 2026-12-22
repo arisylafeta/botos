@@ -685,18 +685,18 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
     }
   });
 
-  // GET /api/artifacts/:id/events (Live SSE stream: 8s `: ping`, 32-subscriber cap)
+  // GET /api/artifacts/:id/events (Live SSE stream: 8s `: ping`, 32-subscriber cap, live ACL revocation)
   app.get("/:id/events", async (context) => {
     const artifactId = context.req.param("id");
-    const artifact = await deps.store.getArtifact(scopeOf(context), artifactId);
-    if (!artifact) {
-      return context.json({ error: "Artifact not found." }, 404);
-    }
+    const scope = scopeOf(context);
+    const MAX_PENDING_SSE_FRAMES = 64;
 
     let closed = false;
     let pingTimer: ReturnType<typeof setInterval> | undefined;
     let controllerRef: ReadableStreamDefaultController<Uint8Array> | null =
       null;
+    let ownerUserId: string | null = null;
+    const preSnapshotEvents: ArtifactEvent[] = [];
     const queued: Uint8Array[] = [];
     let unsubscribe = () => {};
     const signal = context.req.raw.signal;
@@ -715,11 +715,48 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
       controllerRef = null;
     };
 
+    const isRevokedEvent = (event: ArtifactEvent): boolean => {
+      if (event.type === "artifact.deleted") return true;
+      if (
+        event.type === "artifact.updated" &&
+        event.visibility === "private" &&
+        ownerUserId !== null &&
+        scope.actorUserId !== ownerUserId
+      ) {
+        return true;
+      }
+      return false;
+    };
+
     const enqueueEvent = (event: ArtifactEvent) => {
       if (closed) return;
+      // Buffer events arriving while the initial ACL/snapshot lookup is still in flight.
+      if (ownerUserId === null) {
+        if (preSnapshotEvents.length >= MAX_PENDING_SSE_FRAMES) {
+          cleanup();
+          return;
+        }
+        preSnapshotEvents.push(event);
+        return;
+      }
+      if (isRevokedEvent(event)) {
+        cleanup();
+        return;
+      }
       const frame = sseEncoder.encode(`data: ${JSON.stringify(event)}\n\n`);
       if (!controllerRef) {
+        if (queued.length >= MAX_PENDING_SSE_FRAMES) {
+          cleanup();
+          return;
+        }
         queued.push(frame);
+        return;
+      }
+      if (
+        controllerRef.desiredSize !== null &&
+        controllerRef.desiredSize <= 0
+      ) {
+        cleanup();
         return;
       }
       try {
@@ -729,52 +766,99 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
       }
     };
 
+    // Subscribe BEFORE reading the snapshot to eliminate the subscribe/read race window.
     try {
       unsubscribe = deps.events.subscribe(artifactId, enqueueEvent);
     } catch (error) {
       return handleArtifactError(context, error);
     }
 
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controllerRef = controller;
-        enqueueEvent({
-          type: "artifact.connected",
-          artifactId,
-          latestVersion: artifact.latestVersion,
-          revision: artifact.stateRevision,
-        });
+    let artifact: Awaited<ReturnType<ArtifactStore["getArtifact"]>>;
+    try {
+      artifact = await deps.store.getArtifact(scope, artifactId);
+    } catch (error) {
+      cleanup();
+      return handleArtifactError(context, error);
+    }
+    if (!artifact) {
+      cleanup();
+      return context.json({ error: "Artifact not found." }, 404);
+    }
 
-        for (const frame of queued.splice(0)) {
-          if (closed) return;
+    ownerUserId = artifact.ownerUserId;
+    for (const buffered of preSnapshotEvents.splice(0)) {
+      if (isRevokedEvent(buffered)) {
+        cleanup();
+        return context.json({ error: "Artifact not found." }, 404);
+      }
+      enqueueEvent(buffered);
+    }
+
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          controllerRef = controller;
+          const connectedFrame = sseEncoder.encode(
+            `data: ${JSON.stringify({
+              type: "artifact.connected",
+              artifactId,
+              latestVersion: artifact.latestVersion,
+              revision: artifact.stateRevision,
+            })}\n\n`,
+          );
           try {
-            controller.enqueue(frame);
+            controller.enqueue(connectedFrame);
           } catch {
             cleanup();
             return;
           }
-        }
 
-        if (closed || signal.aborted) {
-          cleanup();
-          return;
-        }
-
-        pingTimer = setInterval(() => {
-          if (closed) return;
-          try {
-            controller.enqueue(sseEncoder.encode(": ping\n\n"));
-          } catch {
-            cleanup();
+          for (const frame of queued.splice(0)) {
+            if (closed) return;
+            if (
+              controller.desiredSize !== null &&
+              controller.desiredSize <= 0
+            ) {
+              cleanup();
+              return;
+            }
+            try {
+              controller.enqueue(frame);
+            } catch {
+              cleanup();
+              return;
+            }
           }
-        }, keepaliveMs);
 
-        signal.addEventListener("abort", cleanup, { once: true });
+          if (closed || signal.aborted) {
+            cleanup();
+            return;
+          }
+
+          pingTimer = setInterval(() => {
+            if (closed) return;
+            if (
+              controller.desiredSize !== null &&
+              controller.desiredSize <= 0
+            ) {
+              cleanup();
+              return;
+            }
+            try {
+              controller.enqueue(sseEncoder.encode(": ping\n\n"));
+            } catch {
+              cleanup();
+            }
+          }, keepaliveMs);
+
+          signal.addEventListener("abort", cleanup, { once: true });
+        },
+        cancel() {
+          cleanup();
+        },
       },
-      cancel() {
-        cleanup();
-      },
-    });
+      new CountQueuingStrategy({ highWaterMark: MAX_PENDING_SSE_FRAMES }),
+    );
 
     return new Response(stream, {
       status: 200,

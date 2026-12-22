@@ -14,7 +14,7 @@ export const DEFAULT_FRAME_TTL_SECONDS = 5 * 60; // 5 minutes
 export const FRAME_NONCE_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 export const ARTIFACT_FRAME_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-modals; frame-ancestors 'self'";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-modals; frame-ancestors 'self'";
 
 export const ARTIFACT_FRAME_HEADERS: Readonly<Record<string, string>> = {
   "Content-Type": "text/html; charset=utf-8",
@@ -275,14 +275,12 @@ post({type:"supabots.ready",artifactId:CFG.artifactId,version:CFG.version});
 }
 
 const LEADING_DOCTYPE_RE = /^\uFEFF?\s*(<!doctype\s[^>]*>)/i;
-const HEAD_OPEN_RE = /<head(?:\s[^>]*)?>/i;
-const HTML_OPEN_RE = /<html(?:\s[^>]*)?>/i;
-const SCRIPT_TAG_RE = /<script\b/i;
 
 /**
- * Injects the frozen `window.supabots` bridge script as the very first child of `<head>`
- * (after `<!doctype html>` if present), guaranteeing no untrusted `<script>` in the document
- * can ever execute before `window.supabots` is frozen.
+ * Unbypassably prepends the frozen `window.supabots` bridge script inside `<head>` immediately
+ * after the optional leading `<!doctype ...>` declaration (HTML5 parsers merge any subsequent
+ * `<html>` / `<head>` tags cleanly), so no comment, attribute, or `<script>` in untrusted widget
+ * markup can ever execute before `window.supabots` is frozen.
  */
 export function injectSupabotsBridge(
   sourceHtml: string,
@@ -295,24 +293,5 @@ export function injectSupabotsBridge(
     ? sourceHtml.slice(doctypeMatch[0].length)
     : sourceHtml;
 
-  const headMatch = HEAD_OPEN_RE.exec(rest);
-  const scriptMatch = SCRIPT_TAG_RE.exec(rest);
-  const firstScriptIdx = scriptMatch
-    ? scriptMatch.index
-    : Number.POSITIVE_INFINITY;
-
-  // Safe to inject right inside <head> ONLY when <head> precedes any <script> tag.
-  if (headMatch && headMatch.index < firstScriptIdx) {
-    const insertAt = headMatch.index + headMatch[0].length;
-    return `${prefix}${rest.slice(0, insertAt)}${bridgeTag}${rest.slice(insertAt)}`;
-  }
-
-  const htmlMatch = HTML_OPEN_RE.exec(rest);
-  if (htmlMatch && htmlMatch.index < firstScriptIdx) {
-    const insertAt = htmlMatch.index + htmlMatch[0].length;
-    return `${prefix}${rest.slice(0, insertAt)}<head>${bridgeTag}</head>${rest.slice(insertAt)}`;
-  }
-
-  // Fragment or adversarial markup with <script> before <head>: wrap/prepend bridge first.
-  return `${prefix}<head>${bridgeTag}</head>${rest}`;
+  return `${prefix}<head>${bridgeTag}${rest}`;
 }

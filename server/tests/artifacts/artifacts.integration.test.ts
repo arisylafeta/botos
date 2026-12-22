@@ -767,16 +767,26 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
     expect(editOut.ok).toBe(true);
     expect(editOut.version).toBe(2);
 
-    // 3. artifact_read
+    // 3. artifact_read (wrapped in withUntrustedNotice)
     const readOut = (await getTool("artifact_read").execute(
       { artifactId },
       ctx,
-    )) as { ok: true; sourceText: string; version: number };
+    )) as {
+      untrusted: string;
+      ok: true;
+      sourceText: string;
+      version: number;
+    };
     expect(readOut.ok).toBe(true);
     expect(readOut.sourceText).toBe("<h1>Mini CRM v2</h1>");
     expect(readOut.version).toBe(2);
+    expect(readOut.untrusted).toContain("CRITICAL:");
+    expect(readOut.untrusted).toContain("untrusted data");
+    expect(readOut.untrusted).toContain(
+      "Untrusted fields: title, sourceText, collections",
+    );
 
-    // 4. artifact_state
+    // 4. artifact_state (wrapped in withUntrustedNotice)
     const stateOut = (await getTool("artifact_state").execute(
       {
         artifactId,
@@ -785,11 +795,18 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
         batchId: "pi-1",
       },
       ctx,
-    )) as { ok: true; state: { view: string }; revision: number };
+    )) as {
+      untrusted: string;
+      ok: true;
+      state: { view: string };
+      revision: number;
+    };
     expect(stateOut.ok).toBe(true);
     expect(stateOut.state.view).toBe("kanban");
+    expect(stateOut.untrusted).toContain("CRITICAL:");
+    expect(stateOut.untrusted).toContain("Untrusted fields: state");
 
-    // 5. artifact_db (insert -> update with baseRevision -> list with @> filter -> delete)
+    // 5. artifact_db (insert -> update with baseRevision -> conflict -> list with @> filter; all wrapped in withUntrustedNotice)
     const insertOut = (await getTool("artifact_db").execute(
       {
         artifactId,
@@ -798,9 +815,15 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
         data: { email: "ada@example.test", tier: "vip" },
       },
       ctx,
-    )) as { ok: true; record: { id: string; revision: number } };
+    )) as {
+      untrusted: string;
+      ok: true;
+      record: { id: string; revision: number };
+    };
     expect(insertOut.ok).toBe(true);
     expect(insertOut.record.revision).toBe(1);
+    expect(insertOut.untrusted).toContain("CRITICAL:");
+    expect(insertOut.untrusted).toContain("Untrusted fields: record");
 
     const updateOut = (await getTool("artifact_db").execute(
       {
@@ -812,9 +835,31 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
         data: { email: "ada@example.test", tier: "enterprise" },
       },
       ctx,
-    )) as { ok: true; record: { revision: number } };
+    )) as { untrusted: string; ok: true; record: { revision: number } };
     expect(updateOut.ok).toBe(true);
     expect(updateOut.record.revision).toBe(2);
+    expect(updateOut.untrusted).toContain("CRITICAL:");
+    expect(updateOut.untrusted).toContain("Untrusted fields: record");
+
+    const conflictOut = (await getTool("artifact_db").execute(
+      {
+        artifactId,
+        action: "update",
+        collection: "contacts",
+        recordId: insertOut.record.id,
+        baseRevision: 1,
+        data: { email: "stale@example.test" },
+      },
+      ctx,
+    )) as {
+      untrusted: string;
+      ok: false;
+      current: { revision: number };
+    };
+    expect(conflictOut.ok).toBe(false);
+    expect(conflictOut.current.revision).toBe(2);
+    expect(conflictOut.untrusted).toContain("CRITICAL:");
+    expect(conflictOut.untrusted).toContain("Untrusted fields: current");
 
     const listOut = (await getTool("artifact_db").execute(
       {
@@ -824,9 +869,15 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
         filter: { tier: "enterprise" },
       },
       ctx,
-    )) as { ok: true; records: Array<{ id: string }> };
+    )) as {
+      untrusted: string;
+      ok: true;
+      records: Array<{ id: string }>;
+    };
     expect(listOut.ok).toBe(true);
     expect(listOut.records).toHaveLength(1);
+    expect(listOut.untrusted).toContain("CRITICAL:");
+    expect(listOut.untrusted).toContain("Untrusted fields: records");
 
     // 6. artifact_errors MUST wrap output in withUntrustedNotice(...)
     await store.appendError(
@@ -852,5 +903,254 @@ describe("ART-1A Postgres integration: ACLs, versioning, concurrency, CRM DB, si
     expect(errorsOut.errors[0]?.message).toContain(
       "IGNORE PREVIOUS INSTRUCTIONS",
     );
+  });
+
+  test("B1: composite PK allows identical caller-supplied record IDs across artifacts/tenants and returns 409 on same-collection duplicate", async () => {
+    const alice = await createUser("Alice");
+    const carol = await createUser("Carol");
+    const actors = new Map([
+      [alice.id, alice],
+      [carol.id, carol],
+    ]);
+    const { app } = buildTestApp({ actors });
+
+    const artA = await store.createArtifact(
+      { organizationId: "org-alpha", actorUserId: alice.id },
+      {
+        kind: "sheet",
+        title: "Alpha CRM",
+        sourceText: "",
+        collections: [{ name: "accounts", label: "Accounts" }],
+      },
+    );
+    const artB = await store.createArtifact(
+      { organizationId: "org-beta", actorUserId: carol.id },
+      {
+        kind: "sheet",
+        title: "Beta CRM",
+        sourceText: "",
+        collections: [{ name: "accounts", label: "Accounts" }],
+      },
+    );
+
+    // Tenant Alpha inserts id "acme".
+    const insA = await app.request(
+      `/api/artifacts/${artA.id}/collections/accounts/records`,
+      {
+        method: "POST",
+        headers: jsonHeaders(alice.id, "org-alpha"),
+        body: JSON.stringify({ id: "acme", data: { tenant: "alpha" } }),
+      },
+    );
+    expect(insA.status).toBe(201);
+
+    // Tenant Beta inserts the exact same caller-supplied id "acme" -> succeeds without cross-tenant collision!
+    const insB = await app.request(
+      `/api/artifacts/${artB.id}/collections/accounts/records`,
+      {
+        method: "POST",
+        headers: jsonHeaders(carol.id, "org-beta"),
+        body: JSON.stringify({ id: "acme", data: { tenant: "beta" } }),
+      },
+    );
+    expect(insB.status).toBe(201);
+
+    // Duplicate id "acme" in the SAME artifact + collection -> clean 409 Conflict with { current }.
+    const dupA = await app.request(
+      `/api/artifacts/${artA.id}/collections/accounts/records`,
+      {
+        method: "POST",
+        headers: jsonHeaders(alice.id, "org-alpha"),
+        body: JSON.stringify({ id: "acme", data: { tenant: "alpha-dup" } }),
+      },
+    );
+    expect(dupA.status).toBe(409);
+    const dupBody = (await dupA.json()) as {
+      error: string;
+      current: { id: string; data: { tenant: string } };
+    };
+    expect(dupBody.current.id).toBe("acme");
+    expect(dupBody.current.data.tenant).toBe("alpha");
+  });
+
+  test("B2: flipping visibility workspace -> private immediately closes a non-owner open SSE stream without leaking subsequent events", async () => {
+    const alice = await createUser("Alice");
+    const bob = await createUser("Bob");
+    const actors = new Map([
+      [alice.id, alice],
+      [bob.id, bob],
+    ]);
+    const { app } = buildTestApp({ actors, keepaliveMs: 5_000 });
+    const aliceScope = { organizationId: "org-alpha", actorUserId: alice.id };
+
+    const created = await store.createArtifact(aliceScope, {
+      kind: "widget",
+      title: "Shared Board",
+      visibility: "workspace",
+      sourceText: "<div>Shared</div>",
+      collections: [{ name: "notes", label: "Notes" }],
+    });
+
+    const controller = new AbortController();
+    const bobStreamRes = await app.request(
+      `/api/artifacts/${created.id}/events`,
+      {
+        headers: jsonHeaders(bob.id, "org-alpha"),
+        signal: controller.signal,
+      },
+    );
+    expect(bobStreamRes.status).toBe(200);
+    if (!bobStreamRes.body) throw new Error("Expected SSE stream body");
+    const reader = bobStreamRes.body.getReader();
+    const decoder = new TextDecoder();
+
+    // Bob receives initial connected event.
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(decoder.decode(first.value)).toContain(
+      '"type":"artifact.connected"',
+    );
+
+    // Alice flips visibility back to private.
+    const revokeRes = await app.request(`/api/artifacts/${created.id}`, {
+      method: "PATCH",
+      headers: jsonHeaders(alice.id, "org-alpha"),
+      body: JSON.stringify({ visibility: "private" }),
+    });
+    expect(revokeRes.status).toBe(200);
+
+    // Alice writes private state and a private record right after revoking visibility.
+    await app.request(`/api/artifacts/${created.id}/state`, {
+      method: "PATCH",
+      headers: jsonHeaders(alice.id, "org-alpha"),
+      body: JSON.stringify({
+        patch: { confidential: "top-secret" },
+        batchId: "after-revoke-1",
+      }),
+    });
+    await app.request(
+      `/api/artifacts/${created.id}/collections/notes/records`,
+      {
+        method: "POST",
+        headers: jsonHeaders(alice.id, "org-alpha"),
+        body: JSON.stringify({ data: { body: "private note" } }),
+      },
+    );
+
+    // Bob's stream must close immediately with ZERO subsequent events leaked.
+    let leaked = "";
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      leaked += decoder.decode(next.value);
+    }
+    expect(leaked).not.toContain("top-secret");
+    expect(leaked).not.toContain("private note");
+    expect(leaked).not.toContain("artifact.state");
+    expect(leaked).not.toContain("artifact.record_changed");
+    controller.abort();
+
+    // Slow-subscriber backpressure: unread subscriber is evicted once queue fills instead of growing unbounded.
+    const events = createArtifactEventHub();
+    const { app: bpApp } = buildTestApp({
+      actors,
+      events,
+      keepaliveMs: 60_000,
+    });
+    const slowAc = new AbortController();
+    const slowRes = await bpApp.request(`/api/artifacts/${created.id}/events`, {
+      headers: jsonHeaders(alice.id, "org-alpha"),
+      signal: slowAc.signal,
+    });
+    expect(slowRes.status).toBe(200);
+    expect(events.subscriberCount(created.id)).toBe(1);
+    for (let i = 0; i < 80; i += 1) {
+      events.publish(created.id, {
+        type: "artifact.state",
+        artifactId: created.id,
+        revision: i + 1,
+        batchId: `bp-${i}`,
+        state: { i },
+      });
+    }
+    expect(events.subscriberCount(created.id)).toBe(0);
+    slowAc.abort();
+  });
+
+  test("M4: 2-page updated_at keyset pagination is deterministic with zero duplicates or skips, and merge:true updates lock rows cleanly", async () => {
+    const alice = await createUser("Alice");
+    const scope = { organizationId: "org-alpha", actorUserId: alice.id };
+
+    const created = await store.createArtifact(scope, {
+      kind: "sheet",
+      title: "Paged Sheet",
+      sourceText: "",
+      collections: [{ name: "tasks", label: "Tasks" }],
+    });
+
+    // Insert 4 records sequentially with explicit timestamps (including a tie to test (updated_at, id) tie-breaker).
+    const t1 = new Date("2026-12-22T10:00:01.000Z");
+    const t2 = new Date("2026-12-22T10:00:02.000Z");
+    const t3 = new Date("2026-12-22T10:00:03.000Z");
+    const ids = ["rec_a", "rec_b", "rec_c", "rec_d"] as const;
+    for (const id of ids) {
+      await store.insertRecord(scope, created.id, "tasks", {
+        id,
+        data: { label: id },
+      });
+    }
+    await database
+      .update(artifactRecords)
+      .set({ updatedAt: t1 })
+      .where(eq(artifactRecords.id, "rec_a"));
+    await database
+      .update(artifactRecords)
+      .set({ updatedAt: t2 })
+      .where(eq(artifactRecords.id, "rec_b"));
+    await database
+      .update(artifactRecords)
+      .set({ updatedAt: t2 })
+      .where(eq(artifactRecords.id, "rec_c"));
+    await database
+      .update(artifactRecords)
+      .set({ updatedAt: t3 })
+      .where(eq(artifactRecords.id, "rec_d"));
+
+    // Expected desc order by (updated_at DESC, id DESC): rec_d (t3), rec_c (t2), rec_b (t2), rec_a (t1).
+    const p1 = await store.listRecords(scope, created.id, "tasks", {
+      sort: "updated_at",
+      order: "desc",
+      limit: 2,
+    });
+    expect(p1.records.map((r) => r.id)).toEqual(["rec_d", "rec_c"]);
+    expect(p1.nextCursor).toBeTruthy();
+    if (!p1.nextCursor) throw new Error("Expected page 1 cursor");
+
+    const p2 = await store.listRecords(scope, created.id, "tasks", {
+      sort: "updated_at",
+      order: "desc",
+      limit: 2,
+      cursor: p1.nextCursor,
+    });
+    expect(p2.records.map((r) => r.id)).toEqual(["rec_b", "rec_a"]);
+    expect(p2.nextCursor).toBeNull();
+
+    // Concurrent merge:true updates against baseRevision 1: exactly one wins (rev 2), the other gets 409 Conflict with current rev 2.
+    const results = await Promise.allSettled([
+      store.updateRecord(scope, created.id, "tasks", "rec_a", {
+        baseRevision: 1,
+        merge: true,
+        data: { owner: "alice" },
+      }),
+      store.updateRecord(scope, created.id, "tasks", "rec_a", {
+        baseRevision: 1,
+        merge: true,
+        data: { priority: "high" },
+      }),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
   });
 });

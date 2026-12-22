@@ -67,14 +67,15 @@ CREATE TABLE "artifact_collections" (
 ALTER TABLE "artifact_collections" ADD CONSTRAINT "artifact_collections_artifact_id_workspace_artifacts_id_fk" FOREIGN KEY ("artifact_id") REFERENCES "public"."workspace_artifacts"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
 CREATE TABLE "artifact_records" (
-	"id" text PRIMARY KEY NOT NULL,
+	"id" text NOT NULL,
 	"artifact_id" text NOT NULL,
 	"collection_name" text NOT NULL,
 	"data_jsonb" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"revision" bigint DEFAULT 1 NOT NULL,
 	"created_by" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "artifact_records_pk" PRIMARY KEY("artifact_id","collection_name","id")
 );
 --> statement-breakpoint
 ALTER TABLE "artifact_records" ADD CONSTRAINT "artifact_records_artifact_id_workspace_artifacts_id_fk" FOREIGN KEY ("artifact_id") REFERENCES "public"."workspace_artifacts"("id") ON DELETE cascade ON UPDATE no action;

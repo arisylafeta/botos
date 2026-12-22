@@ -161,7 +161,7 @@ export const artifactCollections = pgTable(
 export const artifactRecords = pgTable(
   "artifact_records",
   {
-    id: text("id").primaryKey(),
+    id: text("id").notNull(),
     artifactId: text("artifact_id")
       .notNull()
       .references(() => workspaceArtifacts.id, { onDelete: "cascade" }),
@@ -173,6 +173,10 @@ export const artifactRecords = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    primaryKey({
+      columns: [table.artifactId, table.collectionName, table.id],
+      name: "artifact_records_pk",
+    }),
     foreignKey({
       columns: [table.artifactId, table.collectionName],
       foreignColumns: [
