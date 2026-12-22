@@ -23,8 +23,8 @@ export interface Check {
 const REQUIRED_KEYS = [
   "POSTGRES_PASSWORD",
   "KEY_ENCRYPTION_KEY",
-  "BOTOS_HTTP_PORT",
-  "BOTOS_PROVIDER",
+  "SUPABOTS_HTTP_PORT",
+  "SUPABOTS_PROVIDER",
 ];
 
 function envChecks(stack: Stack, runtime: Runtime): Check[] {
@@ -83,12 +83,12 @@ function envChecks(stack: Stack, runtime: Runtime): Check[] {
     }
   }
 
-  if (env.BOTOS_HTTP_PORT) {
+  if (env.SUPABOTS_HTTP_PORT) {
     try {
-      parsePort(env.BOTOS_HTTP_PORT);
+      parsePort(env.SUPABOTS_HTTP_PORT);
     } catch (error) {
       checks.push({
-        name: "BOTOS_HTTP_PORT",
+        name: "SUPABOTS_HTTP_PORT",
         status: "fail",
         detail: (error as Error).message,
       });
@@ -100,7 +100,7 @@ function envChecks(stack: Stack, runtime: Runtime): Check[] {
     checks.push({
       name: "model provider",
       status: "fail",
-      detail: `BOTOS_PROVIDER "${env.BOTOS_PROVIDER ?? ""}" is not one botos sets up`,
+      detail: `SUPABOTS_PROVIDER "${env.SUPABOTS_PROVIDER ?? ""}" is not one botos sets up`,
     });
   } else {
     const spec = PROVIDERS[provider];
@@ -127,7 +127,7 @@ function envChecks(stack: Stack, runtime: Runtime): Check[] {
     }
   }
 
-  if (env.BOTOS_DOMAIN) {
+  if (env.SUPABOTS_DOMAIN) {
     const signIn = Boolean(
       env.GOOGLE_OAUTH_CLIENT_ID &&
         env.GOOGLE_OAUTH_CLIENT_SECRET &&
@@ -138,15 +138,15 @@ function envChecks(stack: Stack, runtime: Runtime): Check[] {
         ? {
             name: "sign-in",
             status: "ok",
-            detail: `Google sign-in for https://${env.BOTOS_DOMAIN}`,
+            detail: `Google sign-in for https://${env.SUPABOTS_DOMAIN}`,
           }
         : {
             name: "sign-in",
             status: "fail",
-            detail: `https://${env.BOTOS_DOMAIN} has no sign-in provider; BotOS will refuse to start. Fill in GOOGLE_OAUTH_* and BETTER_AUTH_* in .env`,
+            detail: `https://${env.SUPABOTS_DOMAIN} has no sign-in provider; BotOS will refuse to start. Fill in GOOGLE_OAUTH_* and BETTER_AUTH_* in .env`,
           },
     );
-  } else if (env.OPENBOT_SINGLE_USER === "true") {
+  } else if (env.SUPABOTS_SINGLE_USER === "true") {
     checks.push({
       name: "sign-in",
       status: "ok",

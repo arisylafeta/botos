@@ -1,20 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
-function walkFiles(dir: string, exts: Set<string>): string[] {
+function walkFiles(dir: string, exts?: Set<string>): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === "dist" || entry === ".git") {
+    if (
+      entry === "node_modules" ||
+      entry === "dist" ||
+      entry === "target" ||
+      entry === ".git"
+    ) {
       continue;
     }
     const full = join(dir, entry);
     const stat = statSync(full);
     if (stat.isDirectory()) {
       results.push(...walkFiles(full, exts));
-    } else if ([...exts].some((ext) => entry.endsWith(ext))) {
+    } else if (!exts || [...exts].some((ext) => entry.endsWith(ext))) {
       results.push(full);
     }
   }
@@ -179,10 +185,7 @@ describe("BotOS architectural guardrails", () => {
         join(REPO_ROOT, "extension/src"),
         new Set([".ts", ".tsx", ".html"]),
       ),
-      ...walkFiles(
-        join(REPO_ROOT, "mobile/src"),
-        new Set([".ts", ".tsx"]),
-      ),
+      ...walkFiles(join(REPO_ROOT, "mobile/src"), new Set([".ts", ".tsx"])),
     ];
 
     const ignoredPathPrefixes = [
@@ -234,6 +237,184 @@ describe("BotOS architectural guardrails", () => {
         const scrubbed = line.replace(allowedRe, "");
         if (brandRe.test(scrubbed)) {
           violations.push(`${rel}:${i + 1}: ${line.trim()}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  test("zero legacy arisylafeta/botos repository references remain in tracked repo files", () => {
+    const tracked = execFileSync("git", ["ls-files"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    })
+      .split(/\r?\n/)
+      .filter(Boolean);
+    const forbiddenRepoRe = /arisylafeta\/botos/i;
+    const violations: string[] = [];
+
+    for (const rel of tracked) {
+      if (rel === "tests/botos-guardrails.test.ts") continue;
+      const full = join(REPO_ROOT, rel);
+      if (!existsSync(full) || !statSync(full).isFile()) continue;
+      const buf = readFileSync(full);
+      if (buf.includes(0)) continue;
+      const content = buf.toString("utf8");
+      if (forbiddenRepoRe.test(content)) {
+        violations.push(`${rel} contains legacy repository reference`);
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  test("zero OPENBOT_* or BOTOS_* env var references remain in runtime code", () => {
+    const scanDirs = [
+      "server/src",
+      "app/src",
+      "desktop/src",
+      "desktop/src-tauri",
+      "shared",
+      "toolkit",
+      "cli",
+      "agent-computer/src",
+      "supervisor",
+      "worker",
+      "scripts",
+      "infra",
+      "charts",
+      ".github",
+      "mobile/src",
+    ];
+    const rootComposeFiles = readdirSync(REPO_ROOT)
+      .filter((name) => /^docker-compose.*\.ya?ml$/i.test(name))
+      .map((name) => join(REPO_ROOT, name));
+    const scanFiles = [
+      ...rootComposeFiles,
+      join(REPO_ROOT, ".env.example"),
+      join(REPO_ROOT, ".env.personal.example"),
+    ].filter((file) => existsSync(file));
+
+    // Historical v1 launcher / compose fixtures preserved verbatim for upgrade compatibility tests.
+    const historicalFixtures = new Set([
+      "scripts/launcher-contracts/launcher-api-1.json",
+      "desktop/src-tauri/test-fixtures/compose/docker-compose-v1.0.2.yml",
+      "desktop/src-tauri/test-fixtures/compose/docker-compose-v1.0.3.yml",
+    ]);
+
+    const binaryExts = new Set([
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".gif",
+      ".ico",
+      ".icns",
+      ".webp",
+      ".woff",
+      ".woff2",
+      ".ttf",
+      ".otf",
+      ".zip",
+      ".gz",
+      ".tgz",
+      ".pdf",
+      ".bmp",
+      ".exe",
+      ".dll",
+      ".dylib",
+      ".so",
+      ".wasm",
+      ".mp3",
+      ".mp4",
+      ".wav",
+    ]);
+
+    // Verified non-env-var code symbols: internal TS/Rust constants, error codes,
+    // stdout protocol markers, keyring test names, and NSIS installer macros/defines.
+    const nonEnvSymbols = new Set([
+      "OPENBOT_ASKS",
+      "OPENBOT_BEFORE_OLD_UNINSTALLER",
+      "OPENBOT_BROWSER_LABEL",
+      "OPENBOT_CHATGPT_",
+      "OPENBOT_CHATGPT_STORE",
+      "OPENBOT_CONTAINER",
+      "OPENBOT_FIXTURE_FIRST_LAUNCH",
+      "OPENBOT_HARNESS_NAME",
+      "OPENBOT_HEADLESS_TOOL_ERROR",
+      "OPENBOT_LEARNED_SKILLS_ERROR",
+      "OPENBOT_MODEL_AUTH_REQUIRED",
+      "OPENBOT_MODEL_BILLING",
+      "OPENBOT_MODEL_REFUSED",
+      "OPENBOT_OPEN_WAIT_TENTHS",
+      "OPENBOT_PROFILE",
+      "OPENBOT_PROGRESS_MOVING",
+      "OPENBOT_REPO_URL",
+      "OPENBOT_RUN_AFTER_INSTALL",
+      "OPENBOT_SIGN_IN_MODE",
+      "OPENBOT_STACK",
+      "OPENBOT_STARTED_BY_INSTALLER",
+      "OPENBOT_STAY_UNTIL_OPEN",
+      "OPENBOT_STOP_BUNDLED_CLI",
+      "OPENBOT_STOP_WHAT_OPENBOT_RUNS",
+      "OPENBOT_TOOL_LIMIT",
+      "OPENBOT_TOOL_LIMIT_EXCEEDED",
+      "OPENBOT_UNINSTALL_OLD_VERSION",
+      "OPENBOT_VAULT_LENGTH_TEST",
+      "OPENBOT_VAULT_SELF_TEST",
+      "OPENBOT_WAITING_METADATA",
+      "OPENBOT_WINDOW_CLASS",
+      "OPENBOT_WORKING_EVENT_TYPES",
+    ]);
+    // Match legacy env var names both at word boundaries and immediately after `\n` inside string literals.
+    const legacyEnvRe =
+      /(?:\b|(?<=\\n))(?:(?:EXPO_PUBLIC_|VITE_)?(?:OPENBOT|BOTOS)_[A-Z0-9_]*)\b/g;
+
+    const files = [
+      ...scanDirs.flatMap((dir) =>
+        existsSync(join(REPO_ROOT, dir)) ? walkFiles(join(REPO_ROOT, dir)) : [],
+      ),
+      ...scanFiles,
+    ];
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const rel = relative(REPO_ROOT, file).replaceAll("\\", "/");
+      if (historicalFixtures.has(rel)) continue;
+      if ([...binaryExts].some((ext) => rel.toLowerCase().endsWith(ext))) {
+        continue;
+      }
+      const lines = readFileSync(file, "utf8").split(/\r?\n/);
+      let inLegacyGuardBlock = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? "";
+        // Narrow exemption for B2's fail-closed legacy env guard table in server/src/config.ts
+        if (rel === "server/src/config.ts") {
+          if (line.includes("guardrail:allow-legacy-env-guard-start")) {
+            inLegacyGuardBlock = true;
+            continue;
+          }
+          if (line.includes("guardrail:allow-legacy-env-guard-end")) {
+            inLegacyGuardBlock = false;
+            continue;
+          }
+          if (inLegacyGuardBlock) continue;
+        }
+        // Narrow exemption for M3's backwards-compatible OPENBOT_INSTALLATION_ID read alias
+        if (
+          rel === "desktop/src-tauri/src/composio.rs" &&
+          (lines[i - 1]?.includes(
+            "guardrail:allow-legacy-installation-id-alias",
+          ) ??
+            false)
+        ) {
+          continue;
+        }
+        for (const match of line.matchAll(legacyEnvRe)) {
+          const token = match[0];
+          if (!nonEnvSymbols.has(token)) {
+            violations.push(`${rel}:${i + 1}: ${token}`);
+          }
         }
       }
     }

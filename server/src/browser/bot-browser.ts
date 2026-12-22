@@ -95,7 +95,7 @@ const SENTENCES = {
 /** Why a recording cannot start when this OpenBot has no address the Recorder would take: for the log, as for the
  * person's own browser (browser/routes.ts). */
 const NO_ADDRESS =
-  "This Supabots has no address a browser can reach it at, so the Recorder in a Bot's browser cannot be connected. Set OPENBOT_PUBLIC_URL to this Supabots' https address.";
+  "This Supabots has no address a browser can reach it at, so the Recorder in a Bot's browser cannot be connected. Set SUPABOTS_PUBLIC_URL to this Supabots' https address.";
 
 /** The computer's own route for who holds the wheel (`ComputerControlState`). */
 const CONTROL_PATH = "/control";

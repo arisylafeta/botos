@@ -2,15 +2,15 @@ import { fileURLToPath } from "node:url";
 
 /** Build signed native updater artifacts. Publisher secrets travel only in the inherited env. */
 const required = [
-  "OPENBOT_SHELL_UPDATE_PUBLIC_KEY",
-  "OPENBOT_SHELL_UPDATE_ENDPOINT",
+  "SUPABOTS_SHELL_UPDATE_PUBLIC_KEY",
+  "SUPABOTS_SHELL_UPDATE_ENDPOINT",
   "TAURI_SIGNING_PRIVATE_KEY",
 ];
 for (const key of required) {
   if (!process.env[key]?.trim())
     throw new Error(`Missing required shell release configuration: ${key}`);
 }
-const endpoint = new URL(process.env.OPENBOT_SHELL_UPDATE_ENDPOINT ?? "");
+const endpoint = new URL(process.env.SUPABOTS_SHELL_UPDATE_ENDPOINT ?? "");
 if (
   endpoint.protocol !== "https:" ||
   endpoint.username ||
@@ -37,7 +37,7 @@ const result = Bun.spawnSync(
     JSON.stringify({
       plugins: {
         updater: {
-          pubkey: process.env.OPENBOT_SHELL_UPDATE_PUBLIC_KEY?.trim(),
+          pubkey: process.env.SUPABOTS_SHELL_UPDATE_PUBLIC_KEY?.trim(),
           endpoints: [endpoint.href],
         },
       },

@@ -61,7 +61,7 @@ this connection, or to retry, run:
 bun run setup:composio
 ```
 
-The helper persists a fresh `OPENBOT_INSTALLATION_ID` UUID in private, ignored
+The helper persists a fresh `SUPABOTS_INSTALLATION_ID` UUID in private, ignored
 `.env.openbot-installation-id` before invoking the CLI. The CLI uses your existing sign-in to
 create or reuse one isolated Composio project for that installation and writes its project key to
 `.env` as `COMPOSIO_API_KEY`. It prints only completion metadata; OpenBot reloads the saved key.
@@ -72,10 +72,10 @@ environment write and an overlapping attempt may ask you to retry. If an interru
 
 Keep the identity file when restarting or moving the same installation. A new installation must
 generate its own identity file rather than copy an existing one. You may supply a UUID through
-`OPENBOT_INSTALLATION_ID` before first setup; a later value must match the saved one. Setup never
+`SUPABOTS_INSTALLATION_ID` before first setup; a later value must match the saved one. Setup never
 uses `DEPLOYMENT_ID`, whose packaged default can be shared by multiple clones.
 
-A supplied `COMPOSIO_API_KEY` is left intact. `OPENBOT_BROKER_PROVIDER=arcade`, or an Arcade key
+A supplied `COMPOSIO_API_KEY` is left intact. `SUPABOTS_BROKER_PROVIDER=arcade`, or an Arcade key
 without an explicit Composio selection, also skips provisioning. Learning setup and container
 creation are independent. No parent Composio organization credential is stored in OpenBot; its
 runtime receives only the provisioned project's key. That key is still deployment-wide: this does
@@ -549,7 +549,7 @@ already holds, **Connect** goes nowhere: it opens a form and asks for it. The re
 is about the trip; the section above is about the form.
 
 **The address they come back to is built here, and a caller has no say in it.** It is this
-deployment's `OPENBOT_APP_URL` plus one of three known pages, so what a request can choose is which
+deployment's `SUPABOTS_APP_URL` plus one of three known pages, so what a request can choose is which
 page and never which site: an address taken from a body or a query would be an open redirect with a
 consent screen in front of it, which is the same reason this deployment's own OAuth flow narrows its
 `returnTo` to a name. The third page is for OpenBot Desktop, whose window opens the consent screen in
@@ -559,7 +559,7 @@ URL configured has no absolute address to hand over (the consent screen is on Co
 so a relative one resolves against theirs), and **Connect** refuses there rather than minting a
 link that would strand somebody on Composio's page having just granted access to their mailbox. The
 person is told to ask an administrator to set OpenBot's address, and the server log names
-`OPENBOT_APP_URL`.
+`SUPABOTS_APP_URL`.
 
 **The link is yours alone.** It is minted for the session's own id and can be asked for on nobody
 else's behalf. It is a bearer capability — whoever opens it binds *their* account to the id it was

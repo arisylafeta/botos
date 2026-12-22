@@ -10,7 +10,7 @@ import {
   runCli,
 } from "./copilotkit-cli";
 
-const IDENTITY = "OPENBOT_INSTALLATION_ID";
+const IDENTITY = "SUPABOTS_INSTALLATION_ID";
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROVISIONING_ERROR =
@@ -28,7 +28,7 @@ async function installationIdentity(directory: string, requested: string) {
   const path = resolve(directory, ".env.openbot-installation-id");
   if (requested && !UUID.test(requested)) {
     throw new SetupComposioError(
-      "OPENBOT_INSTALLATION_ID must be a UUID. Fix this installation identity before retrying setup.",
+      "SUPABOTS_INSTALLATION_ID must be a UUID. Fix this installation identity before retrying setup.",
     );
   }
   try {
@@ -64,12 +64,12 @@ async function installationIdentity(directory: string, requested: string) {
     const id = parseEnv(content)[IDENTITY]?.toLowerCase();
     if (!id || !UUID.test(id)) {
       throw new SetupComposioError(
-        "The saved installation identity in .env.openbot-installation-id is invalid. Restore its original OPENBOT_INSTALLATION_ID UUID before retrying; do not generate another identity for an existing installation.",
+        "The saved installation identity in .env.openbot-installation-id is invalid. Restore its original SUPABOTS_INSTALLATION_ID UUID before retrying; do not generate another identity for an existing installation.",
       );
     }
     if (requested && requested !== id) {
       throw new SetupComposioError(
-        "OPENBOT_INSTALLATION_ID does not match the saved installation identity in .env.openbot-installation-id. Restore the original UUID before retrying setup.",
+        "SUPABOTS_INSTALLATION_ID does not match the saved installation identity in .env.openbot-installation-id. Restore the original UUID before retrying setup.",
       );
     }
     await chmod(path, 0o600);
@@ -108,12 +108,12 @@ export async function setupComposio(
     environment[name]?.trim() || values[name]?.trim() || "";
   // A blank exported value must never cause a supplied file key to be replaced.
   if (effective("COMPOSIO_API_KEY")) return "preserved";
-  const provider = effective("OPENBOT_BROKER_PROVIDER").toLowerCase();
+  const provider = effective("SUPABOTS_BROKER_PROVIDER").toLowerCase();
   if (provider === "arcade" || (!provider && effective("ARCADE_API_KEY")))
     return "preserved";
   if (provider && provider !== "composio") {
     throw new SetupComposioError(
-      "OPENBOT_BROKER_PROVIDER must be composio or arcade. Fix it before running Composio setup.",
+      "SUPABOTS_BROKER_PROVIDER must be composio or arcade. Fix it before running Composio setup.",
     );
   }
 

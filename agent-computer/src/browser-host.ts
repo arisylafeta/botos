@@ -44,7 +44,7 @@ import {
 
 export type BrowserHostOptions = {
   profiles: Profiles;
-  /** `OPENBOT_RECORDER_DIR`, read at every open so a rebuilt Recorder is the one the next browser gets. */
+  /** `SUPABOTS_RECORDER_DIR`, read at every open so a rebuilt Recorder is the one the next browser gets. */
   recorderDir: () => string | undefined;
   navigationTimeoutMs: number;
   /**

@@ -26,7 +26,7 @@ const config = loadConfig({
   INTELLIGENCE_GATEWAY_WS_URL: "ws://127.0.0.1:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
   COPILOTKIT_LICENSE_TOKEN: "license-token",
-  OPENBOT_SINGLE_USER: "true",
+  SUPABOTS_SINGLE_USER: "true",
 });
 const auditStore = { insert: async (_event: AuditEventInput) => {} };
 const roleRepository = { rolesForUser: async () => ["admin" as const] };

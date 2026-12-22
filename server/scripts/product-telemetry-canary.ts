@@ -9,17 +9,17 @@ import { from, lastValueFrom, toArray } from "rxjs";
 import { createProductTelemetry } from "../src/telemetry/product";
 
 const canaryId =
-  process.env.OPENBOT_CANARY_ID ??
+  process.env.SUPABOTS_CANARY_ID ??
   `openbot-canary-${new Date().toISOString().slice(0, 10)}`;
 if (!/^[A-Za-z0-9_-]{1,100}$/.test(canaryId))
   throw new Error(
-    "OPENBOT_CANARY_ID must be 1-100 letters, digits, underscores or hyphens",
+    "SUPABOTS_CANARY_ID must be 1-100 letters, digits, underscores or hyphens",
   );
 const telemetry = await createProductTelemetry({
   deploymentId: canaryId,
   privacyKey: "synthetic-canary-key",
   env: {
-    OPENBOT_PRODUCT_TELEMETRY: "1",
+    SUPABOTS_PRODUCT_TELEMETRY: "1",
     NODE_ENV: "test",
     CPK_TELEMETRY_ID: canaryId,
   },

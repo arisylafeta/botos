@@ -1519,7 +1519,7 @@ export function PluginPage({
             <InlineNotice className="mt-3">
               {atStart(paths.deploymentName)} has no public URL, so{" "}
               {personal ? "you can't" : "nobody can"} finish connecting. Set{" "}
-              <CodeChip>OPENBOT_PUBLIC_URL</CodeChip>.
+              <CodeChip>SUPABOTS_PUBLIC_URL</CodeChip>.
             </InlineNotice>
           ) : null}
           {auth === "user-oauth" ? (

@@ -30,14 +30,14 @@ import { up } from "./lifecycle.js";
 export function providerFromEnv(
   env: Record<string, string>,
 ): ProviderId | undefined {
-  switch (env.BOTOS_PROVIDER) {
+  switch (env.SUPABOTS_PROVIDER) {
     case "anthropic":
       return env.CLAUDE_CODE_OAUTH_TOKEN ? "claude-oauth" : "anthropic";
     case "google":
     case "openai":
     case "openrouter":
     case "ollama":
-      return env.BOTOS_PROVIDER;
+      return env.SUPABOTS_PROVIDER;
     default:
       return undefined;
   }
@@ -100,7 +100,7 @@ export function configFromArgs(
     home,
     provider,
     model:
-      values.model ?? (switchedProvider ? undefined : existing.BOTOS_MODEL),
+      values.model ?? (switchedProvider ? undefined : existing.SUPABOTS_MODEL),
     credential,
     ollamaUrl:
       provider === "ollama"
@@ -109,11 +109,11 @@ export function configFromArgs(
           existing.OLLAMA_BASE_URL ??
           DEFAULT_OLLAMA_URL)
         : undefined,
-    domain: normalizeDomain(values.domain ?? existing.BOTOS_DOMAIN),
-    port: parsePort(values.port ?? existing.BOTOS_HTTP_PORT, DEFAULT_PORT),
-    image: values.image ?? existing.BOTOS_IMAGE ?? DEFAULT_IMAGE,
-    computerImage: existing.BOTOS_COMPUTER_IMAGE ?? DEFAULT_COMPUTER_IMAGE,
-    source: resolveSource(values.source ?? existing.BOTOS_SOURCE),
+    domain: normalizeDomain(values.domain ?? existing.SUPABOTS_DOMAIN),
+    port: parsePort(values.port ?? existing.SUPABOTS_HTTP_PORT, DEFAULT_PORT),
+    image: values.image ?? existing.SUPABOTS_IMAGE ?? DEFAULT_IMAGE,
+    computerImage: existing.SUPABOTS_COMPUTER_IMAGE ?? DEFAULT_COMPUTER_IMAGE,
+    source: resolveSource(values.source ?? existing.SUPABOTS_SOURCE),
     withComputer: flags["with-computer"] ?? profiles.includes("computer"),
     googleClientId:
       values["google-client-id"] ?? existing.GOOGLE_OAUTH_CLIENT_ID,

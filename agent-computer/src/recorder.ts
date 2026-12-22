@@ -3,7 +3,7 @@
  *
  * A person's browser never opens without it: the whole point of the OpenBot Browser is that the
  * Recorder is already there and already connected. So the directory is checked before a launch, and
- * a computer whose `OPENBOT_RECORDER_DIR` is unset, relative, or points at something that is not a
+ * a computer whose `SUPABOTS_RECORDER_DIR` is unset, relative, or points at something that is not a
  * built Recorder refuses to open one, saying which of those it was. The usual mistake is pointing it
  * at `extension/` (the source) rather than `extension/dist` (what `bun run build` writes), and that
  * has no `manifest.json`.

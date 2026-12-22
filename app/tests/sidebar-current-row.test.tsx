@@ -18,12 +18,12 @@ import { compile } from "tailwindcss";
  * (sidebar-current-row.fixture.tsx), in a real Chromium and WebKit, where hover is the browser's
  * own. With the pointer moved afterwards, the row it is on fills as hover always did.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/sidebar-current-row.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/sidebar-current-row.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves the sidebar on /invitations in each browser.
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves the sidebar on /invitations in each browser.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

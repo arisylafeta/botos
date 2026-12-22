@@ -257,7 +257,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-dummy-password
           KEY_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-          BOTOS_DOMAIN: bots.example.com
+          SUPABOTS_DOMAIN: bots.example.com
         run: |
           docker compose -f infra/compose.yaml config --quiet
           docker compose -f infra/compose.yaml --profile caddy config --quiet

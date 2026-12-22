@@ -33,7 +33,7 @@ Setting it up takes three hands, and none of them can do another's:
 | Who              | Does                                                         | Where                                                             |
 | ---------------- | ------------------------------------------------------------ | ----------------------------------------------------------------- |
 | Whoever deploys  | Sets `ARCADE_API_KEY`                                        | The deployment's environment. There is no screen for it           |
-| Whoever deploys  | Sets `OPENBOT_BROKER_PROVIDER`, only where both keys are set | The deployment's environment                                      |
+| Whoever deploys  | Sets `SUPABOTS_BROKER_PROVIDER`, only where both keys are set | The deployment's environment                                      |
 | Whoever deploys  | Registers an OAuth app per provider, and sets the verifier   | Arcade's dashboard, below                                         |
 | An administrator | Enables an app and grants its actions to a Bot               | `/admin/plugins/arcade`, then the app's own page, as for Composio |
 | Each person      | Connects their own account to that app                       | `/connections`                                                    |
@@ -43,7 +43,7 @@ Arcade on from a page; `/admin/plugins/arcade` is where a key that is already se
 
 ### Choosing the provider
 
-A deployment runs one broker at a time. `OPENBOT_BROKER_PROVIDER` takes `composio` or `arcade`, and
+A deployment runs one broker at a time. `SUPABOTS_BROKER_PROVIDER` takes `composio` or `arcade`, and
 anything else stops the server at startup.
 
 **Where exactly one of the two keys is set and the variable is unset, that provider is the active
@@ -63,9 +63,9 @@ startup, above.)
 
 Four refusals protect this, and all four are deliberate:
 
-- **A named provider whose key is not set stops the server at startup.** An operator sees: _OPENBOT_BROKER_PROVIDER=arcade names a provider whose ARCADE_API_KEY is not set to a key. Set ARCADE_API_KEY to this deployment's key, or change or unset OPENBOT_BROKER_PROVIDER._ It does not fall back to a deployment with no broker, because that would send somebody looking for a broken vendor instead of at their own environment. A key that is empty or all whitespace — `ARCADE_API_KEY=` with nothing after it — is no key: that provider counts as unconfigured, and no client is ever built on an empty credential.
-- **Both keys set with the variable unset stops the server at startup.** An operator sees: _COMPOSIO_API_KEY and ARCADE_API_KEY are both set and OPENBOT_BROKER_PROVIDER is unset, so no provider is active and nothing brokered would work. Set OPENBOT_BROKER_PROVIDER to composio or arcade to say which vendor is live, or unset the key of the vendor this deployment is not using._ Nobody wants that state on purpose — the deployment would hold two vendor keys and broker nothing — and wiring no broker silently would surface much later and far away, as brokered features that simply do not work. "Both set" counts only keys that hold something: two blank keys are no keys, and are reported as such rather than as two configured vendors.
-- **Activating a provider is refused while the other one still holds connections.** It is keyed on connection rows, not on keys. The message names the provider being activated and how many connections still belong to the other. Switching by editing the environment would leave accounts nobody can revoke. **There is no one-step migration**; what ends the old provider's connections today is keeping it active (both keys set, `OPENBOT_BROKER_PROVIDER` naming the old provider) and using the ordinary ways a connection ends, each of which revokes at the vendor and deletes the row: each person disconnects their own on `/connections`, an administrator disconnects a Shared app's account, an administrator removes an app (which ends every account connected to it), or a person is offboarded. When the old provider holds no connections, name the new one and restart.
+- **A named provider whose key is not set stops the server at startup.** An operator sees: _SUPABOTS_BROKER_PROVIDER=arcade names a provider whose ARCADE_API_KEY is not set to a key. Set ARCADE_API_KEY to this deployment's key, or change or unset SUPABOTS_BROKER_PROVIDER._ It does not fall back to a deployment with no broker, because that would send somebody looking for a broken vendor instead of at their own environment. A key that is empty or all whitespace — `ARCADE_API_KEY=` with nothing after it — is no key: that provider counts as unconfigured, and no client is ever built on an empty credential.
+- **Both keys set with the variable unset stops the server at startup.** An operator sees: _COMPOSIO_API_KEY and ARCADE_API_KEY are both set and SUPABOTS_BROKER_PROVIDER is unset, so no provider is active and nothing brokered would work. Set SUPABOTS_BROKER_PROVIDER to composio or arcade to say which vendor is live, or unset the key of the vendor this deployment is not using._ Nobody wants that state on purpose — the deployment would hold two vendor keys and broker nothing — and wiring no broker silently would surface much later and far away, as brokered features that simply do not work. "Both set" counts only keys that hold something: two blank keys are no keys, and are reported as such rather than as two configured vendors.
+- **Activating a provider is refused while the other one still holds connections.** It is keyed on connection rows, not on keys. The message names the provider being activated and how many connections still belong to the other. Switching by editing the environment would leave accounts nobody can revoke. **There is no one-step migration**; what ends the old provider's connections today is keeping it active (both keys set, `SUPABOTS_BROKER_PROVIDER` naming the old provider) and using the ordinary ways a connection ends, each of which revokes at the vendor and deletes the row: each person disconnects their own on `/connections`, an administrator disconnects a Shared app's account, an administrator removes an app (which ends every account connected to it), or a person is offboarded. When the old provider holds no connections, name the new one and restart.
 - **Holding connections at BOTH providers while nothing is active stops the server at startup.** It is the refusal above seen from the other side: with no provider named there is nothing to read one vendor's rows as, and reading them as the other's is the failure this whole section exists to prevent. The message names both vendors and says plainly that **nothing in the deployment can get past this**: with rows at both, activating either provider is refused by the rule above. The only way out is by hand — end one vendor's accounts in that vendor's own dashboard, delete its rows from `brokered_connections`, then name the other provider. The refusal at activation exists so that this state is never reached.
 
 ## Setting up the Arcade project
@@ -114,7 +114,7 @@ verifier, and that has to be this deployment's verify route:**
 <this deployment's public origin>/api/plugins/arcade/verify
 ```
 
-The origin is this API's public origin, `OPENBOT_PUBLIC_URL`, which defaults to `BETTER_AUTH_URL`.
+The origin is this API's public origin, `SUPABOTS_PUBLIC_URL`, which defaults to `BETTER_AUTH_URL`.
 It is the API's origin, not the browser app's, where the two differ. A browser that arrives there
 is sent on to the Connections page, with a reason beside it if the consent was refused.
 
@@ -150,7 +150,7 @@ admin API, which every other admin call here (auth providers, user connections) 
 consent minted without the check could be spent on a page that does not exist.
 
 **A deployment that does not know its own origin cannot check the setting.** With neither
-`OPENBOT_PUBLIC_URL` nor `BETTER_AUTH_URL` set, it logs a warning at startup naming the variable to
+`SUPABOTS_PUBLIC_URL` nor `BETTER_AUTH_URL` set, it logs a warning at startup naming the variable to
 set, and consents come back to whatever address the project names.
 
 **If the project were left at Arcade's built-in verifier, this deployment's verify route would never

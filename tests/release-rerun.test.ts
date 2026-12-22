@@ -144,11 +144,11 @@ function attempt(
       GITHUB_REPOSITORY: "acme/openbot",
       GITHUB_SHA: rel.commit,
       VERSION: "v0.3.0",
-      OPENBOT_DISTRIBUTION_ID: "acme.openbot",
-      OPENBOT_UPSTREAM_COMMIT: rel.upstream,
-      OPENBOT_CHART_PATH: "release-assets/openbot-0.1.4.tgz",
-      OPENBOT_CHART_VERSION: "0.1.4",
-      ...(published ? { OPENBOT_PUBLISHED_ASSETS: published } : {}),
+      SUPABOTS_DISTRIBUTION_ID: "acme.openbot",
+      SUPABOTS_UPSTREAM_COMMIT: rel.upstream,
+      SUPABOTS_CHART_PATH: "release-assets/openbot-0.1.4.tgz",
+      SUPABOTS_CHART_VERSION: "0.1.4",
+      ...(published ? { SUPABOTS_PUBLISHED_ASSETS: published } : {}),
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -383,7 +383,7 @@ describe("the release workflow", () => {
       index("Archive exact source and write release manifest"),
     );
     expect(steps[fetch]!.run).toContain(
-      'echo "OPENBOT_PUBLISHED_ASSETS=$published" >> "$GITHUB_ENV"',
+      'echo "SUPABOTS_PUBLISHED_ASSETS=$published" >> "$GITHUB_ENV"',
     );
     expect(steps[index("Save portable provenance bundle")]!.run).toContain(
       "bun scripts/release-manifest.ts --adopt-provenance release-assets/release-provenance.sigstore.json",

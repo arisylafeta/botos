@@ -888,14 +888,14 @@ The machine is built from the downloaded image, with nothing asked of quay.io.
 
 Runs the real `podman machine init --image` against the pinned applehv image, with every proxy
 pointed at a closed loopback port, so any download Podman tried would fail the init. Needs Podman
-6.1 and the image on disk: `OPENBOT_LIVE_MACHINE_IMAGE=<path to podman-machine.aarch64.applehv.raw.zst>`.
+6.1 and the image on disk: `SUPABOTS_LIVE_MACHINE_IMAGE=<path to podman-machine.aarch64.applehv.raw.zst>`.
 The machine is removed afterwards.
 */
 #[test]
 #[ignore = "runs podman machine init with the 937 MB machine image"]
 fn a_machine_is_built_from_the_downloaded_image_without_asking_quay() {
     let image = PathBuf::from(
-        std::env::var("OPENBOT_LIVE_MACHINE_IMAGE").expect("OPENBOT_LIVE_MACHINE_IMAGE"),
+        std::env::var("SUPABOTS_LIVE_MACHINE_IMAGE").expect("SUPABOTS_LIVE_MACHINE_IMAGE"),
     );
     let pinned = machine_image_for("macos", "aarch64").unwrap();
     assert_eq!(file_sha256(&image).unwrap(), pinned.sha256());

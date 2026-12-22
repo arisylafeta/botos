@@ -294,21 +294,21 @@ fn a_loaded_image_has_the_name_its_pull_would_give_it() {
 OpenBot's images downloaded with no engine, loaded into a real one, then Install's own pull: it
 finds the image's layers and config there and moves only manifests.
 
-`OPENBOT_LIVE_LOAD_ENGINE=docker`, or `podman:<connection>` for a Podman machine's (a throwaway one:
+`SUPABOTS_LIVE_LOAD_ENGINE=docker`, or `podman:<connection>` for a Podman machine's (a throwaway one:
 `podman machine init --image`). The image is an earlier release's, which the engine must not have;
-it is removed afterwards. `OPENBOT_LIVE_LOAD_SKIP=1` leaves the load out, as Install was before:
+it is removed afterwards. `SUPABOTS_LIVE_LOAD_SKIP=1` leaves the load out, as Install was before:
 then the pull moves the whole image, and this fails.
 */
 #[test]
 #[ignore = "downloads an Supabots image and loads it into a real engine"]
 fn live_an_image_downloaded_before_the_engine_loads_and_its_pull_moves_no_layers() {
-    let engine = match std::env::var("OPENBOT_LIVE_LOAD_ENGINE").as_deref() {
+    let engine = match std::env::var("SUPABOTS_LIVE_LOAD_ENGINE").as_deref() {
         Ok("docker") => Address::new(crate::engine::Engine::Docker, None),
         Ok(podman) if podman.starts_with("podman:") => Address::new(
             crate::engine::Engine::Podman,
             Some(podman.trim_start_matches("podman:").to_string()),
         ),
-        _ => panic!("OPENBOT_LIVE_LOAD_ENGINE=docker or podman:<connection>"),
+        _ => panic!("SUPABOTS_LIVE_LOAD_ENGINE=docker or podman:<connection>"),
     };
     // v0.3.3's LangGraph AG-UI image, about 83 MB.
     let image = "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:7ae4c62fed073506a0a709776640cbb55030da6c8a928603ff649d5d891936fa";
@@ -332,7 +332,7 @@ fn live_an_image_downloaded_before_the_engine_loads_and_its_pull_moves_no_layers
         done[0].manifest.digest,
         started.elapsed().as_secs_f64()
     );
-    if std::env::var("OPENBOT_LIVE_LOAD_SKIP").as_deref() != Ok("1") {
+    if std::env::var("SUPABOTS_LIVE_LOAD_SKIP").as_deref() != Ok("1") {
         let started = std::time::Instant::now();
         let said = load(&engine, &done[0], &folder).expect("loaded");
         eprintln!("loaded in {:.1} s: {said}", started.elapsed().as_secs_f64());

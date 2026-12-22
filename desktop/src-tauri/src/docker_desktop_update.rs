@@ -230,15 +230,15 @@ pub fn signed_by_docker_on_mac(codesign_dv: &str) -> bool {
  */
 
 /// The environment variable the signature check reads the installer's path from.
-pub const VERIFY_PATH: &str = "OPENBOT_VERIFY_PATH";
+pub const VERIFY_PATH: &str = "SUPABOTS_VERIFY_PATH";
 
 /// The environment variable the all-users install reads the installer's path from.
-pub const INSTALLER_PATH: &str = "OPENBOT_INSTALLER_PATH";
+pub const INSTALLER_PATH: &str = "SUPABOTS_INSTALLER_PATH";
 
 /// What PowerShell is asked about the installer's Authenticode signature: its status, and the
 /// subject of the certificate that signed it, as `<status>|<subject>`. The path is `VERIFY_PATH`.
 pub const AUTHENTICODE_QUERY: &str =
-    "$s = Get-AuthenticodeSignature -LiteralPath $env:OPENBOT_VERIFY_PATH; \
+    "$s = Get-AuthenticodeSignature -LiteralPath $env:SUPABOTS_VERIFY_PATH; \
      '{0}|{1}' -f $s.Status, $s.SignerCertificate.Subject";
 
 /// Windows PowerShell running `script`, with `path` in the environment variable `variable`.

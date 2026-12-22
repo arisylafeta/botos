@@ -7,7 +7,7 @@ const environment = {
   INTELLIGENCE_API_URL: "https://api.intelligence.copilotkit.ai",
   INTELLIGENCE_GATEWAY_WS_URL: "wss://realtime.intelligence.copilotkit.ai",
   INTELLIGENCE_API_KEY: "test-project-key",
-  OPENBOT_SINGLE_USER: "true",
+  SUPABOTS_SINGLE_USER: "true",
 };
 
 test("Learning is optional at startup even if a revision was left behind", () => {

@@ -1047,9 +1047,9 @@ fn append_compose_overlay(
 
 /// The native personal edition alone may hand its installation identity to its server.
 fn uses_desktop_telemetry(root: &Path, secrets: &Secrets) -> bool {
-    let settings = crate::env::already_set(&root.join(".env"), &["OPENBOT_EDITION"]);
-    settings.get("OPENBOT_EDITION").map(String::as_str) == Some("personal")
-        && (secrets.get("OPENBOT_DISTRIBUTION").map(String::as_str) == Some("desktop")
+    let settings = crate::env::already_set(&root.join(".env"), &["SUPABOTS_EDITION"]);
+    settings.get("SUPABOTS_EDITION").map(String::as_str) == Some("personal")
+        && (secrets.get("SUPABOTS_DISTRIBUTION").map(String::as_str) == Some("desktop")
             || secrets
                 .get("COPILOTKIT_TELEMETRY_DISABLED")
                 .is_some_and(|value| matches!(value.as_str(), "1" | "true")))
@@ -3553,7 +3553,7 @@ explain a failure that has already happened, and a second failure on top of it h
 /**
 This machine's IPv4 address as the engine gives it to containers: what `host.docker.internal`
 resolves to inside OpenBot's own `server` container, which `docker-compose.yml` maps to the
-engine's host gateway (or `OPENBOT_HOST_GATEWAY`). The same address the Bots reach this machine at.
+engine's host gateway (or `SUPABOTS_HOST_GATEWAY`). The same address the Bots reach this machine at.
 None when the server is not running or answers nothing usable. See `learning_model` for why the
 local cluster is given this rather than a name.
 */
@@ -3590,7 +3590,7 @@ pub fn service_log(engine: &Address, root: &Path, service: &str, lines: u16) -> 
 /// sysexits.h, "configuration error".
 ///
 /// The server refuses when it has no licence or an invalid one, when a single-user server runs in a
-/// container without `OPENBOT_INSTALL_TOKEN`, when it can't use its object store, when it rejects a
+/// container without `SUPABOTS_INSTALL_TOKEN`, when it can't use its object store, when it rejects a
 /// setting, or when it must not migrate the database. Each time it prints one sentence to stderr and
 /// exits 78. It won't start until somebody changes its configuration, so waiting longer can't help.
 /// Docker still restarts it under `unless-stopped`, but Desktop stops waiting for `/health` as soon
@@ -3599,7 +3599,7 @@ pub fn service_log(engine: &Address, root: &Path, service: &str, lines: u16) -> 
 pub const SERVER_REFUSED_TO_START: i64 = 78;
 
 /// The file a refusing server writes its sentence to, in the sign-in folder Compose bind-mounts into
-/// it: `.openbot/refusal` here, `/openbot/refusal` in the container (`OPENBOT_REFUSAL_FILE` in
+/// it: `.openbot/refusal` here, `/openbot/refusal` in the container (`SUPABOTS_REFUSAL_FILE` in
 /// docker-compose.yml).
 pub const REFUSAL_FILE: &str = "refusal";
 
@@ -4008,7 +4008,7 @@ pub fn install_token_in(environment: &[u8]) -> Result<Option<String>, String> {
 /// `server_host_token` over a container's `{{json .Config.Env}}`. Pure, for the reason
 /// `published_in` is. An empty value is no token, as the server reads it.
 pub fn host_token_in(environment: &[u8]) -> Result<Option<String>, String> {
-    setting_in(environment, "OPENBOT_DESKTOP_HOST_TOKEN")
+    setting_in(environment, "SUPABOTS_DESKTOP_HOST_TOKEN")
 }
 
 /// The value of `name` in a container's `{{json .Config.Env}}`, None when it is absent or empty.
@@ -4123,7 +4123,7 @@ Naming a project other than `DESKTOP_PROJECT` also gives the app an identifier o
 everything it keeps (which installation it last opened among them), and never opens, starts or
 stops the installed one's.
 */
-pub const PROJECT_VARIABLE: &str = "OPENBOT_DESKTOP_PROJECT";
+pub const PROJECT_VARIABLE: &str = "SUPABOTS_DESKTOP_PROJECT";
 
 /// The project `PROJECT_VARIABLE` names, when it names one other than `DESKTOP_PROJECT`: this app is
 /// then a second OpenBot beside an installed one.
@@ -4785,7 +4785,7 @@ fn without_credentials(mut text: String, secrets: &Secrets) -> String {
         .iter()
         .filter(|(key, value)| {
             !value.is_empty()
-                && (crate::vault::is_secret(key) || key.as_str() == "OPENBOT_DESKTOP_HOST_TOKEN")
+                && (crate::vault::is_secret(key) || key.as_str() == "SUPABOTS_DESKTOP_HOST_TOKEN")
         })
         .collect();
     credentials.sort_by_key(|(_, value)| std::cmp::Reverse(value.len()));
@@ -5362,7 +5362,7 @@ mod tests {
         let secrets = Secrets::from([
             ("OPENAI_API_KEY".into(), "synthetic+key.long".into()),
             (
-                "OPENBOT_DESKTOP_HOST_TOKEN".into(),
+                "SUPABOTS_DESKTOP_HOST_TOKEN".into(),
                 "synthetic-host-token".into(),
             ),
             ("APP_PORT".into(), "4567".into()),
@@ -5383,7 +5383,7 @@ mod tests {
         assert!(detail.contains("Could not resolve imported module"));
         assert!(detail.contains("cleanup failed: port 4567"));
         assert!(detail.contains("<OPENAI_API_KEY>"));
-        assert!(detail.contains("<OPENBOT_DESKTOP_HOST_TOKEN>"));
+        assert!(detail.contains("<SUPABOTS_DESKTOP_HOST_TOKEN>"));
         assert!(!detail.contains("synthetic+key.long"));
         assert!(!detail.contains("synthetic-host-token"));
     }
@@ -5458,7 +5458,7 @@ mod tests {
             std::fs::create_dir(&root).unwrap();
             project_decided(&root);
             let record = root.join("commands.log");
-            std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+            std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
             std::fs::write(
                 root.join(".fixture-config"),
                 postgres_config_fixture("selected-db").to_string(),
@@ -5533,7 +5533,7 @@ mod tests {
             let root = path.bin.join(format!("{}-reset", address.engine.binary()));
             std::fs::create_dir(&root).unwrap();
             let record = root.join("commands.log");
-            std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+            std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
             leftover_database_fixture(&root);
             assert_eq!(
                 leftover_database_volume(&address, &root, &Secrets::new()).unwrap(),
@@ -5590,7 +5590,7 @@ mod tests {
         let root = path.bin.join("reset-refusals");
         std::fs::create_dir(&root).unwrap();
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         for scenario in [
             "external",
             "custom-name",
@@ -5821,7 +5821,7 @@ mod tests {
         let root = path.bin.join("leftover-volumes");
         std::fs::create_dir(&root).unwrap();
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
 
         leftover_volumes_fixture(&root, "openbot");
         let found = leftover_volumes(&address, &root, &Secrets::new()).unwrap();
@@ -5908,7 +5908,7 @@ mod tests {
                 .join(format!("{}-leftover-reset", address.engine.binary()));
             std::fs::create_dir(&root).unwrap();
             let record = root.join("commands.log");
-            std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+            std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
             leftover_volumes_fixture(&root, "openbot");
             let owned = OWNED_LEFTOVERS.map(String::from).to_vec();
             let mut duplicated = owned.clone();
@@ -6041,7 +6041,7 @@ mod tests {
                 .join(format!("{}-leftover-containers", address.engine.binary()));
             std::fs::create_dir(&root).unwrap();
             let record = root.join("commands.log");
-            std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+            std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
             leftover_volumes_fixture(&root, "openbot");
             leftover_containers_fixture(&root, "exited");
 
@@ -6139,7 +6139,7 @@ mod tests {
         let root = path.bin.join("leftover-running");
         std::fs::create_dir(&root).unwrap();
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         leftover_volumes_fixture(&root, "openbot");
         for status in ["running", "paused", "restarting"] {
             leftover_containers_fixture(&root, status);
@@ -7264,8 +7264,8 @@ fn main() {
             static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let previous = std::env::var_os("PATH");
-            let previous_record = std::env::var_os("OPENBOT_TEST_ENGINE_RECORD");
-            let previous_scenario = std::env::var_os("OPENBOT_FAKE_ENGINE_SCENARIO");
+            let previous_record = std::env::var_os("SUPABOTS_TEST_ENGINE_RECORD");
+            let previous_scenario = std::env::var_os("SUPABOTS_FAKE_ENGINE_SCENARIO");
             let bin = temp_root("openbot-stack-fake-engine-bin");
             std::fs::create_dir_all(&bin).unwrap();
             let docker = bin.join(if cfg!(windows) {
@@ -7299,7 +7299,7 @@ fn main() {
                 path.push(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()));
             }
             std::env::set_var("PATH", path);
-            std::env::set_var("OPENBOT_FAKE_ENGINE_SCENARIO", scenario);
+            std::env::set_var("SUPABOTS_FAKE_ENGINE_SCENARIO", scenario);
             Self {
                 previous,
                 previous_record,
@@ -7318,14 +7318,14 @@ fn main() {
                 std::env::remove_var("PATH");
             }
             if let Some(previous) = &self.previous_record {
-                std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", previous);
+                std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", previous);
             } else {
-                std::env::remove_var("OPENBOT_TEST_ENGINE_RECORD");
+                std::env::remove_var("SUPABOTS_TEST_ENGINE_RECORD");
             }
             if let Some(previous) = &self.previous_scenario {
-                std::env::set_var("OPENBOT_FAKE_ENGINE_SCENARIO", previous);
+                std::env::set_var("SUPABOTS_FAKE_ENGINE_SCENARIO", previous);
             } else {
-                std::env::remove_var("OPENBOT_FAKE_ENGINE_SCENARIO");
+                std::env::remove_var("SUPABOTS_FAKE_ENGINE_SCENARIO");
             }
             std::fs::remove_dir_all(&self.bin).ok();
         }
@@ -7360,7 +7360,7 @@ fn fixture_containers() -> Vec<FixtureContainer> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let joined = args.join(" ");
-    if let Ok(path) = std::env::var("OPENBOT_TEST_ENGINE_RECORD") {
+    if let Ok(path) = std::env::var("SUPABOTS_TEST_ENGINE_RECORD") {
         let cwd = std::env::current_dir().unwrap();
         let mut file = std::fs::OpenOptions::new()
             .create(true)
@@ -7369,7 +7369,7 @@ fn main() {
             .unwrap();
         writeln!(file, "{}\t{}", cwd.display(), joined).unwrap();
     }
-    let scenario = std::env::var("OPENBOT_FAKE_ENGINE_SCENARIO").unwrap();
+    let scenario = std::env::var("SUPABOTS_FAKE_ENGINE_SCENARIO").unwrap();
     // A `server` the engine keeps restarting. `compose ps` answers each ask with the next row of
     // `.fixture-server-rows` (the last again once they run out), as an engine sampled at that moment
     // would, and `logs` writes `.fixture-server-stderr` to stderr.
@@ -7410,7 +7410,7 @@ fn main() {
         // An engine's images are the same wherever a command about them runs from: they are kept
         // beside the installation the record is named after.
         if matches!(actual.first().map(String::as_str), Some("image") | Some("version")) {
-            if let Ok(record) = std::env::var("OPENBOT_TEST_ENGINE_RECORD") {
+            if let Ok(record) = std::env::var("SUPABOTS_TEST_ENGINE_RECORD") {
                 std::env::set_current_dir(std::path::PathBuf::from(record).with_extension("")).unwrap();
             }
         }
@@ -7760,7 +7760,7 @@ fn main() {
         return;
     }
     if scenario == "computer-stop" {
-        let root = std::path::PathBuf::from(std::env::var("OPENBOT_TEST_ENGINE_RECORD").unwrap()).with_extension("");
+        let root = std::path::PathBuf::from(std::env::var("SUPABOTS_TEST_ENGINE_RECORD").unwrap()).with_extension("");
         let race = root.join(".fixture-race").exists();
         let actual = if args.first().map(String::as_str) == Some("--connection") { &args[2..] } else { &args[..] };
         let without_file;
@@ -9866,14 +9866,14 @@ fn main() {
     fn telemetry_overlay_requires_native_identity_and_the_personal_edition() {
         let root = temp_root("telemetry-edition-policy");
         std::fs::create_dir_all(&root).unwrap();
-        let desktop = Secrets::from([("OPENBOT_DISTRIBUTION".into(), "desktop".into())]);
+        let desktop = Secrets::from([("SUPABOTS_DISTRIBUTION".into(), "desktop".into())]);
         let opted_out = Secrets::from([("COPILOTKIT_TELEMETRY_DISABLED".into(), "1".into())]);
-        for edition in ["", "OPENBOT_EDITION=team\n", "OPENBOT_EDITION=enterprise\n"] {
+        for edition in ["", "SUPABOTS_EDITION=team\n", "SUPABOTS_EDITION=enterprise\n"] {
             std::fs::write(root.join(".env"), edition).unwrap();
             assert!(!uses_desktop_telemetry(&root, &desktop));
             assert!(!uses_desktop_telemetry(&root, &opted_out));
         }
-        std::fs::write(root.join(".env"), "OPENBOT_EDITION=personal\n").unwrap();
+        std::fs::write(root.join(".env"), "SUPABOTS_EDITION=personal\n").unwrap();
         assert!(!uses_desktop_telemetry(&root, &Secrets::new()));
         assert!(uses_desktop_telemetry(&root, &desktop));
         assert!(uses_desktop_telemetry(&root, &opted_out));
@@ -9890,11 +9890,11 @@ fn main() {
         let path = PathFixture::with_fake_engine("macos-podman-start");
         let (root, _) = computer_stop_root(&path, "telemetry-start", "{}");
         std::fs::write(root.join("docker-compose.override.yml"), "services: {}\n").unwrap();
-        let settings = "OPENBOT_EDITION=personal\n";
+        let settings = "SUPABOTS_EDITION=personal\n";
         std::fs::write(root.join(".env"), settings).unwrap();
         for secrets in [
             Secrets::from([
-                ("OPENBOT_DISTRIBUTION".into(), "desktop".into()),
+                ("SUPABOTS_DISTRIBUTION".into(), "desktop".into()),
                 (
                     "CPK_TELEMETRY_ID".into(),
                     "12345678-1234-4123-8123-123456789012".into(),
@@ -9943,7 +9943,7 @@ fn main() {
         let command = compose_start_command(
             &Address::new(crate::engine::Engine::Docker, None),
             &root,
-            &Secrets::from([("OPENBOT_DISTRIBUTION".into(), "desktop".into())]),
+            &Secrets::from([("SUPABOTS_DISTRIBUTION".into(), "desktop".into())]),
             "linux",
         )
         .unwrap();
@@ -9963,7 +9963,7 @@ fn main() {
         let command = compose_start_command(
             &Address::new(crate::engine::Engine::Docker, None),
             &root,
-            &Secrets::from([("OPENBOT_DISTRIBUTION".into(), "desktop".into())]),
+            &Secrets::from([("SUPABOTS_DISTRIBUTION".into(), "desktop".into())]),
             "linux",
         )
         .unwrap();
@@ -10014,11 +10014,11 @@ fn main() {
         .is_ok());
         std::fs::remove_dir(root.join(DESKTOP_TELEMETRY_DISABLED_FILE)).unwrap();
         // A file left from a personal launch is never auto-selected for the team edition.
-        std::fs::write(root.join(".env"), "OPENBOT_EDITION=team\n").unwrap();
+        std::fs::write(root.join(".env"), "SUPABOTS_EDITION=team\n").unwrap();
         let command = compose_start_command(
             &Address::new(crate::engine::Engine::Docker, None),
             &root,
-            &Secrets::from([("OPENBOT_DISTRIBUTION".into(), "desktop".into())]),
+            &Secrets::from([("SUPABOTS_DISTRIBUTION".into(), "desktop".into())]),
             "linux",
         )
         .unwrap();
@@ -10316,13 +10316,13 @@ fn main() {
         std::fs::write(root.join("docker-compose.yml"), RELEASED_COMPOSE_1_0_2).unwrap();
         std::fs::write(root.join(".env"), "BOT_PORT=4200\n").unwrap();
         let docker =
-            std::env::var_os("OPENBOT_TEST_COMPOSE_DOCKER").unwrap_or_else(|| "docker".into());
+            std::env::var_os("SUPABOTS_TEST_COMPOSE_DOCKER").unwrap_or_else(|| "docker".into());
         let config = |overlay: &str| {
             std::fs::write(root.join(MACOS_PODMAN_PORTS_FILE), overlay).unwrap();
             Command::new(&docker)
                 .current_dir(&root)
                 .env_clear()
-                .env("PATH", env!("OPENBOT_TEST_TOOL_PATH"))
+                .env("PATH", env!("SUPABOTS_TEST_TOOL_PATH"))
                 .args([
                     "compose",
                     "-f",
@@ -10368,13 +10368,13 @@ fn main() {
         .unwrap();
         std::fs::write(root.join("docker-compose.override.yml"), "services:\n  supervisor:\n    environment:\n      COMPUTER_NAMESPACE: regression-kept\n    labels:\n      regression: kept\n").unwrap();
         let docker =
-            std::env::var_os("OPENBOT_TEST_COMPOSE_DOCKER").unwrap_or_else(|| "docker".into());
+            std::env::var_os("SUPABOTS_TEST_COMPOSE_DOCKER").unwrap_or_else(|| "docker".into());
         let config = |overlay: bool| {
             let mut command = Command::new(&docker);
             command
                 .current_dir(&root)
                 .env_clear()
-                .env("PATH", env!("OPENBOT_TEST_TOOL_PATH"));
+                .env("PATH", env!("SUPABOTS_TEST_TOOL_PATH"));
             command.arg("compose");
             if overlay {
                 command.args([
@@ -11896,7 +11896,7 @@ fn main() {
         std::fs::write(root.join(".fixture-config"), config).unwrap();
         project_decided(&root);
         let record = path.bin.join(format!("{label}.log"));
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         (root, record)
     }
 
@@ -12189,7 +12189,7 @@ fn main() {
         if crate::test_support::isolated_process("stack::tests::computer_stop_without_installed_config_never_searches_parent_or_lists_globally") { return; }
         let path = PathFixture::with_fake_engine("computer-stop");
         let record = path.bin.join("no-stack.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let absent = path.bin.join("absent");
         let empty = path.bin.join("empty");
         std::fs::create_dir(&empty).unwrap();
@@ -12499,14 +12499,14 @@ fn main() {
 "#;
 
     /// The refusing server's own log, as the engine gives it: `docker logs --tail 40`'s stderr.
-    const REFUSAL_STDERR: &str = "Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\n";
+    const REFUSAL_STDERR: &str = "Supabots can't start without a licence. Set SUPABOTS_LICENSE and start it again.\nOpenBot can't start without a licence. Set SUPABOTS_LICENSE and start it again.\nOpenBot can't start without a licence. Set SUPABOTS_LICENSE and start it again.\n";
 
     /// `compose logs --tail 40 server` for the same server. Compose merges both streams, so the
     /// next attempt's stdout already follows the sentence.
-    const REFUSAL_COMPOSE_LOG: &str = "server-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.";
+    const REFUSAL_COMPOSE_LOG: &str = "server-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set SUPABOTS_LICENSE and start it again.\nserver-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set SUPABOTS_LICENSE and start it again.\nserver-1  | Listening soon.";
 
     const REFUSAL: &str =
-        "Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.";
+        "Supabots can't start without a licence. Set SUPABOTS_LICENSE and start it again.";
 
     /// A server that exits 78 is recognised as refusing to start, whether Docker is restarting it
     /// or it has stopped, from the rows Compose really prints. A crash (exit 1) is not.
@@ -12618,7 +12618,7 @@ fn main() {
     /// ps` says `running`, exit 0, at nearly every ask, so the rows here are the ones Desktop's
     /// own asks landed on in a three-minute wait on Windows, a `running` row each time, with the
     /// sampled `exited` rows after them. The server wrote its sentence as it exited
-    /// (`OPENBOT_REFUSAL_FILE`). A server that crashed wrote none, and the wait runs out as before.
+    /// (`SUPABOTS_REFUSAL_FILE`). A server that crashed wrote none, and the wait runs out as before.
     #[test]
     fn a_refusal_under_podman_is_caught_at_once_though_the_engine_says_running() {
         if crate::test_support::isolated_process(
@@ -12834,7 +12834,7 @@ fn main() {
         std::fs::create_dir_all(&root).unwrap();
         let record = path.bin.join(format!("{label}.log"));
         std::fs::write(&record, "").unwrap();
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         (root, record)
     }
 
@@ -13246,17 +13246,17 @@ fn main() {
     }
 
     /// What `docker container inspect --format '{{json .Config.Env}}'` printed for a Compose
-    /// `server` service given the token, and given none (`${OPENBOT_DESKTOP_HOST_TOKEN:-}`).
+    /// `server` service given the token, and given none (`${SUPABOTS_DESKTOP_HOST_TOKEN:-}`).
     #[test]
     fn the_host_token_is_read_from_the_server_containers_environment() {
-        let given = br#"["OTHER=value","OPENBOT_DESKTOP_HOST_TOKEN=probe-token-abc","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
+        let given = br#"["OTHER=value","SUPABOTS_DESKTOP_HOST_TOKEN=probe-token-abc","PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
 "#;
         assert_eq!(host_token_in(given), Ok(Some("probe-token-abc".into())));
-        let empty = br#"["OPENBOT_DESKTOP_HOST_TOKEN=","PATH=/usr/bin"]"#;
+        let empty = br#"["SUPABOTS_DESKTOP_HOST_TOKEN=","PATH=/usr/bin"]"#;
         assert_eq!(host_token_in(empty), Ok(None));
         assert_eq!(host_token_in(br#"["PATH=/usr/bin"]"#), Ok(None));
         // A value that merely contains the name is not it.
-        let other = br#"["NOT_OPENBOT_DESKTOP_HOST_TOKEN=x"]"#;
+        let other = br#"["NOT_SUPABOTS_DESKTOP_HOST_TOKEN=x"]"#;
         assert_eq!(host_token_in(other), Ok(None));
         assert!(host_token_in(b"no such container").is_err());
     }
@@ -13265,15 +13265,15 @@ fn main() {
     /// native host read back. A server from a release before it was given none.
     #[test]
     fn the_install_token_is_read_from_the_server_containers_environment() {
-        let given = br#"["OPENBOT_DESKTOP_HOST_TOKEN=host-abc","OPENBOT_INSTALL_TOKEN=install-xyz_-","PATH=/usr/bin"]"#;
+        let given = br#"["SUPABOTS_DESKTOP_HOST_TOKEN=host-abc","SUPABOTS_INSTALL_TOKEN=install-xyz_-","PATH=/usr/bin"]"#;
         assert_eq!(install_token_in(given), Ok(Some("install-xyz_-".into())));
         assert_eq!(host_token_in(given), Ok(Some("host-abc".into())));
-        let empty = br#"["OPENBOT_INSTALL_TOKEN=","PATH=/usr/bin"]"#;
+        let empty = br#"["SUPABOTS_INSTALL_TOKEN=","PATH=/usr/bin"]"#;
         assert_eq!(install_token_in(empty), Ok(None));
-        let older = br#"["OPENBOT_DESKTOP_HOST_TOKEN=host-abc","PATH=/usr/bin"]"#;
+        let older = br#"["SUPABOTS_DESKTOP_HOST_TOKEN=host-abc","PATH=/usr/bin"]"#;
         assert_eq!(install_token_in(older), Ok(None));
         assert_eq!(
-            install_token_in(br#"["XOPENBOT_INSTALL_TOKEN=x"]"#),
+            install_token_in(br#"["XSUPABOTS_INSTALL_TOKEN=x"]"#),
             Ok(None)
         );
         assert!(install_token_in(b"no such container").is_err());
@@ -13322,15 +13322,15 @@ fn main() {
             services_given(THIS_RELEASES_COMPOSE, crate::install_token::NAME),
             [(
                 "server".to_string(),
-                "${OPENBOT_INSTALL_TOKEN:-}".to_string()
+                "${SUPABOTS_INSTALL_TOKEN:-}".to_string()
             )]
         );
         // Beside the host token, which reaches it the same way.
         assert_eq!(
-            services_given(THIS_RELEASES_COMPOSE, "OPENBOT_DESKTOP_HOST_TOKEN"),
+            services_given(THIS_RELEASES_COMPOSE, "SUPABOTS_DESKTOP_HOST_TOKEN"),
             [(
                 "server".to_string(),
-                "${OPENBOT_DESKTOP_HOST_TOKEN:-}".to_string()
+                "${SUPABOTS_DESKTOP_HOST_TOKEN:-}".to_string()
             )]
         );
         for (release, compose) in RELEASED_COMPOSES {
@@ -13578,7 +13578,7 @@ fn main() {
     /// Against a real engine, with its own Compose project, namespace and volumes.
     ///
     /// ```sh
-    /// OPENBOT_TEST_COMPUTER_IMAGE=<agent-computer image> \
+    /// SUPABOTS_TEST_COMPUTER_IMAGE=<agent-computer image> \
     /// cargo test --locked --lib carried_into_the_shared -- --ignored
     /// ```
     #[test]
@@ -13587,7 +13587,7 @@ fn main() {
         const IMAGE: &str = "pgvector/pgvector:pg17";
         // The image the copy runs in: the computer's own where one is named, as Start uses it.
         let computer =
-            std::env::var("OPENBOT_TEST_COMPUTER_IMAGE").unwrap_or_else(|_| IMAGE.into());
+            std::env::var("SUPABOTS_TEST_COMPUTER_IMAGE").unwrap_or_else(|_| IMAGE.into());
         let unique = format!(
             "{}-{}",
             std::process::id(),

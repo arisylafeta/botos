@@ -813,7 +813,7 @@ export function createFalImageAdapter(
 /**
  * 5. Custom OpenAI-compatible image endpoint adapter.
  *
- * Configured via `BOTOS_IMAGE_BASE_URL` + optional `BOTOS_IMAGE_API_KEY` + `BOTOS_IMAGE_MODEL`.
+ * Configured via `SUPABOTS_IMAGE_BASE_URL` + optional `SUPABOTS_IMAGE_API_KEY` + `SUPABOTS_IMAGE_MODEL`.
  * Rejects cloud metadata endpoints via `isNeverAllowedHostname` and enforces `b64_json`-only responses.
  */
 export function createCustomImageAdapter(
@@ -899,7 +899,7 @@ async function resolveKeyForProvider(
 
 /**
  * Resolves the active image provider adapter for a turn:
- * 1. Explicit `providerOverride` or `BOTOS_IMAGE_PROVIDER` env override
+ * 1. Explicit `providerOverride` or `SUPABOTS_IMAGE_PROVIDER` env override
  * 2. Otherwise auto-detect the first configured provider in priority order:
  *    `google` -> `xai` -> `openai` -> `fal` -> `custom`
  *
@@ -910,12 +910,15 @@ export async function resolveImageProvider(
 ): Promise<ImageProviderAdapter | null> {
   const env = options.env ?? process.env;
   const explicitRaw =
-    options.providerOverride ?? env.BOTOS_IMAGE_PROVIDER?.trim().toLowerCase();
+    options.providerOverride ??
+    env.SUPABOTS_IMAGE_PROVIDER?.trim().toLowerCase();
   const modelOverride =
-    options.modelOverride?.trim() || env.BOTOS_IMAGE_MODEL?.trim() || undefined;
+    options.modelOverride?.trim() ||
+    env.SUPABOTS_IMAGE_MODEL?.trim() ||
+    undefined;
   const customBaseUrl =
     options.customBaseUrlOverride?.trim() ||
-    env.BOTOS_IMAGE_BASE_URL?.trim() ||
+    env.SUPABOTS_IMAGE_BASE_URL?.trim() ||
     undefined;
 
   const tryBuild = async (

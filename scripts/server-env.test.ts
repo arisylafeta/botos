@@ -14,11 +14,11 @@ test("the environment wins over .env, an empty export included, and absent keys 
   const file = serverEnvironment(
     [
       "OPENAI_API_KEY=sk-from-dotenv",
-      "OPENBOT_LEARNING_AUTO_ASSIGN=true",
+      "SUPABOTS_LEARNING_AUTO_ASSIGN=true",
       'BETTER_AUTH_URL="http://127.0.0.1:3001"',
     ].join("\n"),
     {
-      OPENBOT_LEARNING_AUTO_ASSIGN: "false",
+      SUPABOTS_LEARNING_AUTO_ASSIGN: "false",
       GOOGLE_OAUTH_CLIENT_ID: "",
       PATH: "/usr/bin",
     },
@@ -26,7 +26,7 @@ test("the environment wins over .env, an empty export included, and absent keys 
   );
   expect(file.split("\n")).toEqual([
     "OPENAI_API_KEY='sk-from-dotenv'",
-    "OPENBOT_LEARNING_AUTO_ASSIGN='false'",
+    "SUPABOTS_LEARNING_AUTO_ASSIGN='false'",
     "BETTER_AUTH_URL='http://127.0.0.1:3001'",
     "GOOGLE_OAUTH_CLIENT_ID=''",
     "",
@@ -37,14 +37,14 @@ test("settings a run makes without writing them down still reach the server", ()
   const file = serverEnvironment(
     "",
     {
-      OPENBOT_EDITION: "personal",
-      OPENBOT_MODEL_CAPABILITIES_URL: "off",
+      SUPABOTS_EDITION: "personal",
+      SUPABOTS_MODEL_CAPABILITIES_URL: "off",
       DO_NOT_TRACK: "1",
     },
     [],
   );
-  expect(file).toContain("OPENBOT_EDITION='personal'");
-  expect(file).toContain("OPENBOT_MODEL_CAPABILITIES_URL='off'");
+  expect(file).toContain("SUPABOTS_EDITION='personal'");
+  expect(file).toContain("SUPABOTS_MODEL_CAPABILITIES_URL='off'");
   expect(file).toContain("DO_NOT_TRACK='1'");
 });
 
@@ -62,8 +62,8 @@ test("a model endpoint on this machine is written as the container reaches it", 
   ).toBe("ANTHROPIC_BASE_URL='http://host.docker.internal:46400'\n");
   // The browser's addresses are the browser's, and stay as they are.
   expect(
-    serverEnvironment("OPENBOT_APP_URL=http://127.0.0.1:3010", {}, []),
-  ).toBe("OPENBOT_APP_URL='http://127.0.0.1:3010'\n");
+    serverEnvironment("SUPABOTS_APP_URL=http://127.0.0.1:3010", {}, []),
+  ).toBe("SUPABOTS_APP_URL='http://127.0.0.1:3010'\n");
 });
 
 test("values reach Compose literally, or are refused by name", () => {

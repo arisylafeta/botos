@@ -10,7 +10,7 @@
 set -uo pipefail
 
 BUNDLE_ID=ai.copilotkit.openbot.desktop
-ROOT="${OPENBOT_ROOT:-$HOME/OpenBot}"
+ROOT="${SUPABOTS_ROOT:-$HOME/OpenBot}"
 APP=/Applications/OpenBot.app
 CLI_CONFIG="$HOME/Library/Preferences/copilotkit-config-nodejs"
 # Compose projects: earlier apps used the folder's name, current ones `openbot-desktop`.

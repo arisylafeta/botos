@@ -71,8 +71,8 @@ function optional(path: string) {
 }
 
 export function loadAgent(
-  configDirectory = process.env.OPENBOT_AGENT_CONFIG ?? CONFIG_DIRECTORY,
-  tlsDirectory = process.env.OPENBOT_AGENT_TLS ?? TLS_DIRECTORY,
+  configDirectory = process.env.SUPABOTS_AGENT_CONFIG ?? CONFIG_DIRECTORY,
+  tlsDirectory = process.env.SUPABOTS_AGENT_TLS ?? TLS_DIRECTORY,
 ): Agent {
   const raw = JSON.parse(
     readFileSync(join(configDirectory, "config.json"), "utf8"),

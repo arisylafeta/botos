@@ -20,14 +20,14 @@ import { compile } from "tailwindcss";
  * screenshotted with a few pixels of what is round it, and the edge's colour is held against the
  * colour beside it, by WCAG's relative luminance and contrast ratio.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/checkbox-contrast.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/checkbox-contrast.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each page is saved as checkbox-contrast-<engine>-<theme>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each page is saved as checkbox-contrast-<engine>-<theme>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

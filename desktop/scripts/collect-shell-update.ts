@@ -9,10 +9,10 @@ import {
 const desktop = fileURLToPath(new URL("..", import.meta.url));
 const bundle = join(desktop, "src-tauri/target/release/bundle");
 const output = join(desktop, "dist/shell-updates");
-const base = process.env.OPENBOT_SHELL_ASSET_BASE_URL;
+const base = process.env.SUPABOTS_SHELL_ASSET_BASE_URL;
 if (!base)
   throw new Error(
-    "OPENBOT_SHELL_ASSET_BASE_URL must identify the reviewed future artifact destination",
+    "SUPABOTS_SHELL_ASSET_BASE_URL must identify the reviewed future artifact destination",
   );
 const version = (await Bun.file(join(desktop, "../package.json")).json())
   .version;

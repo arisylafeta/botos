@@ -21,9 +21,9 @@ import { compile } from "tailwindcss";
  * app's own stylesheet; the test hands it a turn the way a channel does while a Bot replies, and
  * scrolls with a real mouse wheel.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/transcript-room.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/transcript-room.test.tsx
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

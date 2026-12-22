@@ -729,16 +729,16 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
 
   test("buildAgents honors per-run runModel without leaking cross-provider apiKey or invoking planToolSearch", async () => {
     const prevHarness = process.env.PICKED_HARNESS_URL;
-    const prevRuntime = process.env.BOTOS_RUNTIME;
-    const prevBotosProvider = process.env.BOTOS_PROVIDER;
-    const prevBotosModel = process.env.BOTOS_MODEL;
+    const prevRuntime = process.env.SUPABOTS_RUNTIME;
+    const prevBotosProvider = process.env.SUPABOTS_PROVIDER;
+    const prevBotosModel = process.env.SUPABOTS_MODEL;
     const prevOpenAiBaseUrl = process.env.OPENAI_BASE_URL;
     const prevOpenRouterKey = process.env.OPENROUTER_API_KEY;
     delete process.env.PICKED_HARNESS_URL;
-    delete process.env.BOTOS_RUNTIME;
+    delete process.env.SUPABOTS_RUNTIME;
     delete process.env.OPENROUTER_API_KEY;
-    process.env.BOTOS_PROVIDER = "openrouter";
-    process.env.BOTOS_MODEL = "should-not-override-run-model";
+    process.env.SUPABOTS_PROVIDER = "openrouter";
+    process.env.SUPABOTS_MODEL = "should-not-override-run-model";
 
     const captured: {
       auth: string | null;
@@ -813,7 +813,9 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       const agent = agents["general-assistant"];
       expect(agent).toBeInstanceOf(PiAgUiAgent);
 
-      const events = await lastValueFrom(agent!.run(makeInput()).pipe(toArray()));
+      const events = await lastValueFrom(
+        agent!.run(makeInput()).pipe(toArray()),
+      );
       expect(events[events.length - 1]?.type).toBe(EventType.RUN_FINISHED);
       expect(captured.auth).toBe("Bearer sk-openai-only-key");
       expect(captured.body?.model).toBe("gpt-4.1-mini");
@@ -828,14 +830,14 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       if (prevHarness !== undefined)
         process.env.PICKED_HARNESS_URL = prevHarness;
       else delete process.env.PICKED_HARNESS_URL;
-      if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
-      else delete process.env.BOTOS_RUNTIME;
+      if (prevRuntime !== undefined) process.env.SUPABOTS_RUNTIME = prevRuntime;
+      else delete process.env.SUPABOTS_RUNTIME;
       if (prevBotosProvider !== undefined)
-        process.env.BOTOS_PROVIDER = prevBotosProvider;
-      else delete process.env.BOTOS_PROVIDER;
+        process.env.SUPABOTS_PROVIDER = prevBotosProvider;
+      else delete process.env.SUPABOTS_PROVIDER;
       if (prevBotosModel !== undefined)
-        process.env.BOTOS_MODEL = prevBotosModel;
-      else delete process.env.BOTOS_MODEL;
+        process.env.SUPABOTS_MODEL = prevBotosModel;
+      else delete process.env.SUPABOTS_MODEL;
       if (prevOpenAiBaseUrl !== undefined)
         process.env.OPENAI_BASE_URL = prevOpenAiBaseUrl;
       else delete process.env.OPENAI_BASE_URL;
@@ -847,9 +849,9 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
 
   test("buildAgents wires PiAgUiAgent as default built-in runtime while preserving remote AG-UI agents", async () => {
     const prevHarness = process.env.PICKED_HARNESS_URL;
-    const prevRuntime = process.env.BOTOS_RUNTIME;
+    const prevRuntime = process.env.SUPABOTS_RUNTIME;
     delete process.env.PICKED_HARNESS_URL;
-    delete process.env.BOTOS_RUNTIME;
+    delete process.env.SUPABOTS_RUNTIME;
     try {
       const agents = await buildAgents(
         [
@@ -881,7 +883,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     } finally {
       if (prevHarness !== undefined)
         process.env.PICKED_HARNESS_URL = prevHarness;
-      if (prevRuntime !== undefined) process.env.BOTOS_RUNTIME = prevRuntime;
+      if (prevRuntime !== undefined) process.env.SUPABOTS_RUNTIME = prevRuntime;
     }
   });
 });

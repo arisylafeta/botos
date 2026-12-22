@@ -31,7 +31,7 @@
 ; stop used to match nothing; WMI's Win32_Process has the ExecutablePath at either bitness, so the processes are found
 ; there. Stop-Process returns before a process has exited, and node.exe stays locked until it has, so the hook waits
 ; for each one it stopped (30 seconds at most) before the installer goes on to replace the file.
-; The folder reaches PowerShell as data, in OPENBOT_CLI_BUNDLE, never inside the script: a profile folder like
+; The folder reaches PowerShell as data, in SUPABOTS_CLI_BUNDLE, never inside the script: a profile folder like
 ; C:\Users\O'Brien would end a quoted string there, and [ and ] are wildcards to -like.
 ; Only when this installation has a cli-bundle folder: nothing can run from a folder that isn't there, and Windows
 ; keeps a running program's file, so its folder, until it exits. On a fresh computer the folder isn't there yet, and
@@ -40,8 +40,8 @@
 ; IfFileExists with \*.* is how NSIS asks whether a folder exists (https://nsis.sourceforge.io/Docs/Chapter4.html).
 !macro OPENBOT_STOP_BUNDLED_CLI
   ${If} ${FileExists} "$INSTDIR\cli-bundle\*.*"
-    System::Call 'Kernel32::SetEnvironmentVariable(t, t)i ("OPENBOT_CLI_BUNDLE", "$INSTDIR\cli-bundle")'
-    nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$bundle = $$env:OPENBOT_CLI_BUNDLE.TrimEnd('\') + '\'; Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$bundle, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue } | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { $$null = $$_.WaitForExit(30000) }"`
+    System::Call 'Kernel32::SetEnvironmentVariable(t, t)i ("SUPABOTS_CLI_BUNDLE", "$INSTDIR\cli-bundle")'
+    nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$bundle = $$env:SUPABOTS_CLI_BUNDLE.TrimEnd('\') + '\'; Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$bundle, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Get-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue } | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | ForEach-Object { $$null = $$_.WaitForExit(30000) }"`
     Pop $0
   ${EndIf}
 !macroend

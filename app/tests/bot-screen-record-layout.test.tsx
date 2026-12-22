@@ -18,12 +18,12 @@ import { compile } from "tailwindcss";
  * The view is the real `ComputerView`, opened full size, with the app's stylesheet. The server's answers are served to
  * it as routes: a person holding control of a Bot's browser that is open on one page.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/bot-screen-record-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/bot-screen-record-layout.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves each window as bot-screen-record-<width>x<height>.png.
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves each window as bot-screen-record-<width>x<height>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

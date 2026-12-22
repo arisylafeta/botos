@@ -104,7 +104,7 @@ function publish(
       GITHUB_REPOSITORY: "CopilotKit/OpenBot",
       GITHUB_SHA: rel.commit,
       VERSION: version,
-      ...(files ? { OPENBOT_RELEASE_FILES: files } : {}),
+      ...(files ? { SUPABOTS_RELEASE_FILES: files } : {}),
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -423,8 +423,8 @@ describe("the release workflow", () => {
       'scripts/release-files.sh "$tag" "$RUNNER_TEMP/release-files"',
     );
     expect(validate.step.env).toMatchObject({
-      OPENBOT_RELEASE_FILES: `${expression("runner.temp")}/release-files`,
-      OPENBOT_RELEASE_MANIFESTS: `${expression("runner.temp")}/release-manifests`,
+      SUPABOTS_RELEASE_FILES: `${expression("runner.temp")}/release-files`,
+      SUPABOTS_RELEASE_MANIFESTS: `${expression("runner.temp")}/release-manifests`,
     });
     expect(jobs.verify!.outputs?.release_files).toBe(
       expression("steps.files.outputs.digest"),
@@ -467,7 +467,7 @@ describe("the release workflow", () => {
     expect(fetch.step.env?.RELEASE_FILES).toBe(
       expression("needs.verify.outputs.release_files"),
     );
-    expect(write.step.env?.OPENBOT_RELEASE_FILES).toBe(
+    expect(write.step.env?.SUPABOTS_RELEASE_FILES).toBe(
       `${expression("runner.temp")}/release-files`,
     );
     const attest = step(

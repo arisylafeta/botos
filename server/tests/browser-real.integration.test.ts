@@ -227,7 +227,7 @@ const better = {
 /**
  * One OpenBot: hosted (people's browsers on computers of their own beside the Bots', as a supervisor or a Sandbox gives
  * them, shown as a screen), or OpenBot Desktop (`desktop`: people's browsers on its host-side computer,
- * `OPENBOT_BROWSER_URL`, as windows on the person's own desktop).
+ * `SUPABOTS_BROWSER_URL`, as windows on the person's own desktop).
  */
 function build(
   options: {
@@ -248,13 +248,13 @@ function build(
   const config = loadConfig(
     testEnvironment({
       // A single-user OpenBot is reached only from this machine: its window's own loopback address.
-      OPENBOT_PUBLIC_URL: options.singleUser ? undefined : PUBLIC,
+      SUPABOTS_PUBLIC_URL: options.singleUser ? undefined : PUBLIC,
       AGENT_COMPUTER_URL: computerUrl,
       COMPUTER_TOKEN,
-      ...(browserUrl ? { OPENBOT_BROWSER_URL: browserUrl } : {}),
+      ...(browserUrl ? { SUPABOTS_BROWSER_URL: browserUrl } : {}),
       ...(options.singleUser
         ? {
-            OPENBOT_SINGLE_USER: "true",
+            SUPABOTS_SINGLE_USER: "true",
             BETTER_AUTH_URL: undefined,
             BETTER_AUTH_SECRET: undefined,
             GOOGLE_OAUTH_CLIENT_ID: undefined,

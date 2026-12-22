@@ -446,7 +446,7 @@ describe("Provider resolution & error/timeout handling", () => {
       XAI_API_KEY: "x",
       OPENAI_API_KEY: "o",
       FAL_KEY: "f",
-      BOTOS_IMAGE_BASE_URL: "http://localhost:8188",
+      SUPABOTS_IMAGE_BASE_URL: "http://localhost:8188",
     };
     expect((await resolveImageProvider({ env: allEnv }))?.id).toBe("google");
     expect(
@@ -475,19 +475,19 @@ describe("Provider resolution & error/timeout handling", () => {
     expect(
       (
         await resolveImageProvider({
-          env: { BOTOS_IMAGE_BASE_URL: "http://localhost:8188" },
+          env: { SUPABOTS_IMAGE_BASE_URL: "http://localhost:8188" },
         })
       )?.id,
     ).toBe("custom");
     expect(await resolveImageProvider({ env: {} })).toBeNull();
   });
 
-  test("honors explicit BOTOS_IMAGE_PROVIDER override and Vault lookupSecret", async () => {
+  test("honors explicit SUPABOTS_IMAGE_PROVIDER override and Vault lookupSecret", async () => {
     const adapter = await resolveImageProvider({
       env: {
         GEMINI_API_KEY: "g",
-        BOTOS_IMAGE_PROVIDER: "fal",
-        BOTOS_IMAGE_MODEL: "fal-ai/flux-2/pro",
+        SUPABOTS_IMAGE_PROVIDER: "fal",
+        SUPABOTS_IMAGE_MODEL: "fal-ai/flux-2/pro",
       },
       lookupSecret: async (provider) =>
         provider === "fal" ? "vault-fal-key" : null,

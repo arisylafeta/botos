@@ -1165,7 +1165,7 @@ mod tests {
 /// folder and image tags; nothing else on the engine is touched.
 ///
 /// ```sh
-/// OPENBOT_TEST_REGISTRY=127.0.0.1:5050 cargo test --locked --lib upgrade::real_engine -- --ignored --test-threads=1
+/// SUPABOTS_TEST_REGISTRY=127.0.0.1:5050 cargo test --locked --lib upgrade::real_engine -- --ignored --test-threads=1
 /// ```
 #[cfg(test)]
 mod real_engine {
@@ -1303,13 +1303,13 @@ volumes:
                 serde_json::json!({ "project": project }).to_string(),
             )
             .unwrap();
-            let selected = match std::env::var("OPENBOT_TEST_ENGINE").as_deref() {
+            let selected = match std::env::var("SUPABOTS_TEST_ENGINE").as_deref() {
                 Ok("podman") => engine::Engine::Podman,
                 Ok("docker") | Err(_) => engine::Engine::Docker,
                 Ok(other) => panic!("unknown explicit test engine: {other}"),
             };
             let address =
-                engine::Address::new(selected, std::env::var("OPENBOT_TEST_CONNECTION").ok())
+                engine::Address::new(selected, std::env::var("SUPABOTS_TEST_CONNECTION").ok())
                     .pin()
                     .expect("the explicitly selected test engine answers");
             let port = std::net::TcpListener::bind(("127.0.0.1", 0))
@@ -1350,7 +1350,7 @@ volumes:
         /// installing the release really pulls it.
         fn publish(&mut self, version: &str) -> String {
             let registry =
-                std::env::var("OPENBOT_TEST_REGISTRY").unwrap_or_else(|_| "127.0.0.1:5050".into());
+                std::env::var("SUPABOTS_TEST_REGISTRY").unwrap_or_else(|_| "127.0.0.1:5050".into());
             let tag = format!(
                 "{registry}/openbot-upgrade-fixture/server:{version}-{}",
                 self.project.rsplit('-').next().unwrap()

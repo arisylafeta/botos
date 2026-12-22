@@ -17,9 +17,9 @@ import type { Browser, Page } from "playwright-core";
  * recorded in place of Tauri. What the window does with each report is `window_theme`, tested in
  * Rust.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/desktop-window-theme.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/desktop-window-theme.test.tsx
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

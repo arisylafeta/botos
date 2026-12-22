@@ -69,14 +69,14 @@ export async function logs(args: ParsedArgs, runtime: Runtime): Promise<void> {
   );
 }
 
-/** Pulls newer images (or rebuilds from BOTOS_SOURCE) and restarts onto them. */
+/** Pulls newer images (or rebuilds from SUPABOTS_SOURCE) and restarts onto them. */
 export async function update(
   args: ParsedArgs,
   runtime: Runtime,
 ): Promise<void> {
   const stack = stackFor(args, runtime);
-  if (stack.env.BOTOS_SOURCE) {
-    runtime.out(`Rebuilding images from ${stack.env.BOTOS_SOURCE} ...`);
+  if (stack.env.SUPABOTS_SOURCE) {
+    runtime.out(`Rebuilding images from ${stack.env.SUPABOTS_SOURCE} ...`);
     await compose(runtime, stack, "build", "--pull");
   } else {
     runtime.out("Pulling the latest images ...");

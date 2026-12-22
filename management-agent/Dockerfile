@@ -19,7 +19,7 @@ COPY shared/management-contract.ts shared/kubernetes-promotion.ts shared/release
 COPY management-agent/src management-agent/src
 ARG AGENT_VERSION=0.1.0
 RUN bun build management-agent/src/main.ts --target bun \
-      --define "process.env.OPENBOT_AGENT_VERSION=\"${AGENT_VERSION}\"" \
+      --define "process.env.SUPABOTS_AGENT_VERSION=\"${AGENT_VERSION}\"" \
       --outfile /out/agent.js
 
 FROM oven/bun@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288 AS kubectl

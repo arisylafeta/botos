@@ -26,9 +26,9 @@ import type { Profiles } from "../src/profiles";
  * The person's browser comes first and its Recorder's worker reports to OpenBot as it connects,
  * before any page has loaded: the worker's own requests have to answer the filter's question too.
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/egress-browsers.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/egress-browsers.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "recorder");
 const PERSON = "person-0123456789abcdef0123456789abcdef";

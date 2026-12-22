@@ -1,4 +1,3 @@
-import type { IntelligenceClientLike } from "../intelligence-types";
 import {
   AUTOMATIC_LEARNING_CONTAINER_ID,
   type LearningAutoAssignState,
@@ -9,6 +8,7 @@ import {
   DEPLOYMENT_INITIATOR,
   recordAuditEvent,
 } from "../audit";
+import type { IntelligenceClientLike } from "../intelligence-types";
 import {
   askWhileIntelligenceStarts,
   type StartupClock,
@@ -315,7 +315,7 @@ const MIN_INTERVAL_MS = 60_000;
  *   when the startup window closes.
  */
 export function createLearningAutoAssign(options: {
-  /** False when the operator switched this off (`OPENBOT_LEARNING_AUTO_ASSIGN`). */
+  /** False when the operator switched this off (`SUPABOTS_LEARNING_AUTO_ASSIGN`). */
   enabled: boolean;
   /**
    * The container the environment names, checked first. There, and there is nothing to assign.

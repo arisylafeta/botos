@@ -215,7 +215,7 @@ test("an e2e build, or a build holding a key file that would reach the Edge pack
   expect(existsSync(out) ? readdirSync(out) : []).toEqual([]);
 });
 
-test("the signing key comes from OPENBOT_RECORDER_SIGNING_KEY, else from ~/.config/openbot-recorder", () => {
+test("the signing key comes from SUPABOTS_RECORDER_SIGNING_KEY, else from ~/.config/openbot-recorder", () => {
   expect(signingKeyPath({ [SIGNING_KEY_VARIABLE]: "/keys/r.pem" }, "/u")).toBe(
     "/keys/r.pem",
   );

@@ -10,10 +10,10 @@ Set these repository Actions variables before merging the next release PR:
 
 | Variable | Meaning |
 | --- | --- |
-| `OPENBOT_DISTRIBUTION_ID` | Stable installation policy identity; defaults to `owner/repository`. |
-| `OPENBOT_RELEASE_CHANNEL` | Trusted channel, default `stable`. |
-| `OPENBOT_UPSTREAM_REPOSITORY` | Upstream `owner/repository`, default `CopilotKit/openbot`. |
-| `OPENBOT_UPSTREAM_COMMIT` | Exact upstream ancestor for a fork's first integration/release; later integrations record `.openbot-upstream.json`. Remove the bootstrap variable after accepting the first recorded integration so it does not override future baselines. |
+| `SUPABOTS_DISTRIBUTION_ID` | Stable installation policy identity; defaults to `owner/repository`. |
+| `SUPABOTS_RELEASE_CHANNEL` | Trusted channel, default `stable`. |
+| `SUPABOTS_UPSTREAM_REPOSITORY` | Upstream `owner/repository`, default `CopilotKit/openbot`. |
+| `SUPABOTS_UPSTREAM_COMMIT` | Exact upstream ancestor for a fork's first integration/release; later integrations record `.openbot-upstream.json`. Remove the bootstrap variable after accepting the first recorded integration so it does not override future baselines. |
 
 ## Write the release policy
 
@@ -52,17 +52,17 @@ Validate locally using the same command as release CI (Git history must include 
 export GITHUB_REPOSITORY=acme/openbot
 export GITHUB_SHA="$(git rev-parse HEAD)"
 export VERSION=v0.3.0
-export OPENBOT_UPSTREAM_COMMIT=<exact-upstream-ancestor>
+export SUPABOTS_UPSTREAM_COMMIT=<exact-upstream-ancestor>
 bun scripts/release-manifest.ts --validate-policy
 ```
 
 The release PR/version/changelog gates remain in place. The additional compatibility setup is intentional: an existing publisher must declare it before its next release rather than silently make a rollback promise. The pipeline archives the exact source commit with `git archive`, computes SHA-256 locally, and attests the source archive, both manifest formats, and image digests using the publishing workflow's OIDC identity. No release is published by these local commands.
 
-A release's Helm chart is published with it. When artifact generation is given the chart package, with `OPENBOT_CHART_PATH` and `OPENBOT_CHART_VERSION` together, its exact chart version, release-specific GitHub asset URL, and SHA-256 appear in `artifacts.chart`, and the `.tgz` is uploaded with the source. The filename must be `openbot-<chart-version>.tgz`. The release manifest names the `openbot` chart in `artifacts.chart`; `release-charts.json`, attached beside it, lists both the `openbot` and `openbot-bundle` charts with their addresses and checksums.
+A release's Helm chart is published with it. When artifact generation is given the chart package, with `SUPABOTS_CHART_PATH` and `SUPABOTS_CHART_VERSION` together, its exact chart version, release-specific GitHub asset URL, and SHA-256 appear in `artifacts.chart`, and the `.tgz` is uploaded with the source. The filename must be `openbot-<chart-version>.tgz`. The release manifest names the `openbot` chart in `artifacts.chart`; `release-charts.json`, attached beside it, lists both the `openbot` and `openbot-bundle` charts with their addresses and checksums.
 
 A rerun of a release that failed partway completes it. A chart package carries the time it was made, and the provenance bundle is signed again on every run, so a rerun never produces the same bytes even when nothing changed. Instead the workflow downloads what was already published and compares by content: the source archive and chart by the files inside them (paths, modes and contents, not timestamps or compression), `container-images.json` and `release-manifest.json` by their parsed values. Published bytes are kept and only missing assets are uploaded, so the manifest's checksums and the attestation describe exactly what is downloadable. The provenance bundle is kept when it attests the same assets, and replaced only when the published one attests assets that were never published. Any real difference, such as a rerun that rebuilt the images under new digests, is refused; publish a new release version instead.
 
-The published OpenBot image bakes public `OPENBOT_BUILD_VERSION`, `OPENBOT_BUILD_COMMIT`, `OPENBOT_BUILD_DISTRIBUTION_ID`, `OPENBOT_BUILD_REPOSITORY`, and `OPENBOT_BUILD_CHANNEL` at build time. Host adapters pass these from the authenticated candidate. `GET /release` returns `{version,commit,distributionId,repository,channel}` from the startup build environment with `Cache-Control: no-store`, or 503 when identity is incomplete. It never reads the accepted installation sidecar while verifying a candidate. `/health` remains liveness. The base Compose file pulls that image and deliberately does not set empty runtime identity overrides. Always verify source/image digests as well as the endpoint; environment metadata alone is not artifact authentication.
+The published OpenBot image bakes public `SUPABOTS_BUILD_VERSION`, `SUPABOTS_BUILD_COMMIT`, `SUPABOTS_BUILD_DISTRIBUTION_ID`, `SUPABOTS_BUILD_REPOSITORY`, and `SUPABOTS_BUILD_CHANNEL` at build time. Host adapters pass these from the authenticated candidate. `GET /release` returns `{version,commit,distributionId,repository,channel}` from the startup build environment with `Cache-Control: no-store`, or 503 when identity is incomplete. It never reads the accepted installation sidecar while verifying a candidate. `/health` remains liveness. The base Compose file pulls that image and deliberately does not set empty runtime identity overrides. Always verify source/image digests as well as the endpoint; environment metadata alone is not artifact authentication.
 
 ## Authenticate before planning
 
@@ -83,7 +83,7 @@ The portable bundle supports verification with `--bundle release-provenance.sigs
 
 ## Prepare a fork integration
 
-Opt in with `OPENBOT_UPSTREAM_UPGRADES=true`. Configure the upstream repository and initial baseline above. By default the candidate is checked the way CI checks it: every `run` step of the candidate's own `.github/workflows/ci.yml` `static` and `test` jobs, in order, with bash `-eo pipefail`, in each step's working directory and with the job's and step's environment. A step that cannot run that way (an expression, a condition, another shell) fails the run rather than being skipped. CI runs the `test` job as several shards, but the shard reaches it through an action step, which this skips, so here the whole suite runs once and checks its own test floor. To run something else, set `OPENBOT_UPGRADE_CHECKS` to JSON argv arrays, for example `[["bun","install","--frozen-lockfile"],["bun","run","test:ci"]]`; those run sequentially in the candidate without shell interpolation. Include meaningful customer component and migration regression commands. No automatic migration-history rewrites or codemods are applied.
+Opt in with `SUPABOTS_UPSTREAM_UPGRADES=true`. Configure the upstream repository and initial baseline above. By default the candidate is checked the way CI checks it: every `run` step of the candidate's own `.github/workflows/ci.yml` `static` and `test` jobs, in order, with bash `-eo pipefail`, in each step's working directory and with the job's and step's environment. A step that cannot run that way (an expression, a condition, another shell) fails the run rather than being skipped. CI runs the `test` job as several shards, but the shard reaches it through an action step, which this skips, so here the whole suite runs once and checks its own test floor. To run something else, set `SUPABOTS_UPGRADE_CHECKS` to JSON argv arrays, for example `[["bun","install","--frozen-lockfile"],["bun","run","test:ci"]]`; those run sequentially in the candidate without shell interpolation. Include meaningful customer component and migration regression commands. No automatic migration-history rewrites or codemods are applied.
 
 Manually dispatch **Propose upstream upgrade** from `main` with an exact release tag and its independently verified 40-character commit. It never merges, releases or deploys the result. The fork's subsequent reviewed release uses its own publication workflow and identity.
 
@@ -92,7 +92,7 @@ The workflow has two jobs, because the checks execute upstream code that nobody 
 1. **integrate and test** can only read the repository. It checks the fetched tag resolves to that commit, requires the old baseline to be an ancestor on both sides, preserves Git ancestry, runs the checks, and hands a ready candidate over as a Git bundle.
 2. **push and propose** holds the write token and runs no candidate code. In a fresh clone of `main` it accepts the bundle only if its content is exactly a clean merge of a `main` commit with the verified upstream commit, recomputed with `git merge-tree`, plus the `.openbot-upstream.json` record and nothing else. It pushes with hooks disabled and opens the PR from its own verification, not from the first job's report.
 
-GitHub's own `GITHUB_TOKEN` cannot push changes to `.github/workflows`, and a pull request it opens gets CI runs that wait for a maintainer to approve them. To lift both limits, create a GitHub App with repository contents, pull requests and workflows write, install it on the fork, and set the `OPENBOT_UPGRADE_APP_CLIENT_ID` variable and the `OPENBOT_UPGRADE_APP_PRIVATE_KEY` secret. Without them the workflow falls back to `GITHUB_TOKEN`, says in the PR body and the job summary that CI must be started by hand, and refuses, before pushing anything, an upstream release that changes workflows. [GitHub documents both limits](https://docs.github.com/en/actions/concepts/security/github_token) and [the App token action](https://github.com/actions/create-github-app-token).
+GitHub's own `GITHUB_TOKEN` cannot push changes to `.github/workflows`, and a pull request it opens gets CI runs that wait for a maintainer to approve them. To lift both limits, create a GitHub App with repository contents, pull requests and workflows write, install it on the fork, and set the `SUPABOTS_UPGRADE_APP_CLIENT_ID` variable and the `SUPABOTS_UPGRADE_APP_PRIVATE_KEY` secret. Without them the workflow falls back to `GITHUB_TOKEN`, says in the PR body and the job summary that CI must be started by hand, and refuses, before pushing anything, an upstream release that changes workflows. [GitHub documents both limits](https://docs.github.com/en/actions/concepts/security/github_token) and [the App token action](https://github.com/actions/create-github-app-token).
 
 The equivalent local command is:
 

@@ -24,14 +24,14 @@ import { personBody } from "./accounts-api";
  * body the page sends is checked against the generated request schema, every answer against the
  * response schema, and a refusal is the spec's own example for AI_CONNECTION_KEY_REFUSED.
  *
- *   OPENBOT_APP_BROWSER=1 OPENBOT_APP_ENGINES=chromium,webkit bun test app/tests/ai-connection-dialog.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 SUPABOTS_APP_ENGINES=chromium,webkit bun test app/tests/ai-connection-dialog.test.tsx
  *
- * Chromium by default, as CI has it. With OPENBOT_APP_SHOTS=<dir> each step is saved as
+ * Chromium by default, as CI has it. With SUPABOTS_APP_SHOTS=<dir> each step is saved as
  * ai-connection-<step>-<engine>-<theme>-<width>.png, beside General and API keys from before.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

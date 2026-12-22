@@ -75,7 +75,7 @@ export function withVendorDeadline<T>(
   /*
    * A CALL THAT THROWS BEFORE IT RETURNS A PROMISE IS A REJECTION, NOT AN ESCAPE. The deadline is
    * already armed by this line, so invoking `call` bare inside the race would let a synchronous
-   * throw (`brokerReturnUrl` refusing a scheme-less `OPENBOT_APP_URL` while the callback builds its
+   * throw (`brokerReturnUrl` refusing a scheme-less `SUPABOTS_APP_URL` while the callback builds its
    * argument is the one that happens) leave this function before the race and its `.finally`
    * exist: the timer stays armed, aborts nothing anybody is waiting on and rejects `deadline` with
    * no one subscribed, and a caller's `.catch(...)` on the returned promise is skipped entirely.

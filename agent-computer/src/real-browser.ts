@@ -180,7 +180,7 @@ export function realBrowserEnv(
     const upper = name.toUpperCase();
     if (
       upper.startsWith("COMPUTER_") ||
-      upper.startsWith("OPENBOT_") ||
+      upper.startsWith("SUPABOTS_") ||
       ["PORT", "PROFILES_DIR", "WORKSPACE_DIR"].includes(upper)
     )
       continue;

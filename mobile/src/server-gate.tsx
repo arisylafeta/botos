@@ -2,7 +2,7 @@
  * The Connect screen, in front of the whole app until it knows which BotOS server to talk to.
  *
  * At launch it connects straight to the server a person chose before (kept on this phone), else the one the build names
- * (EXPO_PUBLIC_BOTOS_URL, then EXPO_PUBLIC_OPENBOT_URL, then EXPO_PUBLIC_SERVER_URL). With neither, it asks for an
+ * (EXPO_PUBLIC_SUPABOTS_URL, then EXPO_PUBLIC_SERVER_URL). With neither, it asks for an
  * address: any self-hosted BotOS, like `https://bots.example.com` or `http://192.168.1.20:3200` on your own network.
  * An address typed here is checked (`/health` and the deployment description) before it is kept.
  */
@@ -46,8 +46,7 @@ const OPTIONS = { allowHttp: __DEV__ };
 
 /** Expo inlines EXPO_PUBLIC_* only when each is written out in full, so they are read here one by one. */
 const ENV: ServerUrlEnvironment = {
-  EXPO_PUBLIC_BOTOS_URL: process.env.EXPO_PUBLIC_BOTOS_URL,
-  EXPO_PUBLIC_OPENBOT_URL: process.env.EXPO_PUBLIC_OPENBOT_URL,
+  EXPO_PUBLIC_SUPABOTS_URL: process.env.EXPO_PUBLIC_SUPABOTS_URL,
   EXPO_PUBLIC_SERVER_URL: process.env.EXPO_PUBLIC_SERVER_URL,
 };
 
@@ -89,8 +88,9 @@ function ConnectScreen() {
         Connect to Supabots
       </Text>
       <Text style={muted}>
-        Enter the address of your Supabots server, like https://bots.example.com,
-        or http://192.168.1.20:3200 on your own network.
+        Enter the address of your Supabots server, like
+        https://bots.example.com, or http://192.168.1.20:3200 on your own
+        network.
       </Text>
       <TextInput
         accessibilityLabel="Server address"

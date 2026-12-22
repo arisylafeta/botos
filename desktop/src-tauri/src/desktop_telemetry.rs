@@ -545,7 +545,7 @@ pub fn observe_engine<R: tauri::Runtime>(app: &tauri::AppHandle<R>, status: &eng
         let _ = state.emitter.update_engine(kind);
         if let Ok(mut env) = state.runtime_env.lock() {
             env.insert(
-                "OPENBOT_ENGINE".into(),
+                "SUPABOTS_ENGINE".into(),
                 engine.map(|value| value.binary()).unwrap_or("none").into(),
             );
         }
@@ -1282,8 +1282,8 @@ fn main() {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
             Self { dir }
         }
 
@@ -1846,7 +1846,7 @@ mod tests {
         assert_eq!(
             emitter
                 .runtime_env()
-                .get("OPENBOT_VERSION")
+                .get("SUPABOTS_VERSION")
                 .map(String::as_str),
             Some("1.0.0-rc.5")
         );

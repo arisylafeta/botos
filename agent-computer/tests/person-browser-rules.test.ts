@@ -88,7 +88,7 @@ describe("finding the built Recorder", () => {
   test("no directory, a relative one, or the Recorder's source is refused, saying which", async () => {
     const unset = await findRecorder(undefined);
     expect(unset.ok).toBe(false);
-    if (!unset.ok) expect(unset.error).toContain("OPENBOT_RECORDER_DIR");
+    if (!unset.ok) expect(unset.error).toContain("SUPABOTS_RECORDER_DIR");
 
     const relative = await findRecorder("extension/dist");
     expect(relative.ok).toBe(false);
@@ -489,15 +489,15 @@ describe("which computer a person's browser may run on", () => {
     expect(
       computerOwner({
         COMPUTER_PERSON_ID: "personal",
-        OPENBOT_EDITION: "personal",
+        SUPABOTS_EDITION: "personal",
       }),
     ).toEqual({ kind: "personal", id: "personal" });
     // The edition alone says nothing about whose a computer is: it stays the one every Bot shares.
-    expect(computerOwner({ OPENBOT_EDITION: "personal" })).toEqual({
+    expect(computerOwner({ SUPABOTS_EDITION: "personal" })).toEqual({
       kind: "shared",
     });
     expect(
-      computerOwner({ COMPUTER_PERSON_ID: "u-ada", OPENBOT_EDITION: "team" }),
+      computerOwner({ COMPUTER_PERSON_ID: "u-ada", SUPABOTS_EDITION: "team" }),
     ).toEqual({ kind: "person", id: "u-ada" });
     // A host-side computer for people's browsers alone.
     expect(computerOwner({ COMPUTER_PEOPLE_ONLY: "on" })).toEqual({
@@ -527,7 +527,7 @@ describe("which computer a person's browser may run on", () => {
   test("on the personal edition's one computer, beside the one person's own Bots", () => {
     const personal = computerOwner({
       COMPUTER_PERSON_ID: "personal",
-      OPENBOT_EDITION: "personal",
+      SUPABOTS_EDITION: "personal",
     });
     for (const id of [PERSON, "invoice-collector", "shared"])
       expect(refusedHere(personal, id)).toBeNull();

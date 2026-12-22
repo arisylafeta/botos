@@ -6,9 +6,9 @@ function q(value: string): string {
 }
 
 /**
- * The stack `botos setup` writes to `<BOTOS_HOME>/compose.yaml`: `postgres` + `botos` by default,
+ * The stack `botos setup` writes to `<SUPABOTS_HOME>/compose.yaml`: `postgres` + `botos` by default,
  * `caddy` and `agent-computer` behind profiles. `.env` turns the profiles on (`COMPOSE_PROFILES`),
- * so plain `docker compose up -d` in BOTOS_HOME starts exactly what setup chose.
+ * so plain `docker compose up -d` in SUPABOTS_HOME starts exactly what setup chose.
  */
 export function renderCompose(
   config: Pick<SetupConfig, "source">,
@@ -53,13 +53,13 @@ services:
     networks: [data]
 
   botos:
-    image: \${BOTOS_IMAGE:-ghcr.io/arisylafeta/botos:latest}
+    image: \${SUPABOTS_IMAGE:-ghcr.io/arisylafeta/supabots:latest}
 ${serverBuild}    env_file: [.env]
     environment:
-      # The container always listens on 3001; BOTOS_HTTP_PORT is the host side of the mapping.
+      # The container always listens on 3001; SUPABOTS_HTTP_PORT is the host side of the mapping.
       PORT: "3001"
       SERVER_PORT: "3001"
-      BOTOS_PORT: "3001"
+      SUPABOTS_PORT: "3001"
       NODE_ENV: production
       DATABASE_URL: postgres://botos:\${POSTGRES_PASSWORD}@postgres:5432/botos
       COPILOTKIT_TELEMETRY_DISABLED: "true"
@@ -70,7 +70,7 @@ ${serverBuild}    env_file: [.env]
       COMPUTER_SUPERVISOR_URL: ""
     ports:
       # Loopback only. A public deployment is reached through caddy below.
-      - "127.0.0.1:\${BOTOS_HTTP_PORT:-3200}:3001"
+      - "127.0.0.1:\${SUPABOTS_HTTP_PORT:-3200}:3001"
     extra_hosts:
       # So a model server on this machine (Ollama) is reachable as host.docker.internal.
       - "host.docker.internal:host-gateway"
@@ -86,7 +86,7 @@ ${serverBuild}    env_file: [.env]
     restart: unless-stopped
     networks: [data, default]
 
-  # HTTPS for BOTOS_DOMAIN with automatic certificates (profile: caddy).
+  # HTTPS for SUPABOTS_DOMAIN with automatic certificates (profile: caddy).
   caddy:
     profiles: ["caddy"]
     image: caddy:2-alpine
@@ -105,7 +105,7 @@ ${serverBuild}    env_file: [.env]
   # A long-lived browser and shell for Bots (profile: computer).
   agent-computer:
     profiles: ["computer"]
-    image: \${BOTOS_COMPUTER_IMAGE:-ghcr.io/arisylafeta/botos-agent-computer:latest}
+    image: \${SUPABOTS_COMPUTER_IMAGE:-ghcr.io/arisylafeta/supabots-agent-computer:latest}
 ${computerBuild}    cap_add: [NET_RAW]
     environment:
       COMPUTER_TOKEN: \${COMPUTER_TOKEN:-}

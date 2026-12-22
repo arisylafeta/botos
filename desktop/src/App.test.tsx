@@ -3060,7 +3060,9 @@ test("Finishing setup has a usage-data checkbox, checked by default, that turns 
     "Help make Supabots better by sharing diagnostics like errors, hangs, updates and available memory, never any content. Supabots is built to respect your privacy.",
   );
   expect(
-    view.getByRole("link", { name: "What Supabots sends" }).getAttribute("href"),
+    view
+      .getByRole("link", { name: "What Supabots sends" })
+      .getAttribute("href"),
   ).toBe(
     "https://github.com/CopilotKit/OpenBot/blob/main/desktop/TELEMETRY.md",
   );
@@ -3792,7 +3794,9 @@ test("relaunch with the engine machine stopped says it is starting it, in plain 
     running: false,
     detail: "The engine machine is running.",
   });
-  expect(view.queryByText("Starting the software Supabots runs on.")).toBeNull();
+  expect(
+    view.queryByText("Starting the software Supabots runs on."),
+  ).toBeNull();
   await act(async () => machine.resolve(null));
   await view.findByRole("heading", { name: "Supabots is running" });
 });
@@ -3969,7 +3973,9 @@ test("the running screen opens on its heading, with Updates under the buttons, w
 
   showFails = true;
   await userEvent.click(view.getByRole("button", { name: "Show Supabots" }));
-  const stopped = await view.findByRole("heading", { name: "Supabots stopped" });
+  const stopped = await view.findByRole("heading", {
+    name: "Supabots stopped",
+  });
   const failedSheet = stopped.closest(".sheet") as HTMLElement;
   // The rows still show where it stopped, between the heading and the buttons.
   const rows = view.getByRole("list", { name: "Setup progress" });
@@ -5134,7 +5140,7 @@ function previouslyHostedConfiguration(harness: string) {
       INTELLIGENCE_API_KEY: "synthetic-hosted-key",
       INTELLIGENCE_API_URL: "https://api.intelligence.copilotkit.ai",
       INTELLIGENCE_GATEWAY_WS_URL: "wss://realtime.intelligence.copilotkit.ai",
-      OPENBOT_ORGANIZATION_AUTH_URL: "https://company.example",
+      SUPABOTS_ORGANIZATION_AUTH_URL: "https://company.example",
     },
     saved: { ...savedOpenAiConfiguration().saved, model: "open-ai-api-key" },
     launch: { harness: { id: harness } },

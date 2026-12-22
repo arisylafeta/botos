@@ -5,7 +5,7 @@
  * ad-hoc one a release first carries. It must still be the same product:
  *
  * - A candidate or beta is pinned to the images its release was published with. The release's own
- *   `container-images.json` is compiled in through `OPENBOT_PINNED_DEPLOYMENT`, exactly as
+ *   `container-images.json` is compiled in through `SUPABOTS_PINNED_DEPLOYMENT`, exactly as
  *   desktop-build.yml pins the unsigned candidate, so whoever installs the signed candidate runs
  *   the images the final will ship. build.rs refuses a manifest from another commit.
  * - A pinned build carries no updater. It never asks `releases/latest` for anything, and it makes
@@ -178,7 +178,7 @@ export function planSignedBuild(options: {
       );
     }
     plan.pinned = tag;
-    plan.env.OPENBOT_PINNED_DEPLOYMENT = manifestPath;
+    plan.env.SUPABOTS_PINNED_DEPLOYMENT = manifestPath;
     plan.unset.push(...UPDATER_KEYS);
     writeFileSync(
       recordPath,
@@ -225,7 +225,7 @@ export function planSignedBuild(options: {
       );
     }
     plan.configs.push(CLI_OVERLAY);
-    plan.env.OPENBOT_BUNDLED_CLI = "1";
+    plan.env.SUPABOTS_BUNDLED_CLI = "1";
   }
   return plan;
 }

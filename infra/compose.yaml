@@ -1,7 +1,7 @@
 # BotOS production stack.
 #
-#   docker compose up -d                       postgres + botos on 127.0.0.1:${BOTOS_PORT:-3200}
-#   docker compose --profile caddy up -d       + automatic HTTPS for ${BOTOS_DOMAIN}
+#   docker compose up -d                       postgres + botos on 127.0.0.1:${SUPABOTS_PORT:-3200}
+#   docker compose --profile caddy up -d       + automatic HTTPS for ${SUPABOTS_DOMAIN}
 #   docker compose --profile computer up -d    + the agent-computer sandbox
 #
 # Or set COMPOSE_PROFILES=caddy,computer in .env and run plain `docker compose up -d`.
@@ -38,7 +38,7 @@ services:
 
   # One process: API, web app, thread/WS engine, startup migrations and routine sweeps.
   botos:
-    image: ${BOTOS_IMAGE:-ghcr.io/arisylafeta/botos:latest}
+    image: ${SUPABOTS_IMAGE:-ghcr.io/arisylafeta/supabots:latest}
     restart: unless-stopped
     env_file:
       - path: .env
@@ -52,12 +52,12 @@ services:
       COPILOTKIT_TELEMETRY_DISABLED: "true"
       # No supervisor in this stack. AGENT_COMPUTER_URL in .env opts into the shared sandbox.
       COMPUTER_SUPERVISOR_URL: ""
-      # Derived from BOTOS_DOMAIN unless .env says otherwise; empty when serving on loopback only.
-      BOTOS_PUBLIC_URL: ${BOTOS_PUBLIC_URL:-${BOTOS_DOMAIN:+https://${BOTOS_DOMAIN}}}
-      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-${BOTOS_DOMAIN:+https://${BOTOS_DOMAIN}}}
+      # Derived from SUPABOTS_DOMAIN unless .env says otherwise; empty when serving on loopback only.
+      SUPABOTS_PUBLIC_URL: ${SUPABOTS_PUBLIC_URL:-${SUPABOTS_DOMAIN:+https://${SUPABOTS_DOMAIN}}}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-${SUPABOTS_DOMAIN:+https://${SUPABOTS_DOMAIN}}}
     ports:
       # Loopback only. Public traffic goes through caddy.
-      - "127.0.0.1:${BOTOS_PORT:-3200}:3001"
+      - "127.0.0.1:${SUPABOTS_PORT:-3200}:3001"
     # Lets OLLAMA_BASE_URL=http://host.docker.internal:11434/v1 reach a model server on the host.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -81,7 +81,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     environment:
-      BOTOS_DOMAIN: ${BOTOS_DOMAIN:-}
+      SUPABOTS_DOMAIN: ${SUPABOTS_DOMAIN:-}
     ports:
       - "80:80"
       - "443:443"
@@ -99,7 +99,7 @@ services:
   # Runs a Bot's shell and browser. Never on `data`: a shell can reach whatever its container can.
   agent-computer:
     profiles: ["computer"]
-    image: ${BOTOS_COMPUTER_IMAGE:-ghcr.io/arisylafeta/botos-agent-computer:latest}
+    image: ${SUPABOTS_COMPUTER_IMAGE:-ghcr.io/arisylafeta/supabots-agent-computer:latest}
     restart: unless-stopped
     cap_add:
       - NET_RAW

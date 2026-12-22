@@ -7,6 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { allowedDiff, changedFiles } from "./release-candidate-check";
 import {
   CI_WORKFLOW,
   type CiRun,
@@ -15,7 +16,6 @@ import {
   type GateDeps,
   releaseFileViolations,
 } from "./release-ci-gate";
-import { allowedDiff, changedFiles } from "./release-candidate-check";
 
 const REPOSITORY = "CopilotKit/OpenBot";
 const repos: string[] = [];
@@ -62,7 +62,7 @@ const lock = (desktop: string, serde = "1.0.0") =>
 const cargo = (version: string) =>
   `[package]\nname = "openbot-desktop"\nversion = "${version}"\nedition = "2021"\n`;
 const images = (tag: string, comment = "# The OpenBot images.") =>
-  `${comment}\nOPENBOT_BACKEND_TAG=${tag}\n`;
+  `${comment}\nSUPABOTS_BACKEND_TAG=${tag}\n`;
 const policy = (version: string, from: string[]) =>
   `${JSON.stringify({ version, upgrade: { fromVersions: from } }, null, 2)}\n`;
 

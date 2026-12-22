@@ -40,7 +40,7 @@ function fixture(version: string, unreleased = "- Something new.\n") {
   write("desktop/src-tauri/Cargo.lock", lock(version));
   write(
     "backend-images.env",
-    "# The OpenBot images.\n#\n# Pinned by tag.\nOPENBOT_BACKEND_TAG=main\n",
+    "# The OpenBot images.\n#\n# Pinned by tag.\nSUPABOTS_BACKEND_TAG=main\n",
   );
   copyFileSync(
     join(import.meta.dir, "../desktop/scripts/desktop-version.ts"),
@@ -85,7 +85,7 @@ test("a release pins the OpenBot images to its own version", () => {
     const { root, read } = fixture(version);
     prepareRelease(root, "patch", kind);
     expect(read("backend-images.env")).toBe(
-      `# The OpenBot images.\n#\n# Pinned by tag.\nOPENBOT_BACKEND_TAG=${expected}\n`,
+      `# The OpenBot images.\n#\n# Pinned by tag.\nSUPABOTS_BACKEND_TAG=${expected}\n`,
     );
   }
 });
@@ -93,12 +93,12 @@ test("a release pins the OpenBot images to its own version", () => {
 test("a release refuses a backend-images.env with no single tag line", () => {
   for (const text of [
     "# Nothing pinned.\n",
-    "OPENBOT_BACKEND_TAG=a\nOPENBOT_BACKEND_TAG=b\n",
+    "SUPABOTS_BACKEND_TAG=a\nSUPABOTS_BACKEND_TAG=b\n",
   ]) {
     const { root } = fixture("0.2.0");
     writeFileSync(join(root, "backend-images.env"), text);
     expect(() => prepareRelease(root, "patch", "stable")).toThrow(
-      "must set OPENBOT_BACKEND_TAG on exactly one line",
+      "must set SUPABOTS_BACKEND_TAG on exactly one line",
     );
   }
 });

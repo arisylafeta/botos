@@ -21,14 +21,14 @@ import { botGrantsBody } from "./bot-grants-api";
  * addresses. The page opens while the Bot is still hers; then the Bot is taken away, and she types
  * a message and sends it, with a real keyboard and a real click.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/conversation-access-ended.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/conversation-access-ended.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each is saved as conversation-access-ended-<engine>-<theme>-<width>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each is saved as conversation-access-ended-<engine>-<theme>-<width>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

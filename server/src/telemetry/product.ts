@@ -20,6 +20,7 @@ const lambdaClient = {
     // CopilotKit Cloud telemetry removed in LIB-4 (zero closed dependencies).
   },
 };
+
 import { z } from "zod";
 import type { AuditInitiator, AuditTapEvent } from "../audit";
 
@@ -126,12 +127,12 @@ export function productExportEnabled(
     )
   )
     return false;
-  if (env.OPENBOT_PRODUCT_TELEMETRY !== undefined)
+  if (env.SUPABOTS_PRODUCT_TELEMETRY !== undefined)
     return (
-      env.OPENBOT_PRODUCT_TELEMETRY === "1" ||
-      env.OPENBOT_PRODUCT_TELEMETRY === "true"
+      env.SUPABOTS_PRODUCT_TELEMETRY === "1" ||
+      env.SUPABOTS_PRODUCT_TELEMETRY === "true"
     );
-  return env.OPENBOT_DISTRIBUTION === "desktop";
+  return env.SUPABOTS_DISTRIBUTION === "desktop";
 }
 /** Reuses the deployment's existing required encryption key; no telemetry identity is created. */
 export function scopedProductUser(

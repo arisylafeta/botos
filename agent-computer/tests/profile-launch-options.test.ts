@@ -11,7 +11,7 @@ afterEach(() => {
     "COMPUTER_BROWSER_BACKEND",
     "COMPUTER_BROWSER_MODE",
     "COMPUTER_SANDBOX",
-    "OPENBOT_RECORDER_DIR",
+    "SUPABOTS_RECORDER_DIR",
   ]) {
     if (original[name] === undefined) delete process.env[name];
     else process.env[name] = original[name];
@@ -34,8 +34,8 @@ describe.skipIf(
       process.env.COMPUTER_BROWSER_BACKEND = backend;
       delete process.env.COMPUTER_BROWSER_MODE;
       delete process.env.COMPUTER_SANDBOX;
-      if (recorder) process.env.OPENBOT_RECORDER_DIR = FIXTURE;
-      else delete process.env.OPENBOT_RECORDER_DIR;
+      if (recorder) process.env.SUPABOTS_RECORDER_DIR = FIXTURE;
+      else delete process.env.SUPABOTS_RECORDER_DIR;
       // Let in only where Bots run in the computer's own Chromium: local Chrome is a window on the person's desktop.
       const withRecorder = recorder && backend === "managed";
       const launch = spyOn(

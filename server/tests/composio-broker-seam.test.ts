@@ -41,7 +41,7 @@ describe("brokerSentence", () => {
  * `authorize`'s `returnUrl` is documented as required and spelled `string`, and `""`, `"   "` and
  * `openbot.example.com/settings/...` all satisfy that: they reach Composio as a callback nobody
  * returns through, and the person who finds out is the one who has just granted a third party
- * access to their mailbox. The route assembles the address at run time from `OPENBOT_APP_URL`, an
+ * access to their mailbox. The route assembles the address at run time from `SUPABOTS_APP_URL`, an
  * unvalidated environment string, so `string` really is the strongest promise it can make and the
  * check belongs here rather than in the type.
  *
@@ -87,7 +87,7 @@ describe("brokerReturnUrl", () => {
    * the path: a refusal that echoed the host back would have matched the message's own example and
    * looked, to this test, exactly like one that had not.
    *
-   * The host is the half that carries the most. `OPENBOT_APP_URL` is an environment string and an
+   * The host is the half that carries the most. `SUPABOTS_APP_URL` is an environment string and an
    * environment string carries whatever was put in it: a customer's name in a tenant subdomain, an
    * internal hostname that says how this deployment is reached, a preview host with a token in it.
    * This refusal goes to whoever asked — it is a `BrokerRefusalError`, which is a promise
@@ -96,7 +96,7 @@ describe("brokerReturnUrl", () => {
    * reasons.
    *
    * THE SETTING IS NO LONGER ASKED OF THIS SENTENCE, because this is the one the ROUTE ANSWERS and
-   * the route is `requireUser`: `OPENBOT_APP_URL` is an operator's remedy, and the assertion that
+   * the route is `requireUser`: `SUPABOTS_APP_URL` is an operator's remedy, and the assertion that
    * an operator is still given it lives on `operatorMessage` in the voice test.
    */
   test("never quotes the address it refused", () => {
@@ -129,7 +129,7 @@ describe("brokerReturnUrl", () => {
    * The address handed back is the one that was checked, which is the whole of what the check is
    * worth.
    *
-   * A guard that reads one value and returns another has approved nothing. `OPENBOT_APP_URL` is an
+   * A guard that reads one value and returns another has approved nothing. `SUPABOTS_APP_URL` is an
    * environment string, and an environment string carries whatever was pasted into it: a leading
    * space from a copied address, a trailing newline from a file read line by line, a tab or a
    * carriage return from a variable assembled by a shell. Every one of those is invisible where it

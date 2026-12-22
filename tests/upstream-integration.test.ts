@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
 import { integrateUpstream } from "../scripts/integrate-upstream";
 import {
   createReleaseArtifacts,
@@ -247,9 +247,9 @@ describe("release source artifacts", () => {
           GITHUB_REPOSITORY: options.repository,
           GITHUB_SHA: options.commit,
           VERSION: options.version,
-          OPENBOT_DISTRIBUTION_ID: options.distributionId,
-          OPENBOT_UPSTREAM_COMMIT: options.upstreamCommit,
-          OPENBOT_RELEASE_OUTPUT: options.outputDirectory,
+          SUPABOTS_DISTRIBUTION_ID: options.distributionId,
+          SUPABOTS_UPSTREAM_COMMIT: options.upstreamCommit,
+          SUPABOTS_RELEASE_OUTPUT: options.outputDirectory,
         },
         stdout: "pipe",
         stderr: "pipe",

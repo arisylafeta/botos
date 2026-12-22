@@ -33,11 +33,11 @@ use crate::stack::{Alone, Secrets};
 /// installation (`crate::env::MINTED`) and kept in the credential store.
 pub const GATEWAY_TOKEN: &str = "MODEL_GATEWAY_TOKEN";
 /// Which connection the setup window chose, as `{"provider":"anthropic","login":"plan"}`.
-pub const CONNECTION_ENV: &str = "OPENBOT_AI_CONNECTION";
+pub const CONNECTION_ENV: &str = "SUPABOTS_AI_CONNECTION";
 /// When the setup window's AI screen last saved a choice, kept in [`CHOSEN_AT_FILE`].
-pub const CHOSEN_AT_ENV: &str = "OPENBOT_AI_CONNECTION_CHOSEN_AT";
+pub const CHOSEN_AT_ENV: &str = "SUPABOTS_AI_CONNECTION_CHOSEN_AT";
 /// Where the picked harness's file is, for the server to read per run.
-pub const PICKED_HARNESS_FILE_ENV: &str = "OPENBOT_PICKED_HARNESS_FILE";
+pub const PICKED_HARNESS_FILE_ENV: &str = "SUPABOTS_PICKED_HARNESS_FILE";
 /// Its own small file rather than a field of `SavedIntent`, which refuses fields it does not know:
 /// an app from before this one would read a record carrying it as no record at all.
 pub const CHOSEN_AT_FILE: &str = ".openbot-ai-chosen-at";
@@ -45,7 +45,7 @@ pub const CHOSEN_AT_FILE: &str = ".openbot-ai-chosen-at";
 pub const SETTLED_FILE: &str = ".openbot-ai-settled.json";
 /// In the sign-in folder, which Compose already mounts into the server at `/openbot`.
 pub const PICKED_HARNESS_FILE: &str = ".openbot/picked-harness.json";
-/// The server's model gateway, by name on the Bots' network, as `OPENBOT_TOOL_URL` names it.
+/// The server's model gateway, by name on the Bots' network, as `SUPABOTS_TOOL_URL` names it.
 const GATEWAY: &str = "http://server:3001/api/model-provider";
 /// The Claude plan's token, in the credential store.
 const CLAUDE_PLAN_TOKEN: &str = "CLAUDE_CODE_OAUTH_TOKEN";
@@ -53,7 +53,7 @@ const CLAUDE_PLAN_TOKEN: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 /// The gateway's addresses and the two plan engines', which never change, for every Start.
 pub fn gateway_settings() -> BTreeMap<String, String> {
     BTreeMap::from([
-        ("OPENBOT_MODEL_GATEWAY_URL".to_string(), GATEWAY.to_string()),
+        ("SUPABOTS_MODEL_GATEWAY_URL".to_string(), GATEWAY.to_string()),
         (
             "MODEL_GATEWAY_OPENAI_URL".to_string(),
             format!("{GATEWAY}/v1"),
@@ -331,7 +331,7 @@ The settings Start writes that depend on the installation folder: the plan engin
 release's manifest; when the setup window's AI screen last saved a choice; and the files the server
 reads, at the paths the Compose file mounts.
 
-`OPENBOT_MODEL_OAUTH_FILE` names where a Google or xAI sign-in is kept whether or not one is the
+`SUPABOTS_MODEL_OAUTH_FILE` names where a Google or xAI sign-in is kept whether or not one is the
 connection now, so one made in the app reaches the server with no restart.
 */
 pub fn start_settings(root: &Path) -> BTreeMap<String, String> {
@@ -344,7 +344,7 @@ pub fn start_settings(root: &Path) -> BTreeMap<String, String> {
             .into_owned(),
     );
     settings.insert(
-        "OPENBOT_MODEL_OAUTH_FILE".into(),
+        "SUPABOTS_MODEL_OAUTH_FILE".into(),
         root.join(crate::provider_oauth::FILE)
             .to_string_lossy()
             .into_owned(),
@@ -884,7 +884,7 @@ mod tests {
     fn every_start_names_the_gateway_and_both_plan_engines() {
         let settings = gateway_settings();
         assert_eq!(
-            settings["OPENBOT_MODEL_GATEWAY_URL"],
+            settings["SUPABOTS_MODEL_GATEWAY_URL"],
             "http://server:3001/api/model-provider"
         );
         assert_eq!(
@@ -978,10 +978,10 @@ mod tests {
      *   cargo test --lib ai_connection::tests::real_engine -- --ignored --test-threads=1
      *
      * The Claude Agent SDK harness image is built from this tree, unless
-     * OPENBOT_TEST_CLAUDE_SDK_IMAGE names one already built.
+     * SUPABOTS_TEST_CLAUDE_SDK_IMAGE names one already built.
      */
     fn claude_sdk_image() -> String {
-        if let Ok(image) = std::env::var("OPENBOT_TEST_CLAUDE_SDK_IMAGE") {
+        if let Ok(image) = std::env::var("SUPABOTS_TEST_CLAUDE_SDK_IMAGE") {
             return image;
         }
         let image = "openbot-test-agent-claude-sdk:live".to_string();

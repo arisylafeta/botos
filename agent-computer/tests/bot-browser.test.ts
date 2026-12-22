@@ -17,16 +17,16 @@ import { setWebBotAuth } from "../src/web-bot-auth";
 /**
  * What the Recorder changes for a Bot's own browser, launched for real: two Bots side by side on one computer, one
  * whose browser has the fixture Recorder in it and one whose browser does not, as a computer without
- * `OPENBOT_RECORDER_DIR` launches it. Until somebody records, the Recorder must change nothing the Bot or a site can
+ * `SUPABOTS_RECORDER_DIR` launches it. Until somebody records, the Recorder must change nothing the Bot or a site can
  * see: not the page the Bot is on, not what the browser says about itself, not the Web Bot Auth signature.
  *
  * The bar's routes are served over the Bot's browser from `createBotBrowserHost`, with the real control state machine
  * (`control.ts`) holding the wheel for a person. `bot-browser-computer.test.ts` drives the same routes through the
  * running computer.
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/bot-browser.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/bot-browser.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 const FIXTURE = join(import.meta.dir, "fixtures", "recorder");
 const WITH = "bot-with-recorder";
 const WITHOUT = "bot-without-recorder";

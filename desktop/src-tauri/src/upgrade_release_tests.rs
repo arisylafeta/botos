@@ -17,9 +17,9 @@ as an Intelligence refuses a request it cannot act on; the release's server reac
 `host.docker.internal`, as it reaches a local Intelligence.
 
 ```sh
-OPENBOT_UPGRADE_FROM=v1.1.0 \
-OPENBOT_UPGRADE_TO_COMMIT=<a commit GitHub serves> \
-OPENBOT_UPGRADE_TO_IMAGES=<its container-images.json> \
+SUPABOTS_UPGRADE_FROM=v1.1.0 \
+SUPABOTS_UPGRADE_TO_COMMIT=<a commit GitHub serves> \
+SUPABOTS_UPGRADE_TO_IMAGES=<its container-images.json> \
 cargo test --locked --lib upgrade::real_release -- --ignored --test-threads=1
 ```
 
@@ -172,23 +172,23 @@ impl Installation {
             use std::os::unix::fs::MetadataExt as _;
             let owner = std::fs::metadata(&self.root).unwrap();
             settings.insert(
-                "OPENBOT_SERVER_USER".into(),
+                "SUPABOTS_SERVER_USER".into(),
                 format!("{}:{}", owner.uid(), owner.gid()),
             );
         }
         settings.extend(openbot_env::Ports::default().settings());
         /*
          * A release from before the personal edition (its Compose file never names
-         * OPENBOT_EDITION) ran the team edition, with its supervisor, under its own app, which wrote
+         * SUPABOTS_EDITION) ran the team edition, with its supervisor, under its own app, which wrote
          * none of the personal edition's settings. Started here as its app started it: without
          * them. Every later release reads them, this tree's included.
          */
         let mut purge = BTreeMap::new();
         let compose_file =
             std::fs::read_to_string(self.root.join("docker-compose.yml")).unwrap_or_default();
-        if !compose_file.contains("OPENBOT_EDITION") {
+        if !compose_file.contains("SUPABOTS_EDITION") {
             for key in [
-                "OPENBOT_EDITION",
+                "SUPABOTS_EDITION",
                 "COMPUTER_SUPERVISOR_URL",
                 "COMPUTER_SUPERVISOR_CONTAINER_URL",
                 "COMPUTER_PERSON_ID",
@@ -403,10 +403,10 @@ impl Steps for Installation {
 #[test]
 #[ignore = "lays out a published release and this tree's commit from GitHub, pulls their images and runs them on Docker"]
 fn an_installation_on_a_release_upgrades_to_this_tree_with_its_data_and_each_migration_once() {
-    let from = required("OPENBOT_UPGRADE_FROM");
-    let commit = required("OPENBOT_UPGRADE_TO_COMMIT");
+    let from = required("SUPABOTS_UPGRADE_FROM");
+    let commit = required("SUPABOTS_UPGRADE_TO_COMMIT");
     let images: &'static str = Box::leak(
-        std::fs::read_to_string(required("OPENBOT_UPGRADE_TO_IMAGES"))
+        std::fs::read_to_string(required("SUPABOTS_UPGRADE_TO_IMAGES"))
             .expect("the image list for this tree")
             .into_boxed_str(),
     );

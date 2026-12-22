@@ -92,7 +92,7 @@ function build(who: string, provider: Provider) {
     typeof createApp
   >;
   args[0] = loadConfig(
-    testEnvironment({ OPENBOT_APP_URL: "https://app.example" }),
+    testEnvironment({ SUPABOTS_APP_URL: "https://app.example" }),
   );
   args[1] = {
     handler: () => new Response(null, { status: 204 }),

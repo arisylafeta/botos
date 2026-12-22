@@ -373,7 +373,7 @@ mod connected_ipc {
         let base = temp_root("openbot-connected-local");
         std::fs::create_dir_all(&base).unwrap();
         let record = base.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let root = base.join("OpenBot");
         let asked_the_engine = || record.exists();
 
@@ -698,7 +698,7 @@ mod connected_ipc {
         std::fs::create_dir_all(root.join(".logs")).unwrap();
         std::fs::write(root.join("docker-compose.yml"), "services: {}\n").unwrap();
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let shell = Connected::new();
         *shell.app.state::<Shell>().root.lock().unwrap() = Some(root.clone());
         *shell.app.state::<Shell>().containers.lock().unwrap() = Some(ContainerDeployment {

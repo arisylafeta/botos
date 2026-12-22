@@ -366,9 +366,9 @@ Called with (dict "root" . "seconds" <how long> "securityContext" <the main cont
 {{ $root.Files.Get "files/wait-for-database.mjs" | indent 6 }}
   env:
 {{ include "openbot.databaseUrlEnv" $root | indent 4 }}
-    - name: OPENBOT_DATABASE_WAIT_SECONDS
+    - name: SUPABOTS_DATABASE_WAIT_SECONDS
       value: {{ .seconds | int64 | quote }}
-    - name: OPENBOT_DATABASE_WAIT_HINT
+    - name: SUPABOTS_DATABASE_WAIT_HINT
       {{- if $root.Values.migrations.enabled }}
       value: {{ printf "This release's migrations run in the %s-<revision> Job, whose log says why they have not been applied: kubectl logs job/%s-<revision>." (include "openbot.componentName" (dict "root" $root "component" "migrations")) (include "openbot.componentName" (dict "root" $root "component" "migrations")) | quote }}
       {{- else }}
@@ -441,7 +441,7 @@ and in whatever holds the release, which is not where `KEY_ENCRYPTION_KEY` belon
 - name: TENANT_PACKAGE_DIR
   value: {{ .Values.config.tenantPackageDir | quote }}
 {{- if .Values.config.publicUrl }}
-- name: OPENBOT_PUBLIC_URL
+- name: SUPABOTS_PUBLIC_URL
   value: {{ .Values.config.publicUrl | quote }}
 - name: BETTER_AUTH_URL
   value: {{ .Values.config.publicUrl | quote }}
@@ -470,7 +470,7 @@ and in whatever holds the release, which is not where `KEY_ENCRYPTION_KEY` belon
   value: {{ .Values.config.allowedEmailDomains | quote }}
 {{- end }}
 {{- if .Values.config.singleUser }}
-- name: OPENBOT_SINGLE_USER
+- name: SUPABOTS_SINGLE_USER
   value: "true"
 {{- end }}
 {{- if .Values.config.logLevel }}
@@ -538,17 +538,17 @@ and in whatever holds the release, which is not where `KEY_ENCRYPTION_KEY` belon
 {{- end }}
 {{- /* Absent, as it is under `--reuse-values`, means on: only an explicit false is written. */}}
 {{- if eq (toString $learning.autoAssign) "false" }}
-- name: OPENBOT_LEARNING_AUTO_ASSIGN
+- name: SUPABOTS_LEARNING_AUTO_ASSIGN
   value: "false"
 {{- end }}
 {{- /* Absent, as under `--reuse-values`, means on, like autoAssign: only an explicit false is written. */}}
 {{- $memory := .Values.config.memory | default dict }}
 {{- if eq (toString $memory.sourceDefaults) "false" }}
-- name: OPENBOT_MEMORY_SOURCE_DEFAULTS
+- name: SUPABOTS_MEMORY_SOURCE_DEFAULTS
   value: "false"
 {{- end }}
 {{- if eq (toString $memory.researchDefaults) "false" }}
-- name: OPENBOT_PROACTIVE_DEFAULTS
+- name: SUPABOTS_PROACTIVE_DEFAULTS
   value: "false"
 {{- end }}
 - name: INTELLIGENCE_API_URL
@@ -759,11 +759,11 @@ and in whatever holds the release, which is not where `KEY_ENCRYPTION_KEY` belon
 {{- end }}
 {{- $inboundEmail := .Values.config.inboundEmail | default dict }}
 {{- with $inboundEmail.domain }}
-- name: OPENBOT_INBOUND_EMAIL_DOMAIN
+- name: SUPABOTS_INBOUND_EMAIL_DOMAIN
   value: {{ . | quote }}
 {{- end }}
 {{- with $inboundEmail.snsTopicArns }}
-- name: OPENBOT_INBOUND_EMAIL_SNS_TOPIC_ARNS
+- name: SUPABOTS_INBOUND_EMAIL_SNS_TOPIC_ARNS
   value: {{ . | quote }}
 {{- end }}
 {{- $otel := .Values.config.otel | default dict }}
@@ -781,7 +781,7 @@ and in whatever holds the release, which is not where `KEY_ENCRYPTION_KEY` belon
   value: {{ . | quote }}
 {{- end }}
 {{- if $otel.paused }}
-- name: OPENBOT_OTEL_EXPORT
+- name: SUPABOTS_OTEL_EXPORT
   value: "off"
 {{- end }}
 - name: OTEL_EXPORTER_OTLP_LOGS_HEADERS

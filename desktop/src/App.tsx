@@ -31,6 +31,13 @@ import {
   updateRoomShort,
 } from "./localReadiness";
 import { PausePodman, PodmanGoAhead } from "./PodmanGoAhead";
+import { asProblem, Failure, InlineFailure, type Problem } from "./Problem";
+import {
+  type HeldConfiguration,
+  type ModelChoice,
+  ProviderPicker,
+  recordedModel,
+} from "./ProviderPicker";
 import { RemoteServer } from "./RemoteServer";
 import {
   keepRemoteServer,
@@ -39,13 +46,6 @@ import {
   savedRemoteServer,
   THIS_COMPUTER,
 } from "./remoteServerUrl";
-import { asProblem, Failure, InlineFailure, type Problem } from "./Problem";
-import {
-  type HeldConfiguration,
-  type ModelChoice,
-  ProviderPicker,
-  recordedModel,
-} from "./ProviderPicker";
 import { Sections } from "./Sections";
 import { SelfContainedNote, UPDATING_SELF_CONTAINED } from "./SelfContained";
 import {
@@ -141,9 +141,10 @@ export function App() {
   return <Setup />;
 }
 
-/** The BotOS server this launcher was built for, if any: `BOTOS_SERVER_URL` as `vite.config.ts` read it. */
+/** The BotOS server this launcher was built for, if any: `SUPABOTS_SERVER_URL` as `vite.config.ts` read it. */
 const BUILT_REMOTE_SERVER: string | undefined =
-  import.meta.env.BOTOS_SERVER_URL || import.meta.env.VITE_BOTOS_SERVER_URL;
+  import.meta.env.SUPABOTS_SERVER_URL ||
+  import.meta.env.VITE_SUPABOTS_SERVER_URL;
 
 /** The setup page's localStorage, where a chosen remote server is kept. Absent where storage is refused. */
 function choiceStorage(): Storage | undefined {
@@ -1502,7 +1503,9 @@ function LocalSetup({
         <div className="sheet">
           <Sections at="Install" />
           <h1>
-            {installationReady ? "Installation complete" : "Installing Supabots"}
+            {installationReady
+              ? "Installation complete"
+              : "Installing Supabots"}
           </h1>
           <p className="lede">
             {installationReady
@@ -1979,8 +1982,8 @@ function LocalSetup({
         )}
         {!displayedFailure && !releaseNotice && !backEndNotice && (
           <p className="lede">
-            Supabots is open in this window. You can also show it or stop it from
-            its icon in {trayPlace()}.
+            Supabots is open in this window. You can also show it or stop it
+            from its icon in {trayPlace()}.
           </p>
         )}
         {/* Start went back to the version this installation had. Said before handing over. */}

@@ -442,7 +442,7 @@ const profiles = {
 
 const config = loadConfig(
   testEnvironment({
-    OPENBOT_PUBLIC_URL: PUBLIC,
+    SUPABOTS_PUBLIC_URL: PUBLIC,
     INTELLIGENCE_GATEWAY_WS_URL: GATEWAY,
     AGENT_COMPUTER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
     COMPUTER_TOKEN,

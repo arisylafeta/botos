@@ -2687,16 +2687,16 @@ impl Cancel {
 The Intelligence release this app's CLI installs, when it was built pinned to one.
 
 Read from the bundled CLI when the app was built (`build.rs`, `cli_release::pinned_release_in`). A
-debug build running a developer's CLI names it with `OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE`. `None`
+debug build running a developer's CLI names it with `SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE`. `None`
 for a CLI that takes Helm's newest stable release: then which release it would install is not
 known here, and no stack is updated.
 */
 pub fn bundled_release() -> Option<String> {
     #[cfg(debug_assertions)]
-    if let Ok(release) = std::env::var("OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE") {
+    if let Ok(release) = std::env::var("SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE") {
         return Some(release).filter(|release| !release.is_empty());
     }
-    option_env!("OPENBOT_BUNDLED_CLI_INTELLIGENCE").map(str::to_owned)
+    option_env!("SUPABOTS_BUNDLED_CLI_INTELLIGENCE").map(str::to_owned)
 }
 
 /**
@@ -2816,13 +2816,13 @@ pub fn installed() -> Result<PinnedCli, Failure> {
 A CLI this build carries inside the app: a pinned Node runtime and the CLI it runs, in the app's
 resources, with the digests `build.rs` recorded when the app was built.
 
-Present only in a build made with `OPENBOT_BUNDLED_CLI=1` (see `build.rs`); every other build has
+Present only in a build made with `SUPABOTS_BUNDLED_CLI=1` (see `build.rs`); every other build has
 none and answers as before. The files are checked against those digests on every call, like any
 pin, so an app whose resources were changed after it was built runs nothing.
 */
 fn bundled_cli() -> Option<Result<PinnedCli, Failure>> {
-    let program_sha256 = option_env!("OPENBOT_BUNDLED_CLI_PROGRAM_SHA256")?;
-    let entry_sha256 = option_env!("OPENBOT_BUNDLED_CLI_ENTRY_SHA256")?;
+    let program_sha256 = option_env!("SUPABOTS_BUNDLED_CLI_PROGRAM_SHA256")?;
+    let entry_sha256 = option_env!("SUPABOTS_BUNDLED_CLI_ENTRY_SHA256")?;
     let root = bundled_cli_root()?;
     Some(PinnedCli::verify(
         &Pin {
@@ -2852,14 +2852,14 @@ fn bundled_cli_root() -> Option<PathBuf> {
 
 /// The program a developer pinned: a native CLI, or the runtime that runs `DEVELOPER_ENTRY`.
 #[cfg(debug_assertions)]
-const DEVELOPER_PROGRAM: &str = "OPENBOT_DEV_LOCAL_EVAL_PROGRAM";
+const DEVELOPER_PROGRAM: &str = "SUPABOTS_DEV_LOCAL_EVAL_PROGRAM";
 #[cfg(debug_assertions)]
-const DEVELOPER_PROGRAM_SHA256: &str = "OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256";
+const DEVELOPER_PROGRAM_SHA256: &str = "SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256";
 /// The script the program runs, for a CLI published as one, like `copilotkit`'s `index.js`.
 #[cfg(debug_assertions)]
-const DEVELOPER_ENTRY: &str = "OPENBOT_DEV_LOCAL_EVAL_ENTRY";
+const DEVELOPER_ENTRY: &str = "SUPABOTS_DEV_LOCAL_EVAL_ENTRY";
 #[cfg(debug_assertions)]
-const DEVELOPER_ENTRY_SHA256: &str = "OPENBOT_DEV_LOCAL_EVAL_ENTRY_SHA256";
+const DEVELOPER_ENTRY_SHA256: &str = "SUPABOTS_DEV_LOCAL_EVAL_ENTRY_SHA256";
 
 /**
 Debug builds only: a CLI named by path *and* digest, checked exactly like a built-in pin.
@@ -11286,8 +11286,8 @@ overlay 164506208 20481024 135620148 14% /
 
     #[test]
     fn a_build_without_a_bundled_cli_finds_none() {
-        // This test build was not made with OPENBOT_BUNDLED_CLI=1.
-        assert!(option_env!("OPENBOT_BUNDLED_CLI_PROGRAM_SHA256").is_none());
+        // This test build was not made with SUPABOTS_BUNDLED_CLI=1.
+        assert!(option_env!("SUPABOTS_BUNDLED_CLI_PROGRAM_SHA256").is_none());
         assert!(bundled_cli().is_none());
         assert!(bundled_cli_root().is_some());
     }

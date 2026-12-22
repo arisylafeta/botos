@@ -23,9 +23,9 @@ fn main() {
             .find(|candidate| candidate.is_file())
             .expect("Cargo's compiler must resolve on its build PATH")
     };
-    println!("cargo:rustc-env=OPENBOT_TEST_RUSTC={}", compiler.display());
+    println!("cargo:rustc-env=SUPABOTS_TEST_RUSTC={}", compiler.display());
     println!(
-        "cargo:rustc-env=OPENBOT_TEST_TOOL_PATH={}",
+        "cargo:rustc-env=SUPABOTS_TEST_TOOL_PATH={}",
         tool_path.to_string_lossy()
     );
     println!("cargo:rerun-if-env-changed=RUSTC");
@@ -127,11 +127,11 @@ fn build_identity() {
         .map(|since| since.as_secs())
         .unwrap_or_default();
     println!(
-        "cargo:rustc-env=OPENBOT_BUILD_COMMIT={commit}{}",
+        "cargo:rustc-env=SUPABOTS_BUILD_COMMIT={commit}{}",
         if dirty { "-dirty" } else { "" }
     );
-    println!("cargo:rustc-env=OPENBOT_BUILD_BRANCH={branch}");
-    println!("cargo:rustc-env=OPENBOT_BUILD_TIME={built}");
+    println!("cargo:rustc-env=SUPABOTS_BUILD_BRANCH={branch}");
+    println!("cargo:rustc-env=SUPABOTS_BUILD_TIME={built}");
     // A commit moves the branch's ref; staging changes the index. Both are under the git dir, which
     // for a worktree is not `.git` in the checkout.
     for path in ["HEAD", "index"] {
@@ -154,14 +154,14 @@ include!("src/cli_release.rs");
 /**
 The Intelligence CLI a build carries inside the app, pinned to the bytes it was built with.
 
-Only with `OPENBOT_BUNDLED_CLI=1`, from `cli-bundle/` beside this file: `runtime/node` and
+Only with `SUPABOTS_BUNDLED_CLI=1`, from `cli-bundle/` beside this file: `runtime/node` and
 `cli/index.js` (and the CLI's `node_modules`), which `tauri.bundled-cli.conf.json` copies into the
 app's resources. Their digests are compiled in, so the app runs exactly these files and nothing put
 there afterwards. Every other build has no bundled CLI. See `local_eval::bundled_cli`.
 */
 fn bundled_cli() {
-    println!("cargo:rerun-if-env-changed=OPENBOT_BUNDLED_CLI");
-    if std::env::var("OPENBOT_BUNDLED_CLI").as_deref() != Ok("1") {
+    println!("cargo:rerun-if-env-changed=SUPABOTS_BUNDLED_CLI");
+    if std::env::var("SUPABOTS_BUNDLED_CLI").as_deref() != Ok("1") {
         return;
     }
     let root = std::path::Path::new("cli-bundle");
@@ -171,17 +171,17 @@ fn bundled_cli() {
     let node = format!("node{}", if windows { ".exe" } else { "" });
     for (variable, path) in [
         (
-            "OPENBOT_BUNDLED_CLI_PROGRAM_SHA256",
+            "SUPABOTS_BUNDLED_CLI_PROGRAM_SHA256",
             root.join("runtime").join(node),
         ),
         (
-            "OPENBOT_BUNDLED_CLI_ENTRY_SHA256",
+            "SUPABOTS_BUNDLED_CLI_ENTRY_SHA256",
             root.join("cli").join("index.js"),
         ),
     ] {
         use sha2::Digest;
         let mut file = std::fs::File::open(&path).unwrap_or_else(|error| {
-            panic!("OPENBOT_BUNDLED_CLI=1 needs {}: {error}", path.display())
+            panic!("SUPABOTS_BUNDLED_CLI=1 needs {}: {error}", path.display())
         });
         let mut hasher = sha2::Sha256::new();
         std::io::copy(&mut file, &mut hasher).expect("the bundled CLI could not be read");
@@ -194,7 +194,7 @@ fn bundled_cli() {
     let entry = std::fs::read(root.join("cli").join("index.js"))
         .expect("the bundled CLI could not be read");
     match pinned_release_in(&String::from_utf8_lossy(&entry)) {
-        Some(release) => println!("cargo:rustc-env=OPENBOT_BUNDLED_CLI_INTELLIGENCE={release}"),
+        Some(release) => println!("cargo:rustc-env=SUPABOTS_BUNDLED_CLI_INTELLIGENCE={release}"),
         None => println!(
             "cargo:warning=the bundled CLI is not pinned to an Intelligence release, so a local \
              Intelligence an older app installed is not updated"
@@ -202,7 +202,7 @@ fn bundled_cli() {
     }
 }
 
-/// Compile in the deployment named by `OPENBOT_PINNED_DEPLOYMENT`, when there is one.
+/// Compile in the deployment named by `SUPABOTS_PINNED_DEPLOYMENT`, when there is one.
 ///
 /// A public release follows the newest published deployment. An internal or candidate installer
 /// is built to try one exact deployment, which has no public release to fetch, so it carries that
@@ -210,21 +210,21 @@ fn bundled_cli() {
 /// unset or empty variable is a public build, and nothing is written.
 fn pin_deployment() {
     println!("cargo:rustc-check-cfg=cfg(openbot_pinned)");
-    println!("cargo:rerun-if-env-changed=OPENBOT_PINNED_DEPLOYMENT");
-    let Some(path) = std::env::var_os("OPENBOT_PINNED_DEPLOYMENT").filter(|path| !path.is_empty())
+    println!("cargo:rerun-if-env-changed=SUPABOTS_PINNED_DEPLOYMENT");
+    let Some(path) = std::env::var_os("SUPABOTS_PINNED_DEPLOYMENT").filter(|path| !path.is_empty())
     else {
         return;
     };
     let path = std::path::PathBuf::from(path);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
-            "OPENBOT_PINNED_DEPLOYMENT names {}, which could not be read: {error}",
+            "SUPABOTS_PINNED_DEPLOYMENT names {}, which could not be read: {error}",
             path.display()
         )
     });
     let manifest: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|error| {
         panic!(
-            "OPENBOT_PINNED_DEPLOYMENT names {}, which is not JSON: {error}",
+            "SUPABOTS_PINNED_DEPLOYMENT names {}, which is not JSON: {error}",
             path.display()
         )
     });
@@ -279,7 +279,7 @@ fn pin_deployment() {
         )
     });
     println!("cargo:rerun-if-changed={}", path.display());
-    println!("cargo:rustc-env=OPENBOT_PINNED_COMMIT={commit}");
+    println!("cargo:rustc-env=SUPABOTS_PINNED_COMMIT={commit}");
     println!("cargo:rustc-cfg=openbot_pinned");
 }
 
@@ -309,7 +309,7 @@ fn compiled_commit() -> String {
     };
     let commit = git(&["rev-parse", "HEAD"]).unwrap_or_else(|| {
         panic!(
-            "OPENBOT_PINNED_DEPLOYMENT is set, and git could not say which commit is being built; \
+            "SUPABOTS_PINNED_DEPLOYMENT is set, and git could not say which commit is being built; \
              a pinned installer is built from a git checkout of the commit its release was cut from"
         )
     });

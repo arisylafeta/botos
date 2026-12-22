@@ -22,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: botos
+          - image: supabots
             dockerfile: server/Dockerfile
-          - image: botos-agent-computer
+          - image: supabots-agent-computer
             dockerfile: agent-computer/Dockerfile
     steps:
       - uses: actions/checkout@v4

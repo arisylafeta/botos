@@ -1,8 +1,8 @@
-# BotOS behind automatic HTTPS. BOTOS_DOMAIN comes from .env via compose.yaml.
+# BotOS behind automatic HTTPS. SUPABOTS_DOMAIN comes from .env via compose.yaml.
 # Its DNS A/AAAA records must point at this host and ports 80/443 must be open before Caddy
 # can obtain a certificate.
 
-{$BOTOS_DOMAIN} {
+{$SUPABOTS_DOMAIN} {
 	encode zstd gzip
 
 	header {

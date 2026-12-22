@@ -9,7 +9,7 @@
 # They are published beside the images, as `ghcr.io/copilotkit/openbot:charts-<tag>`, and signed with
 # the same key (docs/cosign.pub). Nothing is fetched until that signature verifies, and what is
 # fetched is the digest the signature names, never the tag again, so a tag moved in between changes
-# nothing. `scripts/release-manifest.ts` reads the folder (OPENBOT_RELEASE_FILES) and holds every
+# nothing. `scripts/release-manifest.ts` reads the folder (SUPABOTS_RELEASE_FILES) and holds every
 # file in it to the release being published.
 #
 # Usage: scripts/release-files.sh <tag | sha256:digest> <directory>

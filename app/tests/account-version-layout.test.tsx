@@ -16,19 +16,19 @@ import { compile } from "tailwindcss";
  * is the real component in the real sidebar parts with the app's stylesheet, at the sidebar's width
  * before anybody drags it (340px) and at the narrowest it can be dragged to (220px).
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/account-version-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/account-version-layout.test.tsx
  *
  * The organization the person works in reads under their name, and has the row's whole width: seen
  * in an end-to-end test, "Ana Lindqvist's organizati..." was cut beside a build's version with
  * nothing to show the rest. The version now sits on the name's line only, and a name that is still
  * cut reads whole in a tooltip, on hover and on keyboard focus alike.
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves the row with a build's and a release's version at each
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves the row with a build's and a release's version at each
  * width, as account-version-<build|release>-<width>.png, and the row with a long organization in
  * Chromium and WebKit, light and dark, as account-organization-<engine>-<theme>-<width>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

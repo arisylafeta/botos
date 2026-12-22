@@ -52,7 +52,7 @@ Source tarballs, image lists and the latest release come from the repository in 
 }
 ```
 
-Otherwise from the build's compiled defaults: distribution ID and repository `CopilotKit/OpenBot`, channel `stable`, which distributors set with `OPENBOT_DISTRIBUTION_ID`, `OPENBOT_RELEASE_REPOSITORY` and `OPENBOT_RELEASE_CHANNEL`. The distribution ID follows the repository when no explicit ID is supplied. The signed app updater checks its own updates against the compiled distribution only.
+Otherwise from the build's compiled defaults: distribution ID and repository `CopilotKit/OpenBot`, channel `stable`, which distributors set with `SUPABOTS_DISTRIBUTION_ID`, `SUPABOTS_RELEASE_REPOSITORY` and `SUPABOTS_RELEASE_CHANNEL`. The distribution ID follows the repository when no explicit ID is supplied. The signed app updater checks its own updates against the compiled distribution only.
 
 ## Native application delivery
 
@@ -60,7 +60,7 @@ Distributors can opt into the `shell-updater` Cargo feature. Every build already
 
 Registering the updater plugin makes Tauri read `plugins.updater` from the app configuration, and that block requires a `pubkey`; with none, a feature build panicked at launch. The plugin is registered in one place, `main`'s setup, and only once its configuration exists: a `plugins.updater` block in `tauri.conf.json` is used as written; otherwise the build's compiled trust supplies `pubkey` and `endpoints`; with neither, the plugin is not registered and the build is offered no updates.
 
-Compile the distributor's `OPENBOT_SHELL_UPDATE_PUBLIC_KEY` and credential-free HTTPS `OPENBOT_SHELL_UPDATE_ENDPOINT` into that build. Both are required; downloaded runtime metadata and mutable `.openbot-distribution.json` cannot choose the shell's trust key or endpoint. The plugin verifies signed artifact bytes before OpenBot is stopped, and nothing installs until the person chooses **Update and restart**.
+Compile the distributor's `SUPABOTS_SHELL_UPDATE_PUBLIC_KEY` and credential-free HTTPS `SUPABOTS_SHELL_UPDATE_ENDPOINT` into that build. Both are required; downloaded runtime metadata and mutable `.openbot-distribution.json` cannot choose the shell's trust key or endpoint. The plugin verifies signed artifact bytes before OpenBot is stopped, and nothing installs until the person chooses **Update and restart**.
 
 Use `bun desktop/scripts/build-shell-update.ts --bundles <app|nsis|appimage>` with those public settings and `TAURI_SIGNING_PRIVATE_KEY` (plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when applicable). The script uses `tauri.updater.conf.json` to generate updater bundles and `.sig` files, refuses missing signing configuration, and never prints the private key. `collect-shell-update.ts` collects exactly one artifact/signature and a platform manifest fragment. `shell-update-manifest.ts` combines explicitly supplied platform URLs/signature files into the static JSON served at the configured endpoint; it refuses insecure URLs, duplicate platforms and absent signatures. Signature authenticity is checked by Tauri when downloading; the JSON generator does not replace that cryptographic check.
 
@@ -75,11 +75,11 @@ cargo fmt --manifest-path desktop/src-tauri/Cargo.toml --check
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked --lib upgrade
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked --lib --features shell-updater shell_updates
 # The upgrade against a real engine: Install's layout, a real pull from a local registry, Start, pg_dump and pg_restore.
-OPENBOT_TEST_REGISTRY=127.0.0.1:5050 cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked --lib upgrade::real_engine -- --ignored --test-threads=1
+SUPABOTS_TEST_REGISTRY=127.0.0.1:5050 cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked --lib upgrade::real_engine -- --ignored --test-threads=1
 cd desktop
 bun test ../tests/desktop-updates.test.ts
 bun test src/App.test.tsx
 bun run typecheck
 ```
 
-Run desktop tests from `desktop/` to use its own dependency graph instead of the root's preload configuration. The real-engine tests need a registry on `OPENBOT_TEST_REGISTRY` (`docker run -d -p 127.0.0.1:5050:5000 registry:2`) and `pgvector/pgvector:pg17` on the engine; each runs in its own Compose project and removes its containers, volume and image tags.
+Run desktop tests from `desktop/` to use its own dependency graph instead of the root's preload configuration. The real-engine tests need a registry on `SUPABOTS_TEST_REGISTRY` (`docker run -d -p 127.0.0.1:5050:5000 registry:2`) and `pgvector/pgvector:pg17` on the engine; each runs in its own Compose project and removes its containers, volume and image tags.

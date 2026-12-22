@@ -114,15 +114,15 @@ test("passes desktop identity, metadata and opt-out into the server container", 
     CPK_TELEMETRY_ID: "12345678-1234-4123-8123-123456789012",
     COPILOTKIT_TELEMETRY_SAMPLE_RATE: "1",
     COPILOTKIT_TELEMETRY_URL: "http://127.0.0.1:4321/ingest",
-    OPENBOT_DISTRIBUTION: "desktop",
-    OPENBOT_VERSION: "1.0.0",
-    OPENBOT_PLATFORM: "macos",
-    OPENBOT_ARCH: "aarch64",
-    OPENBOT_OS_VERSION: "26.0",
-    OPENBOT_ENGINE: "docker",
+    SUPABOTS_DISTRIBUTION: "desktop",
+    SUPABOTS_VERSION: "1.0.0",
+    SUPABOTS_PLATFORM: "macos",
+    SUPABOTS_ARCH: "aarch64",
+    SUPABOTS_OS_VERSION: "26.0",
+    SUPABOTS_ENGINE: "docker",
     COPILOTKIT_TELEMETRY_DISABLED: "1",
     DO_NOT_TRACK: "1",
-    OPENBOT_PRODUCT_TELEMETRY: "0",
+    SUPABOTS_PRODUCT_TELEMETRY: "0",
   };
   const enterprise = runComposeConfig(telemetry).services;
   for (const key of Object.keys(telemetry)) {
@@ -131,8 +131,8 @@ test("passes desktop identity, metadata and opt-out into the server container", 
   const services = runComposeConfig(
     {
       ...telemetry,
-      OPENBOT_ACCOUNT_EMAIL: "synthetic@example.invalid",
-      OPENBOT_PROMPT: "synthetic private content",
+      SUPABOTS_ACCOUNT_EMAIL: "synthetic@example.invalid",
+      SUPABOTS_PROMPT: "synthetic private content",
     },
     true,
   ).services;
@@ -140,8 +140,8 @@ test("passes desktop identity, metadata and opt-out into the server container", 
     expect(services.server.environment[key]).toBe(value);
     expect(services["agent-computer"].environment[key]).toBeUndefined();
   }
-  expect(services.server.environment.OPENBOT_ACCOUNT_EMAIL).toBeUndefined();
-  expect(services.server.environment.OPENBOT_PROMPT).toBeUndefined();
+  expect(services.server.environment.SUPABOTS_ACCOUNT_EMAIL).toBeUndefined();
+  expect(services.server.environment.SUPABOTS_PROMPT).toBeUndefined();
   const overlay = parse(
     readFileSync(
       join(import.meta.dir, "../desktop/src-tauri/telemetry.compose.yml"),
@@ -162,15 +162,15 @@ test("keeps a server opt-out from the user's Compose override", () => {
     const override = join(dir, "custom.yml");
     writeFileSync(
       override,
-      'services:\n  server:\n    environment:\n      DO_NOT_TRACK: "1"\n      OPENBOT_PRODUCT_TELEMETRY: "0"\n',
+      'services:\n  server:\n    environment:\n      DO_NOT_TRACK: "1"\n      SUPABOTS_PRODUCT_TELEMETRY: "0"\n',
     );
     const env = runComposeConfig(
-      { OPENBOT_DISTRIBUTION: "desktop" },
+      { SUPABOTS_DISTRIBUTION: "desktop" },
       true,
       override,
     ).services.server.environment;
     expect(env.DO_NOT_TRACK).toBe("1");
-    expect(env.OPENBOT_PRODUCT_TELEMETRY).toBe("0");
+    expect(env.SUPABOTS_PRODUCT_TELEMETRY).toBe("0");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -182,7 +182,7 @@ test("native opt-out wins over a Compose override that enables telemetry", () =>
     const override = join(dir, "custom.yml");
     writeFileSync(
       override,
-      'services:\n  server:\n    environment:\n      DO_NOT_TRACK: "0"\n      COPILOTKIT_TELEMETRY_DISABLED: "0"\n      OPENBOT_PRODUCT_TELEMETRY: "1"\n',
+      'services:\n  server:\n    environment:\n      DO_NOT_TRACK: "0"\n      COPILOTKIT_TELEMETRY_DISABLED: "0"\n      SUPABOTS_PRODUCT_TELEMETRY: "1"\n',
     );
     for (const key of ["DO_NOT_TRACK", "COPILOTKIT_TELEMETRY_DISABLED"]) {
       for (const value of ["true", "1"]) {
@@ -201,8 +201,8 @@ test("leaves optional telemetry settings absent for ordinary Compose startup", (
   for (const key of [
     "CPK_TELEMETRY_ID",
     "COPILOTKIT_TELEMETRY_URL",
-    "OPENBOT_DISTRIBUTION",
-    "OPENBOT_PRODUCT_TELEMETRY",
+    "SUPABOTS_DISTRIBUTION",
+    "SUPABOTS_PRODUCT_TELEMETRY",
     "COPILOTKIT_TELEMETRY_DISABLED",
     "DO_NOT_TRACK",
   ]) {
@@ -538,23 +538,24 @@ test("hands the shared computer the loopback addresses it relays, and this machi
 
 test("tells the shared computer which edition it runs in", () => {
   expect(
-    runComposeConfig({ OPENBOT_EDITION: "personal" }).services["agent-computer"]
-      ?.environment.OPENBOT_EDITION,
+    runComposeConfig({ SUPABOTS_EDITION: "personal" }).services[
+      "agent-computer"
+    ]?.environment.SUPABOTS_EDITION,
   ).toBe("personal");
   expect(
     runComposeConfig({}).services["agent-computer"]?.environment
-      .OPENBOT_EDITION,
+      .SUPABOTS_EDITION,
   ).toBe("");
 });
 
 /**
  * Rootless Podman on Linux gives `host-gateway` an address that is not this machine's loopback, where
- * the person's browser and a local Intelligence listen. OpenBot Desktop sets `OPENBOT_HOST_GATEWAY`
+ * the person's browser and a local Intelligence listen. OpenBot Desktop sets `SUPABOTS_HOST_GATEWAY`
  * there, to the address its Podman configuration maps to loopback, and every service that calls the
  * host by name takes it.
  */
-test("sends host.docker.internal where OPENBOT_HOST_GATEWAY says", () => {
-  const config = runComposeConfig({ OPENBOT_HOST_GATEWAY: "10.0.2.2" });
+test("sends host.docker.internal where SUPABOTS_HOST_GATEWAY says", () => {
+  const config = runComposeConfig({ SUPABOTS_HOST_GATEWAY: "10.0.2.2" });
   for (const service of ["server", "agent-computer"] as const) {
     expect(config.services[service].extra_hosts).toContain(
       "host.docker.internal=10.0.2.2",
@@ -647,7 +648,7 @@ test("hands the desktop's host-access token to the server and nothing else", () 
   const holders = Object.entries(composeServices())
     .filter(([, service]) =>
       Object.keys(service.environment ?? {}).includes(
-        "OPENBOT_DESKTOP_HOST_TOKEN",
+        "SUPABOTS_DESKTOP_HOST_TOKEN",
       ),
     )
     .map(([name]) => name);
@@ -665,11 +666,11 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
       "http://host.docker.internal:3001/api/model-provider/v1",
     INTELLIGENCE_GATEWAY_WS_URL: "ws://localhost:14401",
     INTELLIGENCE_CONTAINER_GATEWAY_WS_URL: "ws://host.docker.internal:14401",
-    OPENBOT_THIS_MACHINE_CONTAINER_HOST: "host.docker.internal",
+    SUPABOTS_THIS_MACHINE_CONTAINER_HOST: "host.docker.internal",
   });
   expect(withBots.services.server.environment).toMatchObject({
     // How the server reaches an agent the person registered on their own loopback.
-    OPENBOT_THIS_MACHINE_HOST: "host.docker.internal",
+    SUPABOTS_THIS_MACHINE_HOST: "host.docker.internal",
     // An external managed Bot is passed through as the deployment names it.
     MANAGED_AGENT_AG_UI_URL: "http://127.0.0.1:4201/ag-ui",
     PICKED_HARNESS_URL: "http://harness.internal:4202/run",
@@ -685,7 +686,7 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
     PICKED_HARNESS_URL: "https://agents.example/run",
   });
   expect(without.services.server.environment).toMatchObject({
-    OPENBOT_THIS_MACHINE_HOST: "",
+    SUPABOTS_THIS_MACHINE_HOST: "",
     MANAGED_AGENT_AG_UI_URL: "",
     PICKED_HARNESS_URL: "https://agents.example/run",
   });
@@ -705,12 +706,12 @@ test("mounts the model sign-in folder into the server, and only there", () => {
     target: "/openbot",
     bind: { create_host_path: false },
   });
-  expect(server.environment?.OPENBOT_MODEL_OAUTH_FILE).toBe(
+  expect(server.environment?.SUPABOTS_MODEL_OAUTH_FILE).toBe(
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the unexpanded placeholder is what is asserted.
-    "${OPENBOT_MODEL_OAUTH_FILE:+/openbot/model-oauth.json}",
+    "${SUPABOTS_MODEL_OAUTH_FILE:+/openbot/model-oauth.json}",
   );
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the unexpanded placeholder is what is asserted.
-  expect(server.user).toBe("${OPENBOT_SERVER_USER:-1001:1001}");
+  expect(server.user).toBe("${SUPABOTS_SERVER_USER:-1001:1001}");
   for (const [name, service] of Object.entries(services)) {
     if (name === "server") continue;
     expect(JSON.stringify(service.volumes ?? [])).not.toContain(".openbot");

@@ -1015,7 +1015,7 @@ export class BrokerAccountHeldError extends BrokerRefusalError {
  * ITS OWN CLASS BECAUSE ITS REMEDY IS ITS OWN. Every other refusal in this file is about the broker
  * — a key that is not set, a config this deployment never made, a consent the vendor answered with
  * no page. This one is about this deployment's own address for itself, and the reader who can act
- * on it is an operator with `OPENBOT_APP_URL` in front of them. A caller that could not tell the
+ * on it is an operator with `SUPABOTS_APP_URL` in front of them. A caller that could not tell the
  * two apart would send somebody to check a vendor key that is perfectly fine.
  *
  * A {@link BrokerRefusalError} because it keeps that class's promise about the message: the sentence
@@ -1025,7 +1025,7 @@ export class BrokerAccountHeldError extends BrokerRefusalError {
  *
  * TWO SENTENCES, BECAUSE THE READER WHO MEETS THIS IS NOT THE READER WHO CAN FIX IT, and that is
  * the whole of what this class now settles. Both call sites are `requireUser` routes: whoever reads
- * `message` is somebody who pressed Connect, and `OPENBOT_APP_URL` is an environment variable they
+ * `message` is somebody who pressed Connect, and `SUPABOTS_APP_URL` is an environment variable they
  * cannot set and a vendor name is vocabulary spec D11 keeps off their screen — the same division
  * {@link BrokerUnconfiguredError} draws between its `person` and its `operator`. So `message` says
  * what happened and who to ask, and {@link operatorMessage} — which the route logs rather than
@@ -1054,8 +1054,8 @@ export class BrokerReturnUrlError extends BrokerRefusalError {
     );
     this.operatorMessage =
       address === "unbuilt"
-        ? `This deployment built no address for ${vendor} to send a person back to, so the connection was not begun rather than begun with nowhere to land. Set OPENBOT_APP_URL to the address this deployment's pages are served from, and connecting an app will have a return leg.`
-        : `The address ${vendor} would send a person back to is not a web address, so a consent granted there would end on ${vendor}'s own page with no way back here. Set OPENBOT_APP_URL to this deployment's own origin including the scheme — https://openbot.example.com rather than openbot.example.com.`;
+        ? `This deployment built no address for ${vendor} to send a person back to, so the connection was not begun rather than begun with nowhere to land. Set SUPABOTS_APP_URL to the address this deployment's pages are served from, and connecting an app will have a return leg.`
+        : `The address ${vendor} would send a person back to is not a web address, so a consent granted there would end on ${vendor}'s own page with no way back here. Set SUPABOTS_APP_URL to this deployment's own origin including the scheme — https://openbot.example.com rather than openbot.example.com.`;
     this.name = "BrokerReturnUrlError";
   }
 }
@@ -1071,7 +1071,7 @@ export class BrokerReturnUrlError extends BrokerRefusalError {
  *
  * TWO REFUSALS, BECAUSE THEY ARE TWO DIFFERENT MISTAKES. An empty address is a caller that built
  * none — the guard in front of this one did not run, or ran against the wrong value. An address that
- * is not a web page is a configured one that cannot work: `OPENBOT_APP_URL` set to
+ * is not a web page is a configured one that cannot work: `SUPABOTS_APP_URL` set to
  * `openbot.example.com`, which no browser can resolve from the vendor's origin, or to `localhost:3001`,
  * where `localhost:` is read as the scheme. Both are reachable from the settings this deployment
  * actually ships — the variable is an environment string and nothing between it and the vendor looks
@@ -1157,13 +1157,13 @@ export type ProviderDecision =
   /** No key is set: this deployment has no broker and never had one through configuration. */
   | { kind: "unconfigured" }
   /**
-   * Both keys are set and `OPENBOT_BROKER_PROVIDER` names neither, so configuration proposes two
+   * Both keys are set and `SUPABOTS_BROKER_PROVIDER` names neither, so configuration proposes two
    * providers and chooses between them nowhere. A legal state — `docs/plugins/arcade.md` says so,
    * and a migrating deployment passes through it — and the one an answer must never be invented
    * for.
    */
   | { kind: "ambiguous"; configured: BrokerProvider[] }
-  /** `OPENBOT_BROKER_PROVIDER` names a provider whose key is unset: an operator's typo. */
+  /** `SUPABOTS_BROKER_PROVIDER` names a provider whose key is unset: an operator's typo. */
   | { kind: "misnamed"; named: BrokerProvider };
 
 /**
@@ -1278,6 +1278,6 @@ export function assertActivatable(
   }
   if (otherProviderRows === 0) return;
   throw new BrokerRefusalError(
-    `${self} cannot be activated while ${otherProviderRows} brokered connection${otherProviderRows === 1 ? "" : "s"} still belong${otherProviderRows === 1 ? "s" : ""} to ${other}. Keep ${other} active — its API key set and OPENBOT_BROKER_PROVIDER=${other.toLowerCase()} — and end those connections first: each person disconnects their own on the connected-accounts page, an administrator disconnects a Shared app's account, or an administrator removes an app, which ends every account connected to it. There is no single action that ends them all. Switching providers by changing the environment would leave accounts nobody can revoke.`,
+    `${self} cannot be activated while ${otherProviderRows} brokered connection${otherProviderRows === 1 ? "" : "s"} still belong${otherProviderRows === 1 ? "s" : ""} to ${other}. Keep ${other} active — its API key set and SUPABOTS_BROKER_PROVIDER=${other.toLowerCase()} — and end those connections first: each person disconnects their own on the connected-accounts page, an administrator disconnects a Shared app's account, or an administrator removes an app, which ends every account connected to it. There is no single action that ends them all. Switching providers by changing the environment would leave accounts nobody can revoke.`,
   );
 }

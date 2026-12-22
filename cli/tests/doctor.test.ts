@@ -119,7 +119,7 @@ describe("botos doctor", () => {
     const { writeFileSync } = await import("node:fs");
     writeFileSync(
       join(dir, ".env"),
-      "BOTOS_PROVIDER=openai\nKEY_ENCRYPTION_KEY=short\n",
+      "SUPABOTS_PROVIDER=openai\nKEY_ENCRYPTION_KEY=short\n",
       { mode: 0o600 },
     );
     const checks = await runDoctor(loadStack(dir), servingRuntime());
@@ -248,7 +248,7 @@ describe("the other commands", () => {
     }
   });
 
-  test("down, logs, update and status drive docker compose in BOTOS_HOME", async () => {
+  test("down, logs, update and status drive docker compose in SUPABOTS_HOME", async () => {
     const dir = await setUpHome();
     const runtime = servingRuntime();
     await main(["down", "--home", dir], runtime);

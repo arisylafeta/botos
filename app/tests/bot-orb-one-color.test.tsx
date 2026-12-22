@@ -29,9 +29,9 @@ import { ORB_PALETTES, orbPalette } from "../src/lib/orb-palette";
  * the pixels inside its disc, compared in OKLab, where a distance reads as a difference a person
  * sees.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/bot-orb-one-color.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/bot-orb-one-color.test.tsx
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 const APP = join(import.meta.dir, "..");
 

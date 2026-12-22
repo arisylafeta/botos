@@ -18,7 +18,7 @@ if [ -f "$ROOT/.openbot-update-journal.json" ]; then
   # must not run source whose migration/activation was interrupted.
   bun "$ROOT/scripts/update.ts" local assert-start --root "$ROOT"
 fi
-if [ -f "$ROOT/.openbot-release.json" ] && [ -z "${OPENBOT_UPDATE_OPERATION:-}" ]; then
+if [ -f "$ROOT/.openbot-release.json" ] && [ -z "${SUPABOTS_UPDATE_OPERATION:-}" ]; then
   # Keep ordinary host restarts on the accepted build identity. Quoting each export treats
   # release strings as data; no shell text from metadata is evaluated.
   release_environment="$(bun "$ROOT/scripts/update.ts" local build-environment --root "$ROOT")"
@@ -26,9 +26,9 @@ if [ -f "$ROOT/.openbot-release.json" ] && [ -z "${OPENBOT_UPDATE_OPERATION:-}" 
     export "$release_setting"
   done <<< "$release_environment"
 fi
-# OPENBOT_LOG_DIR, for a second stack from the same checkout (a test run, say): it keeps its logs
+# SUPABOTS_LOG_DIR, for a second stack from the same checkout (a test run, say): it keeps its logs
 # apart rather than over the logs of a stack a developer already has running.
-LOGS="${OPENBOT_LOG_DIR:-$ROOT/.logs}"
+LOGS="${SUPABOTS_LOG_DIR:-$ROOT/.logs}"
 mkdir -p "$LOGS"
 
 if [ ! -f "$ROOT/.env" ]; then
@@ -66,7 +66,7 @@ SUPERVISOR_PORT="$(setting SUPERVISOR_PORT 4500)"
 # Through `setting`, like every other key here, so `.env` counts as the comment above says and as
 # docs/configuration.md tells people to rely on. Read from the environment alone, `false` in `.env`
 # was ignored: the supervisor was still started and the server still told to use it.
-ONE_COMPUTER_EACH="$(setting OPENBOT_ONE_COMPUTER_EACH true)"
+ONE_COMPUTER_EACH="$(setting SUPABOTS_ONE_COMPUTER_EACH true)"
 export APP_PORT SERVER_PORT
 SUPERVISOR_TOKEN="$(setting SUPERVISOR_TOKEN openbot-dev-supervisor-token)"
 COMPUTER_TOKEN="$(setting COMPUTER_TOKEN openbot-dev-computer-token)"
@@ -94,7 +94,7 @@ WORKER_SHARED_SECRET="$(setting WORKER_SHARED_SECRET openbot-dev-worker-secret)"
 #
 # The personal edition's one computer carries only the one person's Bots, so it is started as theirs,
 # which lets them record in a Bot's browser (agent-computer's person-access.ts).
-EDITION="$(setting OPENBOT_EDITION team)"
+EDITION="$(setting SUPABOTS_EDITION team)"
 MANAGED_AGENT_AG_UI_URL="$(setting MANAGED_AGENT_AG_UI_URL "")"
 if [ "$EDITION" = "personal" ]; then
   COMPUTER_PERSON_ID=personal
@@ -309,7 +309,7 @@ green "  managed coworker endpoint: ${MANAGED_AGENT_AG_UI_URL:-$MANAGED_ENDPOINT
 # container exists before the server looks. Never fatal and never interactive: one line, whatever
 # happens, and with nothing that can create it the line says exactly what to run.
 LEARNING_CONTAINER="$(setting CPK_INTELLIGENCE_LEARNING_CONTAINER_ID "")"
-LEARNING_AUTO_ASSIGN="$(setting OPENBOT_LEARNING_AUTO_ASSIGN true)"
+LEARNING_AUTO_ASSIGN="$(setting SUPABOTS_LEARNING_AUTO_ASSIGN true)"
 if [ -z "$LEARNING_CONTAINER" ] && [ "$LEARNING_AUTO_ASSIGN" != "false" ] \
    && [ "$LEARNING_AUTO_ASSIGN" != "0" ] && { [ -n "$(setting CPK_INTELLIGENCE_API_KEY "")" ] || [ -n "$(setting INTELLIGENCE_API_KEY "")" ]; }; then
   LEARNING_LINE="$(bun scripts/setup-learning.ts --non-interactive 2>>"$LOGS/learning-setup.log" | tail -1 || true)"
@@ -319,15 +319,15 @@ fi
 # The personal edition's own browser: the person's installed Chrome or Edge, as a window on their
 # desktop with the Recorder in it (docs/personal-edition.md). It runs on the host and runs nobody
 # else's (`COMPUTER_PEOPLE_ONLY=on`). OpenBot Desktop does not do this: it shows the person's browser
-# in the page, on the one computer. The server finds it through `OPENBOT_BROWSER_URL`, exported so the
+# in the page, on the one computer. The server finds it through `SUPABOTS_BROWSER_URL`, exported so the
 # server started below reads it over .env. Never fatal: without Chrome or Edge, or with a Recorder
 # that will not build, OpenBot starts without the person's browser and the line says why.
 #
-# OPENBOT_PERSON_BROWSER=off starts OpenBot without it, as OpenBot Desktop runs, and as a test run
+# SUPABOTS_PERSON_BROWSER=off starts OpenBot without it, as OpenBot Desktop runs, and as a test run
 # should, so it never opens a Chrome window on the desktop of whoever runs it.
-PERSON_BROWSER="$(setting OPENBOT_PERSON_BROWSER on)"
+PERSON_BROWSER="$(setting SUPABOTS_PERSON_BROWSER on)"
 if [ "$EDITION" = "personal" ] && [ "$PERSON_BROWSER" = "off" ]; then
-  info "  your browser: off (OPENBOT_PERSON_BROWSER=off)"
+  info "  your browser: off (SUPABOTS_PERSON_BROWSER=off)"
 elif [ "$EDITION" = "personal" ]; then
   BROWSER_PORT="$(setting BROWSER_PORT 4101)"
   if [ ! -f extension/dist/manifest.json ]; then
@@ -342,7 +342,7 @@ elif [ "$EDITION" = "personal" ]; then
   else
     (cd "$ROOT" && COMPUTER_TOKEN="$COMPUTER_TOKEN" \
       COMPUTER_PEOPLE_ONLY=on \
-      OPENBOT_RECORDER_DIR="$ROOT/extension/dist" \
+      SUPABOTS_RECORDER_DIR="$ROOT/extension/dist" \
       PORT="$BROWSER_PORT" \
       bun scripts/start-local-chrome-computer.ts >"$LOGS/browser.log" 2>&1 &)
     for _ in $(seq 1 20); do
@@ -351,7 +351,7 @@ elif [ "$EDITION" = "personal" ]; then
     done
   fi
   if identifies_as_openbot "$BROWSER_PORT" browser; then
-    export OPENBOT_BROWSER_URL="http://127.0.0.1:$BROWSER_PORT"
+    export SUPABOTS_BROWSER_URL="http://127.0.0.1:$BROWSER_PORT"
     green "  your browser: Chrome or Edge on this computer, with the Recorder"
   else
     red "  your browser: did not start, so Browser is hidden. Log: $LOGS/browser.log"
@@ -408,7 +408,7 @@ if identifies_as_openbot "$SERVER_PORT" server; then
   # A personal edition server started before the browser of its person was: it has no address for
   # it, and says so by offering no browser. The edition is single-user, so this answers without
   # signing in. (No apostrophe in this comment: bash 3.2 misreads one in a comment after esac.)
-  if [ -n "${OPENBOT_BROWSER_URL:-}" ]; then
+  if [ -n "${SUPABOTS_BROWSER_URL:-}" ]; then
     OFFERED="$(curl -fsS --max-time 3 "http://localhost:$SERVER_PORT/api/browser" 2>/dev/null || true)"
     if ! printf '%s' "$OFFERED" | grep -q '"available":true'; then
       info "  server: up, but without your browser, so it is restarted to pick it up"

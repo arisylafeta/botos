@@ -28,9 +28,9 @@ import { deploymentKeys } from "../src/lib/deployment/queries";
  * markup is the real intro inside the transcript's scroller, column and all, as ChatTranscript lays
  * it out, and the stylesheet is Tailwind's build of the app's own stylesheet for those classes.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/conversation-intro-halo.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/conversation-intro-halo.test.tsx
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 const APP = join(import.meta.dir, "..");
 

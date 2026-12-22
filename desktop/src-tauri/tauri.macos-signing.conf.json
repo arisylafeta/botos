@@ -8,7 +8,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFERTJBOEQ2Qjg0RUZGOTIKUldTUy8wNjQxcWppcmYvMG5vZVdsSHUyaFl1alh4Mm1xWGJpUlFNL2pBZGNRNXhHZTk3MDgvQkcK",
       "endpoints": [
-        "https://github.com/arisylafeta/botos/releases/latest/download/latest.json"
+        "https://github.com/arisylafeta/supabots/releases/latest/download/latest.json"
       ]
     }
   }

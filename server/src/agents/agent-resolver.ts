@@ -1,7 +1,5 @@
 import type { AbstractAgent } from "@ag-ui/client";
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
-import type { AuditInitiator } from "../audit";
-import type { AgentFetch, StallGuard } from "../channels/stall-guard";
 import {
   type HandoffForRun,
   type HoldsTools,
@@ -20,6 +18,8 @@ import {
   type ToolSelection,
   type TurnToolsForRun,
 } from "../agent-builder";
+import type { AuditInitiator } from "../audit";
+import type { AgentFetch, StallGuard } from "../channels/stall-guard";
 import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
 import { NameContextMiddleware } from "../people/name-context";
@@ -41,7 +41,7 @@ export type AgentResolutionContext = {
    */
   holdsTools?: HoldsTools;
   /**
-   * Explicit model override (e.g. `BOTOS_VOICE_BRAIN_MODEL`). When set, takes precedence over the
+   * Explicit model override (e.g. `SUPABOTS_VOICE_BRAIN_MODEL`). When set, takes precedence over the
    * channel's picked model and deployment default while preserving all Bot tools, skills, and memory.
    */
   modelOverride?: string;

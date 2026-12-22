@@ -2,7 +2,7 @@
   "$schema": "./shared/release-policy.schema.json",
   "version": "v1.1.0",
   "compatibility": {
-    "launcherApi": 1,
+    "launcherApi": 2,
     "configSchema": 1,
     "extensionApi": 1,
     "database": {

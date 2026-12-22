@@ -459,7 +459,7 @@ function build(
   } = {},
 ) {
   const base = {
-    OPENBOT_PUBLIC_URL: PUBLIC,
+    SUPABOTS_PUBLIC_URL: PUBLIC,
     INTELLIGENCE_GATEWAY_WS_URL: GATEWAY,
     AGENT_COMPUTER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
     COMPUTER_TOKEN,
@@ -701,7 +701,7 @@ describe("opening a person's own browser", () => {
     // A host-side local Chrome computer of people's browsers (scripts/start.sh), here one that is not answering
     // (Chrome closed, the computer restarting), and Bots' computers stay where they are.
     const desktop = build(
-      { OPENBOT_BROWSER_URL: `http://127.0.0.1:${NOTHING_PORT}` },
+      { SUPABOTS_BROWSER_URL: `http://127.0.0.1:${NOTHING_PORT}` },
       { provider: bots },
     );
     const before = asked.length;
@@ -731,7 +731,7 @@ describe("opening a person's own browser", () => {
     openAs = "native";
     try {
       const native = build({
-        OPENBOT_BROWSER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
+        SUPABOTS_BROWSER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
       });
       const opened = await open(native, "ben");
       expect(opened.window).toBe("native");
@@ -777,14 +777,14 @@ describe("opening a person's own browser", () => {
     expect(await desktop.status(botSeat("agent_7"))).toMatchObject({
       state: "absent",
     });
-    // Without OPENBOT_BROWSER_URL the same provider carries both.
+    // Without SUPABOTS_BROWSER_URL the same provider carries both.
     expect(withPersonBrowsers(bots, undefined)).toBe(bots);
     // There, a person's own desktop browser goes everywhere their own browser would.
     expect(
       personBrowserEgressPolicy({
         native:
           loadConfig(
-            testEnvironment({ OPENBOT_BROWSER_URL: "http://127.0.0.1:4101" }),
+            testEnvironment({ SUPABOTS_BROWSER_URL: "http://127.0.0.1:4101" }),
           ).browser !== undefined,
         allowPrivateHosts: false,
         openbotUrls: [],
@@ -1177,7 +1177,7 @@ describe("opening a person's own browser", () => {
 
   test("a computer with no built Recorder: the person is told their browser cannot open, and the setup sentence stays in both logs", async () => {
     // The fourth end-to-end run: with the Recorder missing on the computer, the Browser page showed the computer's
-    // sentence naming OPENBOT_RECORDER_DIR and a build command. The real computer, its Recorder directory empty.
+    // sentence naming SUPABOTS_RECORDER_DIR and a build command. The real computer, its Recorder directory empty.
     const dir = await mkdtemp(join(tmpdir(), "openbot-no-recorder-"));
     await Promise.all(
       ["recorder", "profiles", "workspace"].map((name) =>
@@ -1196,7 +1196,7 @@ describe("opening a person's own browser", () => {
           PORT: String(REAL_COMPUTER_PORT),
           PROFILES_DIR: join(dir, "profiles"),
           WORKSPACE_DIR: join(dir, "workspace"),
-          OPENBOT_RECORDER_DIR: join(dir, "recorder"),
+          SUPABOTS_RECORDER_DIR: join(dir, "recorder"),
           // Started for Ada's browser alone, as a supervisor starts the container it makes for it.
           COMPUTER_BOT_ID: personBrowserId(ada.id),
         },
@@ -1247,7 +1247,7 @@ describe("opening a person's own browser", () => {
           type: "browser-computer-failed",
           path: "/browser/open",
           status: 503,
-          error: expect.stringContaining("OPENBOT_RECORDER_DIR"),
+          error: expect.stringContaining("SUPABOTS_RECORDER_DIR"),
         },
       ]);
       realComputer.kill();
@@ -1279,7 +1279,7 @@ describe("opening a person's own browser", () => {
 
   test("the computer refuses a person's browser on itself where Bots run, whatever the server was told", async () => {
     // The computer's half of keeping a person's browser off the computer Bots share: a server configured to think the
-    // shared computer is a computer of its own (a provider that says per-bot, a stray OPENBOT_BROWSER_URL) still cannot
+    // shared computer is a computer of its own (a provider that says per-bot, a stray SUPABOTS_BROWSER_URL) still cannot
     // open a person's browser beside Bots.
     const dir = await mkdtemp(join(tmpdir(), "openbot-shared-computer-"));
     await Promise.all(
@@ -1298,7 +1298,7 @@ describe("opening a person's own browser", () => {
           PORT: String(SHARED_COMPUTER_PORT),
           PROFILES_DIR: join(dir, "profiles"),
           WORKSPACE_DIR: join(dir, "workspace"),
-          OPENBOT_RECORDER_DIR: join(dir, "recorder"),
+          SUPABOTS_RECORDER_DIR: join(dir, "recorder"),
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -2496,7 +2496,7 @@ describe("who hears the person, as every answer says it", () => {
 });
 
 describe("a person's browser where every Bot shares one computer", () => {
-  // With OPENBOT_BROWSER_URL unset, a person's browser used to run on the shared computer, in the container where Bots
+  // With SUPABOTS_BROWSER_URL unset, a person's browser used to run on the shared computer, in the container where Bots
   // may run a shell, so a prompt-injected Bot could read the person's cookies off its disk.
   test("is refused through every route before anything reaches the computer, and the state says why", async () => {
     const shared = build(
@@ -2708,9 +2708,9 @@ describe("where the browser reaches this OpenBot", () => {
   });
 
   test("with no address the Recorder would connect to, the person is told their browser cannot open, and the setting to fix is in the log", async () => {
-    // The person used to be told to set OPENBOT_PUBLIC_URL, which only whoever runs OpenBot can do.
+    // The person used to be told to set SUPABOTS_PUBLIC_URL, which only whoever runs OpenBot can do.
     const nowhere = build({
-      OPENBOT_PUBLIC_URL: "http://openbot.internal:3001",
+      SUPABOTS_PUBLIC_URL: "http://openbot.internal:3001",
       BETTER_AUTH_URL: "http://openbot.internal:3001",
       TRUSTED_ORIGINS: "http://openbot.internal:3010",
     });
@@ -2730,7 +2730,7 @@ describe("where the browser reaches this OpenBot", () => {
       {
         type: "browser-open-no-address",
         error:
-          "This OpenBot has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set OPENBOT_PUBLIC_URL to this OpenBot's https address.",
+          "This OpenBot has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set SUPABOTS_PUBLIC_URL to this OpenBot's https address.",
       },
     ]);
   });
@@ -2739,8 +2739,8 @@ describe("where the browser reaches this OpenBot", () => {
 describe("a single-user OpenBot, where the person is its admin", () => {
   /** One person and no sign-in, and no address anybody else reaches. */
   const SINGLE_USER = {
-    OPENBOT_SINGLE_USER: "true",
-    OPENBOT_PUBLIC_URL: undefined,
+    SUPABOTS_SINGLE_USER: "true",
+    SUPABOTS_PUBLIC_URL: undefined,
     BETTER_AUTH_URL: undefined,
     BETTER_AUTH_SECRET: undefined,
     GOOGLE_OAUTH_CLIENT_ID: undefined,
@@ -2754,17 +2754,17 @@ describe("a single-user OpenBot, where the person is its admin", () => {
   const desktop = () =>
     build({
       ...SINGLE_USER,
-      OPENBOT_BROWSER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
+      SUPABOTS_BROWSER_URL: `http://127.0.0.1:${COMPUTER_PORT}`,
     });
   /** The address OpenBot Desktop's window uses, which the Recorder is handed. */
   const WINDOW = { origin: "http://127.0.0.1:3010" };
 
   test("OpenBot Desktop's personal edition shows the person's browser in the page, on its one computer", async () => {
     // David, 2026-11-06: Teach a Bot on OpenBot Desktop opened a separate Chrome window, because Desktop pointed the
-    // server at a host-side Chrome (OPENBOT_BROWSER_URL). Desktop now runs the personal edition's one computer and no
+    // server at a host-side Chrome (SUPABOTS_BROWSER_URL). Desktop now runs the personal edition's one computer and no
     // host-side browser, and the person's browser runs on that computer and shows in the page, as a hosted one does.
     const personal = build(
-      { ...SINGLE_USER, OPENBOT_EDITION: "personal" },
+      { ...SINGLE_USER, SUPABOTS_EDITION: "personal" },
       {
         provider: createSharedComputerProvider({
           baseUrl: `http://127.0.0.1:${COMPUTER_PORT}`,
@@ -2817,7 +2817,7 @@ describe("a single-user OpenBot, where the person is its admin", () => {
       build(
         {
           ...SINGLE_USER,
-          OPENBOT_EDITION: "personal",
+          SUPABOTS_EDITION: "personal",
           APP_PORT: String(port),
         },
         {
@@ -2976,7 +2976,7 @@ describe("organization mode", () => {
     });
     const org = build(
       {
-        OPENBOT_ORGANIZATION_AUTH_URL: `http://127.0.0.1:${AUTHORITY_PORT}`,
+        SUPABOTS_ORGANIZATION_AUTH_URL: `http://127.0.0.1:${AUTHORITY_PORT}`,
       },
       { auth: organizationAuth, organizationAuth },
     );

@@ -44,7 +44,10 @@ const contract = (number: number) => {
 const setting = (name: string, source: string) =>
   `      ${name}: \${${source}:-}\n`;
 
-const INSTALL_TOKEN = setting("OPENBOT_INSTALL_TOKEN", "OPENBOT_INSTALL_TOKEN");
+const HOST_TOKEN = setting(
+  "SUPABOTS_DESKTOP_HOST_TOKEN",
+  "SUPABOTS_DESKTOP_HOST_TOKEN",
+);
 
 describe.skipIf(!composeAvailable)("the launcher contract check", () => {
   test("this release's Compose file hands the server everything the app of the published number gives it", () => {
@@ -58,41 +61,41 @@ describe.skipIf(!composeAvailable)("the launcher contract check", () => {
 
   test("a Compose file that stops handing the server a secret the app gives fails, and says to raise launcherApi", () => {
     for (const [lost, composeFile] of [
-      // 1.1.0's own break, from this side: the install token no longer reaches the server.
-      ["OPENBOT_INSTALL_TOKEN", composeWith("dropped", INSTALL_TOKEN, "")],
+      // Host token no longer reaches the server.
+      ["SUPABOTS_DESKTOP_HOST_TOKEN", composeWith("dropped", HOST_TOKEN, "")],
       [
-        "OPENBOT_INSTALL_TOKEN",
+        "SUPABOTS_DESKTOP_HOST_TOKEN",
         composeWith(
           "renamed",
-          INSTALL_TOKEN,
-          setting("OPENBOT_INSTALL_TOKEN", "OPENBOT_INSTALL_SECRET"),
+          HOST_TOKEN,
+          setting("SUPABOTS_DESKTOP_HOST_TOKEN", "SUPABOTS_INSTALL_SECRET"),
         ),
       ],
       // A tidy-up that reads the server's own name for the Learning token, which the app hands
       // Compose as LEARNING_MODEL_TOKEN: Compose still reads the file, and the server goes without.
       [
-        "OPENBOT_LEARNING_MODEL_TOKEN",
+        "SUPABOTS_LEARNING_MODEL_TOKEN",
         composeWith(
           "learning-token-renamed",
-          setting("OPENBOT_LEARNING_MODEL_TOKEN", "LEARNING_MODEL_TOKEN"),
+          setting("SUPABOTS_LEARNING_MODEL_TOKEN", "LEARNING_MODEL_TOKEN"),
           setting(
-            "OPENBOT_LEARNING_MODEL_TOKEN",
-            "OPENBOT_LEARNING_MODEL_TOKEN",
+            "SUPABOTS_LEARNING_MODEL_TOKEN",
+            "SUPABOTS_LEARNING_MODEL_TOKEN",
           ),
         ),
       ],
     ] as const) {
       const problems = launcherInputProblems({
-        launcherApi: 1,
-        contracts: [contract(1)],
+        launcherApi: 2,
+        contracts: [contract(1), contract(2)],
         composeFile,
       });
       expect(problems).toHaveLength(1);
       expect(problems[0]).toContain(
-        `no longer hands the server ${lost} from what OpenBot Desktop 1.1.0 (launcherApi 1) gives it`,
+        `no longer hands the server ${lost} from what OpenBot Desktop 1.2.0 (launcherApi 2) gives it`,
       );
       expect(problems[0]).toContain(
-        "Raise compatibility.launcherApi in release-policy.json to 2",
+        "Raise compatibility.launcherApi in release-policy.json to 3",
       );
     }
   });
@@ -100,42 +103,45 @@ describe.skipIf(!composeAvailable)("the launcher contract check", () => {
   test("a Compose file that requires a setting the app never writes fails with Compose's own words", () => {
     const composeFile = composeWith(
       "required",
-      INSTALL_TOKEN,
-      `${INSTALL_TOKEN}      OPENBOT_NEW_SETTING: \${OPENBOT_NEW_SETTING:?is required}\n`,
+      HOST_TOKEN,
+      `${HOST_TOKEN}      SUPABOTS_NEW_SETTING: \${SUPABOTS_NEW_SETTING:?is required}\n`,
     );
     const problems = launcherInputProblems({
-      launcherApi: 1,
-      contracts: [contract(1)],
+      launcherApi: 2,
+      contracts: [contract(2)],
       composeFile,
     });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(
-      "Compose refuses this release's docker-compose.yml with what OpenBot Desktop 1.1.0 gives it",
+      "Compose refuses this release's docker-compose.yml with what OpenBot Desktop 1.2.0 gives it",
     );
-    expect(problems[0]).toContain("OPENBOT_NEW_SETTING");
+    expect(problems[0]).toContain("SUPABOTS_NEW_SETTING");
   });
 
   test("a published number with no recorded app fails, and an older recorded app needs only Compose to accept the file", () => {
     expect(
-      launcherInputProblems({ launcherApi: 2, contracts: [contract(1)] }),
+      launcherInputProblems({
+        launcherApi: 3,
+        contracts: [contract(1), contract(2)],
+      }),
     ).toEqual([
-      "This release publishes launcherApi 2, and no launch of an app of 2 is recorded. Record the first such app's in scripts/launcher-contracts/launcher-api-2.json.",
+      "This release publishes launcherApi 3, and no launch of an app of 3 is recorded. Record the first such app's in scripts/launcher-contracts/launcher-api-3.json.",
     ]);
-    // Once 2 is recorded, an app of 1 is told to update by the release it lays out; it no longer has
-    // to hand the server everything, so a Compose file that leaves out what 1 gave passes for it.
-    const composeFile = composeWith("dropped-for-2", INSTALL_TOKEN, "");
-    const two = {
-      ...contract(1),
+    // Once 3 is recorded, an app of 2 is told to update by the release it lays out; it no longer has
+    // to hand the server everything, so a Compose file that leaves out what 2 gave passes for it.
+    const composeFile = composeWith("dropped-for-3", HOST_TOKEN, "");
+    const three = {
+      ...contract(2),
       app: "a later app",
-      launcherApi: 2,
-      server: contract(1).server.filter(
-        (setting) => setting !== "OPENBOT_INSTALL_TOKEN",
+      launcherApi: 3,
+      server: contract(2).server.filter(
+        (setting) => setting !== "SUPABOTS_DESKTOP_HOST_TOKEN",
       ),
     };
     expect(
       launcherInputProblems({
-        launcherApi: 2,
-        contracts: [contract(1), two],
+        launcherApi: 3,
+        contracts: [contract(1), contract(2), three],
         composeFile,
       }),
     ).toEqual([]);

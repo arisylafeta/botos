@@ -1470,7 +1470,7 @@ told to map.
 
 Docker Desktop and the Podman machines on macOS and Windows already forward `host.docker.internal`
 to the host's loopback, so this is for rootless Podman on Linux alone. Compose is pointed at it
-through `OPENBOT_HOST_GATEWAY` (see `env::compose`).
+through `SUPABOTS_HOST_GATEWAY` (see `env::compose`).
 */
 pub const ROOTLESS_HOST_LOOPBACK: &str = "10.0.2.2";
 
@@ -1860,13 +1860,13 @@ mod local_api_tests {
                 "engine::local_api_tests::api_fixture_child",
                 "--nocapture",
             ])
-            .env("OPENBOT_API_FIXTURE_SOCKET", socket);
+            .env("SUPABOTS_API_FIXTURE_SOCKET", socket);
         command
     }
 
     #[test]
     fn api_fixture_child() {
-        let Some(socket) = std::env::var_os("OPENBOT_API_FIXTURE_SOCKET") else {
+        let Some(socket) = std::env::var_os("SUPABOTS_API_FIXTURE_SOCKET") else {
             return;
         };
         use std::io::{Read, Write};

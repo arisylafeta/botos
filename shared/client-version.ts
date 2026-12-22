@@ -32,7 +32,7 @@ export const API_VERSIONS: readonly string[] = ["v2"];
  * (API versioning design, section 6.3), so a release may set an app's built-in minimum only to a
  * release published more than 12 months before it. Until such a release exists there is none, and
  * every app is served. An admin of a server, such as OpenBot Cloud's, raises it for that server
- * with the server's OPENBOT_MINIMUM_CLIENTS. An app from before this check sends no header and is
+ * with the server's SUPABOTS_MINIMUM_CLIENTS. An app from before this check sends no header and is
  * never refused by it.
  */
 export const MINIMUM_CLIENTS: Readonly<Partial<Record<ClientKind, string>>> =

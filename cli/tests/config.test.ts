@@ -75,8 +75,8 @@ describe("renderEnv", () => {
           secrets,
         ),
       );
-      expect(env.BOTOS_PROVIDER).toBe(PROVIDERS[provider].runtimeProvider);
-      expect(env.BOTOS_MODEL).toBe("some-model");
+      expect(env.SUPABOTS_PROVIDER).toBe(PROVIDERS[provider].runtimeProvider);
+      expect(env.SUPABOTS_MODEL).toBe("some-model");
       if (provider === "ollama") {
         expect(env.OLLAMA_BASE_URL).toBe(
           "http://host.docker.internal:11434/v1",
@@ -87,7 +87,7 @@ describe("renderEnv", () => {
       } else {
         const [key, runtimeProvider] = credentialFor[provider];
         expect(env[key]).toBe("key-123");
-        expect(env.BOTOS_PROVIDER).toBe(runtimeProvider);
+        expect(env.SUPABOTS_PROVIDER).toBe(runtimeProvider);
         // Exactly one provider credential, so the server cannot infer a different provider.
         expect(
           Object.keys(env).filter((k) => /_API_KEY$|_OAUTH_TOKEN$/.test(k)),
@@ -96,8 +96,8 @@ describe("renderEnv", () => {
       expect(env.POSTGRES_PASSWORD).toBe(secrets.POSTGRES_PASSWORD);
       expect(env.KEY_ENCRYPTION_KEY).toBe(secrets.KEY_ENCRYPTION_KEY);
       expect(env.COPILOTKIT_TELEMETRY_DISABLED).toBe("true");
-      expect(env.OPENBOT_SINGLE_USER).toBe("true");
-      expect(env.BOTOS_HTTP_PORT).toBe("3200");
+      expect(env.SUPABOTS_SINGLE_USER).toBe("true");
+      expect(env.SUPABOTS_HTTP_PORT).toBe("3200");
       expect(env.COMPOSE_PROFILES).toBe("");
     });
   }
@@ -112,9 +112,9 @@ describe("renderEnv", () => {
     const without = parseEnv(
       renderEnv(config({ domain: "bots.example.com" }), secrets),
     );
-    expect(without.OPENBOT_SINGLE_USER).toBeUndefined();
-    expect(without.BOTOS_PUBLIC_URL).toBe("https://bots.example.com");
-    expect(without.BOTOS_DOMAIN).toBe("bots.example.com");
+    expect(without.SUPABOTS_SINGLE_USER).toBeUndefined();
+    expect(without.SUPABOTS_PUBLIC_URL).toBe("https://bots.example.com");
+    expect(without.SUPABOTS_DOMAIN).toBe("bots.example.com");
     expect(without.COMPOSE_PROFILES).toBe("caddy");
     // Half a sign-in config makes the server refuse to start, so none of it is active yet.
     expect(without.BETTER_AUTH_SECRET).toBeUndefined();
@@ -158,8 +158,8 @@ describe("renderEnv", () => {
         secrets,
       ),
     );
-    expect(env.BOTOS_SOURCE).toBe("/src/botos");
-    expect(env.BOTOS_IMAGE).toBe("me/botos:dev");
+    expect(env.SUPABOTS_SOURCE).toBe("/src/botos");
+    expect(env.SUPABOTS_IMAGE).toBe("me/botos:dev");
   });
 });
 
@@ -207,9 +207,9 @@ describe("inputs", () => {
     }
   });
 
-  test("home: --home, then BOTOS_HOME, then ~/.botos", () => {
-    expect(resolveHome("/x", { BOTOS_HOME: "/y" })).toBe("/x");
-    expect(resolveHome(undefined, { BOTOS_HOME: "/y" })).toBe("/y");
+  test("home: --home, then SUPABOTS_HOME, then ~/.botos", () => {
+    expect(resolveHome("/x", { SUPABOTS_HOME: "/y" })).toBe("/x");
+    expect(resolveHome(undefined, { SUPABOTS_HOME: "/y" })).toBe("/y");
     expect(resolveHome(undefined, {})).toBe(join(homedir(), ".botos"));
     expect(resolveHome("~/b", {})).toBe(join(homedir(), "b"));
     expect(resolveHome("rel", {}, "/base")).toBe("/base/rel");

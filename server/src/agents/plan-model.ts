@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { HttpAgent, type Message, type RunAgentInput } from "@ag-ui/client";
 import { EventSchemas } from "@ag-ui/core/schemas";
-import type { PlanLanguageModelV3 } from "../intelligence-types";
 import { PLAN_RUN_COMPLETED } from "@openbot/toolkit/turn-types";
 import type { Subscription } from "rxjs";
 import {
   clearDesktopConnectionFailure,
   recordDesktopConnectionFailure,
 } from "../desktop-connection-failure";
+import type { PlanLanguageModelV3 } from "../intelligence-types";
 
 // Use the model contract of the runtime we actually ship, without a second AI SDK version.
 export type PlanLanguageModel = PlanLanguageModelV3;
@@ -42,7 +42,7 @@ export function planModelForEnvironment(
     !image &&
     !address &&
     environment.PICKED_HARNESS_SOURCE?.trim() !== "byo" &&
-    environment.BOTOS_RUNTIME?.trim().toLowerCase() !== "copilotkit"
+    environment.SUPABOTS_RUNTIME?.trim().toLowerCase() !== "copilotkit"
   ) {
     return undefined;
   }

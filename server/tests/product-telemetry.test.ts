@@ -9,16 +9,19 @@ import {
 
 test("self-host product export requires consent and every distribution honors opt-out", () => {
   expect(productExportEnabled({})).toBe(false);
-  expect(productExportEnabled({ OPENBOT_DISTRIBUTION: "desktop" })).toBe(true);
-  expect(productExportEnabled({ OPENBOT_PRODUCT_TELEMETRY: "1" })).toBe(true);
+  expect(productExportEnabled({ SUPABOTS_DISTRIBUTION: "desktop" })).toBe(true);
+  expect(productExportEnabled({ SUPABOTS_PRODUCT_TELEMETRY: "1" })).toBe(true);
   expect(
     productExportEnabled({
-      OPENBOT_DISTRIBUTION: "desktop",
-      OPENBOT_PRODUCT_TELEMETRY: "0",
+      SUPABOTS_DISTRIBUTION: "desktop",
+      SUPABOTS_PRODUCT_TELEMETRY: "0",
     }),
   ).toBe(false);
   expect(
-    productExportEnabled({ OPENBOT_PRODUCT_TELEMETRY: "1", DO_NOT_TRACK: "1" }),
+    productExportEnabled({
+      SUPABOTS_PRODUCT_TELEMETRY: "1",
+      DO_NOT_TRACK: "1",
+    }),
   ).toBe(false);
 });
 
@@ -133,7 +136,7 @@ import type { LambdaSendOptions } from "../src/telemetry/product";
 import { createProductTelemetry } from "../src/telemetry/product";
 
 async function adapter(
-  env: Record<string, string | undefined> = { OPENBOT_PRODUCT_TELEMETRY: "1" },
+  env: Record<string, string | undefined> = { SUPABOTS_PRODUCT_TELEMETRY: "1" },
 ) {
   const sent: LambdaSendOptions[] = [];
   const telemetry = await createProductTelemetry({
@@ -219,7 +222,7 @@ test("cancellation, interruption and missing terminals never fabricate success; 
 });
 test("opt-out prevents preparation, audit collection, and sending", async () => {
   const f = await adapter({
-    OPENBOT_PRODUCT_TELEMETRY: "1",
+    SUPABOTS_PRODUCT_TELEMETRY: "1",
     DO_NOT_TRACK: "1",
   });
   await observedProductRun(f.telemetry);
@@ -287,7 +290,7 @@ test("transport failures are observed and do not reject product flows", async ()
   const warnings: string[] = [];
   const telemetry = await createProductTelemetry({
     privacyKey: "synthetic",
-    env: { OPENBOT_PRODUCT_TELEMETRY: "1" },
+    env: { SUPABOTS_PRODUCT_TELEMETRY: "1" },
     warn: (r) => warnings.push(r),
     send: async () => {
       throw Error("private transport failure");

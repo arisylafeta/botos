@@ -110,7 +110,7 @@ fn finish(mut child: Child, patience: Duration) -> Output {
 }
 
 /// Where a debug binary's `--install-recorder-host` writes; it writes nowhere without it.
-const TEST_HOME: &str = "OPENBOT_RECORDER_HOST_TEST_HOME";
+const TEST_HOME: &str = "SUPABOTS_RECORDER_HOST_TEST_HOME";
 
 /// The binary with nothing of the developer's own environment that would change its answer.
 fn binary(home: &Path) -> Command {
@@ -290,13 +290,13 @@ impl Host {
         let mut command = binary(home);
         command
             .arg(origin)
-            .env_remove("OPENBOT_RECORDER_HOST_TEST_APP_URL")
+            .env_remove("SUPABOTS_RECORDER_HOST_TEST_APP_URL")
             .stdin(Stdio::piped());
         if cfg!(windows) {
             command.arg("--parent-window=0");
         }
         if let Some(url) = test_app_url {
-            command.env("OPENBOT_RECORDER_HOST_TEST_APP_URL", url);
+            command.env("SUPABOTS_RECORDER_HOST_TEST_APP_URL", url);
         }
         let mut child = command.spawn().unwrap();
         let stdin = child.stdin.take();

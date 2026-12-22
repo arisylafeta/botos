@@ -1,6 +1,6 @@
 # Personal edition
 
-`OPENBOT_EDITION=personal` runs OpenBot for one person on their own machine: nobody signs in, there
+`SUPABOTS_EDITION=personal` runs OpenBot for one person on their own machine: nobody signs in, there
 is one computer, and the deployment starts with a single Bot, the Personal Assistant. Unset, or
 `team`, is OpenBot as an organization runs it, unchanged.
 
@@ -28,7 +28,7 @@ and the computer run from the published OpenBot images; the app runs from the ch
 
 ## OpenBot Desktop
 
-OpenBot Desktop installs the personal edition: it writes `OPENBOT_EDITION=personal` and the settings
+OpenBot Desktop installs the personal edition: it writes `SUPABOTS_EDITION=personal` and the settings
 below into its deployment's `.env` on every Start (`desktop/src-tauri/src/env.rs`). It runs
 PostgreSQL, the one computer and the server, and no supervisor and no bundled Bot
 containers.
@@ -63,7 +63,7 @@ view has no speech recognition that stays on your computer, so the desktop app d
 Speech framework with on-device recognition required on macOS, the in-process SAPI recognizer on
 Windows. Your voice never leaves the machine; where neither can recognize your language, narration is
 off. macOS asks once for speech recognition and the microphone. The desktop runs
-no browser of its own on your machine, and writes no `OPENBOT_BROWSER_URL`; Start takes out one an
+no browser of its own on your machine, and writes no `SUPABOTS_BROWSER_URL`; Start takes out one an
 earlier version wrote.
 
 The Recorder reaches OpenBot only at an https address or at this machine's loopback, so the browser
@@ -97,8 +97,8 @@ variable to change:
 
 | Requirement | Why |
 | --- | --- |
-| `OPENBOT_SINGLE_USER=true` | Nobody signs in. Single-user mode is still refused on a public address. |
-| No `GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*`, `OKTA_OAUTH_*` or `OPENBOT_ORGANIZATION_AUTH_URL` | There is no sign-in to configure. |
+| `SUPABOTS_SINGLE_USER=true` | Nobody signs in. Single-user mode is still refused on a public address. |
+| No `GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*`, `OKTA_OAUTH_*` or `SUPABOTS_ORGANIZATION_AUTH_URL` | There is no sign-in to configure. |
 | `AGENT_COMPUTER_URL` set, and no `COMPUTER_SUPERVISOR_URL` or `COMPUTER_SANDBOX_NAMESPACE` | One computer, shared by every Bot. |
 
 ## What is fixed
@@ -136,7 +136,7 @@ your own machine. Every safeguard the team edition has applies here too:
   **Stop folder access**. Nothing is remembered across a restart.
 
 Only the desktop can open a folder. It hands the server a token minted on every Start
-(`OPENBOT_DESKTOP_HOST_TOKEN`), and its folder worker answers the server with it. A personal edition
+(`SUPABOTS_DESKTOP_HOST_TOKEN`), and its folder worker answers the server with it. A personal edition
 started with `scripts/start.sh` has no such token, so the section says it needs OpenBot Desktop and
 offers no picker, and the server refuses a folder request at once (`409`) rather than waiting for a
 desktop that will never answer. See `desktop/src-tauri/src/desktop_host_access.rs`.
@@ -150,10 +150,10 @@ so `scripts/start.sh` and the desktop start it as yours (`COMPUTER_PERSON_ID`) a
 Record.
 
 For the same reason your own browser (**Teach a Bot**) may run on that computer here, where the team
-edition refuses it: the one computer is told the edition (`OPENBOT_EDITION`, beside
+edition refuses it: the one computer is told the edition (`SUPABOTS_EDITION`, beside
 `COMPUTER_PERSON_ID`), and the server and the computer both allow it only in the personal edition. Its
 profile sits beside your Bots' profiles, which already hold the sites you signed in to for them.
-Where `OPENBOT_BROWSER_URL` is set, which neither `scripts/start.sh` nor the desktop does, your
+Where `SUPABOTS_BROWSER_URL` is set, which neither `scripts/start.sh` nor the desktop does, your
 browser runs there instead.
 
 ## What the app shows

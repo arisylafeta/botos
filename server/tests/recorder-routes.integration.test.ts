@@ -388,7 +388,7 @@ describe("connecting", () => {
       json: { code: "obc_x", label: "x", installId: INSTALL },
     });
     expect(refused.status).toBe(403);
-    const h = build({ OPENBOT_RECORDER_EXTRA_EXTENSION_IDS: extra });
+    const h = build({ SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS: extra });
     const listed = await call(h, "/api/recorder/connections", {
       headers: COOKIE,
     });

@@ -12,7 +12,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reservePort } from "../../tests/support/reserved-port";
 import type { Page } from "playwright";
 import type {
   BrowserState,
@@ -20,6 +19,7 @@ import type {
 } from "../../shared/openbot-browser";
 import { RECORDER_SIGNED_OUT } from "../../shared/recorder-api";
 import { RECORDER_EXTENSION_ID } from "../../shared/recorder-extension";
+import { reservePort } from "../../tests/support/reserved-port";
 import type { BrowserHost } from "../src/browser-host";
 import type { BrowserRuntime } from "../src/browser-runtime";
 import {
@@ -50,9 +50,9 @@ import { browsersOnProfile } from "./fixtures/browser-process";
  *
  * Asked for by name, as the other real-browser tests are:
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/person-browser.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/person-browser.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "recorder");
 const REPO = join(import.meta.dir, "..", "..");
@@ -345,7 +345,7 @@ for (const variant of VARIANTS) {
     test("never opens a browser without a built Recorder", async () => {
       const { createBrowserHost } = await import("../src/browser-host");
       for (const [dir, says] of [
-        [undefined, "OPENBOT_RECORDER_DIR"],
+        [undefined, "SUPABOTS_RECORDER_DIR"],
         [join(REPO, "extension"), "not a built Supabots Recorder"],
       ] as const) {
         const refusing = serve(
@@ -942,10 +942,10 @@ for (const variant of VARIANTS) {
     test.skipIf(variant.window !== "screen")(
       "a Bot's browser beside it has a Recorder of its own, which the person's connection never reaches",
       async () => {
-        // A Bot's browser takes the Recorder from OPENBOT_RECORDER_DIR at its launch, as this computer's do
+        // A Bot's browser takes the Recorder from SUPABOTS_RECORDER_DIR at its launch, as this computer's do
         // (`shared/bot-browser.ts`), and keeps it disconnected until a person holding its wheel records.
-        const previous = process.env.OPENBOT_RECORDER_DIR;
-        process.env.OPENBOT_RECORDER_DIR = FIXTURE;
+        const previous = process.env.SUPABOTS_RECORDER_DIR;
+        process.env.SUPABOTS_RECORDER_DIR = FIXTURE;
         try {
           const page = await profiles.page("bot-beside");
           const bot = profiles.bot("bot-beside");
@@ -967,8 +967,8 @@ for (const variant of VARIANTS) {
             "AcceptCHFrame",
           ]);
         } finally {
-          if (previous === undefined) delete process.env.OPENBOT_RECORDER_DIR;
-          else process.env.OPENBOT_RECORDER_DIR = previous;
+          if (previous === undefined) delete process.env.SUPABOTS_RECORDER_DIR;
+          else process.env.SUPABOTS_RECORDER_DIR = previous;
           await profiles.stop("bot-beside");
         }
       },

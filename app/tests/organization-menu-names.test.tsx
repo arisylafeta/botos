@@ -18,14 +18,14 @@ import { compile } from "tailwindcss";
  * before anybody drags it (340px), at the narrowest it can be dragged to (220px), and as wide as
  * the sheet a 700px window opens it in (18rem).
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/organization-menu-names.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/organization-menu-names.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves the open menu with a short and a long name, and the
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves the open menu with a short and a long name, and the
  * tooltip, in Chromium and WebKit, light and dark, in a 1440px and a 700px window, as
  * organization-menu-<engine>-<theme>-<window>.png and organization-menu-...-tooltip.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

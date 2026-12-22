@@ -12,14 +12,14 @@ import { compile } from "tailwindcss";
  * that it will show when OpenBot answers. connection-lost-conversation-route.test.tsx holds the
  * behaviour; this looks at it in the app's real frame with the app's stylesheet.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/offline-conversation-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/offline-conversation-layout.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each is saved as offline-conversation-<engine>-<theme>-<width>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each is saved as offline-conversation-<engine>-<theme>-<width>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

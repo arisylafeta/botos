@@ -26,6 +26,7 @@ import {
   transcriptionConfig,
 } from "./dictation/config";
 import { type Edition, parseEdition } from "./edition";
+
 function proxiedClientSocketUrl(publicUrl?: string): string {
   if (!publicUrl) return "/ws/intelligence";
   const parsed = new URL(publicUrl);
@@ -33,6 +34,7 @@ function proxiedClientSocketUrl(publicUrl?: string): string {
   parsed.pathname = `${parsed.pathname.replace(/\/+$/, "")}/ws/intelligence`;
   return parsed.toString();
 }
+
 import type { BrokerProvider } from "./plugins/access";
 import { type VoiceConfig, voiceConfig } from "./voice/config";
 import { type WebBotAuth, webBotAuthFromEnv } from "./web-bot-auth";
@@ -251,14 +253,14 @@ export type SingleUserAccess = {
 export type DeploymentConfig = {
   /**
    * Browser extension ids OpenBot trusts as the Recorder besides its own fixed id, for a fork or a
-   * build signed with another key. From OPENBOT_RECORDER_EXTRA_EXTENSION_IDS, never from NODE_ENV.
+   * build signed with another key. From SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS, never from NODE_ENV.
    */
   recorder: { extraExtensionIds: string[] };
   /** Optional environment default. A saved Admin setting takes precedence. */
   learning?: LearningTarget;
   /**
    * Whether OpenBot assigns the Intelligence project's `openbot` Learning container as the default
-   * when nobody has chosen one (learning/auto-assign.ts). On unless OPENBOT_LEARNING_AUTO_ASSIGN is
+   * when nobody has chosen one (learning/auto-assign.ts). On unless SUPABOTS_LEARNING_AUTO_ASSIGN is
    * "false" or "0". A container CPK_INTELLIGENCE_LEARNING_CONTAINER_ID names stands it aside once
    * Intelligence confirms it has that container; one it does not have is ignored, and this assigns
    * as though nothing was named. It never overrides a saved Admin setting. It creates the container
@@ -277,7 +279,7 @@ export type DeploymentConfig = {
   learningSetup?: { serviceToken: string; projectId: string };
   /**
    * Memory sources and background research OpenBot switches on for each person (memory/defaults.ts).
-   * Both on unless OPENBOT_MEMORY_SOURCE_DEFAULTS or OPENBOT_PROACTIVE_DEFAULTS is "false" or "0".
+   * Both on unless SUPABOTS_MEMORY_SOURCE_DEFAULTS or SUPABOTS_PROACTIVE_DEFAULTS is "false" or "0".
    * Switching either off stops new defaults and leaves every existing row as it is.
    */
   memoryDefaults: { sources: boolean; research: boolean };
@@ -311,7 +313,7 @@ export type DeploymentConfig = {
   agentEndpointAllowedHosts: ReadonlySet<string>;
   /**
    * The name this server's container reaches the person's machine by, from
-   * `OPENBOT_THIS_MACHINE_HOST`. OpenBot Desktop sets it (`host.docker.internal`), because there the
+   * `SUPABOTS_THIS_MACHINE_HOST`. OpenBot Desktop sets it (`host.docker.internal`), because there the
    * server runs in a container and `127.0.0.1` is the container, so an agent the person registers on
    * their own loopback is dialled through this name (`onThisMachine` in agents/endpoint.ts). Absent
    * wherever the server is a host process or hosted, and nothing is translated.
@@ -325,7 +327,7 @@ export type DeploymentConfig = {
    */
   deploymentId: string | undefined;
   /**
-   * The OpenBot release this server runs, such as `v0.3.1`, from OPENBOT_BUILD_VERSION: release CI
+   * The OpenBot release this server runs, such as `v0.3.1`, from SUPABOTS_BUILD_VERSION: release CI
    * bakes it into the image, and OpenBot Desktop sets it from the release it installed. Absent in
    * development and in a local image build.
    */
@@ -354,7 +356,7 @@ export type DeploymentConfig = {
    */
   arcadeApiKey: string | undefined;
   /**
-   * Which tool broker the operator asked for, from `OPENBOT_BROKER_PROVIDER`. Only read and
+   * Which tool broker the operator asked for, from `SUPABOTS_BROKER_PROVIDER`. Only read and
    * validated here: which provider is active is decided elsewhere. Unset is `undefined`.
    */
   brokerProvider: BrokerProvider | undefined;
@@ -366,7 +368,7 @@ export type DeploymentConfig = {
    * configuration rather than from the incoming request: a redirect URI assembled out of a Host
    * header is one an attacker has a say in.
    *
-   * `OPENBOT_PUBLIC_URL` when set, otherwise `BETTER_AUTH_URL`, which is the same public address for
+   * `SUPABOTS_PUBLIC_URL` when set, otherwise `BETTER_AUTH_URL`, which is the same public address for
    * every deployment that has real sign-in. Undefined only where neither exists, which is a local
    * deployment running without authentication — and there is nothing to connect there anyway.
    */
@@ -384,7 +386,7 @@ export type DeploymentConfig = {
    * the API and has to send the person back to a page, so a relative redirect would put them on the
    * API's origin, where no page exists.
    *
-   * `OPENBOT_APP_URL` when set, otherwise the first `TRUSTED_ORIGINS` entry, which is already defined
+   * `SUPABOTS_APP_URL` when set, otherwise the first `TRUSTED_ORIGINS` entry, which is already defined
    * as where the app is served from. Falls back to the API's own public URL, which is right for a
    * deployment serving both from one origin.
    */
@@ -440,7 +442,7 @@ export type DeploymentConfig = {
   browserOrigins: string[];
   /** Which product this is. `personal` requires single-user mode and the one shared computer. */
   edition: Edition;
-  /** Names OpenBot on the analytics the runtime already sends. Off with OPENBOT_ACCESSIBILITY_DISABLED. */
+  /** Names OpenBot on the analytics the runtime already sends. Off with SUPABOTS_ACCESSIBILITY_DISABLED. */
   accessibility: boolean;
   /**
    * Whether a Bot may answer with an interface it wrote itself.
@@ -458,7 +460,7 @@ export type DeploymentConfig = {
    * nothing at all, which is a worse answer than never offering it.
    *
    * On by default. A deployment that cannot allow generated interfaces can explicitly opt out with
-   * OPENBOT_GENERATIVE_UI=false or OPENBOT_GENERATIVE_UI=0.
+   * SUPABOTS_GENERATIVE_UI=false or SUPABOTS_GENERATIVE_UI=0.
    *
    * What it runs is sandboxed by the SDK, in an iframe with no same-origin access to this app, so a
    * generated interface reaches this deployment's data only through what the host hands it. This
@@ -470,8 +472,8 @@ export type DeploymentConfig = {
    * Whether the signed-in app shows the banner offering help self-hosting OpenBot.
    *
    * On by default, because a fresh clone is somebody evaluating the template. A fork that runs
-   * OpenBot for its own organization turns it off with OPENBOT_SELF_HOST_BANNER=false or
-   * OPENBOT_SELF_HOST_BANNER=0, since its people have nothing to self-host. This is the operator's
+   * OpenBot for its own organization turns it off with SUPABOTS_SELF_HOST_BANNER=false or
+   * SUPABOTS_SELF_HOST_BANNER=0, since its people have nothing to self-host. This is the operator's
    * switch only; a deployment on a paid Intelligence plan hides the bar too (self-host-banner.ts).
    */
   selfHostBanner: boolean;
@@ -488,7 +490,7 @@ export type DeploymentConfig = {
    */
   computer?: ComputerConfig;
   /**
-   * The computer that runs people's own OpenBot browsers here when it is not the Bots' (`OPENBOT_BROWSER_URL`): a
+   * The computer that runs people's own OpenBot browsers here when it is not the Bots' (`SUPABOTS_BROWSER_URL`): a
    * host-side local Chrome computer (`scripts/start-local-chrome-computer.ts`), so a person's browser is a window on
    * their own desktop while Bots' computers stay where they are. Called with the same COMPUTER_TOKEN as every computer.
    * Absent, the Bots' computer provider runs people's browsers too, shown in the page.
@@ -557,9 +559,9 @@ function optional(environment: Environment, name: string): string | undefined {
 }
 
 /**
- * The first of several names for one setting that is set. BotOS names come first and the names
- * this server carried before (`OPENBOT_*`, `BOT_*`, `PORT`) still work, so an existing `.env` keeps
- * running unchanged. Empty counts as unset, as it does in `optional`.
+ * The first of several names for one setting that is set. Supabots names come first and the
+ * generic names (`BOT_*`, `PORT`) still work, so an existing `.env` keeps running unchanged. Empty
+ * counts as unset, as it does in `optional`.
  */
 function firstOf(
   environment: Environment,
@@ -572,25 +574,25 @@ function firstOf(
   return undefined;
 }
 
-/** The public address: `BOTOS_PUBLIC_URL`, else `OPENBOT_PUBLIC_URL`. */
+/** The public address: `SUPABOTS_PUBLIC_URL`. */
 function publicUrlSetting(environment: Environment): string | undefined {
-  return firstOf(environment, "BOTOS_PUBLIC_URL", "OPENBOT_PUBLIC_URL");
+  return optional(environment, "SUPABOTS_PUBLIC_URL");
 }
 
 /**
- * The operator's model choice: `BOTOS_MODEL`, else `BOT_MODEL`. (`BOTOS_PROVIDER` / `BOT_PROVIDER`
+ * The operator's model choice: `SUPABOTS_MODEL`, else `BOT_MODEL`. (`SUPABOTS_PROVIDER` / `BOT_PROVIDER`
  * are read in `copilot.ts` and `runtime/provider-auth.ts`, where an empty provider has a meaning.)
  */
 export function botosModel(environment: Environment): string | undefined {
-  return firstOf(environment, "BOTOS_MODEL", "BOT_MODEL");
+  return firstOf(environment, "SUPABOTS_MODEL", "BOT_MODEL");
 }
 
 function brokerProvider(environment: Environment): BrokerProvider | undefined {
-  const raw = optional(environment, "OPENBOT_BROKER_PROVIDER");
+  const raw = optional(environment, "SUPABOTS_BROKER_PROVIDER");
   if (raw === undefined) return undefined;
   if (raw !== "composio" && raw !== "arcade") {
     throw new Error(
-      `OPENBOT_BROKER_PROVIDER must be "composio" or "arcade", got "${raw}". Leave it unset to choose by which API key is configured.`,
+      `SUPABOTS_BROKER_PROVIDER must be "composio" or "arcade", got "${raw}". Leave it unset to choose by which API key is configured.`,
     );
   }
   return raw;
@@ -685,14 +687,14 @@ function singleUserAllowed(
 
   const reachable = [
     publicUrlSetting(environment),
-    optional(environment, "OPENBOT_APP_URL"),
+    optional(environment, "SUPABOTS_APP_URL"),
     ...commaSeparated(environment, "TRUSTED_ORIGINS"),
   ].filter((value): value is string => value !== undefined);
 
   const published = reachable.filter((value) => reachOf(value) === "public");
   if (published.length > 0) {
     throw new Error(
-      `OPENBOT_SINGLE_USER admits every request as one administrator with no sign-in, so it cannot be combined with an address the public internet reaches: ${published.join(", ")}. Configure GOOGLE_OAUTH_*, MICROSOFT_OAUTH_* or OKTA_OAUTH_* with BETTER_AUTH_SECRET and BETTER_AUTH_URL, or serve it somewhere only you reach.`,
+      `SUPABOTS_SINGLE_USER admits every request as one administrator with no sign-in, so it cannot be combined with an address the public internet reaches: ${published.join(", ")}. Configure GOOGLE_OAUTH_*, MICROSOFT_OAUTH_* or OKTA_OAUTH_* with BETTER_AUTH_SECRET and BETTER_AUTH_URL, or serve it somewhere only you reach.`,
     );
   }
 
@@ -704,7 +706,7 @@ function singleUserAllowed(
   const shared = reachable.filter((value) => reachOf(value) === "private");
   if (shared.length > 0) {
     console.warn(
-      `OPENBOT_SINGLE_USER admits every request as one administrator with no sign-in, and this deployment answers on an address beyond this machine: ${shared.join(", ")}. Anybody on that network is that administrator. Configure a sign-in provider before anybody else is on it.`,
+      `SUPABOTS_SINGLE_USER admits every request as one administrator with no sign-in, and this deployment answers on an address beyond this machine: ${shared.join(", ")}. Anybody on that network is that administrator. Configure a sign-in provider before anybody else is on it.`,
     );
   }
 
@@ -714,7 +716,7 @@ function singleUserAllowed(
 /**
  * Which requests single-user mode admits. See {@link SingleUserAccess}.
  *
- * WHERE THE SERVER RUNS IS SAID BY THE IMAGE, NOT GUESSED. `OPENBOT_IN_CONTAINER=true` is set by both
+ * WHERE THE SERVER RUNS IS SAID BY THE IMAGE, NOT GUESSED. `SUPABOTS_IN_CONTAINER=true` is set by both
  * Dockerfiles that run this server (`server/Dockerfile`, used by Compose and the chart, and the
  * one-container `Dockerfile`), so every container gets it without anybody writing it down, and every
  * other way of starting the server (OpenBot Desktop, `scripts/start.sh`, `bun run dev`) does not.
@@ -723,7 +725,7 @@ function singleUserAllowed(
  * request, which is the one place the flag is needed and the one place it is always present.
  */
 function singleUserAccess(environment: Environment): SingleUserAccess {
-  const inContainer = optional(environment, "OPENBOT_IN_CONTAINER") === "true";
+  const inContainer = optional(environment, "SUPABOTS_IN_CONTAINER") === "true";
   const hosts = new Set<string>();
   for (const address of deploymentAddresses(environment)) {
     try {
@@ -746,7 +748,7 @@ function singleUserAccess(environment: Environment): SingleUserAccess {
  * In single-user mode the app's port as well, on all three loopback names, whatever else is configured,
  * because that is where OpenBot Desktop and `scripts/start.sh` open it, and on the host of every configured
  * address, because that is where another machine opens it once one is configured
- * (`OPENBOT_PUBLIC_URL=http://192.168.1.10:3001` puts the app at `http://192.168.1.10:3010`). The app's
+ * (`SUPABOTS_PUBLIC_URL=http://192.168.1.10:3001` puts the app at `http://192.168.1.10:3010`). The app's
  * servers proxy API calls to this one, so the browser's `Origin` names the app's port and the request's
  * `Host` this server's, and the socket the app opens in development goes straight to this port from the
  * app's origin. Only that port on those hosts: another port, or another host, is still another site.
@@ -795,7 +797,7 @@ function browserOrigins(
 }
 
 /**
- * How far an address reaches, which is the question `OPENBOT_SINGLE_USER` actually turns on.
+ * How far an address reaches, which is the question `SUPABOTS_SINGLE_USER` actually turns on.
  *
  * Not two answers but three, because the middle one is most of the deployments this flag exists
  * for. "No sign-in, one administrator" is a thing people run on a home server at `192.168.1.10`,
@@ -1062,7 +1064,7 @@ function authConfig(
 
   const rawAllowedEmails = firstOf(
     environment,
-    "BOTOS_ALLOWED_EMAILS",
+    "SUPABOTS_ALLOWED_EMAILS",
     "SIGNIN_ALLOWED_EMAILS",
   );
   const allowedEmails = (rawAllowedEmails ?? "")
@@ -1074,7 +1076,7 @@ function authConfig(
 
   if (rawAllowedEmails !== undefined && allowedEmails.length === 0) {
     throw new Error(
-      "BOTOS_ALLOWED_EMAILS / SIGNIN_ALLOWED_EMAILS is set but names no valid email address, so every sign-in would be refused. Write it as alice@example.com,bob@example.com",
+      "SUPABOTS_ALLOWED_EMAILS / SIGNIN_ALLOWED_EMAILS is set but names no valid email address, so every sign-in would be refused. Write it as alice@example.com,bob@example.com",
     );
   }
 
@@ -1420,7 +1422,7 @@ function agentEndpointAllowedHosts(
 }
 
 /**
- * `OPENBOT_THIS_MACHINE_HOST`, as one host name. See {@link DeploymentConfig.thisMachineHost}.
+ * `SUPABOTS_THIS_MACHINE_HOST`, as one host name. See {@link DeploymentConfig.thisMachineHost}.
  *
  * A scheme, port or path is refused at boot, naming the value, rather than producing addresses that
  * silently never connect.
@@ -1428,13 +1430,13 @@ function agentEndpointAllowedHosts(
 function thisMachineHost(environment: NodeJS.ProcessEnv): {
   thisMachineHost?: string;
 } {
-  const host = optional(environment, "OPENBOT_THIS_MACHINE_HOST")
+  const host = optional(environment, "SUPABOTS_THIS_MACHINE_HOST")
     ?.trim()
     .toLowerCase();
   if (!host) return {};
   if (!/^[a-z0-9.-]+$/.test(host)) {
     throw new Error(
-      `OPENBOT_THIS_MACHINE_HOST "${host}" must be a host name, without a scheme, port or path.`,
+      `SUPABOTS_THIS_MACHINE_HOST "${host}" must be a host name, without a scheme, port or path.`,
     );
   }
   return { thisMachineHost: host };
@@ -1635,7 +1637,7 @@ function actionPolicy(environment: Environment): ActionPolicy | undefined {
  * Zero is a legitimate value and means off. It is not the same as a malformed one.
  */
 function accessibilityEnabled(environment: Environment): boolean {
-  const off = optional(environment, "OPENBOT_ACCESSIBILITY_DISABLED");
+  const off = optional(environment, "SUPABOTS_ACCESSIBILITY_DISABLED");
   return off !== "true" && off !== "1";
 }
 
@@ -1655,13 +1657,13 @@ function accessibilityEnabled(environment: Environment): boolean {
  * interface that nothing renders. See DeploymentConfig.generativeUi.
  */
 function generativeUiEnabled(environment: Environment): boolean {
-  const value = optional(environment, "OPENBOT_GENERATIVE_UI");
+  const value = optional(environment, "SUPABOTS_GENERATIVE_UI");
   return value !== "false" && value !== "0";
 }
 
 /** Same rule as generated interfaces: on unless explicitly "false" or "0". */
 function selfHostBannerEnabled(environment: Environment): boolean {
-  const value = optional(environment, "OPENBOT_SELF_HOST_BANNER");
+  const value = optional(environment, "SUPABOTS_SELF_HOST_BANNER");
   return value !== "false" && value !== "0";
 }
 
@@ -1728,8 +1730,8 @@ function serverPort(environment: Environment): number {
     }
     return value;
   };
-  // BOTOS_PORT names the same number and wins when set; the older two still have to agree.
-  const botosPort = read("BOTOS_PORT");
+  // SUPABOTS_PORT names the same number and wins when set; the older two still have to agree.
+  const botosPort = read("SUPABOTS_PORT");
   const port = read("PORT");
   const serverPort = read("SERVER_PORT");
   if (port !== undefined && serverPort !== undefined && port !== serverPort) {
@@ -1740,14 +1742,59 @@ function serverPort(environment: Environment): number {
   return botosPort ?? port ?? serverPort ?? DEFAULT_PORT;
 }
 
+/**
+ * Critical renamed legacy env vars that must never be silently ignored on an unmigrated `.env`
+ * (for example, a legacy email allow-list failing open if a deployment hasn't moved to
+ * `SUPABOTS_ALLOWED_EMAILS`). Throws loudly at startup whenever a legacy name is set without its
+ * `SUPABOTS_*` replacement.
+ */
+// guardrail:allow-legacy-env-guard-start
+const LEGACY_ENV_RENAMES: ReadonlyArray<
+  readonly [legacy: string, replacement: string]
+> = [
+  ["BOTOS_ALLOWED_EMAILS", "SUPABOTS_ALLOWED_EMAILS"],
+  ["OPENBOT_SINGLE_USER", "SUPABOTS_SINGLE_USER"],
+  ["OPENBOT_DEV_NO_AUTH", "SUPABOTS_SINGLE_USER"],
+  ["OPENBOT_APP_URL", "SUPABOTS_APP_URL"],
+  ["OPENBOT_PUBLIC_URL", "SUPABOTS_PUBLIC_URL"],
+  ["BOTOS_PUBLIC_URL", "SUPABOTS_PUBLIC_URL"],
+  ["BOTOS_PROVIDER", "SUPABOTS_PROVIDER"],
+  ["BOTOS_MODEL", "SUPABOTS_MODEL"],
+  ["BOTOS_HTTP_PORT", "SUPABOTS_HTTP_PORT"],
+  ["BOTOS_VOICE_PROVIDER", "SUPABOTS_VOICE_PROVIDER"],
+  ["BOTOS_VOICE_MODEL", "SUPABOTS_VOICE_MODEL"],
+  ["BOTOS_VOICE_API_KEY", "SUPABOTS_VOICE_API_KEY"],
+  ["OPENBOT_SELF_HOST_BANNER", "SUPABOTS_SELF_HOST_BANNER"],
+  ["OPENBOT_PRODUCT_TELEMETRY", "SUPABOTS_PRODUCT_TELEMETRY"],
+];
+// guardrail:allow-legacy-env-guard-end
+
+function rejectLegacyEnvironmentVariables(environment: Environment): void {
+  const unmigrated: string[] = [];
+  for (const [legacy, replacement] of LEGACY_ENV_RENAMES) {
+    if (
+      optional(environment, legacy) !== undefined &&
+      optional(environment, replacement) === undefined
+    ) {
+      unmigrated.push(`${legacy} -> ${replacement}`);
+    }
+  }
+  if (unmigrated.length > 0) {
+    throw new Error(
+      `Unmigrated legacy environment variable(s) set without their SUPABOTS_* replacement: ${unmigrated.join(", ")}. Rename them in your .env before starting the server.`,
+    );
+  }
+}
+
 export function loadConfig(
   environment: Environment = process.env,
 ): DeploymentConfig {
+  rejectLegacyEnvironmentVariables(environment);
   const google = oauthClient(environment, "GOOGLE");
   const auth = authConfig(environment, google);
   const organizationAuthValue = optional(
     environment,
-    "OPENBOT_ORGANIZATION_AUTH_URL",
+    "SUPABOTS_ORGANIZATION_AUTH_URL",
   );
   const organizationAuthUrl = organizationAuthValue
     ? organizationAuthority(organizationAuthValue)
@@ -1762,7 +1809,7 @@ export function loadConfig(
   // switched off, so say so at start-up instead.
   if (githubApp && !publicUrl) {
     throw new Error(
-      "GITHUB_APP_CLIENT_ID needs OPENBOT_PUBLIC_URL (or BETTER_AUTH_URL) so GitHub can send people back to this server.",
+      "GITHUB_APP_CLIENT_ID needs SUPABOTS_PUBLIC_URL (or BETTER_AUTH_URL) so GitHub can send people back to this server.",
     );
   }
   const workerSharedSecret = optional(environment, "WORKER_SHARED_SECRET");
@@ -1772,13 +1819,13 @@ export function loadConfig(
     keyEncryptionKey: deploymentKey,
   });
   const appUrl = (
-    optional(environment, "OPENBOT_APP_URL") ??
+    optional(environment, "SUPABOTS_APP_URL") ??
     commaSeparated(environment, "TRUSTED_ORIGINS")[0] ??
     publicUrlSetting(environment) ??
     auth?.baseUrl
   )?.replace(/\/+$/, "");
 
-  const edition = parseEdition(optional(environment, "OPENBOT_EDITION"));
+  const edition = parseEdition(optional(environment, "SUPABOTS_EDITION"));
 
   // Built first and checked after, so every refusal the team edition gives keeps its order.
   const loaded = {
@@ -1793,8 +1840,8 @@ export function loadConfig(
     agentEndpointAllowedHosts: agentEndpointAllowedHosts(environment),
     ...thisMachineHost(environment),
     deploymentId: optional(environment, "DEPLOYMENT_ID"),
-    ...(optional(environment, "OPENBOT_BUILD_VERSION")
-      ? { version: optional(environment, "OPENBOT_BUILD_VERSION") as string }
+    ...(optional(environment, "SUPABOTS_BUILD_VERSION")
+      ? { version: optional(environment, "SUPABOTS_BUILD_VERSION") as string }
       : {}),
     composioApiKey: optional(environment, "COMPOSIO_API_KEY"),
     arcadeApiKey: optional(environment, "ARCADE_API_KEY"),
@@ -1809,10 +1856,10 @@ export function loadConfig(
     learningAutoAssign: learningAutoAssignEnabled(environment),
     ...learningSetupCredential(environment),
     memoryDefaults: {
-      sources: switchedOn(environment, "OPENBOT_MEMORY_SOURCE_DEFAULTS"),
+      sources: switchedOn(environment, "SUPABOTS_MEMORY_SOURCE_DEFAULTS"),
       // Off unless asked for: a Bot offers a check-in in the conversation instead (`offer_check_in`).
       research: ["true", "1"].includes(
-        optional(environment, "OPENBOT_PROACTIVE_DEFAULTS") ?? "",
+        optional(environment, "SUPABOTS_PROACTIVE_DEFAULTS") ?? "",
       ),
     },
     agentStallTimeoutMs: agentStallTimeoutMs(environment),
@@ -1883,16 +1930,18 @@ function personalEditionRequirements(
   const providers = configuredAuthProviders(resolved.auth);
   if (providers.length > 0) {
     throw new Error(
-      `OPENBOT_EDITION=personal has nobody signing in, so remove ${providers.map((provider) => PROVIDER_VARIABLE[provider]).join(", ")} and the rest of that provider's settings.`,
+      `SUPABOTS_EDITION=personal has nobody signing in, so remove ${providers.map((provider) => PROVIDER_VARIABLE[provider]).join(", ")} and the rest of that provider's settings.`,
     );
   }
   if (resolved.organizationAuthUrl) {
     throw new Error(
-      "OPENBOT_EDITION=personal has nobody signing in, so remove OPENBOT_ORGANIZATION_AUTH_URL.",
+      "SUPABOTS_EDITION=personal has nobody signing in, so remove SUPABOTS_ORGANIZATION_AUTH_URL.",
     );
   }
   if (!resolved.singleUser) {
-    throw new Error("OPENBOT_EDITION=personal needs OPENBOT_SINGLE_USER=true.");
+    throw new Error(
+      "SUPABOTS_EDITION=personal needs SUPABOTS_SINGLE_USER=true.",
+    );
   }
   if (resolved.computer?.provider === "shared") return;
   const named = optional(environment, "COMPUTER_SANDBOX_NAMESPACE")
@@ -1902,8 +1951,8 @@ function personalEditionRequirements(
       : undefined;
   throw new Error(
     named
-      ? `OPENBOT_EDITION=personal runs one computer, so remove ${named} and set AGENT_COMPUTER_URL instead.`
-      : "OPENBOT_EDITION=personal runs one computer. Set AGENT_COMPUTER_URL to its address.",
+      ? `SUPABOTS_EDITION=personal runs one computer, so remove ${named} and set AGENT_COMPUTER_URL instead.`
+      : "SUPABOTS_EDITION=personal runs one computer. Set AGENT_COMPUTER_URL to its address.",
   );
 }
 
@@ -1913,19 +1962,19 @@ function personalEditionRequirements(
  * at boot (learning/auto-assign.ts), not here.
  */
 function learningAutoAssignEnabled(environment: Environment): boolean {
-  const value = optional(environment, "OPENBOT_LEARNING_AUTO_ASSIGN");
+  const value = optional(environment, "SUPABOTS_LEARNING_AUTO_ASSIGN");
   return value !== "false" && value !== "0";
 }
 
 /** Comma separated, each trimmed, each a Chrome extension id (32 letters a to p). */
 function recorderExtraExtensionIds(environment: Environment): string[] {
-  const value = optional(environment, "OPENBOT_RECORDER_EXTRA_EXTENSION_IDS");
+  const value = optional(environment, "SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS");
   if (!value) return [];
   const ids = value.split(",").map((id) => id.trim());
   for (const id of ids) {
     if (!/^[a-p]{32}$/.test(id))
       throw new Error(
-        `OPENBOT_RECORDER_EXTRA_EXTENSION_IDS lists "${id}", which is not an extension id. An id is 32 letters from a to p; separate several with commas.`,
+        `SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS lists "${id}", which is not an extension id. An id is 32 letters from a to p; separate several with commas.`,
       );
   }
   return ids;

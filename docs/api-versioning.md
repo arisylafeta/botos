@@ -190,7 +190,7 @@ carry their own copy, and their tests run every case.
 - **Built in, per release:** `MINIMUM_CLIENTS` in `shared/client-version.ts`. A release may name an
   app's minimum only at a release published more than 12 months before it. Every OpenBot release is
   younger than that, so it is empty, and nothing released is refused by it.
-- **Per server:** `OPENBOT_MINIMUM_CLIENTS` on the server, `<app>=<release>,...`, for example
+- **Per server:** `SUPABOTS_MINIMUM_CLIENTS` on the server, `<app>=<release>,...`, for example
   `desktop=1.2.0,mobile=1.2.0`. It raises a minimum for that server and never lowers one. This is
   how OpenBot Cloud raises its own. A server leaves it unset unless its admin chooses otherwise.
 - **The security floor**, on OpenBot Cloud only (below).

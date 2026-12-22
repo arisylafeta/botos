@@ -39,7 +39,7 @@ async function fixture(
     calls.push(args);
     const persisted = parseEnv(
       await readFile(identityPath, "utf8"),
-    ).OPENBOT_INSTALLATION_ID;
+    ).SUPABOTS_INSTALLATION_ID;
     expect(persisted).toBe(args[4]);
     if (process.platform !== "win32")
       expect((await stat(identityPath)).mode & 0o777).toBe(0o600);
@@ -77,7 +77,7 @@ test("persists a private fresh identity before provisioning, validates metadata 
   ).toBe("configured");
   const id = parseEnv(
     await readFile(f.identityPath, "utf8"),
-  ).OPENBOT_INSTALLATION_ID;
+  ).SUPABOTS_INSTALLATION_ID;
   if (!id) throw new Error("Setup did not persist an installation identity.");
   expect(id).toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
@@ -114,7 +114,7 @@ test.each([
   ],
   [
     "explicit Arcade",
-    "OPENBOT_BROKER_PROVIDER=arcade\nARCADE_API_KEY=existing-arcade\n",
+    "SUPABOTS_BROKER_PROVIDER=arcade\nARCADE_API_KEY=existing-arcade\n",
     {},
   ],
   ["automatic Arcade", "ARCADE_API_KEY=existing-arcade\n", {}],
@@ -159,7 +159,7 @@ test("separate installations never reuse a shared packaged deployment identity",
 
 test("an explicit Composio selection can prepare its key while retaining an Arcade key", async () => {
   const content =
-    "OPENBOT_BROKER_PROVIDER=composio\nARCADE_API_KEY=existing-arcade\n";
+    "SUPABOTS_BROKER_PROVIDER=composio\nARCADE_API_KEY=existing-arcade\n";
   const f = await fixture(content);
   expect(await setupComposio({ ...f.options, runCli: f.provision })).toBe(
     "configured",
@@ -178,7 +178,7 @@ test("a missing npx names its prerequisite without relaying child output", async
 });
 
 test("invalid configured identities fail before starting the CLI", async () => {
-  const f = await fixture("OPENBOT_INSTALLATION_ID=shared-package-tenant\n");
+  const f = await fixture("SUPABOTS_INSTALLATION_ID=shared-package-tenant\n");
   await expect(
     setupComposio({ ...f.options, runCli: f.provision }),
   ).rejects.toThrow("must be a UUID");
@@ -207,7 +207,7 @@ test("a missing environment file never starts provisioning", async () => {
 });
 
 test("an invalid provider is reported without provisioning", async () => {
-  const f = await fixture("OPENBOT_BROKER_PROVIDER=invalid\n");
+  const f = await fixture("SUPABOTS_BROKER_PROVIDER=invalid\n");
   await expect(
     setupComposio({ ...f.options, runCli: f.provision }),
   ).rejects.toThrow("must be composio or arcade");
@@ -236,7 +236,7 @@ test("concurrent setup attempts share the same complete persisted identity", asy
   const runCli: RunCli = async (args) => {
     ids.push(args[4]);
     expect(
-      parseEnv(await readFile(f.identityPath, "utf8")).OPENBOT_INSTALLATION_ID,
+      parseEnv(await readFile(f.identityPath, "utf8")).SUPABOTS_INSTALLATION_ID,
     ).toBe(args[4]);
     return { exitCode: 1, stdout: "" };
   };
@@ -253,10 +253,13 @@ test.each(["configured", "saved"] as const)(
   async (source) => {
     const uppercase = installationId.toUpperCase();
     const f = await fixture(
-      source === "configured" ? `OPENBOT_INSTALLATION_ID=${uppercase}\n` : "",
+      source === "configured" ? `SUPABOTS_INSTALLATION_ID=${uppercase}\n` : "",
     );
     if (source === "saved")
-      await writeFile(f.identityPath, `OPENBOT_INSTALLATION_ID=${uppercase}\n`);
+      await writeFile(
+        f.identityPath,
+        `SUPABOTS_INSTALLATION_ID=${uppercase}\n`,
+      );
     const calls: string[][] = [];
     const runCli: RunCli = async (args) => {
       calls.push(args);
@@ -277,13 +280,13 @@ test.each(["configured", "saved"] as const)(
     if (source === "configured")
       expect(
         parseEnv(await readFile(f.identityPath, "utf8"))
-          .OPENBOT_INSTALLATION_ID,
+          .SUPABOTS_INSTALLATION_ID,
       ).toBe(installationId);
   },
 );
 
 test("accepts an explicit UUID but rejects conflicting saved identity", async () => {
-  const f = await fixture(`OPENBOT_INSTALLATION_ID=${installationId}\n`);
+  const f = await fixture(`SUPABOTS_INSTALLATION_ID=${installationId}\n`);
   await expect(
     setupComposio({
       ...f.options,
@@ -291,12 +294,12 @@ test("accepts an explicit UUID but rejects conflicting saved identity", async ()
     }),
   ).rejects.toThrow("Sign in");
   expect(
-    parseEnv(await readFile(f.identityPath, "utf8")).OPENBOT_INSTALLATION_ID,
+    parseEnv(await readFile(f.identityPath, "utf8")).SUPABOTS_INSTALLATION_ID,
   ).toBe(installationId);
   await expect(
     setupComposio({
       ...f.options,
-      environment: { OPENBOT_INSTALLATION_ID: crypto.randomUUID() },
+      environment: { SUPABOTS_INSTALLATION_ID: crypto.randomUUID() },
       runCli: f.provision,
     }),
   ).rejects.toThrow("does not match");
@@ -307,7 +310,7 @@ test.each(["not-a-uuid", ""])(
   "does not silently replace a corrupt saved identity (%s)",
   async (id) => {
     const f = await fixture();
-    await writeFile(f.identityPath, `OPENBOT_INSTALLATION_ID=${id}\n`);
+    await writeFile(f.identityPath, `SUPABOTS_INSTALLATION_ID=${id}\n`);
     await expect(
       setupComposio({ ...f.options, runCli: f.provision }),
     ).rejects.toThrow("installation identity");
@@ -348,7 +351,7 @@ test.each([
 ] as const)(
   "rejects %s with actionable sanitized output",
   async (_, response) => {
-    const f = await fixture(`OPENBOT_INSTALLATION_ID=${installationId}\n`);
+    const f = await fixture(`SUPABOTS_INSTALLATION_ID=${installationId}\n`);
     const operation = setupComposio({
       ...f.options,
       runCli: async () => response,
@@ -362,7 +365,7 @@ test.each([
 );
 
 test("success metadata without a written key is a setup failure", async () => {
-  const f = await fixture(`OPENBOT_INSTALLATION_ID=${installationId}\n`);
+  const f = await fixture(`SUPABOTS_INSTALLATION_ID=${installationId}\n`);
   await expect(
     setupComposio({
       ...f.options,

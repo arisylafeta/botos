@@ -185,17 +185,17 @@ export function carryReleasePolicy(root: string, version: string): boolean {
 export function pinReleaseImages(root: string, version: string): void {
   const path = join(root, "backend-images.env");
   const text = readFileSync(path, "utf8");
-  const lines = text.match(/^OPENBOT_BACKEND_TAG=.*$/gm) ?? [];
+  const lines = text.match(/^SUPABOTS_BACKEND_TAG=.*$/gm) ?? [];
   if (lines.length !== 1) {
     throw new Error(
-      `${path} must set OPENBOT_BACKEND_TAG on exactly one line, not ${lines.length}.`,
+      `${path} must set SUPABOTS_BACKEND_TAG on exactly one line, not ${lines.length}.`,
     );
   }
   writeFileSync(
     path,
     text.replace(
-      /^OPENBOT_BACKEND_TAG=.*$/m,
-      `OPENBOT_BACKEND_TAG=v${version}`,
+      /^SUPABOTS_BACKEND_TAG=.*$/m,
+      `SUPABOTS_BACKEND_TAG=v${version}`,
     ),
   );
 }

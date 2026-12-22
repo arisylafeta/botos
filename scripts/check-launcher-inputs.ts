@@ -6,7 +6,7 @@
  * settings it writes into `.env` beside it and the secrets it hands Compose in its own environment:
  * the launcher inputs. `compatibility.launcherApi` in release-policy.json numbers that contract, and
  * an app reads it before it lays out or starts a release (docs/desktop-updates.md). 1.1.0 began to
- * need a setting no earlier app wrote (OPENBOT_INSTALL_TOKEN) and kept the number, so an older app
+ * need a setting no earlier app wrote (SUPABOTS_INSTALL_TOKEN) and kept the number, so an older app
  * laid it out and its server exited.
  *
  * The Compose file is where this repository can break that contract by itself: a change there can

@@ -551,7 +551,7 @@ export function verifyCandidateBundle(
   ).sort();
   if (options.tokenKind === "github-token" && workflowPaths.length)
     throw new Error(
-      `This upstream release changes ${workflowPaths.join(", ")}. GITHUB_TOKEN cannot push changes to .github/workflows, so nothing was pushed. Configure the upgrade GitHub App (OPENBOT_UPGRADE_APP_CLIENT_ID and OPENBOT_UPGRADE_APP_PRIVATE_KEY, with contents, pull requests and workflows write) and run this again, or push the verified bundle from the run's artifact by hand.`,
+      `This upstream release changes ${workflowPaths.join(", ")}. GITHUB_TOKEN cannot push changes to .github/workflows, so nothing was pushed. Configure the upgrade GitHub App (SUPABOTS_UPGRADE_APP_CLIENT_ID and SUPABOTS_UPGRADE_APP_PRIVATE_KEY, with contents, pull requests and workflows write) and run this again, or push the verified bundle from the run's artifact by hand.`,
     );
   return {
     commit,

@@ -399,15 +399,15 @@ impl Telemetry {
         env.insert("CPK_TELEMETRY_ID".into(), id);
         env.insert("COPILOTKIT_TELEMETRY_SAMPLE_RATE".into(), "1".into());
         env.insert(
-            "OPENBOT_DISTRIBUTION".into(),
+            "SUPABOTS_DISTRIBUTION".into(),
             context.distribution.as_str().into(),
         );
-        env.insert("OPENBOT_VERSION".into(), context.app_version.to_string());
-        env.insert("OPENBOT_PLATFORM".into(), context.platform.as_str().into());
-        env.insert("OPENBOT_ARCH".into(), context.arch.as_str().into());
-        env.insert("OPENBOT_ENGINE".into(), context.engine.as_str().into());
+        env.insert("SUPABOTS_VERSION".into(), context.app_version.to_string());
+        env.insert("SUPABOTS_PLATFORM".into(), context.platform.as_str().into());
+        env.insert("SUPABOTS_ARCH".into(), context.arch.as_str().into());
+        env.insert("SUPABOTS_ENGINE".into(), context.engine.as_str().into());
         if let Some(version) = &context.os_version {
-            env.insert("OPENBOT_OS_VERSION".into(), version.to_string());
+            env.insert("SUPABOTS_OS_VERSION".into(), version.to_string());
         }
         env
     }
@@ -3348,7 +3348,7 @@ mod tests {
         assert_eq!(
             telemetry
                 .runtime_env()
-                .get("OPENBOT_VERSION")
+                .get("SUPABOTS_VERSION")
                 .map(String::as_str),
             Some("1.1.0-internal")
         );

@@ -4,9 +4,9 @@ import { isAbsolute, join, resolve } from "node:path";
 import { CliError } from "./args.js";
 
 export const DEFAULT_PORT = 3200;
-export const DEFAULT_IMAGE = "ghcr.io/arisylafeta/botos:latest";
+export const DEFAULT_IMAGE = "ghcr.io/arisylafeta/supabots:latest";
 export const DEFAULT_COMPUTER_IMAGE =
-  "ghcr.io/arisylafeta/botos-agent-computer:latest";
+  "ghcr.io/arisylafeta/supabots-agent-computer:latest";
 export const DEFAULT_OLLAMA_URL = "http://host.docker.internal:11434/v1";
 
 export const PROVIDER_IDS = [
@@ -23,7 +23,7 @@ export type ProviderId = (typeof PROVIDER_IDS)[number];
 export interface ProviderSpec {
   id: ProviderId;
   label: string;
-  /** What the server's runtime reads as `BOTOS_PROVIDER` (server/src/runtime/provider-auth.ts). */
+  /** What the server's runtime reads as `SUPABOTS_PROVIDER` (server/src/runtime/provider-auth.ts). */
   runtimeProvider: string;
   /** The env key the credential goes in. Ollama has none; its base URL goes in `OLLAMA_BASE_URL`. */
   credentialKey?: string;
@@ -78,14 +78,14 @@ export function isProviderId(value: string): value is ProviderId {
   return (PROVIDER_IDS as readonly string[]).includes(value);
 }
 
-/** `--home`, else `BOTOS_HOME`, else `~/.botos`. */
+/** `--home`, else `SUPABOTS_HOME`, else `~/.botos`. */
 export function resolveHome(
   flag: string | undefined,
   env: NodeJS.ProcessEnv,
   cwd = process.cwd(),
 ): string {
   const raw =
-    flag?.trim() || env.BOTOS_HOME?.trim() || join(homedir(), ".botos");
+    flag?.trim() || env.SUPABOTS_HOME?.trim() || join(homedir(), ".botos");
   const expanded =
     raw === "~"
       ? homedir()

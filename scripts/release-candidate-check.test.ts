@@ -73,8 +73,8 @@ test("allows a backend-images.env change that only moves the image tag", () => {
     [
       "backend-images.env",
       {
-        before: "# The OpenBot images.\nOPENBOT_BACKEND_TAG=v0.3.0-rc.1\n",
-        after: "# The OpenBot images.\nOPENBOT_BACKEND_TAG=v0.3.0\n",
+        before: "# The OpenBot images.\nSUPABOTS_BACKEND_TAG=v0.3.0-rc.1\n",
+        after: "# The OpenBot images.\nSUPABOTS_BACKEND_TAG=v0.3.0\n",
       },
     ],
   ]);
@@ -86,9 +86,9 @@ test("refuses a backend-images.env change beyond the image tag", () => {
     [
       "backend-images.env",
       {
-        before: "# The OpenBot images.\nOPENBOT_BACKEND_TAG=v0.3.0-rc.1\n",
+        before: "# The OpenBot images.\nSUPABOTS_BACKEND_TAG=v0.3.0-rc.1\n",
         after:
-          "# The OpenBot images.\nOPENBOT_BACKEND_TAG=v0.3.0\nSERVER_IMAGE=elsewhere\n",
+          "# The OpenBot images.\nSUPABOTS_BACKEND_TAG=v0.3.0\nSERVER_IMAGE=elsewhere\n",
       },
     ],
   ]);

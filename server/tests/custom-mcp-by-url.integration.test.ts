@@ -111,7 +111,7 @@ const appState = async () =>
   )?.access.state;
 
 let fixture: OAuthMcpServer;
-const loopbackBefore = process.env.OPENBOT_ALLOW_LOOPBACK_MCP;
+const loopbackBefore = process.env.SUPABOTS_ALLOW_LOOPBACK_MCP;
 
 beforeAll(async () => {
   fixture = startOAuthMcpServer({ title: TITLE });
@@ -143,8 +143,8 @@ beforeAll(async () => {
 afterAll(async () => {
   setEdition("team");
   if (loopbackBefore === undefined)
-    delete process.env.OPENBOT_ALLOW_LOOPBACK_MCP;
-  else process.env.OPENBOT_ALLOW_LOOPBACK_MCP = loopbackBefore;
+    delete process.env.SUPABOTS_ALLOW_LOOPBACK_MCP;
+  else process.env.SUPABOTS_ALLOW_LOOPBACK_MCP = loopbackBefore;
   fixture.stop();
   const rows = await database
     .select({ id: mcpServers.id, credentialId: mcpServers.credentialId })
@@ -180,7 +180,7 @@ afterAll(async () => {
 
 describe("adding an MCP server by URL", () => {
   test("refuses an address on this machine unless loopback servers are turned on", async () => {
-    delete process.env.OPENBOT_ALLOW_LOOPBACK_MCP;
+    delete process.env.SUPABOTS_ALLOW_LOOPBACK_MCP;
     for (const url of [
       fixture.url,
       "http://127.0.0.1:1/mcp",
@@ -220,7 +220,7 @@ describe("adding an MCP server by URL", () => {
   });
 
   test("signs a person in with OAuth, keeps their token, lists the tools and lets a Bot call one", async () => {
-    process.env.OPENBOT_ALLOW_LOOPBACK_MCP = "1";
+    process.env.SUPABOTS_ALLOW_LOOPBACK_MCP = "1";
     setEdition("personal");
 
     // Added from Connections: the server answers 401 with an OAuth challenge.
@@ -366,7 +366,7 @@ describe("adding an MCP server by URL", () => {
   });
 
   test("connects a server that needs no sign-in and lists its tools at once", async () => {
-    process.env.OPENBOT_ALLOW_LOOPBACK_MCP = "1";
+    process.env.SUPABOTS_ALLOW_LOOPBACK_MCP = "1";
     setEdition("personal");
     const open = startOAuthMcpServer({ title: `Open ${suite}`, open: true });
     try {
@@ -396,7 +396,7 @@ describe("adding an MCP server by URL", () => {
   });
 
   test("a key typed by somebody who isn't an admin is refused in the team edition", async () => {
-    process.env.OPENBOT_ALLOW_LOOPBACK_MCP = "1";
+    process.env.SUPABOTS_ALLOW_LOOPBACK_MCP = "1";
     role = "user";
     try {
       const refused = await addByUrl({
@@ -436,7 +436,7 @@ describe("the admin's MCP allowlist", () => {
   });
 
   test("refuses an address that isn't approved, and adds it once an admin approves it", async () => {
-    process.env.OPENBOT_ALLOW_LOOPBACK_MCP = "1";
+    process.env.SUPABOTS_ALLOW_LOOPBACK_MCP = "1";
     if (!controls) throw new Error("controls did not install");
     const second = startOAuthMcpServer({ title: `Second ${suite}` });
     try {

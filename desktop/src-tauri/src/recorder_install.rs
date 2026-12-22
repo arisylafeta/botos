@@ -1185,7 +1185,7 @@ mod tests {
         let stop = body("OPENBOT_STOP_BUNDLED_CLI");
         assert!(
             stop.contains(
-                r#"SetEnvironmentVariable(t, t)i ("OPENBOT_CLI_BUNDLE", "$INSTDIR\cli-bundle")"#
+                r#"SetEnvironmentVariable(t, t)i ("SUPABOTS_CLI_BUNDLE", "$INSTDIR\cli-bundle")"#
             ),
             "{stop}"
         );
@@ -1224,7 +1224,7 @@ mod tests {
             );
         }
         // It is the same folder the script stops processes under.
-        assert!(stop.contains(r#"("OPENBOT_CLI_BUNDLE", "$INSTDIR\cli-bundle")"#));
+        assert!(stop.contains(r#"("SUPABOTS_CLI_BUNDLE", "$INSTDIR\cli-bundle")"#));
         // And it still runs on every install and uninstall, after the old version is removed.
         let preinstall = nsis_macro("NSIS_HOOK_PREINSTALL");
         assert!(
@@ -1268,7 +1268,7 @@ mod tests {
         let script = bundled_cli_stop_script();
         assert!(!script.contains("$INSTDIR"), "{script}");
         assert!(!script.contains("-like"), "{script}");
-        assert!(script.contains("$$env:OPENBOT_CLI_BUNDLE"), "{script}");
+        assert!(script.contains("$$env:SUPABOTS_CLI_BUNDLE"), "{script}");
     }
 
     /// The script itself, run by PowerShell against a folder with an apostrophe and brackets in
@@ -1327,7 +1327,7 @@ mod tests {
                 "-Command",
             ])
             .arg(&script)
-            .env("OPENBOT_CLI_BUNDLE", base.join("cli-bundle"))
+            .env("SUPABOTS_CLI_BUNDLE", base.join("cli-bundle"))
             .status()
             .unwrap();
         let stopped = bundled.try_wait().unwrap().is_some();

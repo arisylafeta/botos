@@ -905,7 +905,7 @@ mod tests {
 }
 
 /**
-The button's whole path on a real Mac, against a throwaway rootful machine only (`OPENBOT_LIVE_RESIZE`,
+The button's whole path on a real Mac, against a throwaway rootful machine only (`SUPABOTS_LIVE_RESIZE`,
 running, 2 CPUs and 4 GiB, with a container running in each of its engines). OpenBot is pointed at it
 through its `-root` connection as the app points the CLI at its engine; the default connection and
 every other machine are left alone. Run by hand:
@@ -914,7 +914,7 @@ every other machine are left alone. Run by hand:
 podman machine init obot-resize-test --cpus 2 --memory 4096 --rootful --now
 podman --connection obot-resize-test-root run -d docker.io/library/alpine:3.20 sleep infinity
 podman --connection obot-resize-test run -d docker.io/library/alpine:3.20 sleep infinity
-OPENBOT_LIVE_RESIZE=obot-resize-test \
+SUPABOTS_LIVE_RESIZE=obot-resize-test \
   cargo test --lib machine_size::live -- --ignored --nocapture --test-threads=1
 podman machine rm -f obot-resize-test
 ```
@@ -963,9 +963,9 @@ mod live {
     }
 
     #[test]
-    #[ignore = "stops, resizes and starts the throwaway Podman machine named in OPENBOT_LIVE_RESIZE"]
+    #[ignore = "stops, resizes and starts the throwaway Podman machine named in SUPABOTS_LIVE_RESIZE"]
     fn the_button_resizes_a_real_machine_and_a_refusal_leaves_it_as_it_was() {
-        let name = std::env::var("OPENBOT_LIVE_RESIZE").expect("OPENBOT_LIVE_RESIZE");
+        let name = std::env::var("SUPABOTS_LIVE_RESIZE").expect("SUPABOTS_LIVE_RESIZE");
         let default_before = default_connection();
         let before = inspected_whole(&name);
         println!("[live] before: {before}");

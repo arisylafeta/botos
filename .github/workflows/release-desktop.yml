@@ -111,9 +111,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          OPENBOT_RELEASE_REPOSITORY: arisylafeta/botos
-          OPENBOT_DISTRIBUTION_ID: si.supabots.desktop
-          BOTOS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+          SUPABOTS_RELEASE_REPOSITORY: arisylafeta/supabots
+          SUPABOTS_DISTRIBUTION_ID: si.supabots.desktop
+          SUPABOTS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
           PKG_VERSION: ${{ needs.meta.outputs.pkg_version }}
           # Defaults to ad-hoc signing (`-`) so entitlements apply without an Apple Developer ID.
@@ -219,9 +219,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          OPENBOT_RELEASE_REPOSITORY: arisylafeta/botos
-          OPENBOT_DISTRIBUTION_ID: si.supabots.desktop
-          BOTOS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+          SUPABOTS_RELEASE_REPOSITORY: arisylafeta/supabots
+          SUPABOTS_DISTRIBUTION_ID: si.supabots.desktop
+          SUPABOTS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
           PKG_VERSION: ${{ needs.meta.outputs.pkg_version }}
         run: |
@@ -310,9 +310,9 @@ jobs:
             --arg notes "Supabots Desktop ${TAG}" \
             --arg pub_date "$pub_date" \
             --arg mac_sig "$mac_sig" \
-            --arg mac_url "https://github.com/arisylafeta/botos/releases/download/${TAG}/${mac_tar}" \
+            --arg mac_url "https://github.com/arisylafeta/supabots/releases/download/${TAG}/${mac_tar}" \
             --arg win_sig "$win_sig" \
-            --arg win_url "https://github.com/arisylafeta/botos/releases/download/${TAG}/${win_exe}" \
+            --arg win_url "https://github.com/arisylafeta/supabots/releases/download/${TAG}/${win_exe}" \
             '{
               version: $version,
               notes: $notes,

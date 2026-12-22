@@ -7,14 +7,14 @@
 
 services:
   botos:
-    image: ${BOTOS_IMAGE:-botos:local}
+    image: ${SUPABOTS_IMAGE:-botos:local}
     build:
       context: ..
       dockerfile: server/Dockerfile
     pull_policy: build
 
   agent-computer:
-    image: ${BOTOS_COMPUTER_IMAGE:-botos-agent-computer:local}
+    image: ${SUPABOTS_COMPUTER_IMAGE:-botos-agent-computer:local}
     build:
       context: ..
       dockerfile: agent-computer/Dockerfile

@@ -15,13 +15,13 @@ import { compile } from "tailwindcss";
  * Rendered in real browsers, because where a row wraps is the browser's layout to decide. The rows
  * are the real component with the app's stylesheet.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/board-row-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/board-row-layout.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves the rows at each width, light and dark, in each
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves the rows at each width, light and dark, in each
  * browser, as board-row-<browser>-<width>-<theme>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

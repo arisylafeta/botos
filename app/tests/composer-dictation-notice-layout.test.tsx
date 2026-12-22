@@ -17,13 +17,13 @@ import { compile } from "tailwindcss";
  * app faked by its channel contract) on a computer with no microphone; the stylesheet is the app's
  * own `styles.css` built by Tailwind for exactly the classes on the page.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/composer-dictation-notice-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/composer-dictation-notice-layout.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves Home before and after the notice, with and without the
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves Home before and after the notice, with and without the
  * starter tasks, light and dark.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

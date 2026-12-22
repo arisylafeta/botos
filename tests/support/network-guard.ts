@@ -57,7 +57,7 @@
  * This is at `net.Socket#connect` only, where a lookup can be checked. Every other entry point
  * (`fetch`, `http(s).request`/`get`, `http2`, `WebSocket`) stays loopback-only, and
  * `Bun.connect`/UDP take the same literal-address rule but no names.
- * Why not a named opt-out like `OPENBOT_LIVE_*`: `bun run test:ci` runs every file in ONE process,
+ * Why not a named opt-out like `SUPABOTS_LIVE_*`: `bun run test:ci` runs every file in ONE process,
  * so a flag one suite set would unguard every file after it.
  *
  * WHAT IS NOT GUARDED, AND WHY — none of these is how any code in this repository talks to a vendor:
@@ -68,7 +68,7 @@
  * run this preload; and DNS lookups, which resolve a name but connect to nothing.
  * `tests/support/network-guard.test.ts` plants a call through every guarded entry point.
  *
- * HOW A SUITE THAT IS MEANT TO DIAL OPTS OUT: any `OPENBOT_LIVE_*` variable with a non-empty value,
+ * HOW A SUITE THAT IS MEANT TO DIAL OPTS OUT: any `SUPABOTS_LIVE_*` variable with a non-empty value,
  * set deliberately for that run and never by the suite as a whole.
  */
 
@@ -81,7 +81,7 @@ import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 
 const liveRun = Object.entries(process.env).some(
-  ([name, value]) => name.startsWith("OPENBOT_LIVE_") && (value ?? "").trim(),
+  ([name, value]) => name.startsWith("SUPABOTS_LIVE_") && (value ?? "").trim(),
 );
 
 /** Loopback, in every spelling a URL or a Node request option can arrive in. */
@@ -135,7 +135,7 @@ globalThis.openbotTestNetworkRefusals = [];
 const explanation =
   "Tests do not use the network: stub the transport this call goes through (and stub it BEFORE " +
   "constructing any client, which binds `fetch` once), or, for a deliberate vendor suite, set an " +
-  "OPENBOT_LIVE_* variable for that run. Guard: tests/support/network-guard.ts.";
+  "SUPABOTS_LIVE_* variable for that run. Guard: tests/support/network-guard.ts.";
 
 function refuse(target: string): Error {
   globalThis.openbotTestNetworkRefusals?.push(target);

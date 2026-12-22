@@ -6,7 +6,7 @@ Everything needed to run BotOS on one machine, plus optional Terraform/OpenTofu 
 | --- | --- |
 | `compose.yaml` | `postgres` + `botos`, plus the optional `caddy` (HTTPS) and `computer` (sandbox) profiles |
 | `compose.build.yaml` | Override that builds the images from this checkout instead of pulling them |
-| `Caddyfile` | Automatic HTTPS and WebSocket/SSE proxy for `BOTOS_DOMAIN` → `botos:3001` |
+| `Caddyfile` | Automatic HTTPS and WebSocket/SSE proxy for `SUPABOTS_DOMAIN` → `botos:3001` |
 | `.env.example` | Every setting the stack reads. Copy it to `.env` |
 | `terraform/` | Hetzner Cloud server + firewall + Cloudflare DNS + cloud-init bootstrap |
 
@@ -15,7 +15,7 @@ Everything needed to run BotOS on one machine, plus optional Terraform/OpenTofu 
 - `data` (internal, no egress): `postgres` and `botos` only.
 - `default`: `botos`, `caddy`, `agent-computer`.
 
-`agent-computer` runs a Bot's shell and browser, so it is never on `data` and cannot reach Postgres. Postgres publishes no port. `botos` publishes only `127.0.0.1:${BOTOS_PORT:-3200}`, and public traffic goes through Caddy on 80/443.
+`agent-computer` runs a Bot's shell and browser, so it is never on `data` and cannot reach Postgres. Postgres publishes no port. `botos` publishes only `127.0.0.1:${SUPABOTS_PORT:-3200}`, and public traffic goes through Caddy on 80/443.
 
 ## Docker Compose (laptop or an existing server)
 
@@ -36,8 +36,8 @@ Open <http://localhost:3200>. Migrations run when the server starts. Out of the 
 
 1. Point an A (and AAAA) record for your domain at the server, and open ports 80 and 443.
 2. In `.env`:
-   - set `BOTOS_DOMAIN=bots.example.com` and `COMPOSE_PROFILES=caddy`
-   - delete `OPENBOT_SINGLE_USER` and `TRUSTED_ORIGINS`. The server refuses to start in single-user mode on a public address. `TRUSTED_ORIGINS` and `BOTOS_PUBLIC_URL` are derived from the domain.
+   - set `SUPABOTS_DOMAIN=bots.example.com` and `COMPOSE_PROFILES=caddy`
+   - delete `SUPABOTS_SINGLE_USER` and `TRUSTED_ORIGINS`. The server refuses to start in single-user mode on a public address. `TRUSTED_ORIGINS` and `SUPABOTS_PUBLIC_URL` are derived from the domain.
    - configure sign-in: `BETTER_AUTH_URL=https://<domain>`, `BETTER_AUTH_SECRET`, `INITIAL_ADMIN_EMAILS`, `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`. The redirect URI is `https://<domain>/api/auth/callback/google`.
 3. `docker compose up -d`. Caddy obtains the certificate on the first request.
 

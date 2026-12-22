@@ -706,7 +706,7 @@ const personBrowserPolicy = personBrowserEgressPolicy({
 });
 // Each computer is pushed its network policy on the way to the action that woke it, because a
 // computer refuses every connection until one arrives (see `withPolicyPushOnWake`). A person's own
-// browser is found where it runs (OPENBOT_BROWSER_URL, else the same provider) and pushed theirs.
+// browser is found where it runs (SUPABOTS_BROWSER_URL, else the same provider) and pushed theirs.
 const computerProvider = config.computer
   ? withPolicyPushOnWake(
       withPersonBrowsers(
@@ -870,7 +870,7 @@ const runtimeModel = runtimeModelForEnvironment(tenantPackage.model);
  */
 const learningModelEndpoint = learningModelEndpointFor(
   runtimeModel.plan,
-  process.env.OPENBOT_LEARNING_MODEL_TOKEN,
+  process.env.SUPABOTS_LEARNING_MODEL_TOKEN,
   createLearningModelCalls(),
 );
 // And before any Bot's model is resolved: behind a gateway, the API that model takes tools on (chooseOpenAIApi).
@@ -1212,7 +1212,7 @@ const signInService = computerGateway
  *
  * THERE IS NO `?? "composio"` HERE ANY MORE, AND THAT WAS A BUG RATHER THAN A SHORTHAND.
  * Configuration names no provider for three different reasons, and the one that matters is "both
- * keys set, OPENBOT_BROKER_PROVIDER unset" — legal, documented, and exactly what a deployment
+ * keys set, SUPABOTS_BROKER_PROVIDER unset" — legal, documented, and exactly what a deployment
  * migrating off Composio sits in while it ends its old accounts. Defaulting it to `composio` gave
  * the plugin store and the shared-use store a filter that excludes every Arcade row this deployment
  * holds, so live Arcade connections read as absent and the accounts behind them could not be
@@ -1237,7 +1237,7 @@ if (providerConfiguration.kind === "ambiguous") {
    * the screens stay honest, the vendor calls stay impossible.
    */
   console.warn(
-    `${providerConfiguration.configured.map((provider) => BROKERED_PROFILE[provider].envVar).join(" and ")} are both set and OPENBOT_BROKER_PROVIDER names neither, so no broker is active: connected apps can be neither connected nor revoked until it is set. Existing connections are read as ${BROKERED_PROFILE[brokerProvider].vendor}'s.`,
+    `${providerConfiguration.configured.map((provider) => BROKERED_PROFILE[provider].envVar).join(" and ")} are both set and SUPABOTS_BROKER_PROVIDER names neither, so no broker is active: connected apps can be neither connected nor revoked until it is set. Existing connections are read as ${BROKERED_PROFILE[brokerProvider].vendor}'s.`,
   );
 }
 const sharedUseStore = createSharedUseStore(database, brokerProvider);
@@ -3280,7 +3280,7 @@ const app = createApp(
   // Native host-folder sessions are session-only: grants disappear with this server process and the
   // desktop worker must authenticate with a fresh token for this run.
   hostAccessBroker,
-  process.env.OPENBOT_DESKTOP_HOST_TOKEN,
+  process.env.SUPABOTS_DESKTOP_HOST_TOKEN,
   async (input) => {
     const proactiveRefusal = await guardProactiveCallback(input, checkInScope);
     if (proactiveRefusal) return proactiveRefusal;
@@ -3328,8 +3328,8 @@ const app = createApp(
   // Absent without a key, which leaves the routes reporting no broker rather than listing apps
   // nobody could connect.
   composio ?? undefined,
-  process.env.OPENBOT_MODEL_OAUTH_FILE?.trim()
-    ? createProviderOAuthProxy(process.env.OPENBOT_MODEL_OAUTH_FILE.trim())
+  process.env.SUPABOTS_MODEL_OAUTH_FILE?.trim()
+    ? createProviderOAuthProxy(process.env.SUPABOTS_MODEL_OAUTH_FILE.trim())
     : undefined,
   createUserPreferencesStore(database),
   {
@@ -3364,7 +3364,7 @@ const app = createApp(
     liveVoice: (() => {
       const MAX_VOICE_THREAD_HISTORY = 20;
       const explicitVoiceBrainModel =
-        process.env.BOTOS_VOICE_BRAIN_MODEL?.trim() || undefined;
+        process.env.SUPABOTS_VOICE_BRAIN_MODEL?.trim() || undefined;
       const voiceBrainModel =
         explicitVoiceBrainModel || runtimeModel.defaultModel;
       // Shared Voice <-> Chat Thread: the user's 1-on-1 channel with this Bot and its bounded,
