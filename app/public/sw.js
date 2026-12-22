@@ -34,7 +34,9 @@ self.addEventListener("push", (event) => {
       ? payload.tag
       : "supabots-notification";
   const url =
-    typeof payload.url === "string" && payload.url.startsWith("/")
+    typeof payload.url === "string" &&
+    payload.url.startsWith("/") &&
+    !payload.url.startsWith("//")
       ? payload.url
       : "/";
 
@@ -59,7 +61,11 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const rawUrl = event.notification.data?.url;
   const targetUrl =
-    typeof rawUrl === "string" && rawUrl.startsWith("/") ? rawUrl : "/";
+    typeof rawUrl === "string" &&
+    rawUrl.startsWith("/") &&
+    !rawUrl.startsWith("//")
+      ? rawUrl
+      : "/";
 
   event.waitUntil(
     (async () => {
