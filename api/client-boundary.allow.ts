@@ -536,4 +536,20 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting GET /api/bots/{botId}/avatar.png into api/openapi.yaml and using the generated URL helper",
   },
+  {
+    file: "app/src/lib/artifacts/api.ts",
+    what: /^\/api\/artifacts(\?\{\}|\/\{\}(\/(events|frame-url|state|errors|pin(\/\{\})?|collections(\/\{\}\/records(\/\{\})?)?))?(\{\})?)?$/,
+    rule: "temporary",
+    why: "ART-1B typed workspace artifacts REST, signed frame-url minting, multi-collection DB, and SSE URLs before graduating /api/artifacts/* into api/openapi.yaml",
+    until:
+      "promoting /api/artifacts/* into api/openapi.yaml and switching app/src/lib/artifacts/api.ts to the generated client",
+  },
+  {
+    file: "app/src/lib/artifacts/sync.ts",
+    what: "new EventSource()",
+    rule: "temporary",
+    why: "ART-1B live artifact SSE subscription for state, version, and DB events with ACK barrier",
+    until:
+      "promoting artifact SSE events into api/asyncapi.yaml and a generated stream client",
+  },
 ];

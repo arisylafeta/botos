@@ -10,6 +10,10 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import {
+  ArtifactCreateCard,
+  ArtifactEditCard,
+} from "@/components/artifacts/artifact-chat-card";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { ToolLine } from "@/components/channels/tool-line";
 import {
@@ -79,6 +83,8 @@ export type ToolPartRendererProps = {
   onSubmitToolOutput?: (
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
+  /** Opens or focuses a workspace artifact tab in the Artifact Pane. */
+  onOpenArtifact?: (artifactId: string) => void;
 };
 
 function asObject(value: unknown): Record<string, unknown> {
@@ -153,6 +159,8 @@ const INLINE_TOOLS = new Set([
   "computer_run_command",
   "computer_send_file",
   "message_bot",
+  "artifact_create",
+  "artifact_edit",
 ]);
 
 /**
@@ -468,6 +476,7 @@ export function ToolPartRenderer({
   computerId,
   botOf,
   onSubmitToolOutput,
+  onOpenArtifact,
 }: ToolPartRendererProps) {
   const toolName = toolNameOf(part);
   const input = asObject(part.input);
@@ -649,6 +658,14 @@ export function ToolPartRenderer({
   // Built-in image generation & reference editing -> GeneratedImageCard.
   if (toolName === "generate_image") {
     return <GeneratedImageCard part={part} />;
+  }
+
+  // Persistent workspace artifacts -> inline creation card & compact edit chip.
+  if (toolName === "artifact_create") {
+    return <ArtifactCreateCard onOpenArtifact={onOpenArtifact} part={part} />;
+  }
+  if (toolName === "artifact_edit") {
+    return <ArtifactEditCard onOpenArtifact={onOpenArtifact} part={part} />;
   }
 
   // Bot-to-bot handoff -> compact inline status row/pill with link to the target Bot's chat.

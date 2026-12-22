@@ -1,7 +1,11 @@
 import { IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -54,6 +58,39 @@ function usePhone() {
 
 const DEFAULT_DETAIL_WIDTH = 360;
 const MIN_MAIN_WIDTH = 400;
+const DEFAULT_RESIZE_MIN = 380;
+const DEFAULT_RESIZE_MAX = 820;
+const KEYBOARD_RESIZE_STEP = 24;
+
+function clampWidth(value: number, min: number, max: number): number {
+  return Math.round(Math.min(max, Math.max(min, value)));
+}
+
+function readStoredWidth(
+  storageKey: string | undefined,
+  min: number,
+  max: number,
+): number | null {
+  if (!storageKey || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return null;
+    return clampWidth(parsed, min, max);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredWidth(storageKey: string | undefined, width: number): void {
+  if (!storageKey || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey, String(Math.round(width)));
+  } catch {
+    // Ignore private-mode / quota errors.
+  }
+}
 
 export function DetailPanel({
   open,
@@ -61,6 +98,13 @@ export function DetailPanel({
   title,
   detail,
   detailWidth = DEFAULT_DETAIL_WIDTH,
+  resizable = false,
+  minWidth = DEFAULT_RESIZE_MIN,
+  maxWidth = DEFAULT_RESIZE_MAX,
+  storageKey,
+  hideHeader = false,
+  accessibleTitle = "Details",
+  fillHeight = false,
   waiting,
   children,
 }: {
@@ -71,25 +115,72 @@ export function DetailPanel({
   detail?: ReactNode;
   /** Open width of the detail pane, in pixels. */
   detailWidth?: number;
+  /** Enables a desktop drag-resize divider along the pane's left edge. */
+  resizable?: boolean;
+  /** Minimum width in pixels when `resizable` is true. */
+  minWidth?: number;
+  /** Maximum width in pixels when `resizable` is true. */
+  maxWidth?: number;
+  /** Optional `localStorage` key used to persist user-dragged width. */
+  storageKey?: string;
+  /** Suppresses the default header row when `detail` owns its own header (e.g. `ArtifactPane`). */
+  hideHeader?: boolean;
+  /** Accessible sheet title used when `hideHeader` is true. */
+  accessibleTitle?: string;
+  /** Lets `detail` fill the full pane height without an outer scroll wrapper (for embedded frames). */
+  fillHeight?: boolean;
   /** What in the main pane waits on the person: drawn atop the sheet, which would cover it. */
   waiting?: ReactNode;
   children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [overlay, setOverlay] = useState(true);
+  const [containerWidth, setContainerWidth] = useState(0);
   const phone = usePhone();
+
+  const [storedWidth, setStoredWidth] = useState<number | null>(() =>
+    resizable ? readStoredWidth(storageKey, minWidth, maxWidth) : null,
+  );
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    if (!resizable) return;
+    setStoredWidth(readStoredWidth(storageKey, minWidth, maxWidth));
+  }, [resizable, storageKey, minWidth, maxWidth]);
+
+  const effectiveMaxWidth =
+    containerWidth > 0
+      ? Math.max(minWidth, Math.min(maxWidth, containerWidth - MIN_MAIN_WIDTH))
+      : maxWidth;
+
+  const activeWidth = resizable
+    ? clampWidth(storedWidth ?? detailWidth, minWidth, effectiveMaxWidth)
+    : detailWidth;
+
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    const measure = (width: number) =>
-      setOverlay(width < detailWidth + MIN_MAIN_WIDTH);
+    const measure = (width: number) => {
+      setContainerWidth(width);
+      const requiredWidth = resizable ? minWidth : detailWidth;
+      setOverlay(width < requiredWidth + MIN_MAIN_WIDTH);
+    };
     measure(element.getBoundingClientRect().width);
     const observer = new ResizeObserver(([entry]) => {
       if (entry) measure(entry.contentRect.width);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [detailWidth]);
+  }, [detailWidth, minWidth, resizable]);
+
+  const handleWidthChange = useCallback(
+    (next: number, commit: boolean) => {
+      const clamped = clampWidth(next, minWidth, effectiveMaxWidth);
+      setStoredWidth(clamped);
+      if (commit) writeStoredWidth(storageKey, clamped);
+    },
+    [effectiveMaxWidth, minWidth, storageKey],
+  );
 
   return (
     <div ref={container} className="flex h-full min-h-0">
@@ -108,13 +199,14 @@ export function DetailPanel({
               phone
                 ? "h-[90dvh]! max-h-[90dvh]! rounded-t-[24px] [&>[data-slot=sheet-close]]:top-[1.625rem] [&>[data-slot=sheet-close]]:right-3"
                 : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
+              hideHeader && "[&>[data-slot=sheet-close]]:hidden",
             )}
             side={phone ? "bottom" : "right"}
             style={
               phone
                 ? undefined
                 : {
-                    width: `min(${detailWidth}px, calc(100vw - 1rem))`,
+                    width: `min(${activeWidth}px, calc(100vw - 1rem))`,
                     maxWidth: "calc(100vw - 1rem)",
                   }
             }
@@ -128,18 +220,25 @@ export function DetailPanel({
                 data-slot="sheet-grabber"
               />
             ) : null}
-            <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">
-              {title ?? "Details"}
-            </SheetTitle>
+            {hideHeader ? (
+              <SheetTitle className="sr-only">{accessibleTitle}</SheetTitle>
+            ) : (
+              <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">
+                {title ?? "Details"}
+              </SheetTitle>
+            )}
             <div
               className={cn(
-                "min-h-0 flex-1 overflow-y-auto overscroll-y-contain",
+                "min-h-0 flex-1",
+                fillHeight
+                  ? "flex flex-col overflow-hidden"
+                  : "overflow-y-auto overscroll-y-contain",
                 phone && "pb-[env(safe-area-inset-bottom,0px)]",
               )}
               data-slot="sheet-scroller"
             >
               {open && waiting ? (
-                <div className="px-4 pt-2 empty:hidden">{waiting}</div>
+                <div className="shrink-0 px-4 pt-2 empty:hidden">{waiting}</div>
               ) : null}
               {open ? detail : null}
             </div>
@@ -148,12 +247,28 @@ export function DetailPanel({
       ) : (
         <DetailDrawer
           detail={detail}
+          dragging={dragging}
+          fillHeight={fillHeight}
+          hideHeader={hideHeader}
+          maxWidth={effectiveMaxWidth}
+          minWidth={minWidth}
           onClose={onClose}
+          onDraggingChange={setDragging}
+          onWidthChange={handleWidthChange}
           open={open}
+          resizable={resizable}
           title={title}
-          width={detailWidth}
+          width={activeWidth}
         />
       )}
+      {dragging ? (
+        // Transparent full-viewport capture shield while dragging so embedded iframes never swallow pointermove/pointerup.
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-50 cursor-col-resize select-none"
+          data-slot="detail-resize-shield"
+        />
+      ) : null}
     </div>
   );
 }
@@ -165,12 +280,28 @@ function DetailDrawer({
   title,
   detail,
   width,
+  resizable,
+  minWidth,
+  maxWidth,
+  hideHeader,
+  fillHeight,
+  dragging,
+  onDraggingChange,
+  onWidthChange,
 }: {
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
   detail?: ReactNode;
   width: number;
+  resizable: boolean;
+  minWidth: number;
+  maxWidth: number;
+  hideHeader: boolean;
+  fillHeight: boolean;
+  dragging: boolean;
+  onDraggingChange: (dragging: boolean) => void;
+  onWidthChange: (width: number, commit: boolean) => void;
 }) {
   // Reduced motion snaps between the two states: no travel, no fade.
   const shouldReduceMotion = useReducedMotion();
@@ -186,15 +317,63 @@ function DetailDrawer({
    * the width from the open state, so on close they can switch to something else (or to nothing),
    * and the leaving pane would change its content, or squeeze, mid-slide.
    */
-  const shown = useRef({ detail, title, width });
-  if (open) shown.current = { detail, title, width };
+  const shown = useRef({ detail, title, width, hideHeader, fillHeight });
+  if (open) shown.current = { detail, title, width, hideHeader, fillHeight };
   const pane = shown.current;
 
-  const transition = shouldReduceMotion
-    ? { duration: 0 }
-    : open
-      ? panelOpen
-      : panelClose;
+  const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(
+    null,
+  );
+  const latestWidthRef = useRef(pane.width);
+  latestWidthRef.current = pane.width;
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!resizable || !open || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStartRef.current = {
+      startX: event.clientX,
+      startWidth: latestWidthRef.current,
+    };
+    onDraggingChange(true);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    if (!drag) return;
+    const delta = drag.startX - event.clientX;
+    onWidthChange(drag.startWidth + delta, false);
+  };
+
+  const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragStartRef.current;
+    if (!drag) return;
+    dragStartRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    const delta = drag.startX - event.clientX;
+    onWidthChange(drag.startWidth + delta, true);
+    onDraggingChange(false);
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!resizable || !open) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      onWidthChange(pane.width + KEYBOARD_RESIZE_STEP, true);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      onWidthChange(pane.width - KEYBOARD_RESIZE_STEP, true);
+    }
+  };
+
+  const transition =
+    dragging || shouldReduceMotion
+      ? { duration: 0 }
+      : open
+        ? panelOpen
+        : panelClose;
   const resting = open || shouldReduceMotion;
 
   return (
@@ -230,29 +409,70 @@ function DetailDrawer({
         style={{ width: pane.width }}
         transition={transition}
       >
-        {/* Rendered for the whole animation, so the way out is available immediately. */}
-        <div
-          className="flex h-12 shrink-0 flex-row items-center justify-between gap-2 pr-2 pl-4"
-          data-slot="detail-pane-header"
-        >
+        {resizable && open ? (
+          // biome-ignore lint/a11y/useSemanticElements: interactive pointer-capture resize divider uses a container div with ARIA separator semantics.
           <div
-            className="flex w-full min-w-0 items-center gap-1.5 font-semibold text-sm"
-            data-slot="detail-pane-title"
+            aria-label="Resize artifact pane"
+            aria-orientation="vertical"
+            aria-valuemax={maxWidth}
+            aria-valuemin={minWidth}
+            aria-valuenow={pane.width}
+            className={cn(
+              "group/resize absolute inset-y-0 left-0 z-20 w-2 cursor-col-resize touch-none outline-none",
+              dragging && "bg-ring/15",
+            )}
+            data-slot="detail-resize-handle"
+            onKeyDown={handleKeyDown}
+            onPointerCancel={finishDrag}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishDrag}
+            role="separator"
+            tabIndex={0}
           >
-            {pane.title}
+            <div
+              className={cn(
+                "mx-auto h-full w-[2px] transition-colors group-hover/resize:bg-ring/60 group-focus-visible/resize:bg-ring",
+                dragging ? "bg-ring" : "bg-transparent",
+              )}
+            />
           </div>
-          <GlassIconButton
-            aria-label="Close details"
-            icon={<IconX className="size-4" stroke={1.75} />}
-            onClick={onClose}
-          />
-        </div>
+        ) : null}
+
+        {pane.hideHeader ? null : (
+          /* Rendered for the whole animation, so the way out is available immediately. */
+          <div
+            className="flex h-12 shrink-0 flex-row items-center justify-between gap-2 pr-2 pl-4"
+            data-slot="detail-pane-header"
+          >
+            <div
+              className="flex w-full min-w-0 items-center gap-1.5 font-semibold text-sm"
+              data-slot="detail-pane-title"
+            >
+              {pane.title}
+            </div>
+            <GlassIconButton
+              aria-label="Close details"
+              icon={<IconX className="size-4" stroke={1.75} />}
+              onClick={onClose}
+            />
+          </div>
+        )}
         {/*
          * Kept through the way out so the pane leaves with its content, then unmounted so dismissed
          * form state and detail queries do not remain active.
          */}
         {gone ? null : (
-          <div className="min-h-0 flex-1 overflow-y-auto">{pane.detail}</div>
+          <div
+            className={cn(
+              "min-h-0 flex-1",
+              pane.fillHeight
+                ? "flex flex-col overflow-hidden"
+                : "overflow-y-auto",
+            )}
+          >
+            {pane.detail}
+          </div>
         )}
       </motion.div>
     </motion.div>
