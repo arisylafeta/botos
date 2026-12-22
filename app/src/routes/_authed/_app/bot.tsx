@@ -1,20 +1,15 @@
 import { IconPlus, IconRobot } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import { ChannelAvatar } from "@/components/channels/avatar";
-import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
-import { Composer, type ComposerDraft } from "@/components/channels/composer";
+import { ChannelChat } from "@/components/channels/channel-chat";
 import {
   ConversationHeader,
   ConversationNotice,
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
-import {
-  deriveLiveWorkingLabel,
-  MessageList,
-} from "@/components/chat/message-list";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
@@ -37,15 +32,13 @@ import {
 } from "@/lib/agents/queries";
 import { getBot } from "@/lib/api/generated/bots/bots";
 import { organizationId } from "@/lib/api/request";
-import { chatFilesOf, useChannelChat } from "@/lib/chat/use-channel-chat";
+import { channelKeys } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
 import { useActiveBot } from "@/lib/copilot/active-bot";
 import { useBotThread } from "@/lib/copilot/bot-thread";
-import { ConversationProvider } from "@/lib/copilot/conversation";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { searchTextEntry } from "@/lib/search-text";
-import "@/components/channels/chat-liquid.css";
 
 export const Route = createFileRoute("/_authed/_app/bot")({
   component: RouteComponent,
@@ -165,27 +158,17 @@ function RouteComponent() {
     );
   }
 
-  return (
-    <BotChat
-      agentId={agentId}
-      avatarSeed={bot.avatarSeed ?? agentId}
-      key={agentId}
-      name={bot.name}
-    />
-  );
+  return <BotChat agentId={agentId} key={agentId} name={bot.name} />;
 }
 
-function BotChat({
-  agentId,
-  avatarSeed,
-  name,
-}: {
-  agentId: string;
-  avatarSeed: string;
-  name: string;
-}) {
+function BotChat({ agentId, name }: { agentId: string; name: string }) {
   useActiveBot(agentId);
-  const { threadId, history, startNew } = useBotThread(agentId);
+  const queryClient = useQueryClient();
+  const invalidateChannels = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: channelKeys.all });
+  }, [queryClient]);
+  const { channel, threadId, history, error, retrying, startNew } =
+    useBotThread(agentId, { onChannelCreated: invalidateChannels });
   const { watch } = Route.useSearch();
   const navigate = Route.useNavigate();
   const showComputer = (open: boolean) =>
@@ -242,97 +225,21 @@ function BotChat({
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col" data-slot="bot-chat">
-          {threadId ? (
-            <DirectBotThread
-              agentId={agentId}
-              avatarSeed={avatarSeed}
-              key={`${agentId}:${threadId}`}
-              name={name}
-              threadId={threadId}
+          {channel ? (
+            <ChannelChat
+              channel={channel}
+              key={`${agentId}:${channel.id}`}
+              runtimeAgentId={agentId}
             />
+          ) : error ? (
+            <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+              <InlineNotice onRetry={startNew} retrying={retrying}>
+                {error}
+              </InlineNotice>
+            </div>
           ) : null}
         </div>
       </div>
     </DetailPanel>
-  );
-}
-
-function DirectBotThread({
-  agentId,
-  avatarSeed,
-  name,
-  threadId,
-}: {
-  agentId: string;
-  avatarSeed: string;
-  name: string;
-  threadId: string;
-}) {
-  const chat = useChannelChat({ threadId });
-  /** What the working bar over the composer says; null once the turn is over. */
-  const workingLabel = deriveLiveWorkingLabel(chat.messages, chat.isStreaming);
-
-  /*
-   * NO `channelId`, SO THIS COMPOSER TAKES NO FILES, and that is not an oversight. This thread is
-   * minted by Intelligence (`useBotThread`) and the client is never told a channel for it, while an
-   * upload can only land in a channel (`/conversations/:channelId/attachments`). `holdsFilesUntilSent`
-   * would show the `+` and then have nowhere to send what it held. `chatFilesOf` is still applied
-   * so the send path is the one every other chat uses, the day this thread knows its channel.
-   */
-  const submitDraft = useCallback(
-    async (draft: ComposerDraft) => {
-      await chat.send(draft.text, chatFilesOf(draft.attachments));
-    },
-    [chat],
-  );
-
-  const askFromComponent = useCallback(
-    (text: string) => {
-      void chat.send(text).catch(() => undefined);
-    },
-    [chat],
-  );
-
-  return (
-    <ConversationProvider ask={askFromComponent} threadId={threadId}>
-      <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
-        <MessageList
-          activeRunId={chat.activeRun?.id}
-          botName={name}
-          botSeed={avatarSeed}
-          computerId={agentId}
-          error={chat.error}
-          isStreaming={chat.isStreaming}
-          loading={chat.loading}
-          messages={chat.messages}
-          onSubmitToolOutput={chat.submitToolOutput}
-        />
-        <div className="relative z-10 shrink-0 px-3 pt-1 pb-3 md:px-6 md:pb-5">
-          <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
-            <div className="relative w-full">
-              <BotWorkingStripSlot
-                avatarSeed={avatarSeed}
-                name={name}
-                step={
-                  workingLabel
-                    ? { status: "working", label: workingLabel }
-                    : null
-                }
-              />
-              <Composer
-                autoFocus
-                className="relative w-full"
-                compact
-                onStop={chat.isStreaming ? () => void chat.stop() : undefined}
-                onSubmit={submitDraft}
-                pending={chat.isStreaming}
-                placeholder={`Message ${name}…`}
-                stoppable={chat.isStreaming}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </ConversationProvider>
   );
 }
