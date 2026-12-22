@@ -7,7 +7,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { sendNotification, setVapidDetails } from "web-push";
@@ -16,11 +16,26 @@ import { signBotAvatarUrl } from "../agents/avatar-png";
 import type { AppVariables } from "../auth/guards";
 import type { RunContext, TerminalRunStatus } from "../chat/types";
 import type { Database } from "../db/client";
-import { webPushSubscriptions } from "../db/schema";
+import { users, webPushSubscriptions } from "../db/schema";
 
 export const DEFAULT_VAPID_SUBJECT = "mailto:hello@supabots.si";
 export const MAX_PUSH_ENDPOINT_LENGTH = 2048;
 export const MAX_PUSH_PREVIEW_CHARS = 180;
+export const DEFAULT_PUSH_COOLDOWN_SECONDS = 60;
+export const MAX_PUSH_COOLDOWN_SECONDS = 3600;
+const MAX_COOLDOWN_ENTRIES = 1000;
+
+export function normalizePushCooldownSeconds(value: unknown): number {
+  if (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_PUSH_COOLDOWN_SECONDS
+  ) {
+    return value;
+  }
+  return DEFAULT_PUSH_COOLDOWN_SECONDS;
+}
 
 export type WebPushConfig = {
   enabled: boolean;
@@ -65,6 +80,8 @@ export type WebPushStore = {
   deleteById(id: string): Promise<void>;
   markUsed(id: string, at?: Date): Promise<void>;
   markError(id: string, error: string): Promise<void>;
+  getCooldownSeconds(userId: string): Promise<number>;
+  setCooldownSeconds(userId: string, seconds: number): Promise<number>;
 };
 
 export type WebPushSender = (
@@ -75,10 +92,16 @@ export type WebPushSender = (
   payload: string,
 ) => Promise<unknown>;
 
+export type WebPushNotifyOptions = {
+  cooldownKey?: string;
+  cooldownMs?: number;
+};
+
 export type WebPushNotifyResult = {
   sent: number;
   failed: number;
   pruned: number;
+  throttled?: boolean;
 };
 
 export function readWebPushConfig(
@@ -194,6 +217,10 @@ const subscribeBodySchema = z.object({
 
 const deleteBodySchema = z.object({
   endpoint: z.string().min(1).max(MAX_PUSH_ENDPOINT_LENGTH),
+});
+
+const patchConfigBodySchema = z.strictObject({
+  cooldownSeconds: z.number().int().min(0).max(MAX_PUSH_COOLDOWN_SECONDS),
 });
 
 export function validatePushSubscriptionInput(raw: unknown):
@@ -362,6 +389,27 @@ export function createWebPushStore(database: Database): WebPushStore {
         .set({ lastError: error.slice(0, 500) })
         .where(eq(webPushSubscriptions.id, id));
     },
+    async getCooldownSeconds(userId) {
+      const [row] = await database
+        .select({
+          cooldown: sql<unknown>`${users.preferences}->'webPushCooldownSeconds'`,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      return normalizePushCooldownSeconds(row?.cooldown);
+    },
+    async setCooldownSeconds(userId, seconds) {
+      const next = normalizePushCooldownSeconds(seconds);
+      await database
+        .update(users)
+        .set({
+          preferences: sql`coalesce(${users.preferences}, '{}'::jsonb) || ${JSON.stringify({ webPushCooldownSeconds: next })}::text::jsonb`,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+      return next;
+    },
   };
 }
 
@@ -378,9 +426,26 @@ export function createWebPushService(deps: {
   store: WebPushStore;
   avatarSecret: string;
   sender?: WebPushSender;
+  now?: () => number;
 }) {
   const { config, store, avatarSecret } = deps;
+  const now = deps.now ?? Date.now;
+  const lastSentByKey = new Map<string, number>();
   let sender: WebPushSender | null = deps.sender ?? null;
+
+  const pruneCooldownMap = (ts: number) => {
+    const maxAgeMs = MAX_PUSH_COOLDOWN_SECONDS * 1000;
+    for (const [entryKey, entryTs] of lastSentByKey) {
+      if (ts - entryTs >= maxAgeMs) {
+        lastSentByKey.delete(entryKey);
+      }
+    }
+    while (lastSentByKey.size >= MAX_COOLDOWN_ENTRIES) {
+      const oldestKey = lastSentByKey.keys().next().value;
+      if (oldestKey === undefined) break;
+      lastSentByKey.delete(oldestKey);
+    }
+  };
 
   if (config.enabled && !sender && config.publicKey && config.privateKey) {
     setVapidDetails(config.subject, config.publicKey, config.privateKey);
@@ -392,6 +457,9 @@ export function createWebPushService(deps: {
     enabled: config.enabled,
     publicKey: config.enabled ? config.publicKey : null,
     countForUser: (userId: string) => store.countForUser(userId),
+    getCooldownSeconds: (userId: string) => store.getCooldownSeconds(userId),
+    setCooldownSeconds: (userId: string, seconds: number) =>
+      store.setCooldownSeconds(userId, seconds),
     upsertSubscription: (
       userId: string,
       input: {
@@ -411,9 +479,20 @@ export function createWebPushService(deps: {
     async notifyUser(
       userId: string,
       payload: WebPushPayload,
+      options?: WebPushNotifyOptions,
     ): Promise<WebPushNotifyResult> {
       if (!config.enabled || !sender) {
         return { sent: 0, failed: 0, pruned: 0 };
+      }
+      const cooldownKey = options?.cooldownKey
+        ? `${userId}:${options.cooldownKey}`
+        : null;
+      const cooldownMs = options?.cooldownMs ?? 0;
+      if (cooldownKey && cooldownMs > 0) {
+        const lastSent = lastSentByKey.get(cooldownKey);
+        if (lastSent !== undefined && now() - lastSent < cooldownMs) {
+          return { sent: 0, failed: 0, pruned: 0, throttled: true };
+        }
       }
       const subscriptions = await store.listForUser(userId);
       if (subscriptions.length === 0) {
@@ -449,6 +528,15 @@ export function createWebPushService(deps: {
         }
       }
 
+      if (sent > 0 && cooldownKey) {
+        const ts = now();
+        if (lastSentByKey.size > MAX_COOLDOWN_ENTRIES) {
+          pruneCooldownMap(ts);
+        }
+        lastSentByKey.delete(cooldownKey);
+        lastSentByKey.set(cooldownKey, ts);
+      }
+
       return { sent, failed, pruned };
     },
     async sendTestNotification(
@@ -478,16 +566,47 @@ export function createWebPushRoutes(deps: {
   findFirstBot?: (
     actor: AppVariables["actor"],
   ) => Promise<{ id: string; name: string } | null>;
+  getCooldownSeconds?: (userId: string) => Promise<number>;
+  setCooldownSeconds?: (userId: string, seconds: number) => Promise<number>;
 }) {
   const routes = new Hono<{ Variables: AppVariables }>();
   routes.use("*", deps.requireUser, bodyLimit({ maxSize: 32 * 1024 }));
 
   routes.get("/config", async (c) => {
     const subscriptionCount = await deps.service.countForUser(c.var.actor.id);
+    const rawCooldown = deps.getCooldownSeconds
+      ? await deps.getCooldownSeconds(c.var.actor.id)
+      : await deps.service.getCooldownSeconds(c.var.actor.id);
     return c.json({
       enabled: deps.service.enabled,
       publicKey: deps.service.publicKey,
       subscriptionCount,
+      cooldownSeconds: normalizePushCooldownSeconds(rawCooldown),
+    });
+  });
+
+  routes.patch("/config", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const parsed = patchConfigBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: `Cooldown must be a whole number of seconds between 0 and ${MAX_PUSH_COOLDOWN_SECONDS}.`,
+        },
+        400,
+      );
+    }
+    const cooldownSeconds = deps.setCooldownSeconds
+      ? await deps.setCooldownSeconds(
+          c.var.actor.id,
+          parsed.data.cooldownSeconds,
+        )
+      : await deps.service.setCooldownSeconds(
+          c.var.actor.id,
+          parsed.data.cooldownSeconds,
+        );
+    return c.json({
+      cooldownSeconds: normalizePushCooldownSeconds(cooldownSeconds),
     });
   });
 

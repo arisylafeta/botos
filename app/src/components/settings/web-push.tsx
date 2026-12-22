@@ -1,6 +1,7 @@
 import {
   IconBell,
   IconBellOff,
+  IconClock,
   IconDeviceMobile,
   IconSend,
 } from "@tabler/icons-react";
@@ -21,18 +22,41 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useNotificationPermission } from "@/lib/notifications/permission";
 import {
   getExistingPushSubscription,
   isIosNonStandalone,
   isPushSupported,
   PUSH_CONFIG_QUERY_KEY,
+  type PushConfig,
   pushConfigQueryOptions,
   sendTestWebPush,
   subscribeToWebPush,
   unsubscribeFromWebPush,
+  updatePushCooldown,
 } from "@/lib/notifications/push";
 import { queryClient } from "@/query-client";
+
+const COOLDOWN_OPTIONS = [
+  { value: 0, label: "Off" },
+  { value: 60, label: "1 minute" },
+  { value: 300, label: "5 minutes" },
+  { value: 900, label: "15 minutes" },
+] as const;
+
+function cooldownLabel(seconds: number): string {
+  return (
+    COOLDOWN_OPTIONS.find((option) => option.value === seconds)?.label ??
+    `${seconds}s`
+  );
+}
 
 export function WebPushSection() {
   const config = useQuery(pushConfigQueryOptions());
@@ -116,8 +140,30 @@ export function WebPushSection() {
     },
   });
 
+  const cooldown = useMutation({
+    mutationFn: async (seconds: number) => {
+      setActionError(null);
+      return updatePushCooldown(seconds);
+    },
+    onSuccess: (result) => {
+      queryClient.setQueryData<PushConfig>(PUSH_CONFIG_QUERY_KEY, (current) =>
+        current
+          ? { ...current, cooldownSeconds: result.cooldownSeconds }
+          : current,
+      );
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Couldn't update the notification cooldown.",
+      );
+    },
+  });
+
   const isEnabled = subscribed === true;
   const serverReady = Boolean(config.data?.enabled && config.data.publicKey);
+  const cooldownSeconds = config.data?.cooldownSeconds ?? 60;
 
   return (
     <PageSection
@@ -203,6 +249,45 @@ export function WebPushSection() {
                 </Button>
               </ItemFooter>
             ) : null}
+          </Item>
+          <Item size="sm">
+            <ItemMedia variant="icon">
+              <IconClock />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>Cooldown per Bot</ItemTitle>
+              <ItemDescription>
+                Wait before sending another push from the same Bot. Requests for
+                your input always come through.
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Select
+                disabled={cooldown.isPending}
+                onValueChange={(value) => {
+                  const next = Number(value);
+                  if (
+                    Number.isInteger(next) &&
+                    next !== cooldownSeconds &&
+                    COOLDOWN_OPTIONS.some((option) => option.value === next)
+                  ) {
+                    cooldown.mutate(next);
+                  }
+                }}
+                value={String(cooldownSeconds)}
+              >
+                <SelectTrigger aria-label="Cooldown per Bot" variant="pill">
+                  <SelectValue>{cooldownLabel(cooldownSeconds)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent align="end" alignItemWithTrigger={false}>
+                  {COOLDOWN_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={String(option.value)}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ItemActions>
           </Item>
         </PageRows>
       )}
