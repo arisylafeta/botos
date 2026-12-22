@@ -32,7 +32,7 @@ export function WorkingNow({
       className={cn(
         "pointer-events-none absolute inset-x-0 bottom-6 z-20 flex justify-center px-4",
         aboveTabBar &&
-          "max-md:bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)]",
+          "max-md:bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] max-md:[[data-keyboard-open]_&]:bottom-2",
       )}
     >
       <Link

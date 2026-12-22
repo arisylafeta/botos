@@ -9,7 +9,7 @@
       `data-precedence` makes React insert its hoisted styles after this node, not before it.
     -->
     <style data-href="openbot-layer-order" data-precedence="openbot-layer-order">@layer properties, theme, base, components, utilities;</style>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Supabots" />
@@ -280,10 +280,12 @@
         margin-right: auto;
         padding-left: 8px;
         font-size: 14px;
-        font-weight: 600;
+        font-weight: 550;
         line-height: 1;
         letter-spacing: -0.02em;
         color: var(--boot-fg);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
       #boot-shell .bs-head i,
       #boot-shell .bs-row i,

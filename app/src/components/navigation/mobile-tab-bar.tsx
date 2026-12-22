@@ -63,10 +63,10 @@ const PILL_SPRING = {
 const INSTANT = { duration: 0 } as const;
 
 /**
- * Whether the tab bar is on screen. False outside a shell that draws it. The app, Admin and
- * Settings all do, so a phone has one header and one bar everywhere: the page's title at the top,
- * and this capsule at the foot, whose last item opens that shell's own sidebar (the conversations
- * and the menu in the app, the Admin or Settings sections there).
+ * Whether the tab bar is on screen. False outside a shell that draws it. The app and Settings both
+ * do, so a phone has one header and one bar everywhere: the page's title at the top, and this
+ * capsule at the foot, whose menu item opens that shell's own sidebar (the conversations and the
+ * menu in the app, the Settings sections there).
  */
 const TabBarVisible = createContext(false);
 
@@ -124,7 +124,7 @@ export function MobileTabBar() {
   ];
 
   /*
-   * One item is always the place you are in. A page none of the four covers (Skills, Memory, Admin,
+   * One item is always the place you are in. A page none of the four covers (Skills, Memory,
    * Settings, a Bot's own pages under them) lives behind the menu, so that one is.
    */
   const current = tabs.find((tab) =>
@@ -138,17 +138,18 @@ export function MobileTabBar() {
     /*
      * The nav is the scrim: a fade from the page's own background up to nothing, so a card scrolling
      * under the capsule dissolves into it instead of colliding with its edge. It never takes a tap;
-     * only the capsule does.
+     * only the capsule does. While the software keyboard is up (`html[data-keyboard-open]`, see
+     * lib/visual-viewport.ts) it stands down, so it never rides on top of the keyboard.
      */
     <nav
       aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] [[data-keyboard-open]_&]:hidden"
       data-slot="mobile-tab-bar"
     >
       <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
         {/*
          * The menu leads, on the side its sheet slides in from, so the thumb and the sheet move the
-         * same way. It says where you are when the place is behind it ("Settings", "Admin").
+         * same way. It says where you are when the place is behind it ("Settings", "Menu").
          */}
         <button
           aria-current={current ? undefined : "page"}

@@ -129,7 +129,7 @@ export function PageColumn({
              * The foot clears the floating tab bar on a phone (52px capsule, 12px under it, the
              * home indicator) with room to spare, so the last card scrolls fully past it.
              */
-            "liquid-enter mx-auto flex w-full flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] md:px-8 md:pb-16",
+            "liquid-enter mx-auto flex w-full flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] max-md:[[data-keyboard-open]_&]:pb-4 md:px-8 md:pb-16",
             "[&>header+*]:mt-7 [&>header+nav]:mt-6 [&>header+nav+*]:mt-7",
             /*
              * Under a bar the heading sits just below it; without one it keeps enough room above
