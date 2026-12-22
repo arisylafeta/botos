@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
+import { ClientError } from "@/lib/client";
 import {
   fetchGitHubSkillMutationOptions,
   installMarketplaceSkillMutationOptions,
@@ -80,7 +81,13 @@ type PreviewTarget =
       scan: SkillScanReport;
     };
 
-function ScanBadge({ scan }: { scan: SkillScanReport }) {
+function ScanBadge({
+  scan,
+  source = "catalog",
+}: {
+  scan: SkillScanReport;
+  source?: "catalog" | "github";
+}) {
   if (scan.status === "blocked") {
     return (
       <StatusPill dot tone="danger">
@@ -97,7 +104,7 @@ function ScanBadge({ scan }: { scan: SkillScanReport }) {
   }
   return (
     <StatusPill dot tone="success">
-      Verified safe
+      {source === "github" ? "No known issues found" : "Verified safe"}
     </StatusPill>
   );
 }
@@ -131,6 +138,8 @@ export function SkillMarketplace() {
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>([]);
   const [acknowledgeWarnings, setAcknowledgeWarnings] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [overwriteConflict, setOverwriteConflict] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installingPack, setInstallingPack] = useState(false);
 
@@ -144,6 +153,8 @@ export function SkillMarketplace() {
       setInstallError(null);
       setSelectedBotIds([]);
       setAcknowledgeWarnings(false);
+      setConfirmOverwrite(false);
+      setOverwriteConflict(false);
       setPreview({
         kind: "skill",
         source: "github",
@@ -213,6 +224,8 @@ export function SkillMarketplace() {
     setInstallError(null);
     setSelectedBotIds([]);
     setAcknowledgeWarnings(false);
+    setConfirmOverwrite(false);
+    setOverwriteConflict(false);
     setPreview({
       kind: "skill",
       source: "catalog",
@@ -237,6 +250,8 @@ export function SkillMarketplace() {
     setInstallError(null);
     setSelectedBotIds([]);
     setAcknowledgeWarnings(false);
+    setConfirmOverwrite(false);
+    setOverwriteConflict(false);
     setPreview({
       kind: "pack",
       pack,
@@ -264,10 +279,18 @@ export function SkillMarketplace() {
     }
   };
 
+  const previewNeedsOverwrite = Boolean(
+    overwriteConflict ||
+      (preview?.kind === "skill" && installedSet.has(preview.slug)) ||
+      (preview?.kind === "pack" &&
+        preview.skills.some((skill) => installedSet.has(skill.slug))),
+  );
+
   const handleConfirmInstall = async () => {
     if (!preview) return;
     if (preview.scan.status === "blocked") return;
     if (preview.scan.status === "warning" && !acknowledgeWarnings) return;
+    if (previewNeedsOverwrite && !confirmOverwrite) return;
 
     setInstallError(null);
 
@@ -281,6 +304,7 @@ export function SkillMarketplace() {
           botIds: selectedBotIds,
           acknowledgeWarnings:
             preview.scan.status === "warning" ? acknowledgeWarnings : undefined,
+          overwrite: previewNeedsOverwrite ? confirmOverwrite : undefined,
         });
         const grantSuffix =
           result.grantedBotIds.length > 0
@@ -290,6 +314,10 @@ export function SkillMarketplace() {
         setPreview(null);
         setGithubUrl("");
       } catch (error) {
+        if (error instanceof ClientError && error.status === 409) {
+          setOverwriteConflict(true);
+          setConfirmOverwrite(false);
+        }
         setInstallError(
           error instanceof Error ? error.message : "Couldn't install skill.",
         );
@@ -306,6 +334,8 @@ export function SkillMarketplace() {
           summary: skill.summary,
           instructions: skill.instructions,
           botIds: selectedBotIds,
+          overwrite:
+            installedSet.has(skill.slug) || confirmOverwrite ? true : undefined,
         });
       }
       const grantSuffix =
@@ -317,6 +347,10 @@ export function SkillMarketplace() {
       );
       setPreview(null);
     } catch (error) {
+      if (error instanceof ClientError && error.status === 409) {
+        setOverwriteConflict(true);
+        setConfirmOverwrite(false);
+      }
       setInstallError(
         error instanceof Error
           ? error.message
@@ -351,6 +385,7 @@ export function SkillMarketplace() {
     !preview ||
     preview.scan.status === "blocked" ||
     (preview.scan.status === "warning" && !acknowledgeWarnings) ||
+    (previewNeedsOverwrite && !confirmOverwrite) ||
     installSkill.isPending ||
     installingPack;
 
@@ -670,7 +705,12 @@ export function SkillMarketplace() {
                       ? preview.title
                       : preview.pack.title}
                   </DialogTitle>
-                  <ScanBadge scan={preview.scan} />
+                  <ScanBadge
+                    scan={preview.scan}
+                    source={
+                      preview.kind === "skill" ? preview.source : "catalog"
+                    }
+                  />
                 </div>
                 <DialogDescription>
                   {preview.kind === "skill"
@@ -805,7 +845,9 @@ export function SkillMarketplace() {
                       className="size-4 shrink-0 text-success"
                       stroke={1.75}
                     />
-                    Static security scan passed with zero issues.
+                    {preview.kind === "skill" && preview.source === "github"
+                      ? "Static scan found no known issues. Still review the full instructions before installing."
+                      : "Static security scan passed with zero issues."}
                   </div>
                 )}
 
@@ -925,6 +967,44 @@ export function SkillMarketplace() {
                     </div>
                   )}
                 </div>
+
+                {previewNeedsOverwrite ? (
+                  <div
+                    className="flex flex-col gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs"
+                    data-slot="overwrite-confirm"
+                  >
+                    <div className="flex items-center gap-2 font-medium text-foreground">
+                      <IconAlertTriangle
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-warning"
+                        stroke={1.75}
+                      />
+                      {preview.kind === "pack"
+                        ? "One or more skills in this pack are already installed."
+                        : `“/${preview.slug}” is already installed.`}
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">
+                      Replacing an installed skill updates its instructions for
+                      any Bots that already hold it.
+                    </p>
+                    <label
+                      className="flex cursor-pointer items-start gap-2 pt-0.5 font-medium text-foreground"
+                      htmlFor="skill-confirm-overwrite"
+                    >
+                      <Checkbox
+                        checked={confirmOverwrite}
+                        id="skill-confirm-overwrite"
+                        onCheckedChange={(checked) =>
+                          setConfirmOverwrite(checked === true)
+                        }
+                      />
+                      <span>
+                        Replace existing installed{" "}
+                        {preview.kind === "pack" ? "skills" : "skill"}
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
 
                 {installError ? (
                   <InlineNotice>{installError}</InlineNotice>

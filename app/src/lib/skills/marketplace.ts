@@ -35,12 +35,13 @@ export type InstallMarketplaceSkillInput = {
   instructions: string;
   botIds?: string[];
   acknowledgeWarnings?: boolean;
+  overwrite?: boolean;
 };
 
 export type InstallMarketplaceSkillResult = {
   ok: true;
   slug: string;
-  origin: "catalogue" | "yours";
+  origin: "marketplace" | "yours";
   scan: SkillScanReport;
   grantedBotIds: string[];
   skippedBotIds: string[];

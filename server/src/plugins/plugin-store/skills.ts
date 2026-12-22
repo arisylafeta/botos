@@ -12,7 +12,12 @@ import {
 } from "../../db/schema";
 import { currentEdition } from "../../edition";
 import type { StoreContext } from "./context";
-import { PluginRefusedError, type SkillActor, type SkillRecord } from "./model";
+import {
+  PluginRefusedError,
+  type SkillActor,
+  SkillOwnershipConflictError,
+  type SkillRecord,
+} from "./model";
 
 /** Skills, and what the store answers about Bots and servers for the routes and the desk. */
 export function skillMethods(context: StoreContext) {
@@ -180,6 +185,17 @@ export function skillMethods(context: StoreContext) {
       /** Whose it is. Null writes a skill for the whole deployment, which is an admin's to make. */
       ownerUserId: string | null;
       /**
+       * When true (admin routes), an update may overwrite an existing skill regardless of owner.
+       * When false/omitted, the conflict update enforces an atomic `setWhere` owner match so
+       * concurrent saves can never overwrite another user's or deployment-wide skill.
+       */
+      allowAnyOwner?: boolean;
+      /**
+       * Optional flag honored by Personal edition defaults (`withPersonalDefaults`): pass `false`
+       * when the caller explicitly controls Bot grants (e.g. Marketplace Bot Picker).
+       */
+      autoGrant?: boolean;
+      /**
        * The tools this skill needs, as `<serverId>/<toolName>` refs. Absent leaves whatever was
        * declared before; an empty array clears it, which is how a skill stops asking for anything.
        */
@@ -208,7 +224,13 @@ export function skillMethods(context: StoreContext) {
         }
       }
 
-      await database
+      const ownerGuard = input.allowAnyOwner
+        ? undefined
+        : input.ownerUserId === null
+          ? isNull(skills.ownerUserId)
+          : eq(skills.ownerUserId, input.ownerUserId);
+
+      const written = await database
         .insert(skills)
         .values({
           id: input.slug,
@@ -221,8 +243,8 @@ export function skillMethods(context: StoreContext) {
           installedBy: input.by,
         })
         // Editing keeps the owner it already had. Whose a skill is, is not something a re-save
-        // should quietly change, and the route has already checked this person may edit it.
-        // `installed_by` is left alone too: it records who first installed it, not who last saved.
+        // should quietly change, and the atomic `setWhere` prevents a race from overwriting
+        // another owner's row. `installed_by` is left alone too: it records who first installed it.
         .onConflictDoUpdate({
           target: skills.slug,
           set: {
@@ -244,7 +266,13 @@ export function skillMethods(context: StoreContext) {
             origin: input.origin ?? "yours",
             updatedAt: new Date(),
           },
-        });
+          ...(ownerGuard ? { setWhere: ownerGuard } : {}),
+        })
+        .returning({ slug: skills.slug });
+
+      if (written.length === 0) {
+        throw new SkillOwnershipConflictError(input.slug);
+      }
 
       /*
        * Replaced wholesale rather than merged. What a skill needs is a set the author is editing, so

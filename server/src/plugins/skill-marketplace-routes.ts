@@ -10,11 +10,23 @@ import {
   scanSkillContent,
 } from "@openbot/shared/skill-scanner";
 import { Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { AppVariables } from "../auth/guards";
-import { PluginRefusedError, type PluginStore } from "./store";
+import {
+  PluginRefusedError,
+  type PluginStore,
+  SkillOwnershipConflictError,
+} from "./store";
 
 export const MAX_GITHUB_SKILL_BYTES = 64 * 1024; // 64 KiB
+export const MAX_SKILL_TITLE_CHARS = 200;
+export const MAX_SKILL_SUMMARY_CHARS = 500;
+export const MAX_SKILL_JSON_BODY_BYTES = 96 * 1024; // 96 KiB envelope for JSON-escaped 64 KiB instructions + metadata
+export const MAX_GITHUB_FETCH_REQUEST_BYTES = 8 * 1024;
 export const GITHUB_FETCH_TIMEOUT_MS = 10_000;
+export const DEFAULT_GITHUB_FETCH_MAX_PER_MINUTE = 10;
+export const DEFAULT_GITHUB_FETCH_MAX_CONCURRENT = 2;
+const RATE_LIMIT_WINDOW_MS = 60_000;
 
 const ALLOWED_GITHUB_HOSTS = new Set([
   "github.com",
@@ -287,10 +299,17 @@ export type SkillMarketplaceRouteStore = Pick<
   "listSkills" | "skillOwner" | "agentOwner" | "installSkill" | "grant"
 >;
 
+export type GitHubFetchRateLimitOptions = {
+  maxPerMinute?: number;
+  maxConcurrent?: number;
+  now?: () => number;
+};
+
 export type SkillMarketplaceRouteDeps = {
   store: SkillMarketplaceRouteStore;
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>;
   fetchImpl?: typeof fetch;
+  fetchRateLimit?: GitHubFetchRateLimitOptions;
 };
 
 /**
@@ -303,8 +322,18 @@ export function createSkillMarketplaceRoutes({
   store,
   requireUser,
   fetchImpl = globalThis.fetch,
+  fetchRateLimit,
 }: SkillMarketplaceRouteDeps) {
   const routes = new Hono<{ Variables: AppVariables }>();
+
+  const maxPerMinute =
+    fetchRateLimit?.maxPerMinute ?? DEFAULT_GITHUB_FETCH_MAX_PER_MINUTE;
+  const maxConcurrent =
+    fetchRateLimit?.maxConcurrent ?? DEFAULT_GITHUB_FETCH_MAX_CONCURRENT;
+  const nowFn = fetchRateLimit?.now ?? (() => Date.now());
+
+  const recentFetchesByActor = new Map<string, number[]>();
+  const inFlightByActor = new Map<string, number>();
 
   const actorOf = (context: { var: AppVariables }) => ({
     id: context.var.actor.id,
@@ -331,6 +360,14 @@ export function createSkillMarketplaceRoutes({
   routes.post(
     "/api/skills/marketplace/fetch-github",
     requireUser,
+    bodyLimit({
+      maxSize: MAX_GITHUB_FETCH_REQUEST_BYTES,
+      onError: (context) =>
+        context.json(
+          { error: "Request body exceeds the maximum allowed size." },
+          413,
+        ),
+    }),
     async (context) => {
       const body = (await context.req.json().catch(() => null)) as {
         url?: unknown;
@@ -345,23 +382,77 @@ export function createSkillMarketplaceRoutes({
         return context.json({ error: resolved.error }, 400);
       }
 
+      const actor = actorOf(context);
+      const now = nowFn();
+      const windowStart = now - RATE_LIMIT_WINDOW_MS;
+      const recent = (recentFetchesByActor.get(actor.id) ?? []).filter(
+        (ts) => ts > windowStart,
+      );
+      const inFlight = inFlightByActor.get(actor.id) ?? 0;
+
+      if (inFlight >= maxConcurrent) {
+        return context.json(
+          {
+            error:
+              "Too many concurrent GitHub skill fetches. Wait for an active request to finish.",
+          },
+          429,
+        );
+      }
+      if (recent.length >= maxPerMinute) {
+        recentFetchesByActor.set(actor.id, recent);
+        return context.json(
+          {
+            error:
+              "Rate limit exceeded for GitHub skill fetches. Please wait a minute and try again.",
+          },
+          429,
+        );
+      }
+
+      recent.push(now);
+      recentFetchesByActor.set(actor.id, recent);
+      inFlightByActor.set(actor.id, inFlight + 1);
+
       let response: Response;
       try {
-        response = await fetchImpl(resolved.rawUrl, {
-          method: "GET",
-          redirect: "error",
-          signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
-          headers: {
-            Accept: "text/plain, text/markdown;q=0.9",
-            "User-Agent": "Supabots-Skill-Importer/1.0",
-          },
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch from GitHub.";
-        if (/redirect/i.test(message)) {
+        try {
+          response = await fetchImpl(resolved.rawUrl, {
+            method: "GET",
+            redirect: "error",
+            signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
+            headers: {
+              Accept: "text/plain, text/markdown;q=0.9",
+              "User-Agent": "Supabots-Skill-Importer/1.0",
+            },
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Failed to fetch from GitHub.";
+          if (/redirect/i.test(message)) {
+            return context.json(
+              {
+                error:
+                  "Redirects are not allowed when fetching a GitHub SKILL.md URL.",
+              },
+              400,
+            );
+          }
+          if (error instanceof DOMException && error.name === "TimeoutError") {
+            return context.json(
+              { error: "Timed out fetching the file from GitHub." },
+              504,
+            );
+          }
+          return context.json(
+            { error: `Could not fetch from GitHub: ${message}` },
+            502,
+          );
+        }
+
+        if (response.status >= 300 && response.status < 400) {
           return context.json(
             {
               error:
@@ -370,82 +461,80 @@ export function createSkillMarketplaceRoutes({
             400,
           );
         }
-        if (error instanceof DOMException && error.name === "TimeoutError") {
+
+        if (response.status === 404) {
           return context.json(
-            { error: "Timed out fetching the file from GitHub." },
-            504,
+            {
+              error:
+                "File not found on GitHub. Check the repository, branch, and path.",
+            },
+            404,
           );
         }
-        return context.json(
-          { error: `Could not fetch from GitHub: ${message}` },
-          502,
-        );
+
+        if (!response.ok) {
+          return context.json(
+            { error: `GitHub returned HTTP ${response.status}.` },
+            502,
+          );
+        }
+
+        if (!isAllowedTextContentType(response.headers.get("content-type"))) {
+          return context.json(
+            {
+              error:
+                "GitHub response must be plain UTF-8 Markdown or text content.",
+            },
+            400,
+          );
+        }
+
+        const bounded = await readBoundedUtf8(response, MAX_GITHUB_SKILL_BYTES);
+        if (!bounded.ok) {
+          return context.json({ error: bounded.error }, bounded.status);
+        }
+
+        if (!bounded.text.trim()) {
+          return context.json(
+            { error: "The GitHub skill file is empty." },
+            400,
+          );
+        }
+
+        const parsed = parseSkillMarkdown(bounded.text, resolved.fallbackName);
+        // Scan the entire raw text so hidden payloads in frontmatter or metadata are caught too.
+        const scan: SkillScanReport = scanSkillContent(bounded.text);
+
+        return context.json({
+          title: parsed.title.slice(0, MAX_SKILL_TITLE_CHARS),
+          slug: parsed.slug,
+          summary: parsed.summary.slice(0, MAX_SKILL_SUMMARY_CHARS),
+          instructions: parsed.instructions,
+          githubUrl: resolved.githubUrl,
+          scan,
+        });
+      } finally {
+        const remaining = (inFlightByActor.get(actor.id) ?? 1) - 1;
+        if (remaining <= 0) {
+          inFlightByActor.delete(actor.id);
+        } else {
+          inFlightByActor.set(actor.id, remaining);
+        }
       }
-
-      if (response.status >= 300 && response.status < 400) {
-        return context.json(
-          {
-            error:
-              "Redirects are not allowed when fetching a GitHub SKILL.md URL.",
-          },
-          400,
-        );
-      }
-
-      if (response.status === 404) {
-        return context.json(
-          {
-            error:
-              "File not found on GitHub. Check the repository, branch, and path.",
-          },
-          404,
-        );
-      }
-
-      if (!response.ok) {
-        return context.json(
-          { error: `GitHub returned HTTP ${response.status}.` },
-          502,
-        );
-      }
-
-      if (!isAllowedTextContentType(response.headers.get("content-type"))) {
-        return context.json(
-          {
-            error:
-              "GitHub response must be plain UTF-8 Markdown or text content.",
-          },
-          400,
-        );
-      }
-
-      const bounded = await readBoundedUtf8(response, MAX_GITHUB_SKILL_BYTES);
-      if (!bounded.ok) {
-        return context.json({ error: bounded.error }, bounded.status);
-      }
-
-      if (!bounded.text.trim()) {
-        return context.json({ error: "The GitHub skill file is empty." }, 400);
-      }
-
-      const parsed = parseSkillMarkdown(bounded.text, resolved.fallbackName);
-      // Scan the entire raw text so hidden payloads in frontmatter or metadata are caught too.
-      const scan: SkillScanReport = scanSkillContent(bounded.text);
-
-      return context.json({
-        title: parsed.title,
-        slug: parsed.slug,
-        summary: parsed.summary,
-        instructions: parsed.instructions,
-        githubUrl: resolved.githubUrl,
-        scan,
-      });
     },
   );
 
   routes.post(
     "/api/skills/marketplace/install",
     requireUser,
+    bodyLimit({
+      maxSize: MAX_SKILL_JSON_BODY_BYTES,
+      onError: (context) =>
+        context.json(
+          { error: "Request body exceeds the maximum allowed size." },
+          413,
+        ),
+    }),
     async (context) => {
       const body = (await context.req.json().catch(() => null)) as {
         slug?: unknown;
@@ -454,6 +543,7 @@ export function createSkillMarketplaceRoutes({
         instructions?: unknown;
         botIds?: unknown;
         acknowledgeWarnings?: unknown;
+        overwrite?: unknown;
       } | null;
 
       if (
@@ -494,6 +584,13 @@ export function createSkillMarketplaceRoutes({
         );
       }
 
+      if (body.overwrite !== undefined && typeof body.overwrite !== "boolean") {
+        return context.json(
+          { error: "overwrite must be a boolean when present." },
+          400,
+        );
+      }
+
       if (body.botIds !== undefined) {
         if (
           !Array.isArray(body.botIds) ||
@@ -510,6 +607,23 @@ export function createSkillMarketplaceRoutes({
       const summary = (body.summary ?? "").trim();
       const instructions = body.instructions.trim();
 
+      // Enforce length/size caps BEFORE running the scanner.
+      if (title.length > MAX_SKILL_TITLE_CHARS) {
+        return context.json(
+          {
+            error: `Skill title must be at most ${MAX_SKILL_TITLE_CHARS} characters.`,
+          },
+          400,
+        );
+      }
+      if (summary.length > MAX_SKILL_SUMMARY_CHARS) {
+        return context.json(
+          {
+            error: `Skill summary must be at most ${MAX_SKILL_SUMMARY_CHARS} characters.`,
+          },
+          400,
+        );
+      }
       if (
         new TextEncoder().encode(instructions).byteLength >
         MAX_GITHUB_SKILL_BYTES
@@ -546,10 +660,10 @@ export function createSkillMarketplaceRoutes({
       }
 
       const actor = actorOf(context);
+      const existingOwner = await store.skillOwner(slug);
 
       // Protect existing skills owned by someone else or the deployment.
       if (!actor.isAdmin) {
-        const existingOwner = await store.skillOwner(slug);
         if (existingOwner === null) {
           return context.json(
             {
@@ -566,11 +680,24 @@ export function createSkillMarketplaceRoutes({
         }
       }
 
+      // Never silently overwrite an already-installed skill without explicit confirmation.
+      if (existingOwner !== undefined && body.overwrite !== true) {
+        return context.json(
+          {
+            error: `A skill named "${slug}" is already installed. Confirm overwrite to replace it.`,
+            requiresOverwrite: true,
+            slug,
+          },
+          409,
+        );
+      }
+
       const catalogEntry = findMarketplaceSkill(slug);
       const isVerifiedCatalog =
         catalogEntry !== undefined &&
         catalogEntry.instructions.trim() === instructions;
-      const origin = isVerifiedCatalog ? "catalogue" : "yours";
+      // Use "marketplace" (never "catalogue", which is reserved for boot-seeded tenant packages).
+      const origin = isVerifiedCatalog ? "marketplace" : "yours";
 
       try {
         await store.installSkill({
@@ -580,9 +707,14 @@ export function createSkillMarketplaceRoutes({
           instructions,
           origin,
           ownerUserId: actor.id,
+          allowAnyOwner: actor.isAdmin,
+          autoGrant: false,
           by: actor.email,
         });
       } catch (error) {
+        if (error instanceof SkillOwnershipConflictError) {
+          return context.json({ error: error.message }, 403);
+        }
         if (error instanceof PluginRefusedError) {
           return context.json({ error: error.message }, 400);
         }

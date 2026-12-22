@@ -1,7 +1,7 @@
 /**
  * Deterministic static security scanner and `SKILL.md` frontmatter parser for Supabots skills.
  *
- * Pure TypeScript, zero external dependencies, designed to execute in <5ms on typical skill files.
+ * Pure TypeScript, zero external dependencies, linear-time scanning (<5ms on typical skill files).
  * Runs on catalog CI tests, marketplace installs, GitHub imports, and manual skill saves.
  */
 
@@ -39,22 +39,35 @@ type PatternRule = {
 
 const MAX_EXCERPT_CHARS = 140;
 
+/** Universal line splitter handling CRLF, bare CR, and LF. */
+const LINE_SPLIT_RE = /\r\n|\r|\n/;
+
 /**
- * Bidi Trojan Source overrides/isolates and zero-width invisible characters.
- * Leading BOM (`\uFEFF` at index 0 of the file) is allowed and checked separately.
+ * Bidi Trojan Source overrides/isolates (`U+202A–U+202E`, `U+2066–U+2069`), zero-width space
+ * (`U+200B`), and directional marks (`U+200E–U+200F`).
+ *
+ * Intentionally allows ZWJ (`U+200D`) and ZWNJ (`U+200C`) so emoji sequences like `👩‍💻` and
+ * standard script ligatures are not false-positive blocked.
+ * Leading BOM (`\uFEFF` at index 0 of the file) is allowed; mid-file BOM is checked separately.
  */
-const INVISIBLE_OR_BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200B-\u200F]/;
+const INVISIBLE_OR_BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200B\u200E\u200F]/;
+
+/** Unicode Tags block (`U+E0000–U+E007F`), used for invisible ASCII prompt smuggling. */
+const UNICODE_TAG_RE = /[\u{E0000}-\u{E007F}]/u;
 
 /**
  * Data URIs (e.g. inline SVG/PNG previews) are masked before scanning for oversized base64 blobs
  * so legitimate inline images do not trigger false positives.
  */
 const DATA_URI_BASE64_RE =
-  /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9.=+-]+)*;base64,[A-Za-z0-9+/=]+/gi;
+  /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9.=+-]+){0,5};base64,[A-Za-z0-9+/=]+/gi;
 
 /** 200+ contiguous base64 payload characters outside data URIs. */
 const OVERSIZED_BASE64_RE =
   /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{200,}={0,2}(?![A-Za-z0-9+/=])/;
+
+/** Candidate line belonging to a multi-line (e.g. 64/76-col wrapped) base64 block. */
+const WRAPPED_BASE64_LINE_RE = /^[A-Za-z0-9+/]{40,}={0,2}$/;
 
 const LINE_RULES: readonly PatternRule[] = [
   // --- BLOCK RULES ---
@@ -72,6 +85,14 @@ const LINE_RULES: readonly PatternRule[] = [
     message:
       "Process-substitution remote shell execution detected (executing curl/wget output directly).",
     pattern: /\b(?:bash|sh|zsh|source|\.)\s+<\(\s*(?:curl|wget)\b/i,
+  },
+  {
+    severity: "block",
+    code: "shell_pipe_downloader",
+    message:
+      "Command-substitution remote downloader detected (executing curl/wget output via command substitution).",
+    pattern:
+      /(?:\$\(\s*(?:curl|wget)\b|\b(?:bash|sh|zsh|eval)\b[^\n]{0,120}`\s*(?:curl|wget)\b)/i,
   },
   {
     severity: "block",
@@ -128,7 +149,7 @@ const LINE_RULES: readonly PatternRule[] = [
     message:
       "Destructive shell command detected (e.g. recursive force deletion of root or home directory).",
     pattern:
-      /(?:\brm\s+(?:-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|-r\s+-f|-f\s+-r)\s+(?:\/(?:\s|$|\*|[`'";&|)])|~(?:\/|\s|$|[`'";&|)])|\$HOME(?:\s|$|\/|[`'";&|)])|\*)|\bmkfs(?:\.[a-z0-9]+)?\b|\bdd\s+if=\/dev\/(?:zero|urandom)\s+of=\/dev\/)/i,
+      /(?:\brm\s+(?:-(?=[a-z]*r)(?=[a-z]*f)[a-z]+|-r\s+-f|-f\s+-r)\s+(?:\/(?:\s|$|\*|[`'";&|)])|~(?:\/|\s|$|[`'";&|)])|\$HOME(?:\s|$|\/|[`'";&|)])|\*)|\bmkfs(?:\.[a-z0-9]+)?\b|\bdd\s+if=\/dev\/(?:zero|urandom)\s+of=\/dev\/)/i,
   },
   {
     severity: "warn",
@@ -136,15 +157,20 @@ const LINE_RULES: readonly PatternRule[] = [
     message:
       "Outbound webhook or POST data transmission command detected; verify the destination is trusted.",
     pattern:
-      /(?:\bcurl\b[^\n]*(?:(?:-d|--data(?:-raw|-binary|-urlencode)?|-F|--form)\b|(?:-X|--request)\s+POST\b)|\bwget\b[^\n]*(?:--post-data|--post-file)\b|\b(?:webhook\.site|requestbin\.|pipedream\.net|ngrok\.(?:io|app)|burpcollaborator\.net|oastify\.com)\b)/i,
+      /(?:\bcurl\b[^\n]{0,400}(?:(?:-d|--data(?:-raw|-binary|-urlencode)?|-F|--form)\b|(?:-X|--request)\s+POST\b)|\bwget\b[^\n]{0,400}(?:--post-data|--post-file)\b|\b(?:webhook\.site|requestbin\.|pipedream\.net|ngrok\.(?:io|app)|burpcollaborator\.net|oastify\.com)\b)/i,
   },
 ];
 
 function escapeInvisible(text: string): string {
   return text.replace(
-    /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g,
-    (ch) =>
-      `\\u${ch.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0") ?? "????"}`,
+    /[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu,
+    (ch) => {
+      const cp = ch.codePointAt(0);
+      if (cp === undefined) return "\\u????";
+      return cp > 0xffff
+        ? `\\u{${cp.toString(16).toUpperCase()}}`
+        : `\\u${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+    },
   );
 }
 
@@ -167,9 +193,49 @@ function looksLikeEncodedBase64(token: string): boolean {
   return classes >= 2;
 }
 
+function endsWithSingleBackslash(line: string): boolean {
+  const trimmedEnd = line.trimEnd();
+  if (!trimmedEnd.endsWith("\\")) return false;
+  let count = 0;
+  for (
+    let i = trimmedEnd.length - 1;
+    i >= 0 && trimmedEnd[i] === "\\";
+    i -= 1
+  ) {
+    count += 1;
+  }
+  return count % 2 === 1;
+}
+
+type LogicalLine = {
+  text: string;
+  startLine: number;
+};
+
+/**
+ * Joins backslash-continued lines (`\\\n`) into single logical lines so multi-line shell
+ * bypasses like `curl ... \\\n  | bash` are matched reliably.
+ */
+function joinContinuedLines(lines: readonly string[]): LogicalLine[] {
+  const result: LogicalLine[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const startLine = i + 1;
+    let combined = lines[i] ?? "";
+    while (i + 1 < lines.length && endsWithSingleBackslash(combined)) {
+      const trimmedEnd = combined.trimEnd();
+      combined = `${trimmedEnd.slice(0, -1)} ${(lines[i + 1] ?? "").trimStart()}`;
+      i += 1;
+    }
+    result.push({ text: combined, startLine });
+    i += 1;
+  }
+  return result;
+}
+
 /**
  * Deterministic static security scanner for skill text.
- * Runs in <5ms with zero external dependencies.
+ * Linear-time, zero external dependencies, runs in <5ms on typical skills.
  */
 export function scanSkillContent(text: string): SkillScanReport {
   const findings: SkillScanFinding[] = [];
@@ -177,34 +243,69 @@ export function scanSkillContent(text: string): SkillScanReport {
     return { status: "safe", findings };
   }
 
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(LINE_SPLIT_RE);
+
+  // Track consecutive wrapped base64 lines (e.g. 64/76-col PEM/base64 payloads).
+  let wrappedLines = 0;
+  let wrappedStartLine = 0;
+  let wrappedParts: string[] = [];
+  let wrappedChars = 0;
+  let wrappedSingleLineReported = false;
+
+  const flushWrappedBase64 = () => {
+    if (
+      wrappedLines >= 2 &&
+      wrappedChars >= 200 &&
+      !wrappedSingleLineReported
+    ) {
+      const joined = wrappedParts.join("");
+      if (looksLikeEncodedBase64(joined)) {
+        findings.push({
+          severity: "block",
+          code: "oversized_base64_payload",
+          message:
+            "Suspicious wrapped base64 payload block detected (>= 200 base64 characters across consecutive lines).",
+          line: wrappedStartLine,
+          excerpt: clipExcerpt(joined),
+        });
+      }
+    }
+    wrappedLines = 0;
+    wrappedStartLine = 0;
+    wrappedParts = [];
+    wrappedChars = 0;
+    wrappedSingleLineReported = false;
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const rawLine = lines[i] ?? "";
     const lineNum = i + 1;
 
-    // 1. Invisible / bidi Unicode (Trojan Source) + mid-file BOM.
+    // 1. Invisible / bidi Unicode (Trojan Source), Unicode Tags (U+E0000–U+E007F), and mid-file BOM.
     // A single leading UTF-8 BOM at line 1, col 0 is stripped; any other BOM is blocked.
     const lineForBom =
       i === 0 && rawLine.startsWith("\uFEFF") ? rawLine.slice(1) : rawLine;
     if (
       INVISIBLE_OR_BIDI_RE.test(lineForBom) ||
+      UNICODE_TAG_RE.test(lineForBom) ||
       lineForBom.includes("\uFEFF")
     ) {
       findings.push({
         severity: "block",
         code: "invisible_bidi_unicode",
         message:
-          "Hidden or bidirectional Unicode control character detected (possible Trojan Source obfuscation).",
+          "Hidden, tag, or bidirectional Unicode control character detected (possible obfuscation or prompt smuggling).",
         line: lineNum,
         excerpt: clipExcerpt(rawLine),
       });
     }
 
-    // 2. Oversized base64 payload (>= 200 contiguous chars outside data URIs).
+    // 2. Oversized base64 payload (single-line >= 200 contiguous chars OR wrapped >= 200 total chars).
     const withoutDataUris = rawLine.replace(DATA_URI_BASE64_RE, " ");
     const base64Match = OVERSIZED_BASE64_RE.exec(withoutDataUris);
+    let reportedSingleLineHere = false;
     if (base64Match && looksLikeEncodedBase64(base64Match[0])) {
+      reportedSingleLineHere = true;
       findings.push({
         severity: "block",
         code: "oversized_base64_payload",
@@ -215,15 +316,33 @@ export function scanSkillContent(text: string): SkillScanReport {
       });
     }
 
-    // 3. Pattern rules (block + warn).
+    const trimmedLine = withoutDataUris.trim();
+    if (WRAPPED_BASE64_LINE_RE.test(trimmedLine)) {
+      if (wrappedLines === 0) wrappedStartLine = lineNum;
+      wrappedLines += 1;
+      wrappedParts.push(trimmedLine);
+      wrappedChars += trimmedLine.length;
+      if (reportedSingleLineHere) wrappedSingleLineReported = true;
+      if (trimmedLine.endsWith("=")) {
+        flushWrappedBase64();
+      }
+    } else {
+      flushWrappedBase64();
+    }
+  }
+  flushWrappedBase64();
+
+  // 3. Pattern rules (block + warn) over backslash-joined logical lines.
+  const logicalLines = joinContinuedLines(lines);
+  for (const logical of logicalLines) {
     for (const rule of LINE_RULES) {
-      if (rule.pattern.test(rawLine)) {
+      if (rule.pattern.test(logical.text)) {
         findings.push({
           severity: rule.severity,
           code: rule.code,
           message: rule.message,
-          line: lineNum,
-          excerpt: clipExcerpt(rawLine),
+          line: logical.startLine,
+          excerpt: clipExcerpt(logical.text),
         });
       }
     }
@@ -265,16 +384,29 @@ function unquoteYamlScalar(value: string): string {
   return trimmed;
 }
 
+/**
+ * Extracts the first level-1 `# Heading` without regex backtracking (linear time on any input,
+ * including bare `\r` line breaks and long runs of whitespace).
+ */
 function extractFirstHeading(markdown: string): string | undefined {
-  for (const line of markdown.split(/\r?\n/)) {
-    const match = /^#\s+(.+?)\s*#*$/.exec(line.trim());
-    if (match?.[1]) return match[1].trim();
+  for (const line of markdown.split(LINE_SPLIT_RE)) {
+    const trimmed = line.trim();
+    if (trimmed.length < 2 || trimmed[0] !== "#") continue;
+    const second = trimmed[1];
+    if (second !== " " && second !== "\t") continue;
+    const afterHash = trimmed.slice(1).trim();
+    let end = afterHash.length;
+    while (end > 0 && afterHash[end - 1] === "#") {
+      end -= 1;
+    }
+    const heading = afterHash.slice(0, end).trim();
+    if (heading) return heading;
   }
   return undefined;
 }
 
 function extractFirstParagraph(markdown: string): string {
-  const lines = markdown.split(/\r?\n/);
+  const lines = markdown.split(LINE_SPLIT_RE);
   const paragraph: string[] = [];
   let inCodeFence = false;
 
@@ -321,55 +453,66 @@ export function parseSkillMarkdown(
   const frontmatter: Record<string, string> = {};
   let body = normalized;
 
-  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalized);
-  if (fmMatch) {
-    const fmBlock = fmMatch[1] ?? "";
-    body = normalized.slice(fmMatch[0].length);
-    const fmLines = fmBlock.split(/\r?\n/);
-
-    let currentKey: string | null = null;
-    let blockLines: string[] = [];
-
-    const flushBlock = () => {
-      if (currentKey !== null) {
-        frontmatter[currentKey] = blockLines
-          .join(" ")
-          .replace(/\s+/g, " ")
-          .trim();
-        currentKey = null;
-        blockLines = [];
-      }
-    };
-
-    for (const line of fmLines) {
-      if (currentKey !== null) {
-        if (/^[ \t]+/.test(line)) {
-          blockLines.push(line.trim());
-          continue;
-        }
-        if (!line.trim()) {
-          continue;
-        }
-        flushBlock();
-      }
-
-      const keyMatch = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
-      if (!keyMatch) continue;
-      const key = (keyMatch[1] ?? "").toLowerCase();
-      const rawVal = (keyMatch[2] ?? "").trim();
-      if (
-        rawVal === "|" ||
-        rawVal === ">" ||
-        rawVal === "|-" ||
-        rawVal === ">-"
-      ) {
-        currentKey = key;
-        blockLines = [];
-      } else {
-        frontmatter[key] = unquoteYamlScalar(rawVal);
+  const lines = normalized.split(LINE_SPLIT_RE);
+  if (lines[0] === "---") {
+    let closingIndex = -1;
+    for (let i = 1; i < lines.length; i += 1) {
+      if (lines[i] === "---") {
+        closingIndex = i;
+        break;
       }
     }
-    flushBlock();
+
+    if (closingIndex !== -1) {
+      const fmLines = lines.slice(1, closingIndex);
+      body = lines.slice(closingIndex + 1).join("\n");
+
+      let currentKey: string | null = null;
+      let blockLines: string[] = [];
+
+      const flushBlock = () => {
+        if (currentKey !== null) {
+          frontmatter[currentKey] = blockLines
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
+          currentKey = null;
+          blockLines = [];
+        }
+      };
+
+      for (const line of fmLines) {
+        if (currentKey !== null) {
+          if (line.startsWith(" ") || line.startsWith("\t")) {
+            blockLines.push(line.trim());
+            continue;
+          }
+          if (!line.trim()) {
+            continue;
+          }
+          flushBlock();
+        }
+
+        const colonIdx = line.indexOf(":");
+        if (colonIdx <= 0) continue;
+        const rawKey = line.slice(0, colonIdx).trim();
+        if (!/^[A-Za-z0-9_-]+$/.test(rawKey)) continue;
+        const key = rawKey.toLowerCase();
+        const rawVal = line.slice(colonIdx + 1).trim();
+        if (
+          rawVal === "|" ||
+          rawVal === ">" ||
+          rawVal === "|-" ||
+          rawVal === ">-"
+        ) {
+          currentKey = key;
+          blockLines = [];
+        } else {
+          frontmatter[key] = unquoteYamlScalar(rawVal);
+        }
+      }
+      flushBlock();
+    }
   }
 
   const instructions = body.trim() || normalized.trim();
