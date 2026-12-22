@@ -174,7 +174,7 @@ function drawPage(edition: Edition, Page: ComponentType, at: string) {
 }
 
 describe("the Bots page", () => {
-  test("has both Memory and Skills under What your Bots learn in the personal edition", async () => {
+  test("leaves Memory and Skills to the apps menu rather than repeating them", async () => {
     servingNothing();
     // The page reads its search and navigates through its own route, mounted here at `$`.
     const search = spyOn(BotsRoute, "useSearch").mockImplementation(
@@ -186,13 +186,8 @@ describe("the Bots page", () => {
         BotsRoute.options.component as ComponentType,
         "/bots",
       );
-      expect(await view.findByText("What your Bots learn")).toBeTruthy();
-      expect(view.getByText("Skills").closest("a")?.getAttribute("href")).toBe(
-        "/skills",
-      );
-      expect(view.getByText("Memory").closest("a")?.getAttribute("href")).toBe(
-        "/memory",
-      );
+      expect(await view.findByRole("heading", { name: "Bots" })).toBeTruthy();
+      expect(view.queryByText("What your Bots learn")).toBeNull();
     } finally {
       search.mockRestore();
     }

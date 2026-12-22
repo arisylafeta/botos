@@ -8,6 +8,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { GroupedListSkeleton } from "@/components/skeletons";
+import { InlineNotice } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -103,9 +104,12 @@ export function ApiKeysPage() {
             trailing="button"
           />
         ) : list.error ? (
-          <p className="text-destructive text-sm" role="alert">
-            Couldn't load your API keys. Try again in a moment.
-          </p>
+          <InlineNotice
+            onRetry={() => list.refetch()}
+            retrying={list.isFetching}
+          >
+            Couldn't load your API keys.
+          </InlineNotice>
         ) : list.data.state === "unavailable" ? (
           <PageEmpty
             icon={IconKey}
@@ -122,7 +126,7 @@ export function ApiKeysPage() {
             icon={IconKey}
             title="No API keys yet"
           >
-            A key lets a script or another program use Supabots as you.
+            Keys you create are listed here.
           </PageEmpty>
         ) : (
           <PageRows>

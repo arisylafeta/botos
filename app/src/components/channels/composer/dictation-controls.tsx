@@ -15,6 +15,13 @@ import type { useDictation } from "./use-dictation";
 
 type Dictation = ReturnType<typeof useDictation>;
 
+/**
+ * 32px to look at, 44px to touch: the composer's `CONTROL_HIT`. Under 768px the microphone keeps
+ * its size and gains an invisible margin of touch, so the row does not grow and a thumb still lands.
+ */
+const DICTATE_HIT =
+  "relative max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']";
+
 export function DictationButton({
   dictation,
   disabled,
@@ -43,7 +50,10 @@ export function DictationButton({
           ? "Dictate a message"
           : "Dictation needs a supported browser and a secure (HTTPS) connection"
       }
-      className="shrink-0 self-end text-muted-foreground hover:text-foreground"
+      className={cn(
+        DICTATE_HIT,
+        "shrink-0 self-end text-muted-foreground hover:text-foreground",
+      )}
       disabled={disabled || !dictation.supported || dictation.busy}
       onClick={() => void dictation.session.start()}
       size="icon-sm"
@@ -76,7 +86,10 @@ function LiveDictationButton({
         aria-label="Dictate a message"
         data-slot="composer-dictate"
         title="Dictate a message"
-        className="shrink-0 self-end text-muted-foreground hover:text-foreground"
+        className={cn(
+          DICTATE_HIT,
+          "shrink-0 self-end text-muted-foreground hover:text-foreground",
+        )}
         disabled={disabled}
         onClick={() => {
           void session.start();
@@ -96,7 +109,10 @@ function LiveDictationButton({
       data-slot="composer-dictate-stop"
       data-state={state.phase}
       title="Stop dictation"
-      className="relative shrink-0 self-end bg-surface-pressed text-foreground hover:bg-surface-pressed"
+      className={cn(
+        DICTATE_HIT,
+        "shrink-0 self-end bg-surface-pressed text-foreground hover:bg-surface-pressed",
+      )}
       disabled={stopping}
       onClick={session.stop}
       size="icon-sm"

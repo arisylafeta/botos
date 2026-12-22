@@ -37,9 +37,7 @@ const SHOWN = 4;
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid gap-2" aria-label={title}>
-      <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h2>
+      <h2 className="font-semibold text-[13px] text-foreground/85">{title}</h2>
       {children}
     </section>
   );
@@ -113,7 +111,7 @@ function ShortList<T>({
       <ul className="grid">{shown.map(row)}</ul>
       {items.length > SHOWN ? (
         <button
-          className="w-fit rounded-sm text-muted-foreground text-xs outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="liquid-press -ml-2 w-fit cursor-pointer rounded-full px-2 py-1 text-muted-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
           onClick={() => setAll(!all)}
           type="button"
         >

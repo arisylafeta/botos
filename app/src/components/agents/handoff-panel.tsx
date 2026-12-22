@@ -103,7 +103,8 @@ export function HandoffPanel({ agentId }: { agentId: string }) {
           </Pill>
         ) : null
       }
-      description="Choose which Bots this Bot can ask for help. Their answers appear in the same conversation under their own names. This does not change who can ask this Bot for help."
+      description="Choose which Bots this Bot can ask for help."
+      info="Their answers appear in the same conversation under their own names. This doesn't change who can ask this Bot for help."
       title={TITLE}
     >
       {/* Facts about the deployment rather than rows to act on, so said as sentences. */}

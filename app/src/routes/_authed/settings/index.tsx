@@ -48,7 +48,7 @@ function RouteComponent() {
    */
   return (
     <PageShell
-      description="Set your name, how Supabots looks, and the instructions every Bot follows."
+      info="Set your name, how Supabots looks, and the instructions every Bot follows."
       title="General"
     >
       {/*
@@ -85,9 +85,6 @@ function RouteComponent() {
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Theme</ItemTitle>
-              <ItemDescription>
-                System matches your device's light or dark setting.
-              </ItemDescription>
             </ItemContent>
             {/* On a phone the control takes its own line, as Conversation list's does. */}
             <ItemActions className="max-sm:basis-full max-sm:pl-11">

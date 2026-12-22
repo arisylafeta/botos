@@ -20,7 +20,8 @@ function RoutinesPage() {
   return (
     <PageShell
       action={<NewRoutineButton />}
-      description="Your Bots work on their own: on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
+      description="Work your Bots do on their own."
+      info="Routines run on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
       title="Routines"
     >
       {/* The title row has New routine, so the empty list does not repeat it. */}

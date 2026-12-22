@@ -197,7 +197,8 @@ export function ProactiveResearchSettings({
           </Button>
         ) : null
       }
-      description="A Bot offers a check-in when you look at something together that keeps changing, like a document or your inbox. It reads that once a day, or as often as you choose, and tells you when something there needs you. It can only read: it can't send messages, change anything in an app, or use a browser or computer."
+      description="A Bot watches something that changes and tells you when it needs you."
+      info="A Bot offers a check-in when you look at something together that keeps changing, like a document or your inbox. It reads that once a day, or as often as you choose. It can only read: it can't send messages, change anything in an app, or use a browser or computer."
       title="Check-ins"
     >
       {blocked ? (

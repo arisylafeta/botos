@@ -219,11 +219,12 @@ test.each(["user", "admin"] as const)(
     const items = within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent?.trim());
-    expect(items).toEqual([
-      ...expected(role, "account").map((item) => item.label),
-      "Sign out",
-    ]);
-    expect(links(menu)).toEqual(expected(role, "account"));
+    // Settings has its own button beside the account row, so the menu leaves it out.
+    const account = expected(role, "account").filter(
+      (item) => item.to !== "/settings",
+    );
+    expect(items).toEqual([...account.map((item) => item.label), "Sign out"]);
+    expect(links(menu)).toEqual(account);
   },
 );
 
@@ -380,7 +381,7 @@ test("the personal edition has Admin, and nothing the team edition lacks", () =>
   expect(navigationFor("admin").map((item) => item.id)).toContain("admin");
 });
 
-test("in the personal edition the menu opens Admin and Settings, and nothing else", async () => {
+test("in the personal edition the menu opens Admin, and nothing else", async () => {
   const { view, user } = renderSidebar("admin", "personal");
   await user.click(await view.findByRole("button", { name: /Maya Chen/ }));
   const menu = await view.findByRole("menu");
@@ -391,7 +392,11 @@ test("in the personal edition the menu opens Admin and Settings, and nothing els
     within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent),
-  ).toEqual(["Admin", "Settings"]);
+  ).toEqual(["Admin"]);
+  // Settings is the circular button beside the account row instead.
+  expect(
+    view.getByRole("link", { name: "Settings" }).getAttribute("href"),
+  ).toBe("/settings");
 });
 
 test("a single-person install has no Sign out, because nobody signed in", async () => {

@@ -3,6 +3,13 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { GalleryComponent } from "@/lib/copilot/gallery-registry";
 import { Badge, GalleryFrame } from "./frame";
@@ -209,7 +216,10 @@ function FormEntry({
     setErrors(problems);
     if (problems.size) {
       const firstId = problems.keys().next().value;
-      const control = firstId ? form.elements.namedItem(firstId) : null;
+      // By id rather than by name: a select's named element is its hidden input, not its trigger.
+      const control = firstId
+        ? form.ownerDocument.getElementById(`${prefix}-${firstId}`)
+        : null;
       if (control instanceof HTMLElement) control.focus();
       return;
     }
@@ -325,18 +335,31 @@ function FormEntry({
                     onChange={(event) => change(event.target.value)}
                   />
                 ) : field.type === "select" ? (
-                  <select
-                    {...shared}
-                    className="liquid-field h-9 w-full px-2.5 text-sm disabled:opacity-50 max-md:h-10"
-                    onChange={(event) => change(event.target.value)}
+                  <Select
+                    disabled={shared.disabled}
+                    name={shared.name}
+                    onValueChange={(value) =>
+                      change(typeof value === "string" ? value : "")
+                    }
+                    required={shared.required}
+                    value={shared.value || null}
                   >
-                    <option value="">Choose an option</option>
-                    {field.options?.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      aria-describedby={shared["aria-describedby"]}
+                      aria-invalid={shared["aria-invalid"]}
+                      className="w-full max-md:h-10"
+                      id={id}
+                    >
+                      <SelectValue placeholder="Choose an option" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {field.options?.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <Input
                     {...shared}

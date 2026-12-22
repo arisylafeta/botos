@@ -142,7 +142,7 @@ function UiKitShowcase() {
                 }}
                 value={skin}
               >
-                <SelectTrigger className="h-8! w-48 rounded-full border border-foreground/[0.08] bg-card/90 px-3.5 font-medium text-[13px] shadow-xs hover:bg-foreground/[0.06] dark:bg-secondary/90">
+                <SelectTrigger className="w-48" variant="pill">
                   <SelectValue>{SKINS[skin].name}</SelectValue>
                 </SelectTrigger>
                 <SelectContent align="end">
@@ -235,7 +235,7 @@ function UiKitShowcase() {
         description="Crisp frosted shadcn overlays with 28px backdrop-filter blur and concentric 12px / 8px corners."
         title="Frosted Overlays"
       >
-        <div className="relative overflow-hidden rounded-[12px] border border-foreground/[0.08] bg-[radial-gradient(circle_at_18%_25%,rgb(99_102_241/0.35),transparent_48%),radial-gradient(circle_at_82%_70%,rgb(236_72_153/0.32),transparent_50%),radial-gradient(circle_at_55%_10%,rgb(56_189_248/0.28),transparent_45%)] p-6">
+        <div className="liquid-inset relative overflow-hidden rounded-[14px] p-6">
           <div className="flex flex-wrap items-center gap-3">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -297,7 +297,7 @@ function UiKitShowcase() {
               onValueChange={(v) => v && setSelectedModel(v)}
               value={selectedModel}
             >
-              <SelectTrigger className="h-8! w-48 rounded-full border border-foreground/[0.08] bg-card/90 px-3.5 font-medium text-[13px] shadow-xs hover:bg-foreground/[0.06] dark:bg-secondary/90">
+              <SelectTrigger className="w-48" variant="pill">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

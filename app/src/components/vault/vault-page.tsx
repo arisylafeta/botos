@@ -20,9 +20,12 @@ export function VaultPage() {
   return (
     <PageShell
       description={
+        personal ? "Your saved logins and keys." : "Your saved website logins."
+      }
+      info={
         personal
-          ? "Your saved logins and keys are kept here. Bots never see them."
-          : "Your saved website logins are kept here. Bots never see them, and you approve each use."
+          ? "Bots never see saved secrets. You approve each use of a login, and a saved key can't be viewed again."
+          : "Bots never see saved secrets, and you approve each use of a login."
       }
       title="Vault"
     >
@@ -31,10 +34,7 @@ export function VaultPage() {
        * page title already names it.
        */}
       {personal ? (
-        <PageSection
-          description="Website logins you saved when signing a Bot in. You approve each use."
-          title="Logins"
-        >
+        <PageSection title="Logins">
           <SavedLogins />
         </PageSection>
       ) : (
@@ -55,7 +55,6 @@ export function VaultPage() {
               Add key
             </Button>
           }
-          description="API keys and tokens your apps and models use. A saved key can't be viewed again."
           title="Keys"
         >
           <CredentialsList />

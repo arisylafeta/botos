@@ -23,10 +23,10 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
-import type { DesktopStatus } from "@/lib/desktop/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
+import type { DesktopStatus } from "@/lib/desktop/queries";
 import { Route as ComputerRoute } from "@/routes/_authed/settings/computer";
 import { settleReactWork } from "./settle-react-work";
 
@@ -171,6 +171,13 @@ test("in the team edition, what OpenBot runs on this computer is promised only i
 test("in the personal edition, the page says a command one Bot runs can still read another Bot's files", async () => {
   const view = renderPage("personal");
   expect(await descriptionOf(view)).toContain(
-    "A command one Bot runs can still read another Bot's files.",
+    "Choose the folders your Bots can read and the browsers you teach them in.",
+  );
+  // The shared-computer caveat sits behind the title's `?`, so the page leads with what to do.
+  fireEvent.click(await view.findByRole("button", { name: "About Computer" }));
+  await waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "A command one Bot runs can still read another Bot's files.",
+    ),
   );
 });

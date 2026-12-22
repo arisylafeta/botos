@@ -105,11 +105,7 @@ describe("the Vault", () => {
   test("in the team edition says it keeps logins alone, under no second heading", async () => {
     const view = draw("team");
     await view.findByText("https://example.com");
-    expect(
-      view.getByText(
-        "Your saved website logins are kept here. Bots never see them, and you approve each use.",
-      ),
-    ).toBeTruthy();
+    expect(view.getByText("Your saved website logins.")).toBeTruthy();
     expect(view.queryByText(/logins and keys/)).toBeNull();
     // One section: the page title already names it.
     expect(view.queryByRole("heading", { name: "Logins" })).toBeNull();
@@ -120,11 +116,7 @@ describe("the Vault", () => {
 
   test("in the personal edition says it keeps logins and keys", async () => {
     const view = draw("personal");
-    expect(
-      await view.findByText(
-        "Your saved logins and keys are kept here. Bots never see them.",
-      ),
-    ).toBeTruthy();
+    expect(await view.findByText("Your saved logins and keys.")).toBeTruthy();
   });
 
   test("a key's row has an icon tile, as a login's row above it does", async () => {

@@ -24,7 +24,8 @@ function MemoryPage() {
     <PageShell
       action={<RememberFact />}
       className="@container"
-      description="Manage what your Bots remember about you. Facts you add are shared with all Bots; learned facts stay with the Bot that learned them."
+      description="What your Bots remember about you."
+      info="Facts you add are shared with all Bots. Facts a Bot learns stay with that Bot."
       title="Memory"
     >
       <MemoryList />

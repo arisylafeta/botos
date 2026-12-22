@@ -560,7 +560,14 @@ test.each(["team", "personal"] as const)(
     };
     const view = draw(<ApprovalSettings />, edition);
     await view.findByText("Rules for every Bot");
-    const said = view.container.textContent ?? "";
+    // The mechanics sit behind the section's `?`, so the first switch is right under its heading.
+    const user = userEvent.setup({ document });
+    await user.click(
+      view.getByRole("button", { name: "About Before a Bot acts" }),
+    );
+    await view.findByText(/They also ask before every edit/);
+    // The popover is portalled, so it is read from the whole document.
+    const said = document.body.textContent ?? "";
     for (const sentence of [
       "Bots ask for your approval before deleting, sending, sharing, posting, or paying in your apps or on websites. You can allow each one once, for a conversation, or always.",
       "They also ask before every edit or command in a folder on your own computer.",
