@@ -1,12 +1,12 @@
 import { IconDice5 } from "@tabler/icons-react";
-import { BotAvatar } from "botos-avatars";
 import { type ReactNode, useState } from "react";
+import { BotAvatar } from "supabots-avatars";
 import { GlassIconButton, SegmentedTabs } from "@/components/liquid";
 import { useGlassTheme } from "@/hooks/use-glass-theme";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 
-/** Twelve shapes, drawn as a 6×2 grid: the six originals first, then the newer silhouettes. */
+/** Fourteen shapes, drawn as a 7×2 grid: the six originals first, then the newer silhouettes. */
 const SHAPES: ReadonlyArray<{ id: BotAvatarDesign["shape"]; label: string }> = [
   { id: "squircle", label: "Squircle" },
   { id: "dome", label: "Dome" },
@@ -20,6 +20,8 @@ const SHAPES: ReadonlyArray<{ id: BotAvatarDesign["shape"]; label: string }> = [
   { id: "capsule", label: "Pill" },
   { id: "star", label: "Star" },
   { id: "clover", label: "Clover" },
+  { id: "x-mark", label: "X" },
+  { id: "candle", label: "Candle" },
 ];
 
 const COLORS: ReadonlyArray<{
@@ -35,6 +37,14 @@ const COLORS: ReadonlyArray<{
   { id: "butter", label: "Butter", hex: "#FFE89E" },
   { id: "coral", label: "Coral", hex: "#FFAD99" },
   { id: "ink", label: "Ink", hex: "#181A24" },
+  { id: "bull", label: "Bull", hex: "#22C55E" },
+  { id: "bear", label: "Bear", hex: "#EF4444" },
+  { id: "cobalt", label: "Cobalt", hex: "#3B82F6" },
+  { id: "amber", label: "Amber", hex: "#F59E0B" },
+  { id: "magenta", label: "Magenta", hex: "#EC4899" },
+  { id: "violet", label: "Violet", hex: "#8B5CF6" },
+  { id: "teal", label: "Teal", hex: "#14B8A6" },
+  { id: "slate", label: "Slate", hex: "#475569" },
 ];
 
 const FINISHES: ReadonlyArray<{
@@ -54,6 +64,7 @@ const EYEWEAR: ReadonlyArray<{
   { id: "round-glasses", label: "Round" },
   { id: "square-glasses", label: "Square" },
   { id: "visor", label: "Visor" },
+  { id: "dollar-glasses", label: "Dollar" },
 ];
 
 const TOPPERS: ReadonlyArray<{
@@ -175,7 +186,7 @@ export function BotAvatarDesigner({
 
       {tab === "character" ? (
         <Panel label="Character">
-          <div className="grid grid-cols-6 justify-items-center gap-x-0.5 gap-y-1">
+          <div className="grid grid-cols-7 justify-items-center gap-x-0.5 gap-y-1">
             {SHAPES.map((s) => {
               const active = value.shape === s.id;
               return (
@@ -184,7 +195,7 @@ export function BotAvatarDesigner({
                   aria-pressed={active}
                   className={cn(
                     CHOICE,
-                    "grid size-10 place-items-center rounded-full",
+                    "grid size-9 place-items-center rounded-full",
                     active ? CHOICE_ACTIVE : CHOICE_IDLE,
                   )}
                   key={s.id}
@@ -192,7 +203,7 @@ export function BotAvatarDesigner({
                   title={s.label}
                   type="button"
                 >
-                  {preview({ shape: s.id }, 34)}
+                  {preview({ shape: s.id }, 32)}
                 </button>
               );
             })}
@@ -200,7 +211,7 @@ export function BotAvatarDesigner({
 
           <div aria-hidden className="mx-1 my-2 h-px bg-border/60" />
 
-          <div className="flex items-center justify-between px-1.5">
+          <div className="grid grid-cols-8 justify-items-center gap-y-2 px-1">
             {COLORS.map((c) => {
               const active = value.color === c.id;
               return (
@@ -259,7 +270,7 @@ export function BotAvatarDesigner({
             </div>
           </Group>
           <Group label="Eyewear">
-            <div className="grid grid-cols-5 gap-0.5">
+            <div className="grid grid-cols-3 gap-0.5">
               {EYEWEAR.map((e) => (
                 <Tile
                   active={value.eyewear === e.id}

@@ -27,7 +27,9 @@ export type BotOSShapeId =
   | "goutte"
   | "capsule"
   | "star"
-  | "clover";
+  | "clover"
+  | "x-mark"
+  | "candle";
 
 /** French aliases kept so persisted/legacy values still resolve. */
 export type LegacyShapeId = "cercle" | "hexagone" | "nuage";
@@ -160,6 +162,93 @@ const triangleProfile = normalize(
   1.02,
 );
 
+/** Ray distance from origin along `(dx, dy)` to a centered capsule rotated by `angle`. */
+function rayCapsule(
+  dx: number,
+  dy: number,
+  ux: number,
+  uy: number,
+  halfLen: number,
+  radius: number,
+): number {
+  const a = dx * ux + dy * uy;
+  const b = -dx * uy + dy * ux;
+  let best = 0;
+  if (Math.abs(b) > 1e-6) {
+    const rWall = radius / Math.abs(b);
+    if (Math.abs(rWall * a) <= halfLen) best = Math.max(best, rWall);
+  }
+  const disc = radius * radius - (halfLen * b) ** 2;
+  if (disc >= 0) {
+    best = Math.max(best, Math.abs(halfLen * a) + Math.sqrt(disc));
+  }
+  return best;
+}
+
+/** Ray distance from origin along `(dx, dy)` to an axis-aligned rounded rectangle. */
+function rayRoundedRect(
+  dx: number,
+  dy: number,
+  hx: number,
+  hy: number,
+  cr: number,
+): number {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const ix = hx - cr;
+  const iy = hy - cr;
+  let best = 0;
+  if (ax > 1e-6) {
+    const r = hx / ax;
+    if (r * ay <= iy) best = Math.max(best, r);
+  }
+  if (ay > 1e-6) {
+    const r = hy / ay;
+    if (r * ax <= ix) best = Math.max(best, r);
+  }
+  // Corner circle in the first quadrant (symmetric across all 4 quadrants)
+  const proj = ax * ix + ay * iy;
+  const distSq = ix * ix + iy * iy - cr * cr;
+  const disc = proj * proj - distSq;
+  if (disc >= 0) {
+    best = Math.max(best, proj + Math.sqrt(disc));
+  }
+  return best;
+}
+
+/**
+ * Bold, chunky rounded X: union of two orthogonal capsules at ±45°.
+ * Deep 90° notches on the cardinal axes make the X silhouette unmistakable even at 24px
+ * while keeping the central hub wide enough for the eyes.
+ */
+const INV_SQRT2 = Math.SQRT1_2;
+const xMarkProfile = normalize(
+  ANGLES.map((a) => {
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    return Math.max(
+      rayCapsule(dx, dy, INV_SQRT2, INV_SQRT2, 0.66, 0.36),
+      rayCapsule(dx, dy, INV_SQRT2, -INV_SQRT2, 0.66, 0.36),
+    );
+  }),
+  1.02,
+);
+
+/**
+ * Stock market candlestick: a crisp rounded vertical rectangle body with slender
+ * upper and lower wicks extending along the vertical axis.
+ */
+const candleProfile = normalize(
+  ANGLES.map((a) => {
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    const body = rayRoundedRect(dx, dy, 0.56, 0.58, 0.14);
+    const wick = rayCapsule(dx, dy, 0, 1, 0.9, 0.12);
+    return Math.max(body, wick);
+  }),
+  1.02,
+);
+
 const SHAPE_CIRCLE: BotShape = { id: "circle", radii: circleProfile };
 const SHAPE_SQUIRCLE: BotShape = { id: "squircle", radii: squircleProfile };
 const SHAPE_DOME: BotShape = { id: "dome", radii: domeProfile };
@@ -180,6 +269,8 @@ export const SHAPES: BotShape[] = [
   { id: "capsule", radii: capsuleProfile },
   { id: "star", radii: starProfile },
   { id: "clover", radii: cloverProfile },
+  { id: "x-mark", radii: xMarkProfile },
+  { id: "candle", radii: candleProfile },
 ];
 
 /**
@@ -215,7 +306,15 @@ export type BotOSColorId =
   | "sky"
   | "butter"
   | "coral"
-  | "ink";
+  | "ink"
+  | "bull"
+  | "bear"
+  | "cobalt"
+  | "amber"
+  | "magenta"
+  | "violet"
+  | "teal"
+  | "slate";
 
 export type LegacyColorId =
   | "encre"
@@ -227,7 +326,6 @@ export type LegacyColorId =
   | "vert"
   | "turquoise"
   | "bleu"
-  | "violet"
   | "rose"
   | "gris";
 
@@ -249,6 +347,15 @@ export const COLORS: BotColor[] = [
   { id: "butter", hex: "#FFE89E" },
   { id: "coral", hex: "#FFAD99" },
   { id: "ink", hex: "#181A24" },
+  // Supabots vivid & market palette
+  { id: "bull", hex: "#22C55E" },
+  { id: "bear", hex: "#EF4444" },
+  { id: "cobalt", hex: "#3B82F6" },
+  { id: "amber", hex: "#F59E0B" },
+  { id: "magenta", hex: "#EC4899" },
+  { id: "violet", hex: "#8B5CF6" },
+  { id: "teal", hex: "#14B8A6" },
+  { id: "slate", hex: "#475569" },
   // Legacy bloub-react palette retained for backwards compatibility
   { id: "encre", hex: "#0a0a0c" },
   { id: "creme", hex: "#f1efe9" },
@@ -259,7 +366,6 @@ export const COLORS: BotColor[] = [
   { id: "vert", hex: "#3ecf8e" },
   { id: "turquoise", hex: "#2fbfa0" },
   { id: "bleu", hex: "#3b93f0" },
-  { id: "violet", hex: "#8b5cf6" },
   { id: "rose", hex: "#e152b0" },
   { id: "gris", hex: "#a3a3a3" },
 ];

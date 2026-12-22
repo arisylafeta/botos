@@ -13,8 +13,8 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { avatarFromSeed } from "botos-avatars";
 import { type ReactNode, useMemo, useState } from "react";
+import { avatarFromSeed } from "supabots-avatars";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
 import { HarnessMark } from "@/components/agents/harness-mark";

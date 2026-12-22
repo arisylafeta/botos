@@ -24,9 +24,9 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BotAvatar } from "botos-avatars";
 import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { BotAvatar } from "supabots-avatars";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
 import { CustomAgentCta } from "@/components/agents/custom-agent-cta";
 import { HarnessMark, MarkPlate } from "@/components/agents/harness-mark";

@@ -306,15 +306,42 @@ function maxPointRadius(d: string): number {
   return worst;
 }
 
-describe("redesigned eyewear — square-glasses & visor", () => {
-  test("catalog lists all five eyewear options", () => {
+describe("redesigned eyewear — shades, round, square, visor & dollar-glasses", () => {
+  test("catalog lists all six eyewear options", () => {
     expect(EYEWEAR_OPTIONS).toEqual([
       "none",
       "shades",
       "round-glasses",
       "square-glasses",
       "visor",
+      "dollar-glasses",
     ]);
+  });
+
+  test("dollar-glasses render gold $ signs and animate specular glints over time", () => {
+    const engine = new BotEngine(RAYON, "idle");
+    const frameA = engine.sample(0);
+    const frameB = engine.sample(0.5);
+    const renderAt = (frame: ReturnType<BotEngine["sample"]>) =>
+      renderToStaticMarkup(
+        createElement(
+          "svg",
+          null,
+          renderEyewear({
+            frame,
+            eyewear: "dollar-glasses",
+            theme: "dark",
+            darkModeGlasses: false,
+            size: 72,
+          }),
+        ),
+      );
+    const htmlA = renderAt(frameA);
+    const htmlB = renderAt(frameB);
+    expect(htmlA).toContain('data-eyewear="dollar-glasses"');
+    expect(htmlA).toContain('data-part="dollar-sign"');
+    expect(htmlA).not.toBe(htmlB);
+    expect(htmlB).not.toContain("NaN");
   });
 
   test("every eyewear renders on every shape: gaze-anchored, layered, zero filter/mask", () => {

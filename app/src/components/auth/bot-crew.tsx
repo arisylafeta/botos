@@ -1,17 +1,4 @@
 import {
-  type AgentStatus,
-  type Block,
-  BotAvatar,
-  COLOR_BY_ID,
-  type ExpressionId,
-  type EyewearId,
-  type FaceStyleId,
-  type FinishId,
-  makeBlock,
-  type ShapeId,
-  type TopperId,
-} from "botos-avatars";
-import {
   type MotionValue,
   motion,
   useMotionValue,
@@ -25,6 +12,19 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  type AgentStatus,
+  type Block,
+  BotAvatar,
+  COLOR_BY_ID,
+  type ExpressionId,
+  type EyewearId,
+  type FaceStyleId,
+  type FinishId,
+  makeBlock,
+  type ShapeId,
+  type TopperId,
+} from "supabots-avatars";
 import { useThemeKey } from "@/components/states/use-theme-key";
 
 /**

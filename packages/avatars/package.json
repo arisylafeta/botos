@@ -1,7 +1,7 @@
 {
-  "name": "botos-avatars",
+  "name": "supabots-avatars",
   "version": "0.1.0",
-  "description": "Living, zero-dependency animated SVG bot avatars for React (forked from bloub-react for BotOS)",
+  "description": "Living, zero-dependency animated SVG bot avatars for React (Supabots)",
   "license": "MIT",
   "private": false,
   "type": "module",
@@ -38,7 +38,7 @@
     "avatar",
     "bot",
     "agent",
-    "botos",
+    "supabots",
     "bloub"
   ]
 }

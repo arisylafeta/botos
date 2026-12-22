@@ -56,14 +56,14 @@ describe("BotOS architectural guardrails", () => {
     expect(violations).toEqual([]);
   });
 
-  test("root Dockerfile and server/Dockerfile stay in sync on workspace manifests and botos-avatars build", () => {
+  test("root Dockerfile and server/Dockerfile stay in sync on workspace manifests and supabots-avatars build", () => {
     const requiredSnippets = [
       "COPY release-policy.json release-policy.json",
       "COPY management-agent/package.json management-agent/package.json",
       "COPY cli/package.json cli/package.json",
       "COPY packages/avatars/package.json packages/avatars/package.json",
       "COPY packages/avatars packages/avatars",
-      "bun run --filter botos-avatars build",
+      "bun run --filter supabots-avatars build",
     ];
 
     for (const dockerfilePath of ["Dockerfile", "server/Dockerfile"]) {

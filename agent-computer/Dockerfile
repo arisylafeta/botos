@@ -27,7 +27,7 @@ COPY packages/avatars packages/avatars
 COPY app/src app/src
 COPY shared shared
 COPY extension extension
-RUN bun run --filter botos-avatars build && bun run --cwd extension build
+RUN bun run --filter supabots-avatars build && bun run --cwd extension build
 
 FROM ubuntu:24.04
 

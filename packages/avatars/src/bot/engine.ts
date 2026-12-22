@@ -43,6 +43,8 @@ export interface BotFrame {
   silhouette: Silhouette;
   /** Resolved head gaze (yaw, pitch, roll in degrees) for this frame. */
   gaze: HeadGaze;
+  /** Deterministic sample time in seconds (for live or frozen secondary motion). */
+  time: number;
   /** Radius scale in viewBox units (default 100). */
   scale: number;
   /** Top contour anchor point in viewBox units for toppers. */
@@ -655,6 +657,7 @@ export class BotEngine {
       bodyAlpha: pose.bodyAlpha,
       silhouette: sil,
       gaze,
+      time: now,
       scale: R,
       topVertex,
       eyes,

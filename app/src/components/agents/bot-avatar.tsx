@@ -1,10 +1,10 @@
+import { type CSSProperties, useMemo, useState } from "react";
 import {
   type AgentStatus,
   avatarFromSeed,
   BotAvatar,
   COLOR_BY_ID,
-} from "botos-avatars";
-import { type CSSProperties, useMemo, useState } from "react";
+} from "supabots-avatars";
 import { useThemeKey } from "@/components/states/use-theme-key";
 import { useAtmosphere } from "@/lib/settings/backdrop";
 import {
