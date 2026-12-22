@@ -92,25 +92,78 @@
         const isAppRoute =
           !path.startsWith("/sign") && !path.startsWith("/onboarding") && !path.startsWith("/invite");
         root.dataset.bootShell = isAppRoute ? "app" : "none";
-        // Match the exact route archetype: centered Home composer, bottom Channel composer, or 52px Workspace bar.
-        // `/bot` is the direct chat with a Bot; `/bots` and `/bots/*` are workspace pages.
+        // Match the exact route archetype AND per-page skeleton so every page paints its own frame at 0ms.
+        const cleanPath = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+        const segments = cleanPath.split("/").filter(Boolean);
+        let bootPage = "settings-list";
+        if (cleanPath === "/") {
+          bootPage = "home";
+        } else if (
+          cleanPath === "/bot" ||
+          cleanPath.startsWith("/bot/") ||
+          cleanPath.startsWith("/channel/") ||
+          cleanPath.startsWith("/group/") ||
+          cleanPath.startsWith("/start/") ||
+          cleanPath.startsWith("/s/")
+        ) {
+          bootPage = "channel";
+        } else if (cleanPath === "/bots") {
+          bootPage = "bots";
+        } else if (segments[0] === "bots" && segments.length === 2) {
+          bootPage = "bot-profile";
+        } else if (segments[0] === "bots" && segments.length > 2) {
+          bootPage = "subpage";
+        } else if (cleanPath === "/routines") {
+          bootPage = "routines";
+        } else if (cleanPath === "/skills") {
+          bootPage = "skills";
+        } else if (cleanPath === "/connections") {
+          bootPage = "connections";
+        } else if (cleanPath === "/memory") {
+          bootPage = "memory";
+        } else if (cleanPath === "/voice-chats") {
+          bootPage = "voice-chats";
+        } else if (cleanPath === "/browser") {
+          bootPage = "browser";
+        } else if (cleanPath === "/settings" || cleanPath === "/admin") {
+          bootPage = "settings-general";
+        } else if (cleanPath === "/settings/models") {
+          bootPage = "settings-models";
+        } else if (cleanPath === "/settings/activity") {
+          bootPage = "settings-activity";
+        } else if (cleanPath === "/settings/people") {
+          bootPage = "settings-people";
+        } else if (
+          cleanPath === "/settings/boundaries" ||
+          cleanPath === "/settings/permissions"
+        ) {
+          bootPage = "settings-tabs";
+        } else if (
+          (segments[0] === "routines" ||
+            segments[0] === "skills" ||
+            segments[0] === "connections") &&
+          segments.length > 1
+        ) {
+          bootPage = "subpage";
+        } else if (segments[0] === "settings" && segments.length > 2) {
+          bootPage = "subpage";
+        }
+        root.dataset.bootPage = bootPage;
         root.dataset.bootRoute =
-          path === "/"
+          bootPage === "home"
             ? "home"
-            : path === "/bot" ||
-                path.startsWith("/bot/") ||
-                path.startsWith("/channel/") ||
-                path.startsWith("/group/") ||
-                path.startsWith("/start/") ||
-                path.startsWith("/s/")
+            : bootPage === "channel"
               ? "channel"
               : "workspace";
         // Settings and Admin draw their own 256px rail (SettingsSidebar / AdminSidebar), not AppSidebar.
-        const isRailRoute = path.startsWith("/settings") || path.startsWith("/admin");
+        const isRailRoute = cleanPath.startsWith("/settings") || cleanPath.startsWith("/admin");
         root.dataset.bootRail = isRailRoute ? "rail" : "app";
-        // Pages laid out at PageColumn's wide (72rem) measure rather than the 40rem Settings column.
-        if (path === "/admin" || path === "/admin/" || path === "/connections" || path === "/skills")
+        // Measure: wide (72rem) for Connections & Skills, full (100%) for Activity table.
+        if (bootPage === "connections" || bootPage === "skills") {
           root.dataset.bootWidth = "wide";
+        } else if (bootPage === "settings-activity") {
+          root.dataset.bootWidth = "full";
+        }
         let collapsed = /(?:^|;\s*)sidebar_state=false(?:;|$)/.test(document.cookie);
         let width = 340;
         try {
@@ -435,12 +488,34 @@
       html[data-boot-route="workspace"] #boot-shell .bs-page {
         display: flex;
       }
-      /* Wide pages (Admin overview, Connections, Skills): PageColumn's 72rem measure. */
+      /* Wide pages (Connections, Skills): PageColumn's 72rem measure. Full: Activity audit table. */
       html[data-boot-width="wide"] #boot-shell .bs-page {
         max-width: 1152px;
       }
+      html[data-boot-width="full"] #boot-shell .bs-page {
+        max-width: none;
+        padding-left: 16px;
+        padding-right: 16px;
+      }
       html[data-boot-route="workspace"] #boot-shell .bs-composer {
         display: none;
+      }
+      /* Back pill bar for detail / subpages (bot-profile, subpage). */
+      #boot-shell .bs-back {
+        display: none;
+        align-items: center;
+        height: 36px;
+        margin-bottom: 12px;
+      }
+      #boot-shell .bs-back b {
+        width: 72px;
+        height: 28px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="bot-profile"] #boot-shell .bs-back,
+      html[data-boot-page="subpage"] #boot-shell .bs-back {
+        display: flex;
       }
       #boot-shell .bs-page-head {
         display: flex;
@@ -455,19 +530,190 @@
         border-radius: 999px;
         background: var(--boot-fill);
       }
+      html[data-boot-page="bots"] #boot-shell .bs-page-head b,
+      html[data-boot-page="skills"] #boot-shell .bs-page-head b { width: 72px; }
+      html[data-boot-page="settings-general"] #boot-shell .bs-page-head b,
+      html[data-boot-page="settings-people"] #boot-shell .bs-page-head b,
+      html[data-boot-page="settings-activity"] #boot-shell .bs-page-head b { width: 88px; }
+      html[data-boot-page="settings-tabs"] #boot-shell .bs-page-head b { width: 184px; }
+      /* Trailing primary action pill: only pages with a top-right action button. */
       #boot-shell .bs-page-head s {
-        width: 102px;
-        height: 32px;
+        display: none;
+        width: 108px;
+        height: 34px;
         border-radius: 999px;
         background: var(--boot-fill);
         text-decoration: none;
       }
+      html[data-boot-page="bots"] #boot-shell .bs-page-head s,
+      html[data-boot-page="routines"] #boot-shell .bs-page-head s,
+      html[data-boot-page="skills"] #boot-shell .bs-page-head s,
+      html[data-boot-page="connections"] #boot-shell .bs-page-head s,
+      html[data-boot-page="memory"] #boot-shell .bs-page-head s {
+        display: block;
+      }
+      /* Optional 1-line subtitle under PageHeader. */
+      #boot-shell .bs-page-desc {
+        width: 220px;
+        max-width: 72%;
+        height: 11px;
+        margin-top: 8px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="bot-profile"] #boot-shell .bs-page-desc,
+      html[data-boot-page="settings-general"] #boot-shell .bs-page-desc,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-desc,
+      html[data-boot-page="settings-people"] #boot-shell .bs-page-desc,
+      html[data-boot-page="settings-tabs"] #boot-shell .bs-page-desc {
+        display: none;
+      }
+      /* SearchField pill (36px): Connections, Voice chats, People. */
+      #boot-shell .bs-search {
+        display: none;
+        width: 100%;
+        height: 36px;
+        margin-top: 20px;
+        border-radius: 999px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="connections"] #boot-shell .bs-search,
+      html[data-boot-page="voice-chats"] #boot-shell .bs-search,
+      html[data-boot-page="settings-people"] #boot-shell .bs-search {
+        display: block;
+      }
+      /* SegmentedTabs bar (34px / 40px): Routines, Skills, Memory, AI & Models, Boundaries, Activity. */
+      #boot-shell .bs-seg {
+        display: none;
+        width: 264px;
+        max-width: 100%;
+        height: 34px;
+        margin-top: 20px;
+        border-radius: 999px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="skills"] #boot-shell .bs-seg { height: 40px; width: 280px; }
+      html[data-boot-page="routines"] #boot-shell .bs-seg,
+      html[data-boot-page="skills"] #boot-shell .bs-seg,
+      html[data-boot-page="memory"] #boot-shell .bs-seg,
+      html[data-boot-page="settings-models"] #boot-shell .bs-seg,
+      html[data-boot-page="settings-tabs"] #boot-shell .bs-seg,
+      html[data-boot-page="settings-activity"] #boot-shell .bs-seg {
+        display: block;
+      }
+      /* BotProfile hero card: 56px orb + 2 lines + trailing pill. */
+      #boot-shell .bs-hero-card {
+        display: none;
+        align-items: center;
+        gap: 14px;
+        margin-top: 20px;
+        padding: 16px;
+        border-radius: 22px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="bot-profile"] #boot-shell .bs-hero-card {
+        display: flex;
+      }
+      #boot-shell .bs-hero-card i {
+        width: 56px;
+        height: 56px;
+        flex: none;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-hero-card em {
+        width: 82px;
+        height: 32px;
+        flex: none;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      /* Connections 2-col card grid (60px tiles). */
+      #boot-shell .bs-grid {
+        display: none;
+        grid-template-columns: 1fr;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      html[data-boot-page="connections"] #boot-shell .bs-grid {
+        display: grid;
+      }
+      #boot-shell .bs-grid-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 62px;
+        padding: 0 14px;
+        border-radius: 14px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-grid-card i {
+        width: 34px;
+        height: 34px;
+        flex: none;
+        border-radius: 9px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-grid-card em {
+        width: 60px;
+        height: 22px;
+        flex: none;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      /* Activity full-width table skeleton. */
+      #boot-shell .bs-table {
+        display: none;
+        flex-direction: column;
+        margin-top: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+        overflow: hidden;
+      }
+      html[data-boot-page="settings-activity"] #boot-shell .bs-table {
+        display: flex;
+      }
+      #boot-shell .bs-table-head {
+        height: 36px;
+        border-bottom: 1px solid var(--boot-line);
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-table-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        height: 48px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--boot-line);
+      }
+      #boot-shell .bs-table-row:last-child { border-bottom: 0; }
+      #boot-shell .bs-table-row b {
+        height: 10px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-table-row b:nth-child(1) { width: 18%; }
+      #boot-shell .bs-table-row b:nth-child(2) { width: 32%; }
+      #boot-shell .bs-table-row b:nth-child(3) { width: 20%; }
+      #boot-shell .bs-table-row b:nth-child(4) { width: 12%; margin-left: auto; }
       #boot-shell .bs-page-sec {
         width: 112px;
         height: 12px;
-        margin-top: 28px;
+        margin-top: 24px;
         border-radius: 999px;
         background: var(--boot-fill);
+      }
+      html[data-boot-page="connections"] #boot-shell .bs-page-sec,
+      html[data-boot-page="settings-activity"] #boot-shell .bs-page-sec,
+      html[data-boot-page="routines"] #boot-shell .bs-page-sec,
+      html[data-boot-page="memory"] #boot-shell .bs-page-sec,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-sec {
+        display: none;
       }
       #boot-shell .bs-page-card {
         margin-top: 12px;
@@ -476,6 +722,10 @@
         background: var(--boot-fill);
         overflow: hidden;
       }
+      html[data-boot-page="connections"] #boot-shell .bs-page-card,
+      html[data-boot-page="settings-activity"] #boot-shell .bs-page-card {
+        display: none;
+      }
       #boot-shell .bs-page-row {
         position: relative;
         display: flex;
@@ -483,6 +733,30 @@
         gap: 12px;
         height: 54px;
         padding: 0 14px;
+      }
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-row,
+      html[data-boot-page="voice-chats"] #boot-shell .bs-page-row {
+        height: 60px;
+      }
+      /* Extra rows 4-6 only for taller lists (bots, voice-chats, settings-people, settings-models). */
+      #boot-shell .bs-page-row.bs-extra-4,
+      #boot-shell .bs-page-row.bs-extra-5,
+      #boot-shell .bs-page-row.bs-extra-6 {
+        display: none;
+      }
+      html[data-boot-page="bots"] #boot-shell .bs-page-row.bs-extra-4,
+      html[data-boot-page="voice-chats"] #boot-shell .bs-page-row.bs-extra-4,
+      html[data-boot-page="memory"] #boot-shell .bs-page-row.bs-extra-4,
+      html[data-boot-page="settings-people"] #boot-shell .bs-page-row.bs-extra-4,
+      html[data-boot-page="settings-people"] #boot-shell .bs-page-row.bs-extra-5,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-row.bs-extra-4,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-row.bs-extra-5,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-row.bs-extra-6 {
+        display: flex;
+      }
+      /* Settings General: 2 rows in About You + 2nd Appearance card. */
+      html[data-boot-page="settings-general"] #boot-shell .bs-page-row:nth-of-type(3) {
+        display: none;
       }
       #boot-shell .bs-page-row + .bs-page-row::before {
         content: "";
@@ -493,11 +767,61 @@
         height: 1px;
         background: var(--boot-line);
       }
+      html[data-boot-page="memory"] #boot-shell .bs-page-row + .bs-page-row::before {
+        left: 14px;
+      }
       #boot-shell .bs-page-row i {
         width: 26px;
         height: 26px;
         flex: none;
         border-radius: 8px;
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="bots"] #boot-shell .bs-page-row i,
+      html[data-boot-page="voice-chats"] #boot-shell .bs-page-row i,
+      html[data-boot-page="settings-people"] #boot-shell .bs-page-row i {
+        width: 32px;
+        height: 32px;
+        border-radius: 999px;
+      }
+      html[data-boot-page="memory"] #boot-shell .bs-page-row i {
+        display: none;
+      }
+      #boot-shell .bs-page-row em {
+        display: none;
+        width: 58px;
+        height: 22px;
+        flex: none;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      html[data-boot-page="routines"] #boot-shell .bs-page-row em,
+      html[data-boot-page="voice-chats"] #boot-shell .bs-page-row em,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-row em {
+        display: block;
+      }
+      html[data-boot-page="memory"] #boot-shell .bs-page-row em {
+        display: block;
+        width: 36px;
+        height: 20px;
+      }
+      /* Settings General Appearance section (2nd section). */
+      #boot-shell .bs-general-extra {
+        display: none;
+        flex-direction: column;
+      }
+      html[data-boot-page="settings-general"] #boot-shell .bs-general-extra {
+        display: flex;
+      }
+      #boot-shell .bs-swatches {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        padding: 12px 14px 14px;
+      }
+      #boot-shell .bs-swatches i {
+        height: 44px;
+        border-radius: 10px;
         background: var(--boot-fill);
       }
       #boot-shell .bs-page-row .bs-lines b {
@@ -616,6 +940,9 @@
         #boot-shell .bs-page {
           padding: 36px 32px 24px;
         }
+        #boot-shell .bs-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
         html[data-boot-sidebar="collapsed"] #boot-shell .bs-page {
           padding-top: 76px;
         }
@@ -680,12 +1007,43 @@
       </div>
       <div class="bs-main">
         <div class="bs-page">
+          <div class="bs-back"><b></b></div>
           <div class="bs-page-head"><b></b><s></s></div>
+          <div class="bs-page-desc"></div>
+          <div class="bs-search"></div>
+          <div class="bs-seg"></div>
+          <div class="bs-hero-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+          <div class="bs-grid">
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-grid-card"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+          </div>
+          <div class="bs-table">
+            <div class="bs-table-head"></div>
+            <div class="bs-table-row"><b></b><b></b><b></b><b></b></div>
+            <div class="bs-table-row"><b></b><b></b><b></b><b></b></div>
+            <div class="bs-table-row"><b></b><b></b><b></b><b></b></div>
+            <div class="bs-table-row"><b></b><b></b><b></b><b></b></div>
+            <div class="bs-table-row"><b></b><b></b><b></b><b></b></div>
+          </div>
           <div class="bs-page-sec"></div>
           <div class="bs-page-card">
-            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
-            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
-            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-page-row bs-extra-4"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-page-row bs-extra-5"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+            <div class="bs-page-row bs-extra-6"><i></i><div class="bs-lines"><b></b><s></s></div><em></em></div>
+          </div>
+          <div class="bs-general-extra">
+            <div class="bs-page-sec"></div>
+            <div class="bs-page-card">
+              <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+              <div class="bs-swatches"><i></i><i></i><i></i></div>
+            </div>
           </div>
         </div>
         <div class="bs-hero-title"></div>

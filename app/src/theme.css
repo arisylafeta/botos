@@ -100,6 +100,7 @@ body {
   position: relative;
   min-width: 20rem;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--background);
   color: var(--foreground);
   /*
