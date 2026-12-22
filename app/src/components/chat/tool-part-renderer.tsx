@@ -43,6 +43,7 @@ import type {
   SubmitToolOutputResult,
 } from "@/lib/chat/types";
 import { sentFileOf } from "@/lib/computers/sent-file";
+import { GeneratedImageCard } from "./generated-image-card";
 import { SandboxedHtmlFrame } from "./sandboxed-html-frame";
 import { VaultSecretCard } from "./vault-secret-card";
 
@@ -148,6 +149,7 @@ const GALLERY_TOOLS = new Set([
 ]);
 const INLINE_TOOLS = new Set([
   "generateSandboxedUi",
+  "generate_image",
   "computer_run_command",
   "computer_send_file",
   "message_bot",
@@ -642,6 +644,11 @@ export function ToolPartRenderer({
   if (toolName === "computer_send_file") {
     const sent = sentFileOf(part.output);
     if (sent) return <SentFileCard file={sent} />;
+  }
+
+  // Built-in image generation & reference editing -> GeneratedImageCard.
+  if (toolName === "generate_image") {
+    return <GeneratedImageCard part={part} />;
   }
 
   // Bot-to-bot handoff -> compact inline status row/pill with link to the target Bot's chat.

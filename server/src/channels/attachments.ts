@@ -25,6 +25,7 @@ import {
   attachments,
   channelMemberships,
   channels,
+  groupBotThreads,
   intelligenceChannelMappings,
 } from "../db/schema";
 import { sniffMimeType } from "./attachment-mime";
@@ -751,6 +752,183 @@ export async function cloneAttachmentsToChannel(
     }
     return cloned;
   });
+}
+
+export type GeneratedAttachment = {
+  id: string;
+  url: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+};
+
+const GENERATED_IMAGE_MIME_ALLOWLIST = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+function sanitizeGeneratedFilename(raw: string, mimeType: string): string {
+  const ext =
+    mimeType === "image/jpeg"
+      ? ".jpg"
+      : mimeType === "image/webp"
+        ? ".webp"
+        : ".png";
+  const base = Array.from(raw.replace(/[/\\]/g, "_"))
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join("")
+    .trim()
+    .slice(0, 120);
+  if (!base) return `generated-image${ext}`;
+  const withoutExt = base.replace(/\.[a-z0-9]+$/i, "");
+  return `${withoutExt || "generated-image"}${ext}`;
+}
+
+/**
+ * Persists a server-generated image as a committed attachment (`attachedAt = now()`).
+ *
+ * Fail-closed invariants:
+ * - Enforces non-empty bytes and `bytes.byteLength <= MAX_IMAGE_BYTES`.
+ * - Sniffs MIME strictly from magic bytes (`sniffMimeType(bytes, "")`) and allows ONLY
+ *   `image/png`, `image/jpeg`, or `image/webp`.
+ * - Resolves `targetChannelId` from explicit `channelId` or mapped direct (`intelligence_channel_mappings`)
+ *   / group (`group_bot_threads`) channel for `threadId`, verifying BOTH a live channel
+ *   (`channels.deletedAt IS NULL`) AND live `channelMemberships` for `actorId`. Fails closed if
+ *   no live member channel exists.
+ */
+export async function saveGeneratedAttachment(
+  database: Database,
+  input: {
+    actorId: string;
+    threadId: string;
+    channelId?: string;
+    filename: string;
+    bytes: Uint8Array;
+  },
+): Promise<GeneratedAttachment> {
+  if (input.bytes.byteLength === 0) {
+    throw new Error("Generated image is empty.");
+  }
+  if (input.bytes.byteLength > MAX_IMAGE_BYTES) {
+    throw new Error(
+      `Generated image exceeds the ${megabytes(MAX_IMAGE_BYTES)} image limit.`,
+    );
+  }
+
+  const mimeType = sniffMimeType(input.bytes, "");
+  if (!GENERATED_IMAGE_MIME_ALLOWLIST.has(mimeType)) {
+    throw new Error(
+      `Unsupported generated image type (${mimeType}). Only PNG, JPEG, and WebP are allowed.`,
+    );
+  }
+
+  const safeName = sanitizeGeneratedFilename(input.filename, mimeType);
+
+  let targetChannelId: string | null = null;
+
+  if (input.channelId) {
+    const [verified] = await database
+      .select({ channelId: channels.id })
+      .from(channels)
+      .innerJoin(
+        channelMemberships,
+        and(
+          eq(channelMemberships.channelId, channels.id),
+          eq(channelMemberships.userId, input.actorId),
+        ),
+      )
+      .where(and(eq(channels.id, input.channelId), isNull(channels.deletedAt)))
+      .limit(1);
+    targetChannelId = verified?.channelId ?? null;
+  } else {
+    const [direct] = await database
+      .select({ channelId: intelligenceChannelMappings.channelId })
+      .from(intelligenceChannelMappings)
+      .innerJoin(
+        channels,
+        and(
+          eq(channels.id, intelligenceChannelMappings.channelId),
+          isNull(channels.deletedAt),
+        ),
+      )
+      .innerJoin(
+        channelMemberships,
+        and(
+          eq(
+            channelMemberships.channelId,
+            intelligenceChannelMappings.channelId,
+          ),
+          eq(channelMemberships.userId, input.actorId),
+        ),
+      )
+      .where(eq(intelligenceChannelMappings.threadId, input.threadId))
+      .limit(1);
+
+    if (direct) {
+      targetChannelId = direct.channelId;
+    } else {
+      const [group] = await database
+        .select({ channelId: groupBotThreads.channelId })
+        .from(groupBotThreads)
+        .innerJoin(
+          channels,
+          and(
+            eq(channels.id, groupBotThreads.channelId),
+            isNull(channels.deletedAt),
+          ),
+        )
+        .innerJoin(
+          channelMemberships,
+          and(
+            eq(channelMemberships.channelId, groupBotThreads.channelId),
+            eq(channelMemberships.userId, input.actorId),
+          ),
+        )
+        .where(eq(groupBotThreads.threadId, input.threadId))
+        .limit(1);
+      targetChannelId = group?.channelId ?? null;
+    }
+  }
+
+  if (!targetChannelId) {
+    throw new Error(
+      "Cannot save generated image: actor is not a member of a live channel for this conversation.",
+    );
+  }
+
+  const [inserted] = await database
+    .insert(attachments)
+    .values({
+      channelId: targetChannelId,
+      uploadedBy: input.actorId,
+      name: safeName,
+      mimeType,
+      sizeBytes: input.bytes.byteLength,
+      bytes: Buffer.from(input.bytes),
+      attachedAt: new Date(),
+    })
+    .returning({
+      id: attachments.id,
+      name: attachments.name,
+      mimeType: attachments.mimeType,
+      sizeBytes: attachments.sizeBytes,
+    });
+
+  if (!inserted) {
+    throw new Error("Failed to persist generated image attachment.");
+  }
+
+  return {
+    id: inserted.id,
+    url: attachmentUrl(inserted.id),
+    name: inserted.name,
+    mimeType: inserted.mimeType,
+    sizeBytes: inserted.sizeBytes,
+  };
 }
 
 /** The columns `POST /:channelId/attachments` hands back on success. */

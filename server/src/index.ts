@@ -2,6 +2,10 @@ import { join } from "node:path";
 import type { AbstractAgent, Message } from "@ag-ui/client";
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
+import {
+  type ImageProviderId,
+  PROVIDER_REGISTRY,
+} from "@openbot/shared/provider-registry";
 import { workOwner } from "@openbot/shared/work-owner";
 import {
   type HeadlessTool,
@@ -173,9 +177,12 @@ import {
   createCredentialAdminService,
   createCredentialStore,
   resolveModelApiKey,
+  resolveVaultProviderApiKey,
 } from "./credentials";
 import { applyMigrations } from "./db/apply-migrations";
 import { createDatabase } from "./db/client";
+import { resolveImageProvider } from "./media/image-provider";
+import { createGenerateImageToolForTurn } from "./media/image-tool";
 import {
   brokeredConnections,
   channelAgents,
@@ -1645,6 +1652,32 @@ const resolveRuntimeModelApiKey = () =>
     environment: process.env,
   });
 
+/** Looks up a live Vault secret for any image-capable provider (`google`, `xai`, `openai`, `fal`, `custom`). */
+const lookupImageProviderSecret = async (
+  provider: ImageProviderId,
+): Promise<string | null> => {
+  const keyId = PROVIDER_REGISTRY[provider].vaultKeyId;
+  const direct = await resolveVaultProviderApiKey({
+    encryptionKey: config.keyEncryptionKey,
+    reader: credentialStore,
+    provider,
+    keyId,
+  }).catch(() => null);
+  if (direct) return direct;
+  if (
+    provider === "openai" &&
+    tenantPackage.model.credentialSecretRef !== keyId
+  ) {
+    return resolveVaultProviderApiKey({
+      encryptionKey: config.keyEncryptionKey,
+      reader: credentialStore,
+      provider: "openai",
+      keyId: tenantPackage.model.credentialSecretRef,
+    }).catch(() => null);
+  }
+  return null;
+};
+
 /**
  * The models a person may pick for a Bot's run, and how hard each can think, asked of whatever
  * serves the model: the provider, the gateway in OPENAI_BASE_URL, or a signed-in plan's own listing.
@@ -2322,6 +2355,21 @@ const actorAgentResolver = createActorAgentResolver({
     ? { loadPersonalMemoryForActor: memoryRuntime.loadForActor }
     : {}),
   recordToolLimitRefusalForActor: toolLimitRecorder(bootAuditStore),
+  turnToolsForActor: (actorId) => async (_botId, input) => {
+    const provider = await resolveImageProvider({
+      env: process.env,
+      lookupSecret: lookupImageProviderSecret,
+    }).catch(() => null);
+    if (!provider) return [];
+    return [
+      createGenerateImageToolForTurn({
+        db: database,
+        actorId,
+        threadId: input.threadId,
+        provider,
+      }),
+    ];
+  },
 });
 
 const copilotRuntime = {
