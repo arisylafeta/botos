@@ -1,10 +1,13 @@
-import { IconUpload } from "@tabler/icons-react";
+import { IconLayoutSidebarRight, IconUpload } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
+import { useCallback, useRef } from "react";
 import { z } from "zod";
 import { AgentProfile } from "@/components/agents/agent-profile";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
+import { ArtifactPane } from "@/components/artifacts/artifact-pane";
+import type { SendToChannelFn } from "@/components/artifacts/widget-bridge";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
@@ -12,14 +15,18 @@ import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationActions } from "@/components/channels/conversation-actions";
 import { ConversationHeader } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
-import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { GlassIconButton, ShimmerBar } from "@/components/liquid";
+import {
+  GlassIconButton,
+  SecondaryGlassButton,
+  ShimmerBar,
+} from "@/components/liquid";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { TaskDetails } from "@/components/tasks/task-details";
 import { toast } from "@/components/ui/toast";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
@@ -42,6 +49,8 @@ const chatSearchSchema = z.object({
   watch: z.boolean().optional(),
   /** Opens a task's details (who ran it, what it read and made) in the shared detail pane. */
   details: z.boolean().optional(),
+  /** Opens a workspace artifact tab in the unified Artifact Pane. */
+  artifact: z.string().min(1).optional(),
 });
 
 const HEADING_ENTRANCE_SECONDS = 0.14;
@@ -51,6 +60,10 @@ const HEADING_ENTRANCE_SECONDS = 0.14;
  * browsing and roughly what, and the full-size view (one click on the picture) is where the page is read.
  */
 const SCREEN_PANEL_WIDTH = 360;
+const ARTIFACT_PANEL_DEFAULT_WIDTH = 520;
+const ARTIFACT_PANEL_MIN_WIDTH = 380;
+const ARTIFACT_PANEL_MAX_WIDTH = 820;
+const ARTIFACT_PANEL_WIDTH_STORAGE_KEY = "supabots.artifactPane.width";
 
 export const Route = createFileRoute("/_authed/_app/channel/$channelId")({
   validateSearch: chatSearchSchema,
@@ -59,8 +72,12 @@ export const Route = createFileRoute("/_authed/_app/channel/$channelId")({
 
 function RouteComponent() {
   const { channelId } = Route.useParams();
-  const { settings, watch, details } = Route.useSearch();
+  const { settings, watch, details, artifact } = Route.useSearch();
   const channel = useQuery(channelQueryOptions(channelId));
+  const pinnedArtifactsQuery = useQuery(
+    channelArtifactsQueryOptions(channelId),
+  );
+  const pinnedArtifacts = pinnedArtifactsQuery.data ?? [];
   /*
    * While the conversation's own read is on its way, it is named from the sidebar's list when the
    * list has it: for as long as OpenBot can't be reached that read waits, and the header stayed bare.
@@ -81,6 +98,9 @@ function RouteComponent() {
   const isSettingsOpen = settings === true;
   const prefersReducedMotion = useReducedMotion();
   const isWatching = watch === true;
+  const activeArtifactId = artifact ?? null;
+  const isArtifactOpen = activeArtifactId !== null;
+  const isArtifactPaneOpen = isArtifactOpen || isWatching;
   // A task's own conversation: its details open beside it.
   const { data: task } = useQuery({
     ...taskListQueryOptions(),
@@ -94,18 +114,48 @@ function RouteComponent() {
     ? agents.data?.find((profile) => profile.id === agentId)
     : undefined;
 
+  // Channel-bound sender for `supabots.send()` — strictly tied to this open channel's live chat.
+  const channelSendRef = useRef<{
+    channelId: string;
+    send: (text: string) => Promise<void>;
+  } | null>(null);
+  const registerChannelSend = useCallback(
+    (sendFn: ((text: string) => Promise<void>) | null) => {
+      channelSendRef.current = sendFn ? { channelId, send: sendFn } : null;
+    },
+    [channelId],
+  );
+  const sendToCurrentChannel = useCallback<SendToChannelFn>(
+    async (targetChannelId, formattedMessage) => {
+      const bound = channelSendRef.current;
+      if (
+        !bound ||
+        bound.channelId !== channelId ||
+        targetChannelId !== channelId
+      ) {
+        throw new Error(
+          "supabots.send() is only available inside an open channel.",
+        );
+      }
+      await bound.send(formattedMessage);
+    },
+    [channelId],
+  );
+
   useMarkOpenChannelRead(channelId);
 
-  // Browser activity may auto-open the screen once per run unless this run was dismissed.
+  // Browser activity may auto-open the screen once per run unless this run was dismissed or an artifact/settings pane is open.
   const autoWatch = useAutoWatchScreen({
     botId: agentId,
     watching: isWatching,
-    busy: isSettingsOpen,
+    busy: isSettingsOpen || isArtifactOpen,
     open: () =>
       navigate({
         search: (previous) => ({
           ...previous,
           settings: undefined,
+          details: undefined,
+          artifact: undefined,
           watch: true,
         }),
       }),
@@ -116,42 +166,88 @@ function RouteComponent() {
   // A command in the chat clicked opens the Computer on its terminal.
   useOpenComputerOnRequest(agentId, () => show("watch"));
 
-  // Settings, watch and a task's details share one pane; opening one clears the others' URL flags.
-  const show = (next: "settings" | "watch" | "details" | null) => {
-    // Dismissal applies only to the current browser-activity run.
-    if (next !== "watch" && isWatching) autoWatch.dismiss();
-    return navigate({
-      search: (previous) => ({
-        ...previous,
-        settings: next === "settings" ? true : undefined,
-        watch: next === "watch" ? true : undefined,
-        details: next === "details" ? true : undefined,
-      }),
-    });
-  };
+  // Settings, watch, task details, and artifacts share one pane; opening one clears the others' URL flags.
+  const show = useCallback(
+    (next: "settings" | "watch" | "details" | null) => {
+      // Dismissal applies only to the current browser-activity run.
+      if (next !== "watch" && isWatching) autoWatch.dismiss();
+      return navigate({
+        search: (previous) => ({
+          ...previous,
+          settings: next === "settings" ? true : undefined,
+          watch: next === "watch" ? true : undefined,
+          details: next === "details" ? true : undefined,
+          artifact: undefined,
+        }),
+      });
+    },
+    [autoWatch, isWatching, navigate],
+  );
+
+  const openArtifact = useCallback(
+    (artifactId: string) => {
+      if (isWatching) autoWatch.dismiss();
+      return navigate({
+        search: (previous) => ({
+          ...previous,
+          settings: undefined,
+          watch: undefined,
+          details: undefined,
+          artifact: artifactId,
+        }),
+      });
+    },
+    [autoWatch, isWatching, navigate],
+  );
+
+  const canOpenPane = isArtifactOpen
+    ? true
+    : (isSettingsOpen || isWatching || isShowingDetails) &&
+      agentId !== undefined;
 
   return (
     <DetailPanel
+      accessibleTitle={isArtifactOpen ? "Artifacts" : "Computer"}
+      detailWidth={
+        isArtifactOpen
+          ? ARTIFACT_PANEL_DEFAULT_WIDTH
+          : isWatching
+            ? SCREEN_PANEL_WIDTH
+            : undefined
+      }
+      fillHeight={isArtifactPaneOpen}
+      hideHeader={isArtifactPaneOpen}
+      maxWidth={ARTIFACT_PANEL_MAX_WIDTH}
+      minWidth={ARTIFACT_PANEL_MIN_WIDTH}
       onClose={() => show(null)}
-      open={
-        (isSettingsOpen || isWatching || isShowingDetails) &&
-        agentId !== undefined
-      }
-      detailWidth={isWatching ? SCREEN_PANEL_WIDTH : undefined}
-      title={
-        isWatching ? "Computer" : isShowingDetails ? "Task details" : undefined
-      }
+      open={canOpenPane}
+      resizable={isArtifactOpen}
+      storageKey={isArtifactOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined}
+      title={isShowingDetails ? "Task details" : undefined}
       waiting={
         channel.data ? (
           <ConversationApprovals threadId={channel.data.threadId} />
         ) : null
       }
       detail={
-        agentId === undefined ? null : isShowingDetails && task ? (
+        isArtifactPaneOpen ? (
+          <ArtifactPane
+            activeTab={
+              activeArtifactId
+                ? { kind: "artifact", artifactId: activeArtifactId }
+                : { kind: "computer" }
+            }
+            agentId={agentId}
+            channelId={channelId}
+            channelName={channel.data?.name}
+            onClose={() => show(null)}
+            onSelectArtifact={openArtifact}
+            onSelectComputer={() => show("watch")}
+            pinnedArtifacts={pinnedArtifacts}
+            sendToChannel={sendToCurrentChannel}
+          />
+        ) : agentId === undefined ? null : isShowingDetails && task ? (
           <TaskDetails task={task} />
-        ) : isWatching ? (
-          // Manual watch remains active even when there is no current browser action.
-          <ComputerViewPanel agentId={agentId} name={channel?.data?.name} />
         ) : (
           <AgentProfile
             agentId={agentId}
@@ -189,21 +285,50 @@ function RouteComponent() {
         }
         pillPressed={isSettingsOpen}
         actions={
-          <GlassIconButton
-            aria-label="Share conversation"
-            icon={<IconUpload className="size-4" stroke={1.75} />}
-            onClick={() => {
-              const url = window.location.href;
-              if (navigator.clipboard?.writeText) {
-                void navigator.clipboard.writeText(url).then(() => {
-                  toast.add({
-                    title: "Link copied",
-                    type: "success",
+          <>
+            {pinnedArtifacts.length > 0 ? (
+              <SecondaryGlassButton
+                aria-label={
+                  isArtifactPaneOpen
+                    ? "Close Artifact Pane"
+                    : `Open Artifact Pane (${pinnedArtifacts.length})`
+                }
+                aria-pressed={isArtifactPaneOpen}
+                className="h-8 gap-1.5 px-2.5 text-xs tabular-nums"
+                onClick={() => {
+                  if (isArtifactPaneOpen) {
+                    void show(null);
+                  } else {
+                    const first = pinnedArtifacts[0];
+                    if (first) void openArtifact(first.id);
+                  }
+                }}
+                size="sm"
+              >
+                <IconLayoutSidebarRight
+                  aria-hidden="true"
+                  className="size-3.5"
+                  stroke={1.75}
+                />
+                <span>{pinnedArtifacts.length}</span>
+              </SecondaryGlassButton>
+            ) : null}
+            <GlassIconButton
+              aria-label="Share conversation"
+              icon={<IconUpload className="size-4" stroke={1.75} />}
+              onClick={() => {
+                const url = window.location.href;
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(url).then(() => {
+                    toast.add({
+                      title: "Link copied",
+                      type: "success",
+                    });
                   });
-                });
-              }
-            }}
-          />
+                }
+              }}
+            />
+          </>
         }
       >
         {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
@@ -251,6 +376,9 @@ function RouteComponent() {
         channelId={channelId}
         listedAgentId={named?.agentIds[0]}
         isPending={channel.isPending}
+        onArtifactCreated={openArtifact}
+        onOpenArtifact={openArtifact}
+        onRegisterSend={registerChannelSend}
         waitingForOpenBot={lost}
         failure={
           channel.error
@@ -282,6 +410,9 @@ function ChannelBody({
   failure,
   onRetry,
   retrying,
+  onOpenArtifact,
+  onArtifactCreated,
+  onRegisterSend,
 }: {
   /** The conversation's id from the URL, known before its read lands. */
   channelId: string;
@@ -296,6 +427,9 @@ function ChannelBody({
   /** Asks again; not given where asking again cannot help. */
   onRetry?: () => void;
   retrying: boolean;
+  onOpenArtifact?: (artifactId: string) => void;
+  onArtifactCreated?: (artifactId: string) => void;
+  onRegisterSend?: (sendFn: ((text: string) => Promise<void>) | null) => void;
 }) {
   if (isPending) {
     // While OpenBot can't be reached the wait has no end in sight, and the line above already says why.
@@ -336,6 +470,9 @@ function ChannelBody({
     <ChannelChat
       channel={channel}
       key={channel.id}
+      onArtifactCreated={onArtifactCreated}
+      onOpenArtifact={onOpenArtifact}
+      onRegisterSend={onRegisterSend}
       runtimeAgentId={runtimeAgentId}
     />
   );

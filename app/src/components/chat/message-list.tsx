@@ -47,6 +47,7 @@ export type MessageListProps = {
   onSubmitToolOutput?: (
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
+  onOpenArtifact?: (artifactId: string) => void;
 };
 
 type ChatPart = BotChatMessage["parts"][number];
@@ -166,6 +167,7 @@ function AssistantParts({
   computerId,
   botOf,
   onSubmitToolOutput,
+  onOpenArtifact,
 }: {
   message: BotChatMessage;
   /** This is the reply being streamed right now. */
@@ -174,12 +176,14 @@ function AssistantParts({
   computerId?: string;
   botOf?: MessageListProps["botOf"];
   onSubmitToolOutput?: MessageListProps["onSubmitToolOutput"];
+  onOpenArtifact?: MessageListProps["onOpenArtifact"];
 }) {
   const renderTool = (part: ToolPart) => (
     <ToolPartRenderer
       botOf={botOf}
       computerId={computerId}
       key={part.toolCallId}
+      onOpenArtifact={onOpenArtifact}
       onSubmitToolOutput={onSubmitToolOutput}
       part={part}
       runId={runId}
@@ -276,6 +280,7 @@ export function MessageList({
   workingExtra,
   error,
   onSubmitToolOutput,
+  onOpenArtifact,
 }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -483,6 +488,7 @@ export function MessageList({
                   computerId={computerId}
                   live={isStreaming && isLast}
                   message={message}
+                  onOpenArtifact={onOpenArtifact}
                   onSubmitToolOutput={onSubmitToolOutput}
                   runId={runId}
                 />

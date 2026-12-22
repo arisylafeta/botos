@@ -2,6 +2,7 @@
 
 export * from "./admin";
 export * from "./approvals";
+export * from "./artifacts";
 export * from "./chat";
 export * from "./components";
 export * from "./computer";

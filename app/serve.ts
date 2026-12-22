@@ -31,6 +31,7 @@ const VOICE_CALLS = new RegExp(
 const VOICE_SESSIONS = new RegExp(
   `^${ORGANIZATION}/conversations/[^/]+/voice-sessions$`,
 );
+const ARTIFACT_EVENTS = /^\/api\/artifacts\/[^/]+\/events$/;
 const DIST = join(import.meta.dir, "dist");
 const appPort = listenPort(process.env.APP_PORT, 3010);
 if (!appPort.ok) {
@@ -80,6 +81,8 @@ const IMMUTABLE_CACHE_HEADERS = {
 };
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-cache",
+  // Restrict embedded iframes (including sandboxed artifact widgets) to same-origin routes.
+  "Content-Security-Policy": "frame-src 'self'",
 };
 
 /** Cache headers for static files: immutable for hashed `/assets/*`, no-cache for `index.html`. */
@@ -260,10 +263,11 @@ if (import.meta.main) {
         const voiceCall = VOICE_CALLS.test(url.pathname);
         const liveVoiceCall = url.pathname === "/api/voice/live/calls";
         const liveVoiceEvents = url.pathname === "/api/voice/live/events";
+        const artifactEvents = ARTIFACT_EVENTS.test(url.pathname);
         if (dictation) server.timeout(request, DICTATION_HTTP_IDLE_SECONDS);
         if (voiceCall || VOICE_SESSIONS.test(url.pathname) || liveVoiceCall)
           server.timeout(request, 30);
-        if (liveVoiceEvents) server.timeout(request, 0);
+        if (liveVoiceEvents || artifactEvents) server.timeout(request, 0);
 
         if (isApiCall(url.pathname)) {
           const target = SERVER + url.pathname + url.search;
@@ -298,7 +302,11 @@ if (import.meta.main) {
             headers: request.headers,
             body: request.body,
             redirect: "manual",
-            ...(dictation || voiceCall || liveVoiceCall || liveVoiceEvents
+            ...(dictation ||
+            voiceCall ||
+            liveVoiceCall ||
+            liveVoiceEvents ||
+            artifactEvents
               ? { signal: request.signal }
               : {}),
             // @ts-expect-error duplex is required by fetch for a streamed body and is not yet typed.

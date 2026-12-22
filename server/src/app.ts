@@ -34,6 +34,11 @@ import { createApprovalRuleDraftRoutes } from "./approvals/rule-translate";
 import type { RuleVocabulary } from "./approvals/rule-vocabulary";
 import type { ApprovalService } from "./approvals/service";
 import {
+  type ArtifactEventHub,
+  type ArtifactStore,
+  createArtifactRoutes,
+} from "./artifacts";
+import {
   type AuditEvent,
   type AuditEventType,
   type AuditInitiator,
@@ -576,6 +581,13 @@ export function createApp(
      */
     chat?: Omit<ChatRouteDeps, "requireUser">;
     /**
+     * Workspace artifacts, multi-collection CRM records, signed frame route, and SSE (`/api/artifacts/*`).
+     */
+    artifacts?: {
+      store: ArtifactStore;
+      events: ArtifactEventHub;
+    };
+    /**
      * Workspace-level AI & Media settings (`/api/media/settings`). Absent leaves routes unmounted.
      */
     mediaSettings?: MediaSettingsStore;
@@ -893,6 +905,17 @@ export function createApp(
       createChatRoutes({
         ...coworker.chat,
         requireUser,
+      }),
+    );
+  }
+  if (coworker?.artifacts) {
+    app.route(
+      "/api/artifacts",
+      createArtifactRoutes({
+        requireUser,
+        store: coworker.artifacts.store,
+        events: coworker.artifacts.events,
+        frameSigningSecret: config.auth?.secret ?? config.keyEncryptionKey,
       }),
     );
   }
@@ -2457,12 +2480,27 @@ export function createApp(
    */
   if (config.appDistDir) {
     const root = config.appDistDir;
-    // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys.
+    const appendFrameSrcSelf = (existing: string | null): string => {
+      if (!existing?.trim()) return "frame-src 'self'";
+      if (/\bframe-src\b/i.test(existing)) return existing;
+      return `${existing.trim().replace(/;\s*$/, "")}; frame-src 'self'`;
+    };
+    // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys,
+    // and lock the app shell's iframe targets to same-origin (`frame-src 'self'`) so sandboxed
+    // artifact widgets cannot self-navigate to external origins.
     app.use("/*", async (context, next) => {
       await next();
       const path = context.req.path;
       if (path === "/" || path === "/index.html" || path === "/sw.js") {
         context.header("cache-control", "no-cache, no-store, must-revalidate");
+      }
+      if (path === "/" || path === "/index.html") {
+        context.header(
+          "content-security-policy",
+          appendFrameSrcSelf(
+            context.res.headers.get("content-security-policy"),
+          ),
+        );
       }
     });
     app.use("/*", serveStatic({ root }));
@@ -2491,6 +2529,7 @@ export function createApp(
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-cache, no-store, must-revalidate",
+          "content-security-policy": "frame-src 'self'",
         },
       });
     });

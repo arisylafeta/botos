@@ -6,6 +6,10 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { ConversationAllowances } from "@/components/approvals/conversation-allowances";
+import {
+  createdArtifactFromToolPart,
+  editedArtifactFromToolPart,
+} from "@/components/artifacts/artifact-chat-card";
 import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
 import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { Composer, type ComposerDraft } from "@/components/channels/composer";
@@ -19,6 +23,7 @@ import {
 } from "@/components/chat/message-list";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { artifactKeys } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import {
   recordChannelActivityMutationOptions,
@@ -44,6 +49,12 @@ import "./chat-liquid.css";
 export type ChannelChatProps = {
   channel: AgentChannel;
   runtimeAgentId: string;
+  /** Opens or focuses a workspace artifact in the Artifact Pane. */
+  onOpenArtifact?: (artifactId: string) => void;
+  /** Called once when a live `artifact_create` finishes so the Artifact Pane can auto-open. */
+  onArtifactCreated?: (artifactId: string) => void;
+  /** Registers this open channel's message sender for channel-bound `supabots.send()`. */
+  onRegisterSend?: (sendFn: ((text: string) => Promise<void>) | null) => void;
 };
 
 /**
@@ -56,7 +67,13 @@ export type ChannelChatProps = {
  * - `MessageList` + `ToolPartRenderer` + `<SandboxedHtmlFrame>`
  * - Calm Liquid Glass pill composer (`DESIGN.md`).
  */
-export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
+export function ChannelChat({
+  channel,
+  runtimeAgentId,
+  onOpenArtifact,
+  onArtifactCreated,
+  onRegisterSend,
+}: ChannelChatProps) {
   const queryClient = useQueryClient();
   const { data: agentProfiles, isPending: agentsPending } = useQuery(
     agentListQueryOptions(),
@@ -129,6 +146,106 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
     },
     [channel.active, chat],
   );
+
+  // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted,
+  // failing explicitly if the channel is inactive or currently streaming a Bot reply.
+  const sendAvailabilityRef = useRef({
+    active: channel.active,
+    streaming: chat.isStreaming,
+  });
+  sendAvailabilityRef.current = {
+    active: channel.active,
+    streaming: chat.isStreaming,
+  };
+
+  useEffect(() => {
+    if (!onRegisterSend) return;
+    onRegisterSend(async (text) => {
+      if (!sendAvailabilityRef.current.active) {
+        throw new Error(
+          "This conversation is inactive and cannot receive widget messages.",
+        );
+      }
+      if (sendAvailabilityRef.current.streaming) {
+        throw new Error(
+          "The Bot is currently replying. Wait for it to finish before sending.",
+        );
+      }
+      await sendText(text);
+    });
+    return () => {
+      onRegisterSend(null);
+    };
+  }, [onRegisterSend, sendText]);
+
+  // Auto-open the Artifact Pane once per newly finished live `artifact_create` call
+  // (never auto-opening historical artifacts loaded on mount), and refresh channel pins.
+  const artifactHistorySeededRef = useRef(false);
+  const handledArtifactCreateRef = useRef(new Set<string>());
+  const handledArtifactEditRef = useRef(new Set<string>());
+  const onArtifactCreatedRef = useRef(onArtifactCreated);
+  onArtifactCreatedRef.current = onArtifactCreated;
+
+  useEffect(() => {
+    if (chat.loading) return;
+
+    if (!artifactHistorySeededRef.current) {
+      artifactHistorySeededRef.current = true;
+      for (const message of chat.messages) {
+        if (message.role !== "assistant") continue;
+        for (const part of message.parts) {
+          if (!part.type.startsWith("tool-") || !("toolCallId" in part)) {
+            continue;
+          }
+          const created = createdArtifactFromToolPart(part);
+          if (created) handledArtifactCreateRef.current.add(part.toolCallId);
+          const edited = editedArtifactFromToolPart(part);
+          if (edited) handledArtifactEditRef.current.add(part.toolCallId);
+        }
+      }
+      return;
+    }
+
+    let newlyCreatedId: string | null = null;
+    const editedIds: string[] = [];
+
+    for (const message of chat.messages) {
+      if (message.role !== "assistant") continue;
+      for (const part of message.parts) {
+        if (!part.type.startsWith("tool-") || !("toolCallId" in part)) {
+          continue;
+        }
+        const created = createdArtifactFromToolPart(part);
+        if (created && !handledArtifactCreateRef.current.has(part.toolCallId)) {
+          handledArtifactCreateRef.current.add(part.toolCallId);
+          newlyCreatedId = created.id;
+        }
+        const edited = editedArtifactFromToolPart(part);
+        if (edited && !handledArtifactEditRef.current.has(part.toolCallId)) {
+          handledArtifactEditRef.current.add(part.toolCallId);
+          editedIds.push(edited.artifactId);
+        }
+      }
+    }
+
+    if (newlyCreatedId) {
+      void queryClient.invalidateQueries({
+        queryKey: artifactKeys.channelPins(channel.id),
+      });
+      onArtifactCreatedRef.current?.(newlyCreatedId);
+    }
+
+    if (editedIds.length > 0) {
+      void queryClient.invalidateQueries({
+        queryKey: artifactKeys.channelPins(channel.id),
+      });
+      for (const id of new Set(editedIds)) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.detail(id),
+        });
+      }
+    }
+  }, [channel.id, chat.loading, chat.messages, queryClient]);
 
   const voice = useChannelVoice({
     channelId: channel.id,
@@ -273,6 +390,7 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
               )}
             </>
           }
+          onOpenArtifact={onOpenArtifact}
           onSubmitToolOutput={chat.submitToolOutput}
           workingExtra={
             <ChannelWorkRows
