@@ -25,8 +25,8 @@ import {
   IconMicrophone,
   IconMinus,
   IconPhoto,
-  IconPlus,
   IconPlugConnected,
+  IconPlus,
   IconSparkles,
 } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
@@ -35,8 +35,8 @@ import { PageRows, PageSection } from "@/components/layout/page-shell";
 import {
   Pill,
   PrimaryButton,
-  SegmentedTabs,
   type SegmentedTabOption,
+  SegmentedTabs,
 } from "@/components/liquid";
 import { ProviderLogo } from "@/components/settings/provider-logo";
 import { Button } from "@/components/ui/button";
@@ -944,7 +944,11 @@ function ImageTab({
               type="button"
               variant="outline"
             >
-              <IconMinus aria-hidden="true" className="size-3.5" />
+              <IconMinus
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
             </Button>
             <output
               aria-label="Max images per turn"
@@ -971,7 +975,7 @@ function ImageTab({
               type="button"
               variant="outline"
             >
-              <IconPlus aria-hidden="true" className="size-3.5" />
+              <IconPlus aria-hidden="true" className="size-3.5" stroke={1.75} />
             </Button>
           </div>
         </div>
@@ -1091,21 +1095,33 @@ function ProviderKeyDialog({
                 <button
                   aria-label={revealed ? "Hide key" : "Show key"}
                   aria-pressed={revealed}
-                  className="absolute right-1.5 inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
                   disabled={update.isPending}
                   onClick={() => setRevealed((prev) => !prev)}
                   type="button"
                 >
                   {revealed ? (
-                    <IconEyeOff aria-hidden="true" className="size-4" />
+                    <IconEyeOff
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
                   ) : (
-                    <IconEye aria-hidden="true" className="size-4" />
+                    <IconEye
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
                   )}
                 </button>
               </div>
               <FieldDescription className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1">
-                  <IconLock aria-hidden="true" className="size-3.5" />
+                  <IconLock
+                    aria-hidden="true"
+                    className="size-3.5"
+                    stroke={1.75}
+                  />
                   Stored encrypted in Vault. Never displayed again.
                 </span>
                 {provider.keyUrl ? (
@@ -1116,7 +1132,11 @@ function ProviderKeyDialog({
                     target="_blank"
                   >
                     {provider.keyLabel ?? "Get an API key"}
-                    <IconExternalLink aria-hidden="true" className="size-3" />
+                    <IconExternalLink
+                      aria-hidden="true"
+                      className="size-3"
+                      stroke={1.75}
+                    />
                   </a>
                 ) : null}
               </FieldDescription>
