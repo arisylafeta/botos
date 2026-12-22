@@ -11,6 +11,7 @@ import {
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
+import { ThinkingIndicator } from "@/components/channels/thinking-indicator";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { MessageContent, Message as MessageRow } from "@/components/ui/message";
 import type {
@@ -200,7 +201,13 @@ function ReasoningPart({
         type="button"
       >
         {streaming ? (
-          <span className="tool-line-running">Thinking…</span>
+          <ThinkingIndicator
+            asStatus={false}
+            className="gap-2"
+            labelClassName="text-[12.5px]"
+          >
+            Thinking
+          </ThinkingIndicator>
         ) : (
           <span>Thought process</span>
         )}

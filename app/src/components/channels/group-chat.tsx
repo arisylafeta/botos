@@ -43,6 +43,7 @@ import { ComposerDrawer } from "./composer-drawer";
 import { InlineNotice } from "./inline-notice";
 import { SentFileCard } from "./sent-file-card";
 import { TeamBotConsentCard } from "./team-bot-consent";
+import { ThinkingIndicator } from "./thinking-indicator";
 import { TRANSCRIPT_FADE } from "./transcript-fade";
 
 /**
@@ -314,12 +315,7 @@ function GroupLine({
         </MessageHeader>
         {(message.status === "running" || message.status === "queued") &&
         !message.text ? (
-          <p
-            className="tool-line-running w-fit text-muted-foreground text-sm"
-            role="status"
-          >
-            Thinking
-          </p>
+          <ThinkingIndicator>Thinking</ThinkingIndicator>
         ) : message.status === "waiting" ? (
           /*
            * Only the person whose turn it was can answer what the Bot is waiting on, on the Bot's

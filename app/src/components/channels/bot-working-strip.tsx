@@ -2,6 +2,10 @@ import type { Message } from "@ag-ui/core";
 import { readToolName } from "@openbot/shared/tool-name";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import {
+  stripTrailingEllipsis,
+  ThinkingIndicator,
+} from "@/components/channels/thinking-indicator";
 import { cn } from "@/lib/utils";
 
 export type BotWorkingStatus = "thinking" | "working" | "tool";
@@ -14,11 +18,7 @@ export type BotWorkingStep = {
 /** What the composer says while a Bot has the turn: a correction typed now steers it. */
 export const STEER_PLACEHOLDER = "Steer the agent…";
 
-const THINKING: BotWorkingStep = { status: "thinking", label: "Thinking…" };
-
-function withEllipsis(label: string): string {
-  return label.endsWith("…") ? label : `${label}…`;
-}
+const THINKING: BotWorkingStep = { status: "thinking", label: "Thinking" };
 
 /**
  * What the Bot is doing right now, read off the end of the conversation.
@@ -38,11 +38,13 @@ export function workingStepOf(messages: readonly Message[]): BotWorkingStep {
   if (call)
     return {
       status: "tool",
-      label: withEllipsis(readToolName(call.function.name, true).label),
+      label: stripTrailingEllipsis(
+        readToolName(call.function.name, true).label,
+      ),
     };
   const content = typeof last.content === "string" ? last.content.trim() : "";
   return content
-    ? { status: "working", label: "Writing a reply…" }
+    ? { status: "working", label: "Writing a reply" }
     : { status: "working", label: "Working on the next step" };
 }
 
@@ -56,24 +58,10 @@ export type BotWorkingStripProps = {
   className?: string;
 };
 
-/** Three dots breathing in turn after the words; still with reduced motion. */
-function WorkingDots() {
-  return (
-    <span aria-hidden className="ml-px inline-flex gap-[2px]">
-      {[0, 160, 320].map((delay) => (
-        <span
-          className="size-[3px] translate-y-[3px] animate-pulse rounded-full bg-current motion-reduce:animate-none"
-          key={delay}
-          style={{ animationDelay: `${delay}ms`, animationDuration: "1.1s" }}
-        />
-      ))}
-    </span>
-  );
-}
-
 /**
  * One calm line above the composer (and inline on live voice turns) while a Bot has the turn: its
- * own avatar, hopping, beside what it is doing right now — "Searching the web · Bitcoin price".
+ * own avatar beside a 3x3 chevron wavefront pixel grid and shimmering status label —
+ * "Searching the web · Bitcoin price".
  */
 export function BotWorkingStrip({
   avatarSeed,
@@ -82,11 +70,11 @@ export function BotWorkingStrip({
   hideLabel = false,
   className,
 }: BotWorkingStripProps) {
-  const words = label.replace(/(?:…|\.\.\.)$/, "");
+  const words = stripTrailingEllipsis(label);
   return (
     <div
       aria-live="polite"
-      className={cn("flex h-9 min-w-0 items-center gap-2 px-2", className)}
+      className={cn("flex h-9 min-w-0 items-center gap-2.5 px-2", className)}
       data-slot="bot-working-strip"
       role="status"
     >
@@ -96,10 +84,9 @@ export function BotWorkingStrip({
       {hideLabel ? (
         <span className="sr-only">{`${name}: ${words}`}</span>
       ) : (
-        <span className="flex min-w-0 items-baseline text-[13.5px] text-muted-foreground leading-5">
+        <span className="flex min-w-0 items-center">
           <span className="sr-only">{`${name}: `}</span>
-          <span className="truncate">{words}</span>
-          <WorkingDots />
+          <ThinkingIndicator asStatus={false}>{words}</ThinkingIndicator>
         </span>
       )}
     </div>

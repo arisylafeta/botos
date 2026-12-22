@@ -100,6 +100,61 @@
   }
 }
 
+/*
+ * Chat thinking indicator: 3x3 chevron wavefront pixel grid + shimmering label
+ * (ported from DenchClaw / rebattery-platform LoadingState).
+ */
+@keyframes chat-pixel-on {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes chat-shimmer-text {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.chat-pixel-cell {
+  animation: chat-pixel-on 650ms ease-in-out infinite;
+}
+
+.chat-shimmer-label {
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 35%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 65%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: chat-shimmer-text 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-pixel-cell {
+    animation: none;
+    opacity: 0.6;
+  }
+  .chat-shimmer-label {
+    animation: none;
+    background-image: none;
+    color: var(--muted-foreground);
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
 .tool-line[open] .tool-line-chevron {
   transform: rotate(90deg);
 }
