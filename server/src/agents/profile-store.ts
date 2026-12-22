@@ -34,6 +34,11 @@ import type {
   CreateAgentInput,
 } from "./profile-types";
 import {
+  applyBotImageSettings,
+  botImageConfigurationOf,
+  botImageSettingsOf,
+} from "./image-settings";
+import {
   applyVoiceSettings,
   voiceConfigurationOf,
   voiceSettingsOf,
@@ -283,6 +288,7 @@ function mapProfile(
     instructions: starterInstructionsOf(row),
     ...frameworkField(row),
     ...voiceSettingsOf(row.configuration),
+    ...botImageSettingsOf(row.configuration),
   };
 }
 
@@ -610,6 +616,7 @@ export function createAgentProfileStore(
             configuration: {
               ...endpoint,
               ...voiceConfigurationOf(input),
+              ...botImageConfigurationOf(input),
               // The framework they named, for an address they gave. See `frameworkOf`.
               ...(input.endpoint && input.harness
                 ? { harness: input.harness }
@@ -642,7 +649,11 @@ export function createAgentProfileStore(
             id,
             name: input.name,
             type: "built_in",
-            configuration: { systemPrompt, ...voiceConfigurationOf(input) },
+            configuration: {
+              systemPrompt,
+              ...voiceConfigurationOf(input),
+              ...botImageConfigurationOf(input),
+            },
           });
         } else {
           /*
@@ -783,8 +794,9 @@ export function createAgentProfileStore(
             delete configuration.standingInstructions;
           }
 
-          // Absent leaves each voice setting alone; null clears it. See `CreateAgentInput.voice`.
+          // Absent leaves each voice/image setting alone; null clears it.
           applyVoiceSettings(configuration, input);
+          applyBotImageSettings(configuration, input);
 
           /*
            * The key this one replaces is already retired, by the rotation above.

@@ -869,6 +869,7 @@ export type ResolveImageProviderOptions = {
   fetchImpl?: ImageFetch;
   providerOverride?: ImageProviderId;
   modelOverride?: string;
+  customBaseUrlOverride?: string;
   timeoutMs?: number;
 };
 
@@ -912,7 +913,10 @@ export async function resolveImageProvider(
     options.providerOverride ?? env.BOTOS_IMAGE_PROVIDER?.trim().toLowerCase();
   const modelOverride =
     options.modelOverride?.trim() || env.BOTOS_IMAGE_MODEL?.trim() || undefined;
-  const customBaseUrl = env.BOTOS_IMAGE_BASE_URL?.trim() || undefined;
+  const customBaseUrl =
+    options.customBaseUrlOverride?.trim() ||
+    env.BOTOS_IMAGE_BASE_URL?.trim() ||
+    undefined;
 
   const tryBuild = async (
     id: ImageProviderId,

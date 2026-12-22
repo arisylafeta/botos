@@ -1,4 +1,9 @@
 import {
+  IMAGE_PROVIDER_IDS,
+  type ImageProviderId,
+  PROVIDER_REGISTRY,
+} from "@openbot/shared/provider-registry";
+import {
   IconAdjustments,
   IconArrowUpRight,
   IconCube,
@@ -21,6 +26,7 @@ import {
 } from "@/components/layout/page-parts";
 import { Loading, Pill, PrimaryButton, ShimmerBar } from "@/components/liquid";
 import { NewRoutineDialog } from "@/components/routines/new-routine-dialog";
+import { ProviderLogo } from "@/components/settings/provider-logo";
 import { BotCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +46,10 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { profileUpdateInput } from "@/lib/agents/form";
-import { updateAgentMutationOptions } from "@/lib/agents/mutations";
+import {
+  type AgentInput,
+  updateAgentMutationOptions,
+} from "@/lib/agents/mutations";
 import {
   agentQueryOptions,
   type AgentProfile as Bot,
@@ -48,6 +57,7 @@ import {
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { botAppsQueryOptions } from "@/lib/app-access/queries";
 import { markFor } from "@/lib/marks";
+import { mediaSettingsQueryOptions } from "@/lib/media/settings";
 import {
   type ModelOption,
   modelCatalogueQueryOptions,
@@ -156,6 +166,7 @@ export function AgentProfile({
 
       <InstructionsCard profile={profile} />
       <ModelCard profile={profile} />
+      <ImageModelCard profile={profile} />
       <AppsSection agentId={agentId} />
       <RoutinesSection agentId={agentId} />
 
@@ -466,6 +477,162 @@ function ModelMark({ model }: { model: ModelOption }) {
     />
   ) : (
     <IconCube aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+  );
+}
+
+type BotWithImagePin = Bot & {
+  imageProvider?: ImageProviderId | null;
+  imageModel?: string | null;
+};
+
+const WORKSPACE_IMAGE_DEFAULT = "__workspace_default__";
+
+type ImageModelChoice = {
+  value: string;
+  provider: ImageProviderId;
+  model: string;
+  label: string;
+  providerName: string;
+};
+
+const BOT_IMAGE_MODEL_CHOICES: ImageModelChoice[] = IMAGE_PROVIDER_IDS.flatMap(
+  (providerId) => {
+    const entry = PROVIDER_REGISTRY[providerId];
+    const models = entry.imageModels ?? [];
+    return models.map((m) => ({
+      value: `${providerId}::${m.id}`,
+      provider: providerId,
+      model: m.id,
+      label: m.label,
+      providerName: entry.displayName,
+    }));
+  },
+);
+
+/**
+ * Optional per-Bot image model pin stored in `agents.configuration` JSONB.
+ * Defaults to "Use workspace default" so changes in Settings apply everywhere unless pinned.
+ */
+function ImageModelCard({ profile }: { profile: Bot }) {
+  const media = useQuery(mediaSettingsQueryOptions()).data;
+  const update = useMutation(updateAgentMutationOptions(queryClient));
+
+  if (!profile.builtIn) return null;
+
+  const pinned = profile as BotWithImagePin;
+  const currentValue =
+    pinned.imageProvider && pinned.imageModel
+      ? `${pinned.imageProvider}::${pinned.imageModel}`
+      : pinned.imageProvider
+        ? `${pinned.imageProvider}::${PROVIDER_REGISTRY[pinned.imageProvider].defaultModels.image ?? ""}`
+        : WORKSPACE_IMAGE_DEFAULT;
+
+  const selectedChoice = BOT_IMAGE_MODEL_CHOICES.find(
+    (choice) => choice.value === currentValue,
+  );
+  const customPinnedLabel =
+    !selectedChoice && pinned.imageProvider
+      ? `${PROVIDER_REGISTRY[pinned.imageProvider].displayName}${pinned.imageModel ? ` · ${pinned.imageModel}` : ""}`
+      : null;
+
+  const workspaceDefaultSummary = media?.image.provider
+    ? PROVIDER_REGISTRY[media.image.provider].displayName
+    : "Workspace default";
+
+  const handleSelect = (next: string | null) => {
+    if (!next || !profile.canManage || update.isPending) return;
+    if (next === WORKSPACE_IMAGE_DEFAULT) {
+      update.mutate({
+        agentId: profile.id,
+        input: {
+          ...profileUpdateInput(profile, {}),
+          imageProvider: null,
+          imageModel: null,
+        } as AgentInput,
+      });
+      return;
+    }
+    const [providerId, ...modelParts] = next.split("::");
+    const modelId = modelParts.join("::");
+    if (!providerId) return;
+    update.mutate({
+      agentId: profile.id,
+      input: {
+        ...profileUpdateInput(profile, {}),
+        imageProvider: providerId as ImageProviderId,
+        imageModel: modelId || null,
+      } as AgentInput,
+    });
+  };
+
+  return (
+    <SurfaceCard className="flex flex-col gap-1.5 py-2 pr-2 pl-4">
+      <div className="flex items-center justify-between gap-3">
+        <label className={LABEL} htmlFor="agent-profile-image-model">
+          Image model
+        </label>
+        <Select
+          disabled={!profile.canManage || update.isPending}
+          onValueChange={handleSelect}
+          value={
+            selectedChoice ? selectedChoice.value : WORKSPACE_IMAGE_DEFAULT
+          }
+        >
+          <SelectTrigger
+            className="min-w-0 max-w-[190px] pr-2.5"
+            id="agent-profile-image-model"
+            size="sm"
+            variant="pill"
+          >
+            <SelectValue>
+              {selectedChoice ? (
+                <>
+                  <ProviderLogo
+                    name={selectedChoice.providerName}
+                    providerId={selectedChoice.provider}
+                    size="sm"
+                  />
+                  <span className="truncate">{selectedChoice.label}</span>
+                </>
+              ) : customPinnedLabel ? (
+                <span className="truncate">{customPinnedLabel}</span>
+              ) : (
+                <span className="truncate">Use workspace default</span>
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent
+            align="end"
+            alignItemWithTrigger={false}
+            className="max-h-80 w-72"
+          >
+            <SelectGroup>
+              <SelectItem value={WORKSPACE_IMAGE_DEFAULT}>
+                <span className="truncate">Use workspace default</span>
+                <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
+                  {workspaceDefaultSummary}
+                </span>
+              </SelectItem>
+              {BOT_IMAGE_MODEL_CHOICES.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  <ProviderLogo
+                    name={choice.providerName}
+                    providerId={choice.provider}
+                    size="sm"
+                  />
+                  <span className="truncate">{choice.label}</span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      {update.error ? (
+        <p className="pr-2 text-[12px] text-destructive" role="alert">
+          {update.error.message}
+        </p>
+      ) : null}
+    </SurfaceCard>
   );
 }
 
