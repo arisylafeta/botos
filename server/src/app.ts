@@ -123,9 +123,9 @@ import {
   createPersonalLearningRoutes,
   type PersonalLearningRouteDeps,
 } from "./learning/sharing-routes";
-import type { MemoryIngestion } from "./memory/ingestion";
 import type { MediaSettingsStore } from "./media/media-settings";
 import { createMediaSettingsRoutes } from "./media/routes";
+import type { MemoryIngestion } from "./memory/ingestion";
 import { createMemoryRoutes } from "./memory/routes";
 import type { MemoryStore } from "./memory/store";
 import {
@@ -2449,6 +2449,14 @@ export function createApp(
    */
   if (config.appDistDir) {
     const root = config.appDistDir;
+    // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys.
+    app.use("/*", async (context, next) => {
+      await next();
+      const path = context.req.path;
+      if (path === "/" || path === "/index.html" || path === "/sw.js") {
+        context.header("cache-control", "no-cache, no-store, must-revalidate");
+      }
+    });
     app.use("/*", serveStatic({ root }));
     /*
      * A single-page app owns its routing, so a path with no file behind it is not missing: it is a
@@ -2458,15 +2466,24 @@ export function createApp(
      * Written out rather than a second `serveStatic`, whose `path` option is resolved relative to the
      * working directory and silently matches nothing when handed the absolute root used above.
      *
-     * `/api` is excluded so an unmatched API route still answers as one. Returning the app's HTML to
-     * a fetch that expected JSON is the failure that gets read as "the API returned HTML".
+     * `/api` and `/assets/` are excluded so an unmatched API route or a stale hashed JS/CSS chunk
+     * returns a clean 404 (never `200 text/html`, which breaks module imports and gets cached).
      */
     app.get("*", async (context) => {
-      if (context.req.path.startsWith("/api")) return context.notFound();
+      if (
+        context.req.path.startsWith("/api") ||
+        context.req.path.startsWith("/assets/")
+      ) {
+        context.header("cache-control", "no-store");
+        return context.notFound();
+      }
       const index = Bun.file(`${root}/index.html`);
       if (!(await index.exists())) return context.notFound();
       return new Response(index, {
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-cache, no-store, must-revalidate",
+        },
       });
     });
   }
