@@ -26,6 +26,7 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
+import { parseBotImageSettings } from "./image-settings";
 import { parseVoiceSettings } from "./voice-settings";
 
 type AgentInputParseResult =
@@ -44,6 +45,8 @@ type AgentInputObject = {
   harness?: unknown;
   voiceInstructions?: unknown;
   voice?: unknown;
+  imageProvider?: unknown;
+  imageModel?: unknown;
 };
 
 /**
@@ -177,6 +180,10 @@ export function parseAgentInput(
   const voiceSettings = parseVoiceSettings(input);
   if (!voiceSettings.ok) return voiceSettings;
 
+  // Optional per-Bot image generation pin, kept in the Bot's configuration. Absent leaves it alone.
+  const imageSettings = parseBotImageSettings(input);
+  if (!imageSettings.ok) return imageSettings;
+
   return {
     ok: true,
     value: {
@@ -190,6 +197,7 @@ export function parseAgentInput(
       ...(instructions === undefined ? {} : { instructions }),
       ...(harness === undefined ? {} : { harness }),
       ...voiceSettings.value,
+      ...imageSettings.value,
     },
   };
 }
@@ -1052,6 +1060,8 @@ function agentDto(actor: AgentActor, agent: AgentProfile) {
       ? { voiceInstructions: agent.voiceInstructions }
       : {}),
     ...(agent.voice ? { voice: agent.voice } : {}),
+    ...(agent.imageProvider ? { imageProvider: agent.imageProvider } : {}),
+    ...(agent.imageModel ? { imageModel: agent.imageModel } : {}),
     canManage: canManageAgent(actor, agent),
     // Ownership, kept separate from permission. `canManage` is also true for an administrator on
     // another user's coworker, so a roster that split "mine" on it would file other people's work

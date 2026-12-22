@@ -512,4 +512,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting POST /api/vault/secrets into api/openapi.yaml and switching vault-secret-card.tsx to the generated client",
   },
+  {
+    file: "app/src/lib/media/settings.ts",
+    what: "/api/media/settings",
+    rule: "temporary",
+    why: "unified AI & Models provider status, Vault key write, and Image/Voice defaults before graduating to api/openapi.yaml",
+    until:
+      "promoting GET/PATCH /api/v2/organizations/{organizationId}/media-settings into api/openapi.yaml and switching app/src/lib/media/settings.ts to the generated client",
+  },
 ];

@@ -179,11 +179,16 @@ import {
   resolveModelApiKey,
   resolveVaultProviderApiKey,
 } from "./credentials";
+import { botImageSettingsOf } from "./agents/image-settings";
 import { applyMigrations } from "./db/apply-migrations";
 import { createDatabase } from "./db/client";
-import { resolveImageProvider } from "./media/image-provider";
 import { createGenerateImageToolForTurn } from "./media/image-tool";
 import {
+  createDatabaseMediaSettingsStore,
+  resolveTurnImageConfig,
+} from "./media/media-settings";
+import {
+  agents,
   brokeredConnections,
   channelAgents,
   channelMemberships,
@@ -1652,6 +1657,8 @@ const resolveRuntimeModelApiKey = () =>
     environment: process.env,
   });
 
+const mediaSettingsStore = createDatabaseMediaSettingsStore(database);
+
 /** Looks up a live Vault secret for any image-capable provider (`google`, `xai`, `openai`, `fal`, `custom`). */
 const lookupImageProviderSecret = async (
   provider: ImageProviderId,
@@ -2355,18 +2362,40 @@ const actorAgentResolver = createActorAgentResolver({
     ? { loadPersonalMemoryForActor: memoryRuntime.loadForActor }
     : {}),
   recordToolLimitRefusalForActor: toolLimitRecorder(bootAuditStore),
-  turnToolsForActor: (actorId) => async (_botId, input) => {
-    const provider = await resolveImageProvider({
+  turnToolsForActor: (actorId) => async (botId, input) => {
+    const [mediaSettings, botRows] = await Promise.all([
+      mediaSettingsStore.read().catch(() => null),
+      database
+        .select({ configuration: agents.configuration })
+        .from(agents)
+        .where(eq(agents.id, botId))
+        .limit(1)
+        .catch(() => []),
+    ]);
+    const botOverride = botImageSettingsOf(botRows[0]?.configuration);
+    const resolved = await resolveTurnImageConfig({
+      workspaceImage: mediaSettings?.image ?? {
+        provider: null,
+        model: null,
+        aspectRatio: "1:1",
+        resolution: "1K",
+        maxImagesPerTurn: 4,
+        customBaseUrl: null,
+      },
+      botOverride,
       env: process.env,
       lookupSecret: lookupImageProviderSecret,
     }).catch(() => null);
-    if (!provider) return [];
+    if (!resolved) return [];
     return [
       createGenerateImageToolForTurn({
         db: database,
         actorId,
         threadId: input.threadId,
-        provider,
+        provider: resolved.provider,
+        maxImagesPerTurn: resolved.maxImagesPerTurn,
+        defaultAspectRatio: resolved.defaultAspectRatio,
+        defaultResolution: resolved.defaultResolution,
       }),
     ];
   },
@@ -3263,6 +3292,7 @@ const app = createApp(
   },
   {
     productTelemetry,
+    mediaSettings: mediaSettingsStore,
     liveVoice: (() => {
       const MAX_VOICE_THREAD_HISTORY = 20;
       const explicitVoiceBrainModel =

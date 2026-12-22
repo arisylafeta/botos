@@ -122,6 +122,8 @@ import {
   type PersonalLearningRouteDeps,
 } from "./learning/sharing-routes";
 import type { MemoryIngestion } from "./memory/ingestion";
+import type { MediaSettingsStore } from "./media/media-settings";
+import { createMediaSettingsRoutes } from "./media/routes";
 import { createMemoryRoutes } from "./memory/routes";
 import type { MemoryStore } from "./memory/store";
 import {
@@ -570,6 +572,10 @@ export function createApp(
      * Dark Slice 1 AI SDK chat routes (`/api/chat/*`). Absent leaves `/api/chat/*` unmounted.
      */
     chat?: Omit<ChatRouteDeps, "requireUser">;
+    /**
+     * Workspace-level AI & Media settings (`/api/media/settings`). Absent leaves routes unmounted.
+     */
+    mediaSettings?: MediaSettingsStore;
   },
   /**
    * Whether to offer help self-hosting, which also hides it from a deployment that pays for
@@ -869,6 +875,17 @@ export function createApp(
       createChatRoutes({
         ...coworker.chat,
         requireUser,
+      }),
+    );
+  }
+  if (coworker?.mediaSettings) {
+    app.route(
+      "/",
+      createMediaSettingsRoutes({
+        requireUser,
+        store: coworker.mediaSettings,
+        credentialService,
+        auditStore,
       }),
     );
   }

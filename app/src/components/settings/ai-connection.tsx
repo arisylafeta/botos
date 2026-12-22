@@ -6,9 +6,10 @@ import {
   IconSparkles,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { AiModelsSettings } from "@/components/settings/ai-models-settings";
 import { GroupedListSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -78,6 +79,7 @@ import {
 } from "@/lib/desktop/queries";
 import { desktopShell } from "@/lib/desktop/shell";
 import { markFor } from "@/lib/marks";
+import { mediaSettingsQueryOptions } from "@/lib/media/settings";
 import { queryClient } from "@/query-client";
 
 /**
@@ -91,13 +93,66 @@ import { queryClient } from "@/query-client";
  * setup window.
  */
 export function AiModelSection() {
+  const media = useQuery(mediaSettingsQueryOptions());
   const connection = useQuery(aiConnectionQueryOptions());
   const support = useQuery(desktopAiSupportQueryOptions());
-  if (connection.isPending || support.isPending) {
+  const desktopConnection = useQuery({
+    ...desktopAiConnectionQueryOptions(),
+    enabled: desktopShell() !== null,
+  });
+
+  if (media.isPending || connection.isPending || support.isPending) {
     return (
-      <GroupedListSkeleton label="Loading AI model" media="icon" rows={1} />
+      <GroupedListSkeleton label="Loading AI & Models" media="icon" rows={2} />
     );
   }
+
+  // Unified tabbed AI & Models experience when the server serves `/api/media/settings`.
+  if (media.data) {
+    let chatContent: ReactNode = null;
+    if (
+      !connection.error &&
+      !support.error &&
+      connection.data &&
+      support.data !== "older"
+    ) {
+      if (connection.data.editable) {
+        chatContent = (
+          <AiConnectionRow
+            connection={connection.data}
+            inDesktop={support.data === "in-place"}
+          />
+        );
+      } else {
+        const described = describeConnection(connection.data);
+        const provider = providerById(connection.data.provider);
+        chatContent = (
+          <Item size="sm">
+            <ProviderTile provider={provider} />
+            <ItemContent>
+              <ItemTitle>
+                {described?.provider ?? "Configured by deployment"}
+              </ItemTitle>
+              <ItemDescription>
+                {described?.summary ??
+                  (connection.data.model
+                    ? `Default chat model: ${connection.data.model}`
+                    : "Chat provider is configured via deployment environment variables.")}
+              </ItemDescription>
+            </ItemContent>
+          </Item>
+        );
+      }
+    } else if (desktopShell() !== null && desktopConnection.data) {
+      chatContent = (
+        <DesktopAiConnectionRow connection={desktopConnection.data} />
+      );
+    }
+
+    return <AiModelsSettings chatContent={chatContent} settings={media.data} />;
+  }
+
+  // Graceful fallback for older servers without `/api/media/settings`.
   if (
     connection.error ||
     support.error ||

@@ -1,3 +1,5 @@
+import type { ImageProviderId } from "@openbot/shared/provider-registry";
+
 export type AgentVisibility = "public" | "private";
 
 export type AgentActor = {
@@ -60,6 +62,10 @@ export type AgentProfile = {
   voiceInstructions?: string | null;
   /** The live output voice it speaks with (a safe identifier such as "marin"), null for the default. */
   voice?: string | null;
+  /** Optional per-Bot image provider pin (`google` | `xai` | `openai` | `fal` | `custom`), null for workspace default. */
+  imageProvider?: ImageProviderId | null;
+  /** Optional per-Bot image model ID pin, null for workspace/provider default. */
+  imageModel?: string | null;
 };
 
 export type CreateAgentInput = Pick<
@@ -104,4 +110,8 @@ export type CreateAgentInput = Pick<
   voiceInstructions?: string | null;
   /** Live output voice identifier. Absent leaves it as it is; null resets to the default. */
   voice?: string | null;
+  /** Image provider override. Absent leaves it as it is; null clears to workspace default. */
+  imageProvider?: ImageProviderId | null;
+  /** Image model override. Absent leaves it as it is; null clears to workspace/provider default. */
+  imageModel?: string | null;
 };
