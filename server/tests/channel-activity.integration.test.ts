@@ -15,7 +15,9 @@ import { createDatabase } from "../src/db/client";
 import {
   agentProfiles,
   agents,
+  channelMessages,
   channels,
+  groupMessages,
   intelligenceChannelMappings,
   users,
 } from "../src/db/schema";
@@ -102,8 +104,8 @@ async function createChannel(owner: AgentActor, agentIds: string[]) {
 describe("reading a person's channels", () => {
   test("answers a page rather than everything", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
     for (let index = 0; index < 5; index += 1) {
+      const agentId = await createAgent(owner, `Bot ${index}`);
       await createChannel(owner, [agentId]);
     }
 
@@ -115,9 +117,9 @@ describe("reading a person's channels", () => {
 
   test("walking the cursor reaches every channel exactly once", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
     const expected: string[] = [];
     for (let index = 0; index < 5; index += 1) {
+      const agentId = await createAgent(owner, `Bot ${index}`);
       expected.push((await createChannel(owner, [agentId])).id);
     }
 
@@ -139,9 +141,9 @@ describe("reading a person's channels", () => {
 
   test("channels made in the same millisecond are each on a page", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
     const expected: string[] = [];
     for (let index = 0; index < 5; index += 1) {
+      const agentId = await createAgent(owner, `Bot ${index}`);
       expected.push((await createChannel(owner, [agentId])).id);
     }
     // One transaction's worth of channels, as a package sync or an import makes them: the same
@@ -244,6 +246,7 @@ describe("channel activity", () => {
         // Only a person's message opens a conversation, and this one was the Bot's.
         opening: null,
         lastMessage: "Categorized three expenses.",
+        lastMessagePreview: "Categorized three expenses.",
         lastMessageAgentId: agentId,
         lastMessageAt: at,
         createdAt: expect.any(Date),
@@ -333,10 +336,11 @@ describe("channel activity", () => {
 
   test("puts a channel just created above one that has already been used", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
-    const used = await createChannel(owner, [agentId]);
+    const firstBot = await createAgent(owner, "First Bot");
+    const secondBot = await createAgent(owner, "Second Bot");
+    const used = await createChannel(owner, [firstBot]);
     await store.recordActivity(owner, used.id, {
-      agentId,
+      agentId: firstBot,
       // A minute back, not `now`. The activity time comes from this process and `created_at` comes
       // from Postgres, so two events written in the same instant are ordered by whichever clock is
       // marginally ahead. The property under test is the ordering rule, not the tie-break.
@@ -346,7 +350,7 @@ describe("channel activity", () => {
 
     // Starting a conversation is the most recent thing this person did, and it is the one they are
     // about to type in. Sorting it under every channel that has a message would bury it.
-    const fresh = await createChannel(owner, [agentId]);
+    const fresh = await createChannel(owner, [secondBot]);
 
     expect(
       (await store.list(owner)).channels.map((channel) => channel.id),
@@ -355,12 +359,13 @@ describe("channel activity", () => {
 
   test("sorts by recency and leaves silent channels below, not absent", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
-    const quiet = await createChannel(owner, [agentId]);
-    const busy = await createChannel(owner, [agentId]);
+    const quietBot = await createAgent(owner, "Quiet Bot");
+    const busyBot = await createAgent(owner, "Busy Bot");
+    const quiet = await createChannel(owner, [quietBot]);
+    const busy = await createChannel(owner, [busyBot]);
 
     await store.recordActivity(owner, busy.id, {
-      agentId,
+      agentId: busyBot,
       at: new Date(),
       text: "Said something.",
     });
@@ -372,12 +377,13 @@ describe("channel activity", () => {
 
   test("a title rides along on the roster without touching its order", async () => {
     const owner = await createUser();
-    const agentId = await createAgent(owner);
-    const quiet = await createChannel(owner, [agentId]);
-    const busy = await createChannel(owner, [agentId]);
+    const quietBot = await createAgent(owner, "Quiet Bot");
+    const busyBot = await createAgent(owner, "Busy Bot");
+    const quiet = await createChannel(owner, [quietBot]);
+    const busy = await createChannel(owner, [busyBot]);
 
     await store.recordActivity(owner, busy.id, {
-      agentId,
+      agentId: busyBot,
       at: new Date(),
       text: "Said something.",
     });
@@ -411,13 +417,12 @@ describe("channel activity", () => {
 describe("a pinned channel in a paged roster", () => {
   /** Channels with explicit, minute-apart activity, newest last, so recency order is not a clock race. */
   async function channelsWithActivity(owner: AgentActor, count: number) {
-    const agentId = await createAgent(owner);
     const ids: string[] = [];
-    for (let index = 0; index < count; index += 1) {
-      ids.push((await createChannel(owner, [agentId])).id);
-    }
     const base = Date.now() - count * 60_000;
-    for (const [index, id] of ids.entries()) {
+    for (let index = 0; index < count; index += 1) {
+      const agentId = await createAgent(owner, `Pinned Bot ${index}`);
+      const id = (await createChannel(owner, [agentId])).id;
+      ids.push(id);
       await store.recordActivity(owner, id, {
         agentId,
         at: new Date(base + index * 60_000),
@@ -542,5 +547,69 @@ describe("finding or making a person's channel with one Bot", () => {
 
     expect(found.id).not.toBe(shared.id);
     expect(found.agentIds).toEqual([agentId]);
+  });
+
+  test("list deduplicates direct channels per Bot, keeps groups, and populates batched previews", async () => {
+    const owner = await createUser();
+    const botA = await createAgent(owner, "Alpha");
+    const botB = await createAgent(owner, "Beta");
+
+    const olderDirect = await createChannel(owner, [botA]);
+    const newerDirect = await createChannel(owner, [botA]);
+    const groupOne = await store.create(owner, [botA, botB], undefined, {
+      title: "Launch Squad",
+    });
+    createdChannelIds.push(groupOne.id);
+    const groupTwo = await store.create(owner, [botA, botB]);
+    createdChannelIds.push(groupTwo.id);
+
+    const t1 = new Date("2026-12-01T10:00:00.000Z");
+    const t2 = new Date("2026-12-01T11:00:00.000Z");
+    await store.recordActivity(owner, olderDirect.id, {
+      agentId: botA,
+      at: t1,
+      text: "Old direct reply",
+    });
+    await store.recordActivity(owner, newerDirect.id, {
+      agentId: botA,
+      at: t2,
+      text: "Placeholder",
+    });
+    await database.insert(channelMessages).values({
+      id: `msg-${randomUUID()}`,
+      threadId: newerDirect.threadId,
+      role: "assistant",
+      parts: [
+        { type: "tool-search", toolCallId: "tc-1", state: "output-available" },
+        { type: "text", text: "Latest **direct**   message\nfrom history!" },
+      ],
+      createdAt: t2,
+    });
+    await database.insert(groupMessages).values({
+      id: `gmsg-${randomUUID()}`,
+      channelId: groupOne.id,
+      ownerUserId: owner.id,
+      agentId: botB,
+      text: "Latest   group\nupdate here",
+      status: "completed",
+      details: {},
+      createdAt: t2,
+    });
+
+    const page = await store.list(owner);
+    const ids = page.channels.map((c) => c.id);
+    expect(ids).toContain(newerDirect.id);
+    expect(ids).not.toContain(olderDirect.id);
+    expect(ids).toContain(groupOne.id);
+    expect(ids).toContain(groupTwo.id);
+
+    const directRow = page.channels.find((c) => c.id === newerDirect.id);
+    expect(directRow?.lastMessagePreview).toBe(
+      "Latest direct message from history!",
+    );
+    const groupRow = page.channels.find((c) => c.id === groupOne.id);
+    expect(groupRow?.summary).toBe("Launch Squad");
+    expect(groupRow?.lastMessagePreview).toBe("Latest group update here");
+    expect(groupOne.title).toBe("Launch Squad");
   });
 });

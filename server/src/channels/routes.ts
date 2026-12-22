@@ -32,7 +32,9 @@ import {
   botTasks,
   channelAgents,
   channelMemberships,
+  channelMessages,
   channels,
+  groupMessages,
   intelligenceChannelMappings,
   users,
 } from "../db/schema";
@@ -68,6 +70,8 @@ export type AgentChannel = {
    * things to put on the screen. See the note in `channel-chat.tsx`.
    */
   lastMessageAt: Date | null;
+  /** Explicit name given to the conversation (e.g. a group chat title), when set. */
+  title?: string | null;
 };
 
 /** A channel plus the last thing said in it, which is what a roster renders. */
@@ -80,6 +84,8 @@ export type ChannelSummary = AgentChannel & {
   /** The person's first words here, plain, or null: the conversation's name until `summary`. */
   opening: string | null;
   lastMessage: string | null;
+  /** Plain-text single-line preview of the latest message (~140 chars), or null when none exists. */
+  lastMessagePreview: string | null;
   lastMessageAgentId: string | null;
   createdAt: Date;
   /** Whether the caller pinned this channel. A pin is per-member, so this is the caller's, only. */
@@ -344,6 +350,7 @@ export type ChannelStore = {
     actor: AgentActor,
     agentIds: string[],
     transaction?: ChannelTransaction,
+    options?: { title?: string | null },
   ): Promise<AgentChannel>;
   /**
    * The one conversation this person has with this Bot alone, made if they have not had one yet.
@@ -459,6 +466,107 @@ export type ChannelStore = {
 const PRIVATE_AGENT_CHANNEL_DESCRIPTION = "Private agent channel.";
 const MAX_CHANNEL_NAME_CODE_POINTS = 120;
 const MAX_ACTIVITY_GRAPHEMES = 200;
+export const MAX_PREVIEW_GRAPHEMES = 140;
+
+/**
+ * Reduce a message to a single plain-text line capped at ~140 graphemes for roster previews.
+ */
+export function truncatePreview(text: string): string | null {
+  const line = plainLine(text, MAX_PREVIEW_GRAPHEMES);
+  return line.length > 0 ? line : null;
+}
+
+/**
+ * Extract a plain-text preview from `channel_messages.parts`, skipping reasoning and tool-only
+ * chunks when text is present and falling back to short labels for attachment-only or tool-only
+ * messages.
+ */
+export function previewFromParts(parts: unknown): string | null {
+  if (!Array.isArray(parts)) return null;
+  const texts: string[] = [];
+  let hasFile = false;
+  let hasTool = false;
+
+  for (const part of parts) {
+    if (!part || typeof part !== "object") continue;
+    const candidate = part as { type?: unknown; text?: unknown };
+    if (candidate.type === "text" && typeof candidate.text === "string") {
+      if (candidate.text.trim().length > 0) {
+        texts.push(candidate.text);
+      }
+    } else if (candidate.type === "file") {
+      hasFile = true;
+    } else if (
+      typeof candidate.type === "string" &&
+      candidate.type.startsWith("tool-")
+    ) {
+      hasTool = true;
+    }
+  }
+
+  if (texts.length > 0) {
+    return truncatePreview(texts.join(" "));
+  }
+  if (hasFile) return "Sent an attachment";
+  if (hasTool) return "Used a tool";
+  return null;
+}
+
+/**
+ * Extract a plain-text preview from a `group_messages` row, falling back to `"Sent an attachment"`
+ * when a message has attachments and no text.
+ */
+export function previewFromGroupMessage(
+  text: string,
+  details?: unknown,
+): string | null {
+  const cleaned = truncatePreview(text);
+  if (cleaned) return cleaned;
+  const attachments = (details as { attachments?: unknown } | null | undefined)
+    ?.attachments;
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    return "Sent an attachment";
+  }
+  return null;
+}
+
+/**
+ * Deduplicate non-task direct channels (`agentIds.length === 1`) per Bot, keeping the highest-ranked
+ * canonical row under `ROSTER_ORDER` (`pinned`, `coalesce(lastMessageAt, createdAt)`, `id`) while
+ * leaving all group chats and task channels intact.
+ */
+export function deduplicateDirectChannels<
+  T extends Pick<
+    ChannelSummary,
+    "id" | "agentIds" | "pinned" | "lastMessageAt" | "createdAt" | "task"
+  >,
+>(items: readonly T[]): T[] {
+  const rank = (left: T, right: T): number => {
+    if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
+    const leftRecency = (left.lastMessageAt ?? left.createdAt).getTime();
+    const rightRecency = (right.lastMessageAt ?? right.createdAt).getTime();
+    if (leftRecency !== rightRecency) return rightRecency - leftRecency;
+    return right.id < left.id ? -1 : right.id > left.id ? 1 : 0;
+  };
+
+  const canonicalByBot = new Map<string, T>();
+  for (const item of items) {
+    if (item.task || item.agentIds.length !== 1) continue;
+    const botId = item.agentIds[0];
+    if (!botId) continue;
+    const existing = canonicalByBot.get(botId);
+    if (!existing || rank(item, existing) < 0) {
+      canonicalByBot.set(botId, item);
+    }
+  }
+
+  return items.filter((item) => {
+    if (item.task || item.agentIds.length !== 1) return true;
+    const botId = item.agentIds[0];
+    if (!botId) return true;
+    return canonicalByBot.get(botId)?.id === item.id;
+  });
+}
 
 /**
  * Reduce a message to the one line a roster draws, as plain text. See `plainLine`: until a
@@ -543,6 +651,7 @@ export function createChannelStore(
     transaction: ChannelTransaction,
     actor: AgentActor,
     agentIds: string[],
+    options?: { title?: string | null },
   ): Promise<AgentChannel> => {
     // Validated on this transaction, not through `profileStore.get`: the read has to share
     // the connection this transaction already holds, and has to hold the profile so an agent
@@ -569,11 +678,13 @@ export function createChannelStore(
         return profile.name;
       }),
     );
+    const title = options?.title ?? null;
 
     await transaction.insert(channels).values({
       id,
       name,
       description: PRIVATE_AGENT_CHANNEL_DESCRIPTION,
+      ...(title !== null ? { title } : {}),
     });
     await transaction.insert(channelMemberships).values({
       channelId: id,
@@ -588,7 +699,15 @@ export function createChannelStore(
       threadId,
     });
 
-    return { id, name, agentIds, threadId, active: true, lastMessageAt: null };
+    return {
+      id,
+      name,
+      agentIds,
+      threadId,
+      active: true,
+      lastMessageAt: null,
+      ...(title !== null ? { title } : {}),
+    };
   };
 
   /**
@@ -672,14 +791,56 @@ export function createChannelStore(
       cursor,
       match,
       encodeCursor,
+      deduplicateDirect = false,
     }: {
       limit: number;
       cursor: ChannelCursor | undefined;
       /** A further condition on the channel, applied with membership and deletion before the cut. */
       match?: SQL;
       encodeCursor: (cursor: ChannelCursor) => string;
+      /**
+       * When true, keep only the canonical (highest-ranked under `ROSTER_ORDER`) live non-task
+       * direct channel per Bot so duplicate 1-on-1 rows never crowd out other conversations or
+       * skew cursor pagination.
+       */
+      deduplicateDirect?: boolean;
     },
   ): Promise<ChannelPage> => {
+    const notDuplicateDirect = deduplicateDirect
+      ? sql`not (
+          (select count(*) from channel_agents ca_self where ca_self.channel_id = ${channels.id}) = 1
+          and not exists (select 1 from bot_tasks bt_self where bt_self.channel_id = ${channels.id})
+          and exists (
+            select 1
+            from channels c2
+            inner join channel_memberships cm2
+              on cm2.channel_id = c2.id
+              and cm2.user_id = ${actor.id}
+            inner join channel_agents ca2
+              on ca2.channel_id = c2.id
+            where c2.deleted_at is null
+              and c2.id <> ${channels.id}
+              and ca2.agent_id = (
+                select ca_only.agent_id
+                from channel_agents ca_only
+                where ca_only.channel_id = ${channels.id}
+                limit 1
+              )
+              and (select count(*) from channel_agents ca_cnt where ca_cnt.channel_id = c2.id) = 1
+              and not exists (select 1 from bot_tasks bt2 where bt2.channel_id = c2.id)
+              and (
+                case when cm2.pinned_at is not null then 1 else 0 end,
+                coalesce(c2.last_message_at, c2.created_at),
+                c2.id
+              ) > (
+                ${PINNED_RANK},
+                ${RECENCY},
+                ${channels.id}
+              )
+          )
+        )`
+      : undefined;
+
     /*
      * The page of channels is chosen first, and the agents are joined to that page.
      *
@@ -710,6 +871,7 @@ export function createChannelStore(
       .where(
         and(
           isNull(channels.deletedAt),
+          notDuplicateDirect,
           match,
           // One row comparison over the whole sort key, which only reads as "everything after the
           // cursor" because every part of that key descends. See ROSTER_ORDER.
@@ -807,6 +969,9 @@ export function createChannelStore(
         summary: row.channelSummary,
         opening: row.opening,
         lastMessage: row.lastMessage,
+        lastMessagePreview: row.lastMessage
+          ? truncatePreview(row.lastMessage)
+          : null,
         lastMessageAt: row.lastMessageAt,
         lastMessageAgentId: row.lastMessageAgentId,
         createdAt: row.createdAt,
@@ -816,14 +981,94 @@ export function createChannelStore(
         task: row.task,
       });
     }
-    return { channels: [...summaries.values()], nextCursor };
+
+    const items = [...summaries.values()];
+    const directThreadIds: string[] = [];
+    const groupChannelIds: string[] = [];
+    for (const item of items) {
+      if (item.agentIds.length > 1) {
+        groupChannelIds.push(item.id);
+      } else {
+        directThreadIds.push(item.threadId);
+      }
+    }
+
+    if (directThreadIds.length > 0) {
+      const latestDirect = await database
+        .selectDistinctOn([channelMessages.threadId], {
+          threadId: channelMessages.threadId,
+          parts: channelMessages.parts,
+          createdAt: channelMessages.createdAt,
+        })
+        .from(channelMessages)
+        .where(inArray(channelMessages.threadId, directThreadIds))
+        .orderBy(channelMessages.threadId, desc(channelMessages.seq));
+
+      const byThread = new Map(latestDirect.map((row) => [row.threadId, row]));
+      for (const item of items) {
+        if (item.agentIds.length > 1) continue;
+        const latest = byThread.get(item.threadId);
+        if (!latest) continue;
+        const preview = previewFromParts(latest.parts);
+        if (preview !== null) {
+          item.lastMessagePreview = preview;
+        }
+        if (item.lastMessageAt === null) {
+          item.lastMessageAt = latest.createdAt;
+        }
+      }
+    }
+
+    if (groupChannelIds.length > 0) {
+      const latestGroup = await database
+        .selectDistinctOn([groupMessages.channelId], {
+          channelId: groupMessages.channelId,
+          text: groupMessages.text,
+          details: groupMessages.details,
+          createdAt: groupMessages.createdAt,
+        })
+        .from(groupMessages)
+        .where(
+          and(
+            inArray(groupMessages.channelId, groupChannelIds),
+            or(
+              ne(groupMessages.status, "running"),
+              eq(groupMessages.ownerUserId, actor.id),
+            ),
+          ),
+        )
+        .orderBy(
+          groupMessages.channelId,
+          desc(groupMessages.createdAt),
+          desc(groupMessages.id),
+        );
+
+      const byChannel = new Map(latestGroup.map((row) => [row.channelId, row]));
+      for (const item of items) {
+        if (item.agentIds.length <= 1) continue;
+        const latest = byChannel.get(item.id);
+        if (!latest) continue;
+        const preview = previewFromGroupMessage(latest.text, latest.details);
+        if (preview !== null) {
+          item.lastMessagePreview = preview;
+        }
+        if (item.lastMessageAt === null) {
+          item.lastMessageAt = latest.createdAt;
+        }
+      }
+    }
+
+    return { channels: items, nextCursor };
   };
 
   const store: ChannelStore = {
-    create(actor, agentIds, transaction) {
-      if (transaction) return makeChannel(transaction, actor, agentIds);
+    create(actor, agentIds, transaction, options) {
+      if (transaction) {
+        return makeChannel(transaction, actor, agentIds, options);
+      }
       return database.transaction(
-        async (transaction) => makeChannel(transaction, actor, agentIds),
+        async (transaction) =>
+          makeChannel(transaction, actor, agentIds, options),
         { isolationLevel: "read committed" },
       );
     },
@@ -904,6 +1149,7 @@ export function createChannelStore(
           agentId: channelAgents.agentId,
           threadId: intelligenceChannelMappings.threadId,
           lastMessageAt: channels.lastMessageAt,
+          title: channels.title,
           deletedAt: agentProfiles.deletedAt,
         })
         .from(channels)
@@ -939,6 +1185,7 @@ export function createChannelStore(
         threadId: first.threadId,
         active: rows.every((row) => row.deletedAt === null),
         lastMessageAt: first.lastMessageAt,
+        ...(first.title !== null ? { title: first.title } : {}),
       };
     },
 
@@ -950,6 +1197,7 @@ export function createChannelStore(
         ),
         cursor: decodeChannelCursor(query.cursor),
         encodeCursor: encodeChannelCursor,
+        deduplicateDirect: true,
       });
     },
 
@@ -1485,10 +1733,10 @@ export class ChannelPackageOwnedError extends Error {
 }
 
 type ChannelInputParseResult =
-  | { ok: true; value: { agentIds: string[] } }
+  | { ok: true; value: { agentIds: string[]; title?: string } }
   | { ok: false; error: string };
 
-type ChannelInputObject = { agentIds?: unknown };
+type ChannelInputObject = { agentIds?: unknown; title?: unknown };
 
 /** How long a name a person gives a conversation may be: the same cap the naming sweep keeps to. */
 export const MAX_CHOSEN_TITLE_GRAPHEMES = MAX_TITLE_GRAPHEMES;
@@ -1544,7 +1792,22 @@ export function parseChannelInput(input: unknown): ChannelInputParseResult {
     return { ok: false, error: "Agent IDs must be unique." };
   }
 
-  return { ok: true, value: { agentIds: agentIds.sort() } };
+  let title: string | undefined;
+  if (input.title !== undefined) {
+    const parsedTitle = parseTitleInput({ title: input.title });
+    if (!parsedTitle.ok) return { ok: false, error: parsedTitle.error };
+    if (parsedTitle.title !== null) {
+      title = parsedTitle.title;
+    }
+  }
+
+  return {
+    ok: true,
+    value: {
+      agentIds: agentIds.sort(),
+      ...(title !== undefined ? { title } : {}),
+    },
+  };
 }
 
 function isChannelInputObject(input: unknown): input is ChannelInputObject {
@@ -1698,10 +1961,20 @@ export function createChannelRoutes(
     if (!parsed.ok) return context.json({ error: parsed.error }, 400);
 
     try {
-      const channel = await store.create(
-        context.var.actor,
-        parsed.value.agentIds,
-      );
+      const channel =
+        parsed.value.agentIds.length === 1
+          ? await store.direct(
+              context.var.actor,
+              parsed.value.agentIds[0] as string,
+            )
+          : await store.create(
+              context.var.actor,
+              parsed.value.agentIds,
+              undefined,
+              parsed.value.title !== undefined
+                ? { title: parsed.value.title }
+                : undefined,
+            );
       if (
         preferences &&
         channel.agentIds.length === 1 &&
@@ -1871,6 +2144,59 @@ export function createChannelRoutes(
     }
   });
 
+  routes.patch("/:channelId", requireUser, async (context) => {
+    const raw = await context.req.json().catch(() => null);
+    if (!isChannelInputObject(raw)) {
+      return context.json({ error: "Send title or pinned to update." }, 400);
+    }
+    const body = raw as {
+      title?: unknown;
+      name?: unknown;
+      pinned?: unknown;
+    };
+    const hasTitle = body.title !== undefined || body.name !== undefined;
+    const hasPinned = body.pinned !== undefined;
+    if (!hasTitle && !hasPinned) {
+      return context.json({ error: "Send title or pinned to update." }, 400);
+    }
+
+    let parsedTitle: string | null | undefined;
+    if (hasTitle) {
+      const parsed = parseTitleInput({
+        title: body.title !== undefined ? body.title : body.name,
+      });
+      if (!parsed.ok) return context.json({ error: parsed.error }, 400);
+      parsedTitle = parsed.title;
+    }
+
+    if (hasPinned && typeof body.pinned !== "boolean") {
+      return context.json({ error: "Pinned must be true or false." }, 400);
+    }
+
+    const channelId = context.req.param("channelId");
+    try {
+      const result: { summary?: string | null; pinned?: boolean } = {};
+      if (hasTitle) {
+        result.summary = await store.rename(
+          context.var.actor,
+          channelId,
+          parsedTitle ?? null,
+        );
+      }
+      if (hasPinned) {
+        await store.setPinned(
+          context.var.actor,
+          channelId,
+          body.pinned as boolean,
+        );
+        result.pinned = body.pinned as boolean;
+      }
+      return context.json(result);
+    } catch (error) {
+      return mapStoreError(context, error);
+    }
+  });
+
   routes.put("/:channelId/read", requireUser, async (context) => {
     try {
       await store.markRead(context.var.actor, context.req.param("channelId"));
@@ -1934,6 +2260,7 @@ function channelDto(channel: AgentChannel): ChannelWire {
     active: channel.active,
     // ISO-8601 so the browser gets a string it can compare, like the roster's copy.
     lastMessageAt: channel.lastMessageAt?.toISOString() ?? null,
+    ...(channel.title !== undefined ? { title: channel.title } : {}),
   };
 }
 
@@ -1946,6 +2273,7 @@ function channelSummaryDto(
     summary: channel.summary,
     opening: channel.opening,
     lastMessage: channel.lastMessage,
+    lastMessagePreview: channel.lastMessagePreview,
     lastMessageAgentId: channel.lastMessageAgentId,
     createdAt: channel.createdAt.toISOString(),
     pinned: channel.pinned,

@@ -24112,6 +24112,11 @@ components:
             - string
             - 'null'
           description: The last thing said in it.
+        lastMessagePreview:
+          type:
+            - string
+            - 'null'
+          description: Plain-text single-line preview of the latest message in the conversation (truncated to ~140 characters). Null when no message exists.
         lastMessageBotId:
           type:
             - string
@@ -24182,6 +24187,12 @@ components:
           type: boolean
           default: false
           description: 'True for a group conversation: two or more Bots answering in the order given, on one transcript.'
+        title:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+          description: Optional name for a group conversation, on one line and at most 60 characters as a person counts them.
     Conversation:
       type: object
       description: A conversation between the caller and one or more Bots.

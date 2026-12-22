@@ -22,8 +22,10 @@ type V1Channel = {
   active: boolean;
   lastMessageAt: string | null;
   summary?: string | null;
+  title?: string | null;
   opening?: string | null;
   lastMessage?: string | null;
+  lastMessagePreview?: string | null;
   lastMessageAgentId?: string | null;
   lastMessageBotId?: string | null;
   createdAt?: string;
@@ -79,15 +81,21 @@ export function createV2ConversationRoutes(deps: V2Deps) {
       botIds?: unknown;
       agentIds?: unknown;
       group?: unknown;
+      title?: unknown;
+      name?: unknown;
     } | null;
     if (!body || typeof body !== "object") {
       return problem(c, 400, "Send a JSON object with botIds.");
     }
     const agentIds = body.botIds ?? body.agentIds;
+    const rawTitle = body.title !== undefined ? body.title : body.name;
     const v1Path = body.group === true ? "/api/groups" : "/api/channels";
     const res = await delegateV1Json<{ channel: V1Channel }>(c, deps, v1Path, {
       method: "POST",
-      body: { agentIds },
+      body: {
+        agentIds,
+        ...(rawTitle !== undefined ? { title: rawTitle } : {}),
+      },
     });
     if (!res.ok) return res.response;
     return c.json({ conversation: mapConversation(res.data.channel) }, 201);
@@ -150,23 +158,28 @@ export function createV2ConversationRoutes(deps: V2Deps) {
     const id = c.req.param("conversationId");
     const body = (await c.req.json().catch(() => null)) as {
       title?: unknown;
+      name?: unknown;
       pinned?: unknown;
     } | null;
     if (!body || typeof body !== "object") {
       return problem(c, 400, "Send title or pinned to update.");
     }
-    if (body.title === undefined && body.pinned === undefined) {
+    const hasTitle = body.title !== undefined || body.name !== undefined;
+    if (!hasTitle && body.pinned === undefined) {
       return problem(c, 400, "Send title or pinned to update.");
     }
 
     const result: { summary?: string | null; pinned?: boolean } = {};
 
-    if (body.title !== undefined) {
+    if (hasTitle) {
       const res = await delegateV1Json<{ summary: string | null }>(
         c,
         deps,
         `/api/channels/${encodeURIComponent(id)}/title`,
-        { method: "PUT", body: { title: body.title } },
+        {
+          method: "PUT",
+          body: { title: body.title !== undefined ? body.title : body.name },
+        },
       );
       if (!res.ok) return res.response;
       result.summary = res.data.summary;

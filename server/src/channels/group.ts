@@ -52,6 +52,7 @@ import { workItems } from "../db/schema/work";
 import { leadingSkillCommand } from "../plugins/picked-skill";
 import type { CheckPrivateShare } from "../proactive/private-share";
 import type { WorkQueue } from "../work/queue";
+import { MAX_TITLE_GRAPHEMES, oneLine } from "./text";
 
 export const GROUP_TURN_KIND = "group.turn";
 
@@ -643,7 +644,8 @@ export function createGroupConversations(deps: {
   createChannel?: (
     ownerUserId: string,
     agentIds: string[],
-  ) => Promise<{ id: string }>;
+    options?: { title?: string | null },
+  ) => Promise<{ id: string; title?: string | null }>;
   /** How often a running reply's partial text is written for the transcript to show. */
   progressEveryMs?: number;
   /**
@@ -1065,13 +1067,35 @@ export function createGroupConversations(deps: {
       const body = z
         .strictObject({
           agentIds: z.array(z.string().min(1)).min(2).max(20),
+          title: z.string().nullable().optional(),
+          name: z.string().nullable().optional(),
         })
         .parse(input);
       if (new Set(body.agentIds).size !== body.agentIds.length)
         throw new GroupRefusedError("Each Bot can be in a group once.");
       if (!deps.createChannel)
         throw new GroupRefusedError("Groups cannot be created here.");
-      const channel = await deps.createChannel(owner, body.agentIds);
+      const rawTitle = body.title !== undefined ? body.title : body.name;
+      let title: string | undefined;
+      if (typeof rawTitle === "string") {
+        const line = oneLine(rawTitle, Number.MAX_SAFE_INTEGER);
+        if (line.length > 0) {
+          if (
+            Array.from(new Intl.Segmenter().segment(line)).length >
+            MAX_TITLE_GRAPHEMES
+          ) {
+            throw new GroupRefusedError(
+              `Keep the name to ${MAX_TITLE_GRAPHEMES} characters or fewer.`,
+            );
+          }
+          title = line;
+        }
+      }
+      const channel = await deps.createChannel(
+        owner,
+        body.agentIds,
+        title !== undefined ? { title } : undefined,
+      );
       await deps.store.seedOrder(owner, channel.id, body.agentIds);
       return channel;
     },

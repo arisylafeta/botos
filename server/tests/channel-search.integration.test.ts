@@ -261,7 +261,8 @@ describe("conversation search", () => {
       lastMessageAt: new Date(start),
     });
     for (let index = 1; index <= 59; index += 1) {
-      await conversation(owner, bot, {
+      const otherBot = await createBot(owner, `Haystack Bot ${index}`);
+      await conversation(owner, otherBot, {
         summary: index <= 24 ? `Haystack needle ${index}` : `Haystack ${index}`,
         lastMessageAt: new Date(start + index * 60_000),
       });
