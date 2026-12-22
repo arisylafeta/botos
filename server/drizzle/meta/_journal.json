@@ -659,6 +659,13 @@
       "when": 1797945021041,
       "tag": "0093_web_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798031421041,
+      "tag": "0094_artifacts_and_collections",
+      "breakpoints": true
     }
   ]
 }

@@ -35,6 +35,7 @@ import {
   CoworkerUnavailableError,
   createActorAgentResolver,
 } from "./agents/agent-resolver";
+import { createBotAvatarSeedResolver } from "./agents/avatar-png";
 import {
   mintRunAssertion,
   type RunAssertion,
@@ -47,6 +48,7 @@ import { createAgentFetch } from "./agents/endpoint";
 import { createHandoffDesk } from "./agents/handoff";
 import { createHandoffRunner } from "./agents/handoff-runner";
 import { startHandoffDelivery } from "./agents/handoff-wiring";
+import { botImageSettingsOf } from "./agents/image-settings";
 import { runsIsolated } from "./agents/isolation";
 import {
   configureBotLifecycle,
@@ -78,6 +80,11 @@ import { loadRuleVocabulary } from "./approvals/rule-vocabulary";
 import { createApprovalStore } from "./approvals/store";
 import { ApprovalRefusedError } from "./approvals/types";
 import { createServerApprovalService } from "./approvals/wiring";
+import {
+  createArtifactEventHub,
+  createArtifactStore,
+  createArtifactTools,
+} from "./artifacts";
 import {
   type AuditInitiator,
   addAuditTap,
@@ -179,15 +186,8 @@ import {
   resolveModelApiKey,
   resolveVaultProviderApiKey,
 } from "./credentials";
-import { createBotAvatarSeedResolver } from "./agents/avatar-png";
-import { botImageSettingsOf } from "./agents/image-settings";
 import { applyMigrations } from "./db/apply-migrations";
 import { createDatabase } from "./db/client";
-import { createGenerateImageToolForTurn } from "./media/image-tool";
-import {
-  createDatabaseMediaSettingsStore,
-  resolveTurnImageConfig,
-} from "./media/media-settings";
 import {
   agents,
   brokeredConnections,
@@ -260,6 +260,11 @@ import {
   createLearningSharingStore,
   createOpenSkillIndex,
 } from "./learning/sharing";
+import { createGenerateImageToolForTurn } from "./media/image-tool";
+import {
+  createDatabaseMediaSettingsStore,
+  resolveTurnImageConfig,
+} from "./media/media-settings";
 import { createMemoryDefaults } from "./memory/defaults";
 import { createMemoryIngestion } from "./memory/ingestion";
 import { createMemoryRuntime } from "./memory/runtime";
@@ -385,6 +390,7 @@ import {
 } from "./tenant-package";
 import { createUserInstructionsStore } from "./user-instructions";
 import { createUserPreferencesStore } from "./user-preferences";
+import { DEFAULT_ORGANIZATION_ID } from "./v2/org";
 import { createPiVoiceBrainRunner } from "./voice/live-sideband";
 import { createVoiceSessionStore } from "./voice/sessions";
 import { createVoiceSummarizer } from "./voice/summary";
@@ -2260,6 +2266,8 @@ const buildAgentFor = async ({
 const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const chatStore = createChatStore(database);
 const chatStreamBus = new InMemoryRunHub();
+const artifactStore = createArtifactStore(database);
+const artifactEvents = createArtifactEventHub();
 
 const routineRunner = createRoutineRunner({
   routineStore,
@@ -3461,9 +3469,23 @@ const app = createApp(
                   // d) Shared Voice <-> Chat Thread: the 1-on-1 channel and its bounded history.
                   directThreadHistory(actor, botId),
                 ]);
+              const artifactTools = createArtifactTools({
+                store: artifactStore,
+                events: artifactEvents,
+                scope: {
+                  organizationId: DEFAULT_ORGANIZATION_ID,
+                  actorUserId: actor.id,
+                },
+                channelId: history.channel?.id ?? null,
+                botId,
+              });
               return {
                 agent,
-                headlessTools: [...computerTools, ...componentTools],
+                headlessTools: [
+                  ...computerTools,
+                  ...componentTools,
+                  ...artifactTools,
+                ],
                 threadId: history.channel?.threadId,
                 channelId: history.channel?.id,
                 inMemoryMessages: history.messages,
@@ -3600,6 +3622,10 @@ const app = createApp(
       };
     })(),
     approvals: approvalService,
+    artifacts: {
+      store: artifactStore,
+      events: artifactEvents,
+    },
     chat: (() => {
       const multiNode = Boolean(process.env.REDIS_URL?.trim());
       void chatStore
@@ -3682,12 +3708,23 @@ const app = createApp(
             // Standard computer actions + the 9 native gallery cards + generateSandboxedUi run server-side in a single pass.
             // Pause tools (askApproval, askChoice, askForm, computer_request_*) stay client-owned so
             // Pi pauses with `state: "input-available"` and `runChannelTurn` marks `waiting_input`.
+            const artifactTools = createArtifactTools({
+              store: artifactStore,
+              events: artifactEvents,
+              scope: {
+                organizationId: DEFAULT_ORGANIZATION_ID,
+                actorUserId: actor.id,
+              },
+              channelId: ctx.channelId ?? null,
+              botId: ctx.agentId,
+            });
             const serverHeadlessTools = [
               ...computerTools.filter(
                 (tool) => !PAUSE_TOOLS.has(tool.definition.name),
               ),
               ...componentTools,
               createGenerateSandboxedUiTool(),
+              ...artifactTools,
             ];
             if (serverHeadlessTools.length > 0) {
               agent.use(

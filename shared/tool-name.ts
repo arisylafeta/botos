@@ -600,6 +600,32 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     done: "Drew an interactive widget",
   },
 
+  // Persistent workspace artifacts & multi-collection CRM tables.
+  artifact_create: {
+    running: "Creating an artifact",
+    done: "Created an artifact",
+  },
+  artifact_edit: {
+    running: "Updating an artifact",
+    done: "Updated an artifact",
+  },
+  artifact_read: {
+    running: "Reading an artifact",
+    done: "Read an artifact",
+  },
+  artifact_state: {
+    running: "Updating artifact state",
+    done: "Updated artifact state",
+  },
+  artifact_db: {
+    running: "Updating artifact data",
+    done: "Updated artifact data",
+  },
+  artifact_errors: {
+    running: "Checking artifact errors",
+    done: "Checked artifact errors",
+  },
+
   // Built-in web search and fetch tools.
   web_search: { running: "Searching the web", done: "Searched the web" },
   web_fetch: { running: "Reading a page", done: "Read a page" },

@@ -34,6 +34,11 @@ import { createApprovalRuleDraftRoutes } from "./approvals/rule-translate";
 import type { RuleVocabulary } from "./approvals/rule-vocabulary";
 import type { ApprovalService } from "./approvals/service";
 import {
+  type ArtifactEventHub,
+  type ArtifactStore,
+  createArtifactRoutes,
+} from "./artifacts";
+import {
   type AuditEvent,
   type AuditEventType,
   type AuditInitiator,
@@ -575,6 +580,13 @@ export function createApp(
      */
     chat?: Omit<ChatRouteDeps, "requireUser">;
     /**
+     * Workspace artifacts, multi-collection CRM records, signed frame route, and SSE (`/api/artifacts/*`).
+     */
+    artifacts?: {
+      store: ArtifactStore;
+      events: ArtifactEventHub;
+    };
+    /**
      * Workspace-level AI & Media settings (`/api/media/settings`). Absent leaves routes unmounted.
      */
     mediaSettings?: MediaSettingsStore;
@@ -892,6 +904,17 @@ export function createApp(
       createChatRoutes({
         ...coworker.chat,
         requireUser,
+      }),
+    );
+  }
+  if (coworker?.artifacts) {
+    app.route(
+      "/api/artifacts",
+      createArtifactRoutes({
+        requireUser,
+        store: coworker.artifacts.store,
+        events: coworker.artifacts.events,
+        frameSigningSecret: config.auth?.secret ?? config.keyEncryptionKey,
       }),
     );
   }
