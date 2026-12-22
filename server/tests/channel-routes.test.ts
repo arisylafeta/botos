@@ -72,7 +72,10 @@ function fakeStore(
     throw new Error("Unexpected channel store call in this test");
   };
   const base: ChannelStore = {
-    direct: unexpected,
+    async direct(receivedActor, agentId) {
+      calls.push(["direct", receivedActor, agentId]);
+      return channel({ agentIds: [agentId] });
+    },
     list: unexpected,
     search: unexpected,
     recordActivity: unexpected,
@@ -80,9 +83,12 @@ function fakeStore(
     signalChannelBusy: unexpected,
     signalWork: unexpected,
     rename: unexpected,
-    async create(receivedActor, agentIds) {
-      calls.push(["create", receivedActor, agentIds]);
-      return channel({ agentIds });
+    async create(receivedActor, agentIds, _transaction, options) {
+      calls.push(["create", receivedActor, agentIds, options]);
+      return channel({
+        agentIds,
+        ...(options?.title !== undefined ? { title: options.title } : {}),
+      });
     },
     async get(receivedActor, id) {
       calls.push(["get", receivedActor, id]);
@@ -224,6 +230,7 @@ describe("what a channel is waiting on", () => {
       summary: null,
       opening: null,
       lastMessage: null,
+      lastMessagePreview: null,
       lastMessageAgentId: null,
       createdAt: since,
       pinned: false,
@@ -258,6 +265,7 @@ describe("what a channel is waiting on", () => {
       summary: null,
       opening: null,
       lastMessage: null,
+      lastMessagePreview: null,
       lastMessageAgentId: null,
       createdAt: since,
       pinned: false,
@@ -373,15 +381,17 @@ describe("channel routes", () => {
     expect(created.status).toBe(201);
     expect(fetched.status).toBe(200);
     expect(store.calls).toEqual([
-      ["create", actor, ["agent-1", "agent-2"]],
+      ["create", actor, ["agent-1", "agent-2"], undefined],
       ["get", actor, "channel-1"],
     ]);
   });
 
   test("returns only the channel DTO for create and get", async () => {
     const store = fakeStore({
-      async create(_actor, agentIds) {
-        return Object.assign(channel({ agentIds }), { ownerUserId: "user-1" });
+      async direct(_actor, agentId) {
+        return Object.assign(channel({ agentIds: [agentId] }), {
+          ownerUserId: "user-1",
+        });
       },
       async get() {
         return Object.assign(channel(), { internalState: "hidden" });
@@ -493,7 +503,7 @@ describe("channel routes", () => {
       const store = fakeStore({
         ...(method === "create"
           ? {
-              create: async () => {
+              direct: async () => {
                 throw error;
               },
             }
@@ -520,7 +530,7 @@ describe("channel routes", () => {
 
   test("rethrows unexpected errors to the outer Hono error handler", async () => {
     const store = fakeStore({
-      create: async () => {
+      direct: async () => {
         throw new Error("database disconnected");
       },
     });

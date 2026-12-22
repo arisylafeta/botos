@@ -78,6 +78,7 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
         summary: null,
         opening: "Hello",
         lastMessage: "Hi there",
+        lastMessagePreview: "Hi there",
         lastMessageAgentId: "bot-1",
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         pinned: false,
@@ -163,7 +164,12 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
   };
 
   const channelStore = {
-    create: async (_actor: unknown, agentIds: string[]) => {
+    create: async (
+      _actor: unknown,
+      agentIds: string[],
+      _tx?: unknown,
+      options?: { title?: string | null },
+    ) => {
       const created = {
         id: "chan-2",
         name: "New Chat",
@@ -171,9 +177,39 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
         threadId: "22222222-2222-4222-8222-222222222222",
         active: true,
         lastMessageAt: null,
+        summary: options?.title ?? null,
+        opening: null,
+        lastMessage: null,
+        lastMessagePreview: null,
+        lastMessageAgentId: null,
+        createdAt: new Date("2026-01-02T00:00:00.000Z"),
+        pinned: false,
+        lastReadAt: null,
+        canRename: true,
+        task: false,
+        ...(options?.title !== undefined ? { title: options.title } : {}),
+      };
+      channels.set("chan-2", created);
+      return created;
+    },
+    direct: async (_actor: unknown, agentId: string) => {
+      for (const existing of channels.values()) {
+        const ids = existing.agentIds as string[];
+        if (ids.length === 1 && ids[0] === agentId && !existing.task) {
+          return existing;
+        }
+      }
+      const created = {
+        id: `chan-direct-${agentId}`,
+        name: "Direct Chat",
+        agentIds: [agentId],
+        threadId: `thread-direct-${agentId}`,
+        active: true,
+        lastMessageAt: null,
         summary: null,
         opening: null,
         lastMessage: null,
+        lastMessagePreview: null,
         lastMessageAgentId: null,
         createdAt: new Date("2026-01-02T00:00:00.000Z"),
         pinned: false,
@@ -181,7 +217,7 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
         canRename: true,
         task: false,
       };
-      channels.set("chan-2", created);
+      channels.set(created.id, created);
       return created;
     },
     list: async () => ({ channels: [...channels.values()], nextCursor: null }),
@@ -840,11 +876,16 @@ describe("API v2 Core — Conversations, Route, Threads & Reactions", () => {
     );
     expect(listRes.status).toBe(200);
     const listBody = (await listRes.json()) as {
-      conversations: Array<{ id: string; botIds: string[] }>;
+      conversations: Array<{
+        id: string;
+        botIds: string[];
+        lastMessagePreview: string | null;
+      }>;
       nextCursor: string | null;
     };
     expect(listBody.conversations).toHaveLength(1);
     expect(listBody.conversations[0]?.botIds).toEqual(["bot-1"]);
+    expect(listBody.conversations[0]?.lastMessagePreview).toBe("Hi there");
 
     const createRes = await app.request(
       "http://openbot.test/api/v2/organizations/default/conversations",
@@ -856,10 +897,50 @@ describe("API v2 Core — Conversations, Route, Threads & Reactions", () => {
     );
     expect(createRes.status).toBe(201);
     const created = (await createRes.json()) as {
-      conversation: { id: string; botIds: string[] };
+      conversation: { id: string; botIds: string[]; threadId: string };
     };
-    expect(created.conversation.id).toBe("chan-2");
+    // Canonical direct channel for (user, bot-1) is reused instead of duplicating.
+    expect(created.conversation.id).toBe("chan-1");
+    expect(created.conversation.threadId).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    );
     expect(created.conversation.botIds).toEqual(["bot-1"]);
+
+    // Creating a second time returns the exact same channel ID and threadId.
+    const createAgainRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ botIds: ["bot-1"] }),
+      },
+    );
+    expect(createAgainRes.status).toBe(201);
+    const createdAgain = (await createAgainRes.json()) as {
+      conversation: { id: string; threadId: string };
+    };
+    expect(createdAgain.conversation.id).toBe(created.conversation.id);
+    expect(createdAgain.conversation.threadId).toBe(
+      created.conversation.threadId,
+    );
+
+    const createGroupRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          botIds: ["bot-1", "bot-2"],
+          title: "Launch Squad",
+        }),
+      },
+    );
+    expect(createGroupRes.status).toBe(201);
+    const createdGroup = (await createGroupRes.json()) as {
+      conversation: { id: string; botIds: string[]; title?: string | null };
+    };
+    expect(createdGroup.conversation.id).toBe("chan-2");
+    expect(createdGroup.conversation.title).toBe("Launch Squad");
 
     const patchRes = await app.request(
       "http://openbot.test/api/v2/organizations/default/conversations/chan-1",
@@ -1321,6 +1402,69 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
       connectionId: "",
       baseUrl: null,
       rotating: false,
+    });
+  });
+
+  test("#10 POST /conversations with group:true forwards title/name and PATCH accepts name alias", async () => {
+    const calls: Array<{ method: string; path: string; body: unknown }> = [];
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        const path = new URL(req.url).pathname;
+        const body = await req.json().catch(() => null);
+        calls.push({ method: req.method, path, body });
+        if (path === "/api/groups") {
+          return Response.json(
+            {
+              channel: {
+                id: "grp-1",
+                name: "Ada, Grace",
+                title: "Launch Squad",
+                agentIds: ["bot-1", "bot-2"],
+                threadId: "t-1",
+                active: true,
+                lastMessageAt: null,
+              },
+            },
+            { status: 201 },
+          );
+        }
+        return Response.json({ summary: "Renamed Squad" });
+      },
+    });
+
+    const createRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          botIds: ["bot-1", "bot-2"],
+          group: true,
+          name: "Launch Squad",
+        }),
+      },
+    );
+    expect(createRes.status).toBe(201);
+    expect(calls[0]).toEqual({
+      method: "POST",
+      path: "/api/groups",
+      body: { agentIds: ["bot-1", "bot-2"], title: "Launch Squad" },
+    });
+
+    const patchRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/conversations/grp-1",
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "Renamed Squad" }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toEqual({ summary: "Renamed Squad" });
+    expect(calls[1]).toEqual({
+      method: "PUT",
+      path: "/api/channels/grp-1/title",
+      body: { title: "Renamed Squad" },
     });
   });
 });

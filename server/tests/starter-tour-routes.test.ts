@@ -18,6 +18,10 @@ function fixture(failCreate = false, failClaim = false) {
       if (failCreate) throw new Error("create failed");
       return { ...channel, agentIds };
     },
+    async direct(_actor: unknown, agentId: string) {
+      if (failCreate) throw new Error("create failed");
+      return { ...channel, agentIds: [agentId] };
+    },
     async get() {
       return channel;
     },

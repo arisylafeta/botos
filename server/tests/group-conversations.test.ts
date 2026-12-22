@@ -290,3 +290,73 @@ test("group send accepts attachments, marks them sent, forwards them, and reject
     service.send("u-1", "ch-group", { id: "g-empty", text: "   " }),
   ).rejects.toBeInstanceOf(GroupRefusedError);
 });
+
+test("group create persists explicit title/name, ignores blank titles, and rejects overly long titles", async () => {
+  const createdCalls: Array<{
+    owner: string;
+    agentIds: string[];
+    options?: { title?: string | null };
+  }> = [];
+
+  const store: GroupStore = {
+    list: async () => [],
+    thread: async (_owner, _channel, agentId) => `thread-${agentId}`,
+    submit: async () => {},
+    start: async () => "run",
+    finish: async () => {},
+    progress: async () => {},
+    seedOrder: async () => {},
+    order: async () => [],
+    waitingFor: async () => null,
+    threadRow: async () => null,
+    append: async () => true,
+    addMember: async () => ({ userId: "u-2" }),
+    members: async () => ["u-1"],
+    people: async () => [],
+    removeMember: async () => {},
+  };
+
+  const service = createGroupConversations({
+    store,
+    queue: {} as never,
+    owner: "test",
+    roster: async () => [],
+    runTurn: async () => ({ replyText: "ok" }),
+    caps: { maxDepth: 2, maxPerRun: 3 } as never,
+    mayAddress: async () => true,
+    auditStore: { record: async () => {} } as never,
+    createChannel: async (owner, agentIds, options) => {
+      createdCalls.push({ owner, agentIds, options });
+      return {
+        id: `grp-${createdCalls.length}`,
+        ...(options?.title !== undefined ? { title: options.title } : {}),
+      };
+    },
+  });
+
+  const byTitle = await service.create("u-1", {
+    agentIds: ["ada", "grace"],
+    title: "  Launch\n  Squad  ",
+  });
+  expect(byTitle).toEqual({ id: "grp-1", title: "Launch Squad" });
+
+  const byName = await service.create("u-1", {
+    agentIds: ["ada", "grace"],
+    name: "Design Review",
+  });
+  expect(byName).toEqual({ id: "grp-2", title: "Design Review" });
+
+  const blank = await service.create("u-1", {
+    agentIds: ["ada", "grace"],
+    title: "   ",
+  });
+  expect(blank).toEqual({ id: "grp-3" });
+  expect(createdCalls[2]?.options).toBeUndefined();
+
+  await expect(
+    service.create("u-1", {
+      agentIds: ["ada", "grace"],
+      title: "x".repeat(61),
+    }),
+  ).rejects.toBeInstanceOf(GroupRefusedError);
+});
