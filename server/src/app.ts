@@ -2472,12 +2472,27 @@ export function createApp(
    */
   if (config.appDistDir) {
     const root = config.appDistDir;
-    // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys.
+    const appendFrameSrcSelf = (existing: string | null): string => {
+      if (!existing?.trim()) return "frame-src 'self'";
+      if (/\bframe-src\b/i.test(existing)) return existing;
+      return `${existing.trim().replace(/;\s*$/, "")}; frame-src 'self'`;
+    };
+    // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys,
+    // and lock the app shell's iframe targets to same-origin (`frame-src 'self'`) so sandboxed
+    // artifact widgets cannot self-navigate to external origins.
     app.use("/*", async (context, next) => {
       await next();
       const path = context.req.path;
       if (path === "/" || path === "/index.html" || path === "/sw.js") {
         context.header("cache-control", "no-cache, no-store, must-revalidate");
+      }
+      if (path === "/" || path === "/index.html") {
+        context.header(
+          "content-security-policy",
+          appendFrameSrcSelf(
+            context.res.headers.get("content-security-policy"),
+          ),
+        );
       }
     });
     app.use("/*", serveStatic({ root }));
@@ -2506,6 +2521,7 @@ export function createApp(
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-cache, no-store, must-revalidate",
+          "content-security-policy": "frame-src 'self'",
         },
       });
     });

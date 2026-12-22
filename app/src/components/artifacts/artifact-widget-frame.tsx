@@ -4,6 +4,7 @@ import { SecondaryGlassButton, ShimmerBar } from "@/components/liquid";
 import {
   type ArtifactDbBridgeEvent,
   type ArtifactSnapshot,
+  type ArtifactSyncControllerDeps,
   type ArtifactSyncMetadata,
   mintArtifactFrameUrl,
   type SignedFrameUrlResponse,
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 import {
   createWidgetBridge,
   type SendToChannelFn,
+  type WidgetBridgeApi,
   type WidgetBridgeHandle,
 } from "./widget-bridge";
 
@@ -38,6 +40,14 @@ export type ArtifactWidgetFrameProps = {
   onMetadataUpdated?: (meta: ArtifactSyncMetadata) => void;
   onDeleted?: () => void;
   className?: string;
+  /** Optional injectable mint function for tests. */
+  mintFrameUrl?: typeof mintArtifactFrameUrl;
+  /** Optional injectable bridge DB/error API overrides for tests. */
+  bridgeApi?: Partial<WidgetBridgeApi>;
+  /** Optional injectable state patcher for tests. */
+  patchState?: ArtifactSyncControllerDeps["patchState"];
+  /** Optional injectable EventSource factory for tests. */
+  createEventSource?: ArtifactSyncControllerDeps["createEventSource"];
 };
 
 /**
@@ -62,16 +72,26 @@ export function ArtifactWidgetFrame({
   onMetadataUpdated,
   onDeleted,
   className,
+  mintFrameUrl = mintArtifactFrameUrl,
+  bridgeApi,
+  patchState,
+  createEventSource,
 }: ArtifactWidgetFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const bridgeRef = useRef<WidgetBridgeHandle | null>(null);
+  const loadStateRef = useRef<{ url: string; count: number }>({
+    url: "",
+    count: 0,
+  });
 
   const [liveVersionState, setLiveVersionState] = useState<{
     artifactId: string;
     version: number;
   }>({ artifactId, version: snapshot?.latestVersion ?? 1 });
-  const [frameSession, setFrameSession] =
-    useState<SignedFrameUrlResponse | null>(null);
+  const [frameSessionState, setFrameSessionState] = useState<{
+    artifactId: string;
+    session: SignedFrameUrlResponse;
+  } | null>(null);
   const [frameLoading, setFrameLoading] = useState(true);
   const [frameError, setFrameError] = useState<string | null>(null);
   const [syncErrorState, setSyncErrorState] = useState<{
@@ -79,6 +99,12 @@ export function ArtifactWidgetFrame({
     message: string;
   } | null>(null);
   const [localReload, setLocalReload] = useState(0);
+
+  // Never expose a previous artifact's frameSession while a new artifact's frame URL is minting.
+  const frameSession =
+    frameSessionState?.artifactId === artifactId
+      ? frameSessionState.session
+      : null;
 
   const liveVersion = Math.max(
     snapshot?.latestVersion ?? 1,
@@ -125,6 +151,8 @@ export function ArtifactWidgetFrame({
   const { controller } = useArtifactSync({
     artifactId,
     initialSnapshot: snapshot,
+    patchState,
+    createEventSource,
     onStateChange: handleStateChange,
     onDbEvent: handleDbEvent,
     onVersionBump: handleVersionBump,
@@ -139,16 +167,22 @@ export function ArtifactWidgetFrame({
   useEffect(() => {
     lastMintGenerationRef.current = mintGeneration;
     const abort = new AbortController();
+    // Immediately clear any stale frameSession & dispose any active bridge before minting.
+    bridgeRef.current?.dispose();
+    bridgeRef.current = null;
+    loadStateRef.current = { url: "", count: 0 };
+    setFrameSessionState(null);
     setFrameLoading(true);
     setFrameError(null);
 
-    void mintArtifactFrameUrl(artifactId, {
+    void mintFrameUrl(artifactId, {
       version: effectiveVersion,
       signal: abort.signal,
     })
       .then((minted) => {
         if (abort.signal.aborted) return;
-        setFrameSession(minted);
+        loadStateRef.current = { url: minted.url, count: 0 };
+        setFrameSessionState({ artifactId, session: minted });
         setFrameLoading(false);
       })
       .catch((err) => {
@@ -164,11 +198,12 @@ export function ArtifactWidgetFrame({
     return () => {
       abort.abort();
     };
-  }, [artifactId, effectiveVersion, mintGeneration]);
+  }, [artifactId, effectiveVersion, mintGeneration, mintFrameUrl]);
 
   // Attach hardened parent postMessage listener bound to the current mountNonce.
   useEffect(() => {
     if (!frameSession || !controller) {
+      bridgeRef.current?.dispose();
       bridgeRef.current = null;
       return;
     }
@@ -181,6 +216,7 @@ export function ArtifactWidgetFrame({
       sync: controller,
       channelId,
       sendToChannel,
+      api: bridgeApi,
     });
     bridgeRef.current = bridge;
 
@@ -194,11 +230,40 @@ export function ArtifactWidgetFrame({
     window.addEventListener("message", onMessage);
     return () => {
       window.removeEventListener("message", onMessage);
+      bridge.dispose();
       if (bridgeRef.current === bridge) {
         bridgeRef.current = null;
       }
     };
-  }, [artifactId, title, frameSession, controller, channelId, sendToChannel]);
+  }, [
+    artifactId,
+    title,
+    frameSession,
+    controller,
+    channelId,
+    sendToChannel,
+    bridgeApi,
+  ]);
+
+  // Tear down the bridge immediately if a second `load` fires on the same iframe mount
+  // (unexpected self-navigation), preventing a navigated document from retaining RPC access.
+  const handleIframeLoad = useCallback(() => {
+    const activeUrl = frameSession?.url ?? "";
+    if (!activeUrl) return;
+    if (loadStateRef.current.url !== activeUrl) {
+      loadStateRef.current = { url: activeUrl, count: 1 };
+      return;
+    }
+    loadStateRef.current.count += 1;
+    if (loadStateRef.current.count > 1) {
+      bridgeRef.current?.dispose();
+      bridgeRef.current = null;
+      setFrameSessionState(null);
+      setFrameError(
+        "Widget navigation was blocked for security. Reload to reopen.",
+      );
+    }
+  }, [frameSession?.url]);
 
   if (frameError) {
     return (
@@ -259,6 +324,7 @@ export function ArtifactWidgetFrame({
           data-artifact-id={artifactId}
           data-artifact-version={frameSession.version}
           key={`${artifactId}:${frameSession.nonce}`}
+          onLoad={handleIframeLoad}
           ref={iframeRef}
           referrerPolicy="no-referrer"
           sandbox="allow-scripts allow-modals"

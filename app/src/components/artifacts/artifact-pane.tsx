@@ -557,6 +557,7 @@ export function ArtifactPane({
             <ArtifactWidgetFrame
               artifactId={snapshot.id}
               channelId={channelId}
+              key={snapshot.id}
               onDeleted={handleDeleted}
               onMetadataUpdated={handleMetadataUpdated}
               onVersionBump={handleVersionBump}

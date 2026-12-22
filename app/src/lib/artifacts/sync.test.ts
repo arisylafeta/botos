@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { ClientError } from "@/lib/client";
 import {
   type ArtifactDbBridgeEvent,
   createArtifactSyncController,
+  EVENT_SOURCE_CLOSED,
   type EventSourceLike,
 } from "./sync";
 import type { ArtifactSnapshot, PatchArtifactStateResponse } from "./types";
 
 class FakeEventSource implements EventSourceLike {
   readonly url: string;
+  readyState = 1;
   onopen: ((ev: Event) => unknown) | null = null;
   onmessage: ((ev: MessageEvent) => unknown) | null = null;
   onerror: ((ev: Event) => unknown) | null = null;
@@ -18,10 +21,12 @@ class FakeEventSource implements EventSourceLike {
   }
 
   emitOpen() {
+    this.readyState = 1;
     this.onopen?.(new Event("open"));
   }
 
-  emitError() {
+  emitError(nextReadyState = 0) {
+    this.readyState = nextReadyState;
     this.onerror?.(new Event("error"));
   }
 
@@ -30,6 +35,7 @@ class FakeEventSource implements EventSourceLike {
   }
 
   close() {
+    this.readyState = EVENT_SOURCE_CLOSED;
     this.closed = true;
   }
 }
@@ -327,6 +333,185 @@ describe("ArtifactSyncController (optimistic ACK barrier & SSE resync)", () => {
       state: { v: 42 },
       revision: 10,
     });
+
+    controller.dispose();
+  });
+
+  test("M3: readyState === CLOSED + 404/403 revokes cleanly via onDeleted() without reconnecting", async () => {
+    const sources: FakeEventSource[] = [];
+    let deletedCount = 0;
+    let scheduledReconnects = 0;
+
+    const controller = createArtifactSyncController({
+      artifactId: "art-revoked",
+      createEventSource: (url) => {
+        const es = new FakeEventSource(url);
+        sources.push(es);
+        return es;
+      },
+      fetchSnapshot: async () => {
+        throw new ClientError("Artifact not found.", 404);
+      },
+      scheduleTimeout: (_fn, _ms) => {
+        scheduledReconnects += 1;
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      },
+      onDeleted: () => {
+        deletedCount += 1;
+      },
+    });
+
+    controller.start();
+    sources[0]?.emitOpen();
+    sources[0]?.emitError(EVENT_SOURCE_CLOSED);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(deletedCount).toBe(1);
+    expect(scheduledReconnects).toBe(0);
+    expect(sources[0]?.closed).toBe(true);
+  });
+
+  test("M3: readyState === CLOSED + transient 502 recreates EventSource with exponential backoff and clears timer on dispose()", async () => {
+    const sources: FakeEventSource[] = [];
+    const scheduled: Array<{
+      id: number;
+      delay: number;
+      fn: () => void;
+      cleared: boolean;
+    }> = [];
+    let nextTimerId = 1;
+    let shouldFailSnapshot = true;
+
+    const controller = createArtifactSyncController({
+      artifactId: "art-transient",
+      createEventSource: (url) => {
+        const es = new FakeEventSource(url);
+        sources.push(es);
+        return es;
+      },
+      fetchSnapshot: async () => {
+        if (shouldFailSnapshot) {
+          throw new ClientError("Bad gateway", 502);
+        }
+        return makeSnapshot({
+          id: "art-transient",
+          state: { recovered: true },
+          stateRevision: 9,
+        });
+      },
+      scheduleTimeout: (fn, delay) => {
+        const id = nextTimerId++;
+        scheduled.push({ id, delay, fn, cleared: false });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearScheduledTimeout: (id) => {
+        const entry = scheduled.find((item) => item.id === (id as unknown));
+        if (entry) entry.cleared = true;
+      },
+      reconnectBaseMs: 1_000,
+      reconnectMaxMs: 15_000,
+    });
+
+    controller.start();
+    expect(sources).toHaveLength(1);
+    sources[0]?.emitOpen();
+
+    // First permanent close with 502 -> schedules 1000ms reconnect.
+    sources[0]?.emitError(EVENT_SOURCE_CLOSED);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduled.map((s) => s.delay)).toEqual([1_000]);
+
+    // Fire 1st reconnect -> creates 2nd EventSource; fail it too -> schedules 2000ms reconnect.
+    scheduled[0]?.fn();
+    expect(sources).toHaveLength(2);
+    sources[1]?.emitError(EVENT_SOURCE_CLOSED);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduled.map((s) => s.delay)).toEqual([1_000, 2_000]);
+
+    // Fire 2nd reconnect -> succeeds and opens -> triggers resync() and resets backoff!
+    shouldFailSnapshot = false;
+    scheduled[1]?.fn();
+    expect(sources).toHaveLength(3);
+    sources[2]?.emitOpen();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(controller.getState()).toEqual({
+      state: { recovered: true },
+      revision: 9,
+    });
+
+    // If a new close schedules a timer and dispose() runs, the timer MUST be cleared.
+    shouldFailSnapshot = true;
+    sources[2]?.emitError(EVENT_SOURCE_CLOSED);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduled).toHaveLength(3);
+    expect(scheduled[2]?.delay).toBe(1_000); // Backoff was reset on successful open!
+
+    controller.dispose();
+    expect(scheduled[2]?.cleared).toBe(true);
+  });
+
+  test("M4: resync() emits { type: 'resync', collection } to db listeners for every collection in snapshot", async () => {
+    let es!: FakeEventSource;
+    const dbEvents: Array<{
+      collection: string;
+      event: ArtifactDbBridgeEvent;
+    }> = [];
+
+    const controller = createArtifactSyncController({
+      artifactId: "art-1",
+      initialState: { v: 1 },
+      initialRevision: 1,
+      createEventSource: (url) => {
+        es = new FakeEventSource(url);
+        return es;
+      },
+      fetchSnapshot: async () =>
+        makeSnapshot({
+          state: { v: 2 },
+          stateRevision: 2,
+          collections: [
+            {
+              id: "c1",
+              artifactId: "art-1",
+              name: "contacts",
+              label: "Contacts",
+              schema: {},
+              createdAt: "2026-12-22T00:00:00.000Z",
+              updatedAt: "2026-12-22T00:00:00.000Z",
+            },
+            {
+              id: "c2",
+              artifactId: "art-1",
+              name: "deals",
+              label: "Deals",
+              schema: {},
+              createdAt: "2026-12-22T00:00:00.000Z",
+              updatedAt: "2026-12-22T00:00:00.000Z",
+            },
+          ],
+        }),
+      onDbEvent: (collection, event) => dbEvents.push({ collection, event }),
+    });
+
+    controller.start();
+    await controller.resync();
+
+    expect(dbEvents).toEqual([
+      {
+        collection: "contacts",
+        event: { type: "resync", collection: "contacts" },
+      },
+      {
+        collection: "deals",
+        event: { type: "resync", collection: "deals" },
+      },
+    ]);
 
     controller.dispose();
   });

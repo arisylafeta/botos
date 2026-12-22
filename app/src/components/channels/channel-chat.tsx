@@ -147,10 +147,32 @@ export function ChannelChat({
     [channel.active, chat],
   );
 
-  // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted.
+  // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted,
+  // failing explicitly if the channel is inactive or currently streaming a Bot reply.
+  const sendAvailabilityRef = useRef({
+    active: channel.active,
+    streaming: chat.isStreaming,
+  });
+  sendAvailabilityRef.current = {
+    active: channel.active,
+    streaming: chat.isStreaming,
+  };
+
   useEffect(() => {
     if (!onRegisterSend) return;
-    onRegisterSend((text) => sendText(text));
+    onRegisterSend(async (text) => {
+      if (!sendAvailabilityRef.current.active) {
+        throw new Error(
+          "This conversation is inactive and cannot receive widget messages.",
+        );
+      }
+      if (sendAvailabilityRef.current.streaming) {
+        throw new Error(
+          "The Bot is currently replying. Wait for it to finish before sending.",
+        );
+      }
+      await sendText(text);
+    });
     return () => {
       onRegisterSend(null);
     };

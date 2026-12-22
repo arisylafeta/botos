@@ -111,6 +111,8 @@ export type WidgetBridgeHandle = {
   }) => Promise<boolean>;
   pushState: (state: Record<string, unknown>, revision: number) => void;
   pushDbEvent: (collection: string, event: ArtifactDbBridgeEvent) => void;
+  dispose: () => void;
+  isDisposed: () => boolean;
 };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -125,6 +127,13 @@ function escapeXmlAttr(value: string): string {
     .replaceAll(">", "&gt;");
 }
 
+function escapeEnvelopeBody(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
 function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
@@ -134,18 +143,20 @@ export function formatArtifactSendMessage(input: {
   title: string;
   payload: unknown;
 }): { formatted: string; serializedBytes: number } {
-  const body =
+  const rawBody =
     typeof input.payload === "string"
       ? input.payload
       : JSON.stringify(input.payload, null, 2);
-  if (typeof body !== "string") {
+  if (typeof rawBody !== "string") {
     throw new Error("supabots.send() payload must be JSON-serializable.");
   }
-  const serializedBytes = utf8ByteLength(body);
+  // Escape untrusted body BEFORE measuring byte size so `</artifact-send>` can never break out of the envelope.
+  const escapedBody = escapeEnvelopeBody(rawBody);
+  const serializedBytes = utf8ByteLength(escapedBody);
   const safeId = escapeXmlAttr(input.artifactId);
   const safeTitle = escapeXmlAttr(input.title || "Artifact");
   return {
-    formatted: `<artifact-send artifactId="${safeId}" title="${safeTitle}">\n${body}\n</artifact-send>`,
+    formatted: `<artifact-send artifactId="${safeId}" title="${safeTitle}">\n${escapedBody}\n</artifact-send>`,
     serializedBytes,
   };
 }
@@ -209,11 +220,14 @@ export function createWidgetBridge(deps: WidgetBridgeDeps): WidgetBridgeHandle {
   };
 
   const recentSendTimestamps: number[] = [];
+  const inFlightSendBatchIds = new Set<string>();
   const seenSendBatchIds = new Set<string>();
   const recentErrors = new Map<string, number>();
   let totalErrorsReported = 0;
+  let disposed = false;
 
   const postToIframe = (payload: Record<string, unknown>) => {
+    if (disposed) return;
     const target = deps.getTargetWindow();
     if (!target) return;
     try {
@@ -315,6 +329,9 @@ export function createWidgetBridge(deps: WidgetBridgeDeps): WidgetBridgeHandle {
     source: unknown;
     data: unknown;
   }): Promise<boolean> => {
+    if (disposed) {
+      return false;
+    }
     const targetWindow = deps.getTargetWindow();
     // Strict source & per-mount nonce verification before processing ANY message.
     if (!targetWindow || event.source !== targetWindow) {
@@ -557,6 +574,14 @@ export function createWidgetBridge(deps: WidgetBridgeDeps): WidgetBridgeHandle {
             });
             return true;
           }
+          if (inFlightSendBatchIds.has(batchId)) {
+            replyErr(
+              requestId,
+              "A send with this batchId is already in flight.",
+              { code: "DUPLICATE_IN_FLIGHT" },
+            );
+            return true;
+          }
 
           let formatted: string;
           let serializedBytes: number;
@@ -604,18 +629,23 @@ export function createWidgetBridge(deps: WidgetBridgeDeps): WidgetBridgeHandle {
             return true;
           }
 
-          recentSendTimestamps.push(now);
-          seenSendBatchIds.add(batchId);
-          if (seenSendBatchIds.size > MAX_SEEN_SEND_BATCHES) {
-            const oldest = seenSendBatchIds.values().next().value;
-            if (oldest !== undefined) seenSendBatchIds.delete(oldest);
+          inFlightSendBatchIds.add(batchId);
+          try {
+            await deps.sendToChannel(openChannelId, formatted, {
+              artifactId: deps.artifactId,
+              batchId,
+              payload: event.data.payload,
+            });
+            recentSendTimestamps.push(now);
+            seenSendBatchIds.add(batchId);
+            if (seenSendBatchIds.size > MAX_SEEN_SEND_BATCHES) {
+              const oldest = seenSendBatchIds.values().next().value;
+              if (oldest !== undefined) seenSendBatchIds.delete(oldest);
+            }
+          } finally {
+            inFlightSendBatchIds.delete(batchId);
           }
 
-          await deps.sendToChannel(openChannelId, formatted, {
-            artifactId: deps.artifactId,
-            batchId,
-            payload: event.data.payload,
-          });
           replyOk(requestId, {
             sent: true,
             deduplicated: false,
@@ -646,5 +676,11 @@ export function createWidgetBridge(deps: WidgetBridgeDeps): WidgetBridgeHandle {
     handleMessageEvent,
     pushState,
     pushDbEvent,
+    dispose() {
+      disposed = true;
+    },
+    isDisposed() {
+      return disposed;
+    },
   };
 }

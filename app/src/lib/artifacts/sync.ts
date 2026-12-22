@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ClientError } from "@/lib/client";
 import { artifactEventsUrl, getArtifact, patchArtifactState } from "./api";
 import type {
   ArtifactCollectionRecord,
@@ -10,6 +11,10 @@ import type {
 } from "./types";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export const EVENT_SOURCE_CLOSED = 2;
+const DEFAULT_RECONNECT_BASE_MS = 1_000;
+const DEFAULT_RECONNECT_MAX_MS = 15_000;
 
 export type ArtifactDbBridgeEvent =
   | {
@@ -26,6 +31,10 @@ export type ArtifactDbBridgeEvent =
       type: "collection_defined";
       collection: string;
       schema: ArtifactCollectionRecord;
+    }
+  | {
+      type: "resync";
+      collection: string;
     };
 
 export type ArtifactSyncMetadata = {
@@ -47,6 +56,7 @@ export type ArtifactSyncState = {
 
 /** Minimal EventSource-compatible interface so tests can inject a deterministic stub. */
 export type EventSourceLike = {
+  readonly readyState?: number;
   onopen: ((ev: Event) => unknown) | null;
   onmessage: ((ev: MessageEvent) => unknown) | null;
   onerror: ((ev: Event) => unknown) | null;
@@ -64,6 +74,13 @@ export type ArtifactSyncControllerDeps = {
     input: { patch: Record<string, unknown>; batchId?: string },
   ) => Promise<PatchArtifactStateResponse>;
   createEventSource?: (url: string) => EventSourceLike;
+  scheduleTimeout?: (
+    fn: () => void,
+    ms: number,
+  ) => ReturnType<typeof setTimeout>;
+  clearScheduledTimeout?: (id: ReturnType<typeof setTimeout>) => void;
+  reconnectBaseMs?: number;
+  reconnectMaxMs?: number;
   onStateChange?: (state: Record<string, unknown>, revision: number) => void;
   onDbEvent?: (collection: string, event: ArtifactDbBridgeEvent) => void;
   onVersionBump?: (version: number) => void;
@@ -154,6 +171,15 @@ function nextLocalBatchId(): string {
  * - On SSE reconnect (after initial open) or `truncated` marker, forces a fresh
  *   `GET /api/artifacts/:id` snapshot resync before releasing the ACK barrier.
  */
+function httpStatusOf(err: unknown): number | undefined {
+  if (err instanceof ClientError) return err.status;
+  if (err && typeof err === "object" && "status" in err) {
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === "number") return status;
+  }
+  return undefined;
+}
+
 export function createArtifactSyncController(
   deps: ArtifactSyncControllerDeps,
 ): ArtifactSyncController {
@@ -170,6 +196,14 @@ export function createArtifactSyncController(
     ((url: string) =>
       // biome-ignore lint/style/noRestrictedGlobals: ART-1B artifact live sync subscribes to GET /api/artifacts/:id/events SSE via EventSource.
       new EventSource(url, { withCredentials: true }));
+  const scheduleTimeoutFn =
+    deps.scheduleTimeout ??
+    ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const clearTimeoutFn =
+    deps.clearScheduledTimeout ??
+    ((id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+  const reconnectBaseMs = deps.reconnectBaseMs ?? DEFAULT_RECONNECT_BASE_MS;
+  const reconnectMaxMs = deps.reconnectMaxMs ?? DEFAULT_RECONNECT_MAX_MS;
 
   let confirmedState = clonePlainObject(deps.initialState);
   let confirmedRevision = deps.initialRevision ?? 0;
@@ -187,6 +221,9 @@ export function createArtifactSyncController(
   let resyncPromise: Promise<void> | null = null;
   let lastError: string | null = null;
   let eventSource: EventSourceLike | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let closedRecoveryInFlight = false;
   let started = false;
   let disposed = false;
   let openCount = 0;
@@ -287,9 +324,21 @@ export function createArtifactSyncController(
           archivedAt: snapshot.archivedAt,
           updatedAt: snapshot.updatedAt,
         });
+        for (const col of snapshot.collections) {
+          deps.onDbEvent?.(col.name, {
+            type: "resync",
+            collection: col.name,
+          });
+        }
       } catch (err) {
         if (disposed) return;
         resyncing = false;
+        const status = httpStatusOf(err);
+        if (status === 403 || status === 404) {
+          disposeInternal();
+          deps.onDeleted?.();
+          return;
+        }
         const error =
           err instanceof Error
             ? err
@@ -410,46 +459,135 @@ export function createArtifactSyncController(
     }
   };
 
+  const detachEventSource = () => {
+    if (!eventSource) return;
+    eventSource.onopen = null;
+    eventSource.onmessage = null;
+    eventSource.onerror = null;
+    eventSource.close();
+    eventSource = null;
+  };
+
+  const clearReconnectTimer = () => {
+    if (reconnectTimer !== null) {
+      clearTimeoutFn(reconnectTimer);
+      reconnectTimer = null;
+    }
+  };
+
+  const disposeInternal = () => {
+    if (disposed) return;
+    disposed = true;
+    clearReconnectTimer();
+    detachEventSource();
+    listeners.clear();
+  };
+
+  const scheduleReconnect = () => {
+    if (disposed || reconnectTimer !== null) return;
+    const delay = Math.min(
+      reconnectMaxMs,
+      reconnectBaseMs * 2 ** reconnectAttempts,
+    );
+    reconnectAttempts += 1;
+    reconnectTimer = scheduleTimeoutFn(() => {
+      reconnectTimer = null;
+      if (disposed) return;
+      connectEventSource();
+    }, delay);
+  };
+
+  const handleClosedEventSource = async () => {
+    if (disposed || closedRecoveryInFlight) return;
+    closedRecoveryInFlight = true;
+    needsReconnectResync = true;
+    detachEventSource();
+
+    try {
+      const snapshot = await fetchSnapshotFn(deps.artifactId);
+      if (disposed) return;
+      if (snapshot.stateRevision >= confirmedRevision) {
+        confirmedState = clonePlainObject(snapshot.state);
+        confirmedRevision = snapshot.stateRevision;
+      }
+      const prevVersion = latestVersion;
+      if (snapshot.latestVersion > latestVersion) {
+        latestVersion = snapshot.latestVersion;
+      }
+      lastError = null;
+      flushDeferredSseIfReady();
+      emitChange(true);
+      if (latestVersion > prevVersion) {
+        deps.onVersionBump?.(latestVersion);
+      }
+      for (const col of snapshot.collections) {
+        deps.onDbEvent?.(col.name, {
+          type: "resync",
+          collection: col.name,
+        });
+      }
+      scheduleReconnect();
+    } catch (err) {
+      if (disposed) return;
+      const status = httpStatusOf(err);
+      if (status === 403 || status === 404) {
+        disposeInternal();
+        deps.onDeleted?.();
+        return;
+      }
+      const error =
+        err instanceof Error ? err : new Error("Lost artifact event stream.");
+      lastError = error.message;
+      emitChange(false);
+      deps.onError?.(error);
+      scheduleReconnect();
+    } finally {
+      closedRecoveryInFlight = false;
+    }
+  };
+
+  const connectEventSource = () => {
+    if (disposed) return;
+    detachEventSource();
+    const es = createEventSourceFn(artifactEventsUrl(deps.artifactId));
+    eventSource = es;
+
+    es.onopen = () => {
+      if (disposed || eventSource !== es) return;
+      reconnectAttempts = 0;
+      openCount += 1;
+      if (openCount > 1 || needsReconnectResync) {
+        needsReconnectResync = false;
+        void resync();
+      }
+    };
+
+    es.onmessage = (message) => {
+      if (disposed || eventSource !== es) return;
+      const parsed = parseArtifactEvent(message.data);
+      if (parsed) handleEvent(parsed);
+    };
+
+    es.onerror = () => {
+      if (disposed || eventSource !== es) return;
+      if (openCount > 0 || connectedEventCount > 0) {
+        needsReconnectResync = true;
+      }
+      if (es.readyState === EVENT_SOURCE_CLOSED) {
+        void handleClosedEventSource();
+      }
+    };
+  };
+
   return {
     start() {
       if (started || disposed) return;
       started = true;
-      const es = createEventSourceFn(artifactEventsUrl(deps.artifactId));
-      eventSource = es;
-
-      es.onopen = () => {
-        if (disposed) return;
-        openCount += 1;
-        if (openCount > 1 || needsReconnectResync) {
-          needsReconnectResync = false;
-          void resync();
-        }
-      };
-
-      es.onmessage = (message) => {
-        const parsed = parseArtifactEvent(message.data);
-        if (parsed) handleEvent(parsed);
-      };
-
-      es.onerror = () => {
-        if (disposed) return;
-        if (openCount > 0 || connectedEventCount > 0) {
-          needsReconnectResync = true;
-        }
-      };
+      connectEventSource();
     },
 
     dispose() {
-      if (disposed) return;
-      disposed = true;
-      if (eventSource) {
-        eventSource.onopen = null;
-        eventSource.onmessage = null;
-        eventSource.onerror = null;
-        eventSource.close();
-        eventSource = null;
-      }
-      listeners.clear();
+      disposeInternal();
     },
 
     getSnapshot() {
@@ -545,6 +683,8 @@ export function createArtifactSyncController(
 export function useArtifactSync(options: {
   artifactId: string | null;
   initialSnapshot?: ArtifactSnapshot | null;
+  patchState?: ArtifactSyncControllerDeps["patchState"];
+  createEventSource?: ArtifactSyncControllerDeps["createEventSource"];
   onStateChange?: (state: Record<string, unknown>, revision: number) => void;
   onDbEvent?: (collection: string, event: ArtifactDbBridgeEvent) => void;
   onVersionBump?: (version: number) => void;
@@ -562,6 +702,8 @@ export function useArtifactSync(options: {
   const [syncState, setSyncState] = useState<ArtifactSyncState | null>(null);
 
   const callbacksRef = useRef({
+    patchState: options.patchState,
+    createEventSource: options.createEventSource,
     onStateChange: options.onStateChange,
     onDbEvent: options.onDbEvent,
     onVersionBump: options.onVersionBump,
@@ -570,6 +712,8 @@ export function useArtifactSync(options: {
     onError: options.onError,
   });
   callbacksRef.current = {
+    patchState: options.patchState,
+    createEventSource: options.createEventSource,
     onStateChange: options.onStateChange,
     onDbEvent: options.onDbEvent,
     onVersionBump: options.onVersionBump,
@@ -595,6 +739,18 @@ export function useArtifactSync(options: {
       initialRevision: seed?.id === artifactId ? seed.stateRevision : undefined,
       initialLatestVersion:
         seed?.id === artifactId ? seed.latestVersion : undefined,
+      ...(callbacksRef.current.patchState
+        ? {
+            patchState: (id, input) => {
+              const fn = callbacksRef.current.patchState;
+              if (!fn) return patchArtifactState(id, input);
+              return fn(id, input);
+            },
+          }
+        : {}),
+      ...(callbacksRef.current.createEventSource
+        ? { createEventSource: callbacksRef.current.createEventSource }
+        : {}),
       onStateChange: (state, rev) =>
         callbacksRef.current.onStateChange?.(state, rev),
       onDbEvent: (col, ev) => callbacksRef.current.onDbEvent?.(col, ev),
