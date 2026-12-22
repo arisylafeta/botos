@@ -24,12 +24,14 @@
     <script>
       // localStorage throws in some privacy modes; a theme is not worth taking the app down for.
       // The theme and the skin each in a try of their own, so neither costs the other.
+      let dark = false;
+      let skin = null;
       try {
         // A "light" or "dark" saved by the Theme setting is the person's own choice. Nothing saved
         // follows the system (lib/theme.ts), and the app's theme provider keeps following it once
         // the app is up. What earlier releases saved under "openbot-theme" was never a choice.
         const theme = window.localStorage.getItem("openbot-theme-choice");
-        const dark =
+        dark =
           theme === "dark" ||
           (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
@@ -39,18 +41,43 @@
           theme === "light" || theme === "dark" ? theme : "system";
       } catch {}
       try {
-        const skin = window.localStorage.getItem("openbot-skin");
+        skin = window.localStorage.getItem("openbot-skin");
         if (skin && skin !== "openbot") document.documentElement.dataset.skin = skin;
       } catch {}
+      let hasThemePack = false;
       try {
         // The active theme pack's compiled tokens (lib/themes/store.ts), so a reload never flashes
         // the default palette. The app moves this element after its own stylesheets on boot.
         const packCss = window.localStorage.getItem("botos.theme-pack.boot-css.v1");
         if (packCss) {
+          hasThemePack = true;
           const style = document.createElement("style");
           style.id = "botos-theme-pack-style";
           style.textContent = packCss;
           document.head.appendChild(style);
+        }
+      } catch {}
+      try {
+        // The skin's own canvas and rail colors, cached by src/lib/boot-colors.ts the last time the
+        // app's CSS was up. Skin stylesheets arrive with the async app CSS, so without this a skin's
+        // shell paints the neutral fallback first. Skipped when a Theme Pack is active because
+        // #botos-theme-pack-style already defines --background and --sidebar synchronously.
+        if (!hasThemePack) {
+          const cached = JSON.parse(
+            window.localStorage.getItem("supabots.boot-colors.v1") || "null",
+          );
+          if (
+            cached &&
+            cached.dark === dark &&
+            cached.skin === (skin || "openbot") &&
+            typeof cached.bg === "string" &&
+            typeof cached.rail === "string" &&
+            cached.bg &&
+            cached.rail
+          ) {
+            document.documentElement.style.setProperty("--boot-canvas", cached.bg);
+            document.documentElement.style.setProperty("--boot-rail", cached.rail);
+          }
         }
       } catch {}
       /*
@@ -66,12 +93,23 @@
           !path.startsWith("/sign") && !path.startsWith("/onboarding") && !path.startsWith("/invite");
         root.dataset.bootShell = isAppRoute ? "app" : "none";
         // Match the exact route archetype: centered Home composer, bottom Channel composer, or 52px Workspace bar.
+        // `/bot` is the direct chat with a Bot; `/bots` and `/bots/*` are workspace pages.
         root.dataset.bootRoute =
           path === "/"
             ? "home"
-            : path.startsWith("/channel/") || path.startsWith("/group/") || path.startsWith("/start/")
+            : path === "/bot" ||
+                path.startsWith("/bot/") ||
+                path.startsWith("/channel/") ||
+                path.startsWith("/group/") ||
+                path.startsWith("/start/")
               ? "channel"
               : "workspace";
+        // Settings and Admin draw their own 256px rail (SettingsSidebar / AdminSidebar), not AppSidebar.
+        const isRailRoute = path.startsWith("/settings") || path.startsWith("/admin");
+        root.dataset.bootRail = isRailRoute ? "rail" : "app";
+        // Pages laid out at PageColumn's wide (72rem) measure rather than the 40rem Settings column.
+        if (path === "/admin" || path === "/admin/" || path === "/connections" || path === "/skills")
+          root.dataset.bootWidth = "wide";
         let collapsed = /(?:^|;\s*)sidebar_state=false(?:;|$)/.test(document.cookie);
         let width = 340;
         try {
@@ -108,9 +146,19 @@
       } catch {}
     </script>
     <style id="boot-shell-style">
-      #boot-shell {
+      /*
+       * Canvas and rail live on <html>, not on #boot-shell, so the skin colors the boot script copies
+       * from its cache (inline on <html>, which outranks these) reach the shell.
+       */
+      html {
         --boot-canvas: var(--background, #ffffff);
         --boot-rail: var(--sidebar, #f6f6f7);
+      }
+      html.dark {
+        --boot-canvas: var(--background, #101013);
+        --boot-rail: var(--sidebar, #0a0a0c);
+      }
+      #boot-shell {
         --boot-line: rgb(0 0 0 / 7%);
         --boot-fill: rgb(0 0 0 / 4.5%);
         --boot-fg: rgb(0 0 0 / 84%);
@@ -129,8 +177,6 @@
         box-sizing: border-box;
       }
       html.dark #boot-shell {
-        --boot-canvas: var(--background, #101013);
-        --boot-rail: var(--sidebar, #0a0a0c);
         --boot-line: rgb(255 255 255 / 7%);
         --boot-fill: rgb(255 255 255 / 5%);
         --boot-fg: rgb(255 255 255 / 88%);
@@ -152,6 +198,74 @@
       html[data-boot-sidebar="collapsed"] #boot-shell .bs-rail {
         display: none;
       }
+      /* Settings and Admin: the 256px rail of SettingsSidebar / AdminSidebar (rail-styles.ts). */
+      html[data-boot-rail="rail"] #boot-shell .bs-rail {
+        flex-basis: 256px;
+      }
+      #boot-shell .bs-srail {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html[data-boot-rail="rail"] #boot-shell .bs-srail {
+        display: flex;
+      }
+      html[data-boot-rail="rail"] #boot-shell .bs-head,
+      html[data-boot-rail="rail"] #boot-shell .bs-bots,
+      html[data-boot-rail="rail"] #boot-shell .bs-list,
+      html[data-boot-rail="rail"] #boot-shell .bs-foot {
+        display: none;
+      }
+      /* The 44px (h-11) header holding Back to app. */
+      #boot-shell .bs-srail-head {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        height: 44px;
+        padding: 0 8px;
+      }
+      #boot-shell .bs-srail-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 6px 8px;
+      }
+      #boot-shell .bs-srail-label {
+        display: flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 10px;
+      }
+      #boot-shell .bs-srail-label b {
+        width: 38px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      /* A 30px row: 16px mark, 10px gap, 13px title. */
+      #boot-shell .bs-srow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 30px;
+        padding: 0 10px;
+      }
+      #boot-shell .bs-srow i {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-srow b {
+        width: 92px;
+        height: 9px;
+        border-radius: 999px;
+        background: var(--boot-fill);
+      }
+      #boot-shell .bs-srow:nth-child(3n + 1) b { width: 72px; }
+      #boot-shell .bs-srow:nth-child(3n + 2) b { width: 108px; }
       #boot-shell .bs-head {
         display: flex;
         align-items: center;
@@ -331,6 +445,10 @@
       html[data-boot-route="workspace"] #boot-shell .bs-page {
         display: flex;
       }
+      /* Wide pages (Admin overview, Connections, Skills): PageColumn's 72rem measure. */
+      html[data-boot-width="wide"] #boot-shell .bs-page {
+        max-width: 1152px;
+      }
       html[data-boot-route="workspace"] #boot-shell .bs-composer {
         display: none;
       }
@@ -370,7 +488,7 @@
       }
       #boot-shell .bs-page-card {
         margin-top: 12px;
-        border-radius: 12px;
+        border-radius: 14px;
         border: 1px solid var(--boot-line);
         background: var(--boot-fill);
         overflow: hidden;
@@ -546,6 +664,22 @@
           <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
           <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
           <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+        </div>
+        <div class="bs-srail">
+          <div class="bs-srail-head"><div class="bs-srow"><i></i><b></b></div></div>
+          <div class="bs-srail-group">
+            <div class="bs-srail-label"><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+          </div>
+          <div class="bs-srail-group">
+            <div class="bs-srail-label"><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+            <div class="bs-srow"><i></i><b></b></div>
+          </div>
         </div>
         <div class="bs-foot">
           <div class="bs-user"><i></i><b></b></div>

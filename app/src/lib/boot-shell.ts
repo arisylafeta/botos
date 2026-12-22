@@ -13,7 +13,8 @@ const CSS_READY_FALLBACK_MS = 2000;
 
 let dismissing = false;
 
-function waitForAppCss(then: () => void): void {
+/** Runs `then` once the app's non-blocking stylesheets have loaded (or after a 2s fallback). */
+export function waitForAppCss(then: () => void): void {
   const pending = Array.from(
     document.querySelectorAll<HTMLLinkElement>("link[data-app-css]"),
   ).filter((link) => link.media !== "all" && link.dataset.loaded !== "1");
@@ -66,8 +67,12 @@ function removeBootShell(): void {
   document.getElementById("boot-shell-style")?.remove();
   const root = document.documentElement;
   root.style.removeProperty("--boot-sidebar-width");
+  root.style.removeProperty("--boot-canvas");
+  root.style.removeProperty("--boot-rail");
   delete root.dataset.bootRoute;
   delete root.dataset.bootSidebar;
+  delete root.dataset.bootRail;
+  delete root.dataset.bootWidth;
 }
 
 /** {@link dismissBootShell} once this screen is in the DOM, before the browser paints it. */

@@ -237,7 +237,10 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                 {error}
               </InlineNotice>
             </div>
-          ) : null}
+          ) : (
+            // The direct channel is still being found or opened: the chat's own frame, not a blank pane.
+            <TranscriptSkeleton />
+          )}
         </div>
       </div>
     </DetailPanel>
