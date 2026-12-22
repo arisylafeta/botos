@@ -17,7 +17,9 @@ import {
   buildTurnPushPayload,
   createWebPushRoutes,
   createWebPushService,
+  DEFAULT_PUSH_COOLDOWN_SECONDS,
   DEFAULT_VAPID_SUBJECT,
+  MAX_PUSH_COOLDOWN_SECONDS,
   readWebPushConfig,
   shouldNotifyForTurn,
   truncatePushPreview,
@@ -35,10 +37,13 @@ const VALID_AUTH = "tBHItJI5svbpez7KI4CCXg";
 
 function createMemoryPushStore(): WebPushStore & {
   rows: WebPushSubscriptionRecord[];
+  cooldowns: Map<string, number>;
 } {
   const rows: WebPushSubscriptionRecord[] = [];
+  const cooldowns = new Map<string, number>();
   return {
     rows,
+    cooldowns,
     async listForUser(userId) {
       return rows.filter((r) => r.userId === userId);
     },
@@ -86,6 +91,13 @@ function createMemoryPushStore(): WebPushStore & {
     async markError(id, error) {
       const row = rows.find((r) => r.id === id);
       if (row) row.lastError = error;
+    },
+    async getCooldownSeconds(userId) {
+      return cooldowns.get(userId) ?? DEFAULT_PUSH_COOLDOWN_SECONDS;
+    },
+    async setCooldownSeconds(userId, seconds) {
+      cooldowns.set(userId, seconds);
+      return seconds;
     },
   };
 }
@@ -298,6 +310,7 @@ describe("Web Push service & routes", () => {
       enabled: true,
       publicKey: "test-pub-key",
       subscriptionCount: 1,
+      cooldownSeconds: DEFAULT_PUSH_COOLDOWN_SECONDS,
     });
 
     const testRes = await app.request("/api/push/test", { method: "POST" });
@@ -416,6 +429,167 @@ describe("Web Push service & routes", () => {
     expect(
       store.rows.find((r) => r.id === "sub-ok")?.lastUsedAt,
     ).toBeInstanceOf(Date);
+  });
+
+  test("enforces per-(userId, botId) cooldown, allows other Bots, resumes after expiry, and bypasses when cooldownKey is omitted", async () => {
+    const store = createMemoryPushStore();
+    await store.upsert({
+      id: "sub-1",
+      userId: "user-1",
+      endpoint: VALID_ENDPOINT,
+      p256dh: VALID_P256DH,
+      auth: VALID_AUTH,
+      userAgent: null,
+    });
+    let nowMs = 1_700_000_000_000;
+    const sentTitles: string[] = [];
+    const service = createWebPushService({
+      config: {
+        enabled: true,
+        publicKey: "pub",
+        privateKey: "priv",
+        subject: DEFAULT_VAPID_SUBJECT,
+      },
+      store,
+      avatarSecret: TEST_SECRET,
+      now: () => nowMs,
+      sender: async (_sub, payload) => {
+        sentTitles.push((JSON.parse(payload) as { title: string }).title);
+      },
+    });
+    const makePayload = (title: string) => ({
+      title,
+      body: "Update",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: `supabots-${title}`,
+      url: "/channel/c1",
+    });
+    const cooldownMs = DEFAULT_PUSH_COOLDOWN_SECONDS * 1000;
+
+    // First push from Bot A sends.
+    expect(
+      await service.notifyUser("user-1", makePayload("Bot A"), {
+        cooldownKey: "bot-a",
+        cooldownMs,
+      }),
+    ).toEqual({ sent: 1, failed: 0, pruned: 0 });
+
+    // Rapid repeat from Bot A within 60s is throttled.
+    nowMs += 30_000;
+    expect(
+      await service.notifyUser("user-1", makePayload("Bot A"), {
+        cooldownKey: "bot-a",
+        cooldownMs,
+      }),
+    ).toEqual({ sent: 0, failed: 0, pruned: 0, throttled: true });
+
+    // Different Bot for the same user is NOT blocked.
+    expect(
+      await service.notifyUser("user-1", makePayload("Bot B"), {
+        cooldownKey: "bot-b",
+        cooldownMs,
+      }),
+    ).toEqual({ sent: 1, failed: 0, pruned: 0 });
+
+    // waiting_input / sendTestNotification (no cooldownKey) always bypasses cooldown.
+    expect(
+      await service.notifyUser("user-1", makePayload("Bot A urgent")),
+    ).toEqual({ sent: 1, failed: 0, pruned: 0 });
+    expect(
+      await service.sendTestNotification("user-1", {
+        id: "bot-a",
+        name: "Bot A test",
+      }),
+    ).toEqual({ sent: 1, failed: 0, pruned: 0 });
+
+    // After full 60s elapses, Bot A resumes cleanly.
+    nowMs += 30_000;
+    expect(
+      await service.notifyUser("user-1", makePayload("Bot A resumed"), {
+        cooldownKey: "bot-a",
+        cooldownMs,
+      }),
+    ).toEqual({ sent: 1, failed: 0, pruned: 0 });
+
+    expect(sentTitles).toEqual([
+      "Bot A",
+      "Bot B",
+      "Bot A urgent",
+      "Bot A test",
+      "Bot A resumed",
+    ]);
+  });
+
+  test("PATCH /api/push/config validates cooldownSeconds bounds and persists per user", async () => {
+    const store = createMemoryPushStore();
+    const cooldowns = new Map<string, number>();
+    const service = createWebPushService({
+      config: {
+        enabled: true,
+        publicKey: "pub",
+        privateKey: "priv",
+        subject: DEFAULT_VAPID_SUBJECT,
+      },
+      store,
+      avatarSecret: TEST_SECRET,
+      sender: async () => {},
+    });
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/push",
+      createWebPushRoutes({
+        service,
+        requireUser: makeFakeAuth("user-1"),
+        getCooldownSeconds: async (userId) =>
+          cooldowns.get(userId) ?? DEFAULT_PUSH_COOLDOWN_SECONDS,
+        setCooldownSeconds: async (userId, seconds) => {
+          cooldowns.set(userId, seconds);
+          return seconds;
+        },
+      }),
+    );
+
+    const patchJson = async (body: unknown) =>
+      app.request("/api/push/config", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    // Rejects negative, non-integer, > 3600, wrong type, unknown keys
+    expect((await patchJson({ cooldownSeconds: -1 })).status).toBe(400);
+    expect((await patchJson({ cooldownSeconds: 1.5 })).status).toBe(400);
+    expect(
+      (await patchJson({ cooldownSeconds: MAX_PUSH_COOLDOWN_SECONDS + 1 }))
+        .status,
+    ).toBe(400);
+    expect((await patchJson({ cooldownSeconds: "60" })).status).toBe(400);
+    expect((await patchJson({ cooldownSeconds: 60, extra: true })).status).toBe(
+      400,
+    );
+
+    // Accepts 0 (off) and valid integers up to 3600
+    const offRes = await patchJson({ cooldownSeconds: 0 });
+    expect(offRes.status).toBe(200);
+    expect(await offRes.json()).toEqual({ cooldownSeconds: 0 });
+
+    const maxRes = await patchJson({
+      cooldownSeconds: MAX_PUSH_COOLDOWN_SECONDS,
+    });
+    expect(maxRes.status).toBe(200);
+    expect(await maxRes.json()).toEqual({
+      cooldownSeconds: MAX_PUSH_COOLDOWN_SECONDS,
+    });
+
+    const getRes = await app.request("/api/push/config");
+    expect(getRes.status).toBe(200);
+    expect(await getRes.json()).toEqual({
+      enabled: true,
+      publicKey: "pub",
+      subscriptionCount: 0,
+      cooldownSeconds: MAX_PUSH_COOLDOWN_SECONDS,
+    });
   });
 });
 

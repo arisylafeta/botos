@@ -9,6 +9,7 @@ export type PushConfig = {
   enabled: boolean;
   publicKey: string | null;
   subscriptionCount: number;
+  cooldownSeconds: number;
 };
 
 export type PushTestResult = {
@@ -177,4 +178,15 @@ export async function sendTestWebPush(): Promise<PushTestResult> {
     fallback: "Couldn't send a test notification.",
   });
   return (await response.json()) as PushTestResult;
+}
+
+export async function updatePushCooldown(
+  cooldownSeconds: number,
+): Promise<{ cooldownSeconds: number }> {
+  const response = await client("/api/push/config", {
+    method: "PATCH",
+    body: { cooldownSeconds },
+    fallback: "Couldn't update the notification cooldown.",
+  });
+  return (await response.json()) as { cooldownSeconds: number };
 }

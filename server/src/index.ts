@@ -208,6 +208,7 @@ import {
   buildTurnPushPayload,
   createWebPushService,
   createWebPushStore,
+  DEFAULT_PUSH_COOLDOWN_SECONDS,
   readWebPushConfig,
 } from "./delivery/web-push";
 import { currentEdition, editionHasMemory, setEdition } from "./edition";
@@ -1427,7 +1428,17 @@ const notifyPushForTurn = ({
       secret: avatarSigningSecret,
     });
     if (!payload) return;
-    await webPushService.notifyUser(userId, payload);
+    if (status === "waiting_input") {
+      await webPushService.notifyUser(userId, payload);
+      return;
+    }
+    const cooldownSeconds = await webPushService
+      .getCooldownSeconds(userId)
+      .catch(() => DEFAULT_PUSH_COOLDOWN_SECONDS);
+    await webPushService.notifyUser(userId, payload, {
+      cooldownKey: ctx.agentId,
+      cooldownMs: cooldownSeconds * 1000,
+    });
   })().catch(() => {
     // Never fail or delay a chat or routine turn on push delivery errors.
   });
