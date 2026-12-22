@@ -113,7 +113,7 @@ export type BotAvatarProps = {
   inkColor?: string;
 
   /**
-   * Gaze-tracked eyewear accessory (`"none" | "shades" | "round-glasses" | "square-glasses" | "visor"`).
+   * Gaze-tracked eyewear accessory (`"none" | "shades" | "round-glasses" | "square-glasses" | "visor" | "dollar-glasses"`).
    * @default DEFAULT_EYEWEAR (`"none"`)
    */
   eyewear?: EyewearId;

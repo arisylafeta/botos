@@ -39,9 +39,9 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
-      - name: Build botos-avatars and web app
+      - name: Build supabots-avatars and web app
         run: |
-          bun run --filter botos-avatars build
+          bun run --filter supabots-avatars build
           bun run --filter app build
       - name: Install Playwright Chromium
         run: bunx playwright-core install --with-deps chromium

@@ -49,7 +49,7 @@ export function useBotAvatarColor(seed: string): string {
 }
 
 /**
- * Shared BotOS animated SVG avatar wrapper around `botos-avatars`.
+ * Shared Supabots animated SVG avatar wrapper around `supabots-avatars`.
  *
  * - Reads light/dark theme safely via `useThemeKey()` so isolated tests never throw outside
  *   `ThemeProvider`.

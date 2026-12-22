@@ -478,7 +478,7 @@ function squareGlasses({
   const templeLen = clamp(dist * 0.16, 4, 11);
   const templeL = templeLen * clamp(1 + lean * 0.7, 0.25, 1.45);
   const templeR = templeLen * clamp(1 - lean * 0.7, 0.25, 1.45);
-  const { pos, alpha } = glintSweep(time + 0.7);
+  const { pos, alpha } = glintSweep(time === 0 ? 0 : time + 0.7);
 
   // Two-tone browline: sleek metallic lower rim + bold charcoal upper brow bar
   const lens = (cx: number, w: number) =>
