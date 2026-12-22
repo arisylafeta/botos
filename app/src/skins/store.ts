@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { cacheBootColors } from "@/lib/boot-colors";
 import { currentSkinId, DEFAULT_SKIN, type SkinId } from "./types";
 
 /*
@@ -64,6 +65,8 @@ const browserEffects: SkinEffects = {
     } else {
       delete document.documentElement.dataset.skin;
     }
+    // The next boot paints its shell in this skin's colors (index.html).
+    cacheBootColors();
   },
 };
 

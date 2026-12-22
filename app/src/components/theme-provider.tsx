@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { cacheBootColors } from "@/lib/boot-colors";
 import {
   applyTheme,
   parseStoredTheme,
@@ -55,6 +56,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         document.documentElement.dataset.themeChoice = preference;
       },
     });
+    // The next boot paints its shell in this light/dark's colors (index.html).
+    cacheBootColors();
   }, [theme, systemDark]);
 
   return (
