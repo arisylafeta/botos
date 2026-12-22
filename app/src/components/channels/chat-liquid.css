@@ -114,8 +114,7 @@
     :is(
       [data-slot="channel-chat"] .liquid-card,
       [data-slot="composer-drawer"],
-      .chat-bubble-bot,
-      .tool-line > summary
+      .chat-bubble-bot
     ) {
     backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
     -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(180%);
