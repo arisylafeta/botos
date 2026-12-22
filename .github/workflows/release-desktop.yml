@@ -22,7 +22,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-desktop-${{ github.ref }}
@@ -60,10 +60,11 @@ jobs:
             tag="${INPUT_TAG:-desktop-v${pkg_version}}"
             publish="${INPUT_PUBLISH_RELEASE:-true}"
           fi
-          if [[ "$tag" =~ ^desktop-v([0-9]+\.[0-9]+\.[0-9]+.*)$ ]]; then
+          if [[ "$tag" =~ ^desktop-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             version="${BASH_REMATCH[1]}"
           else
-            version="$pkg_version"
+            echo "::error::Release tag '$tag' must match desktop-vX.Y.Z (strict semver)."
+            exit 1
           fi
           remote_server_url="${INPUT_REMOTE_SERVER_URL:-https://bots.arisylafeta.com}"
           {
@@ -113,6 +114,8 @@ jobs:
           OPENBOT_RELEASE_REPOSITORY: arisylafeta/botos
           OPENBOT_DISTRIBUTION_ID: si.supabots.desktop
           BOTOS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+          PKG_VERSION: ${{ needs.meta.outputs.pkg_version }}
           # Defaults to ad-hoc signing (`-`) so entitlements apply without an Apple Developer ID.
           # Once Apple Developer ID secrets are configured on the repo, signing & notarization activate automatically.
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
@@ -137,13 +140,13 @@ jobs:
             export APPLE_TEAM_ID="$OPT_APPLE_TEAM_ID"
           fi
           extra_config_args=()
-          if [ "${{ needs.meta.outputs.version }}" != "${{ needs.meta.outputs.pkg_version }}" ]; then
-            extra_config_args+=(--config "{\"version\":\"${{ needs.meta.outputs.version }}\"}")
+          if [ "$RELEASE_VERSION" != "$PKG_VERSION" ]; then
+            extra_config_args+=(--config "{\"version\":\"$RELEASE_VERSION\"}")
           fi
           bun run tauri build \
             --target aarch64-apple-darwin \
             --config src-tauri/tauri.macos-signing.conf.json \
-            "${extra_config_args[@]}" \
+            ${extra_config_args[@]+"${extra_config_args[@]}"} \
             -- --locked
 
       - name: Stage normalized macOS artifacts
@@ -274,6 +277,8 @@ jobs:
     name: Generate Unified latest.json & Publish GitHub Release
     needs: [meta, build-macos-arm64, build-windows-x64]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
