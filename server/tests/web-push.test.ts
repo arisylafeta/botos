@@ -4,6 +4,7 @@ import {
   clearBotAvatarCache,
   createBotAvatarRoutes,
   renderBotAvatarPng,
+  renderFlatBloubSvg,
   signBotAvatarSignature,
   signBotAvatarUrl,
   verifyBotAvatarSignature,
@@ -781,6 +782,22 @@ describe("Per-Bot PNG avatar endpoint", () => {
     const second = renderBotAvatarPng("bot-1", "seed-alpha");
     expect([...first.slice(0, 4)]).toEqual(PNG_MAGIC);
     expect(second).toBe(first);
+  });
+
+  test("renders consistent #14151D pill eyes with #FFFFFF catchlights across seeds", () => {
+    for (const seed of [
+      "stoki",
+      "knowledge",
+      "researcher",
+      "builder",
+      "writer",
+    ]) {
+      const svg = renderFlatBloubSvg(seed);
+      expect(svg).toContain('fill="#14151D"');
+      expect(svg).toContain('fill="#FFFFFF"');
+      expect((svg.match(/<circle /g) ?? []).length).toBe(2);
+      expect(svg).not.toContain("NaN");
+    }
   });
 
   test("serves signed PNG with zero cookies and rejects missing/invalid sig when unauthenticated", async () => {

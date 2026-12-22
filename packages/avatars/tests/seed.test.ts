@@ -18,7 +18,7 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
     }
   });
 
-  test("never outputs capsule across 200 seeds and covers face styles & toppers", () => {
+  test("never outputs capsule across 200 seeds and uses the consistent Supabots oval eye style", () => {
     const shapes = new Set<string>();
     const colors = new Set<string>();
     const faceStyles = new Set<string>();
@@ -30,6 +30,7 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
       expect(style.finish).toBe("matte-3d");
       expect(style.eyewear).toBe("none");
       expect(FACE_STYLES).toContain(style.faceStyle);
+      expect(style.faceStyle).toBe("oval");
       expect(TOPPER_OPTIONS).toContain(style.topper);
 
       shapes.add(style.shape);
@@ -40,7 +41,7 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
 
     expect(shapes.size).toBeGreaterThanOrEqual(4);
     expect(colors.size).toBeGreaterThanOrEqual(4);
-    expect(faceStyles.size).toBe(FACE_STYLES.length);
+    expect([...faceStyles]).toEqual(["oval"]);
     // the Santa hat is seasonal (Christmas atmosphere), never seeded
     expect(toppers.has("santa-hat")).toBe(false);
     // the seed pool is frozen so existing bot ids keep their derived look as new
