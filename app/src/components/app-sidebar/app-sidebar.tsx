@@ -521,7 +521,7 @@ function ChannelRowSkeleton({
     <Loading className="flex flex-col gap-0.5" label={label}>
       {rows.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2"
+          className="flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 max-md:min-h-[52px]"
           key={row.id}
         >
           {/* Mirrors ROSTER_ROW_CLASS + ChannelItemContent: gap-3, 32px avatar, 18px + 1px + 16px lines. */}
@@ -1350,8 +1350,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         open={creatingGroup}
       />
       <SidebarContent
-        // The list dissolves into the navigation under it instead of being cut by it.
-        className="pt-1.5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
+        /*
+         * The list dissolves into the navigation under it instead of being cut by it. `contain`: the
+         * roster bounces at its own ends and never drags the sheet or the page behind it.
+         */
+        className="overscroll-y-contain pt-1.5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
         ref={scrollRoot}
       >
         <SidebarMenu>

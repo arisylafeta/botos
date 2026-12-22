@@ -416,3 +416,63 @@
     transform: translateY(3px);
   }
 }
+
+/*
+ * ── MOBILE-NATIVE PLATFORM LAYER ─────────────────────────────────────────────────────────────────
+ *
+ * The handful of declarations that separate "a website on a phone" from an installed app. Each one
+ * is here for a reason a phone shows and desktop emulation does not.
+ */
+
+/* No grey flash over whatever was tapped: every control draws its own `:active` press instead. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * The shell is a fixed-height app with its own scrollers, not a document: pull-to-refresh and the
+ * page-wide rubber band would only drag the whole frame around. Inner scrollers keep their bounce.
+ */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/* Controls never double-tap-zoom, so the browser can fire `click` without its 300ms wait. */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/*
+ * iOS Safari zooms into any field under 16px on focus and never zooms back out. Deliberately
+ * UNLAYERED (see the note in theme.css): it has to outrank the `text-sm` utilities on fields, which
+ * is exactly what would make it wrong on desktop — hence touch-only. Pinch-zoom stays available.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Scrolling to the end of a page or a sheet stops there instead of chaining to the frame behind. */
+[data-slot="page-scroller"],
+[data-slot="sheet-content"] [data-slot="sheet-scroller"],
+[data-slot="sidebar-content"] {
+  overscroll-behavior-y: contain;
+}
+
+/*
+ * ── SOFTWARE KEYBOARD ────────────────────────────────────────────────────────────────────────────
+ *
+ * `html[data-keyboard-open]` is set by `useVisualViewportSync` (lib/visual-viewport.ts) while the
+ * keyboard covers the foot of the screen. The floating tab bar stands down so it never rides on
+ * top of the keyboard, and nothing below the composer keeps reserving room for it or the home
+ * indicator, both of which the keyboard now covers.
+ */
+html[data-keyboard-open="true"] [data-slot="mobile-tab-bar"] {
+  display: none;
+}

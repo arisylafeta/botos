@@ -284,7 +284,7 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
           }
         />
 
-        <div className="relative z-10 shrink-0 px-3 pt-1 pb-3 md:px-6 md:pb-5">
+        <div className="relative z-10 shrink-0 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] [[data-keyboard-open]_&]:pb-2 md:px-6 md:pb-5">
           <div className="mx-auto flex w-full max-w-3xl flex-col items-center">
             {showStarterSuggestions ? (
               <StarterSuggestions

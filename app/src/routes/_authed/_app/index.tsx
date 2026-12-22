@@ -266,9 +266,11 @@ function RouteComponent() {
        * sits centred in the room the bar leaves rather than leaving a void above it. `safe`: a
        * block taller than the screen starts at the top and scrolls, never clipped above it. It is
        * its own scroller below 768px because `main` clips: on a short phone the Bots under the
-       * composer were cut off behind the tab bar with no way to reach them.
+       * composer were cut off behind the tab bar with no way to reach them. While the software
+       * keyboard is up (`html[data-keyboard-open]`) the tab bar is gone and the box drops to the foot,
+       * snug over the keyboard, instead of holding the reserved room above a dead band.
        */}
-      <div className="chat-hero liquid-enter relative isolate flex w-full flex-1 flex-col items-center justify-center-safe max-md:min-h-0 max-md:overflow-x-hidden max-md:overflow-y-auto max-md:overscroll-y-contain px-4 pt-8 pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] md:justify-center md:px-8 md:pt-0 md:pb-16">
+      <div className="chat-hero liquid-enter relative isolate flex w-full flex-1 flex-col items-center justify-center-safe max-md:min-h-0 max-md:overflow-x-hidden max-md:overflow-y-auto max-md:overscroll-y-contain px-4 pt-8 pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] max-md:[[data-keyboard-open]_&]:justify-end max-md:[[data-keyboard-open]_&]:pb-2 md:justify-center md:px-8 md:pt-0 md:pb-16">
         {/*
          * The wash: the one place in the app with colour behind the content, so the frosted box
          * and the glass Bot tiles have something to bend. Under everything in this block (the
@@ -420,7 +422,7 @@ function HomeRoutines() {
   return (
     <section
       aria-labelledby="home-routines-heading"
-      className="liquid-fade-in absolute inset-x-0 top-0 mt-6 pb-4 max-md:pb-[calc(env(safe-area-inset-bottom,0px)+6.5rem)] md:mt-8"
+      className="liquid-fade-in absolute inset-x-0 top-0 mt-6 pb-4 max-md:pb-[calc(env(safe-area-inset-bottom,0px)+6.5rem)] max-md:[[data-keyboard-open]_&]:pb-2 md:mt-8"
     >
       <div className="flex min-h-8 items-center justify-between gap-4">
         <h2

@@ -23,8 +23,12 @@ import type { MessageListEmphasis } from "@/lib/settings/message-list";
 import { ChannelItemContent } from "./channel-item-content";
 
 /** The row look shared by every roster row, conversation or not-yet-started Bot. */
+/*
+ * On a phone a row is a full 52px thumb target (the DESIGN.md ceiling) and gives a little under the
+ * finger the instant it lands, as a native list row does; `scale` stays on the compositor.
+ */
 export const ROSTER_ROW_CLASS =
-  "flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 outline-none transition-[background-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant";
+  "flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 outline-none transition-[background-color,box-shadow,scale] duration-fast ease-out select-none [-webkit-touch-callout:none] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[52px]";
 
 /** The open row: a quiet tonal pill with a specular top edge, no loud border. */
 export const ROSTER_ROW_SELECTED_CLASS = "liquid-chat-selected";

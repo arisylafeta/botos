@@ -19,6 +19,7 @@ import {
   storedSidebarWidth,
 } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";
+import { useVisualViewportSync } from "@/lib/visual-viewport";
 
 /**
  * The sidebar's gutters: the header, content and footer already sit 8px in from the edge; every
@@ -46,6 +47,8 @@ export function SidebarShell({
   className?: string;
 }) {
   useDismissBootShell();
+  // iOS keeps `100dvh` full height under the keyboard; `--app-vh` tracks what is actually visible.
+  useVisualViewportSync();
   // Read before the first paint, so a shell somebody left collapsed never flashes open.
   const [open, setOpen] = useState(() =>
     parseStoredSidebarOpen(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)),
@@ -73,7 +76,11 @@ export function SidebarShell({
 
   return (
     <SidebarProvider
-      className={cn("h-dvh overflow-hidden", SIDEBAR_GUTTER, className)}
+      className={cn(
+        "h-[var(--app-vh,100dvh)] overflow-hidden",
+        SIDEBAR_GUTTER,
+        className,
+      )}
       data-resizing={resizing ? "" : undefined}
       onOpenChange={setOpen}
       open={open}

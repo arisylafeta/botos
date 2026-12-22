@@ -1,5 +1,4 @@
 import type { Message } from "@ag-ui/core";
-import type { Attachment } from "@/lib/chat/attachment-types";
 import {
   type ReactNode,
   useCallback,
@@ -31,6 +30,7 @@ import {
 import { StarPrompt } from "@/components/star-prompt/star-prompt";
 import { deleteAttachment } from "@/lib/api/generated/conversations/conversations";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import type { ComposerAttachmentLimits } from "@/lib/deployment/queries";
 import { useNotificationPermission } from "@/lib/notifications/permission";
 import { newId } from "../../lib/new-id";
@@ -532,7 +532,7 @@ export function ConversationView({
        * menu, which is `position: fixed` at the caret (see `DictationSurface`).
        */}
       <div
-        className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4"
+        className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))] max-md:[[data-keyboard-open]_&]:pb-2"
         data-slot="composer-column"
       >
         {notice}

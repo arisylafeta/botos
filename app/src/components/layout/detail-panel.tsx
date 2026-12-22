@@ -1,6 +1,12 @@
 import { IconX } from "@tabler/icons-react";
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { GlassIconButton } from "@/components/liquid";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { panelClose, panelOpen } from "@/lib/motion";
@@ -20,7 +26,31 @@ import { cn } from "@/lib/utils";
  * card) is drawn at the top of the sheet as well. A Bot's screen opens itself while the Bot works,
  * and on a narrow window that sheet used to hide the approval the Bot then stopped for, until the
  * person thought to close it. Beside the main pane it is already in view, and is not repeated.
+ *
+ * ON A PHONE (< 640px) THE SHEET RISES FROM THE FOOT, as an iOS sheet does: a side sheet there is a
+ * cramped column the width of the screen less a sliver, its close button in the far corner. From the
+ * bottom it takes 90% of the height, keeps the page peeking above it, and its content is in reach.
  */
+
+const PHONE_QUERY = "(max-width: 639px)";
+
+function subscribePhone(onChange: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function isPhone() {
+  return typeof window !== "undefined" && window.matchMedia
+    ? window.matchMedia(PHONE_QUERY).matches
+    : false;
+}
+
+/** Whether the window is phone-narrow. Follows rotation and resizes. */
+function usePhone() {
+  return useSyncExternalStore(subscribePhone, isPhone, () => false);
+}
 
 const DEFAULT_DETAIL_WIDTH = 360;
 const MIN_MAIN_WIDTH = 400;
@@ -47,6 +77,7 @@ export function DetailPanel({
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [overlay, setOverlay] = useState(true);
+  const phone = usePhone();
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -72,16 +103,41 @@ export function DetailPanel({
         >
           <SheetContent
             // Solid opaque sheet matching sidebar surface so chat text never bleeds through.
-            className="gap-0 overflow-hidden bg-sidebar! backdrop-blur-none! max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2"
-            style={{
-              width: `min(${detailWidth}px, calc(100vw - 1rem))`,
-              maxWidth: "calc(100vw - 1rem)",
-            }}
+            className={cn(
+              "gap-0 overflow-hidden bg-sidebar! backdrop-blur-none!",
+              phone
+                ? "h-[90dvh]! max-h-[90dvh]! rounded-t-[24px] [&>[data-slot=sheet-close]]:top-[1.625rem] [&>[data-slot=sheet-close]]:right-3"
+                : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
+            )}
+            side={phone ? "bottom" : "right"}
+            style={
+              phone
+                ? undefined
+                : {
+                    width: `min(${detailWidth}px, calc(100vw - 1rem))`,
+                    maxWidth: "calc(100vw - 1rem)",
+                  }
+            }
+            // Flush to the screen's foot on a phone, as a native sheet is; floated in elsewhere.
+            variant={phone ? "default" : "inset"}
           >
+            {phone ? (
+              <div
+                aria-hidden="true"
+                className="mx-auto mt-2.5 mb-1 h-1 w-9 shrink-0 rounded-full bg-foreground/20"
+                data-slot="sheet-grabber"
+              />
+            ) : null}
             <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">
               {title ?? "Details"}
             </SheetTitle>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto overscroll-y-contain",
+                phone && "pb-[env(safe-area-inset-bottom,0px)]",
+              )}
+              data-slot="sheet-scroller"
+            >
               {open && waiting ? (
                 <div className="px-4 pt-2 empty:hidden">{waiting}</div>
               ) : null}

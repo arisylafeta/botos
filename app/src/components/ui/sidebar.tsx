@@ -176,7 +176,7 @@ function SidebarProvider({
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper glass-backdrop flex min-h-dvh w-full",
+          "group/sidebar-wrapper glass-backdrop flex min-h-[var(--app-vh,100dvh)] w-full",
           className,
         )}
         {...props}
