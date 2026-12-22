@@ -3461,7 +3461,7 @@ test("the stopped window on a build that never updates itself says so and promis
   await userEvent.click(view.getByRole("button", { name: "Stop OpenBot" }));
   await view.findByRole("heading", { name: "OpenBot is stopped" });
   await view.findByText(
-    "This version of OpenBot doesn't update itself. Install a released version of OpenBot to get updates.",
+    "This version of Supabots doesn't update itself. Install a released version of Supabots to get updates.",
   );
   expect(view.queryByText(/updates itself with|signed updates/)).toBeNull();
   expect(view.queryByRole("button", { name: /^Check/ })).toBeNull();

@@ -8,6 +8,7 @@ import {
   IconPlus,
   IconSearch,
   IconSettings,
+  IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -23,6 +24,7 @@ import type * as React from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { SupabotsMark } from "@/components/brand/supabots-mark";
+import { DeleteBotDialog } from "@/components/channels/delete-bot-dialog";
 import { NewGroupDialog } from "@/components/channels/new-group-dialog";
 import { BrandName } from "@/components/edition/brand-name";
 import {
@@ -36,6 +38,12 @@ import { useBeforeCommandNavigate } from "@/components/navigation/command-menu";
 import { openNewOrganization } from "@/components/organizations/new-organization-dialog";
 import { OrganizationMenuItems } from "@/components/organizations/organization-menu";
 import { useSwitchOrganization } from "@/components/organizations/use-switch-organization";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -231,7 +239,8 @@ export function canonicalDirectChannels(
 ): Map<string, ChannelSummary> {
   const byBot = new Map<string, ChannelSummary>();
   for (const channel of channels) {
-    if (!isDirectChannel(channel)) continue;
+    // Deleted Bots leave the active roster (search still finds archived transcripts).
+    if (!isDirectChannel(channel) || !channel.active) continue;
     const agentId = channel.agentIds[0];
     const held = byBot.get(agentId);
     if (!held || activityOf(channel) > activityOf(held)) {
@@ -250,8 +259,9 @@ export type BotRosterEntry = {
 
 /**
  * Every Bot once: those with a conversation first, most recently used first, then the Bots nobody
- * has talked to yet, in the order the Bot list gives them. A conversation whose Bot is no longer
- * listed (deleted, unshared) keeps its row under the name it had.
+ * has talked to yet, in the order the Bot list gives them. Deleted Bots (`channel.active === false`)
+ * are filtered out by `canonicalDirectChannels` so they leave the active roster (search still finds
+ * archived transcripts).
  */
 export function botRoster(
   bots: readonly { id: string; name: string }[],
@@ -437,10 +447,13 @@ function ChannelRow({
   emphasis,
   filing,
   botName,
+  canDeleteBot = false,
 }: {
   channel: ChannelSummary;
   /** The Bot's name as the Bot list has it, which is fresher than the conversation's copy. */
   botName?: string;
+  /** Whether this person may delete the Bot this direct row represents. */
+  canDeleteBot?: boolean;
   animateOrder: boolean;
   emphasis: MessageListEmphasis;
   filing?: RowFiling;
@@ -481,6 +494,7 @@ function ChannelRow({
           }
           pinned={channel.pinned}
           canRename={channel.canRename ?? false}
+          canDeleteBot={canDeleteBot}
           unread={unread}
           // A turn running, or work the conversation waits on between turns: a hop, a routine.
           busy={(channel.busy ?? false) || (channel.work?.length ?? 0) > 0}
@@ -826,6 +840,7 @@ function BotStartRow({
   agentId,
   name,
   active,
+  canDeleteBot = false,
   emphasis,
   filing,
   onOpen,
@@ -833,26 +848,55 @@ function BotStartRow({
   agentId: string;
   name: string;
   active: boolean;
+  canDeleteBot?: boolean;
   emphasis: MessageListEmphasis;
   filing?: RowFiling;
   onOpen: () => void;
 }) {
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const link = (
+    <Link
+      aria-current={active ? "page" : undefined}
+      className={cn(ROSTER_ROW_CLASS, active && ROSTER_ROW_SELECTED_CLASS)}
+      onClick={onOpen}
+      search={{ agent: agentId }}
+      to="/bot"
+    >
+      <ChannelItemContent
+        emphasis={emphasis}
+        name={name}
+        participantIds={[agentId]}
+        preview={null}
+      />
+    </Link>
+  );
+
+  if (!canDeleteBot) {
+    return <FileableRow filing={filing}>{link}</FileableRow>;
+  }
+
   return (
     <FileableRow filing={filing}>
-      <Link
-        aria-current={active ? "page" : undefined}
-        className={cn(ROSTER_ROW_CLASS, active && ROSTER_ROW_SELECTED_CLASS)}
-        onClick={onOpen}
-        search={{ agent: agentId }}
-        to="/bot"
-      >
-        <ChannelItemContent
-          emphasis={emphasis}
-          name={name}
-          participantIds={[agentId]}
-          preview={null}
-        />
-      </Link>
+      <ContextMenu>
+        <ContextMenuTrigger>{link}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            variant="destructive"
+            onClick={() => setConfirming(true)}
+          >
+            <IconTrash />
+            Delete Bot…
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      <DeleteBotDialog
+        agentId={agentId}
+        leave={active ? () => navigate({ to: "/" }) : undefined}
+        name={name}
+        onOpenChange={setConfirming}
+        open={confirming}
+      />
     </FileableRow>
   );
 }
@@ -1063,6 +1107,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         canonical.get(channel.agentIds[0])?.id === channel.id,
     ),
   );
+  const botById = new Map(botList.map((bot) => [bot.id, bot]));
   const botNames = new Map(botList.map((bot) => [bot.id, bot.name]));
   const visibleChannels = allChannels.filter(
     (channel) => !isHidden(channel.id),
@@ -1162,6 +1207,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <BotStartRow
           active={openingBotId === item.agentId}
           agentId={item.agentId}
+          canDeleteBot={botById.get(item.agentId)?.canManage ?? false}
           emphasis={emphasis}
           filing={filing}
           key={item.key}
@@ -1177,6 +1223,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         botName={
           item.kind === "bot" ? item.name : botNames.get(channel.agentIds[0])
         }
+        canDeleteBot={botById.get(channel.agentIds[0])?.canManage ?? false}
         channel={channel}
         emphasis={emphasis}
         filing={filing}
@@ -1418,6 +1465,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               <ChannelRow
                                 animateOrder={animateOrder}
                                 botName={botNames.get(channel.agentIds[0])}
+                                canDeleteBot={
+                                  botById.get(channel.agentIds[0])?.canManage ??
+                                  false
+                                }
                                 channel={channel}
                                 emphasis={emphasis}
                                 key={channel.id}
@@ -1593,6 +1644,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             <ChannelRow
                               animateOrder={false}
                               botName={botNames.get(channel.agentIds[0])}
+                              canDeleteBot={
+                                botById.get(channel.agentIds[0])?.canManage ??
+                                false
+                              }
                               channel={channel}
                               emphasis={emphasis}
                               key={channel.id}

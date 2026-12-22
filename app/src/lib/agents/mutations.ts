@@ -142,6 +142,8 @@ export function deleteAgentMutationOptions(queryClient: QueryClient) {
       await queryClient.cancelQueries(itsDelegation);
       queryClient.removeQueries(itsDelegation);
       void queryClient.invalidateQueries({ queryKey: botAgentKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: channelKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: channelKeys.searches() });
       return queryClient.invalidateQueries({
         queryKey: agentKeys.all,
         predicate: (query) => query.queryKey[2] !== agentId,

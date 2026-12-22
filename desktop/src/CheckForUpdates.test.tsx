@@ -100,7 +100,7 @@ test("a build that never updates itself says so up front and promises no updates
   updatesItself = false;
   const view = render(<CheckForUpdates />);
   await view.findByText(
-    "This version of OpenBot doesn't update itself. Install a released version of OpenBot to get updates.",
+    "This version of Supabots doesn't update itself. Install a released version of Supabots to get updates.",
   );
   expect(view.container.textContent).not.toMatch(
     /updates itself with|signed updates|after an update/,
@@ -123,7 +123,7 @@ test("a newer version is offered with Update and restart, which installs it", as
   checked = { found: "available", version: "0.3.3", current: "0.3.2" };
   const view = await check();
   expect((await view.findByRole("status")).textContent).toBe(
-    "OpenBot 0.3.3 is available. You are running 0.3.2.",
+    "Supabots 0.3.3 is available. You are running 0.3.2.",
   );
   fireEvent.click(view.getByRole("button", { name: "Update and restart" }));
   await waitFor(() => expect(calls).toContain("install_app_update"));
@@ -159,7 +159,7 @@ test("a build without the updater says so in plain words", async () => {
   checked = { found: "notOffered", current: "0.3.2-internal.731.gabc1234" };
   const view = await check();
   expect((await view.findByRole("status")).textContent).toBe(
-    "This version of OpenBot doesn't update itself. Install a released version of OpenBot to get updates.",
+    "This version of Supabots doesn't update itself. Install a released version of Supabots to get updates.",
   );
   expect(view.container.textContent).not.toMatch(/configured|feature|shell/i);
   expect(view.queryByRole("button", { name: "Update and restart" })).toBeNull();
@@ -201,7 +201,7 @@ test("a newer version says it is downloading in the background, then that it is 
   };
   const view = await check();
   expect((await view.findByRole("status")).textContent).toBe(
-    "OpenBot 0.3.3 is downloading in the background (25%). You are running 0.3.2.",
+    "Supabots 0.3.3 is downloading in the background (25%). You are running 0.3.2.",
   );
   // Update and restart does not wait for it.
   expect(view.getByRole("button", { name: "Update and restart" })).toBeTruthy();
@@ -210,7 +210,7 @@ test("a newer version says it is downloading in the background, then that it is 
   await waitFor(
     () =>
       expect(view.getByRole("status").textContent).toBe(
-        "OpenBot 0.3.3 is ready to install. It takes a few minutes. You are running 0.3.2.",
+        "Supabots 0.3.3 is ready to install. It takes a few minutes. You are running 0.3.2.",
       ),
     { timeout: 7_000 },
   );

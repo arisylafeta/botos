@@ -89,6 +89,10 @@ function RouteComponent() {
   const isShowingDetails = details === true && task !== undefined;
   /** Channel routing currently supports one coworker. */
   const agentId = channel.data?.agentIds[0];
+  const agents = useQuery(agentListQueryOptions());
+  const activeBot = agentId
+    ? agents.data?.find((profile) => profile.id === agentId)
+    : undefined;
 
   useMarkOpenChannelRead(channelId);
 
@@ -154,6 +158,15 @@ function RouteComponent() {
             footer={
               channel.data ? (
                 <ConversationActions
+                  bot={
+                    activeBot
+                      ? {
+                          id: activeBot.id,
+                          name: activeBot.name,
+                          canManage: activeBot.canManage,
+                        }
+                      : undefined
+                  }
                   channelId={channelId}
                   leave={() => navigate({ to: "/" })}
                 />

@@ -9,6 +9,7 @@ import { SecondaryGlassButton } from "@/components/liquid";
 import { conversationTitle } from "@/lib/channels/label";
 import { setChannelPinnedMutationOptions } from "@/lib/channels/mutations";
 import { channelListQueryOptions } from "@/lib/channels/queries";
+import { DeleteBotDialog } from "./delete-bot-dialog";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 
 /**
@@ -27,9 +28,12 @@ import { DeleteConversationDialog } from "./delete-conversation-dialog";
  */
 export function ConversationActions({
   channelId,
+  bot,
   leave,
 }: {
   channelId: string;
+  /** The Bot this single-threaded conversation belongs to, when deleting here should delete the Bot. */
+  bot?: { id: string; name: string; canManage: boolean };
   leave: () => Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
@@ -48,12 +52,13 @@ export function ConversationActions({
   const pinned = row?.pinned;
   const setPinned = useMutation(setChannelPinnedMutationOptions(queryClient));
   const [confirming, setConfirming] = useState(false);
+  const deletesBot = Boolean(bot?.canManage);
 
   return (
     <section className="grid gap-2">
       {/* Headed like the profile's own sections, so it reads as about the conversation, not the Bot. */}
       <h2 className="font-medium text-muted-foreground text-xs">
-        This conversation
+        {deletesBot ? "Manage" : "This conversation"}
       </h2>
       <div className="flex flex-col gap-2">
         {/* The heading names the conversation, so the labels drop it; screen readers still hear it. */}
@@ -69,7 +74,7 @@ export function ConversationActions({
           {pinned ? "Unpin" : "Pin"}
         </SecondaryGlassButton>
         <SecondaryGlassButton
-          aria-label="Delete conversation…"
+          aria-label={deletesBot ? "Delete Bot…" : "Delete conversation…"}
           className="w-full"
           icon={<IconTrash />}
           iconPosition="start"
@@ -77,7 +82,7 @@ export function ConversationActions({
           size="sm"
           tone="danger"
         >
-          Delete…
+          {deletesBot ? "Delete Bot…" : "Delete…"}
         </SecondaryGlassButton>
       </div>
       {/* No toast in this app: why a pin did not take is said where it was asked for. */}
@@ -86,13 +91,23 @@ export function ConversationActions({
           {setPinned.error.message}
         </p>
       ) : null}
-      <DeleteConversationDialog
-        channelId={channelId}
-        leave={leave}
-        onOpenChange={setConfirming}
-        open={confirming}
-        title={row?.title ?? ""}
-      />
+      {deletesBot && bot ? (
+        <DeleteBotDialog
+          agentId={bot.id}
+          leave={leave}
+          name={bot.name}
+          onOpenChange={setConfirming}
+          open={confirming}
+        />
+      ) : (
+        <DeleteConversationDialog
+          channelId={channelId}
+          leave={leave}
+          onOpenChange={setConfirming}
+          open={confirming}
+          title={row?.title ?? ""}
+        />
+      )}
     </section>
   );
 }
