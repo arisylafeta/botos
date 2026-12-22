@@ -18,7 +18,9 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { LoadingRows } from "@/components/layout/loading-rows";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import {
   InlineNotice,
@@ -378,7 +380,11 @@ export function SkillMarketplace() {
             type="button"
             variant={showGitHubImport ? "secondary" : "outline"}
           >
-            <IconBrandGithub aria-hidden="true" className="size-4" />
+            <IconBrandGithub
+              aria-hidden="true"
+              className="size-4"
+              stroke={1.75}
+            />
             Import from GitHub URL
           </Button>
         </div>
@@ -391,10 +397,10 @@ export function SkillMarketplace() {
           <button
             aria-pressed={selectedCategory === "all"}
             className={cn(
-              "inline-flex h-7 cursor-pointer items-center rounded-full px-3 font-medium text-xs transition-colors",
+              "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
               selectedCategory === "all"
-                ? "bg-foreground text-background"
-                : "bg-inset text-muted-foreground hover:text-foreground",
+                ? "border-transparent bg-foreground text-background shadow-xs"
+                : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
             )}
             onClick={() => setSelectedCategory("all")}
             type="button"
@@ -405,10 +411,10 @@ export function SkillMarketplace() {
             <button
               aria-pressed={selectedCategory === category}
               className={cn(
-                "inline-flex h-7 cursor-pointer items-center rounded-full px-3 font-medium text-xs transition-colors",
+                "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                 selectedCategory === category
-                  ? "bg-foreground text-background"
-                  : "bg-inset text-muted-foreground hover:text-foreground",
+                  ? "border-transparent bg-foreground text-background shadow-xs"
+                  : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
               )}
               key={category}
               onClick={() => setSelectedCategory(category)}
@@ -423,7 +429,10 @@ export function SkillMarketplace() {
       {/* GitHub SKILL.md import panel */}
       {showGitHubImport ? (
         <div
-          className="liquid-card flex flex-col gap-3 rounded-card p-4"
+          className={cn(
+            SURFACE_CARD_CLASSES.static,
+            "flex flex-col gap-3.5 p-4",
+          )}
           data-slot="github-import-panel"
         >
           <InlineNotice
@@ -436,7 +445,7 @@ export function SkillMarketplace() {
           </InlineNotice>
 
           <form
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center gap-2.5"
             onSubmit={(event) => {
               event.preventDefault();
               if (!githubUrl.trim()) return;
@@ -446,7 +455,7 @@ export function SkillMarketplace() {
           >
             <Input
               aria-label="GitHub SKILL.md URL"
-              className="min-w-64 flex-1"
+              className="h-9 min-w-64 flex-1"
               onChange={(event) => setGithubUrl(event.target.value)}
               placeholder="https://github.com/owner/repo/blob/main/SKILL.md"
               type="url"
@@ -469,6 +478,7 @@ export function SkillMarketplace() {
       {filteredPacks.length > 0 ? (
         <PageSection
           description="Curated bundles of verified instructions you can install in one step."
+          descriptionAsTooltip
           title="Skill packs"
         >
           <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
@@ -481,30 +491,44 @@ export function SkillMarketplace() {
                 installedCount === pack.skillSlugs.length;
               return (
                 <div
-                  className="liquid-card flex flex-col justify-between gap-3 rounded-card p-4"
+                  className={cn(
+                    SURFACE_CARD_CLASSES.static,
+                    "group/pack flex flex-col justify-between gap-3.5 p-4 transition-[border-color,background-color,box-shadow] duration-fast ease-out hover:border-border/80",
+                  )}
                   data-pack-card={pack.id}
                   key={pack.id}
                 >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <IconPackage
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-muted-foreground"
-                        />
-                        <h3 className="font-medium text-sm text-foreground">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-foreground/[0.06] text-foreground/80 ring-1 ring-border/40">
+                          <IconPackage
+                            aria-hidden="true"
+                            className="size-4"
+                            stroke={1.75}
+                          />
+                        </span>
+                        <h3 className="truncate font-semibold text-[14px] text-foreground tracking-[-0.01em]">
                           {pack.title}
                         </h3>
                       </div>
-                      <StatusPill tone="neutral">{pack.category}</StatusPill>
+                      <StatusPill className="shrink-0" tone="neutral">
+                        {pack.category}
+                      </StatusPill>
                     </div>
-                    <p className="text-muted-foreground text-xs leading-relaxed">
+                    <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
                       {pack.summary}
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="text-muted-foreground text-xs tabular-nums">
+                  <div className="flex items-center justify-between gap-2 border-border/35 border-t pt-3">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs tabular-nums">
+                      {allInstalled ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 rounded-full bg-success"
+                        />
+                      ) : null}
                       {pack.skillSlugs.length} skills
                       {installedCount > 0
                         ? ` · ${installedCount} installed`
@@ -529,10 +553,16 @@ export function SkillMarketplace() {
       {/* Individual verified skills */}
       <PageSection
         description="Verified instructions that work with the tools your Bots already hold."
+        descriptionAsTooltip
         title="Verified skills"
       >
         {filteredSkills.length === 0 ? (
-          <div className="liquid-card rounded-card px-4 py-8 text-center text-muted-foreground text-sm">
+          <div
+            className={cn(
+              SURFACE_CARD_CLASSES.static,
+              "px-4 py-10 text-center text-muted-foreground text-sm",
+            )}
+          >
             No marketplace skills match that filter. Try clearing your search or
             importing a SKILL.md from GitHub.
           </div>
@@ -542,9 +572,12 @@ export function SkillMarketplace() {
               const installed = installedSet.has(skill.slug);
               return (
                 <div data-skill-row={skill.slug} key={skill.slug}>
-                  <Item size="sm">
+                  <Item
+                    className="transition-colors duration-fast ease-out hover:bg-surface-hover/50"
+                    size="sm"
+                  >
                     <ItemMedia variant="icon">
-                      <IconBook />
+                      <IconBook stroke={1.75} />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap gap-y-1">
@@ -552,15 +585,19 @@ export function SkillMarketplace() {
                         <StatusPill tone="neutral">{skill.category}</StatusPill>
                         {installed ? (
                           <StatusPill tone="success">
-                            <IconCheck aria-hidden="true" className="size-3" />
+                            <IconCheck
+                              aria-hidden="true"
+                              className="size-3"
+                              stroke={2}
+                            />
                             Installed
                           </StatusPill>
                         ) : null}
                       </ItemTitle>
                       <ItemDescription>{skill.summary}</ItemDescription>
-                      <div className="mt-1 flex flex-wrap items-center gap-3 text-muted-foreground text-xs">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-xs">
                         <a
-                          className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                          className="inline-flex items-center gap-1 transition-colors hover:text-foreground hover:underline"
                           href={skill.githubUrl}
                           rel="noreferrer"
                           target="_blank"
@@ -568,18 +605,29 @@ export function SkillMarketplace() {
                           <IconBrandGithub
                             aria-hidden="true"
                             className="size-3.5"
+                            stroke={1.75}
                           />
                           Source
                           <IconExternalLink
                             aria-hidden="true"
                             className="size-3"
+                            stroke={1.75}
                           />
                         </a>
                         {skill.recommendedTools &&
                         skill.recommendedTools.length > 0 ? (
-                          <span>
-                            Works well with: {skill.recommendedTools.join(", ")}
-                          </span>
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="text-muted-foreground/45"
+                            >
+                              ·
+                            </span>
+                            <span>
+                              Works well with:{" "}
+                              {skill.recommendedTools.join(", ")}
+                            </span>
+                          </>
                         ) : null}
                       </div>
                     </ItemContent>
@@ -650,9 +698,14 @@ export function SkillMarketplace() {
                       <IconBrandGithub
                         aria-hidden="true"
                         className="size-3.5"
+                        stroke={1.75}
                       />
                       View on GitHub
-                      <IconExternalLink aria-hidden="true" className="size-3" />
+                      <IconExternalLink
+                        aria-hidden="true"
+                        className="size-3"
+                        stroke={1.75}
+                      />
                     </a>
                   </div>
                 ) : null}
@@ -669,12 +722,16 @@ export function SkillMarketplace() {
                 {/* Security scan details */}
                 {preview.scan.status === "blocked" ? (
                   <div
-                    className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs"
+                    className="flex flex-col gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs"
                     data-scan-status="blocked"
                     role="alert"
                   >
                     <div className="flex items-center gap-2 font-medium text-destructive">
-                      <IconShieldOff aria-hidden="true" className="size-4" />
+                      <IconShieldOff
+                        aria-hidden="true"
+                        className="size-4 shrink-0"
+                        stroke={1.75}
+                      />
                       Blocked by static security scanner — cannot be installed
                     </div>
                     <ul className="flex list-disc flex-col gap-1 pl-5 text-foreground">
@@ -695,13 +752,14 @@ export function SkillMarketplace() {
                   </div>
                 ) : preview.scan.status === "warning" ? (
                   <div
-                    className="flex flex-col gap-2.5 rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs"
+                    className="flex flex-col gap-2.5 rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs"
                     data-scan-status="warning"
                   >
                     <div className="flex items-center gap-2 font-medium text-foreground">
                       <IconAlertTriangle
                         aria-hidden="true"
-                        className="size-4 text-warning"
+                        className="size-4 shrink-0 text-warning"
+                        stroke={1.75}
                       />
                       Security scanner found warnings — review carefully
                     </div>
@@ -739,12 +797,13 @@ export function SkillMarketplace() {
                   </div>
                 ) : (
                   <div
-                    className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-foreground"
+                    className="flex items-center gap-2 rounded-xl border border-success/25 bg-success/8 px-3.5 py-2.5 text-foreground text-xs"
                     data-scan-status="safe"
                   >
                     <IconShieldCheck
                       aria-hidden="true"
                       className="size-4 shrink-0 text-success"
+                      stroke={1.75}
                     />
                     Static security scan passed with zero issues.
                   </div>
@@ -753,29 +812,52 @@ export function SkillMarketplace() {
                 {/* Instructions preview or pack skill list */}
                 {preview.kind === "skill" ? (
                   <div className="flex flex-col gap-1.5">
-                    <span className="font-medium text-xs text-muted-foreground">
-                      SKILL.md instructions
-                    </span>
-                    <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-inset p-3 font-mono text-xs leading-relaxed text-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-muted-foreground text-xs">
+                        SKILL.md instructions
+                      </span>
+                      <span className="text-muted-foreground/75 text-xs tabular-nums">
+                        {preview.instructions.split("\n").length} lines
+                      </span>
+                    </div>
+                    <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/50 bg-inset/75 p-3.5 font-mono text-[12px] text-foreground leading-relaxed">
                       {preview.instructions}
                     </pre>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
-                    <span className="font-medium text-xs text-muted-foreground">
+                    <span className="font-medium text-muted-foreground text-xs">
                       Included skills ({preview.skills.length})
                     </span>
-                    <div className="flex flex-col gap-2 rounded-lg bg-inset p-3">
-                      {preview.skills.map((skill) => (
-                        <div className="flex flex-col gap-0.5" key={skill.slug}>
-                          <span className="font-medium text-xs text-foreground">
-                            {skill.title}
-                          </span>
-                          <span className="text-muted-foreground text-xs">
-                            {skill.summary}
-                          </span>
-                        </div>
-                      ))}
+                    <div className="flex flex-col divide-y divide-border/40 rounded-xl border border-border/50 bg-inset/75">
+                      {preview.skills.map((skill) => {
+                        const alreadyInstalled = installedSet.has(skill.slug);
+                        return (
+                          <div
+                            className="flex items-start justify-between gap-3 px-3.5 py-2.5"
+                            key={skill.slug}
+                          >
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                              <span className="font-medium text-foreground text-xs">
+                                {skill.title}
+                              </span>
+                              <span className="text-muted-foreground text-xs leading-relaxed">
+                                {skill.summary}
+                              </span>
+                            </div>
+                            {alreadyInstalled ? (
+                              <StatusPill className="shrink-0" tone="success">
+                                <IconCheck
+                                  aria-hidden="true"
+                                  className="size-3"
+                                  stroke={2}
+                                />
+                                Installed
+                              </StatusPill>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -783,9 +865,16 @@ export function SkillMarketplace() {
                 {/* Bot Picker (unchecked by default + 1-click Select all toggle) */}
                 <div className="flex flex-col gap-2" data-slot="bot-picker">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-xs text-foreground">
-                      Add to your Bots
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-foreground text-xs">
+                        Add to your Bots
+                      </span>
+                      {selectedBotIds.length > 0 ? (
+                        <span className="text-muted-foreground text-xs tabular-nums">
+                          {selectedBotIds.length} selected
+                        </span>
+                      ) : null}
+                    </div>
                     {ownedBots.length > 0 ? (
                       <Button
                         onClick={toggleSelectAllBots}
@@ -799,18 +888,21 @@ export function SkillMarketplace() {
                   </div>
 
                   {ownedBots.length === 0 ? (
-                    <p className="rounded-lg bg-inset px-3 py-2.5 text-muted-foreground text-xs">
+                    <p className="rounded-xl border border-border/50 bg-inset/75 px-3.5 py-2.5 text-muted-foreground text-xs">
                       You don't own any Bots yet. Installing will save this
                       skill to your library so you can assign it later.
                     </p>
                   ) : (
-                    <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto rounded-lg bg-inset p-2.5">
+                    <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border/50 bg-inset/75 p-2">
                       {ownedBots.map((bot) => {
                         const checked = selectedBotIds.includes(bot.id);
                         const checkboxId = `skill-marketplace-bot-${bot.id}`;
                         return (
                           <label
-                            className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-surface-hover"
+                            className={cn(
+                              "flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 transition-colors duration-fast ease-out hover:bg-surface-hover",
+                              checked && "bg-surface-hover/70",
+                            )}
                             htmlFor={checkboxId}
                             key={bot.id}
                           >
@@ -819,7 +911,12 @@ export function SkillMarketplace() {
                               id={checkboxId}
                               onCheckedChange={() => toggleBot(bot.id)}
                             />
-                            <span className="min-w-0 flex-1 truncate font-medium text-xs text-foreground">
+                            <AbstractAvatar
+                              name={bot.name}
+                              seed={bot.avatarSeed ?? bot.id}
+                              size={22}
+                            />
+                            <span className="min-w-0 flex-1 truncate font-medium text-foreground text-xs">
                               {bot.name}
                             </span>
                           </label>
