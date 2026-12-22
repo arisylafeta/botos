@@ -79,6 +79,12 @@ describe("GeneratedImageCard", () => {
     expect(img.getAttribute("src")).toBe(
       `/api/v2/organizations/default/attachments/${SAMPLE_ID}`,
     );
+    const card = view.container.querySelector(
+      '[data-slot="generated-image-card"]',
+    );
+    expect(card?.getAttribute("data-image-loaded")).toBe("false");
+    fireEvent.load(img);
+    expect(card?.getAttribute("data-image-loaded")).toBe("true");
     expect(view.getByText("Ceramic Vase")).toBeTruthy();
     expect(
       view.getByText("Google Gemini · gemini-2.5-flash-image"),

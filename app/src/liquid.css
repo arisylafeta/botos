@@ -1233,3 +1233,133 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   background: rgb(255 255 255 / 0.13);
   border-color: rgb(255 255 255 / 0.18);
 }
+
+/* ── Generated image living diffusion canvas ─────────────────────────────────────────────────── */
+@keyframes gen-img-orb-a {
+  0%,
+  100% {
+    transform: translate3d(-14%, -10%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18%, 14%, 0) scale(1.16);
+  }
+}
+
+@keyframes gen-img-orb-b {
+  0%,
+  100% {
+    transform: translate3d(16%, 12%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-16%, -12%, 0) scale(0.94);
+  }
+}
+
+@keyframes gen-img-orb-c {
+  0%,
+  100% {
+    transform: translate3d(0%, 16%, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(10%, -18%, 0) scale(1.12);
+  }
+}
+
+@keyframes gen-img-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0) skewX(-18deg);
+  }
+}
+
+.gen-img-canvas {
+  background: color-mix(in oklch, var(--card) 92%, var(--foreground) 4%);
+}
+
+.dark .gen-img-canvas {
+  background: color-mix(in oklch, var(--card) 86%, var(--foreground) 5%);
+}
+
+.gen-img-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(42px);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.gen-img-orb-a {
+  width: 68%;
+  height: 68%;
+  top: -12%;
+  left: -10%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklch, var(--primary) 34%, transparent) 0%,
+    transparent 70%
+  );
+  animation: gen-img-orb-a 7.5s ease-in-out infinite;
+}
+
+.gen-img-orb-b {
+  width: 64%;
+  height: 64%;
+  right: -12%;
+  bottom: -14%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklch, var(--accent-foreground) 20%, var(--primary) 16%) 0%,
+    transparent 72%
+  );
+  animation: gen-img-orb-b 9s ease-in-out infinite;
+}
+
+.gen-img-orb-c {
+  width: 52%;
+  height: 52%;
+  left: 24%;
+  top: 24%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklch, var(--foreground) 11%, transparent) 0%,
+    transparent 70%
+  );
+  animation: gen-img-orb-c 6.4s ease-in-out infinite;
+}
+
+.gen-img-sweep {
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.16) 50%,
+    transparent 100%
+  );
+  animation: gen-img-sweep 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+.dark .gen-img-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.085) 50%,
+    transparent 100%
+  );
+}
+
+:root[data-shimmer="off"] .gen-img-orb,
+:root[data-shimmer="off"] .gen-img-sweep {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gen-img-orb,
+  .gen-img-sweep {
+    animation: none;
+  }
+}
