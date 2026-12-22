@@ -14,6 +14,19 @@ installAppErrorReporting();
 installSheen();
 void registerServiceWorker();
 
+// After a deploy replaces hashed JS chunks, reload once cleanly instead of failing on stale imports.
+window.addEventListener("vite:preloadError", (event) => {
+  const key = "supabots:chunk-reload";
+  try {
+    if (sessionStorage.getItem(key) === "1") return;
+    sessionStorage.setItem(key, "1");
+  } catch {
+    // Private browsing or disabled storage: still attempt a reload.
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 const rootElement = document.getElementById("root");
 
 if (!rootElement) {
