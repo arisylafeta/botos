@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { type RefObject, useEffect } from "react";
 
 /**
  * How much shorter than the baseline viewport the visual one has to be before we call it a keyboard.
@@ -83,4 +83,63 @@ export function useVisualViewportSync(): void {
       scrollTo: (x, y) => window.scrollTo(x, y),
     });
   }, []);
+}
+
+/**
+ * Pins a chat transcript scroller to the bottom whenever the software keyboard opens or resizes
+ * the viewport, so the latest messages stay directly above the composer in lockstep.
+ */
+export function useScrollToBottomOnKeyboard(
+  scrollerRef: RefObject<HTMLDivElement | null>,
+  onPin?: () => void,
+): void {
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+    let raf = 0;
+    const pin = () => {
+      const el = scrollerRef.current;
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+      onPin?.();
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(() => {
+        const next = scrollerRef.current;
+        if (next) next.scrollTop = next.scrollHeight;
+      });
+    };
+
+    const vv = window.visualViewport;
+    const onViewportResize = () => {
+      if (document.documentElement.dataset.keyboardOpen === "true") {
+        pin();
+      }
+    };
+    vv?.addEventListener("resize", onViewportResize);
+
+    // Also catch the exact frame the scroller container itself shrinks as `--app-vh` updates.
+    let observer: ResizeObserver | null = null;
+    const el = scrollerRef.current;
+    if (el && typeof ResizeObserver !== "undefined") {
+      let lastHeight = el.clientHeight;
+      observer = new ResizeObserver(() => {
+        const nextHeight = el.clientHeight;
+        if (
+          nextHeight < lastHeight &&
+          document.documentElement.dataset.keyboardOpen === "true"
+        ) {
+          pin();
+        }
+        lastHeight = nextHeight;
+      });
+      observer.observe(el);
+    }
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      vv?.removeEventListener("resize", onViewportResize);
+      observer?.disconnect();
+    };
+  }, [scrollerRef, onPin]);
 }
