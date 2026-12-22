@@ -227,9 +227,9 @@ describe("how a Bot asks, and how an unattended run ends", () => {
 
   test("a brought Bot is told OpenBot asks only for what OpenBot gives it", () => {
     const said = flat(BROUGHT_BOT_ASKING_GUIDANCE);
-    expect(said).toContain("when you use the apps and tools openbot gives you");
+    expect(said).toContain("when you use the apps and tools supabots gives you");
     expect(said).toContain(
-      "tools of your own that openbot did not give you are not covered",
+      "tools of your own that supabots did not give you are not covered",
     );
     expect(flat(ASKING_GUIDANCE)).not.toContain("tools of your own");
   });

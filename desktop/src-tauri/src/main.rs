@@ -220,7 +220,7 @@ impl<'a> StartAttempt<'a> {
             return Err(Self::cancelled());
         }
         shell.starting.compare_exchange(false, true, SeqCst, SeqCst).map_err(|_| {
-            Problem::plain("OpenBot is already starting or finishing a cancelled startup. Wait for it to finish, then try again.")
+            Problem::plain("Supabots is already starting or finishing a cancelled startup. Wait for it to finish, then try again.")
         })?;
         Ok(Self {
             shell,
@@ -248,7 +248,7 @@ impl<'a> StartAttempt<'a> {
     }
 
     fn cancelled() -> Problem {
-        Problem::plain("OpenBot startup was cancelled by Stop. Start again when you are ready.")
+        Problem::plain("Supabots startup was cancelled by Stop. Start again when you are ready.")
     }
 }
 
@@ -482,7 +482,7 @@ async fn wake_installation_engine<R: tauri::Runtime>(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not start the software it runs on. Try again.",
+            "Supabots could not start the software it runs on. Try again.",
             error.to_string(),
         )
     })?
@@ -524,7 +524,7 @@ async fn wake_engine(app: tauri::AppHandle, root: String) -> Result<(), Problem>
     .await
     .unwrap_or(false);
     let woken = if gone {
-        log::info!("[wake engine] OpenBot's Podman machine is gone; making it again as setup does");
+        log::info!("[wake engine] Supabots' Podman machine is gone; making it again as setup does");
         match engine_ready(&app, saved).await {
             Ok(_) => machine_before_back_end(&app, saved).await,
             Err(problem) => Err(problem),
@@ -609,7 +609,7 @@ async fn machine_before_back_end<R: tauri::Runtime>(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not start the software it runs on. Try again.",
+            "Supabots could not start the software it runs on. Try again.",
             error.to_string(),
         )
     })?
@@ -682,7 +682,7 @@ fn back_end_started_again(
 ) -> Result<(), Problem> {
     let failed = |detail: String| {
         Problem::with(
-            "OpenBot couldn't start again after reconnecting to the internet. Try Start again.",
+            "Supabots couldn't start again after reconnecting to the internet. Try Start again.",
             detail,
         )
     };
@@ -792,7 +792,7 @@ async fn heal_installation_engine<R: tauri::Runtime>(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not start the software it runs on. Try again.",
+            "Supabots could not start the software it runs on. Try again.",
             error.to_string(),
         )
     })?
@@ -823,9 +823,9 @@ fn ready_responding_engine_after_compose_repair(
     let Some(address) = ready.address.clone().filter(|_| ready.responding) else {
         return Err(Problem::with(
             if install_missing_native {
-                "OpenBot installed the software it runs on, but it isn't answering yet. Try again."
+                "Supabots installed the software it runs on, but it isn't answering yet. Try again."
             } else {
-                "OpenBot installed a piece it needs, but the software it runs on isn't answering yet. \
+                "Supabots installed a piece it needs, but the software it runs on isn't answering yet. \
                  Try again."
             },
             ready.detail,
@@ -882,32 +882,32 @@ fn plain_row(step: &str, ok: bool, running: bool) -> &'static str {
     if running {
         return match step {
             "engine" | "install-engine" | "create-machine" | "start-machine" | "health-gate" => {
-                "Preparing this computer to run OpenBot."
+                "Preparing this computer to run Supabots."
             }
-            "deployment" | "images" => "Downloading OpenBot.",
+            "deployment" | "images" => "Downloading Supabots.",
             "installation" => "Finishing the installation.",
             "env" => "Saving your settings.",
-            "services" => "Starting OpenBot's services.",
+            "services" => "Starting Supabots' services.",
             "carry-over" => "Bringing your Bots' files and sign-ins across.",
-            "answering" => "Waiting for OpenBot to respond.",
-            "release" => "Updating OpenBot.",
-            "cleanup" | "stopped" | "quit" => "Stopping OpenBot.",
-            "open" => "Opening OpenBot.",
+            "answering" => "Waiting for Supabots to respond.",
+            "release" => "Updating Supabots.",
+            "cleanup" | "stopped" | "quit" => "Stopping Supabots.",
+            "open" => "Opening Supabots.",
             _ => "Working on it.",
         };
     }
     match step {
         "engine" | "install-engine" | "create-machine" | "start-machine" | "health-gate" => {
-            "This computer is ready to run OpenBot."
+            "This computer is ready to run Supabots."
         }
-        "deployment" | "images" => "OpenBot is downloaded.",
-        "installation" => "OpenBot is installed.",
+        "deployment" | "images" => "Supabots is downloaded.",
+        "installation" => "Supabots is installed.",
         "env" => "Your settings are saved.",
-        "services" => "OpenBot's services are running.",
+        "services" => "Supabots' services are running.",
         "carry-over" => "Your Bots' files and sign-ins are in place.",
-        "answering" | "open" => "OpenBot is ready.",
-        "release" => "OpenBot is updated.",
-        "cleanup" | "stopped" | "quit" => "OpenBot has stopped.",
+        "answering" | "open" => "Supabots is ready.",
+        "release" => "Supabots is updated.",
+        "cleanup" | "stopped" | "quit" => "Supabots has stopped.",
         _ => "Done.",
     }
 }
@@ -1032,8 +1032,8 @@ fn current_setup_phase() -> telemetry::FailingStep {
 /// update in progress. None of them is recorded as `setup_failed`.
 fn refused_not_failed(problem: &Problem) -> bool {
     problem.said == StartAttempt::cancelled().said
-        || problem.said.starts_with("OpenBot is already starting")
-        || problem.said.starts_with("OpenBot is updating.")
+        || problem.said.starts_with("Supabots is already starting")
+        || problem.said.starts_with("Supabots is updating.")
 }
 
 fn forget_running_logged() {
@@ -1372,7 +1372,7 @@ back, as every moment is, while the browser sign-in is open (`held_back`).
 */
 fn forward_at_first_show(started_by_installer: bool, come_forward: impl FnOnce(&str)) {
     if started_by_installer {
-        come_forward("the installer started OpenBot");
+        come_forward("the installer started Supabots");
     }
 }
 
@@ -1399,7 +1399,7 @@ fn pass_the_foreground_on() {
             "[app update] passed the foreground on, for the installer and the new version"
         ),
         Err(error) => log::info!(
-            "[app update] could not pass the foreground on ({error}); OpenBot was no longer in front"
+            "[app update] could not pass the foreground on ({error}); Supabots was no longer in front"
         ),
     }
 }
@@ -1493,7 +1493,7 @@ fn start_own_machine<R: tauri::Runtime>(
             let given = own_machine::PAUSE_GATE.wait(
                 || {
                     report_running_line(app, own_machine::PAUSE_STEP, offer, None);
-                    bring_to_front(app, "OpenBot asks to pause the person's Podman");
+                    bring_to_front(app, "Supabots asks to pause the person's Podman");
                 },
                 cancelled,
             );
@@ -1613,7 +1613,7 @@ fn report_downloads<R: tauri::Runtime>(
         Progress {
             step: "images".into(),
             ok: true,
-            detail: "Downloading OpenBot.".into(),
+            detail: "Downloading Supabots.".into(),
             running: true,
             download_bytes: (downloads.bytes > 0).then_some(downloads.bytes),
             downloads: Some(downloads),
@@ -1757,7 +1757,7 @@ async fn windows_blocker_from<R: tauri::Runtime>(
     .await
     .unwrap_or_else(|error| {
         Err(Problem::with(
-            "OpenBot could not check Windows setup. Close and reopen OpenBot to try again.",
+            "Supabots could not check Windows setup. Close and reopen Supabots to try again.",
             error.to_string(),
         ))
     });
@@ -1808,13 +1808,13 @@ fn windows_blocker_instruction(blocker: win::Blocker) -> String {
 async fn windows_fix(app: tauri::AppHandle, blocker: win::Blocker) -> Result<win::Fixed, Problem> {
     let failed = |detail: String| {
         Problem::with(
-            "OpenBot could not set up Windows Subsystem for Linux. Try again, or run the commands \
+            "Supabots could not set up Windows Subsystem for Linux. Try again, or run the commands \
              yourself.",
             detail,
         )
     };
     let fix = blocker.fix().ok_or_else(|| {
-        Problem::plain("OpenBot cannot change this setting. Follow the steps on this screen.")
+        Problem::plain("Supabots cannot change this setting. Follow the steps on this screen.")
     })?;
     let data = app
         .path()
@@ -1849,7 +1849,7 @@ async fn windows_restart_pending(app: tauri::AppHandle) -> Result<bool, Problem>
     tauri::async_runtime::spawn_blocking(move || Ok(win::restart_pending(&data, &win::boot()?)))
         .await
         .map_err(|error| {
-            Problem::with("OpenBot could not check Windows setup.", error.to_string())
+            Problem::with("Supabots could not check Windows setup.", error.to_string())
         })?
 }
 
@@ -1897,7 +1897,7 @@ impl<R: tauri::Runtime> RuntimeUpdateGuard<R> {
                 std::sync::atomic::Ordering::SeqCst,
                 std::sync::atomic::Ordering::SeqCst,
             )
-            .map_err(|_| Problem::plain("OpenBot is already updating."))?;
+            .map_err(|_| Problem::plain("Supabots is already updating."))?;
         shell
             .update_cancelled
             .store(false, std::sync::atomic::Ordering::SeqCst);
@@ -1939,16 +1939,16 @@ fn require_update_root(shell: &Shell, root: &Path) -> Result<(), Problem> {
 /// the screen a failed Start leaves, whose Retry runs Start again: `upgrade_due` sends it to
 /// `upgrade_and_start`, which puts the previous version back first.
 const UPGRADE_INTERRUPTED: &str =
-    "OpenBot's last update did not finish. Choose Retry to put the previous version back.";
+    "Supabots' last update did not finish. Choose Retry to put the previous version back.";
 
 /// The same, on the installation screen a failed Install or Repair leaves, whose button installs
 /// again, which puts the previous version back first (`put_back_interrupted_upgrade`).
 const UPGRADE_INTERRUPTED_INSTALL: &str =
-    "OpenBot's last update did not finish. Choose Retry installation to put the previous version back.";
+    "Supabots' last update did not finish. Choose Retry installation to put the previous version back.";
 
 /// The same, on the running screen, where Show OpenBot is refused and Stop OpenBot leads to Start.
 const UPGRADE_INTERRUPTED_SHOWING: &str =
-    "OpenBot's last update did not finish. Choose Stop OpenBot, then Start OpenBot, to put the previous version back.";
+    "Supabots' last update did not finish. Choose Stop Supabots, then Start Supabots, to put the previous version back.";
 
 /// What Start is given, for an upgrade to start the version it leaves in place.
 struct StartWith {
@@ -2029,7 +2029,7 @@ impl upgrade::Steps for DesktopSteps {
     fn stop(&mut self) -> Result<(), Problem> {
         self.own_containers();
         stop_for_update(&self.app, &self.root)
-            .map_err(|error| Problem::with("OpenBot could not stop to update.", error))
+            .map_err(|error| Problem::with("Supabots could not stop to update.", error))
     }
 
     fn has_database(&mut self) -> Result<bool, Problem> {
@@ -2047,7 +2047,7 @@ impl upgrade::Steps for DesktopSteps {
         })
         .map_err(|error| {
             Problem::with(
-                "OpenBot could not back up its database, so it did not update.",
+                "Supabots could not back up its database, so it did not update.",
                 error,
             )
         })
@@ -2062,7 +2062,7 @@ impl upgrade::Steps for DesktopSteps {
         .map_err(|error| {
             report(&self.app, "deployment", false, error.clone());
             Problem::with(
-                "OpenBot could not download its new version. Check the internet connection and \
+                "Supabots could not download its new version. Check the internet connection and \
                  try again.",
                 error,
             )
@@ -2096,7 +2096,7 @@ impl upgrade::Steps for DesktopSteps {
             stack::start_runtime_database(engine, root, secrets)?;
             stack::restore_runtime_database(engine, root, secrets, from)
         })
-        .map_err(|error| Problem::with("OpenBot could not put its database back.", error))
+        .map_err(|error| Problem::with("Supabots could not put its database back.", error))
     }
 }
 
@@ -2179,7 +2179,7 @@ async fn upgrade_and_start_now(
         .load(std::sync::atomic::Ordering::SeqCst)
     {
         return Err(Problem::plain(
-            "OpenBot is already updating. Wait for it to finish before starting.",
+            "Supabots is already updating. Wait for it to finish before starting.",
         ));
     }
     let ran = {
@@ -2208,7 +2208,7 @@ async fn upgrade_and_start_now(
                 report_running_plain(
                     &handle,
                     "release",
-                    "Putting back the version OpenBot was updating from.",
+                    "Putting back the version Supabots was updating from.",
                 );
                 let previous = upgrade::previous_version(&target);
                 upgrade::recover(&target, &mut steps).map_err(|problem| {
@@ -2269,8 +2269,8 @@ async fn upgrade_and_start_now(
                 &app,
                 "release",
                 true,
-                engine::StepLine::here("OpenBot is updated.")
-                    .logged(format!("OpenBot is on {}.", planned.to)),
+                engine::StepLine::here("Supabots is updated.")
+                    .logged(format!("Supabots is on {}.", planned.to)),
             );
             remove_superseded_images(&app, &selected);
             desktop_telemetry::installation_settled(&app);
@@ -2292,7 +2292,7 @@ async fn upgrade_and_start_now(
         upgrade::Ran::Back { failed, .. } if cancelled => {
             desktop_telemetry::update_restored(&app, &planned.from, &planned.to);
             Err(Problem::with(
-                "OpenBot stopped before it finished updating, and the version it had is back in place.",
+                "Supabots stopped before it finished updating, and the version it had is back in place.",
                 format!(
                     "{}: {}",
                     upgrade::moved_log(&planned),
@@ -2504,7 +2504,7 @@ fn security_floor_backend_due<R: tauri::Runtime>(app: &tauri::AppHandle<R>, root
 
 /// What Start says below the security floor, the notice's own words.
 const SECURITY_FLOOR_SAID: &str =
-    "This version of OpenBot has a security problem. Update to keep using it.";
+    "This version of Supabots has a security problem. Update to keep using it.";
 
 /// Whether this version is below the security floor here. The window shows the notice alone while
 /// it is (`desktop/src/SecurityFloor.tsx`).
@@ -2533,7 +2533,7 @@ fn hold_below_security_floor<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         return;
     }
     log::warn!(
-        "[security floor] {} is below the security floor {minimum}; OpenBot stays stopped here until it is updated",
+        "[security floor] {} is below the security floor {minimum}; Supabots stays stopped here until it is updated",
         app.package_info().version
     );
     let app = app.clone();
@@ -3047,7 +3047,7 @@ async fn check_app_update_for_page<R: tauri::Runtime>(
     check_app_update_now(app).await.map_err(|error| {
         log::warn!("[app update] could not read the update feed: {error}");
         Problem::with(
-            "OpenBot couldn't check for updates. Check your internet connection and try again.",
+            "Supabots couldn't check for updates. Check your internet connection and try again.",
             error,
         )
     })
@@ -3152,13 +3152,13 @@ fn dismiss_app_update_for<R: tauri::Runtime>(
     version: &str,
 ) -> Result<(), Problem> {
     let version = semver::Version::parse(version)
-        .map_err(|_| Problem::plain("That isn't a version of OpenBot."))?;
+        .map_err(|_| Problem::plain("That isn't a version of Supabots."))?;
     let config = app
         .path()
         .app_config_dir()
         .map_err(|e| Problem::from(e.to_string()))?;
     app_update::dismiss(&config, &version)
-        .map_err(|e| Problem::from(format!("OpenBot couldn't remember that: {e}")))
+        .map_err(|e| Problem::from(format!("Supabots couldn't remember that: {e}")))
 }
 
 /**
@@ -3201,7 +3201,7 @@ async fn install_app_update_steps<R: tauri::Runtime>(
     use tauri_plugin_updater::UpdaterExt;
     // The one condition the updater plugin is registered on (see `setup`).
     if !app.config().plugins.0.contains_key("updater") {
-        return Err(Problem::plain("This build of OpenBot can't update itself."));
+        return Err(Problem::plain("This build of Supabots can't update itself."));
     }
     let _update = RuntimeUpdateGuard::begin(&app)?;
     let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3234,7 +3234,7 @@ async fn install_app_update_steps<R: tauri::Runtime>(
         {
             attempt.failed(&app, telemetry::UpdateFailureClass::Cancelled);
             return Err(Problem::plain(
-                "OpenBot was stopped before the update was installed.",
+                "Supabots was stopped before the update was installed.",
             ));
         }
         app.state::<Shell>().app_update.restarting();
@@ -3275,8 +3275,8 @@ async fn install_app_update_steps<R: tauri::Runtime>(
         Ok(Ok(())) => {}
         // The new version is already installed, and restarting into it is still right: its Start
         // finds whatever is left running.
-        Ok(Err(error)) => log::warn!("[app update] stopping OpenBot before the restart: {error}"),
-        Err(error) => log::warn!("[app update] stopping OpenBot before the restart: {error}"),
+        Ok(Err(error)) => log::warn!("[app update] stopping Supabots before the restart: {error}"),
+        Err(error) => log::warn!("[app update] stopping Supabots before the restart: {error}"),
     }
     log::info!("[app update] installed; restarting into it");
     restart_into_update(&app)
@@ -3316,7 +3316,7 @@ async fn download_app_update(
                 .await
                 .map_err(failed)?
                 .ok_or_else(|| DownloadFailed {
-                    problem: Problem::plain("OpenBot is already up to date."),
+                    problem: Problem::plain("Supabots is already up to date."),
                     class: telemetry::UpdateFailureClass::Unknown,
                 })
         }
@@ -3406,7 +3406,7 @@ starts the new version, whose Start moves the installation to its release (`foll
 fn stop_before_installer<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Err(error) = stop_for_update(app, &stack::default_root()) {
         // The installer runs either way: the new version's Start finds whatever is left running.
-        log::warn!("[app update] stopping OpenBot before the installer: {error}");
+        log::warn!("[app update] stopping Supabots before the installer: {error}");
     }
     // While the window is still up and in front: the new version comes forward as it first shows.
     #[cfg(windows)]
@@ -3526,7 +3526,7 @@ async fn prepare_installation(
         .load(std::sync::atomic::Ordering::SeqCst)
     {
         return Err(Problem::plain(
-            "OpenBot is updating. Wait for it to finish before repairing.",
+            "Supabots is updating. Wait for it to finish before repairing.",
         ));
     }
     let asked = std::time::Instant::now();
@@ -3591,7 +3591,7 @@ async fn prepare_installation_inner(
             let _startup = attempt.lock_current()?;
             if shell.containers.lock().unwrap().is_some() || shell.root.lock().unwrap().is_some() {
                 return Err(Problem::plain(
-                    "Stop OpenBot before changing its local installation.",
+                    "Stop Supabots before changing its local installation.",
                 ));
             }
             remember_selected_root(&shell, &root);
@@ -3625,7 +3625,7 @@ async fn prepare_installation_inner(
                 &handle,
                 "installation",
                 true,
-                "OpenBot is already installed.",
+                "Supabots is already installed.",
             );
             return Ok(());
         }
@@ -3646,7 +3646,7 @@ async fn prepare_installation_inner(
         report_running_plain(
             &handle,
             "images",
-            "Checking what OpenBot needs to download.",
+            "Checking what Supabots needs to download.",
         );
         // On OpenBot's own machine on Windows the downloads go through the machine's network, which
         // a Retry reaches without starting the machine again: checked, and set up again, first.
@@ -3706,7 +3706,7 @@ async fn prepare_installation_inner(
             &handle,
             "images",
             true,
-            engine::StepLine::here("OpenBot is downloaded.").logged(format!(
+            engine::StepLine::here("Supabots is downloaded.").logged(format!(
                 "Local software is downloaded ({}/{}).",
                 images.len(),
                 images.len()
@@ -3721,7 +3721,7 @@ async fn prepare_installation_inner(
                 .map_err(|e| Problem::from(e.to_string()))?,
             &root,
         )?;
-        report_plain(&handle, "installation", true, "OpenBot is installed.");
+        report_plain(&handle, "installation", true, "Supabots is installed.");
         Ok::<(), Problem>(())
     })
     .await
@@ -3814,7 +3814,7 @@ async fn engine_new_enough<R: tauri::Runtime>(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not check the software it runs on. Try again.",
+            "Supabots could not check the software it runs on. Try again.",
             format!("the engine version check did not run: {error}"),
         )
     })?;
@@ -3849,7 +3849,7 @@ async fn engine_answering(
     app: &tauri::AppHandle,
     saved: Option<engine::Engine>,
 ) -> Result<(engine::Address, engine::StepLine), Problem> {
-    report_running_plain(app, "engine", "Checking the software OpenBot needs.");
+    report_running_plain(app, "engine", "Checking the software Supabots needs.");
     let found = engine::detect_saved(saved);
     desktop_telemetry::observe_engine(app, &found);
     let root = stack::default_root();
@@ -3865,7 +3865,7 @@ async fn engine_answering(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not check the software it runs on. Try again.",
+            "Supabots could not check the software it runs on. Try again.",
             format!("the engine check did not run: {error}"),
         )
     })?;
@@ -3886,7 +3886,7 @@ async fn engine_answering(
                 .await
                 .map_err(|error| {
                     Problem::with(
-                        "OpenBot couldn't start the software it runs on. Try again.",
+                        "Supabots couldn't start the software it runs on. Try again.",
                         error.to_string(),
                     )
                 })??;
@@ -3911,7 +3911,7 @@ async fn engine_answering(
     report_running(
         app,
         "install-engine",
-        "Looking for the software OpenBot runs on.",
+        "Looking for the software Supabots runs on.",
         None,
     );
     let telemetry_app = app.clone();
@@ -3959,7 +3959,7 @@ async fn engine_answering(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot could not install the software it needs. Try again.",
+            "Supabots could not install the software it needs. Try again.",
             format!("the install task did not run: {error}"),
         )
     })?;
@@ -4055,7 +4055,7 @@ async fn engine_answering(
     .await
     .map_err(|error| {
         Problem::with(
-            "OpenBot couldn't start the software it runs on. Try again.",
+            "Supabots couldn't start the software it runs on. Try again.",
             format!("the machine start did not run: {error}"),
         )
     })??;
@@ -4079,7 +4079,7 @@ async fn engine_answering(
         .filter(|_| ready.responding)
         .ok_or_else(|| {
             Problem::with(
-                "OpenBot set up the software it runs on, but it is still not answering. Try again.",
+                "Supabots set up the software it runs on, but it is still not answering. Try again.",
                 ready.detail,
             )
         })?;
@@ -4092,7 +4092,7 @@ async fn engine_answering(
 fn ensure_linux_podman_api(shell: &Shell, address: &engine::Address) -> Result<(), Problem> {
     if !matches!(*shell.quit.phase.lock().unwrap(), QuitPhase::Idle) {
         return Err(Problem::plain(
-            "OpenBot is quitting. Start it again to continue.",
+            "Supabots is quitting. Start it again to continue.",
         ));
     }
     shell
@@ -4143,8 +4143,8 @@ async fn deployment_ready<R: tauri::Runtime>(
     report_running_line(
         app,
         "deployment",
-        engine::StepLine::here("Checking which version of OpenBot to download.")
-            .logged("Checking the OpenBot release."),
+        engine::StepLine::here("Checking which version of Supabots to download.")
+            .logged("Checking the Supabots release."),
         None,
     );
     // Both release discovery and downloading use blocking HTTP. Keeping them in a blocking task
@@ -4159,8 +4159,8 @@ async fn deployment_ready<R: tauri::Runtime>(
             report_running_line(
                 &handle,
                 "deployment",
-                engine::StepLine::here("Downloading OpenBot.")
-                    .logged(format!("Downloading OpenBot {version}.")),
+                engine::StepLine::here("Downloading Supabots.")
+                    .logged(format!("Downloading Supabots {version}.")),
                 None,
             );
             // A pinned build lays out the commit it was cut from; any other release is a tag.
@@ -4177,7 +4177,7 @@ async fn deployment_ready<R: tauri::Runtime>(
     .map_err(|error| {
         report(app, "deployment", false, error.clone());
         Problem::with(
-            "OpenBot could not download what it needs to run. Check the internet \
+            "Supabots could not download what it needs to run. Check the internet \
              connection and try again.",
             error,
         )
@@ -4186,11 +4186,11 @@ async fn deployment_ready<R: tauri::Runtime>(
     // app published ahead of the release it needs. Saying so beats the Compose error that follows.
     if deployment::predates_containers(root) {
         let detail = format!(
-            "OpenBot {version} runs its server on the host; this app runs it in a container."
+            "Supabots {version} runs its server on the host; this app runs it in a container."
         );
         report(app, "deployment", false, detail.clone());
         return Err(Problem::with(
-            "This OpenBot app needs a newer OpenBot release than the latest one. Try again \
+            "This Supabots app needs a newer Supabots release than the latest one. Try again \
              once it is published.",
             detail,
         ));
@@ -4254,7 +4254,7 @@ fn download_missing<R: tauri::Runtime>(
         "[images] downloading {}, which this needs and the engine does not have",
         missing.join(", ")
     );
-    report_running_plain(app, "images", "Downloading OpenBot.");
+    report_running_plain(app, "images", "Downloading Supabots.");
     let pacer = Mutex::new(pull_metrics::Pacer::default());
     let sizes = {
         let address = address.clone();
@@ -4283,7 +4283,7 @@ fn download_missing<R: tauri::Runtime>(
             }
         },
     )?;
-    report_plain(app, "images", true, "OpenBot is downloaded.");
+    report_plain(app, "images", true, "Supabots is downloaded.");
     Ok(())
 }
 
@@ -4294,8 +4294,8 @@ fn sign_in_reference(
 ) -> Result<String, Problem> {
     reference(root, published).map_err(|error| {
         Problem::with(
-            "This version of OpenBot cannot sign in to that plan. Use an API key instead, or \
-             update OpenBot.",
+            "This version of Supabots cannot sign in to that plan. Use an API key instead, or \
+             update Supabots.",
             error,
         )
     })
@@ -4425,7 +4425,7 @@ impl ChosenModel {
                     openbot_env::read_plan_store(root)
                         .map_err(|error| {
                             Problem::with(
-                                "OpenBot could not read the saved ChatGPT sign-in.",
+                                "Supabots could not read the saved ChatGPT sign-in.",
                                 format!("{}: {error}", root.join(openbot_env::CHATGPT_STORE_FILE).display()),
                             )
                         })?
@@ -4523,7 +4523,7 @@ fn intelligence_key_for_start(
     })?;
     if key.trim().is_empty() {
         return Err(Problem::plain(
-            "OpenBot's connection to its services on this computer is missing. Start OpenBot to set \
+            "Supabots' connection to its services on this computer is missing. Start Supabots to set \
              it up again.",
         )
         .connection(openbot_desktop_lib::problem::Connection::Intelligence));
@@ -4551,7 +4551,7 @@ fn require_existing_encryption_key(
     // Only a verified fresh database may receive a newly minted encryption key.
     if configured || existing_postgres_volume()? {
         return Err(Problem::plain(
-            "This installation's saved encryption key is missing, invalid, or public. Restore its original private key from backup, or get help preserving its saved data. OpenBot will not replace the key automatically.",
+            "This installation's saved encryption key is missing, invalid, or public. Restore its original private key from backup, or get help preserving its saved data. Supabots will not replace the key automatically.",
         ));
     }
     Ok(())
@@ -4592,7 +4592,7 @@ fn require_existing_encryption_key_with_recovery(
             if found.volumes.is_empty() {
                 return Ok(());
             }
-            let mut problem = Problem::plain("OpenBot found data from a previous installation, such as Bots' files and browser sign-ins. OpenBot will not reuse it in a new installation. Restore the previous installation's folder to keep it, or choose Start fresh to delete it.");
+            let mut problem = Problem::plain("Supabots found data from a previous installation, such as Bots' files and browser sign-ins. Supabots will not reuse it in a new installation. Restore the previous installation's folder to keep it, or choose Start fresh to delete it.");
             match fresh_root_without_encryption_key(root, secrets) {
                 Ok(true) if found.resettable() => {
                     problem.leftover = Some(Box::new(LeftoverReset {
@@ -4621,9 +4621,9 @@ fn require_existing_encryption_key_with_recovery(
     match recovery {
         Ok(Some(found)) if found.database.is_some() && found.resettable() => {
             problem.said = if found.volumes.len() > 1 {
-                "OpenBot found a database and other data from a previous installation, but its encryption key is unavailable. Restore the original key to keep its saved data, or choose Start fresh to delete it."
+                "Supabots found a database and other data from a previous installation, but its encryption key is unavailable. Restore the original key to keep its saved data, or choose Start fresh to delete it."
             } else {
-                "OpenBot found a database from a previous installation, but its encryption key is unavailable. Restore the original key to keep its saved data, or choose Start fresh to delete it."
+                "Supabots found a database from a previous installation, but its encryption key is unavailable. Restore the original key to keep its saved data, or choose Start fresh to delete it."
             }
             .into();
             problem.leftover = Some(Box::new(LeftoverReset {
@@ -4677,7 +4677,7 @@ fn fresh_root_without_encryption_key(
         return Ok(false);
     }
     let unknown = || {
-        Problem::plain("OpenBot could not verify that this is an unconfigured installation. Its leftover data cannot be reset here.")
+        Problem::plain("Supabots could not verify that this is an unconfigured installation. Its leftover data cannot be reset here.")
     };
     let settings = openbot_env::read_already_set(&root.join(".env"), &["DATABASE_URL"])
         .map_err(|_| unknown())?;
@@ -4717,7 +4717,7 @@ fn reset_leftover_database_with(
     let attempt = StartAttempt::begin(shell)?;
     let _startup = attempt.lock_current()?;
     if shell.containers.lock().unwrap().is_some() || shell.root.lock().unwrap().is_some() {
-        return Err(Problem::plain("OpenBot still owns running services. Choose Stop OpenBot before resetting leftover data."));
+        return Err(Problem::plain("Supabots still owns running services. Choose Stop Supabots before resetting leftover data."));
     }
     if shell
         .selected_root
@@ -4851,7 +4851,7 @@ async fn start_stack_now<R: tauri::Runtime>(
         .load(std::sync::atomic::Ordering::SeqCst)
     {
         return Err(Problem::plain(
-            "OpenBot is updating. Wait for it to finish before starting.",
+            "Supabots is updating. Wait for it to finish before starting.",
         ));
     }
     let root = stack::root_from(&root);
@@ -4929,7 +4929,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             .is_some_and(|owned| owned.root != root)
         {
             return Err(Problem::plain(
-                "OpenBot still has services from another installation to stop. Choose Stop OpenBot before starting in a different folder.",
+                "Supabots still has services from another installation to stop. Choose Stop Supabots before starting in a different folder.",
             ));
         }
         // A rejected concurrent Start must not replace the accepted attempt's selection.
@@ -4988,8 +4988,8 @@ async fn start_stack_inner<R: tauri::Runtime>(
         // evidence, not the sentence: it names a published image, which is not a thing the
         // person chose or can change.
         Problem::with(
-            "This version of OpenBot does not include the Bot you picked. Go back and choose \
-                 another, or update OpenBot.",
+            "This version of Supabots does not include the Bot you picked. Go back and choose \
+                 another, or update Supabots.",
             error,
         )
     })?;
@@ -5076,7 +5076,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         {
             stack::down(&found, &root).map_err(|error| {
                 Problem::with(
-                    "OpenBot couldn't restart with its new network settings. Try Start again.",
+                    "Supabots couldn't restart with its new network settings. Try Start again.",
                     error,
                 )
             })?;
@@ -5159,7 +5159,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             picked.as_ref().and_then(|picked| picked.installed_port()),
         )
         .map_err(|error| {
-            Problem::with("OpenBot could not read its local ports.", error.to_string())
+            Problem::with("Supabots could not read its local ports.", error.to_string())
         })?;
         setup_phase("cleanup");
         let reclaimed = cleanup_before_start(&app, &attempt, &root, stack::stop_processes_under)?;
@@ -5173,7 +5173,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         let ours = stack::ports_we_already_publish(&found, &root);
         // The last run's own ports are waited for before anything moves off them (`for_start`).
         let own = openbot_env::Ports::recorded(&root).map_err(|error| {
-            Problem::with("OpenBot could not read its local ports.", error.to_string())
+            Problem::with("Supabots could not read its local ports.", error.to_string())
         })?;
         let ports = previous_ports
             .for_start(
@@ -5184,7 +5184,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             )
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot could not find available local ports. Try Start again.",
+                    "Supabots could not find available local ports. Try Start again.",
                     error.to_string(),
                 )
             })?;
@@ -5250,7 +5250,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             use std::os::unix::fs::MetadataExt as _;
             let owner = std::fs::metadata(&root).map_err(|error| {
                 Problem::with(
-                    "OpenBot could not read its installation folder.",
+                    "Supabots could not read its installation folder.",
                     format!("{}: {error}", root.display()),
                 )
             })?;
@@ -5275,7 +5275,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
 
         // Installation already verified these images. Start only raises the local containers;
         // its no-pull policy sends missing assets back to the installation step.
-        report_running_plain(&app, "services", "Starting OpenBot's services.");
+        report_running_plain(&app, "services", "Starting Supabots' services.");
 
         // Only an installed harness needs the local service; a BYO endpoint is already running
         // elsewhere, and a Bot a plan's own engine serves runs there (`stack::plan_engine`).
@@ -5321,7 +5321,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         // The server applies its migrations as it starts. In an installation whose Compose file is
         // an earlier release's, they ran with that `up`: `migrate` is the dependency Compose
         // completes before it starts `server`, once, and a failed one fails the `up`.
-        report_plain(&app, "services", true, "OpenBot's services are running.");
+        report_plain(&app, "services", true, "Supabots' services are running.");
 
         // `compose up` succeeds once it has asked for everything. A service that then exits is not its
         // problem, and both Bots exit immediately without a model key. Reported and made fatal here;
@@ -5356,7 +5356,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
                     &app,
                     "carry-over",
                     false,
-                    "Your Bots' files and sign-ins from before are not in place yet. OpenBot tries \
+                    "Your Bots' files and sign-ins from before are not in place yet. Supabots tries \
                      again the next time it starts.",
                 );
             }
@@ -5376,7 +5376,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
     report_running_plain(
         &app,
         "answering",
-        "Starting OpenBot. This can take a few minutes the first time.",
+        "Starting Supabots. This can take a few minutes the first time.",
     );
     let ticket = attempt.generation;
     let waiting = app.clone();
@@ -5439,7 +5439,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         .map(|owned| owned.address.clone())
         .ok_or_else(|| {
             Problem::with(
-                "The software OpenBot runs on isn't running. Try Start again.",
+                "The software Supabots runs on isn't running. Try Start again.",
                 "the local container runtime is unavailable",
             )
         })?;
@@ -5451,7 +5451,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
     preparation::record_launch(&root, requested_harness.as_ref())?;
     let config = app.path().app_config_dir().map_err(|error| {
         Problem::with(
-            "OpenBot could not remember this installation for next time.",
+            "Supabots could not remember this installation for next time.",
             error.to_string(),
         )
     })?;
@@ -5469,7 +5469,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
     );
     watch_connections(app.clone(), root, host_token, generation, ports.server);
 
-    report_plain(&app, "answering", true, "OpenBot is ready.");
+    report_plain(&app, "answering", true, "Supabots is ready.");
     Ok(())
 }
 
@@ -5781,7 +5781,7 @@ enum QuitStep {
     /// (`local_eval::close_for_quit_reporting`).
     FinishUpdate,
     /// Host processes, Compose down, and on Linux the Podman API.
-    OpenBot,
+    Supabots,
     /// The local Intelligence stack OpenBot created.
     Intelligence,
     /// On a Mac, the person's Podman that OpenBot paused while it ran, started again. See
@@ -5793,7 +5793,7 @@ impl QuitStep {
     fn id(self) -> &'static str {
         match self {
             QuitStep::FinishUpdate => "finish-update",
-            QuitStep::OpenBot => "stop-openbot",
+            QuitStep::Supabots => "stop-openbot",
             QuitStep::Intelligence => "stop-intelligence",
             QuitStep::GiveBackPodman => "start-your-podman",
         }
@@ -5804,7 +5804,7 @@ impl QuitStep {
     fn running_detail(self) -> &'static str {
         match self {
             QuitStep::FinishUpdate
-            | QuitStep::OpenBot
+            | QuitStep::Supabots
             | QuitStep::Intelligence
             | QuitStep::GiveBackPodman => "",
         }
@@ -5891,7 +5891,7 @@ fn show_shutting_down<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
     let _ = window.show();
     let _ = window.unminimize();
-    focus(&window, "OpenBot is shutting down");
+    focus(&window, "Supabots is shutting down");
 }
 
 fn report_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>, step: QuitStep, state: QuitStepState) {
@@ -6132,7 +6132,7 @@ where
             })),
         },
         Err(local_eval::Failure::Unavailable) => {
-            Err("this build has no command-line tool to stop the backend OpenBot created".into())
+            Err("this build has no command-line tool to stop the backend Supabots created".into())
         }
         Err(local_eval::Failure::Cancelled) if by == local_eval::ShutdownBy::Stop => Ok(()),
         Err(failure) => Err(not_stopped(wire_name(failure))),
@@ -6155,7 +6155,7 @@ fn stop_for_uninstall(asked: uninstall::Asked) -> i32 {
     std::thread::spawn(|| {
         std::thread::sleep(uninstall::LIMIT);
         log::warn!("[uninstall] gave up after {:?}", uninstall::LIMIT);
-        println!("OpenBot didn't finish stopping in time. Uninstalling anyway.");
+        println!("Supabots didn't finish stopping in time. Uninstalling anyway.");
         std::process::exit(1);
     });
     let root = last_launched_root().unwrap_or_else(stack::default_root);
@@ -6330,7 +6330,7 @@ fn down_owned_containers(shell: &Shell, root: &Path) -> Result<(), String> {
         Some(owned) => stack::down(&owned.address, root),
         None if shell.stopped_container_root.lock().unwrap().as_deref() == Some(root) => Ok(()),
         None if root.join("docker-compose.yml").exists() => Err(
-            "OpenBot has no runtime ownership for this installation. Stop its containers using the original engine and context before starting OpenBot again.".into(),
+            "Supabots has no runtime ownership for this installation. Stop its containers using the original engine and context before starting Supabots again.".into(),
         ),
         None => Ok(()),
     }
@@ -6382,7 +6382,7 @@ fn answering_before_stop(address: &engine::Address) {
 
 /// What Stop says, first, when the software OpenBot runs on did not answer and its machine did not
 /// say it was stopped. The next launch says it of a Quit that found the same, as its headline.
-const ENGINE_UNREACHABLE_AT_STOP: &str = "OpenBot couldn't reach the software it runs on, so some of OpenBot may still be running. Stop OpenBot again to retry.";
+const ENGINE_UNREACHABLE_AT_STOP: &str = "Supabots couldn't reach the software it runs on, so some of Supabots may still be running. Stop Supabots again to retry.";
 
 /**
 What Stop and Quit find of the engine before they stop anything.
@@ -6420,7 +6420,7 @@ impl EngineAtStop {
     fn down<'a>(self, down: impl FnOnce(&Path) -> Result<(), String> + 'a) -> StopStep<'a> {
         if self == EngineAtStop::MachineStopped {
             Box::new(|_| {
-                log::info!("[stop] OpenBot's machine is stopped: its containers stopped with it");
+                log::info!("[stop] Supabots' machine is stopped: its containers stopped with it");
                 Ok(())
             })
         } else {
@@ -6624,11 +6624,11 @@ where
             Err(Problem::with(ENGINE_UNREACHABLE_AT_STOP, error))
         }
         (Err(error), Ok(_)) => Err(Problem::with(
-            "OpenBot could not stop a folder operation.",
+            "Supabots could not stop a folder operation.",
             error,
         )),
         (Err(error), Err(problem)) => Err(Problem::with(
-            "OpenBot could not finish stopping its work.",
+            "Supabots could not finish stopping its work.",
             format!("{error}\n{}", problem_detail(problem)),
         )),
     };
@@ -6663,7 +6663,7 @@ fn require_no_exited_compose_services(
         report_failure(line.to_string());
     }
     Err(Problem::with(
-        "Part of OpenBot stopped during startup.",
+        "Part of Supabots stopped during startup.",
         detail,
     ))
 }
@@ -6712,7 +6712,7 @@ fn compose_environment<R: tauri::Runtime>(
 
 /// What Restart says when it cannot make the server again with the settings it has now.
 const RESTART_NEEDS_START: &str =
-    "OpenBot couldn't restart with your current settings. Choose Stop OpenBot, then Start OpenBot.";
+    "Supabots couldn't restart with your current settings. Choose Stop Supabots, then Start Supabots.";
 
 /**
 `compose_environment` for the running deployment at `root`, from where Start left everything: the
@@ -6756,10 +6756,10 @@ fn saved_start_environment<R: tauri::Runtime>(
     credentials.extend(broker_runtime(root));
     let settings =
         openbot_env::read_already_set(&root.join(".env"), &PINNED_SETTINGS).map_err(|error| {
-            Problem::with("OpenBot could not read its settings.", error.to_string())
+            Problem::with("Supabots could not read its settings.", error.to_string())
         })?;
     let ports = openbot_env::Ports::read(root).map_err(|error| {
-        Problem::with("OpenBot could not read its local ports.", error.to_string())
+        Problem::with("Supabots could not read its local ports.", error.to_string())
     })?;
     Ok(compose_environment(
         app,
@@ -6913,8 +6913,8 @@ fn known_safe_quit_cleanup_failure(line: &str) -> QuitCleanupFailure {
 
 fn quit_cleanup_failure_summary(failure: QuitCleanupFailure) -> &'static str {
     match failure {
-        QuitCleanupFailure::HostProcesses => "OpenBot could not confirm all app processes stopped.",
-        QuitCleanupFailure::Containers => "OpenBot could not confirm all containers stopped.",
+        QuitCleanupFailure::HostProcesses => "Supabots could not confirm all app processes stopped.",
+        QuitCleanupFailure::Containers => "Supabots could not confirm all containers stopped.",
     }
 }
 
@@ -6954,9 +6954,9 @@ notice records only that it happened.
 fn take_local_eval_stop_notice(root: &Path) -> Option<Problem> {
     std::fs::remove_file(root.join(LOCAL_EVAL_STOP_NOTICE_FILE)).ok()?;
     Some(Problem::with(
-        "When OpenBot last quit, some of its services didn't stop. They may still be running. \
-         Stopping OpenBot again asks them to stop.",
-        "the backend stack did not stop when OpenBot last quit",
+        "When Supabots last quit, some of its services didn't stop. They may still be running. \
+         Stopping Supabots again asks them to stop.",
+        "the backend stack did not stop when Supabots last quit",
     ))
 }
 
@@ -7018,7 +7018,7 @@ fn read_quit_cleanup_notice(root: &Path) -> Result<Option<Problem>, Problem> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
             return Err(Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             ))
         }
@@ -7027,14 +7027,14 @@ fn read_quit_cleanup_notice(root: &Path) -> Result<Option<Problem>, Problem> {
         .metadata()
         .map_err(|error| {
             Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             )
         })?
         .len();
     if size > QUIT_CLEANUP_NOTICE_LIMIT as u64 {
         return Err(Problem::with(
-            "OpenBot could not read its previous shutdown notice.",
+            "Supabots could not read its previous shutdown notice.",
             format!(
                 "{}: shutdown notice exceeded its size limit",
                 path.display()
@@ -7043,13 +7043,13 @@ fn read_quit_cleanup_notice(root: &Path) -> Result<Option<Problem>, Problem> {
     }
     let notice: QuitCleanupNotice = serde_json::from_reader(file).map_err(|error| {
         Problem::with(
-            "OpenBot could not read its previous shutdown notice.",
+            "Supabots could not read its previous shutdown notice.",
             format!("{}: {error}", path.display()),
         )
     })?;
     std::fs::remove_file(&path).map_err(|error| {
         Problem::with(
-            "OpenBot could not clear its previous shutdown notice.",
+            "Supabots could not clear its previous shutdown notice.",
             format!("{}: {error}", path.display()),
         )
     })?;
@@ -7066,7 +7066,7 @@ fn read_quit_cleanup_notice(root: &Path) -> Result<Option<Problem>, Problem> {
     let said = if notice.engine_unreachable {
         ENGINE_UNREACHABLE_AT_STOP
     } else {
-        "OpenBot had trouble shutting down last time."
+        "Supabots had trouble shutting down last time."
     };
     Ok(Some(Problem::with(said, detail)))
 }
@@ -7173,7 +7173,7 @@ where
     }) {
         progress(QuitStep::FinishUpdate, QuitStepState::Complete);
     }
-    progress(QuitStep::OpenBot, QuitStepState::Running);
+    progress(QuitStep::Supabots, QuitStepState::Running);
     shell
         .start_generation
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -7202,7 +7202,7 @@ where
     }
     drop(startup);
     progress(
-        QuitStep::OpenBot,
+        QuitStep::Supabots,
         if failures.is_empty() {
             QuitStepState::Complete
         } else {
@@ -7377,7 +7377,7 @@ async fn show_openbot<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(),
         show_openbot_on(app, &ports)
     })
     .await
-    .map_err(|error| Problem::with("OpenBot could not open its window.", error.to_string()))
+    .map_err(|error| Problem::with("Supabots could not open its window.", error.to_string()))
     .and_then(|shown| shown);
     logging::outcome("show", asked, &shown);
     shown
@@ -7388,7 +7388,7 @@ fn ports_for_shell<R: tauri::Runtime>(
 ) -> Result<openbot_env::Ports, Problem> {
     let root = cleanup_root(&app.state::<Shell>(), &stack::default_root());
     openbot_env::Ports::read(&root).map_err(|error| {
-        Problem::with("OpenBot could not read its local ports.", error.to_string())
+        Problem::with("Supabots could not read its local ports.", error.to_string())
     })
 }
 
@@ -7407,10 +7407,10 @@ fn show_openbot_on<R: tauri::Runtime>(
         return Err(Problem::plain(UPGRADE_INTERRUPTED_SHOWING));
     }
     if recovery_required_or_pending_quit_notice(&shell, &root) {
-        return Err("Part of OpenBot needs recovery. Try starting OpenBot once more.".into());
+        return Err("Part of Supabots needs recovery. Try starting Supabots once more.".into());
     }
     let (url, address) = owned_app(&shell, &root, ports).ok_or_else(|| {
-        format!("OpenBot could not verify its app on port {port} belongs to this installation. Try starting OpenBot again.")
+        format!("Supabots could not verify its app on port {port} belongs to this installation. Try starting Supabots again.")
     })?;
     // Held either way: it is running, and this session's from now on, as one Start raised is. A
     // launch that found it running and needs a newer app said "Not running" in the tray otherwise.
@@ -7434,23 +7434,23 @@ fn show_openbot_on<R: tauri::Runtime>(
         }
         None => url,
     };
-    log::info!("[show] navigating to the owned OpenBot app");
+    log::info!("[show] navigating to the owned Supabots app");
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there to show it in")?;
+        .ok_or("the Supabots window is not there to show it in")?;
     let destination: tauri::Url = destination
         .parse()
-        .map_err(|_| "OpenBot returned an invalid app destination.".to_string())?;
+        .map_err(|_| "Supabots returned an invalid app destination.".to_string())?;
     // Through the entry address, so the window has the install's cookie (`owned_app_entry`).
     let destination = owned_app_entry(&shell, &root, &address, &destination);
     let outcome = window
         .navigate(destination)
-        .map_err(|_| Problem::plain("OpenBot could not navigate to its app."));
+        .map_err(|_| Problem::plain("Supabots could not navigate to its app."));
     log::info!("[show] navigate returned {outcome:?}");
     // Setup is over and OpenBot is what the person uses now: in front, wherever they had gone
     // while it started.
     if outcome.is_ok() {
-        bring_to_front(&app, "OpenBot is showing");
+        bring_to_front(&app, "Supabots is showing");
     }
     outcome
 }
@@ -7469,7 +7469,7 @@ fn configured_setup_url(
         .windows
         .iter()
         .find(|window| window.label == "main")
-        .ok_or("the OpenBot setup window is not configured")?;
+        .ok_or("the Supabots setup window is not configured")?;
     match &window.url {
         tauri::WebviewUrl::External(url) | tauri::WebviewUrl::CustomProtocol(url) => {
             Ok(url.clone())
@@ -7508,7 +7508,7 @@ fn configured_setup_url(
                     .map_err(|error| format!("invalid setup page path: {error}"))
             }
         }
-        _ => Err("the OpenBot setup window URL is not supported".into()),
+        _ => Err("the Supabots setup window URL is not supported".into()),
     }
 }
 
@@ -7534,7 +7534,7 @@ fn setup_destination<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<tau
 fn show_setup<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there")?;
+        .ok_or("the Supabots window is not there")?;
     window
         .navigate(setup_destination(&app)?)
         .map_err(|error| format!("could not go back to setup: {error}"))
@@ -7783,7 +7783,7 @@ fn build_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Res
     drop(watching);
     if let Some(after) = first_paint::shown_after_start() {
         log::info!(
-            "[window] showed {:.1}s after OpenBot started, saying {} until its page paints; WebView2 was ready {:.1}s after that",
+            "[window] showed {:.1}s after Supabots started, saying {} until its page paints; WebView2 was ready {:.1}s after that",
             after.as_secs_f64(),
             first_paint::HEADING,
             building.elapsed().as_secs_f64()
@@ -9029,7 +9029,7 @@ mod app_page_tests {
             assert_eq!(
                 ask(&window, owned.as_str(), &command),
                 Ok(serde_json::Value::Null),
-                "{command} from OpenBot"
+                "{command} from Supabots"
             );
         }
     }
@@ -9071,7 +9071,7 @@ fn show_status_window(app: &tauri::AppHandle) {
         tauri::WebviewUrl::CustomProtocol(url)
     };
     let built = tauri::WebviewWindowBuilder::new(app, "status", page)
-        .title("OpenBot Status")
+        .title("Supabots Status")
         .inner_size(640.0, 720.0)
         .min_inner_size(520.0, 480.0)
         .build();
@@ -9474,7 +9474,7 @@ fn gather_troubleshooting_logs<R: tauri::Runtime>(
     };
     let text = troubleshooting::gather(troubleshooting::Sources {
         desktop: format!(
-            "OpenBot Desktop {} ({})",
+            "Supabots Desktop {} ({})",
             desktop_version(app),
             build_description(
                 env!("OPENBOT_BUILD_COMMIT"),
@@ -9513,7 +9513,7 @@ async fn restart_openbot_from<R: tauri::Runtime>(
     // Compose takes seconds to make a container again. Off Tauri's threads, as Stop is.
     let restarted = tauri::async_runtime::spawn_blocking(move || restart_openbot_now(&app))
         .await
-        .map_err(|error| Problem::with("OpenBot could not restart.", error.to_string()))
+        .map_err(|error| Problem::with("Supabots could not restart.", error.to_string()))
         .and_then(|restarted| restarted);
     logging::outcome("restart", asked, &restarted);
     restarted
@@ -9539,11 +9539,11 @@ fn restart_openbot_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(
         .filter(|owned| Some(&owned.root) == root.as_ref())
         .map(|owned| owned.address.clone());
     let (Some(root), Some(address)) = (root, address) else {
-        return Err(Problem::plain("OpenBot is not running."));
+        return Err(Problem::plain("Supabots is not running."));
     };
     let secrets = saved_start_environment(app, &address, &root)?;
     stack::recreate_openbot(&address, &root, &secrets)
-        .map_err(|error| Problem::with("OpenBot could not restart.", error))
+        .map_err(|error| Problem::with("Supabots could not restart.", error))
 }
 
 /// Stop, as the menu used to offer it: everything, Intelligence included if OpenBot started it.
@@ -9572,7 +9572,7 @@ fn start_openbot_from_status<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Res
     ask_setup_to_start(&app.state::<Shell>());
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there")?;
+        .ok_or("the Supabots window is not there")?;
     let on_setup = window.url().is_ok_and(|url| on_setup_page(&app, &url));
     if !on_setup {
         show_setup(app.clone())?;
@@ -9610,7 +9610,7 @@ fn show_setup_and_focus<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(
     show_setup(app.clone())?;
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there")?;
+        .ok_or("the Supabots window is not there")?;
     window
         .show()
         .map_err(|error| format!("could not show setup: {error}"))?;
@@ -9987,7 +9987,7 @@ fn show_test_app<R: tauri::Runtime>(app: &tauri::AppHandle<R>, address: &str) {
             .as_deref(),
     );
     if let Err(error) = window.navigate(url) {
-        log::warn!("[window] could not show the test OpenBot: {error}");
+        log::warn!("[window] could not show the test Supabots: {error}");
     }
 }
 
@@ -10132,7 +10132,7 @@ async fn last_failure<R: tauri::Runtime>(
         .await
         .unwrap_or_else(|error| {
             Some(Problem::with(
-                "OpenBot could not read what stopped it.",
+                "Supabots could not read what stopped it.",
                 error.to_string(),
             ))
         })
@@ -10699,7 +10699,7 @@ fn local_eval_answer(
         preparation::saved_engine(root),
     ) {
         log::info!(
-            "[local eval] {action:?} not asked: OpenBot's own engine does not answer, and the \
+            "[local eval] {action:?} not asked: Supabots' own engine does not answer, and the \
              backend's tool would take Podman's default connection"
         );
         return Ok(local_eval::Report::engine_not_answering());
@@ -10721,7 +10721,7 @@ fn local_eval_answer(
         )
     {
         log::warn!(
-            "[local eval] {}'s cluster is gone from OpenBot's engine; offering to start fresh",
+            "[local eval] {}'s cluster is gone from Supabots' engine; offering to start fresh",
             stack.as_str()
         );
         report.reason = Some(local_eval::Reason::StackLost);
@@ -11051,7 +11051,7 @@ async fn resize_podman_machine(cpus: u64, memory_mib: u64) -> Result<(), ResizeS
             resized: true,
         }),
         Err(machine_size::Stopped::Refused(_)) => Err(ResizeStopped {
-            said: "OpenBot couldn't resize your Podman machine. Use the steps below instead."
+            said: "Supabots couldn't resize your Podman machine. Use the steps below instead."
                 .to_string(),
             resized: false,
         }),
@@ -11188,7 +11188,7 @@ where
     };
     if !ours {
         log::warn!(
-            "[local setup] {} is recorded for another folder; OpenBot keeps it as shared and never stops it",
+            "[local setup] {} is recorded for another folder; Supabots keeps it as shared and never stops it",
             stack.as_str()
         );
     }
@@ -11277,7 +11277,7 @@ where
 {
     let unconnected = |said: &str| ConnectError::Unconnected(Problem::plain(said));
     let recorded = local_eval_state::read(root, None)
-        .ok_or_else(|| unconnected("Set up the backend before connecting OpenBot to it."))?;
+        .ok_or_else(|| unconnected("Set up the backend before connecting Supabots to it."))?;
     let connection = connect(root).map_err(ConnectError::Failure)?;
     if connection.outcome != local_eval::Outcome::Completed || connection.conflicted {
         return Ok(connection);
@@ -11288,7 +11288,7 @@ where
         .filter(|stack| stack.id == recorded.stack)
     else {
         return Err(unconnected(
-            "A different backend was connected. OpenBot did not use it.",
+            "A different backend was connected. Supabots did not use it.",
         ));
     };
     let env_file = root.join(".env");
@@ -11302,7 +11302,7 @@ where
     )
     .map_err(|error| {
         ConnectError::Unconnected(Problem::with(
-            "OpenBot could not read the connection settings for its backend.",
+            "Supabots could not read the connection settings for its backend.",
             format!("{}: {}", env_file.display(), error.kind()),
         ))
     })?;
@@ -11329,7 +11329,7 @@ where
             != Some(reported)
     }) {
         return Err(unconnected(
-            "The connection settings do not match the backend that was set up. OpenBot did not use them.",
+            "The connection settings do not match the backend that was set up. Supabots did not use them.",
         ));
     }
     match written
@@ -11346,7 +11346,7 @@ where
             let purge = [(LOCAL_EVAL_CONNECTED_KEY.to_owned(), String::new())].into();
             openbot_env::write(&env_file, &settings, &purge).map_err(|error| {
                 ConnectError::Unconnected(Problem::with(
-                    "OpenBot kept the backend's key but could not remove it from its settings file.",
+                    "Supabots kept the backend's key but could not remove it from its settings file.",
                     format!("{}: {}", env_file.display(), error.kind()),
                 ))
             })?;
@@ -11358,7 +11358,7 @@ where
                     .is_some_and(|key| !key.trim().is_empty());
             if !kept {
                 return Err(unconnected(
-                    "The backend connected, but OpenBot has no key for it.",
+                    "The backend connected, but Supabots has no key for it.",
                 ));
             }
         }
@@ -11862,9 +11862,9 @@ fn publish_connection_failure<R: tauri::Runtime>(
         return Ok(true);
     }
     let said = match connection {
-        openbot_desktop_lib::problem::Connection::Model => "Your AI connection was refused. Refresh it to continue using your existing OpenBot.",
-        openbot_desktop_lib::problem::Connection::Intelligence => "Your OpenBot account connection was refused. Refresh it to continue using your existing OpenBot.",
-        openbot_desktop_lib::problem::Connection::Installation => "Part of OpenBot has to be installed again. OpenBot does that, then you can continue using your existing OpenBot.",
+        openbot_desktop_lib::problem::Connection::Model => "Your AI connection was refused. Refresh it to continue using your existing Supabots.",
+        openbot_desktop_lib::problem::Connection::Intelligence => "Your Supabots account connection was refused. Refresh it to continue using your existing Supabots.",
+        openbot_desktop_lib::problem::Connection::Installation => "Part of Supabots has to be installed again. Supabots does that, then you can continue using your existing Supabots.",
     };
     mark_recovery_required(&shell, root, generation);
     if let Some(recovery) = shell.recovery_required.lock().unwrap().as_mut() {
@@ -12008,11 +12008,11 @@ fn show_setup_when_stopped<R: tauri::Runtime>(
     }
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there")?;
+        .ok_or("the Supabots window is not there")?;
     if window.url().is_ok_and(|url| on_setup_page(app, &url)) {
         return Ok(Unanswered::Stopped);
     }
-    log::info!("[watch] OpenBot stopped answering and is not running; the window shows setup");
+    log::info!("[watch] Supabots stopped answering and is not running; the window shows setup");
     window
         .navigate(setup_destination(app)?)
         .map_err(|error| format!("could not go back to setup: {error}"))?;
@@ -12088,7 +12088,7 @@ fn restore_window_on<R: tauri::Runtime>(app: &tauri::AppHandle<R>, ports: &openb
     }
     let _ = window.show();
     let _ = window.unminimize();
-    focus(&window, "OpenBot is showing");
+    focus(&window, "Supabots is showing");
 }
 
 fn schedule_second_instance_restore<T, F>(
@@ -12324,7 +12324,7 @@ so its window comes forward at first show. On Windows this OpenBot's right to th
 passed on first, as the update's restart does (`pass_the_foreground_on`).
 */
 fn open_again_after_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> ! {
-    log::info!("[quit] everything stopped; opening OpenBot again for the launch made meanwhile");
+    log::info!("[quit] everything stopped; opening Supabots again for the launch made meanwhile");
     #[cfg(windows)]
     pass_the_foreground_on();
     app.cleanup_before_exit();
@@ -12345,8 +12345,8 @@ fn kept_for_after_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     if !launch_while_quitting(&app.state::<Shell>().quit) {
         return false;
     }
-    log::info!("[launch] OpenBot is quitting; it opens again once everything has stopped");
-    bring_to_front(app, "OpenBot was launched while it quits");
+    log::info!("[launch] Supabots is quitting; it opens again once everything has stopped");
+    bring_to_front(app, "Supabots was launched while it quits");
     true
 }
 
@@ -12367,13 +12367,13 @@ fn another_launch<R: tauri::Runtime>(
             &reporting_app,
             "open",
             false,
-            format!("OpenBot could not show the existing window: {error}"),
+            format!("Supabots could not show the existing window: {error}"),
         );
     }
 }
 
 fn publish_quit_notice_failure<R: tauri::Runtime>(app: tauri::AppHandle<R>, error: String) {
-    let problem = Problem::with("OpenBot could not record a shutdown problem.", error);
+    let problem = Problem::with("Supabots could not record a shutdown problem.", error);
     let shell = app.state::<Shell>();
     {
         let _startup = shell.startup.lock().unwrap();
@@ -12453,7 +12453,7 @@ fn running_installation<R: tauri::Runtime>(
         .unwrap()
         .as_ref()
         .map(|owned| (owned.root.clone(), owned.address.clone()))
-        .ok_or_else(|| "OpenBot isn't running on this computer. Start it, then try again.".into())
+        .ok_or_else(|| "Supabots isn't running on this computer. Start it, then try again.".into())
 }
 
 /// The installation a sign-in keeps what it gets in: the running one, or the one selected.
@@ -12510,7 +12510,7 @@ pub(crate) async fn finish_plan_sign_in_now(
             })
             .await
             .map_err(|error| error.to_string())?
-            .map_err(|_| "OpenBot couldn't save the ChatGPT sign-in. Try again.".to_string())
+            .map_err(|_| "Supabots couldn't save the ChatGPT sign-in. Try again.".to_string())
         }
     }
 }
@@ -12608,7 +12608,7 @@ pub(crate) async fn settle_ai_connection_now(
 #[tauri::command]
 fn record_ai_connection_chosen(root: String) -> Result<(), String> {
     openbot_desktop_lib::ai_connection::record_chosen_at(&stack::root_from(&root))
-        .map_err(|error| format!("OpenBot couldn't record that choice: {error}"))
+        .map_err(|error| format!("Supabots couldn't record that choice: {error}"))
 }
 
 fn stop_then_show_setup<R: tauri::Runtime>(
@@ -12636,7 +12636,7 @@ fn stop_then_show_setup<R: tauri::Runtime>(
             desktop_connected::ask_to_choose(&app);
         }
         match settled {
-            Ok(()) => report_plain(&app, "stopped", true, "OpenBot has stopped."),
+            Ok(()) => report_plain(&app, "stopped", true, "Supabots has stopped."),
             // Said rather than swallowed. A menu item that fails silently is worse than one
             // that is not there: the person believes the stack is down and it is not.
             Err(problem) => report_plain(&app, "stopped", false, problem.said),
@@ -12651,12 +12651,12 @@ fn settle_menu_stop(shell: &Shell, fallback_root: &Path, stopped: Stopped) -> Op
     let openbot_failed = !stopped.openbot.is_empty();
     let problem = if openbot_failed {
         Problem::with(
-            "OpenBot could not finish stopping. Try Stop OpenBot again.",
+            "Supabots could not finish stopping. Try Stop Supabots again.",
             stopped.lines().join("\n"),
         )
     } else {
         Problem::with(
-            "OpenBot stopped, but some of its services didn't. They may still be running.",
+            "Supabots stopped, but some of its services didn't. They may still be running.",
             stopped.intelligence?,
         )
     };
@@ -12861,7 +12861,7 @@ fn about_openbot(version: String) -> tauri::menu::AboutMetadata<'static> {
         env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
     );
     tauri::menu::AboutMetadata {
-        name: Some("OpenBot".into()),
+        name: Some("Supabots".into()),
         short_version: Some(version),
         version: Some(env!("OPENBOT_BUILD_COMMIT").into()),
         credits: Some(built.clone()),
@@ -12889,7 +12889,7 @@ fn log_launch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, local_offset: Option
         .map(|folder| folder.display().to_string())
         .unwrap_or_else(|error| format!("unknown ({error})"));
     log::info!(
-        "[launch] OpenBot Desktop {} ({}) on {} {}; local time is {local}; logs in {folder}",
+        "[launch] Supabots Desktop {} ({}) on {} {}; local time is {local}; logs in {folder}",
         desktop_version(app),
         build_description(
             env!("OPENBOT_BUILD_COMMIT"),
@@ -13111,7 +13111,7 @@ fn install_menus<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<
     let window_entries = || -> tauri::Result<Vec<MenuEntry<R>>> {
         let mut entries = vec![MenuEntry::Native(PredefinedMenuItem::about(
             app,
-            Some("About OpenBot"),
+            Some("About Supabots"),
             Some(about_openbot(desktop_version(app))),
         )?)];
         // Where every Mac app keeps it: under About.
@@ -13200,7 +13200,7 @@ fn install_menus<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<
     // outlive each other.
     let window = window_entries()?;
     // A submenu, because a top-level entry in a menu bar has to be one to open at all.
-    let openbot = Submenu::with_items(app, "OpenBot", true, &menu_refs(&window))?;
+    let openbot = Submenu::with_items(app, "Supabots", true, &menu_refs(&window))?;
     /*
      * AN EDIT MENU, WITHOUT WHICH COMMAND-V DOES NOTHING.
      *
@@ -13519,7 +13519,7 @@ fn install_recorder_host_for_this_user() -> Result<Vec<PathBuf>, Problem> {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let current_exe = std::env::current_exe().map_err(|error| {
         Problem::with(
-            "OpenBot Desktop could not set up the Recorder.",
+            "Supabots Desktop could not set up the Recorder.",
             error.to_string(),
         )
     })?;
@@ -13539,7 +13539,7 @@ fn install_recorder_host_for_this_user() -> Result<Vec<PathBuf>, Problem> {
         (home, None, None, None)
     } else {
         let home = recorder_home()
-            .ok_or_else(|| Problem::plain("OpenBot Desktop could not find your home folder."))?;
+            .ok_or_else(|| Problem::plain("Supabots Desktop could not find your home folder."))?;
         (
             home,
             non_empty_var("XDG_CONFIG_HOME").map(PathBuf::from),
@@ -13885,7 +13885,7 @@ fn main() {
             // started comes forward now, while Starting OpenBot is what it shows.
             forward_at_first_show(from_installer, |why| bring_to_front(app.handle(), why));
             if reopened {
-                bring_to_front(app.handle(), "OpenBot opened again after quitting");
+                bring_to_front(app.handle(), "Supabots opened again after quitting");
             }
             // Built by `generate_context!`, so the permissions OpenBot's page is granted are
             // compiled in. First, before anything that could trust an app and open it.
@@ -13938,7 +13938,7 @@ fn main() {
             // Connected to an OpenBot that runs elsewhere, no installation here is looked for.
             let connected = desktop_connected::is_connected(app.handle());
             if connected {
-                log::info!("[launch] connected to an OpenBot that runs elsewhere");
+                log::info!("[launch] connected to an Supabots that runs elsewhere");
             }
             if let Some(root) = app
                 .path()
@@ -13981,7 +13981,7 @@ fn main() {
             tauri::tray::TrayIconBuilder::with_id("openbot")
                 .icon(tray::icon())
                 .icon_as_template(false)
-                .tooltip("OpenBot")
+                .tooltip("Supabots")
                 .build(app)?;
             install_menus(app.handle())?;
             app.on_menu_event(|app, event| chose(app, event.id().as_ref()));
@@ -13993,7 +13993,7 @@ fn main() {
             Ok(())
         })
         .build(context)
-        .expect("the OpenBot window could not be created")
+        .expect("the Supabots window could not be created")
         .run(|app, event| {
             match event {
                 #[cfg(target_os = "macos")]
@@ -14043,7 +14043,7 @@ fn main() {
                             app,
                             "quit",
                             false,
-                            "OpenBot couldn't start shutting down. Try Quit again.",
+                            "Supabots couldn't start shutting down. Try Quit again.",
                         );
                     }
                 }
@@ -14292,7 +14292,7 @@ mod check_for_updates_tests {
         let failure = check(&window).unwrap_err();
         assert_eq!(
             failure["said"],
-            "OpenBot couldn't check for updates. Check your internet connection and try again."
+            "Supabots couldn't check for updates. Check your internet connection and try again."
         );
         assert!(failure["detail"].as_str().is_some_and(|d| !d.is_empty()));
     }
@@ -14352,7 +14352,7 @@ mod update_download_fallback_tests {
     /// A test signing key's public half, as `tauri signer generate` writes it. Its secret half was
     /// used once, to sign `PACKAGE`, and is kept nowhere.
     const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ3ODJGM0QyNDNFRTk4QUYKUldTdm1PNUQwdk9DUjJWTWEyaHJFWjNkck9KK0N6emtZcmVZVDIxTm1UaGhPNy9YRmMyYTRQRVgK";
-    const PACKAGE: &[u8] = b"OpenBot update fallback test package\n";
+    const PACKAGE: &[u8] = b"Supabots update fallback test package\n";
     /// `tauri signer sign` of `PACKAGE` with that key.
     const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdm1PNUQwdk9DUjBYZFFYWnQrWVZDMXNqbjY1TEdsQ0xDNHhjUnZvdEl4L2RaSEgwbVdadEpEVHcxYUVXb0lseG1mYkpQc2xjQzNydWxOS0JGcjBsRGh0NzUrTzI2ZEFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk0MTgwNDYzCWZpbGU6cGF5bG9hZC5iaW4KaFF5azhkUzRYNW1LWk1SRW5YRk53SVVyTXlUbmdoOXFYMmVYa3FEangwRzF3d08zWTc0dDg4alBOTmVMZ2Vid0dheldNRzVRRFB3UDJRRDB3TVBpQkE9PQo=";
 
@@ -15185,7 +15185,7 @@ mod tests {
         assert_eq!(
             after_exit(&quit),
             AfterExit::OpenAgain,
-            "a launch that came while OpenBot quit was dropped"
+            "a launch that came while Supabots quit was dropped"
         );
         // The Shutting down screen stays as it is: the launch is not a restore that takes the
         // window to OpenBot or setup halfway through stopping.
@@ -15454,7 +15454,7 @@ mod tests {
         let root = temp_root("openbot-quit-cleanup-notice");
         let lines = vec![
             "[exit] cleanup failed: Compose down failed: /Users/alice/OpenBot/docker-compose.yml refused token=secret".to_string(),
-            "[exit] cleanup failed: C:\\Users\\alice\\OpenBot\\owned.exe OAuth password".to_string(),
+            "[exit] cleanup failed: C:\\Users\\alice\\Supabots\\owned.exe OAuth password".to_string(),
         ];
 
         write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -15462,7 +15462,7 @@ mod tests {
             .unwrap()
             .expect("notice should be present");
         let detail = first.detail.unwrap();
-        assert_eq!(first.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(first.said, "Supabots had trouble shutting down last time.");
         assert!(detail.contains("containers stopped"), "{detail}");
         assert!(detail.contains("app processes stopped"), "{detail}");
         assert!(!detail.contains("Compose down failed"), "{detail}");
@@ -15703,7 +15703,7 @@ mod tests {
         assert_eq!(
             window.url().unwrap().as_str(),
             home,
-            "a server that answers keeps the window on OpenBot"
+            "a server that answers keeps the window on Supabots"
         );
 
         let gone = std::time::Instant::now();
@@ -15717,7 +15717,7 @@ mod tests {
         }
         assert!(
             gone.elapsed() >= SERVER_GONE_AFTER,
-            "a moment's silence is not a stopped OpenBot"
+            "a moment's silence is not a stopped Supabots"
         );
         // Shown as stopped, the way bringing the window forward shows it: no failure to explain,
         // and the run is still this session's for Start to raise again.
@@ -16480,7 +16480,7 @@ mod tests {
         )
         .expect_err("unreadable .env must stop saved-key resolution");
 
-        assert_eq!(problem.said, "OpenBot could not read its settings.");
+        assert_eq!(problem.said, "Supabots could not read its settings.");
         assert!(
             problem
                 .detail
@@ -16735,7 +16735,7 @@ mod tests {
         assert!(error.leftover_volumes().is_empty());
         assert!(error
             .said
-            .contains("OpenBot will not replace the key automatically"));
+            .contains("Supabots will not replace the key automatically"));
 
         // Stopped containers that hold the volumes join the confirmation; running ones block it.
         let mut held = leftovers_without_database(&BOT_LEFTOVERS);
@@ -17792,7 +17792,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(started.into_inner(), "OpenBot's machine is started");
+        assert!(started.into_inner(), "Supabots' machine is started");
 
         // While the machine answers, a running OpenBot's engine is still left alone.
         assert!(own_containers_up(&shell, |_| true));
@@ -18000,7 +18000,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.said,
-            "OpenBot couldn't start again after reconnecting to the internet. Try Start again."
+            "Supabots couldn't start again after reconnecting to the internet. Try Start again."
         );
     }
 
@@ -18089,8 +18089,8 @@ mod tests {
             true,
             Ok(()),
             Err(Problem::plain(
-                "Docker on this computer is too old to run OpenBot. Update Docker, then start \
-                 OpenBot again.",
+                "Docker on this computer is too old to run Supabots. Update Docker, then start \
+                 Supabots again.",
             )),
         );
         assert!(result
@@ -18328,7 +18328,7 @@ mod tests {
                     .borrow_mut()
                     .push(format!("cleanup:{}", root.display()));
                 Err(Problem::with(
-                    "OpenBot could not inspect or stop its host processes.",
+                    "Supabots could not inspect or stop its host processes.",
                     "lsof exited with status 2",
                 ))
             },
@@ -18347,7 +18347,7 @@ mod tests {
             ]
         );
         assert!(
-            problem.contains("OpenBot could not inspect or stop its host processes."),
+            problem.contains("Supabots could not inspect or stop its host processes."),
             "{problem}"
         );
         assert!(problem.contains("lsof exited with status 2"), "{problem}");
@@ -18379,7 +18379,7 @@ mod tests {
                     .borrow_mut()
                     .push(format!("cleanup:{}", root.display()));
                 Err(Problem::with(
-                    "OpenBot could not inspect or stop its host processes.",
+                    "Supabots could not inspect or stop its host processes.",
                     "taskkill exited with status 5",
                 ))
             },
@@ -18829,9 +18829,9 @@ mod tests {
             (
                 "deployment",
                 true,
-                "Downloading OpenBot internal-d2df1b062ac0.",
+                "Downloading Supabots internal-d2df1b062ac0.",
             ),
-            ("deployment", false, "v1.0.1 in C:\\Users\\you\\OpenBot"),
+            ("deployment", false, "v1.0.1 in C:\\Users\\you\\Supabots"),
             ("install-engine", false, "Compose 5.5.1 installed."),
             ("health-gate", false, "engine API 6.1.4"),
         ] {
@@ -18845,10 +18845,10 @@ mod tests {
                 "deployment",
                 true,
                 true,
-                "Downloading OpenBot internal-d2df1b062ac0.".into()
+                "Downloading Supabots internal-d2df1b062ac0.".into()
             )
             .said,
-            "Downloading OpenBot."
+            "Downloading Supabots."
         );
     }
 
@@ -19195,7 +19195,7 @@ mod tests {
             while_signing_in(|| panic!("the sign-in failed"), || {});
         });
         assert!(failed.is_err());
-        assert!(!held_back("OpenBot is showing"));
+        assert!(!held_back("Supabots is showing"));
         // `bring_to_front` asks before it does anything, and the sign-in runs inside the hold.
         let main = include_str!("main.rs");
         let body = &main[main.find("fn bring_to_front<").unwrap()..];
@@ -19249,7 +19249,7 @@ mod tests {
         });
         assert_eq!(
             *asked.borrow(),
-            [("the installer started OpenBot".to_owned(), false)]
+            [("the installer started Supabots".to_owned(), false)]
         );
         // Any other launch asks nothing.
         forward_at_first_show(false, |why| {
@@ -19333,7 +19333,7 @@ mod tests {
     fn the_main_window_built_in_setup_keeps_every_property_the_configured_window_had() {
         // The entry as it stood while Tauri created the window from it.
         let pinned = serde_json::json!({
-            "title": "OpenBot",
+            "title": "Supabots",
             "width": 1000,
             "height": 800,
             "minWidth": 720,
@@ -19369,7 +19369,7 @@ mod tests {
             .iter()
             .find(|window| window.label == "main")
             .unwrap();
-        assert_eq!(built.title, "OpenBot");
+        assert_eq!(built.title, "Supabots");
         assert_eq!((built.width, built.height), (1000.0, 800.0));
         assert_eq!(
             (built.min_width, built.min_height),
@@ -20244,7 +20244,7 @@ mod tests {
         })
         .unwrap();
         let openbot = read_quit_cleanup_notice(&root).unwrap().unwrap();
-        assert_eq!(openbot.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(openbot.said, "Supabots had trouble shutting down last time.");
         assert!(openbot
             .detail
             .as_deref()
@@ -20286,8 +20286,8 @@ mod tests {
         let mut status = QuitStatus::default();
         status.begin();
         let started = status.seq;
-        status.record(QuitStep::OpenBot, QuitStepState::Running);
-        status.record(QuitStep::OpenBot, QuitStepState::Failed);
+        status.record(QuitStep::Supabots, QuitStepState::Running);
+        status.record(QuitStep::Supabots, QuitStepState::Failed);
         status.record(QuitStep::Intelligence, QuitStepState::Running);
         assert!(status.seq > started);
         assert_eq!(
@@ -20538,7 +20538,7 @@ mod tests {
 
         assert_eq!(
             failed(Err(local_eval::Failure::Unavailable)),
-            "this build has no command-line tool to stop the backend OpenBot created"
+            "this build has no command-line tool to stop the backend Supabots created"
         );
         assert_eq!(
             failed(Err(local_eval::Failure::Timeout)),
@@ -20612,14 +20612,14 @@ mod tests {
             [
                 "Compose down failed: compose down refused",
                 "Backend stop failed: this build has no command-line tool to stop the backend \
-                 OpenBot created"
+                 Supabots created"
             ]
         );
         let _ = std::fs::remove_dir_all(root);
     }
 
     const NO_CLI_LINE: &str =
-        "Backend stop failed: this build has no command-line tool to stop the backend OpenBot created";
+        "Backend stop failed: this build has no command-line tool to stop the backend Supabots created";
 
     #[test]
     fn an_intelligence_failure_on_quit_is_shown_next_launch_without_recovery() {
@@ -20650,8 +20650,8 @@ mod tests {
         // Said in the window's words: the part of OpenBot that did not stop, not its product name.
         assert_eq!(
             problem.said,
-            "When OpenBot last quit, some of its services didn't stop. They may still be running. \
-             Stopping OpenBot again asks them to stop."
+            "When Supabots last quit, some of its services didn't stop. They may still be running. \
+             Stopping Supabots again asks them to stop."
         );
         assert!(!problem.said.contains("app processes"), "{problem:?}");
         assert_eq!(take_local_eval_stop_notice(&root), None, "shown once");
@@ -20675,7 +20675,7 @@ mod tests {
         let openbot = read_quit_cleanup_notice(&root).unwrap().unwrap();
         assert_eq!(
             openbot.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
         assert!(take_local_eval_stop_notice(&root).is_some());
         let _ = std::fs::remove_dir_all(root);
@@ -20694,7 +20694,7 @@ mod tests {
             .expect("an Intelligence failure is still said");
         assert_eq!(
             problem.said,
-            "OpenBot stopped, but some of its services didn't. They may still be running."
+            "Supabots stopped, but some of its services didn't. They may still be running."
         );
         assert_eq!(problem.detail.as_deref(), Some(NO_CLI_LINE));
         assert!(!recovery_required(&shell, &root));
@@ -20707,7 +20707,7 @@ mod tests {
         let problem = settle_menu_stop(&shell, &root, both).unwrap();
         assert_eq!(
             problem.said,
-            "OpenBot could not finish stopping. Try Stop OpenBot again."
+            "Supabots could not finish stopping. Try Stop Supabots again."
         );
         assert_eq!(
             problem.detail.as_deref(),
@@ -21300,7 +21300,7 @@ fn main() {
                 LOCAL_EVAL_PIN.to_owned(),
             ))
         })
-        .expect_err("an unrecorded stack would never be stopped with OpenBot");
+        .expect_err("an unrecorded stack would never be stopped with Supabots");
         let SetupError::Unrecorded(problem) = error else {
             panic!("{error:?}");
         };
@@ -21694,10 +21694,10 @@ fn main() {
         {
             std::fs::write(
                 config.join("last-launched-root.json"),
-                r#""\\\\?\\C:\\Users\\Administrator\\OpenBot""#,
+                r#""\\\\?\\C:\\Users\\Administrator\\Supabots""#,
             )
             .unwrap();
-            assert_eq!(shown(&config), r"C:\Users\Administrator\OpenBot");
+            assert_eq!(shown(&config), r"C:\Users\Administrator\Supabots");
         }
         std::fs::remove_dir_all(config).unwrap();
     }
@@ -23542,7 +23542,7 @@ fn main() {
 
         let commands = std::fs::read_to_string(&record).expect("command record");
         assert_eq!(
-            problem.said, "Part of OpenBot stopped during startup.",
+            problem.said, "Part of Supabots stopped during startup.",
             "problem={problem:?} commands={commands}"
         );
         assert_eq!(
@@ -23633,7 +23633,7 @@ fn main() {
         .expect_err("the fixture's dead service fails Start after the identity handoff");
         let took = asked.elapsed();
 
-        assert_eq!(problem.said, "Part of OpenBot stopped during startup.");
+        assert_eq!(problem.said, "Part of Supabots stopped during startup.");
         let commands = std::fs::read_to_string(&record).expect("command record");
         assert!(
             commands.contains(
@@ -23706,7 +23706,7 @@ fn main() {
             ),
             "{commands}"
         );
-        assert_eq!(problem.said, "Part of OpenBot stopped during startup.");
+        assert_eq!(problem.said, "Part of Supabots stopped during startup.");
         let detail = problem.detail.as_deref().unwrap_or_default();
         assert!(
             detail.contains("agent-computer stopped: agent-computer died after boot"),
@@ -23780,7 +23780,7 @@ fn main() {
             (
                 "dead-service",
                 telemetry::SetupErrorClass::Unknown,
-                "Part of OpenBot stopped during startup.",
+                "Part of Supabots stopped during startup.",
             ),
         ] {
             let root = temp_root(&format!("openbot-failed-start-{scenario}"));
@@ -24732,7 +24732,7 @@ fn main() {
         };
         assert!(
             problem.said.starts_with(
-                "The saved settings of OpenBot's services on this computer can't be read."
+                "The saved settings of Supabots' services on this computer can't be read."
             ),
             "{problem:?}"
         );
@@ -25091,7 +25091,7 @@ fn main() {
         )
         .unwrap();
         let notice = last_failure_now(app.handle()).expect("persisted Quit notice");
-        assert_eq!(notice.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(notice.said, "Supabots had trouble shutting down last time.");
         assert!(notice
             .detail
             .as_ref()
@@ -25167,7 +25167,7 @@ fn main() {
             "restore must not consume the persisted notice before React asks for it"
         );
         let notice = last_failure_now(app.handle()).expect("persisted Quit notice");
-        assert_eq!(notice.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(notice.said, "Supabots had trouble shutting down last time.");
         assert!(notice
             .detail
             .as_ref()
@@ -25198,7 +25198,7 @@ fn main() {
 
         assert!(recovery_required(&shell, &f.owned));
         let failure = last_failure_now(app.handle()).expect("volatile sink failure");
-        assert_eq!(failure.said, "OpenBot could not record a shutdown problem.");
+        assert_eq!(failure.said, "Supabots could not record a shutdown problem.");
         assert!(failure
             .detail
             .as_ref()
@@ -25828,7 +25828,7 @@ fn main() {
         config.app.windows[0].label = "another-window".into();
         assert_eq!(
             configured_setup_url(&config, true, true).unwrap_err(),
-            "the OpenBot setup window is not configured",
+            "the Supabots setup window is not configured",
         );
     }
 
@@ -26083,7 +26083,7 @@ fn main() {
         security["securityMinimumClients"]["desktop"] = format!("{}.0.0", major + 1).into();
         let plain = (
             "app-too-old",
-            "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+            "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
         );
 
         for (too_new, (kind, said)) in [
@@ -26093,7 +26093,7 @@ fn main() {
                 security,
                 (
                     "app-too-old-security",
-                    "This version of OpenBot has a security problem. Update to keep using it.",
+                    "This version of Supabots has a security problem. Update to keep using it.",
                 ),
             ),
         ] {
@@ -26517,9 +26517,9 @@ mod release_1_0_3_quit_notice {
     fn quit_cleanup_failure_summary(failure: QuitCleanupFailure) -> &'static str {
         match failure {
             QuitCleanupFailure::HostProcesses => {
-                "OpenBot could not confirm all app processes stopped."
+                "Supabots could not confirm all app processes stopped."
             }
-            QuitCleanupFailure::Containers => "OpenBot could not confirm all containers stopped.",
+            QuitCleanupFailure::Containers => "Supabots could not confirm all containers stopped.",
         }
     }
 
@@ -26530,7 +26530,7 @@ mod release_1_0_3_quit_notice {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => {
                 return Err(Problem::with(
-                    "OpenBot could not read its previous shutdown notice.",
+                    "Supabots could not read its previous shutdown notice.",
                     format!("{}: {error}", path.display()),
                 ))
             }
@@ -26539,14 +26539,14 @@ mod release_1_0_3_quit_notice {
             .metadata()
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot could not read its previous shutdown notice.",
+                    "Supabots could not read its previous shutdown notice.",
                     format!("{}: {error}", path.display()),
                 )
             })?
             .len();
         if size > QUIT_CLEANUP_NOTICE_LIMIT as u64 {
             return Err(Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!(
                     "{}: shutdown notice exceeded its size limit",
                     path.display()
@@ -26555,13 +26555,13 @@ mod release_1_0_3_quit_notice {
         }
         let notice: QuitCleanupNotice = serde_json::from_reader(file).map_err(|error| {
             Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             )
         })?;
         std::fs::remove_file(&path).map_err(|error| {
             Problem::with(
-                "OpenBot could not clear its previous shutdown notice.",
+                "Supabots could not clear its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             )
         })?;
@@ -26575,7 +26575,7 @@ mod release_1_0_3_quit_notice {
             return Ok(None);
         }
         Ok(Some(Problem::with(
-            "OpenBot had trouble shutting down last time.",
+            "Supabots had trouble shutting down last time.",
             detail,
         )))
     }
@@ -26606,11 +26606,11 @@ mod release_1_0_3_quit_notice {
             .expect("and says it");
         assert_eq!(
             rolled_back.said,
-            "OpenBot had trouble shutting down last time."
+            "Supabots had trouble shutting down last time."
         );
         assert_eq!(
             rolled_back.detail.as_deref(),
-            Some("OpenBot could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
         );
 
         super::write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -26618,7 +26618,7 @@ mod release_1_0_3_quit_notice {
         assert_eq!(now.said, ENGINE_UNREACHABLE_AT_STOP);
         assert_eq!(
             now.detail.as_deref(),
-            Some("OpenBot could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -26636,7 +26636,7 @@ mod release_1_0_3_quit_notice {
         let rolled_back = read_quit_cleanup_notice(&root).unwrap().unwrap();
         assert_eq!(
             rolled_back.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
 
         super::write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -26644,7 +26644,7 @@ mod release_1_0_3_quit_notice {
         assert_eq!(now.said, ENGINE_UNREACHABLE_AT_STOP);
         assert_eq!(
             now.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
         let _ = std::fs::remove_dir_all(root);
     }

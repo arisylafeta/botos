@@ -197,7 +197,7 @@ describe("what the person's browser is started with", () => {
 });
 
 describe("finding the person's own browsers", () => {
-  test("where the OpenBot browser finds them, in its order, on each OS", async () => {
+  test("where the Supabots browser finds them, in its order, on each OS", async () => {
     const at = (files: string[]) => async (path: string) =>
       files.includes(path);
     expect(

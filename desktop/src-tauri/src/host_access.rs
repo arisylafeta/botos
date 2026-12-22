@@ -2334,7 +2334,7 @@ fn engine_failure_message(raw: &str, config: &HostAccessConfig) -> String {
     }
     if lower.contains("sandbox image is unavailable") || lower.contains("no such image") {
         return "Nothing ran: the local sandbox's software is missing from this computer. \
-                Restarting OpenBot downloads it again; ask the person to restart OpenBot, then try \
+                Restarting Supabots downloads it again; ask the person to restart Supabots, then try \
                 again."
             .into();
     }
@@ -2348,7 +2348,7 @@ fn engine_failure_message(raw: &str, config: &HostAccessConfig) -> String {
     {
         return format!(
             "Nothing ran: {engine}, which runs the local sandbox, is not answering. Ask the \
-             person to restart OpenBot, then try again."
+             person to restart Supabots, then try again."
         );
     }
     if lower.contains("mounts denied") || lower.contains("is not shared from the host") {
@@ -2376,7 +2376,7 @@ fn engine_failure_message(raw: &str, config: &HostAccessConfig) -> String {
         );
     }
     "Nothing ran: the local sandbox could not start the command, and trying again will not help. \
-     Tell the person the reason is in OpenBot's log (Settings, This computer, Open log folder)."
+     Tell the person the reason is in Supabots' log (Settings, This computer, Open log folder)."
         .into()
 }
 
@@ -4084,7 +4084,7 @@ mod live {
             sandbox.run("true"),
             Err(
                 "Nothing ran: the local sandbox's software is missing from this computer. \
-                 Restarting OpenBot downloads it again; ask the person to restart OpenBot, then \
+                 Restarting Supabots downloads it again; ask the person to restart Supabots, then \
                  try again."
                     .into()
             )

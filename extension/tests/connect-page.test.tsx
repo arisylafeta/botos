@@ -77,7 +77,7 @@ test("shows the origin and the default name", async () => {
   expect(getByText("Google Chrome on macOS")).toBeTruthy();
 });
 
-test("a connect that would replace this browser's connection says so before the click, naming that OpenBot and the person", async () => {
+test("a connect that would replace this browser's connection says so before the click, naming that Supabots and the person", async () => {
   pendingAnswer = {
     ok: true,
     pending: { origin: ORIGIN, via: "web" },
@@ -103,12 +103,12 @@ test("a connect that replaces nothing says nothing about replacing", async () =>
   expect(container.textContent).not.toContain("replaces");
 });
 
-test("the page says OpenBot signs the browser in, and that recordings go straight to the learning part of OpenBot's backend with a pass, as the disclosure says", async () => {
+test("the page says Supabots signs the browser in, and that recordings go straight to the learning part of Supabots' backend with a pass, as the disclosure says", async () => {
   const { findByText, container } = render(<ConnectPage />);
   await findByText(ORIGIN);
   expect(
     await findByText(
-      "Confirm this is your OpenBot. It signs this browser in. What you record goes straight from your browser to the learning part of your organization's OpenBot backend, with a pass from the part of OpenBot that runs your Bots. That part is told that you are recording, the task's name, when it started and how many steps it has, and when you record in a browser shown inside OpenBot, your narration passes through it to the Recorder without being stored.",
+      "Confirm this is your Supabots. It signs this browser in. What you record goes straight from your browser to the learning part of your organization's Supabots backend, with a pass from the part of Supabots that runs your Bots. That part is told that you are recording, the task's name, when it started and how many steps it has, and when you record in a browser shown inside Supabots, your narration passes through it to the Recorder without being stored.",
     ),
   ).toBeTruthy();
   expect(container.ownerDocument.body.textContent).toContain(
@@ -120,7 +120,7 @@ test("the page says OpenBot signs the browser in, and that recordings go straigh
     RECORDER_DISCLOSURE,
     container.ownerDocument.body.textContent,
   ])
-    expect(said).not.toMatch(/through (your organization's )?OpenBot/i);
+    expect(said).not.toMatch(/through (your organization's )?Supabots/i);
   expect(container.ownerDocument.body.textContent).not.toMatch(
     /save (your )?recordings/i,
   );
@@ -168,7 +168,7 @@ test("Connect asks for no permission: website access came with the install", asy
   ]);
 });
 
-test("a refusal from OpenBot shows its sentence", async () => {
+test("a refusal from Supabots shows its sentence", async () => {
   decideAnswer = { ok: false, error: "That code has expired." };
   const { findByRole, findByText } = render(<ConnectPage />);
   fireEvent.click(await findByRole("button", { name: "Connect" }));

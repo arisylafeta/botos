@@ -50,15 +50,15 @@ pub fn one_machine_at_a_time(os: &str) -> bool {
 pub const PAUSE_STEP: &str = "pause-podman";
 
 /// What the person reads when OpenBot needs their go-ahead to pause their Podman.
-pub const PAUSE_OFFER: &str = "Your Podman is set up in a way OpenBot can't use. OpenBot will use \
-                               its own, and pause yours while OpenBot is running. Yours starts \
-                               again when you quit OpenBot.";
+pub const PAUSE_OFFER: &str = "Your Podman is set up in a way Supabots can't use. Supabots will use \
+                               its own, and pause yours while Supabots is running. Yours starts \
+                               again when you quit Supabots.";
 
 /// The offer, said on the row while OpenBot waits for the person's go-ahead in its window.
 pub fn pause_offer(theirs: &[String]) -> StepLine {
     StepLine::asks(PAUSE_OFFER).logged(format!(
         "{} runs rootless, and a Mac runs one Podman machine at a time. Waiting for the go-ahead \
-         to stop it (podman machine stop) while OpenBot's machine, {}, runs. Quit starts it again.",
+         to stop it (podman machine stop) while Supabots' machine, {}, runs. Quit starts it again.",
         theirs.join(", "),
         crate::acquire::MACHINE
     ))
@@ -66,14 +66,14 @@ pub fn pause_offer(theirs: &[String]) -> StepLine {
 
 /// The row while one of the person's machines is stopped.
 pub fn pausing_line(name: &str) -> StepLine {
-    StepLine::here("Pausing your Podman while OpenBot runs.").logged(format!(
+    StepLine::here("Pausing your Podman while Supabots runs.").logged(format!(
         "Stopping {name} (podman machine stop) so {} can start.",
         crate::acquire::MACHINE
     ))
 }
 
 /// The row once the person's machines are paused.
-pub const PAUSED: &str = "Your Podman is paused while OpenBot runs.";
+pub const PAUSED: &str = "Your Podman is paused while Supabots runs.";
 
 /// The Podman machines here, as pausing and giving back needs them, so the sequence can be tested
 /// without one.
@@ -220,11 +220,11 @@ fn pause(
                 log::warn!("[engine] could not record {name} as running: {error}");
             }
             return Err(Problem::with(
-                "OpenBot couldn't pause your Podman. Try again.",
+                "Supabots couldn't pause your Podman. Try again.",
                 format!("podman machine stop {name}: {error}"),
             ));
         }
-        log::info!("[engine] paused {name} while OpenBot runs");
+        log::info!("[engine] paused {name} while Supabots runs");
     }
     Ok(())
 }
@@ -339,7 +339,7 @@ impl Consent {
             if cancelled() {
                 *state = Asked::Nothing;
                 return Err(Problem::with(
-                    "OpenBot stopped before pausing your Podman. Start again when you're ready.",
+                    "Supabots stopped before pausing your Podman. Start again when you're ready.",
                     "stopped while waiting for the go-ahead to pause the person's Podman machine",
                 ));
             }
@@ -583,7 +583,7 @@ mod tests {
         });
         assert_eq!(
             problem.said,
-            "OpenBot stopped before pausing your Podman. Start again when you're ready."
+            "Supabots stopped before pausing your Podman. Start again when you're ready."
         );
     }
 
@@ -648,12 +648,12 @@ mod tests {
             OURS,
             &mut |_| Ok(()),
             &mut |_| {},
-            &mut || panic!("OpenBot's machine is not started while theirs runs"),
+            &mut || panic!("Supabots' machine is not started while theirs runs"),
         )
         .unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot couldn't pause your Podman. Try again."
+            "Supabots couldn't pause your Podman. Try again."
         );
         assert!(!has_paused(&record));
         let _ = std::fs::remove_dir_all(root);

@@ -88,18 +88,18 @@ pub fn podman_download() -> Result<Download, Problem> {
                 "9c7b90b406681e5458d69cdb1164a589f7c9b214cab1ca6705fe375876491c09",
             ),
             ("macos", _) => return Err(Problem::with(
-                "OpenBot can't install the software it runs on on an Intel Mac. Install Docker \
-                 Desktop or Podman Desktop, then start OpenBot again.",
+                "Supabots can't install the software it runs on on an Intel Mac. Install Docker \
+                 Desktop or Podman Desktop, then start Supabots again.",
                 format!("Podman {PODMAN} publishes an arm64 package only"),
             )),
             ("linux", _) => return Err(Problem::with(
-                "On Linux, the software OpenBot runs on comes from your system's own packages. \
-                 Install the podman package, then start OpenBot again.",
+                "On Linux, the software Supabots runs on comes from your system's own packages. \
+                 Install the podman package, then start Supabots again.",
                 "on Linux the engine comes from the distribution's own packages",
             )),
             (os, arch) => {
                 return Err(Problem::with(
-                    "OpenBot can't install the software it runs on on this kind of computer.",
+                    "Supabots can't install the software it runs on on this kind of computer.",
                     format!("no Podman installer for {os} on {arch}"),
                 ))
             }
@@ -145,7 +145,7 @@ pub fn compose_download() -> Result<Download, Problem> {
         ),
         (os, arch) => {
             return Err(Problem::with(
-                "OpenBot can't install the software it runs on on this kind of computer.",
+                "Supabots can't install the software it runs on on this kind of computer.",
                 format!("no Compose build for {os} on {arch}"),
             ))
         }
@@ -167,7 +167,7 @@ pub fn compose_download() -> Result<Download, Problem> {
 fn fetch_verified(download: &Download, into: &Path) -> Result<PathBuf, Problem> {
     fetch_pinned(download, into, &()).map_err(|error| {
         Problem::with(
-            "OpenBot could not download the software it needs to run. Check the internet \
+            "Supabots could not download the software it needs to run. Check the internet \
              connection and try again.",
             format!("{}: {error}", download.url),
         )
@@ -240,7 +240,7 @@ pub fn fetch_compose(
 /// One sentence for every "could not write here", because the person's fix is the same each time.
 fn unwritable(path: &Path, error: &str) -> Problem {
     Problem::with(
-        "OpenBot could not save the software it downloaded. Check there is free disk space and \
+        "Supabots could not save the software it downloaded. Check there is free disk space and \
          try again.",
         format!("{}: {error}", path.display()),
     )
@@ -310,14 +310,14 @@ pub fn install_engine_observed(
 
 /// The step row's line while Podman's package downloads, before anything needs the person.
 pub fn podman_downloading() -> StepLine {
-    StepLine::here("Downloading the software OpenBot runs on.").logged("Downloading Podman.")
+    StepLine::here("Downloading the software Supabots runs on.").logged("Downloading Podman.")
 }
 
 /// After the person closed macOS's password prompt without a password: said plainly, with Try
 /// again in the window, and asked again by itself after `ASK_AGAIN_AFTER`.
 pub fn podman_declined() -> StepLine {
     StepLine::asks(
-        "OpenBot needs your password to install what it needs to run. It asks again in a moment, \
+        "Supabots needs your password to install what it needs to run. It asks again in a moment, \
          or choose Try again.",
     )
     .logged("The password prompt was closed, so Podman isn't installed yet; asking again.")
@@ -325,7 +325,7 @@ pub fn podman_declined() -> StepLine {
 
 /// What macOS's password prompt says, under the name of the process that raised it.
 pub const PODMAN_PASSWORD_PROMPT: &str =
-    "OpenBot needs your password to install the software it runs on.";
+    "Supabots needs your password to install the software it runs on.";
 
 /// How long the line saying the prompt is coming stays on screen before the prompt covers it.
 pub const BEFORE_PROMPT: Duration = Duration::from_millis(2500);
@@ -415,7 +415,7 @@ impl GoAhead {
 
 fn stopped_before_installing() -> Problem {
     Problem::with(
-        "OpenBot stopped before installing the software it runs on. Start again when you're \
+        "Supabots stopped before installing the software it runs on. Start again when you're \
          ready.",
         "stopped before the password prompt to install Podman",
     )
@@ -515,15 +515,15 @@ pub(crate) fn applescript_string(text: &str) -> String {
 pub fn podman_install_said(os: &str) -> StepLine {
     match os {
         "macos" => StepLine::elsewhere(
-            "Your Mac will ask for your password so OpenBot can install what it needs to run.",
+            "Your Mac will ask for your password so Supabots can install what it needs to run.",
         )
         .logged("Installing Podman's package; macOS asks for the password."),
         "linux" => StepLine::elsewhere(
-            "Your computer will ask for your password so OpenBot can install what it needs to run.",
+            "Your computer will ask for your password so Supabots can install what it needs to run.",
         )
         .logged("Installing Podman with pkexec; the system asks for the password."),
         _ => {
-            StepLine::here("Installing the software OpenBot runs on.").logged("Installing Podman.")
+            StepLine::here("Installing the software Supabots runs on.").logged("Installing Podman.")
         }
     }
 }
@@ -636,7 +636,7 @@ fn install_engine_with(
         }
         Choice::DockerNotRunning => {
             return Err(Problem::with(
-                "OpenBot was installed with Docker, and Docker isn't running. Start Docker, then \
+                "Supabots was installed with Docker, and Docker isn't running. Start Docker, then \
                  try again.",
                 "this installation saved Docker as its engine; docker does not answer and there \
                  is no Docker Desktop to open",
@@ -656,8 +656,8 @@ fn install_engine_with(
     // reporting no engine on a machine that has just installed one.
     if engine::program(Engine::Podman).is_none() {
         return Err(Problem::with(
-            "OpenBot installed the software it runs on, but can't find it afterwards. Install \
-             Podman Desktop, then start OpenBot again.",
+            "Supabots installed the software it runs on, but can't find it afterwards. Install \
+             Podman Desktop, then start Supabots again.",
             format!(
                 "the {PODMAN} installer reported success; podman is on neither PATH nor any \
                  install location this platform uses"
@@ -717,7 +717,7 @@ pub fn place_newer_compose(into: &Path) -> Result<String, Problem> {
         std::fs::set_permissions(&named, std::fs::Permissions::from_mode(0o755)).map_err(
             |error| {
                 Problem::with(
-                    "OpenBot couldn't finish installing the software it runs on. Try again.",
+                    "Supabots couldn't finish installing the software it runs on. Try again.",
                     format!("chmod 755 {}: {error}", named.display()),
                 )
             },
@@ -765,8 +765,8 @@ pub fn update_podman(
             install_podman(&into, progress, back, cancelled)?;
             if engine::program(Engine::Podman).is_none() {
                 return Err(Problem::with(
-                    "OpenBot updated the software it runs on, but can't find it afterwards. \
-                     Start OpenBot again.",
+                    "Supabots updated the software it runs on, but can't find it afterwards. \
+                     Start Supabots again.",
                     format!("the Podman {PODMAN} installer reported success; podman is not found"),
                 ));
             }
@@ -777,7 +777,7 @@ pub fn update_podman(
 
 /// The row's line while Podman updates: why it is updating, since it is the person's own Podman.
 pub fn podman_updating() -> StepLine {
-    StepLine::here("The Podman on this computer is too old for OpenBot, so OpenBot is updating it.")
+    StepLine::here("The Podman on this computer is too old for Supabots, so Supabots is updating it.")
         .updating()
 }
 
@@ -795,7 +795,7 @@ fn while_updating(line: StepLine) -> StepLine {
         format!(
             "{why} {}",
             line.said
-                .split_once(" so OpenBot")
+                .split_once(" so Supabots")
                 .map_or(line.said.clone(), |(prompt, _)| format!("{prompt}."))
         )
     } else {
@@ -935,7 +935,7 @@ fn bring_back(
         return Ok(());
     }
     Err(Problem::with(
-        "OpenBot updated Podman, but couldn't start it again. Try again.",
+        "Supabots updated Podman, but couldn't start it again. Try again.",
         failed.join("; "),
     ))
 }
@@ -1019,7 +1019,7 @@ fn msiexec(verb: &[&str], msi: &Path, log: &Path) -> Result<(), MsiexecFailure> 
 fn installer_stopped(verb: &str, msi: &Path, failure: MsiexecFailure, log: &Path) -> Problem {
     match failure {
         MsiexecFailure::Start(error) => Problem::with(
-            "OpenBot could not start the installer for the software it needs. Try again.",
+            "Supabots could not start the installer for the software it needs. Try again.",
             format!(
                 "msiexec {verb} {} could not start: {error}; intended log path is {}",
                 msi.display(),
@@ -1030,11 +1030,11 @@ fn installer_stopped(verb: &str, msi: &Path, failure: MsiexecFailure, log: &Path
             if code == 1625 {
                 // ERROR_INSTALL_PACKAGE_REJECTED requires an administrator to resolve policy.
                 // https://learn.microsoft.com/en-us/windows/win32/msi/error-codes
-                "Windows policy blocks installing Podman, which OpenBot needs to run. Ask an \
+                "Windows policy blocks installing Podman, which Supabots needs to run. Ask an \
                  administrator to allow the installation or install Podman for your account, \
                  then try again."
             } else {
-                "Installing the software OpenBot needs did not finish. Try again."
+                "Installing the software Supabots needs did not finish. Try again."
             },
             format!(
                 "msiexec {verb} {} stopped with exit code {code}; its log is at {}",
@@ -1076,7 +1076,7 @@ pub(crate) fn run_administrator_script(script: &str) -> Prompted {
         Ok(output) => output,
         Err(error) => {
             return Prompted::Failed(Problem::with(
-                "OpenBot could not start the installer for the software it needs.",
+                "Supabots could not start the installer for the software it needs.",
                 format!("osascript: {error}"),
             ))
         }
@@ -1090,7 +1090,7 @@ pub(crate) fn run_administrator_script(script: &str) -> Prompted {
         return Prompted::Declined;
     }
     Prompted::Failed(Problem::with(
-        "Installing the software OpenBot needs did not finish. Try again.",
+        "Installing the software Supabots needs did not finish. Try again.",
         said,
     ))
 }
@@ -1123,8 +1123,8 @@ fn install_podman(
 fn install_podman_with_pkexec() -> Result<(), Problem> {
     let (manager, args) = linux_package_manager().ok_or_else(|| {
         Problem::with(
-            "OpenBot can't install the software it needs on this system. Install the podman \
-             package with your system's package manager, then start OpenBot again.",
+            "Supabots can't install the software it needs on this system. Install the podman \
+             package with your system's package manager, then start Supabots again.",
             "no apt-get, dnf, zypper or pacman in /usr/bin",
         )
     })?;
@@ -1138,7 +1138,7 @@ fn install_podman_with_pkexec() -> Result<(), Problem> {
         .output()
         .map_err(|error| {
             Problem::with(
-                "OpenBot could not start the installer for the software it needs.",
+                "Supabots could not start the installer for the software it needs.",
                 format!("pkexec {manager}: {error}"),
             )
         })?;
@@ -1150,12 +1150,12 @@ fn install_podman_with_pkexec() -> Result<(), Problem> {
     // package manager that failed.
     if matches!(output.status.code(), Some(126) | Some(127)) {
         return Err(Problem::plain(
-            "The install was not allowed, so OpenBot does not have the software it needs yet. \
+            "The install was not allowed, so Supabots does not have the software it needs yet. \
              Press Start to try again.",
         ));
     }
     Err(Problem::with(
-        "Installing the software OpenBot needs did not finish. Try again.",
+        "Installing the software Supabots needs did not finish. Try again.",
         crate::quiet::said(&output.stderr),
     ))
 }
@@ -1706,7 +1706,7 @@ mod tests {
         );
         assert_eq!(
             problem.said,
-            "Windows policy blocks installing Podman, which OpenBot needs to run. Ask an \
+            "Windows policy blocks installing Podman, which Supabots needs to run. Ask an \
              administrator to allow the installation or install Podman for your account, then \
              try again."
         );
@@ -1833,7 +1833,7 @@ esac
             assert!(line.elsewhere, "{os}");
         }
         let windows = podman_install_said("windows");
-        assert_eq!(windows.said, "Installing the software OpenBot runs on.");
+        assert_eq!(windows.said, "Installing the software Supabots runs on.");
         assert!(!windows.elsewhere);
     }
 
@@ -1937,7 +1937,7 @@ esac
     }
 
     const SAY_FIRST: &str =
-        "elsewhere: Your Mac will ask for your password so OpenBot can install what it needs to run.";
+        "elsewhere: Your Mac will ask for your password so Supabots can install what it needs to run.";
 
     /// David's direction for 1.0.1: no Continue before the password prompt. The person is told what
     /// is coming and why, has a moment to read it, and the prompt comes up by itself. Here nothing
@@ -1976,7 +1976,7 @@ esac
         assert_eq!(
             seen.all(),
             [
-                "here: Downloading the software OpenBot runs on.",
+                "here: Downloading the software Supabots runs on.",
                 "downloaded",
                 SAY_FIRST,
                 "prompt",
@@ -1990,7 +1990,7 @@ esac
             [concat!(
                 r#"do shell script "/usr/sbin/installer -pkg '/Users/a b/Library/Caches/OpenBot/"#,
                 r#"podman-installer-macos-arm64.pkg' -target /" with administrator privileges "#,
-                r#"with prompt "OpenBot needs your password to install the software it runs on.""#
+                r#"with prompt "Supabots needs your password to install the software it runs on.""#
             )]
         );
     }
@@ -2019,11 +2019,11 @@ esac
         assert_eq!(
             seen.all(),
             [
-                "here: Downloading the software OpenBot runs on.",
+                "here: Downloading the software Supabots runs on.",
                 SAY_FIRST,
                 "prompt",
                 "back",
-                "asks: OpenBot needs your password to install what it needs to run. It asks again \
+                "asks: Supabots needs your password to install what it needs to run. It asks again \
                  in a moment, or choose Try again.",
                 SAY_FIRST,
                 "prompt",
@@ -2093,7 +2093,7 @@ esac
         .unwrap_err();
         assert_eq!(
             failed.said,
-            "OpenBot stopped before installing the software it runs on. Start again when you're \
+            "Supabots stopped before installing the software it runs on. Start again when you're \
              ready."
         );
         assert_eq!(seen.prompts(), 0, "{:?}", seen.all());
@@ -2269,7 +2269,7 @@ esac
                 installer.installer_ran();
                 if fails {
                     return Err(Problem::with(
-                        "Installing the software OpenBot needs did not finish. Try again.",
+                        "Installing the software Supabots needs did not finish. Try again.",
                         "msiexec /i stopped with exit code 1603",
                     ));
                 }
@@ -2304,7 +2304,7 @@ esac
             }
         );
         // The row says why, the whole time: what the installer says goes to the log.
-        let why = "The Podman on this computer is too old for OpenBot, so OpenBot is updating it.";
+        let why = "The Podman on this computer is too old for Supabots, so Supabots is updating it.";
         assert!(!said.is_empty());
         assert!(said.iter().all(|line| line.said == why), "{said:?}");
         assert!(said
@@ -2320,7 +2320,7 @@ esac
         let line = while_updating(podman_install_said("macos"));
         assert_eq!(
             line.said,
-            "The Podman on this computer is too old for OpenBot, so OpenBot is updating it. Your \
+            "The Podman on this computer is too old for Supabots, so Supabots is updating it. Your \
              Mac will ask for your password."
         );
         assert!(line.elsewhere && line.updating);

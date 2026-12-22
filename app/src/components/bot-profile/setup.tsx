@@ -1,4 +1,4 @@
-import { OPENBOT_HARNESS_NAME } from "@openbot/shared/harnesses";
+import { isBuiltInHarnessName } from "@openbot/shared/harnesses";
 import {
   IconChevronRight,
   IconCpu,
@@ -477,7 +477,7 @@ function EditTextDialog({
 function ConnectionSection({ agent }: { agent: AgentProfile }) {
   const builtIn = !agent.endpoint || agent.builtIn;
   const engine =
-    builtIn && agent.framework && agent.framework !== OPENBOT_HARNESS_NAME
+    builtIn && agent.framework && !isBuiltInHarnessName(agent.framework)
       ? agent.framework
       : undefined;
   return (

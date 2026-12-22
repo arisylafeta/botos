@@ -31,7 +31,7 @@ import { setWebBotAuth } from "../src/web-bot-auth";
  *   OPENBOT_COMPUTER_BROWSER=1 COMPUTER_BROWSER_MODE=headless bun test tests/web-bot-auth-browser.test.ts
  */
 const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
-const AGENT = "https://openbot.example.com";
+const AGENT = "https://supabots.example.com";
 
 type Seen = {
   path: string;

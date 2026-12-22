@@ -338,26 +338,26 @@ pub fn prompt(asked: &Result<Asked, String>) -> Prompt {
         Ok(Asked::Available {
             version, current, ..
         }) => Prompt {
-            title: format!("OpenBot {version} is available"),
+            title: format!("Supabots {version} is available"),
             message: format!(
-                "You are running {current}. Updating downloads the new version and restarts OpenBot."
+                "You are running {current}. Updating downloads the new version and restarts Supabots."
             ),
             buttons: Some((UPDATE, NOT_NOW)),
         },
         Ok(Asked::UpToDate { current }) => say(
-            "OpenBot is up to date".into(),
-            format!("OpenBot {current} is up to date."),
+            "Supabots is up to date".into(),
+            format!("Supabots {current} is up to date."),
         ),
         Ok(Asked::Installing { version, .. }) => say(
-            "OpenBot is updating".into(),
-            format!("OpenBot is downloading {version} and restarts when it's done."),
+            "Supabots is updating".into(),
+            format!("Supabots is downloading {version} and restarts when it's done."),
         ),
         Ok(Asked::NotOffered { .. }) => say(
-            "This version of OpenBot doesn't update itself".into(),
-            "Install a released version of OpenBot to get updates.".into(),
+            "This version of Supabots doesn't update itself".into(),
+            "Install a released version of Supabots to get updates.".into(),
         ),
         Err(_) => say(
-            "OpenBot couldn't check for updates".into(),
+            "Supabots couldn't check for updates".into(),
             "Check your internet connection and try again.".into(),
         ),
     }
@@ -366,7 +366,7 @@ pub fn prompt(asked: &Result<Asked, String>) -> Prompt {
 /// An install somebody asked for that did not happen. By then they are waiting, so it is said.
 pub fn install_failed(said: &str) -> Prompt {
     Prompt {
-        title: "OpenBot couldn't install the update".into(),
+        title: "Supabots couldn't install the update".into(),
         message: format!("{said}\n\nTry again with {MENU_LABEL}"),
         buttons: None,
     }
@@ -1279,7 +1279,7 @@ mod tests {
         assert!(asked.is_err());
         server.join().unwrap();
         assert_eq!(known.newer(), Some(v("0.3.3")));
-        assert_eq!(prompt(&asked).title, "OpenBot couldn't check for updates");
+        assert_eq!(prompt(&asked).title, "Supabots couldn't check for updates");
     }
 
     #[test]
@@ -1334,9 +1334,9 @@ mod tests {
                 ready: None,
             })),
             Prompt {
-                title: "OpenBot 0.3.3 is available".into(),
+                title: "Supabots 0.3.3 is available".into(),
                 message:
-                    "You are running 0.3.2. Updating downloads the new version and restarts OpenBot."
+                    "You are running 0.3.2. Updating downloads the new version and restarts Supabots."
                         .into(),
                 buttons: Some(("Update and restart", "Not now")),
             }
@@ -1344,8 +1344,8 @@ mod tests {
         let up_to_date = prompt(&Ok(Asked::UpToDate {
             current: "0.3.2".into(),
         }));
-        assert_eq!(up_to_date.title, "OpenBot is up to date");
-        assert_eq!(up_to_date.message, "OpenBot 0.3.2 is up to date.");
+        assert_eq!(up_to_date.title, "Supabots is up to date");
+        assert_eq!(up_to_date.message, "Supabots 0.3.2 is up to date.");
         assert_eq!(up_to_date.buttons, None);
         let not_offered = prompt(&Ok(Asked::NotOffered {
             current: "0.3.2-internal.1.gabc".into(),

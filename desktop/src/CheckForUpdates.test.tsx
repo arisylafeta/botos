@@ -70,14 +70,14 @@ afterAll(() => GlobalRegistrator.unregister());
 async function check() {
   const view = render(<CheckForUpdates />);
   // The shell has said this build updates itself before anybody clicks.
-  await view.findByText(/^OpenBot updates itself/);
+  await view.findByText(/^Supabots updates itself/);
   fireEvent.click(view.getByRole("button", { name: "Check for updates" }));
   return view;
 }
 
 test("the feed isn't read until somebody checks", async () => {
   const view = render(<CheckForUpdates />);
-  await view.findByText(/^OpenBot updates itself/);
+  await view.findByText(/^Supabots updates itself/);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(calls).toEqual(["app_update_offer"]);
 });
@@ -85,7 +85,7 @@ test("the feed isn't read until somebody checks", async () => {
 test("a build that updates itself says so up front and offers the check", async () => {
   const view = render(<CheckForUpdates />);
   await view.findByText(
-    "OpenBot updates itself with signed updates from its publisher. The next Start after an update brings this installation to the same version and keeps your data.",
+    "Supabots updates itself with signed updates from its publisher. The next Start after an update brings this installation to the same version and keeps your data.",
   );
   expect(view.getByRole("button", { name: "Check for updates" })).toBeTruthy();
   expect(view.container.textContent).not.toMatch(/doesn't update itself/);
@@ -113,7 +113,7 @@ test("on the newest release it says this version is up to date", async () => {
   checked = { found: "upToDate", current: "0.3.2" };
   const view = await check();
   expect((await view.findByRole("status")).textContent).toBe(
-    "OpenBot 0.3.2 is up to date.",
+    "Supabots 0.3.2 is up to date.",
   );
   expect(calls).toEqual(["app_update_offer", "check_app_update"]);
   expect(view.container.textContent).not.toMatch(/configured|shell/i);
@@ -150,7 +150,7 @@ test("an install that fails says so and offers it again", async () => {
     await view.findByRole("button", { name: "Update and restart" }),
   );
   expect((await view.findByRole("alert")).textContent).toBe(
-    "OpenBot could not install the update: signature verification failed",
+    "Supabots could not install the update: signature verification failed",
   );
   expect(view.getByRole("button", { name: "Update and restart" })).toBeTruthy();
 });
@@ -167,19 +167,19 @@ test("a build without the updater says so in plain words", async () => {
 
 test("a check that fails says what to do, and can be tried again", async () => {
   checkFailure = {
-    said: "OpenBot couldn't check for updates. Check your internet connection and try again.",
+    said: "Supabots couldn't check for updates. Check your internet connection and try again.",
     detail: "https://downloads.copilotkit.ai/latest/latest.json: timed out",
   };
   const view = await check();
   const alert = await view.findByRole("alert");
   expect(alert.textContent).toContain(
-    "OpenBot couldn't check for updates. Check your internet connection and try again.",
+    "Supabots couldn't check for updates. Check your internet connection and try again.",
   );
   checkFailure = null;
   checked = { found: "upToDate", current: "0.3.2" };
   fireEvent.click(view.getByRole("button", { name: "Check for updates" }));
   expect((await view.findByRole("status")).textContent).toBe(
-    "OpenBot 0.3.2 is up to date.",
+    "Supabots 0.3.2 is up to date.",
   );
   expect(view.queryByRole("alert")).toBeNull();
 });
@@ -188,7 +188,7 @@ test("while an update downloads it says so", async () => {
   checked = { found: "installing", version: "0.3.3", current: "0.3.2" };
   const view = await check();
   expect((await view.findByRole("status")).textContent).toBe(
-    "OpenBot is downloading 0.3.3 and restarts when it's done.",
+    "Supabots is downloading 0.3.3 and restarts when it's done.",
   );
 });
 

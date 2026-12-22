@@ -354,8 +354,8 @@ export type PageResponse =
     }
   | { ok: true; learning: LearningSpaceState }
   | { ok: true; available: boolean }
-  | { ok: true; connected: true } // OpenBot Desktop connected this browser, with no Connect page
-  | { ok: true; connected: false; reason: string } // why OpenBot Desktop did not connect this browser, as a code (DesktopConnect)
+  | { ok: true; connected: true } // Supabots Desktop connected this browser, with no Connect page
+  | { ok: true; connected: false; reason: string } // why Supabots Desktop did not connect this browser, as a code (DesktopConnect)
   | { ok: true; floor: { release: string } | null } // the release to update to while the security floor holds this copy
   | { ok: true }
   | { ok: false; error: string };
@@ -442,7 +442,7 @@ export type ExternalResponse =
       installId: string;
       /** A trusted OpenBot's connect (connection.ts `trustedConnectRule`): connected now, with no Connect page. */
       connected?: true;
-    } // the connected origin's ping, and a trusted OpenBot's connect; installId = installIdFor(sender.origin)
+    } // the connected origin's ping, and a trusted Supabots' connect; installId = installIdFor(sender.origin)
   | {
       ok: false;
       error:

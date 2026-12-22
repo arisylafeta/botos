@@ -113,8 +113,8 @@ export function UpdateOffer() {
     <section className="update-offer" aria-labelledby="update-offer-title">
       <h2 id="update-offer-title">
         {ready?.state === "ready"
-          ? `OpenBot ${version} is ready to install`
-          : `OpenBot ${version} is available`}
+          ? `Supabots ${version} is ready to install`
+          : `Supabots ${version} is available`}
       </h2>
       <p>
         You are running {offer.current}. {readiness(ready)}
@@ -140,7 +140,7 @@ export function UpdateOffer() {
       </div>
       {failure && (
         <p className="caution" role="alert">
-          OpenBot could not install the update: {failure}
+          Supabots could not install the update: {failure}
         </p>
       )}
     </section>
@@ -153,16 +153,16 @@ export function UpdateOffer() {
  */
 export function readiness(ready: AppUpdate["ready"]): string {
   if (ready?.state === "ready") {
-    return "Installing it takes a few minutes and restarts OpenBot.";
+    return "Installing it takes a few minutes and restarts Supabots.";
   }
   if (ready?.state === "preparing") {
     const share =
       ready.total > 0
         ? Math.min(99, Math.floor((ready.done / ready.total) * 100))
         : 0;
-    return `OpenBot is downloading it in the background (${share}%).`;
+    return `Supabots is downloading it in the background (${share}%).`;
   }
-  return "Updating downloads the new version and restarts OpenBot.";
+  return "Updating downloads the new version and restarts Supabots.";
 }
 
 /** "Downloading… 25%", then "Restarting…" once it is installed. */

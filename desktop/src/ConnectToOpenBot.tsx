@@ -225,7 +225,7 @@ export function ConnectToOpenBot({
       }}
     >
       <div className="field">
-        <label htmlFor={`${id}-address`}>OpenBot address</label>
+        <label htmlFor={`${id}-address`}>Supabots address</label>
         <input
           id={`${id}-address`}
           ref={connecting.field}
@@ -236,7 +236,7 @@ export function ConnectToOpenBot({
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="https://openbot.example.com"
+          placeholder="https://supabots.example.com"
           value={address}
           // Held, not greyed out: the address being signed in to stays readable while it waits.
           readOnly={busy}
@@ -268,7 +268,7 @@ export function ConnectToOpenBot({
           </div>
         </>
       ) : phase === "opening" ? (
-        <StatusLine>Opening OpenBot…</StatusLine>
+        <StatusLine>Opening Supabots…</StatusLine>
       ) : (
         <>
           <p id={`${id}-next`} className="footnote">
@@ -315,7 +315,7 @@ export function ConnectToOpenBot({
             disabled={busy}
             onClick={() => void connecting.leave()}
           >
-            Use OpenBot on this computer instead
+            Use Supabots on this computer instead
           </button>
           {onRemoteServer && (
             <button
@@ -324,7 +324,7 @@ export function ConnectToOpenBot({
               disabled={busy}
               onClick={onRemoteServer}
             >
-              Connect straight to your own BotOS server instead
+              Connect straight to your own Supabots server instead
             </button>
           )}
         </>

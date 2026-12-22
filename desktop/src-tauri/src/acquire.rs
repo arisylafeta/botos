@@ -418,7 +418,7 @@ fn prepare_user_mode_networking_before_start(
     let networking = owned_machine_networking(&listing)?;
     if networking.state.eq_ignore_ascii_case("running") && !networking.user_mode {
         return Err(format!(
-            "{MACHINE} is already running without Podman user-mode networking. Stop the OpenBot engine machine and start OpenBot again so host callbacks can be configured."
+            "{MACHINE} is already running without Podman user-mode networking. Stop the Supabots engine machine and start Supabots again so host callbacks can be configured."
         ));
     }
     if networking.state.eq_ignore_ascii_case("stopped") && !networking.user_mode {
@@ -555,7 +555,7 @@ fn configure_owned_windows_podman_for_compose<H>(
     let networking = owned_machine_networking(&listing)?;
     if !networking.user_mode {
         return Err(format!(
-            "{MACHINE} is running without Podman user-mode networking. Stop the OpenBot engine machine and start OpenBot again so host callbacks can be configured."
+            "{MACHINE} is running without Podman user-mode networking. Stop the Supabots engine machine and start Supabots again so host callbacks can be configured."
         ));
     }
     configure_host_gateway_after_start_with(
@@ -597,7 +597,7 @@ pub fn prepare_for_compose_saying(
 
 /// Said on the running step while OpenBot waits for its machine's network or sets it up again.
 pub const RECONNECTING: &str =
-    "Reconnecting OpenBot to the internet. This can take a minute or two.";
+    "Reconnecting Supabots to the internet. This can take a minute or two.";
 
 /// What checking OpenBot's machine's network did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -766,7 +766,7 @@ fn host_gateway_restarting_once<H>(
     let listing = run(&["machine", "list", "--format", "json"])?;
     if shares_user_mode_network(&listing)? {
         log::warn!(
-            "[engine] another running Podman machine uses the same network, so OpenBot restarts no machine"
+            "[engine] another running Podman machine uses the same network, so Supabots restarts no machine"
         );
         return Err(format!("{NETWORK_NOT_UP}: {gave_up}\n{network}"));
     }
@@ -1127,31 +1127,31 @@ pub fn hold_pipe_name(_name: &str) -> Option<()> {
 /// putting them on the screen.
 fn explain_machine_error(error: &str) -> String {
     if error.contains(NETWORK_NOT_UP) {
-        return "Windows needs to restart to finish setting up the software OpenBot runs on. \
-                Restart Windows, then open OpenBot again."
+        return "Windows needs to restart to finish setting up the software Supabots runs on. \
+                Restart Windows, then open Supabots again."
             .into();
     }
     if error.contains("WSL_E_LOCAL_SYSTEM_NOT_SUPPORTED") {
-        return "OpenBot was opened as an administrator, and this step can't run that way. Quit \
-                OpenBot and open it again normally."
+        return "Supabots was opened as an administrator, and this step can't run that way. Quit \
+                Supabots and open it again normally."
             .into();
     }
     if error.contains("WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED") {
-        return "Windows needs a restart to finish turning on a feature OpenBot needs. Restart \
-                Windows, then open OpenBot again."
+        return "Windows needs a restart to finish turning on a feature Supabots needs. Restart \
+                Windows, then open Supabots again."
             .into();
     }
     if error.contains("without Podman user-mode networking") {
-        return "OpenBot needs to restart the software it runs on, and can't while it runs. Quit \
-                OpenBot, restart your computer, then open OpenBot again."
+        return "Supabots needs to restart the software it runs on, and can't while it runs. Quit \
+                Supabots, restart your computer, then open Supabots again."
             .into();
     }
     if error.contains("not enough space") || error.contains("no space left") {
-        return "There isn't enough disk space to prepare this computer for OpenBot. Free up \
+        return "There isn't enough disk space to prepare this computer for Supabots. Free up \
                 some space, then try again."
             .into();
     }
-    "OpenBot couldn't prepare this computer to run it. Try again.".into()
+    "Supabots couldn't prepare this computer to run it. Try again.".into()
 }
 
 /// How to reach the machine this app just started.
@@ -1260,7 +1260,7 @@ pub fn missing_compose(_binary: &str) -> String {
     };
     // Which engine has no Compose is for the logs, which name it: the sentence says what to do.
     format!(
-        "OpenBot is missing a piece it needs to start its software. Quit OpenBot, open it again \
+        "Supabots is missing a piece it needs to start its software. Quit Supabots, open it again \
          and try again. If this comes back: {install}"
     )
 }
@@ -1617,7 +1617,7 @@ fn ask_api(api: &str) -> Result<String, String> {
         // `npipe:////./pipe/name` is `\\.\pipe\name`: see `pipe_address`.
         return ask_pipe(&pipe.replace('/', "\\")).map_err(failed);
     }
-    Err(format!("{api}: not an API address OpenBot can ask"))
+    Err(format!("{api}: not an API address Supabots can ask"))
 }
 
 #[cfg(unix)]
@@ -3460,8 +3460,8 @@ table ip nat { # handle 5
         assert!(problem.restart_windows);
         assert_eq!(
             problem.said,
-            "Windows needs to restart to finish setting up the software OpenBot runs on. Restart \
-             Windows, then open OpenBot again."
+            "Windows needs to restart to finish setting up the software Supabots runs on. Restart \
+             Windows, then open Supabots again."
         );
         // And the same from the start step, which is where setup shows it.
         let stopped = StepOutcome::stopped(Step::StartMachine, &error);
@@ -3605,7 +3605,7 @@ table ip nat { # handle 5
         );
         assert_eq!(
             RECONNECTING,
-            "Reconnecting OpenBot to the internet. This can take a minute or two."
+            "Reconnecting Supabots to the internet. This can take a minute or two."
         );
     }
 
@@ -3677,7 +3677,7 @@ table ip nat { # handle 5
             &mut real_clock(),
             || (),
         )
-        .expect("borrowed Podman machines are outside OpenBot's provisioning scope");
+        .expect("borrowed Podman machines are outside Supabots' provisioning scope");
 
         assert!(!called);
     }
@@ -4164,7 +4164,7 @@ table ip nat { # handle 5
         let explained = explain_machine_error("some novel failure");
         assert_eq!(
             explained,
-            "OpenBot couldn't prepare this computer to run it. Try again."
+            "Supabots couldn't prepare this computer to run it. Try again."
         );
         let stopped = StepOutcome::stopped(Step::CreateMachine, "some novel failure");
         assert_eq!(stopped.detail.as_deref(), Some("some novel failure"));

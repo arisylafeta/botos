@@ -369,7 +369,7 @@ pub fn plan_here(short: &Short) -> Option<Plan> {
 /// machine is the one the CLI runs on, never one the window names.
 pub fn resize_here(to: Size) -> Result<(), Stopped> {
     let machine = crate::local_eval::engine_machine()
-        .ok_or_else(|| Stopped::Refused("OpenBot isn't running on a Podman machine".to_string()))?;
+        .ok_or_else(|| Stopped::Refused("Supabots isn't running on a Podman machine".to_string()))?;
     if !cfg!(target_os = "macos") {
         return Err(Stopped::Refused(
             "Podman can change a machine's size only on a Mac".to_string(),
@@ -659,7 +659,7 @@ mod tests {
                 memory_mib: 6144,
             },
             &mut |args: &[&str]| podman.run(args),
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect("resized");
         assert_eq!(
@@ -715,7 +715,7 @@ mod tests {
                 }
                 answer
             },
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect("resized and ready");
         assert!(
@@ -765,7 +765,7 @@ mod tests {
                 memory_mib: 6144,
             },
             &mut |args: &[&str]| podman.run(args),
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect_err("more CPUs than the Mac has");
         assert!(
@@ -837,7 +837,7 @@ mod tests {
                 memory_mib: 8192,
             },
             &mut |args: &[&str]| big.run(args),
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect("nothing to do");
         assert_eq!(big.ran, ["machine inspect mine"]);
@@ -872,7 +872,7 @@ mod tests {
                 )),
                 _ => podman.run(args),
             },
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect_err("set on a running machine");
         assert!(
@@ -972,7 +972,7 @@ mod live {
         assert_eq!(before["State"], "running", "start {name} first");
         assert_eq!(
             before["Rootful"], true,
-            "{name} must be rootful, as OpenBot's machine is"
+            "{name} must be rootful, as Supabots' machine is"
         );
         let containers = sorted(acquire::running_containers(&name));
         println!("[live] containers running in {name}: {containers:?}");
@@ -1055,7 +1055,7 @@ mod live {
                 ["machine", "stop", _] => Ok(String::new()),
                 _ => acquire::podman(args),
             },
-            |_| panic!("not OpenBot's own machine"),
+            |_| panic!("not Supabots' own machine"),
         )
         .expect_err("set on a running machine");
         println!("[live] refused while running: {refused}");

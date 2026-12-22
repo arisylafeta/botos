@@ -2557,9 +2557,9 @@ mod tests {
             let event = serde_json::from_value::<EventData>(sent.clone()).unwrap();
             assert_eq!(serde_json::to_value(event).unwrap(), sent);
             for (property, value) in [
-                ("address", "https://openbot.example.com"),
-                ("host", "openbot.example.com"),
-                ("url", "https://openbot.example.com/api/me"),
+                ("address", "https://supabots.example.com"),
+                ("host", "supabots.example.com"),
+                ("url", "https://supabots.example.com/api/me"),
             ] {
                 let mut open = sent.clone();
                 open[property] = serde_json::json!(value);
@@ -2571,7 +2571,7 @@ mod tests {
         }
         // A step's name is one of the closed list, so an address cannot stand in for one.
         let named =
-            serde_json::json!({ "kind": "step_viewed", "step": "https://openbot.example.com" });
+            serde_json::json!({ "kind": "step_viewed", "step": "https://supabots.example.com" });
         assert!(serde_json::from_value::<EventData>(named).is_err());
     }
 

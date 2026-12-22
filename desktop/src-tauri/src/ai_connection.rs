@@ -306,13 +306,13 @@ impl Settled {
     fn write(&self, root: &Path) -> Result<(), Problem> {
         let bytes = serde_json::to_vec(self).map_err(|error| {
             Problem::with(
-                "OpenBot couldn't record the new AI connection.",
+                "Supabots couldn't record the new AI connection.",
                 error.to_string(),
             )
         })?;
         crate::env::write_private_file(&root.join(SETTLED_FILE), &bytes).map_err(|error| {
             Problem::with(
-                "OpenBot couldn't record the new AI connection.",
+                "Supabots couldn't record the new AI connection.",
                 error.to_string(),
             )
         })
@@ -397,7 +397,7 @@ pub fn write_picked_harness_file(
     settings: &BTreeMap<String, String>,
 ) -> Result<(), Problem> {
     let failed =
-        |error: String| Problem::with("OpenBot couldn't record what your Bot runs on.", error);
+        |error: String| Problem::with("Supabots couldn't record what your Bot runs on.", error);
     let path = root.join(PICKED_HARNESS_FILE);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| failed(error.to_string()))?;
@@ -423,7 +423,7 @@ Refused, with the step to take, when the plan was not signed in to on this compu
 */
 pub fn prepare(engine: &Address, root: &Path, provider: &str, login: &str) -> Result<(), Problem> {
     let intent = intent_for(provider, login)
-        .ok_or_else(|| Problem::plain("OpenBot can't connect that way."))?;
+        .ok_or_else(|| Problem::plain("Supabots can't connect that way."))?;
     let Some(plan) = Plan::of(intent) else {
         return Ok(());
     };
@@ -449,7 +449,7 @@ pub fn prepare(engine: &Address, root: &Path, provider: &str, login: &str) -> Re
     let images = plan_images(root);
     if !images.is_empty() {
         crate::env::write(&root.join(".env"), &images, &BTreeMap::new()).map_err(|error| {
-            Problem::with("OpenBot couldn't save its settings.", error.to_string())
+            Problem::with("Supabots couldn't save its settings.", error.to_string())
         })?;
     }
     crate::stack::start_alone(engine, root, plan.alone(), &secrets)
@@ -499,7 +499,7 @@ and the server already keeps it.
 */
 pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settlement, Problem> {
     let intent = intent_for(&change.provider, &change.login)
-        .ok_or_else(|| Problem::plain("OpenBot can't connect that way."))?;
+        .ok_or_else(|| Problem::plain("Supabots can't connect that way."))?;
     let plan = Plan::of(intent);
     Settled {
         provider: change.provider.clone(),
@@ -523,12 +523,12 @@ pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settleme
     let effective = harness_for(plan, requested);
     let picked = crate::harness::picked(effective.as_ref(), root).map_err(|error| {
         Problem::with(
-            "This version of OpenBot does not include the Bot that connection needs.",
+            "This version of Supabots does not include the Bot that connection needs.",
             error,
         )
     })?;
     let ports = crate::env::Ports::read(root).map_err(|error| {
-        Problem::with("OpenBot could not read its local ports.", error.to_string())
+        Problem::with("Supabots could not read its local ports.", error.to_string())
     })?;
     let serving = Plan::serving_plan(plan, picked.as_ref());
     let mut settings = crate::env::harness_settings(picked.as_ref(), &ports);
@@ -573,9 +573,9 @@ pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settleme
 
     let env_file = root.join(".env");
     let before = crate::env::read_already_set(&env_file, &HARNESS_KEYS)
-        .map_err(|error| Problem::with("OpenBot couldn't read its settings.", error.to_string()))?;
+        .map_err(|error| Problem::with("Supabots couldn't read its settings.", error.to_string()))?;
     crate::env::write(&env_file, &settings, &purge)
-        .map_err(|error| Problem::with("OpenBot couldn't save its settings.", error.to_string()))?;
+        .map_err(|error| Problem::with("Supabots couldn't save its settings.", error.to_string()))?;
     write_picked_harness_file(root, &settings)?;
 
     let mut settlement = Settlement::default();

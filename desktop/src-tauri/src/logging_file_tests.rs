@@ -160,7 +160,7 @@ mod logging_file {
         info(
             logger.as_ref(),
             "openbot_desktop_lib::connected::relay",
-            &format!("[relay] OpenBot refused {access} for GET /api/me"),
+            &format!("[relay] Supabots refused {access} for GET /api/me"),
         );
         info(
             logger.as_ref(),
@@ -172,7 +172,7 @@ mod logging_file {
                 .level(log::Level::Warn)
                 .target("reqwest::async_impl::client")
                 .args(format_args!(
-                    "request failed: {long_access} then {long_refresh} at https://openbot.example.com/api/v2/bots"
+                    "request failed: {long_access} then {long_refresh} at https://supabots.example.com/api/v2/bots"
                 ))
                 .build(),
         );
@@ -182,7 +182,7 @@ mod logging_file {
         }
         assert!(!written.contains("oba_") && !written.contains("obr_"), "{written}");
         assert!(
-            written.contains("[relay] OpenBot refused [redacted] for GET /api/me"),
+            written.contains("[relay] Supabots refused [redacted] for GET /api/me"),
             "{written}"
         );
         assert!(
@@ -190,7 +190,7 @@ mod logging_file {
             "{written}"
         );
         assert!(
-            written.contains("https://openbot.example.com/api/v2/bots"),
+            written.contains("https://supabots.example.com/api/v2/bots"),
             "{written}"
         );
         let _ = std::fs::remove_dir_all(folder);

@@ -50,7 +50,7 @@ export function extensionIdFromKey(key: string): string {
 
 const notARecorder = (dir: string, why: string): RecorderLookup => ({
   ok: false,
-  error: `${RECORDER_DIR_ENV} (${dir}) is not a built OpenBot Recorder: ${why} Point it at the Recorder's build output, extension/dist after bun run build.`,
+  error: `${RECORDER_DIR_ENV} (${dir}) is not a built Supabots Recorder: ${why} Point it at the Recorder's build output, extension/dist after bun run build.`,
 });
 
 /**
@@ -66,7 +66,7 @@ export async function findRecorder(
   if (!dir) {
     return {
       ok: false,
-      error: `This computer has no OpenBot Recorder, so it cannot open a person's browser: set ${RECORDER_DIR_ENV} to the built Recorder (extension/dist).`,
+      error: `This computer has no Supabots Recorder, so it cannot open a person's browser: set ${RECORDER_DIR_ENV} to the built Recorder (extension/dist).`,
     };
   }
   if (!isAbsolute(dir)) {

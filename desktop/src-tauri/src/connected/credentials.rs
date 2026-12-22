@@ -87,7 +87,7 @@ mod tests {
     use super::super::kind_of;
     use super::*;
 
-    const ADDRESS: &str = "https://openbot.example.com";
+    const ADDRESS: &str = "https://supabots.example.com";
 
     // Built at run time, so no token-shaped literal sits in the source for a scanner to stop.
     fn refresh_token(body: &str) -> String {
@@ -134,9 +134,9 @@ mod tests {
         assert_eq!(
             problem.said,
             if cfg!(windows) {
-                "OpenBot couldn't save your sign-in on this computer. Check Windows Credential Manager, then try again."
+                "Supabots couldn't save your sign-in on this computer. Check Windows Credential Manager, then try again."
             } else {
-                "OpenBot couldn't save your sign-in on this computer. Unlock your keychain, then try again."
+                "Supabots couldn't save your sign-in on this computer. Unlock your keychain, then try again."
             }
         );
         let detail = problem.detail.unwrap();

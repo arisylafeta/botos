@@ -60,7 +60,7 @@ export function PodmanGoAhead({
 }
 
 /** The heading over the offer to pause the person's own Podman. */
-export const OWN_PODMAN = "OpenBot needs its own Podman";
+export const OWN_PODMAN = "Supabots needs its own Podman";
 
 /**
  * On a Mac whose own Podman machine OpenBot can't use: what OpenBot will do, and the button that

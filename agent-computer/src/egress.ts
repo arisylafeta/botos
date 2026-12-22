@@ -446,7 +446,7 @@ const REFUSALS = {
     person: (host: string) =>
       `This browser never opens ${host}: it is a cloud metadata or link-local address, not a website.`,
     anyone: (host: string) =>
-      `${host} is a cloud metadata or link-local address, which OpenBot never opens.`,
+      `${host} is a cloud metadata or link-local address, which Supabots never opens.`,
   },
   off: {
     bot: "Network access is turned off for this Bot's computer.",

@@ -18,7 +18,7 @@ import {
 
 /** What the Install step says while it downloads OpenBot's software. */
 export const INSTALL_BLURB =
-  "This installs OpenBot on this computer: the app, its database, your Bots, and the computers they work on. The first install takes about 10 minutes, so you might want to grab a coffee or tea.";
+  "This installs Supabots on this computer: the app, its database, your Bots, and the computers they work on. The first install takes about 10 minutes, so you might want to grab a coffee or tea.";
 
 /**
  * A download while it runs: Install's images (`pull_metrics::Downloads`), or the back end's update
@@ -302,21 +302,21 @@ export function plainInstallSteps(
       (restNow?.step === "images" && restNow.downloadBytes != null);
     // Not "Installing OpenBot": that is the step's heading, right above it.
     rows.push({
-      step: "Downloading OpenBot",
+      step: "Downloading Supabots",
       ok: !installingFailed,
       running: installingNow,
       // The row's name says it downloads: its line says the time left, then which part unpacks.
       detail: pulling ? "" : (restNow?.detail ?? ""),
       downloadBytes: pulling ? undefined : restNow?.downloadBytes,
       downloads: restNow?.downloads,
-      unpacking: "Unpacking OpenBot",
+      unpacking: "Unpacking Supabots",
       position: { at: 2, of: INSTALL_PARTS },
       startedAt: since ?? undefined,
     });
   }
   if (restOfOpenBot && !rows.some((row) => row.running || !row.ok))
     rows.push({
-      step: "Downloading the rest of OpenBot",
+      step: "Downloading the rest of Supabots",
       ok: true,
       running: true,
       // The row says the time left from the download's own speed.
@@ -581,7 +581,7 @@ export function timeLeft(
 export const INSTALL_PARTS = 4;
 
 /** The background install's row, on the screens that ask the person for something meanwhile. */
-export const INSTALLING_BEHIND = "Installing OpenBot in the background";
+export const INSTALLING_BEHIND = "Installing Supabots in the background";
 
 /** The back end's sequence, as far as the background install's row needs it (`LocalSequence`). */
 export type BackEndNow = {
@@ -678,11 +678,11 @@ export function installingBehind({
       // another window keeps its words.
       const downloading = now?.elsewhere ? null : (meanwhile ?? own);
       if (downloading)
-        return row(1, "Downloading OpenBot.", {
+        return row(1, "Downloading Supabots.", {
           downloads: downloading,
           startedAt: since ?? undefined,
         });
-      return row(1, now?.detail || "Preparing this computer to run OpenBot.", {
+      return row(1, now?.detail || "Preparing this computer to run Supabots.", {
         startedAt: since ?? undefined,
       });
     }
@@ -696,11 +696,11 @@ export function installingBehind({
     return row(
       2,
       downloads
-        ? "Downloading OpenBot."
-        : now?.detail || "Downloading OpenBot.",
+        ? "Downloading Supabots."
+        : now?.detail || "Downloading Supabots.",
       {
         downloads: downloads ?? undefined,
-        unpacking: "Unpacking OpenBot",
+        unpacking: "Unpacking Supabots",
         startedAt: since ?? undefined,
       },
     );
@@ -745,11 +745,11 @@ export function installingBehind({
     return row(
       3,
       backEnd.download
-        ? "Downloading the rest of OpenBot."
+        ? "Downloading the rest of Supabots."
         : where
           ? `${where.said}. ${leftSaid(where.left)}.`
           : backEnd.detail ||
-            "Setting up OpenBot on this computer. This takes a few minutes the first time.",
+            "Setting up Supabots on this computer. This takes a few minutes the first time.",
       {
         downloads: backEnd.download ?? undefined,
         startedAt: counting,
@@ -762,7 +762,7 @@ export function installingBehind({
       backEnd.download
         ? "Downloading an update."
         : backEnd.detail ||
-            "Getting OpenBot ready to start. This can take a few minutes.",
+            "Getting Supabots ready to start. This can take a few minutes.",
       {
         downloads: backEnd.download ?? undefined,
         startedAt: counting,
@@ -770,7 +770,7 @@ export function installingBehind({
     );
   if (!installed) return null;
   if (backEnd.ready && done)
-    return { step: "OpenBot is installed", ok: true, detail: done };
+    return { step: "Supabots is installed", ok: true, detail: done };
   if (backEnd.at === null && !backEnd.running && waitingFor)
     return row(3, waitingFor, { running: false, waiting: true });
   return null;
@@ -865,19 +865,19 @@ function label(step: string): string {
   switch (step) {
     case "engine":
     case "install-engine":
-      return "Software OpenBot runs on";
+      return "Software Supabots runs on";
     case "create-machine":
       return "Preparing this computer";
     case PAUSE_PODMAN_STEP:
       return "Your Podman";
     case "start-machine":
-      return "Starting the software OpenBot runs on";
+      return "Starting the software Supabots runs on";
     case "health-gate":
-      return "Checking the software OpenBot runs on";
+      return "Checking the software Supabots runs on";
     case "deployment":
-      return "Downloading OpenBot";
+      return "Downloading Supabots";
     case "release":
-      return "OpenBot update";
+      return "Supabots update";
     case "update-images":
       return "Update software";
     case "env":
@@ -891,17 +891,17 @@ function label(step: string): string {
     case "installation":
       return "Installation";
     case "answering":
-      return "Starting OpenBot";
+      return "Starting Supabots";
     case "services":
-      return "OpenBot's services";
+      return "Supabots' services";
     case "migrate":
       return "Database";
     case "finish-update":
-      return "Finishing the OpenBot update";
+      return "Finishing the Supabots update";
     case "stop-openbot":
-      return "Stopping OpenBot";
+      return "Stopping Supabots";
     case "stop-intelligence":
-      return "Stopping OpenBot's services";
+      return "Stopping Supabots' services";
     case "start-your-podman":
       return "Starting your Podman again";
     default:

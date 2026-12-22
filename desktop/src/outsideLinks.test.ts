@@ -73,7 +73,7 @@ test("a link to another site meant for a new tab is handed over, not followed he
  * icon. Left to the webview as a new window, nothing opened on Windows; handed over as a
  * navigation, the window's guard opens it in the browser.
  */
-test("connected, a link to the OpenBot's own address on this computer is handed over", () => {
+test("connected, a link to the Supabots' own address on this computer is handed over", () => {
   (window as Page).__openbotConnected = true;
   const link = document.createElement("a");
   link.href = "http://127.0.0.1:20001/settings/api-keys";
@@ -113,7 +113,7 @@ test("on this computer, another address on this computer is still left alone", (
   link.remove();
 });
 
-test("OpenBot's own pages are left alone", () => {
+test("Supabots' own pages are left alone", () => {
   const link = document.createElement("a");
   link.href = "http://127.0.0.1:3010/bots";
   link.target = "_blank";

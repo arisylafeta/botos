@@ -364,7 +364,7 @@ test("a plan sign-in that downloads its image shows the download as Install does
         step: "images",
         ok: true,
         running: true,
-        detail: "Downloading OpenBot.",
+        detail: "Downloading Supabots.",
         downloads: {
           bytes: 120_000_000,
           size: 480_000_000,
@@ -376,7 +376,7 @@ test("a plan sign-in that downloads its image shows the download as Install does
     });
   });
   const shown = await view.findByRole("list", { name: "Sign-in download" });
-  expect(shown.textContent).toContain("Downloading OpenBot.");
+  expect(shown.textContent).toContain("Downloading Supabots.");
   expect(shown.querySelector(".step-spinner")).not.toBeNull();
   expect(
     shown.querySelector("progress[aria-label='Download progress']"),
@@ -388,12 +388,12 @@ test("a plan sign-in that downloads its image shows the download as Install does
         step: "images",
         ok: true,
         running: false,
-        detail: "OpenBot is downloaded.",
+        detail: "Supabots is downloaded.",
       },
     });
   });
   expect(view.queryByRole("list", { name: "Sign-in download" })).toBeNull();
-  expect(view.getByRole("status").textContent).toBe("OpenBot is downloaded.");
+  expect(view.getByRole("status").textContent).toBe("Supabots is downloaded.");
   await act(async () => {
     begun.resolve("https://claude.test");
   });

@@ -23,39 +23,39 @@ export class GrantError extends Error {
 }
 
 const BUSY =
-  "OpenBot's backend is busy or unreachable. Retrying; nothing is lost.";
+  "Supabots' backend is busy or unreachable. Retrying; nothing is lost.";
 const AUTHORITY =
-  "OpenBot could not reach your organization's sign-in. Retrying; nothing is lost.";
+  "Supabots could not reach your organization's sign-in. Retrying; nothing is lost.";
 const MARKETPLACE =
-  "OpenBot's backend needs its marketplace licence before it can capture. Retrying; nothing is lost.";
+  "Supabots' backend needs its marketplace licence before it can capture. Retrying; nothing is lost.";
 
 /** Fixed sentences per code, never the server's text. `<status>` is replaced with the HTTP status. */
 export const PASS_HINTS: Record<string, string> = {
   INVALID_REQUEST:
-    "Learning capture is off: the Recorder sent OpenBot's backend a request it could not read.",
+    "Learning capture is off: the Recorder sent Supabots' backend a request it could not read.",
   FORBIDDEN:
-    "Learning capture is off: your OpenBot account has no role that may record.",
+    "Learning capture is off: your Supabots account has no role that may record.",
   NOT_FOUND:
-    "Learning capture is off: OpenBot says this recording belongs to another person.",
+    "Learning capture is off: Supabots says this recording belongs to another person.",
   IDENTITY_REQUIRED:
-    "Learning capture is paused: OpenBot could not tell its backend who you are.",
+    "Learning capture is paused: Supabots could not tell its backend who you are.",
   INTELLIGENCE_RUNTIME_REQUIRED:
-    "Learning capture is off: this OpenBot is not connected to its backend.",
+    "Learning capture is off: this Supabots is not connected to its backend.",
   INVALID_GRANT:
-    "Learning capture is paused: OpenBot's backend answered the capture pass in a form the Recorder cannot use.",
+    "Learning capture is paused: Supabots' backend answered the capture pass in a form the Recorder cannot use.",
   REFUSED:
-    "Learning capture is paused: OpenBot's backend refused the capture pass (<status>).",
+    "Learning capture is paused: Supabots' backend refused the capture pass (<status>).",
   TRAJECTORIES_UNAVAILABLE:
-    "Learning capture is off: Product Trajectories are turned off in OpenBot's backend (FF_LEARNING_TRAJECTORIES).",
+    "Learning capture is off: Product Trajectories are turned off in Supabots' backend (FF_LEARNING_TRAJECTORIES).",
   TRAJECTORIES_NOT_ENABLED:
-    "Learning capture is paused: OpenBot's backend says this organization's licence does not include Product Trajectories, that its billing is blocked, or that it could not check right now.",
+    "Learning capture is paused: Supabots' backend says this organization's licence does not include Product Trajectories, that its billing is blocked, or that it could not check right now.",
   VALIDATION_ERROR:
-    "Learning capture is off: OpenBot's backend refused the recording's request.",
+    "Learning capture is off: Supabots' backend refused the recording's request.",
   TRAJECTORY_APP_USER_CONFLICT:
-    "Learning capture is off: OpenBot's backend already holds this recording for someone else.",
+    "Learning capture is off: Supabots' backend already holds this recording for someone else.",
   LEARNING_CONTAINER_NOT_FOUND:
-    "Learning capture is paused: OpenBot's backend could not find your Learning space.",
-  UNAUTHORIZED: "Learning capture is paused: OpenBot refused the capture pass.",
+    "Learning capture is paused: Supabots' backend could not find your Learning space.",
+  UNAUTHORIZED: "Learning capture is paused: Supabots refused the capture pass.",
   GATEWAY_NOT_ALLOWED:
     "Learning capture is off: the capture pass pointed at a backend address your organization does not allow.",
   PROXY_AUTHENTICATION:

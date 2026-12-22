@@ -1932,7 +1932,7 @@ impl EngineCheck {
             verdict.push(if short.nearly_full {
                 "disk (nearly full)"
             } else {
-                "disk (OpenBot needs 40 GiB free)"
+                "disk (Supabots needs 40 GiB free)"
             });
         }
         let verdict = if short.recovering && verdict.is_empty() {
@@ -2076,7 +2076,7 @@ fn checked_call(
     if command == "local setup" {
         if let Some(short) = drive_short_of(&before) {
             log::warn!(
-                "[local check] {command} not started: the drive that holds the engine's disk has less than OpenBot needs"
+                "[local check] {command} not started: the drive that holds the engine's disk has less than Supabots needs"
             );
             crate::early_downloads::hold_for_room();
             return Ok(short_of_drive(short));
@@ -3636,7 +3636,7 @@ fn ending_entry(
             let ended = match (status, failure) {
                 (Some(status), _) => format!(", {}", exit_described(status)),
                 (None, Failure::Timeout | Failure::Cancelled | Failure::OutputLimit) => {
-                    ", stopped by OpenBot".to_owned()
+                    ", stopped by Supabots".to_owned()
                 }
                 (None, _) => String::new(),
             };
@@ -4228,7 +4228,7 @@ pub fn close_for_quit_reporting(finishing: impl FnOnce()) -> bool {
     loop {
         if update_finishing() {
             if let Some(say) = finishing.take() {
-                log::info!("[quit] letting the backend update finish before OpenBot quits");
+                log::info!("[quit] letting the backend update finish before Supabots quits");
                 say();
             }
         } else if RUNNING.load(Ordering::SeqCst) == 0 || Instant::now() >= until {
@@ -5150,7 +5150,7 @@ fn lost_stack(
             .flatten();
         if gone == Some(true) {
             log::warn!(
-                "[local setup] {}'s cluster is gone from OpenBot's engine; setting it up again",
+                "[local setup] {}'s cluster is gone from Supabots' engine; setting it up again",
                 stack.as_str()
             );
         }
@@ -5162,7 +5162,7 @@ fn lost_stack(
             PrivateFiles::Missing if !shared => Some(Lost::Forgettable(stack)),
             PrivateFiles::Missing => Some(Lost::Said(crate::problem::Problem::with(
                 format!(
-                    "OpenBot's services on this computer are missing their saved settings, and \
+                    "Supabots' services on this computer are missing their saved settings, and \
                      another app on this computer uses them too. Restore {} from a backup, then try \
                      again.",
                     private.display()
@@ -5171,7 +5171,7 @@ fn lost_stack(
             ))),
             PrivateFiles::Damaged => Some(Lost::Said(crate::problem::Problem::with(
                 format!(
-                    "The saved settings of OpenBot's services on this computer can't be read. \
+                    "The saved settings of Supabots' services on this computer can't be read. \
                      Restore {} from a backup, or delete that folder to set them up again from the \
                      start. Then try again.",
                     private.display()
@@ -6339,7 +6339,7 @@ mod tests {
         // What the window gives up with, and the last answer it had.
         let gave_up = wait.as_ref().unwrap().ended(
             at(40),
-            "gave up: OpenBot didn't get ready in time. Retry to check again.",
+            "gave up: Supabots didn't get ready in time. Retry to check again.",
         );
         assert!(gave_up.contains("after 40.0s and 3 checks"), "{gave_up}");
         assert!(gave_up.ends_with("last answer: the status call failed: Timeout"));
@@ -6863,7 +6863,7 @@ mod tests {
         let entry = last_ending().expect("the stopped setup's ending was logged");
         assert!(
             entry.starts_with("[local setup] failed after ")
-                && entry.ends_with("Cancelled, stopped by OpenBot"),
+                && entry.ends_with("Cancelled, stopped by Supabots"),
             "{entry}"
         );
 
@@ -7062,7 +7062,7 @@ mod tests {
             );
         }
         assert!(
-            !ceilings.iter().any(|ceiling| ceiling.ends_with("OpenBot")),
+            !ceilings.iter().any(|ceiling| ceiling.ends_with("Supabots")),
             "{ceiling}"
         );
 
@@ -10744,7 +10744,7 @@ fn main() {
     fn only_a_help_that_lists_the_openbot_mode_says_the_cli_takes_it() {
         assert!(help_lists_openbot_mode(
             0,
-            b"  --mode openbot  Show the OpenBot setup text\n"
+            b"  --mode openbot  Show the Supabots setup text\n"
         ));
         assert!(!help_lists_openbot_mode(
             0,
@@ -11702,7 +11702,7 @@ fn main() {
         let home = home.to_string_lossy().into_owned();
 
         let text = crate::troubleshooting::gather(crate::troubleshooting::Sources {
-            desktop: "OpenBot Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5)".into(),
+            desktop: "Supabots Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5)".into(),
             failure: Some("The backend could not start.".into()),
             log_folder: Some(&logs),
             home: Some(&home),
@@ -11833,7 +11833,7 @@ fn main() {
         );
         assert_eq!(
             checks_logged().last().unwrap(),
-            "WARN [local check] after local start failed: 10 CPUs and 20.5 GiB of memory, 30 GiB free of 64 GiB in a container, no disk pressure; short of disk (OpenBot needs 40 GiB free)"
+            "WARN [local check] after local start failed: 10 CPUs and 20.5 GiB of memory, 30 GiB free of 64 GiB in a container, no disk pressure; short of disk (Supabots needs 40 GiB free)"
         );
 
         // Docker on a 1.8 TiB disk with 160 GiB free, its node under DiskPressure: nearly full
@@ -11926,8 +11926,8 @@ fn main() {
         assert_eq!(
             checks_logged(),
             [
-                "WARN [local check] before local start: 4 CPUs and 5.8 GiB of memory, 941 GiB free of 1006.8 GiB in a container, 30 GiB free on C:; short of disk (OpenBot needs 40 GiB free)",
-                "WARN [local check] after local start failed: 4 CPUs and 5.8 GiB of memory, 941 GiB free of 1006.8 GiB in a container, 30 GiB free on C:, no disk pressure; short of disk (OpenBot needs 40 GiB free)",
+                "WARN [local check] before local start: 4 CPUs and 5.8 GiB of memory, 941 GiB free of 1006.8 GiB in a container, 30 GiB free on C:; short of disk (Supabots needs 40 GiB free)",
+                "WARN [local check] after local start failed: 4 CPUs and 5.8 GiB of memory, 941 GiB free of 1006.8 GiB in a container, 30 GiB free on C:, no disk pressure; short of disk (Supabots needs 40 GiB free)",
             ]
         );
         assert_eq!(
@@ -11974,7 +11974,7 @@ fn main() {
         assert_eq!(serde_json::to_value(engine_size_terms()).unwrap(), window);
         assert_eq!(
             checks_logged(),
-            ["WARN [local check] before local setup: 16 CPUs and 30.8 GiB of memory, free disk not measured, 13.2 GiB free on C:; short of disk (OpenBot needs 40 GiB free)"]
+            ["WARN [local check] before local setup: 16 CPUs and 30.8 GiB of memory, free disk not measured, 13.2 GiB free on C:; short of disk (Supabots needs 40 GiB free)"]
         );
         // A machine whose own disk is what ran short, with room on C:, is never said as C:'s.
         lab.engine(
@@ -12190,7 +12190,7 @@ fn main() {
         );
         assert_eq!(
             checks_logged(),
-            ["WARN [local check] before local setup: 16 CPUs and 30.8 GiB of memory, 938.3 GiB free of 1006.8 GiB in a container, 13.9 GiB free on C:; short of disk (OpenBot needs 40 GiB free)"]
+            ["WARN [local check] before local setup: 16 CPUs and 30.8 GiB of memory, 938.3 GiB free of 1006.8 GiB in a container, 13.9 GiB free on C:; short of disk (Supabots needs 40 GiB free)"]
         );
         assert!(crate::early_downloads::held_for_room());
         // What the held downloads look at is C:, below the same 40 GiB.

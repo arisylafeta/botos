@@ -259,7 +259,7 @@ describe.skipIf(!asked)("a Bot's browser with the Recorder in it", () => {
     const jwk = generateKeyPairSync("ed25519").privateKey.export({
       format: "jwk",
     });
-    await setWebBotAuth({ agent: "https://openbot.example.com", jwk });
+    await setWebBotAuth({ agent: "https://supabots.example.com", jwk });
     try {
       for (const profiles of [withRecorder, withoutRecorder]) {
         const page = await profiles.page(

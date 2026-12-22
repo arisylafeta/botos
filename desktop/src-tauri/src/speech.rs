@@ -705,7 +705,7 @@ mod tests {
         );
 
         let text = crate::troubleshooting::gather(crate::troubleshooting::Sources {
-            desktop: "OpenBot Desktop 1.0.0 (Built 2026-11-18 06:40 UTC from 52ea4b5)".into(),
+            desktop: "Supabots Desktop 1.0.0 (Built 2026-11-18 06:40 UTC from 52ea4b5)".into(),
             failure: None,
             log_folder: None,
             home: None,

@@ -436,7 +436,7 @@ test("CopilotKit through Intelligence: each run answers with its channel, and th
   );
 });
 
-test("a recording made in OpenBot itself sees its chat's runs, as on any other site, and none of OpenBot's other calls", async () => {
+test("a recording made in Supabots itself sees its chat's runs, as on any other site, and none of Supabots' other calls", async () => {
   // Run 3b of the end-to-end check, recorded again over CDP: OpenBot's chat posts connect, then run, to its own
   // CopilotKit runtime, and joins the Thread's channel on Intelligence's socket with the credentials connect answered.
   const fixture = loadFixture("openbot-chat");
@@ -483,7 +483,7 @@ test("a recording made in OpenBot itself sees its chat's runs, as on any other s
   expect(started).toEqual([]);
 });
 
-test("a recording made in OpenBot itself knows its page runs CopilotKit: its runtime answered the info call, and nothing else OpenBot answered says so", async () => {
+test("a recording made in Supabots itself knows its page runs CopilotKit: its runtime answered the info call, and nothing else Supabots answered says so", async () => {
   // End-to-end run 3's clicks named no Thread at all: OpenBot's page asked its runtime's `info` (GET
   // /api/copilotkit/info, answered with CopilotKit's RuntimeInfo) when it loaded and again after the run, but the capture
   // ignored it with the rest of OpenBot's own calls.
@@ -515,7 +515,7 @@ test("a recording made in OpenBot itself knows its page runs CopilotKit: its run
   expect(started).toEqual([]);
 });
 
-test("an Intelligence gateway served on OpenBot's own origin: the channel's socket is followed, its events the run's", async () => {
+test("an Intelligence gateway served on Supabots' own origin: the channel's socket is followed, its events the run's", async () => {
   // The traffic of the Intelligence test above, with the gateway's origin as the connected OpenBot's, as a deployment
   // that serves Intelligence's socket on OpenBot's host has it: the sockets opened with join credentials are followed,
   // and each channel's ag_ui_event payloads are still that run's events.

@@ -411,7 +411,7 @@ fn attempt(
         if response.status() == reqwest::StatusCode::UNAUTHORIZED && token.is_none() {
             token = Some(anonymous_token(&client, &response).ok_or_else(|| {
                 Failed::ForGood(format!(
-                    "{source} asked for credentials OpenBot does not have"
+                    "{source} asked for credentials Supabots does not have"
                 ))
             })?);
             continue;
@@ -523,7 +523,7 @@ fn attempt(
     if got != pinned.sha256 {
         have.restart().map_err(Failed::ForGood)?;
         return Err(Failed::ForGood(format!(
-            "{} from {source} is not what OpenBot expected: sha256 {got}, expected {}",
+            "{} from {source} is not what Supabots expected: sha256 {got}, expected {}",
             pinned.name, pinned.sha256
         )));
     }

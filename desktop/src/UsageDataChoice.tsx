@@ -16,7 +16,7 @@ type UsageData = { shared: boolean; offByEnvironment: boolean };
  * not called anonymous: once signed in, it is joined to the person's account.
  */
 const WHAT_IT_SHARES =
-  "Help make OpenBot better by sharing diagnostics like errors, hangs, updates and available memory, never any content. OpenBot is built to respect your privacy.";
+  "Help make Supabots better by sharing diagnostics like errors, hangs, updates and available memory, never any content. Supabots is built to respect your privacy.";
 
 /**
  * Usage data, as a small checkbox on the last screen of setup: the choice comes once everything
@@ -82,10 +82,10 @@ export function UsageDataChoice() {
         {/* The link sits outside the label, so following it never ticks the box. */}
         <label htmlFor={box}>
           {offByEnvironment
-            ? "Usage data is turned off on this computer. OpenBot sends none."
+            ? "Usage data is turned off on this computer. Supabots sends none."
             : WHAT_IT_SHARES}
         </label>{" "}
-        <ExternalLink href={USAGE_DATA_DOC}>What OpenBot sends</ExternalLink>
+        <ExternalLink href={USAGE_DATA_DOC}>What Supabots sends</ExternalLink>
       </p>
       {failed && (
         <p className="usage-choice-failed inline-error" role="alert">

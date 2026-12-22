@@ -192,7 +192,7 @@ mod tests {
             "https://127.0.0.1:3010",
             "http://127.0.0.1",
             "http://192.168.1.4:3010",
-            "http://openbot.example.com:3010",
+            "http://supabots.example.com:3010",
             "tauri://localhost",
             "not a url",
         ] {

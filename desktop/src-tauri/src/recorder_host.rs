@@ -299,7 +299,7 @@ fn entry(
     let page = reqwest::Url::parse(&app_url)
         .and_then(|app| app.join(path))
         .map_err(|_| {
-            eprintln!("[recorder-host] the local OpenBot's address and the path asked for make no address");
+            eprintln!("[recorder-host] the local Supabots' address and the path asked for make no address");
             Refusal::HostFailed
         })?;
     // Asked only now, once the app is proved to be this OpenBot's: the token goes to nobody else.
@@ -339,7 +339,7 @@ fn handoff(
         .json(&json!({ "via": "desktop" }))
         .send()
         .map_err(|error| {
-            eprintln!("[recorder-host] the local OpenBot did not answer the handoff");
+            eprintln!("[recorder-host] the local Supabots did not answer the handoff");
             if error.is_timeout() {
                 Refusal::TimedOut
             } else {
@@ -348,7 +348,7 @@ fn handoff(
         })?;
     let status = response.status();
     if status != reqwest::StatusCode::CREATED {
-        eprintln!("[recorder-host] the local OpenBot answered the handoff with {status}");
+        eprintln!("[recorder-host] the local Supabots answered the handoff with {status}");
         return Err(
             if status == reqwest::StatusCode::UNAUTHORIZED
                 || status == reqwest::StatusCode::FORBIDDEN
@@ -366,7 +366,7 @@ fn handoff(
     {
         Some(code) if !code.is_empty() => Ok((app_url, code)),
         _ => {
-            eprintln!("[recorder-host] the local OpenBot answered the handoff without a code");
+            eprintln!("[recorder-host] the local Supabots answered the handoff without a code");
             Err(Refusal::HandoffFailed)
         }
     }

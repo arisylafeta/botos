@@ -13,7 +13,7 @@ use crate::{
     stack,
 };
 
-pub const REQUIRED: &str = "Finish installing OpenBot's local software before signing in or starting. Return to Install and try again.";
+pub const REQUIRED: &str = "Finish installing Supabots' local software before signing in or starting. Return to Install and try again.";
 pub const FILE: &str = ".openbot-prepared.json";
 /// The launch a Start last made from this installation.
 pub const LAUNCH: &str = ".openbot-launched.json";
@@ -207,13 +207,13 @@ pub fn save_engine(root: &Path, engine: Engine) -> Result<(), Problem> {
 pub fn save_selected_root(config: &Path, root: &Path) -> Result<(), Problem> {
     let root = std::fs::canonicalize(root).map(paths::plain).map_err(|e| {
         Problem::with(
-            "OpenBot could not remember this installation for next time.",
+            "Supabots could not remember this installation for next time.",
             e.to_string(),
         )
     })?;
     std::fs::create_dir_all(config).map_err(|e| {
         Problem::with(
-            "OpenBot could not remember this installation for next time.",
+            "Supabots could not remember this installation for next time.",
             e.to_string(),
         )
     })?;
@@ -386,7 +386,7 @@ pub(crate) fn require_images_within(
                 }
                 Inspected::NoAnswer(said) if std::time::Instant::now() >= deadline => {
                     return Err(Problem::with(
-                        "The software OpenBot runs on is not answering. Try Start again in a minute.",
+                        "The software Supabots runs on is not answering. Try Start again in a minute.",
                         format!("Asking {engine} for {image}: {said}"),
                     ));
                 }
@@ -479,7 +479,7 @@ fn require_with(
     // Install moves this one to the latest release; Start cannot. See `deployment_release`.
     if deployment::predates_containers(root) {
         return Err(required(
-            "The deployment is a release from before OpenBot ran its server in a container.",
+            "The deployment is a release from before Supabots ran its server in a container.",
         ));
     }
     // A deployment laid out by an app that copied less still matches its own fingerprint. Install
@@ -488,7 +488,7 @@ fn require_with(
         .is_some_and(|found| deployment::needs_fetch(root, &found.version))
     {
         return Err(required(
-            "The deployment was laid out by an earlier OpenBot and is missing files this version runs.",
+            "The deployment was laid out by an earlier Supabots and is missing files this version runs.",
         ));
     }
     verify(&record.images)
@@ -693,7 +693,7 @@ mod tests {
         f.prepared(None);
         let problem = require_with(&f.root, Some(&None), |_| Ok(())).unwrap_err();
         assert!(
-            format!("{problem:?}").contains("before OpenBot ran its server in a container"),
+            format!("{problem:?}").contains("before Supabots ran its server in a container"),
             "{problem:?}"
         );
     }
@@ -781,12 +781,12 @@ mod tests {
             write_record(
                 &config,
                 "last-launched-root.json",
-                &PathBuf::from(r"\\?\C:\Users\Administrator\OpenBot"),
+                &PathBuf::from(r"\\?\C:\Users\Administrator\Supabots"),
             )
             .unwrap();
             assert_eq!(
                 selected_root(&config),
-                Some(PathBuf::from(r"C:\Users\Administrator\OpenBot"))
+                Some(PathBuf::from(r"C:\Users\Administrator\Supabots"))
             );
         }
     }

@@ -32,13 +32,13 @@ const NEEDS_YOU_AFTER: Duration = Duration::from_secs(45);
 
 /// Said as OpenBot opens Docker Desktop, whose window then comes to the front over OpenBot's.
 pub const HAND_OFF: &str = "Docker Desktop is starting in its own window. If it asks you to \
-                            accept its terms or sign in, do that there. OpenBot comes back when \
+                            accept its terms or sign in, do that there. Supabots comes back when \
                             Docker is ready.";
 
 /// Said once Docker Desktop has had `NEEDS_YOU_AFTER` and still does not answer.
 pub const STILL_WAITING: &str = "Docker Desktop hasn't started yet. It may be waiting for you \
                                  in its own window. Accept its terms or sign in there, and \
-                                 OpenBot carries on by itself.";
+                                 Supabots carries on by itself.";
 
 /// Where Docker Desktop is installed on this machine, if it is.
 pub fn installed_app() -> Option<PathBuf> {
@@ -236,7 +236,7 @@ pub fn start_saved(progress: &mut dyn FnMut(StepLine), back: &dyn Fn()) -> Resul
 fn open() -> Result<(), Problem> {
     let Some(app) = installed_app() else {
         return Err(Problem::plain(
-            "OpenBot cannot find Docker Desktop. Install it, then try again.",
+            "Supabots cannot find Docker Desktop. Install it, then try again.",
         ));
     };
     #[cfg(target_os = "macos")]
@@ -251,11 +251,11 @@ fn open() -> Result<(), Problem> {
     match spawned {
         Ok(status) if status.success() => Ok(()),
         Ok(status) => Err(Problem::with(
-            "OpenBot could not open Docker Desktop. Open it yourself, then try again.",
+            "Supabots could not open Docker Desktop. Open it yourself, then try again.",
             format!("opening {} ended with {status}", app.display()),
         )),
         Err(error) => Err(Problem::with(
-            "OpenBot could not open Docker Desktop. Open it yourself, then try again.",
+            "Supabots could not open Docker Desktop. Open it yourself, then try again.",
             format!("opening {}: {error}", app.display()),
         )),
     }
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(result.unwrap(), "Docker Desktop is running.");
         assert_eq!(fake.opened.get(), 1, "nothing was opened again");
         assert!(said.is_empty());
-        assert_eq!(fake.backs.get(), 0, "OpenBot never left the front");
+        assert_eq!(fake.backs.get(), 0, "Supabots never left the front");
     }
 
     #[test]
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(*at, 0);
         assert!(line.elsewhere);
         assert!(line.said.starts_with("Docker Desktop is starting"));
-        assert!(line.said.contains("OpenBot comes back"));
+        assert!(line.said.contains("Supabots comes back"));
 
         // Not brought back while Docker was still starting: that would cover Docker's own window
         // just when it may need the person.

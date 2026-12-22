@@ -80,14 +80,14 @@ export const QUIT_PARTS: { step: string; plan: Plan }[] = [
     step: "stop-openbot",
     plan: {
       milestones: {},
-      stages: [{ said: "Closing OpenBot's apps", until: 14 }],
+      stages: [{ said: "Closing Supabots' apps", until: 14 }],
     },
   },
   {
     step: "stop-intelligence",
     plan: {
       milestones: {},
-      stages: [{ said: "Closing OpenBot's services", until: 14 }],
+      stages: [{ said: "Closing Supabots' services", until: 14 }],
     },
   },
   // Only on a Mac where OpenBot paused the person's own Podman while it ran (`own_machine`).
@@ -143,7 +143,7 @@ export function quitTick(
   next.best = Math.max(next.best, Math.min(0.99, fraction));
   return {
     clock: next,
-    said: where.said || "Closing OpenBot",
+    said: where.said || "Closing Supabots",
     fraction: next.best,
     left: where.left === null ? null : Math.round(next.shown.left),
   };
@@ -209,11 +209,11 @@ export function ShuttingDown({ status }: { status: QuitStatus | null }) {
   return (
     <main>
       <div className="sheet connection-sheet">
-        <h1>Shutting down OpenBot</h1>
+        <h1>Shutting down Supabots</h1>
         <p className="lede" role="status">
           {failed
-            ? "Part of it could not be stopped. OpenBot says what happened the next time it opens."
-            : "OpenBot is stopping what it started on this computer, then it closes."}
+            ? "Part of it could not be stopped. Supabots says what happened the next time it opens."
+            : "Supabots is stopping what it started on this computer, then it closes."}
         </p>
         {running && <QuitJourney steps={steps} clock={clock} />}
         <SetupProgress

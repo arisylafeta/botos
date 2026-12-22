@@ -33,7 +33,7 @@ const listeners = new Set<() => void>();
 
 function connected(): Connection {
   if (!connection)
-    throw new Error("Connect to a BotOS server before using the app.");
+    throw new Error("Connect to a Supabots server before using the app.");
   return connection;
 }
 

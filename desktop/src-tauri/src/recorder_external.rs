@@ -182,7 +182,7 @@ fn record_text(pairs: &[(Browser, String)]) -> String {
 
 fn failed(detail: String) -> Problem {
     Problem::with(
-        "OpenBot Desktop could not add the Recorder to your browser.",
+        "Supabots Desktop could not add the Recorder to your browser.",
         detail,
     )
 }
@@ -740,7 +740,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot Desktop could not add the Recorder to your browser."
+            "Supabots Desktop could not add the Recorder to your browser."
         );
         assert!(problem
             .detail

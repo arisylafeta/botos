@@ -300,7 +300,7 @@ it is removed afterwards. `OPENBOT_LIVE_LOAD_SKIP=1` leaves the load out, as Ins
 then the pull moves the whole image, and this fails.
 */
 #[test]
-#[ignore = "downloads an OpenBot image and loads it into a real engine"]
+#[ignore = "downloads an Supabots image and loads it into a real engine"]
 fn live_an_image_downloaded_before_the_engine_loads_and_its_pull_moves_no_layers() {
     let engine = match std::env::var("OPENBOT_LIVE_LOAD_ENGINE").as_deref() {
         Ok("docker") => Address::new(crate::engine::Engine::Docker, None),

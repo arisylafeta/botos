@@ -920,7 +920,7 @@ mod live {
         // filler takes the server's last address, where its old rules would send 3010.
         lab.restart_openbot();
         let cleared = clear_dead(|args| lab.machine(args), "openbot").unwrap();
-        assert_eq!(cleared.len(), 4, "nothing of OpenBot's runs: {cleared:#?}");
+        assert_eq!(cleared.len(), 4, "nothing of Supabots' runs: {cleared:#?}");
         lab.podman("openbot", &["start", "filler"]);
         lab.podman("openbot", &["start", "server"]);
         assert_eq!(lab.curl(3010), "200");

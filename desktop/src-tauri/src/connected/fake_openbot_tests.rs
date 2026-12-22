@@ -749,11 +749,11 @@ async fn answer(
         ("GET", "/client/needs-its-own-token") => refused(),
         ("GET", "/assets/app.js") => Response::builder()
             .header("content-type", "text/javascript")
-            .body(full("console.log('OpenBot');"))
+            .body(full("console.log('Supabots');"))
             .unwrap(),
         ("GET", "/" | "/landing") => Response::builder()
             .header("content-type", "text/html")
-            .body(full("<!doctype html><title>OpenBot</title>"))
+            .body(full("<!doctype html><title>Supabots</title>"))
             .unwrap(),
         _ => json(
             StatusCode::NOT_FOUND,

@@ -190,7 +190,7 @@ function keptCounts(kept: NonNullable<RecorderState["kept"]>) {
 function keptSentence(kept: NonNullable<RecorderState["kept"]>): string {
   const { counts, verb } = keptCounts(kept);
   return kept.waitingFor
-    ? `${counts} by ${kept.waitingFor.name} ${verb} kept in this browser for up to ${KEPT_FOR_PERSON_DAYS} days. Connect this browser to OpenBot again as ${kept.waitingFor.name} to send them.`
+    ? `${counts} by ${kept.waitingFor.name} ${verb} kept in this browser for up to ${KEPT_FOR_PERSON_DAYS} days. Connect this browser to Supabots again as ${kept.waitingFor.name} to send them.`
     : `${counts} ${verb} kept in this browser: ${stripCaptureStatus(kept.reason)}`;
 }
 
@@ -275,8 +275,8 @@ export function AfterStop({
             <ItemContent>
               <ItemTitle>
                 {sent
-                  ? "Sent to OpenBot's backend"
-                  : "Sending to OpenBot's backend"}
+                  ? "Sent to Supabots' backend"
+                  : "Sending to Supabots' backend"}
               </ItemTitle>
               {sent ? null : (
                 <ItemDescription className="line-clamp-none">
@@ -347,7 +347,7 @@ export function AfterStop({
             <DialogTitle>Discard kept events?</DialogTitle>
           </DialogHeader>
           <DialogBody className="mt-4 text-sm">
-            OpenBot's backend will never receive them.
+            Supabots' backend will never receive them.
           </DialogBody>
           <DialogFooter className="mt-4">
             <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>

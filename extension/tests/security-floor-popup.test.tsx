@@ -111,7 +111,7 @@ test("below the floor, the popup shows the one notice and nothing else", async (
   expect(fake.calls).toContain("runtime.requestUpdateCheck");
 });
 
-test("connected to a company's own OpenBot, the popup is the popup", async () => {
+test("connected to a company's own Supabots, the popup is the popup", async () => {
   await serviceWorker("https://openbot.company.example");
   const view = popup();
   await view.findByText("Ada");

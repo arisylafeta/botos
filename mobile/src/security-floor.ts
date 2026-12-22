@@ -38,7 +38,7 @@ export const SECURITY_FLOOR_LARGEST = 64 * 1024;
 
 /** The notice every app shows below the floor, in these words. */
 export const SECURITY_FLOOR_HEADING =
-  "This version of OpenBot has a security problem.";
+  "This version of Supabots has a security problem.";
 export const SECURITY_FLOOR_LINE = "Update to keep using it.";
 export const SECURITY_FLOOR_SENTENCE = `${SECURITY_FLOOR_HEADING} ${SECURITY_FLOOR_LINE}`;
 export const SECURITY_FLOOR_ACTION = "Update and restart";

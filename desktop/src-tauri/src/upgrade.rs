@@ -192,32 +192,32 @@ pub enum Now {
 pub fn now_said(now: Now, root: &Path, own: &Own) -> StepLine {
     match now {
         Now::Checking => StepLine::here("Checking there's room for the update."),
-        Now::Stopping => StepLine::here("Stopping OpenBot."),
+        Now::Stopping => StepLine::here("Stopping Supabots."),
         Now::BackingUp => {
-            StepLine::here("Backing up your data.").logged("Backing up OpenBot's database.")
+            StepLine::here("Backing up your data.").logged("Backing up Supabots' database.")
         }
         Now::Downloading => StepLine::here("Downloading the update.")
-            .logged(format!("Downloading OpenBot {}.", own.version)),
+            .logged(format!("Downloading Supabots {}.", own.version)),
         Now::Installing => StepLine::here("Installing the update.")
-            .logged(format!("Installing OpenBot {}.", own.version)),
+            .logged(format!("Installing Supabots {}.", own.version)),
         Now::Starting => {
-            StepLine::here("Starting OpenBot.").logged(match deployment::installed(root) {
-                Some(found) => format!("Starting OpenBot {}.", found.version),
-                None => "Starting OpenBot.".into(),
+            StepLine::here("Starting Supabots.").logged(match deployment::installed(root) {
+                Some(found) => format!("Starting Supabots {}.", found.version),
+                None => "Starting Supabots.".into(),
             })
         }
         Now::Restoring => {
-            StepLine::here("Putting your data back.").logged("Putting OpenBot's database back.")
+            StepLine::here("Putting your data back.").logged("Putting Supabots' database back.")
         }
     }
 }
 
 /// An upgrade the app stopped part way is back on the version it was updating from.
 pub fn put_back_said(root: &Path) -> StepLine {
-    StepLine::here("OpenBot is back on the version it had.").logged(
+    StepLine::here("Supabots is back on the version it had.").logged(
         match deployment::installed(root) {
-            Some(found) => format!("OpenBot is back on {}.", found.version),
-            None => "OpenBot is back on the version it was updating from.".into(),
+            Some(found) => format!("Supabots is back on {}.", found.version),
+            None => "Supabots is back on the version it was updating from.".into(),
         },
     )
 }
@@ -323,7 +323,7 @@ fn undo(root: &Path, steps: &mut dyn Steps) -> Result<(), Problem> {
     said(steps, Now::Stopping, |steps| steps.stop())?;
     let moved = put_back(root).map_err(|error| {
         Problem::with(
-            "OpenBot could not put its previous version's files back.",
+            "Supabots could not put its previous version's files back.",
             error,
         )
     })?;
@@ -353,7 +353,7 @@ fn said(
     step(steps)
 }
 
-const UNCHANGED: &str = "OpenBot could not set its previous version aside, so nothing changed.";
+const UNCHANGED: &str = "Supabots could not set its previous version aside, so nothing changed.";
 
 /// Move the previous version's files into `PREVIOUS`, recording which first.
 fn keep(root: &Path) -> Result<(), String> {
@@ -437,13 +437,13 @@ fn write_synced(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
 
 /// What Start says while it upgrades. The releases are the log's: `moved_log`.
 pub fn moving_said(planned: &Move) -> StepLine {
-    StepLine::here("Updating OpenBot. Your Bots, sign-ins and data stay as they are.")
+    StepLine::here("Updating Supabots. Your Bots, sign-ins and data stay as they are.")
         .logged(moved_log(planned))
 }
 
 /// The upgrade, by its releases, for the log beside what the screen says.
 pub fn moved_log(planned: &Move) -> String {
-    format!("updating OpenBot from {} to {}", planned.from, planned.to)
+    format!("updating Supabots from {} to {}", planned.from, planned.to)
 }
 
 /// This computer is short of `short` for the update (`local_eval::update_room`): the problem Start
@@ -460,20 +460,20 @@ pub fn short_problem(short: crate::local_eval::Shortfall) -> Problem {
 
 /// The upgrade failed, and the previous version is running again.
 pub fn kept_said(_planned: &Move) -> String {
-    "OpenBot couldn't update, so it's still on the version it had, with your data as it was.".into()
+    "Supabots couldn't update, so it's still on the version it had, with your data as it was.".into()
 }
 
 /// The upgrade failed, the previous version is back, and it did not start.
 pub fn back_said(_planned: &Move, start: &Problem) -> String {
     format!(
-        "OpenBot couldn't update and went back to the version it had. {}",
+        "Supabots couldn't update and went back to the version it had. {}",
         start.said
     )
 }
 
 /// The upgrade failed, and the previous version could not be put back.
 pub fn stuck_said(_planned: &Move) -> String {
-    "OpenBot couldn't update or put the version it had back. Choose Retry to try putting it back \
+    "Supabots couldn't update or put the version it had back. Choose Retry to try putting it back \
      again."
         .into()
 }
@@ -661,7 +661,7 @@ mod tests {
         }
         assert_eq!(
             kept_said(&planned),
-            "OpenBot couldn't update, so it's still on the version it had, with your data as it was."
+            "Supabots couldn't update, so it's still on the version it had, with your data as it was."
         );
         assert!(moving_said(&planned)
             .log_entry()
@@ -899,11 +899,11 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("back_up", "Backing up your data."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         std::fs::remove_dir_all(root).unwrap();
@@ -915,10 +915,10 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         std::fs::remove_dir_all(root).unwrap();
@@ -930,22 +930,22 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("back_up", "Backing up your data."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("restore", "Putting your data back."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         assert_eq!(
             put_back_said(&root).said,
-            "OpenBot is back on the version it had."
+            "Supabots is back on the version it had."
         );
         assert_eq!(
             put_back_said(&root).detail.as_deref(),
-            Some("OpenBot is back on v0.3.0.")
+            Some("Supabots is back on v0.3.0.")
         );
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1181,7 +1181,7 @@ mod real_engine {
             "create table if not exists fixture_migrations(version text not null, ran_at timestamptz not null default now()); insert into fixture_migrations(version) values ('{version}');"
         );
         format!(
-            r#"# OpenBot fixture {version}
+            r#"# Supabots fixture {version}
 services:
   postgres:
     image: {POSTGRES}
@@ -1189,7 +1189,7 @@ services:
       POSTGRES_DB: openbot
       POSTGRES_USER: openbot
       POSTGRES_PASSWORD: openbot
-    # Published on loopback, as OpenBot's own Compose file does, so a client on the host can reach it.
+    # Published on loopback, as Supabots' own Compose file does, so a client on the host can reach it.
     ports:
       - "127.0.0.1:${{POSTGRES_PORT:-5432}}:5432"
     volumes:

@@ -77,7 +77,7 @@ const ENTRY_PAGE: &str = concat!(
     "<!doctype html><html><head><meta charset=\"utf-8\">",
     "<meta name=\"color-scheme\" content=\"light dark\">",
     "<meta http-equiv=\"refresh\" content=\"0;url=/\">",
-    "<title>OpenBot</title></head><body></body></html>"
+    "<title>Supabots</title></head><body></body></html>"
 );
 
 /// The request header that names the organisation the person is working in. A token carries no
@@ -387,7 +387,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         {
             return plain(
                 StatusCode::FORBIDDEN,
-                "This relay is for the OpenBot window.",
+                "This relay is for the Supabots window.",
             );
         }
         // A page, not a redirect: see the module's documentation.
@@ -429,7 +429,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
     if foreign_origin || from_another_site || !has_cookie(request.headers(), &shared.secret) {
         return plain(
             StatusCode::FORBIDDEN,
-            "This relay is for the OpenBot window.",
+            "This relay is for the Supabots window.",
         );
     }
     if request.uri().path().starts_with(OWN_PREFIX) {
@@ -575,7 +575,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         let Some(on_upgrade) = on_upgrade else {
             return plain(
                 StatusCode::BAD_GATEWAY,
-                "OpenBot answered with a socket nobody asked for.",
+                "Supabots answered with a socket nobody asked for.",
             );
         };
         // The two connections joined, each way, until either closes.
@@ -591,7 +591,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
             .unwrap_or_else(|_| {
                 plain(
                     StatusCode::BAD_GATEWAY,
-                    "OpenBot's answer could not be passed on.",
+                    "Supabots' answer could not be passed on.",
                 )
             });
     }
@@ -605,7 +605,7 @@ async fn answer(mut request: Request<Incoming>, shared: Arc<Shared>) -> Response
         .unwrap_or_else(|_| {
             plain(
                 StatusCode::BAD_GATEWAY,
-                "OpenBot's answer could not be passed on.",
+                "Supabots' answer could not be passed on.",
             )
         })
 }
@@ -672,7 +672,7 @@ impl Forward {
             return Err(error);
         };
         log::info!(
-            "[relay] the connection to OpenBot closed before it answered {} {}; sending it once more",
+            "[relay] the connection to Supabots closed before it answered {} {}; sending it once more",
             self.method,
             self.destination.path()
         );
@@ -733,7 +733,7 @@ async fn token(
         }
         Ok(Err(_)) | Err(_) => {
             say_unreachable(shared);
-            Err((StatusCode::BAD_GATEWAY, "OpenBot could not be reached."))
+            Err((StatusCode::BAD_GATEWAY, "Supabots could not be reached."))
         }
     }
 }
@@ -763,11 +763,11 @@ fn say_unreachable(shared: &Arc<Shared>) {
 
 fn unreachable(shared: &Arc<Shared>, error: reqwest::Error) -> Response<Body> {
     log::warn!(
-        "[relay] OpenBot did not answer: {}",
+        "[relay] Supabots did not answer: {}",
         super::transport(error)
     );
     say_unreachable(shared);
-    plain(StatusCode::BAD_GATEWAY, "OpenBot could not be reached.")
+    plain(StatusCode::BAD_GATEWAY, "Supabots could not be reached.")
 }
 
 /// A redirect's `Location`, kept on the relay when it points at the typed address, so the window
@@ -947,7 +947,7 @@ mod tests {
         let port = rig.relay.address().port();
         for host in [
             format!("localhost:{port}"),
-            "openbot.example.com".to_owned(),
+            "supabots.example.com".to_owned(),
             format!("[::1]:{port}"),
             "127.0.0.1".to_owned(),
             format!("127.0.0.1:{}", port.wrapping_add(1)),
@@ -1030,7 +1030,7 @@ mod tests {
             "x-forwarded-host",
             "x-forwarded-proto",
         ] {
-            assert!(!headers.contains_key(gone), "{gone} reached OpenBot");
+            assert!(!headers.contains_key(gone), "{gone} reached Supabots");
         }
         assert_eq!(headers["x-request-id"], "kept-as-sent");
         assert_eq!(headers["content-type"], "application/json");
@@ -1348,7 +1348,7 @@ mod tests {
         assert_eq!(
             rig.openbot.seen().len(),
             seen,
-            "nothing more reached OpenBot"
+            "nothing more reached Supabots"
         );
         assert_eq!(
             *rig.ended.lock().unwrap(),
@@ -1577,7 +1577,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         assert!(
             rig.ended.lock().unwrap().is_empty(),
-            "the person was told OpenBot was unreachable"
+            "the person was told Supabots was unreachable"
         );
     }
 
@@ -1606,7 +1606,7 @@ mod tests {
             keep_a_connection_open(&window);
             let answered = write.send().unwrap();
             assert_eq!(answered.status(), 502, "write {sent}");
-            assert_eq!(answered.text().unwrap(), "OpenBot could not be reached.");
+            assert_eq!(answered.text().unwrap(), "Supabots could not be reached.");
             assert_eq!(rig.openbot.closed_unanswered(), sent + 1, "sent once");
         }
         assert_eq!(
@@ -1726,7 +1726,7 @@ mod tests {
         let rig = rig();
         let mut window = WebKitWindow::new();
         let arrived = window.navigate(SETUP_PAGE, &rig.relay.entry());
-        assert_eq!(arrived.body, "<!doctype html><title>OpenBot</title>");
+        assert_eq!(arrived.body, "<!doctype html><title>Supabots</title>");
         assert_eq!(arrived.status, 200);
         assert_eq!(arrived.url.as_str(), format!("{}/", rig.relay.origin()));
         let app = rig.openbot.seen_at("/");
@@ -1755,7 +1755,7 @@ mod tests {
         for from in [SETUP_PAGE, rig.relay.origin().as_str()] {
             let refused = stranger.navigate(from, &format!("{}/", rig.relay.origin()));
             assert_eq!(refused.status, 403, "from {from}");
-            assert_eq!(refused.body, "This relay is for the OpenBot window.");
+            assert_eq!(refused.body, "This relay is for the Supabots window.");
         }
         assert_eq!(rig.openbot.seen_at("/").len(), 0);
 

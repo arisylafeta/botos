@@ -138,7 +138,7 @@ describe("whether the phone app stops", () => {
     ).toEqual({ blocked: true, update: "1.1.2" });
   });
 
-  test("an app built for a company's own OpenBot ignores the floor", async () => {
+  test("an app built for a company's own Supabots ignores the floor", async () => {
     const { store } = memoryStore();
     expect(
       await refreshedFloorDecision({

@@ -45,17 +45,17 @@ pub const SIGNED_IN_HEADING: &str = "You're signed in";
 /// And its sentence. Windows may keep the browser in front of the app (`come_forward` in the
 /// app), so it says where to go next.
 pub const SIGNED_IN_PAGE: &str =
-    "Go back to the OpenBot app to keep going. You can close this tab.";
+    "Go back to the Supabots app to keep going. You can close this tab.";
 /// The heading when the sign-in was refused or was not this app's.
 pub const NOT_SIGNED_IN_HEADING: &str = "Sign-in didn't finish";
 /// And its sentence.
 pub const NOT_SIGNED_IN_PAGE: &str =
-    "Go back to the OpenBot app to try again. You can close this tab.";
+    "Go back to the Supabots app to try again. You can close this tab.";
 /// The heading when the person signed in and that OpenBot then refused the app (`access-refused`).
-pub const NOT_LET_IN_HEADING: &str = "You signed in, but OpenBot didn't let the app in";
+pub const NOT_LET_IN_HEADING: &str = "You signed in, but Supabots didn't let the app in";
 /// And its sentence: the app says the same, with the address.
 pub const NOT_LET_IN_PAGE: &str =
-    "Ask whoever runs your OpenBot to give you access, then sign in again. You can close this tab.";
+    "Ask whoever runs your Supabots to give you access, then sign in again. You can close this tab.";
 
 /// How the browser tab's page ends the sign-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -793,7 +793,7 @@ pub fn end_page(heading: &str, sentence: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <meta name=\"color-scheme\" content=\"light dark\"><title>OpenBot</title>\
+         <meta name=\"color-scheme\" content=\"light dark\"><title>Supabots</title>\
          <style>{END_PAGE_STYLE}</style></head><body><main>\
          <div class=\"orb\" aria-hidden=\"true\"></div>\
          <h1>{heading}</h1><p>{sentence}</p></main></body></html>"
@@ -933,12 +933,12 @@ mod tests {
             assert!(html.contains(&format!("<p>{sentence}</p>")), "{html}");
             if ending != Ending::NotLetIn {
                 assert!(
-                    sentence.contains("Go back to the OpenBot app"),
+                    sentence.contains("Go back to the Supabots app"),
                     "{sentence}"
                 );
             }
             assert!(!heading.contains('\u{2014}') && !sentence.contains('\u{2014}'));
-            assert!(html.contains("<title>OpenBot</title>"), "{html}");
+            assert!(html.contains("<title>Supabots</title>"), "{html}");
             assert!(html.contains("class=\"orb\""), "{html}");
             assert!(
                 html.contains("@media (prefers-color-scheme: dark)"),

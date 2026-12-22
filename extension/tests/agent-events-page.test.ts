@@ -493,7 +493,7 @@ function routedSlowly(
   return { ...fixture, entries };
 }
 
-test("OpenBot's own chat: the composer, clicked before any Thread, names none, and Send names the Thread of the run it started", async () => {
+test("Supabots' own chat: the composer, clicked before any Thread, names none, and Send names the Thread of the run it started", async () => {
   // End-to-end run 3: neither click carried a threadId at all. The capture ignored OpenBot's runtime `info` call with
   // the rest of OpenBot's own calls, so it never knew the page runs CopilotKit; and Send is the submit button of the
   // composer's form, whose submit, a millisecond after the click, closed the click's span before the run it started.
@@ -515,7 +515,7 @@ test("OpenBot's own chat: the composer, clicked before any Thread, names none, a
   ]);
 });
 
-test("OpenBot's first Send names the Thread of its run when the page routes the message first and runs it 2.18 s later, as in end-to-end run 3", async () => {
+test("Supabots' first Send names the Thread of its run when the page routes the message first and runs it 2.18 s later, as in end-to-end run 3", async () => {
   // End-to-end run 3, row 005: OpenBot's routing call took 2.06 s, the run came 2.18 s after Send, and the click had
   // left the steps a second after it (its form's submit closed its span), naming no Thread. Its run is the next one the
   // page asked for in the tab, before the person did anything else, inside the click's join.

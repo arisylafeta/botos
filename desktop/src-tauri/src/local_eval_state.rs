@@ -123,7 +123,7 @@ pub fn read(root: &Path, cli_sha256: Option<&str>) -> Option<State> {
 
 fn problem(detail: String) -> Problem {
     Problem::with(
-        "OpenBot could not save its local evaluation progress. Check that the installation folder \
+        "Supabots could not save its local evaluation progress. Check that the installation folder \
          is writable, then try again.",
         detail,
     )
@@ -143,8 +143,8 @@ pub fn begin(
 ) -> Result<State, Problem> {
     if !digest_valid(cli_sha256) {
         return Err(Problem::with(
-            "Part of OpenBot didn't pass its download check. Repair the installation.",
-            "OpenBot refused an invalid CLI digest",
+            "Part of Supabots didn't pass its download check. Repair the installation.",
+            "Supabots refused an invalid CLI digest",
         ));
     }
     let record = Record {
@@ -163,10 +163,10 @@ pub fn begin(
 /// Move to `to`, which must be the current phase or the one after it.
 pub fn advance(root: &Path, cli_sha256: &str, to: Phase) -> Result<State, Problem> {
     let current = read(root, Some(cli_sha256))
-        .ok_or_else(|| Problem::plain("OpenBot has no local evaluation progress to continue."))?;
+        .ok_or_else(|| Problem::plain("Supabots has no local evaluation progress to continue."))?;
     if to != current.phase && current.phase.next() != Some(to) {
         return Err(Problem::plain(
-            "OpenBot refused to skip or repeat a local evaluation step.",
+            "Supabots refused to skip or repeat a local evaluation step.",
         ));
     }
     let mut record = load(root).expect("read found the record");
@@ -182,9 +182,9 @@ pub fn mark_connected(root: &Path, stack: &StackId) -> Result<State, Problem> {
         .filter(|record| record.stack == stack.as_str())
         .ok_or_else(|| {
             Problem::with(
-                "OpenBot has no record of its services on this computer. Start OpenBot to set \
+                "Supabots has no record of its services on this computer. Start Supabots to set \
                  them up again.",
-                "OpenBot has no record of that backend",
+                "Supabots has no record of that backend",
             )
         })?;
     record.connected = true;

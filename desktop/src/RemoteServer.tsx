@@ -56,7 +56,7 @@ export function RemoteServer({
   return (
     <main>
       <div className="sheet connection-sheet">
-        <h1>Connect to your BotOS server</h1>
+        <h1>Connect to your Supabots server</h1>
         <form
           className="connect-to-openbot"
           noValidate
@@ -112,7 +112,7 @@ export function RemoteServer({
             disabled={checking}
             onClick={onThisComputer}
           >
-            Use BotOS on this computer instead
+            Use Supabots on this computer instead
           </button>
         </form>
       </div>

@@ -91,9 +91,9 @@ const backEndShort = location.hash === "#backend-short";
 // Cloud) that needs a newer app; one whose sign-in ended, as it always was; and the OpenBot on
 // this computer needing a newer app once Start has it running.
 const CONNECTED_PROBLEMS = {
-  "#connect-app-too-old": { said: "The OpenBot at openbot.example.com needs a newer version of this app. Update OpenBot, then connect again.", kind: "app-too-old" },
-  "#connect-app-too-old-security": { said: "This version of OpenBot has a security problem. Update to keep using it.", kind: "app-too-old-security" },
-  "#connect-session-ended": { said: "Your sign-in to openbot.example.com has ended. Sign in again to keep going.", kind: "session-ended" },
+  "#connect-app-too-old": { said: "The Supabots at supabots.example.com needs a newer version of this app. Update Supabots, then connect again.", kind: "app-too-old" },
+  "#connect-app-too-old-security": { said: "This version of Supabots has a security problem. Update to keep using it.", kind: "app-too-old-security" },
+  "#connect-session-ended": { said: "Your sign-in to supabots.example.com has ended. Sign in again to keep going.", kind: "session-ended" },
 };
 const connectedProblem = CONNECTED_PROBLEMS[location.hash];
 // The same, for a minimum raised because of a security problem.
@@ -147,20 +147,20 @@ export async function invoke(command, args) {
   fake.calls.push(command);
   if (command === "plugin:opener|open_url") fake.opened.push(args.url);
   if (connectedProblem && command === "connection")
-    return { mode: "connected", address: "https://openbot.example.com", signedIn: true };
+    return { mode: "connected", address: "https://supabots.example.com", signedIn: true };
   if (connectedProblem && command === "show_connected") throw connectedProblem;
   if ((runningTooOld || runningFails) && command === "already_running") return true;
   if (runningFails && command === "show_openbot")
-    throw { said: "Part of OpenBot needs recovery. Try starting OpenBot once more." };
+    throw { said: "Part of Supabots needs recovery. Try starting Supabots once more." };
   if (localSecurity && command === "show_openbot")
     throw {
-      said: "This version of OpenBot has a security problem. Update to keep using it.",
+      said: "This version of Supabots has a security problem. Update to keep using it.",
       detail: "the deployment's minimumClients.desktop is 1.2.0, raised for a security problem (securityMinimumClients); this app is desktop/1.1.0 and speaks v2",
       kind: "app-too-old-security",
     };
   if ((localTooOld || runningTooOld) && command === "show_openbot")
     throw {
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
       detail: "the deployment's minimumClients.desktop is 1.2.0; this app is desktop/1.1.0 and speaks v2",
       kind: "app-too-old",
     };
@@ -204,10 +204,10 @@ export async function invoke(command, args) {
     case "prepare_installation":
       if (pausing) {
         // A Mac whose own Podman OpenBot can't use: Install waits for the person's yes.
-        emit("setup:progress", { step: "pause-podman", ok: true, running: true, asks: true, detail: "Your Podman is set up in a way OpenBot can't use. OpenBot will use its own, and pause yours while OpenBot is running. Yours starts again when you quit OpenBot." });
+        emit("setup:progress", { step: "pause-podman", ok: true, running: true, asks: true, detail: "Your Podman is set up in a way Supabots can't use. Supabots will use its own, and pause yours while Supabots is running. Yours starts again when you quit Supabots." });
         return new Promise(() => {});
       }
-      emit("setup:progress", { step: "engine", ok: true, running: false, detail: "The software OpenBot runs on is ready." });
+      emit("setup:progress", { step: "engine", ok: true, running: false, detail: "The software Supabots runs on is ready." });
       return installing ? installed : new Promise((resolve) => setTimeout(() => resolve(null), 50));
     case "sign_in_to_copilotkit":
       if (slowCheck) return new Promise((resolve) => setTimeout(() => resolve({ signedIn: true }), 1500));
@@ -245,8 +245,8 @@ export async function invoke(command, args) {
     case "start_stack":
       if (launcherAhead)
         throw {
-          said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
-          detail: "OpenBot v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1",
+          said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
+          detail: "Supabots v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1",
           kind: "app-too-old",
         };
       return localTooOld ? null : new Promise(() => {});
@@ -423,31 +423,31 @@ async function measure(page: Page) {
  */
 const LONGEST_ROW_LINES: [string, boolean][] = [
   [
-    "The Docker Desktop on this computer is too old for OpenBot, so OpenBot is updating it. Windows will ask for your approval.",
+    "The Docker Desktop on this computer is too old for Supabots, so Supabots is updating it. Windows will ask for your approval.",
     true,
   ],
   [
-    "The Docker Desktop on this computer is too old for OpenBot, so OpenBot is updating it. Your Mac will ask for your password.",
+    "The Docker Desktop on this computer is too old for Supabots, so Supabots is updating it. Your Mac will ask for your password.",
     true,
   ],
   [
-    "The Docker Desktop on this computer is too old for OpenBot, so OpenBot is updating it. About 25 minutes left.",
+    "The Docker Desktop on this computer is too old for Supabots, so Supabots is updating it. About 25 minutes left.",
     false,
   ],
   [
-    "The Podman on this computer is too old for OpenBot, so OpenBot is updating it. Your Mac will ask for your password.",
+    "The Podman on this computer is too old for Supabots, so Supabots is updating it. Your Mac will ask for your password.",
     true,
   ],
   [
-    "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. OpenBot comes back when Docker is ready.",
+    "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. Supabots comes back when Docker is ready.",
     true,
   ],
   [
-    "Docker Desktop hasn't started yet. It may be waiting for you in its own window. Accept its terms or sign in there, and OpenBot carries on by itself.",
+    "Docker Desktop hasn't started yet. It may be waiting for you in its own window. Accept its terms or sign in there, and Supabots carries on by itself.",
     true,
   ],
   [
-    "Preparing this computer to run OpenBot. If a window asks to install a Windows feature OpenBot needs, allow it. Windows then asks for your approval and a restart.",
+    "Preparing this computer to run Supabots. If a window asks to install a Windows feature Supabots needs, allow it. Windows then asks for your approval and a restart.",
     true,
   ],
 ];
@@ -531,7 +531,7 @@ describe.skipIf(!asked)("a setup step's foot", () => {
           page,
           await page
             .getByRole("listitem", {
-              name: "Installing OpenBot in the background",
+              name: "Installing Supabots in the background",
             })
             .boundingBox(),
           "the background row",
@@ -691,10 +691,10 @@ describe.skipIf(!asked)(
             step: "images",
             ok: true,
             running: true,
-            detail: "Checking what OpenBot needs to download.",
+            detail: "Checking what Supabots needs to download.",
           });
           await licence
-            .getByText("Checking what OpenBot needs to download.")
+            .getByText("Checking what Supabots needs to download.")
             .waitFor();
           seen.push(await top(licence, "Accept"));
           // Downloading, with its bar and bytes.
@@ -702,7 +702,7 @@ describe.skipIf(!asked)(
             step: "images",
             ok: true,
             running: true,
-            detail: "Downloading OpenBot.",
+            detail: "Downloading Supabots.",
             downloads: {
               done: 1,
               total: 5,
@@ -720,7 +720,7 @@ describe.skipIf(!asked)(
             step: "images",
             ok: true,
             running: true,
-            detail: "Downloading OpenBot.",
+            detail: "Downloading Supabots.",
             downloads: {
               done: 3,
               total: 5,
@@ -728,7 +728,7 @@ describe.skipIf(!asked)(
               size: 1_100_000_000,
             },
           });
-          await licence.getByText(/Unpacking OpenBot/).waitFor();
+          await licence.getByText(/Unpacking Supabots/).waitFor();
           seen.push(await top(licence, "Accept"));
           // Installed, and the rest waiting for the person.
           await licence.evaluate(() =>
@@ -758,7 +758,7 @@ describe.skipIf(!asked)(
           await page.waitForTimeout(1200);
           const seen: (number | undefined)[] = [];
           // A plain line: setting up, with nothing downloading.
-          await page.getByText(/Setting up OpenBot on this computer/).waitFor();
+          await page.getByText(/Setting up Supabots on this computer/).waitFor();
           seen.push(await top(page, "Continue"));
           // Downloading the rest, with its bar and bytes.
           await page.evaluate(() => {
@@ -774,7 +774,7 @@ describe.skipIf(!asked)(
               globalThis as unknown as { __fake: { finishSetUp: () => void } }
             ).__fake.finishSetUp(),
           );
-          await page.getByText("OpenBot is installed").waitFor();
+          await page.getByText("Supabots is installed").waitFor();
           seen.push(await top(page, "Continue"));
           expect(seen.every((y) => y !== undefined && y === seen[0])).toBe(
             true,
@@ -851,14 +851,14 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
   // Windows: once the first screen listed where OpenBot runs and what this computer needs, the card
   // showed a scrollbar for a few pixels at that size. Everything on it has to show without one.
   for (const theme of ["light", "dark"] as const) {
-    test(`at 1000x760 (${theme}), everything on it shows without the card scrolling, OpenBot for Business's two ways stacked`, async () => {
+    test(`at 1000x760 (${theme}), everything on it shows without the card scrolling, Supabots for Business's two ways stacked`, async () => {
       const page = await browser.newPage({
         viewport: { width: 1000, height: 760 },
         colorScheme: theme,
       });
       try {
         await open(page);
-        await page.getByRole("heading", { name: "Set up OpenBot" }).waitFor();
+        await page.getByRole("heading", { name: "Set up Supabots" }).waitFor();
         await page.waitForTimeout(400);
         const shape = await page.evaluate(() => {
           const card = document.querySelector("main > .sheet") as HTMLElement;
@@ -902,7 +902,7 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
         expect(laid).toEqual({ stacked: true, marks: true, oneLine: true });
         // And connecting to a company's own OpenBot, by the link under the rows: the address and Connect.
         await page.getByRole("button", { name: "Connect to it" }).click();
-        await page.getByLabel("OpenBot address", { exact: true }).waitFor();
+        await page.getByLabel("Supabots address", { exact: true }).waitFor();
         await page.waitForTimeout(400);
         expect(
           await page.evaluate(() => {
@@ -927,14 +927,14 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
    * address field. Taller than the window, it scrolls in the card as any tall step does; the page
    * never does, nothing runs off the card's side, and the calendar takes the height Calendly reports.
    */
-  test("at 1000x760, OpenBot for Business shows its booker in the card, which scrolls, and no address field", async () => {
+  test("at 1000x760, Supabots for Business shows its booker in the card, which scrolls, and no address field", async () => {
     const page = await browser.newPage({
       viewport: { width: 1000, height: 760 },
     });
     try {
       await routeCalendar(page);
       await open(page);
-      await page.getByRole("heading", { name: "Set up OpenBot" }).waitFor();
+      await page.getByRole("heading", { name: "Set up Supabots" }).waitFor();
       await page.getByText("Your own cloud or on-prem.").click();
       await page.locator(".tile-option.chosen").waitFor();
       await page.getByText("We run it for you.").click();
@@ -944,7 +944,7 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
         )
         .waitFor();
       expect(
-        await page.getByLabel("OpenBot address", { exact: true }).count(),
+        await page.getByLabel("Supabots address", { exact: true }).count(),
       ).toBe(0);
       expect(
         await page
@@ -979,7 +979,7 @@ describe.skipIf(!asked)("the first screen at the window's default size", () => {
       expect(shape.frame).toBe(660);
       // The way to connect is still under the rows, and leads to the address.
       await page.getByRole("button", { name: "Connect to it" }).click();
-      await page.getByLabel("OpenBot address", { exact: true }).waitFor();
+      await page.getByLabel("Supabots address", { exact: true }).waitFor();
       expect(
         await page.locator('iframe[title="Booking calendar"]').count(),
       ).toBe(0);
@@ -1013,7 +1013,7 @@ describe.skipIf(!asked)("the first screen while its downloads run", () => {
       const page = await browser.newPage({ viewport: { width, height } });
       try {
         await open(page);
-        await page.getByRole("heading", { name: "Set up OpenBot" }).waitFor();
+        await page.getByRole("heading", { name: "Set up Supabots" }).waitFor();
         await page.waitForTimeout(400);
         // The card's bottom edge: nothing under the line moves, and the card does not shrink.
         const usage = async () => {
@@ -1065,7 +1065,7 @@ describe.skipIf(!asked)("the first screen while its downloads run", () => {
   }
 });
 
-describe.skipIf(!asked)("the AI step while OpenBot installs behind it", () => {
+describe.skipIf(!asked)("the AI step while Supabots installs behind it", () => {
   for (const [width, height] of [
     [1000, 800],
     [720, 560],
@@ -1109,7 +1109,7 @@ describe.skipIf(!asked)("the AI step while OpenBot installs behind it", () => {
             globalThis as unknown as { __fake: { finishSetUp: () => void } }
           ).__fake.finishSetUp(),
         );
-        await page.getByText("OpenBot is installed").waitFor();
+        await page.getByText("Supabots is installed").waitFor();
         expect(await measure(page)).toEqual(before);
       } finally {
         await page.close();
@@ -1122,10 +1122,10 @@ describe.skipIf(!asked)("the AI step while OpenBot installs behind it", () => {
 async function anchors(page: Page) {
   const heading = await page
     // Only the Start that updates OpenBot (`#start`) asks.
-    .getByRole("heading", { name: "Updating OpenBot" })
+    .getByRole("heading", { name: "Updating Supabots" })
     .boundingBox();
   const first = await page
-    .getByRole("listitem", { name: "Setting up OpenBot" })
+    .getByRole("listitem", { name: "Setting up Supabots" })
     .boundingBox();
   return { heading: heading?.y, first: first?.y };
 }
@@ -1137,7 +1137,7 @@ async function anchors(page: Page) {
  * the Start journey's: its download's measure sits on the journey's time line, so neither the
  * heading nor the rows move as it comes and goes.
  */
-describe.skipIf(!asked)("the Start screen while OpenBot updates", () => {
+describe.skipIf(!asked)("the Start screen while Supabots updates", () => {
   for (const [width, height] of [
     [1000, 800],
     [720, 560],
@@ -1146,7 +1146,7 @@ describe.skipIf(!asked)("the Start screen while OpenBot updates", () => {
       const page = await browser.newPage({ viewport: { width, height } });
       try {
         await open(page, "#start");
-        await page.getByRole("listitem", { name: "Opening OpenBot" }).waitFor();
+        await page.getByRole("listitem", { name: "Opening Supabots" }).waitFor();
         await page.waitForTimeout(600);
         const before = await anchors(page);
         expect(before.heading).toBeGreaterThan(0);
@@ -1236,14 +1236,14 @@ describe.skipIf(!asked)("the offer to pause the person's Podman", () => {
           .getByRole("heading", { name: "Setting up this computer" })
           .waitFor();
         const card = page.getByRole("region", {
-          name: "OpenBot needs its own Podman",
+          name: "Supabots needs its own Podman",
         });
         await card.waitFor();
         await page.waitForTimeout(400);
         const button = page.getByRole("button", { name: "Pause my Podman" });
         const box = await button.boundingBox();
         const behind = page.getByRole("listitem", {
-          name: "Installing OpenBot in the background",
+          name: "Installing Supabots in the background",
         });
         const foot = await page.locator(".step-footer").boundingBox();
         expect(box).not.toBeNull();
@@ -1434,11 +1434,11 @@ describe.skipIf(!asked)(
               };
             });
           // Setting up, then downloading the rest with its bar and bytes, then installed.
-          await page.getByText(/Setting up OpenBot on this computer/).waitFor();
+          await page.getByText(/Setting up Supabots on this computer/).waitFor();
           await page.waitForTimeout(1100);
           const plain = await read();
           expect(plain).toEqual({
-            name: "Installing OpenBot in the background",
+            name: "Installing Supabots in the background",
             cut: false,
             badge: expect.stringMatching(/^Step 3 of 4 · 4m \d+s elapsed$/),
             fits: true,
@@ -1574,7 +1574,7 @@ describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
 
         // The step's first moment: one row, setting up, and the choice already there to click.
         await page
-          .getByRole("listitem", { name: "Setting up OpenBot" })
+          .getByRole("listitem", { name: "Setting up Supabots" })
           .waitFor();
         const first = await where();
         expect(await rows()).toBe(1);
@@ -1588,7 +1588,7 @@ describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
             globalThis as unknown as { __fake: { finishSetUp: () => void } }
           ).__fake.finishSetUp(),
         );
-        await page.getByRole("listitem", { name: "Opening OpenBot" }).waitFor();
+        await page.getByRole("listitem", { name: "Opening Supabots" }).waitFor();
         await page.waitForTimeout(600);
         expect(await rows()).toBe(4);
         await keep("last-row");
@@ -1648,7 +1648,7 @@ describe.skipIf(!asked)("Finishing setup when a step stops", () => {
           path: `${shots}/finishing-setup-stopped-${process.env.OPENBOT_APP_ENGINE ?? "chromium"}.png`,
         });
       const connect = await page
-        .getByRole("listitem", { name: "Connecting OpenBot" })
+        .getByRole("listitem", { name: "Connecting Supabots" })
         .textContent();
       expect(connect).toContain("copy the logs below");
       const copy = page.getByRole("button", { name: "Copy logs", exact: true });
@@ -1661,7 +1661,7 @@ describe.skipIf(!asked)("Finishing setup when a step stops", () => {
       // In the window as it opens, under the row that names it: nothing to scroll to.
       const [row, button] = await Promise.all([
         page
-          .getByRole("listitem", { name: "Connecting OpenBot" })
+          .getByRole("listitem", { name: "Connecting Supabots" })
           .boundingBox(),
         copy.boundingBox(),
       ]);
@@ -1686,11 +1686,11 @@ describe.skipIf(!asked)("an update this computer has no room for", () => {
   const cases = [
     {
       hash: "#update-short",
-      said: "This computer has 7.4 GB of free space on drive C:, and OpenBot needs about 13 GB to update. Free up some space, then Retry.",
+      said: "This computer has 7.4 GB of free space on drive C:, and Supabots needs about 13 GB to update. Free up some space, then Retry.",
     },
     {
       hash: "#backend-short",
-      said: "This Mac has 8.2 GB of free space, and OpenBot needs about 13 GB to update. Free up some space, then Retry.",
+      said: "This Mac has 8.2 GB of free space, and Supabots needs about 13 GB to update. Free up some space, then Retry.",
     },
   ];
   for (const { hash, said } of cases)
@@ -1752,7 +1752,7 @@ describe.skipIf(!asked)("an update this computer has no room for", () => {
             };
           });
           expect(seen).toEqual({
-            heading: "OpenBot needs more free space to update",
+            heading: "Supabots needs more free space to update",
             lede: said,
             retries: 1,
             retryUnderSentence: true,
@@ -1775,7 +1775,7 @@ describe.skipIf(!asked)("an update this computer has no room for", () => {
 /** Opens a relaunch whose Start updates OpenBot, at its last step, OpenBot opening. */
 async function toStart(page: Page) {
   await open(page, "#start");
-  await page.getByRole("listitem", { name: "Opening OpenBot" }).waitFor();
+  await page.getByRole("listitem", { name: "Opening Supabots" }).waitFor();
   await page.waitForTimeout(600);
 }
 
@@ -1808,8 +1808,8 @@ describe.skipIf(!asked)("the Start screen's words and card", () => {
         card: document.querySelector(".journey-time")?.textContent ?? "",
       }));
       // This Start updates OpenBot, and its heading says so.
-      expect(said.heading).toBe("Updating OpenBot (Self-Contained)");
-      expect(said.lede).toBe("OpenBot is getting ready and opens by itself.");
+      expect(said.heading).toBe("Updating Supabots (Self-Contained)");
+      expect(said.lede).toBe("Supabots is getting ready and opens by itself.");
       expect(said.lede).not.toMatch(/minute|second|hour/i);
       expect(said.card).toMatch(/left/);
     } finally {
@@ -1845,7 +1845,7 @@ describe.skipIf(!asked)("the Start screen's words and card", () => {
           return {
             card: card?.height ?? 0,
             row: document
-              .querySelector('[aria-label="Setting up OpenBot"]')
+              .querySelector('[aria-label="Setting up Supabots"]')
               ?.getBoundingClientRect().top,
             // The padding above what it says, and under the bar.
             above: (words?.top ?? 0) - (card?.top ?? 0),
@@ -1939,7 +1939,7 @@ describe.skipIf(!asked)("the Start screen's words and card", () => {
         return card();
       };
       const starting = await handOff(
-        "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. OpenBot comes back when Docker is ready.",
+        "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. Supabots comes back when Docker is ready.",
       );
       const waiting = await handOff(
         "Docker Desktop hasn't started yet. It may be waiting for you. Accept its terms there.",
@@ -2000,7 +2000,7 @@ describe.skipIf(!asked)("the Start screen's words and card", () => {
  * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of each, taken before anything is asserted.
  */
 const DOCKER_STARTING =
-  "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. OpenBot comes back when Docker is ready.";
+  "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. Supabots comes back when Docker is ready.";
 
 /** The update screen as a person sees it: its words, and where the progress and the note sit. */
 function updateScreen(page: Page) {
@@ -2025,7 +2025,7 @@ function updateScreen(page: Page) {
       sheetBox: box(sheet),
       journey: box(journey),
       journeyHeight: journey?.getBoundingClientRect().height ?? 0,
-      rows: box(document.querySelector('[aria-label="Opening OpenBot"]')),
+      rows: box(document.querySelector('[aria-label="Opening Supabots"]')),
       scrolls: sheet.scrollHeight - sheet.clientHeight,
       page: document.documentElement.scrollHeight,
       window: window.innerHeight,
@@ -2054,7 +2054,7 @@ function expectWholeUnderProgress(
 }
 
 describe.skipIf(!asked)(
-  "the Start screen that updates OpenBot says why",
+  "the Start screen that updates Supabots says why",
   () => {
     for (const scheme of ["light", "dark"] as const) {
       test(`in ${scheme}, at 1000x760, it says it runs on this computer under the progress, whole and without a scroll`, async () => {
@@ -2082,11 +2082,11 @@ describe.skipIf(!asked)(
             });
 
           const seen = await updateScreen(page);
-          expect(seen.heading).toBe("Updating OpenBot (Self-Contained)");
+          expect(seen.heading).toBe("Updating Supabots (Self-Contained)");
           expect(seen.note).toContain("Everything runs on this computer");
-          expect(seen.note).toContain("This OpenBot is self-contained.");
+          expect(seen.note).toContain("This Supabots is self-contained.");
           expect(seen.said).toBe(true);
-          expect(seen.note).toContain("OpenBot for Business");
+          expect(seen.note).toContain("Supabots for Business");
           expect(seen.note).not.toMatch(/—/);
           // Nothing to click to go on: its one link opens a page, and the update carries on.
           expect(seen.buttons).toBe(0);
@@ -2110,10 +2110,10 @@ describe.skipIf(!asked)(
             });
           const handingOff = await updateScreen(page);
           expect(handingOff.journeyHeight).toBe(seen.journeyHeight + 44);
-          expect(handingOff.heading).toBe("Updating OpenBot (Self-Contained)");
+          expect(handingOff.heading).toBe("Updating Supabots (Self-Contained)");
           expect(handingOff.note).toContain("Everything runs on this computer");
           expect(handingOff.said).toBe(false);
-          expect(handingOff.note).toContain("OpenBot for Business");
+          expect(handingOff.note).toContain("Supabots for Business");
           expect(handingOff.link).toBe("https://open.bot/business");
           expectWholeUnderProgress(handingOff);
 
@@ -2144,7 +2144,7 @@ describe.skipIf(!asked)(
             await page.evaluate(
               () => document.querySelector("main h1")?.textContent,
             ),
-          ).toBe("Updating OpenBot (Self-Contained)");
+          ).toBe("Updating Supabots (Self-Contained)");
         } finally {
           await page.close();
         }
@@ -2171,13 +2171,13 @@ describe.skipIf(!asked)(
           .getByRole("button", { name: "Install", exact: true })
           .click();
         await page
-          .getByRole("heading", { name: "Your OpenBot account" })
+          .getByRole("heading", { name: "Your Supabots account" })
           .waitFor();
         const text = await page.evaluate(
           () =>
             (document.querySelector("main > .sheet") as HTMLElement).innerText,
         );
-        expect(text).toContain("Checking your OpenBot account");
+        expect(text).toContain("Checking your Supabots account");
         expect(text).not.toMatch(
           /license key|traffic data|Self-contained|sign in/i,
         );
@@ -2206,7 +2206,7 @@ describe.skipIf(!asked)(
           .getByRole("heading", { name: "Accept the license agreement" })
           .waitFor();
         const row = page.getByRole("listitem", {
-          name: "Installing OpenBot in the background",
+          name: "Installing Supabots in the background",
         });
         await page.getByText(/The rest of the install starts/).waitFor();
         const said = (await row.textContent()) ?? "";
@@ -2228,7 +2228,7 @@ describe.skipIf(!asked)(
  * OpenBot that fails to show, for comparison. With `OPENBOT_SHOTS_DIR` set, each is
  * saved there in light and dark, at the window's default size.
  */
-describe.skipIf(!asked)("an OpenBot this app is too old for", () => {
+describe.skipIf(!asked)("an Supabots this app is too old for", () => {
   const shots = process.env.OPENBOT_SHOTS_DIR;
   const states: {
     name: string;
@@ -2241,65 +2241,65 @@ describe.skipIf(!asked)("an OpenBot this app is too old for", () => {
     {
       name: "connected-app-too-old",
       at: "#connect-app-too-old",
-      said: "needs a newer version of this app. Update OpenBot, then connect again.",
+      said: "needs a newer version of this app. Update Supabots, then connect again.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "connected-app-too-old-with-offer",
       at: "?offer#connect-app-too-old",
-      said: "needs a newer version of this app. Update OpenBot, then connect again.",
+      said: "needs a newer version of this app. Update Supabots, then connect again.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "connected-app-too-old-security",
       at: "#connect-app-too-old-security",
-      said: "This version of OpenBot has a security problem. Update to keep using it.",
+      said: "This version of Supabots has a security problem. Update to keep using it.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "local-app-too-old-security",
       at: "#local-app-too-old-security",
-      said: "This version of OpenBot has a security problem. Update to keep using it.",
+      said: "This version of Supabots has a security problem. Update to keep using it.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "local-app-too-old",
       at: "#local-app-too-old",
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
       way: { role: "button", name: "Update and restart" },
-      heading: "Update OpenBot",
+      heading: "Update Supabots",
     },
     // Found running by a launch that did not start it: the same screen as when Start finds it.
     {
       // Start refused: the release on this computer needs a newer launcher contract (launcherApi).
       name: "local-launcher-ahead",
       at: "#local-launcher-ahead",
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "local-launcher-ahead-with-offer",
       at: "?offer#local-launcher-ahead",
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
       way: { role: "button", name: "Update and restart" },
     },
     {
       name: "local-app-too-old-found-running",
       at: "?offer#local-app-too-old-running",
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
       way: { role: "button", name: "Update and restart" },
-      heading: "Update OpenBot",
+      heading: "Update Supabots",
     },
     {
       name: "existing-found-running-fails",
       at: "#local-running-fails",
-      said: "Part of OpenBot needs recovery. Try starting OpenBot once more.",
+      said: "Part of Supabots needs recovery. Try starting Supabots once more.",
       way: { role: "button", name: "Install" },
     },
     {
       name: "existing-session-ended",
       at: "#connect-session-ended",
-      said: "Your sign-in to openbot.example.com has ended.",
+      said: "Your sign-in to supabots.example.com has ended.",
       way: { role: "button", name: "Sign in again" },
     },
   ];
@@ -2360,9 +2360,9 @@ describe.skipIf(!asked)("an OpenBot this app is too old for", () => {
                 ),
               }));
               expect(screen.heading).toBe(state.heading);
-              expect(screen.buttons).not.toContain("Start OpenBot");
-              expect(screen.buttons).toContain("Show OpenBot");
-              expect(screen.buttons).toContain("Stop OpenBot");
+              expect(screen.buttons).not.toContain("Start Supabots");
+              expect(screen.buttons).toContain("Show Supabots");
+              expect(screen.buttons).toContain("Stop Supabots");
             }
             // One Update and restart: the offer at the top stands back while the card says why.
             if (state.way.name === "Update and restart")
@@ -2404,12 +2404,12 @@ describe.skipIf(!asked)("an OpenBot this app is too old for", () => {
     {
       name: "connected-app-too-old-internal",
       at: "?internal#connect-app-too-old",
-      said: "needs a newer version of this app. Update OpenBot, then connect again.",
+      said: "needs a newer version of this app. Update Supabots, then connect again.",
     },
     {
       name: "local-app-too-old-internal",
       at: "?internal#local-app-too-old",
-      said: "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+      said: "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
     },
   ]) {
     test(`${state.name}: "doesn't update itself" is in the notice, in the notice's type`, async () => {
@@ -2515,7 +2515,7 @@ describe.skipIf(!asked)("the Status window after Stop", () => {
                 className: buttons[0]?.className,
               };
             };
-            return { app: part("App"), services: part("OpenBot's services") };
+            return { app: part("App"), services: part("Supabots' services") };
           });
           expect(seen.app.said).toEqual(["Start"]);
           expect(seen.services.said).toEqual(["Start"]);
@@ -2563,7 +2563,7 @@ describe.skipIf(!asked)(
     const servicesRow = (page: Page) =>
       page.evaluate(() => {
         const section = document.querySelector(
-          `section[aria-label="OpenBot's services"]`,
+          `section[aria-label="Supabots' services"]`,
         );
         return {
           state: section?.querySelector(".status-state")?.textContent ?? null,
@@ -2574,7 +2574,7 @@ describe.skipIf(!asked)(
       });
 
     for (const colorScheme of ["light", "dark"] as const) {
-      test(`while OpenBot updates, the App row says Updating and nothing offers Start (${colorScheme})`, async () => {
+      test(`while Supabots updates, the App row says Updating and nothing offers Start (${colorScheme})`, async () => {
         const page = await browser.newPage({
           viewport: { width: 640, height: 720 },
           colorScheme,

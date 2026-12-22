@@ -1881,12 +1881,12 @@ mod tests {
             ("Access is denied.", Some(C::PermissionDenied)),
             ("failed to register layer: write /usr/lib/x: no space left on device", Some(C::InsufficientResources)),
             ("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", Some(C::EngineUnavailable)),
-            ("Part of OpenBot stopped during startup.", None),
+            ("Part of Supabots stopped during startup.", None),
         ] {
             assert_eq!(class_of_text(text), class, "{text}");
         }
         assert_eq!(
-            class_of_row(S::Services, "Part of OpenBot stopped during startup."),
+            class_of_row(S::Services, "Part of Supabots stopped during startup."),
             C::Unknown
         );
         assert_eq!(

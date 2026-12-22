@@ -74,44 +74,44 @@ impl Kind {
     /// The sentence for the person. `host` is the OpenBot's, as they typed it.
     pub fn said(self, host: &str) -> String {
         match self {
-            Kind::AddressInvalid => "That isn't an address OpenBot can connect to. Use one that \
-                                     starts with https://, such as https://openbot.example.com."
+            Kind::AddressInvalid => "That isn't an address Supabots can connect to. Use one that \
+                                     starts with https://, such as https://supabots.example.com."
                 .into(),
             Kind::Unreachable => format!(
-                "OpenBot couldn't reach {host}. Check the address and your network, then try again."
+                "Supabots couldn't reach {host}. Check the address and your network, then try again."
             ),
             Kind::NotOpenBot => format!(
-                "There's no OpenBot at {host}. Check the address with whoever runs your OpenBot."
+                "There's no Supabots at {host}. Check the address with whoever runs your Supabots."
             ),
             Kind::SinglePerson => format!(
-                "The OpenBot at {host} is set up for one person on its own computer, so the app \
+                "The Supabots at {host} is set up for one person on its own computer, so the app \
                  can't connect to it."
             ),
             Kind::TooOld => format!(
-                "The OpenBot at {host} is on a release this app can't connect to yet. Ask whoever \
-                 runs it to update OpenBot, or open it in your browser."
+                "The Supabots at {host} is on a release this app can't connect to yet. Ask whoever \
+                 runs it to update Supabots, or open it in your browser."
             ),
             Kind::AppTooOld => format!(
-                "The OpenBot at {host} needs a newer version of this app. Update OpenBot, then \
+                "The Supabots at {host} needs a newer version of this app. Update Supabots, then \
                  connect again."
             ),
             Kind::AppTooOldSecurity => crate::client_version::SECURITY_UPDATE.into(),
             Kind::SignInCancelled => "Sign-in didn't finish. Try again when you're ready.".into(),
             Kind::SignInFailed => format!(
-                "OpenBot couldn't sign you in at {host}. Try again, or ask whoever runs your OpenBot."
+                "Supabots couldn't sign you in at {host}. Try again, or ask whoever runs your Supabots."
             ),
             Kind::AccessRefused => format!(
-                "You signed in, but the OpenBot at {host} didn't let this app in. Ask whoever runs \
+                "You signed in, but the Supabots at {host} didn't let this app in. Ask whoever runs \
                  it to give you access, then sign in again."
             ),
             Kind::SessionEnded => {
                 format!("Your sign-in to {host} has ended. Sign in again to keep going.")
             }
             Kind::CredentialStore => if cfg!(windows) {
-                "OpenBot couldn't save your sign-in on this computer. Check Windows Credential \
+                "Supabots couldn't save your sign-in on this computer. Check Windows Credential \
                  Manager, then try again."
             } else {
-                "OpenBot couldn't save your sign-in on this computer. Unlock your keychain, then \
+                "Supabots couldn't save your sign-in on this computer. Unlock your keychain, then \
                  try again."
             }
             .into(),
@@ -207,48 +207,48 @@ mod tests {
     /// The window reads `kind` beside the sentence, and the sentences are the agreed ones.
     #[test]
     fn a_problem_carries_its_kind_and_the_agreed_sentence() {
-        let problem = Kind::Unreachable.problem("openbot.example.com", "connection refused");
+        let problem = Kind::Unreachable.problem("supabots.example.com", "connection refused");
         let sent = serde_json::to_value(&problem).unwrap();
         assert_eq!(sent["kind"], "unreachable");
         assert_eq!(
             sent["said"],
-            "OpenBot couldn't reach openbot.example.com. Check the address and your network, then try again."
+            "Supabots couldn't reach supabots.example.com. Check the address and your network, then try again."
         );
         assert_eq!(sent["detail"], "connection refused");
         assert_eq!(kind_of(&problem), Some(Kind::Unreachable));
         // A problem from anywhere else carries none, and reads as it always did.
-        let plain = serde_json::to_value(Problem::plain("OpenBot has stopped.")).unwrap();
+        let plain = serde_json::to_value(Problem::plain("Supabots has stopped.")).unwrap();
         assert!(plain.get("kind").is_none());
         assert_eq!(
-            Kind::SessionEnded.said("openbot.example.com"),
-            "Your sign-in to openbot.example.com has ended. Sign in again to keep going."
+            Kind::SessionEnded.said("supabots.example.com"),
+            "Your sign-in to supabots.example.com has ended. Sign in again to keep going."
         );
         assert_eq!(
             Kind::TooOld.said("127.0.0.1:4000"),
-            "The OpenBot at 127.0.0.1:4000 is on a release this app can't connect to yet. Ask whoever runs it to update OpenBot, or open it in your browser."
+            "The Supabots at 127.0.0.1:4000 is on a release this app can't connect to yet. Ask whoever runs it to update Supabots, or open it in your browser."
         );
         // This app too old for that OpenBot, as every OpenBot app says it (`shared/client-version.ts`).
         assert_eq!(
-            Kind::AppTooOld.said("openbot.example.com"),
-            "The OpenBot at openbot.example.com needs a newer version of this app. Update OpenBot, then connect again."
+            Kind::AppTooOld.said("supabots.example.com"),
+            "The Supabots at supabots.example.com needs a newer version of this app. Update Supabots, then connect again."
         );
         assert_eq!(
-            Kind::AppTooOldSecurity.said("openbot.example.com"),
-            "This version of OpenBot has a security problem. Update to keep using it."
+            Kind::AppTooOldSecurity.said("supabots.example.com"),
+            "This version of Supabots has a security problem. Update to keep using it."
         );
-        let insecure = Kind::AppTooOldSecurity.problem("openbot.example.com", "security");
+        let insecure = Kind::AppTooOldSecurity.problem("supabots.example.com", "security");
         assert_eq!(kind_of(&insecure), Some(Kind::AppTooOldSecurity));
         assert_eq!(
             serde_json::to_value(&insecure).unwrap()["kind"],
             "app-too-old-security"
         );
-        let too_old = Kind::AppTooOld.problem("openbot.example.com", "minimum 1.2.0");
+        let too_old = Kind::AppTooOld.problem("supabots.example.com", "minimum 1.2.0");
         assert_eq!(kind_of(&too_old), Some(Kind::AppTooOld));
         assert_eq!(
             serde_json::to_value(&too_old).unwrap()["kind"],
             "app-too-old"
         );
-        let refused = Kind::AccessRefused.problem("openbot.example.com", "answered 403");
+        let refused = Kind::AccessRefused.problem("supabots.example.com", "answered 403");
         assert_eq!(kind_of(&refused), Some(Kind::AccessRefused));
         assert_eq!(
             serde_json::to_value(&refused).unwrap()["kind"],
@@ -256,15 +256,15 @@ mod tests {
         );
         assert_eq!(
             refused.said,
-            "You signed in, but the OpenBot at openbot.example.com didn't let this app in. Ask whoever runs it to give you access, then sign in again."
+            "You signed in, but the Supabots at supabots.example.com didn't let this app in. Ask whoever runs it to give you access, then sign in again."
         );
     }
 
     #[test]
     fn the_host_is_named_with_its_port_when_it_has_one() {
         assert_eq!(
-            host_of("https://openbot.example.com"),
-            "openbot.example.com"
+            host_of("https://supabots.example.com"),
+            "supabots.example.com"
         );
         assert_eq!(host_of("http://127.0.0.1:4000"), "127.0.0.1:4000");
         assert_eq!(host_of("http://[::1]:4000"), "[::1]:4000");

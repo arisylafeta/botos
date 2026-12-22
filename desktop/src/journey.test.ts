@@ -158,7 +158,7 @@ test("a Start's legs make one journey, weighed by how long each takes", () => {
   const where = journey(legs);
   expect(where.fraction).toBeGreaterThan(60 / 85);
   expect(where.fraction).toBeLessThan(1);
-  expect(where.said).toBe("Checking OpenBot's settings");
+  expect(where.said).toBe("Checking Supabots' settings");
   expect(leftSaid(where.left)).toBe("Less than a minute left");
   const first = journey([
     { plan: WAIT, state: "now", at: position(WAIT, [], 0) },
@@ -268,16 +268,16 @@ function windowsD(second: number): {
   if (opening) {
     const detail =
       second < 6
-        ? "Updating OpenBot. Your Bots, sign-ins and data stay as they are."
+        ? "Updating Supabots. Your Bots, sign-ins and data stay as they are."
         : second < 12
-          ? "Stopping OpenBot."
+          ? "Stopping Supabots."
           : second < 24
             ? "Backing up your data."
             : second < 76
               ? "Downloading the update."
               : second < 78
                 ? "Installing the update."
-                : "Starting OpenBot.";
+                : "Starting Supabots.";
     open.push({ step: "release", ok: true, running: true, detail });
   }
   if (second >= 28 && second < 76)
@@ -354,7 +354,7 @@ test("over Windows D's update, the bar follows the time each part takes and the 
   const said = [...new Set(seen.map((moment) => moment.said))];
   expect(said).toContain("Getting the update ready");
   expect(said).toContain("Downloading the update");
-  expect(said).toContain("Starting the updated OpenBot");
+  expect(said).toContain("Starting the updated Supabots");
   expect(said.join(" ")).not.toMatch(/back ?end|Podman|engine/i);
 });
 
@@ -444,9 +444,9 @@ test("a Quit says what it is doing, moves its bar, and says the time left", () =
     clock = ticked.clock;
     seen.push(ticked);
   }
-  expect(seen[0]?.said).toBe("Closing OpenBot's apps");
+  expect(seen[0]?.said).toBe("Closing Supabots' apps");
   expect(seen[0]?.left).toBe(28);
-  expect(seen[20]?.said).toBe("Closing OpenBot's services");
+  expect(seen[20]?.said).toBe("Closing Supabots' services");
   for (let second = 1; second < seen.length; second += 1)
     expect(seen[second]?.fraction).toBeGreaterThan(
       seen[second - 1]?.fraction ?? 1,
@@ -492,14 +492,14 @@ function windowsG(
       startedAt: start + 60_000,
       detail:
         second < 66
-          ? "Stopping OpenBot."
+          ? "Stopping Supabots."
           : second < 80
             ? "Backing up your data."
             : second < unpacked
               ? "Downloading the update."
               : second < unpacked + 2
                 ? "Installing the update."
-                : "Starting OpenBot.",
+                : "Starting Supabots.",
     });
   if (second >= 80 && second < unpacked) {
     const bytes = Math.min(size, (second - 80) * 12_500_000);

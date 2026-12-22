@@ -597,7 +597,7 @@ mod tests {
             6144,
             60,
             Some(Path::new(
-                r"C:\Users\Administrator\OpenBot\openbot-engine\machine.tar.zst",
+                r"C:\Users\Administrator\Supabots\openbot-engine\machine.tar.zst",
             )),
             || Ok(false),
             || {},

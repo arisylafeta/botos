@@ -128,8 +128,8 @@ impl StepLine {
 pub fn preparing_machine_line(os: &str) -> StepLine {
     if os == "windows" {
         StepLine::elsewhere(
-            "Preparing this computer to run OpenBot. If a window asks to install a Windows \
-             feature OpenBot needs, allow it. Windows then asks for your approval and a restart.",
+            "Preparing this computer to run Supabots. If a window asks to install a Windows \
+             feature Supabots needs, allow it. Windows then asks for your approval and a restart.",
         )
         .logged(
             "Preparing the engine machine (podman machine init). If Windows Subsystem for Linux \
@@ -138,7 +138,7 @@ pub fn preparing_machine_line(os: &str) -> StepLine {
         )
     } else {
         StepLine::here(
-            "Preparing this computer to run OpenBot. This takes a few minutes the first time.",
+            "Preparing this computer to run Supabots. This takes a few minutes the first time.",
         )
         .logged("Preparing the engine machine (podman machine init).")
     }
@@ -146,19 +146,19 @@ pub fn preparing_machine_line(os: &str) -> StepLine {
 
 /// Starting that machine (`podman machine start`): at install, and on a start after a restart.
 pub fn starting_machine_line() -> StepLine {
-    StepLine::here("Starting the software OpenBot runs on.")
+    StepLine::here("Starting the software Supabots runs on.")
         .logged("Starting the engine machine (podman machine start).")
 }
 
 /// Waiting for the engine to answer once its machine is up.
 pub fn checking_engine_line() -> StepLine {
-    StepLine::here("Checking that the software OpenBot runs on is ready.")
+    StepLine::here("Checking that the software Supabots runs on is ready.")
         .logged("Waiting for the engine to answer.")
 }
 
 /// The engine answers: what the row says once it is done.
 pub fn engine_ready_line() -> StepLine {
-    StepLine::here("The software OpenBot runs on is ready.")
+    StepLine::here("The software Supabots runs on is ready.")
         .logged("The container engine is answering.")
 }
 
@@ -871,8 +871,8 @@ fn detect_among_with(
             responding: false,
             engine_socket: None,
             detail: format!(
-                "podman answers on {theirs}, a machine of the person's own that OpenBot does not \
-                 run on; OpenBot uses its own machine, {}, instead.",
+                "podman answers on {theirs}, a machine of the person's own that Supabots does not \
+                 run on; Supabots uses its own machine, {}, instead.",
                 crate::acquire::MACHINE
             ),
         };
@@ -1525,8 +1525,8 @@ pub mod local_api {
     pub fn host_loopback_config() -> String {
         let address = super::ROOTLESS_HOST_LOOPBACK;
         format!(
-            "# Written by OpenBot Desktop: lets its containers reach services this machine runs on\n\
-             # 127.0.0.1, such as OpenBot's backend, at {address}.\n\
+            "# Written by Supabots Desktop: lets its containers reach services this machine runs on\n\
+             # 127.0.0.1, such as Supabots' backend, at {address}.\n\
              [engine]\n\
              network_cmd_options = [\"allow_host_loopback=true\", {{append=true}}]\n\
              \n\
@@ -1570,7 +1570,7 @@ pub mod local_api {
 
     fn problem(detail: impl Into<String>) -> Problem {
         Problem::with(
-            "OpenBot could not prepare its container API. Try again.",
+            "Supabots could not prepare its container API. Try again.",
             detail,
         )
     }

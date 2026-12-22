@@ -838,9 +838,9 @@ fn run_with_progress(
     });
     let output = output.map_err(|error| {
         Problem::with(
-            "OpenBot couldn't download what it needs. Check your internet connection, then try \
+            "Supabots couldn't download what it needs. Check your internet connection, then try \
              again.",
-            format!("could not pull the images OpenBot needs: {error}"),
+            format!("could not pull the images Supabots needs: {error}"),
         )
     })?;
     if output.status.success() {

@@ -130,7 +130,7 @@ pub fn resolve_version(root: &Path) -> Result<String, String> {
                 }
             }
             let body = deployment::get(&latest_url(&policy))
-                .map_err(|error| format!("could not find the latest OpenBot release: {error}"))?;
+                .map_err(|error| format!("could not find the latest Supabots release: {error}"))?;
             release_tag(&body)
         },
         launcher_api(),
@@ -235,7 +235,7 @@ pub fn start_problem_with(
     match release_launcher_api(root, &installed.version, get) {
         Ok(needs) if !starts(needs, speaks) => Some(crate::client_version::local_app_too_old(
             format!(
-                "OpenBot {} needs launcherApi {needs}; this app is {own} and speaks launcherApi {speaks}",
+                "Supabots {} needs launcherApi {needs}; this app is {own} and speaks launcherApi {speaks}",
                 installed.version
             ),
         )),
@@ -314,13 +314,13 @@ fn resolve_version_with(
                     Ok(needs) if starts(needs, speaks) => Ok(chosen),
                     Ok(needs) => {
                         log::warn!(
-                            "[download] OpenBot {chosen} needs launcherApi {needs} and this app speaks {speaks}: laying out this app's own {own}, and offering the app's update"
+                            "[download] Supabots {chosen} needs launcherApi {needs} and this app speaks {speaks}: laying out this app's own {own}, and offering the app's update"
                         );
                         Ok(own.to_string())
                     }
                     Err(error) => {
                         log::warn!(
-                            "[download] could not tell which launcher contract OpenBot {chosen} needs ({error}): laying out this app's own {own}"
+                            "[download] could not tell which launcher contract Supabots {chosen} needs ({error}): laying out this app's own {own}"
                         );
                         Ok(own.to_string())
                     }
@@ -352,9 +352,9 @@ fn release_tag(body: &[u8]) -> Result<String, String> {
     }
 
     let release: Release = serde_json::from_slice(body)
-        .map_err(|error| format!("the latest OpenBot release is not readable: {error}"))?;
+        .map_err(|error| format!("the latest Supabots release is not readable: {error}"))?;
     if release.tag_name.trim().is_empty() {
-        return Err("the latest OpenBot release has no version tag".into());
+        return Err("the latest Supabots release has no version tag".into());
     }
     Ok(release.tag_name)
 }
@@ -521,11 +521,11 @@ mod tests {
         assert_eq!(problem.kind, Some(crate::client_version::APP_TOO_OLD));
         assert_eq!(
             problem.said,
-            "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going."
+            "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going."
         );
         assert!(
             problem.detail.as_deref().is_some_and(|detail| detail
-                .contains("OpenBot v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1")),
+                .contains("Supabots v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1")),
             "{problem:?}"
         );
         // Never moved back: Start has no upgrade to make, and the release is as it was laid out.
@@ -750,7 +750,7 @@ mod tests {
     #[test]
     fn githubs_exact_tag_is_used_instead_of_the_release_title() {
         assert_eq!(
-            release_tag(br#"{"name":"OpenBot September release","tag_name":"v0.0.9"}"#).unwrap(),
+            release_tag(br#"{"name":"Supabots September release","tag_name":"v0.0.9"}"#).unwrap(),
             "v0.0.9"
         );
     }

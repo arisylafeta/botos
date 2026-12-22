@@ -229,7 +229,7 @@ pub fn host_manifest(path_to_exe: &Path) -> Value {
 pub fn host_manifest_with(path_to_exe: &Path, store: &StoreIds) -> Value {
     json!({
         "name": host_name(),
-        "description": "OpenBot Desktop: lets the Recorder find this computer's OpenBot",
+        "description": "Supabots Desktop: lets the Recorder find this computer's Supabots",
         "path": path_to_exe.to_string_lossy(),
         "type": "stdio",
         "allowed_origins": allowed_origins_with(store),
@@ -391,7 +391,7 @@ fn stable_host_path_with(
                 Ok(appimage.to_path_buf())
             } else if exe.starts_with("/tmp/.mount_") {
                 Err(Problem::plain(
-                    "Run OpenBot Desktop from its AppImage file to let the Recorder find it.",
+                    "Run Supabots Desktop from its AppImage file to let the Recorder find it.",
                 ))
             } else {
                 Ok(current_exe.to_path_buf())
@@ -407,7 +407,7 @@ fn stable_host_path_with(
             .and_then(|(on, from)| untranslocated(current_exe, &on, &from))
             .filter(|original| !original.starts_with("/Volumes"))
             .ok_or_else(|| {
-                Problem::plain("Move OpenBot Desktop to Applications to let the Recorder find it.")
+                Problem::plain("Move Supabots Desktop to Applications to let the Recorder find it.")
             }),
         Os::Mac | Os::Windows => Ok(current_exe.to_path_buf()),
     }
@@ -425,7 +425,7 @@ fn write_manifest(
     }
     writer.write_file(path, &contents).map_err(|error| {
         Problem::with(
-            "OpenBot Desktop could not set up the Recorder.",
+            "Supabots Desktop could not set up the Recorder.",
             format!("{}: {error}", path.display()),
         )
     })
@@ -446,7 +446,7 @@ pub fn install(
             for argv in registry_commands(browser, &manifest) {
                 writer.run(&argv).map_err(|error| {
                     Problem::with(
-                        "OpenBot Desktop could not set up the Recorder.",
+                        "Supabots Desktop could not set up the Recorder.",
                         format!("{}: {error}", argv.join(" ")),
                     )
                 })?;
@@ -622,7 +622,7 @@ mod tests {
             manifest,
             serde_json::json!({
                 "name": "ai.copilotkit.openbot.recorder",
-                "description": "OpenBot Desktop: lets the Recorder find this computer's OpenBot",
+                "description": "Supabots Desktop: lets the Recorder find this computer's Supabots",
                 "path": "/Applications/OpenBot.app/Contents/MacOS/openbot",
                 "type": "stdio",
                 "allowed_origins": shared_origins(),
@@ -986,7 +986,7 @@ mod tests {
         );
         assert_eq!(
             got.unwrap_err().said,
-            "Move OpenBot Desktop to Applications to let the Recorder find it."
+            "Move Supabots Desktop to Applications to let the Recorder find it."
         );
     }
 
@@ -1027,7 +1027,7 @@ mod tests {
             stable_host_path_with(Os::Mac, &exe, None, mounted("/Volumes/OpenBot/OpenBot.app"))
                 .unwrap_err()
                 .said,
-            "Move OpenBot Desktop to Applications to let the Recorder find it."
+            "Move Supabots Desktop to Applications to let the Recorder find it."
         );
         // A mount that is not this app's, or none at all, is never guessed through.
         for unrelated in [
@@ -1053,7 +1053,7 @@ mod tests {
     fn installed_paths_are_returned_unchanged() {
         let mac = Path::new("/Applications/OpenBot.app/Contents/MacOS/openbot-desktop");
         assert_eq!(stable_host_path(Os::Mac, mac, None).unwrap(), mac);
-        let windows = Path::new("C:\\Program Files\\OpenBot\\openbot-desktop.exe");
+        let windows = Path::new("C:\\Program Files\\Supabots\\openbot-desktop.exe");
         assert_eq!(
             stable_host_path(Os::Windows, windows, None).unwrap(),
             windows
@@ -1144,7 +1144,7 @@ mod tests {
         };
         // No browser is there yet: each key is written anyway, so one installed later finds the host.
         let mut writer = Recording::default();
-        let exe = Path::new("C:\\Program Files\\OpenBot\\openbot-desktop.exe");
+        let exe = Path::new("C:\\Program Files\\Supabots\\openbot-desktop.exe");
         let written = install(exe, dirs, Os::Windows, &mut writer).unwrap();
         let manifest = local
             .join("OpenBot")
@@ -1303,7 +1303,7 @@ mod tests {
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("hook-test-{system}-{}", std::process::id()))
-            .join("O'Brien [OpenBot]");
+            .join("O'Brien [Supabots]");
         let runtime = base.join("cli-bundle").join("runtime");
         std::fs::create_dir_all(&runtime).unwrap();
         let source = base.join("waiter.rs");

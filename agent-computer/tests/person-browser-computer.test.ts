@@ -576,7 +576,7 @@ describe("a person's browser on a computer that is not its own", () => {
     ).toBe(200);
   }, 30_000);
 
-  test("on OpenBot Desktop's computer, which runs people's browsers and no Bot, a Bot is refused", async () => {
+  test("on Supabots Desktop's computer, which runs people's browsers and no Bot, a Bot is refused", async () => {
     const desktop = await startComputer("people-only", {
       OPENBOT_RECORDER_DIR: FIXTURE,
       COMPUTER_PEOPLE_ONLY: "on",

@@ -155,7 +155,7 @@ mod tests {
             let window = CreateWindowExW(
                 Default::default(),
                 w!("OpenBotKeyMenuTest"),
-                w!("OpenBot"),
+                w!("Supabots"),
                 WS_OVERLAPPEDWINDOW,
                 100,
                 100,
@@ -276,7 +276,7 @@ mod tests {
         );
         assert!(
             !ours_menu_mode,
-            "a lone Alt put OpenBot's window into menu mode"
+            "a lone Alt put Supabots' window into menu mode"
         );
         assert!(
             ours_answered,

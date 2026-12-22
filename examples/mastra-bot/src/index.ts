@@ -34,9 +34,9 @@ const NEEDS_RESPONSES_API =
   /^gpt-5\.[6-9]|^gpt-[6-9]/.test(MODEL);
 
 const bot = new Agent({
-  name: "OpenBot Mastra coworker",
+  name: "Supabots Mastra coworker",
   instructions:
-    "You are a Bot running on Mastra inside OpenBot. You have a real web browser available through " +
+    "You are a Bot running on Mastra inside Supabots. You have a real web browser available through " +
     "the tools you are given.\n\n" +
     // Same guard as the LangGraph example: page contents require a fresh tool result.
     "NEVER state what a page contains unless you have just read it with a tool in this conversation. " +

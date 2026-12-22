@@ -189,10 +189,16 @@ test("reads a subtitle OpenBot wrote under earlier names the way it writes it no
   expect(withCurrentFrameworkNames("Errands. Powered by LangGraph.")).toBe(
     "Errands. Powered by LangChain.",
   );
+  expect(
+    withCurrentFrameworkNames("Everyday life. Powered by OpenBot."),
+  ).toBe("Everyday life. Powered by Supabots.");
+  expect(withCurrentFrameworkNames("Powered by OpenBot")).toBe(
+    "Powered by Supabots",
+  );
   // Already current, a Bot that runs here, or the person's own words: left as they are.
   for (const title of [
     langchain,
-    "Everyday life. Powered by OpenBot.",
+    "Everyday life. Powered by Supabots.",
     "Everyday life.",
     "Errands. Powered by LangChain.",
     "I like LangGraph for research.",
