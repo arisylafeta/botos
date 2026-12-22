@@ -154,7 +154,7 @@ export function NewBotSheet({
     >
       <SheetContent
         className={cn(
-          "gap-0 overflow-hidden bg-sidebar! data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[560px]",
+          "gap-0 overflow-hidden data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[560px]",
           // A float (L4): the 22px radius, a hairline and the float shadow, 8px in from the edges.
           "data-[variant=inset]:rounded-[22px] border-[color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:border-white/[0.07]",
           "shadow-[0_18px_48px_rgb(15_23_42/0.14)] dark:shadow-[0_24px_60px_rgb(0_0_0/0.45)]",
