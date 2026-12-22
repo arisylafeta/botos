@@ -581,6 +581,10 @@ export function createV2SkillRoutes(deps: V2Deps) {
     } else if (rawEntryId.startsWith("directory:")) {
       target = "directory";
       entryId = rawEntryId.slice("directory:".length).trim();
+    } else if (rawEntryId.includes(":")) {
+      return problem(c, 400, "Unknown directory entry prefix.", {
+        code: "invalid_request",
+      });
     } else {
       entryId = rawEntryId;
       const inCatalogue = (plugins.data.catalogue ?? []).some(

@@ -1,8 +1,9 @@
 /**
- * Curated Official Skill Marketplace catalog & packs.
+ * Curated Skill Marketplace catalog & packs.
  *
- * Pure instructions only: every entry links to a live-verified official GitHub skill directory
- * and is static-scanned in CI (`shared/skill-scanner.test.ts`) with zero blocks and zero warnings.
+ * Pure instructions only: concise Supabots adaptations linking to live-verified upstream GitHub
+ * skill repositories, static-scanned in CI (`shared/skill-scanner.test.ts`) with zero blocks and
+ * zero warnings.
  */
 
 export const SKILL_MARKETPLACE_CATEGORIES = [
@@ -139,7 +140,7 @@ export const SKILL_MARKETPLACE_SKILLS: readonly SkillMarketplaceEntry[] = [
     icon: "database",
     accentColor: "#3ECF8E",
     packId: "supabase-stack",
-    author: "Supabase",
+    author: "Supabots (adapted from Supabase)",
     githubUrl: `${SUPABASE_SKILLS_BASE_URL}/supabase-postgres-best-practices`,
     recommendedTools: ["web_search"],
     instructions: `# Supabase Postgres Best Practices
@@ -170,7 +171,7 @@ When designing, reviewing, or optimizing PostgreSQL schemas and queries on Supab
     icon: "layers",
     accentColor: "#3ECF8E",
     packId: "supabase-stack",
-    author: "Supabase",
+    author: "Supabots (adapted from Supabase)",
     githubUrl: `${SUPABASE_SKILLS_BASE_URL}/supabase`,
     recommendedTools: ["web_search"],
     instructions: `# Supabase Platform Guide
@@ -199,7 +200,7 @@ When building or troubleshooting applications on Supabase:
     icon: "palette",
     accentColor: "#D97757",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/frontend-design`,
     instructions: `# Frontend Design
 
@@ -226,7 +227,7 @@ When designing or building web interfaces, components, or landing pages:
     icon: "plug",
     accentColor: "#8B5CF6",
     packId: "anthropic-mcp-api",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/mcp-builder`,
     recommendedTools: ["web_search"],
     instructions: `# MCP Server Builder
@@ -255,7 +256,7 @@ When designing or implementing a Model Context Protocol (MCP) server:
     icon: "compass",
     accentColor: "#FF4522",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/brand-guidelines`,
     instructions: `# Brand Guidelines
 
@@ -280,7 +281,7 @@ When styling documents, presentations, web pages, or marketing assets to match a
     icon: "sparkles",
     accentColor: "#F59E0B",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/canvas-design`,
     recommendedTools: ["generate_image"],
     instructions: `# Canvas & Visual Design
@@ -305,7 +306,7 @@ When creating visual compositions, posters, editorial graphics, or structured ar
     icon: "file-text",
     accentColor: "#D97757",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/doc-coauthoring`,
     instructions: `# Doc Co-Authoring
 
@@ -330,7 +331,7 @@ When collaborating with a user to write a proposal, RFC, product spec, or strate
     icon: "megaphone",
     accentColor: "#2563EB",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/internal-comms`,
     instructions: `# Internal Communications
 
@@ -353,7 +354,7 @@ When drafting status updates, all-hands notes, leadership memos, incident recaps
     icon: "file-text",
     accentColor: "#D97757",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/pdf`,
     instructions: `# PDF Document Workflows
 
@@ -378,7 +379,7 @@ When reading, analyzing, transforming, or generating PDF documents:
     icon: "file-text",
     accentColor: "#2563EB",
     packId: "anthropic-craft-docs",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/docx`,
     instructions: `# Word Document (.docx) Craft
 
@@ -402,7 +403,7 @@ When creating, editing, or reviewing Microsoft Word (.docx) documents:
     icon: "code",
     accentColor: "#8B5CF6",
     packId: "anthropic-mcp-api",
-    author: "Anthropic",
+    author: "Supabots (adapted from Anthropic)",
     githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/claude-api`,
     recommendedTools: ["web_search"],
     instructions: `# Claude API Engineering
@@ -432,7 +433,7 @@ When building or reviewing applications that integrate with the Claude Messages 
     icon: "code",
     accentColor: "#18181B",
     packId: "vercel-frontend-ship",
-    author: "Vercel Labs",
+    author: "Supabots (adapted from Vercel Labs)",
     githubUrl: `${VERCEL_SKILLS_BASE_URL}/react-best-practices`,
     instructions: `# React & Next.js Best Practices
 
@@ -459,7 +460,7 @@ When writing or reviewing React and Next.js applications, prioritize optimizatio
     icon: "compass",
     accentColor: "#2563EB",
     packId: "vercel-frontend-ship",
-    author: "Vercel Labs",
+    author: "Supabots (adapted from Vercel Labs)",
     githubUrl: `${VERCEL_SKILLS_BASE_URL}/web-design-guidelines`,
     recommendedTools: ["web_fetch"],
     instructions: `# Web Design & Accessibility Audit
@@ -485,7 +486,7 @@ When auditing or refining a web UI for usability, accessibility, and craft:
     icon: "rocket",
     accentColor: "#18181B",
     packId: "vercel-frontend-ship",
-    author: "Vercel Labs",
+    author: "Supabots (adapted from Vercel Labs)",
     githubUrl: `${VERCEL_SKILLS_BASE_URL}/deploy-to-vercel`,
     instructions: `# Deploy to Vercel
 
@@ -510,7 +511,7 @@ When preparing or shipping an application to Vercel:
     icon: "layers",
     accentColor: "#8B5CF6",
     packId: "vercel-frontend-ship",
-    author: "Vercel Labs",
+    author: "Supabots (adapted from Vercel Labs)",
     githubUrl: `${VERCEL_SKILLS_BASE_URL}/composition-patterns`,
     instructions: `# React Composition Patterns
 
@@ -534,7 +535,7 @@ When designing reusable React components or refactoring overgrown prop APIs:
     icon: "gauge",
     accentColor: "#F59E0B",
     packId: "vercel-frontend-ship",
-    author: "Vercel Labs",
+    author: "Supabots (adapted from Vercel Labs)",
     githubUrl: `${VERCEL_SKILLS_BASE_URL}/vercel-optimize`,
     recommendedTools: ["web_fetch"],
     instructions: `# Web Performance & Core Web Vitals

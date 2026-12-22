@@ -444,6 +444,22 @@ describe("API v2 app-directory catalogue: / directory: prefix handling", () => {
       400,
       "invalid_request",
     );
+    await assertProblem(
+      await call("POST", "/apps", {
+        from: "directory",
+        directoryEntryId: "foo:bar",
+      }),
+      400,
+      "invalid_request",
+    );
+    await assertProblem(
+      await call("POST", "/apps", {
+        from: "directory",
+        directoryEntryId: "catalogue :notion",
+      }),
+      400,
+      "invalid_request",
+    );
 
     expect(calls.filter((c) => c.method === "POST")).toEqual([]);
   });
