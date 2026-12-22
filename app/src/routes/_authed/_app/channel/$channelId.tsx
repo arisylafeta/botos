@@ -44,8 +44,7 @@ const chatSearchSchema = z.object({
   details: z.boolean().optional(),
 });
 
-const HEADING_ENTRANCE_SECONDS = 0.18;
-const HEADING_ENTRANCE_OFFSET = "translateY(4px)";
+const HEADING_ENTRANCE_SECONDS = 0.14;
 
 /**
  * Shared detail pane width for the live screen view. A glimpse, not a place to read the page: it shows that the Bot is
@@ -213,17 +212,9 @@ function RouteComponent() {
           <ChannelAvatar participantIds={named?.agentIds ?? []} size={32} />
         </motion.div>
         <motion.span
-          animate={
-            prefersReducedMotion
-              ? { opacity: 1 }
-              : { opacity: 1, transform: "translateY(0px)" }
-          }
+          animate={{ opacity: 1 }}
           className="min-w-0 truncate font-medium text-sm tracking-[-0.01em]"
-          initial={
-            prefersReducedMotion
-              ? { opacity: 0 }
-              : { opacity: 0, transform: HEADING_ENTRANCE_OFFSET }
-          }
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
           key={`name:${named?.name ?? channelId}`}
           transition={{
             duration: HEADING_ENTRANCE_SECONDS,
