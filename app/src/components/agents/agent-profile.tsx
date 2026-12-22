@@ -114,7 +114,7 @@ export function AgentProfile({
   }
   if (agent.error || !agent.data) {
     return (
-      <div className="w-full p-6">
+      <div className="flex w-full flex-col gap-5 p-6">
         <InlineError
           className="mt-0"
           onRetry={() => void agent.refetch()}
@@ -122,6 +122,7 @@ export function AgentProfile({
         >
           Couldn't load this Bot.
         </InlineError>
+        {footer ? <div className="pt-2">{footer}</div> : null}
       </div>
     );
   }

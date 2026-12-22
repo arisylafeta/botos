@@ -9,6 +9,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { memo, useState } from "react";
+import { DeleteBotDialog } from "@/components/channels/delete-bot-dialog";
 import { DeleteConversationDialog } from "@/components/channels/delete-conversation-dialog";
 import { RenameConversationDialog } from "@/components/channels/rename-conversation-dialog";
 import {
@@ -51,6 +52,7 @@ export const Channel = memo(function Channel({
   lastMessageAt,
   pinned,
   canRename,
+  canDeleteBot = false,
   unread,
   busy,
   emphasis,
@@ -69,6 +71,8 @@ export const Channel = memo(function Channel({
   pinned: boolean;
   /** Whether this person started the conversation, and so may rename it. The server's answer. */
   canRename: boolean;
+  /** Whether this person may delete the Bot this direct row represents. */
+  canDeleteBot?: boolean;
   unread: boolean;
   busy: boolean;
   emphasis: MessageListEmphasis;
@@ -83,6 +87,8 @@ export const Channel = memo(function Channel({
       (params as { channelId?: string }).channelId === channelId,
   });
   const isGroup = participantIds.length > 1;
+  const botId = !isGroup ? participantIds[0] : undefined;
+  const deletesBot = Boolean(botId && canDeleteBot);
   const setPinned = useMutation(setChannelPinnedMutationOptions(queryClient));
   const { isHidden, setHidden } = useHiddenChannels();
   const hidden = isHidden(channelId);
@@ -149,7 +155,11 @@ export const Channel = memo(function Channel({
             onClick={() => setConfirming(true)}
           >
             <IconTrash />
-            Delete conversation…
+            {deletesBot
+              ? "Delete Bot…"
+              : isGroup
+                ? "Delete group…"
+                : "Delete conversation…"}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -167,14 +177,25 @@ export const Channel = memo(function Channel({
           title={chosenName ?? ""}
         />
       ) : null}
-      <DeleteConversationDialog
-        channelId={channelId}
-        // Away first when this row's channel is the one on screen.
-        leave={isOpen ? () => navigate({ to: "/" }) : undefined}
-        onOpenChange={setConfirming}
-        open={confirming}
-        title={title}
-      />
+      {deletesBot && botId ? (
+        <DeleteBotDialog
+          agentId={botId}
+          // Away first when this Bot's channel is the one on screen.
+          leave={isOpen ? () => navigate({ to: "/" }) : undefined}
+          name={name}
+          onOpenChange={setConfirming}
+          open={confirming}
+        />
+      ) : (
+        <DeleteConversationDialog
+          channelId={channelId}
+          // Away first when this row's channel is the one on screen.
+          leave={isOpen ? () => navigate({ to: "/" }) : undefined}
+          onOpenChange={setConfirming}
+          open={confirming}
+          title={title}
+        />
+      )}
     </>
   );
 });
