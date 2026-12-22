@@ -583,7 +583,7 @@ mod tests {
         });
         assert_eq!(
             problem.said,
-            "OpenBot stopped before pausing your Podman. Start again when you're ready."
+            "Supabots stopped before pausing your Podman. Start again when you're ready."
         );
     }
 
@@ -648,12 +648,12 @@ mod tests {
             OURS,
             &mut |_| Ok(()),
             &mut |_| {},
-            &mut || panic!("OpenBot's machine is not started while theirs runs"),
+            &mut || panic!("Supabots' machine is not started while theirs runs"),
         )
         .unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot couldn't pause your Podman. Try again."
+            "Supabots couldn't pause your Podman. Try again."
         );
         assert!(!has_paused(&record));
         let _ = std::fs::remove_dir_all(root);

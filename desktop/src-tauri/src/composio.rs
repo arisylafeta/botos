@@ -602,7 +602,7 @@ mod tests {
             })
         });
         let rendered = serde_json::to_string(&failed.err().unwrap()).unwrap();
-        assert!(rendered.contains("OpenBot couldn't connect your apps."));
+        assert!(rendered.contains("Supabots couldn't connect your apps."));
         assert!(!rendered.contains("synthetic-"));
         assert!(!root.join(HANDOFF).exists());
 

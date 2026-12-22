@@ -102,7 +102,7 @@ fn keep<R: tauri::Runtime>(
         .and_then(|dir| choice::write(&dir, chosen).map_err(|error| error.to_string()));
     written.map_err(|detail| {
         Problem::with(
-            "OpenBot couldn't save your choice on this computer. Try again.",
+            "Supabots couldn't save your choice on this computer. Try again.",
             detail,
         )
     })
@@ -312,7 +312,7 @@ pub async fn cancel_connect<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
 #[tauri::command]
 pub async fn show_connected<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), Problem> {
     let asked = std::time::Instant::now();
-    log::info!("[connect] asked to show the connected OpenBot");
+    log::info!("[connect] asked to show the connected Supabots");
     let shown = blocking(move || show_connected_now(&app)).await;
     openbot_desktop_lib::logging::outcome("connect show", asked, &shown);
     shown
@@ -340,7 +340,7 @@ pub async fn use_this_computer<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> R
         chosen.mode = choice::Mode::Local;
         chosen.organization_id = None;
         keep(&app, &chosen)?;
-        log::info!("[connect] the choice is OpenBot on this computer");
+        log::info!("[connect] the choice is Supabots on this computer");
         crate::refresh_menus(&app);
         crate::show_setup(app).map_err(Problem::from)
     })
@@ -384,12 +384,12 @@ pub fn set_organization_now<R: tauri::Runtime>(
 ) -> Result<(), String> {
     if let Some(id) = &organization_id {
         if !choice::valid_organization(id) {
-            return Err("That isn't an organization OpenBot knows.".into());
+            return Err("That isn't an organization Supabots knows.".into());
         }
     }
     let mut chosen = chosen(app);
     if chosen.connected_to().is_none() {
-        return Err("OpenBot isn't connected to an address.".into());
+        return Err("Supabots isn't connected to an address.".into());
     }
     chosen.organization_id = organization_id;
     keep(app, &chosen).map_err(|problem| problem.said)?;
@@ -405,7 +405,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, Problem> {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|error| Problem::with("OpenBot couldn't do that. Try again.", error.to_string()))
+        .map_err(|error| Problem::with("Supabots couldn't do that. Try again.", error.to_string()))
         .and_then(|done| done)
 }
 
@@ -474,7 +474,7 @@ fn show_connected_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<()
     let chosen = chosen(app);
     let Some(address) = chosen.connected_to() else {
         return Err(Problem::plain(
-            "OpenBot isn't connected to an address. Choose where OpenBot runs.",
+            "Supabots isn't connected to an address. Choose where Supabots runs.",
         ));
     };
     let metadata = address::probe(address)?;
@@ -505,7 +505,7 @@ fn show<R: tauri::Runtime>(
     })
     .map_err(|detail| {
         Problem::with(
-            "OpenBot couldn't open its connection on this computer. Try again.",
+            "Supabots couldn't open its connection on this computer. Try again.",
             detail,
         )
     })?;
@@ -517,23 +517,23 @@ fn show<R: tauri::Runtime>(
     // rest, exactly as for an OpenBot this computer runs.
     crate::trust_owned_app(app, &origin);
     crate::refresh_menus(app);
-    log::info!("[connect] showing the OpenBot at {host}");
+    log::info!("[connect] showing the Supabots at {host}");
     // First to the relay's entry, which gives the window this run's cookie and sends it on.
     navigate(app, &entry)?;
-    crate::bring_to_front(app, "OpenBot is showing");
+    crate::bring_to_front(app, "Supabots is showing");
     Ok(())
 }
 
 fn navigate<R: tauri::Runtime>(app: &tauri::AppHandle<R>, to: &str) -> Result<(), Problem> {
     let window = app
         .get_webview_window("main")
-        .ok_or("the OpenBot window is not there to show it in")?;
+        .ok_or("the Supabots window is not there to show it in")?;
     let destination: tauri::Url = to
         .parse()
-        .map_err(|_| Problem::plain("OpenBot could not navigate to its app."))?;
+        .map_err(|_| Problem::plain("Supabots could not navigate to its app."))?;
     window
         .navigate(destination)
-        .map_err(|_| Problem::plain("OpenBot could not navigate to its app."))
+        .map_err(|_| Problem::plain("Supabots could not navigate to its app."))
 }
 
 /// Stop the relay, if one runs. The sign-in is left as it is.
@@ -619,12 +619,12 @@ fn stop_local_first<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(), 
     if !running {
         return Ok(());
     }
-    log::info!("[connect] stopping OpenBot on this computer first");
+    log::info!("[connect] stopping Supabots on this computer first");
     crate::stop_everything(app, &root)
         .into_result()
         .map_err(|detail| {
             Problem::with(
-                "OpenBot on this computer couldn't finish stopping, so the app didn't connect. \
+                "Supabots on this computer couldn't finish stopping, so the app didn't connect. \
                  Try again.",
                 detail,
             )
@@ -654,7 +654,7 @@ pub fn show_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
     let _ = window.show();
     let _ = window.unminimize();
-    crate::focus(&window, "OpenBot is showing");
+    crate::focus(&window, "Supabots is showing");
 }
 
 /// What `status` answers OpenBot's page while connected: the app's own version, build and log
@@ -669,7 +669,7 @@ pub fn quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         attempt.cancel();
     }
     stop_relay(app);
-    log::info!("[quit] connected to an OpenBot that runs elsewhere; nothing to stop here");
+    log::info!("[quit] connected to an Supabots that runs elsewhere; nothing to stop here");
 }
 
 /// Sign Out in the tray and the window menu.

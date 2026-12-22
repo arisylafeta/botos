@@ -574,7 +574,7 @@ mod dpapi_tests {
             .expect_err("an existing unreadable DPAPI blob is not absence");
         assert_eq!(
             problem.said,
-            "OpenBot could not read your sign-in details from this computer's protected storage."
+            "Supabots could not read your sign-in details from this computer's protected storage."
         );
         let detail = problem.detail.as_deref().unwrap_or_default();
         assert!(
@@ -681,7 +681,7 @@ fn write_secret_file_with(
         })
         .map_err(|error| {
             Problem::with(
-                "OpenBot could not save your sign-in details on this computer.",
+                "Supabots could not save your sign-in details on this computer.",
                 format!("{}: {error}", path.display()),
             )
         });
@@ -696,14 +696,14 @@ fn reject_unsafe_final(path: &Path) -> Result<(), Problem> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.file_type().is_file() => {
             Err(Problem::with(
-                "OpenBot could not save your sign-in details on this computer.",
+                "Supabots could not save your sign-in details on this computer.",
                 format!("{}: credential path is not a regular file", path.display()),
             ))
         }
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(Problem::with(
-            "OpenBot could not save your sign-in details on this computer.",
+            "Supabots could not save your sign-in details on this computer.",
             format!("{}: {error}", path.display()),
         )),
     }
@@ -719,7 +719,7 @@ fn recall_secret_file(path: &Path) -> Result<Option<String>, Problem> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.file_type().is_file() => {
             return Err(Problem::with(
-                "OpenBot could not read your saved sign-in details on this computer.",
+                "Supabots could not read your saved sign-in details on this computer.",
                 format!("{}: credential path is not a regular file", path.display()),
             ));
         }
@@ -727,7 +727,7 @@ fn recall_secret_file(path: &Path) -> Result<Option<String>, Problem> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
             return Err(Problem::with(
-                "OpenBot could not read your saved sign-in details on this computer.",
+                "Supabots could not read your saved sign-in details on this computer.",
                 format!("{}: {error}", path.display()),
             ));
         }
@@ -741,14 +741,14 @@ fn recall_secret_file(path: &Path) -> Result<Option<String>, Problem> {
     }
     let mut file = options.open(path).map_err(|error| {
         Problem::with(
-            "OpenBot could not read your saved sign-in details on this computer.",
+            "Supabots could not read your saved sign-in details on this computer.",
             format!("{}: {error}", path.display()),
         )
     })?;
     let mut value = String::new();
     file.read_to_string(&mut value).map_err(|error| {
         Problem::with(
-            "OpenBot could not read your saved sign-in details on this computer.",
+            "Supabots could not read your saved sign-in details on this computer.",
             format!("{}: {error}", path.display()),
         )
     })?;
@@ -765,7 +765,7 @@ fn remove_secret_file(path: &Path) -> Result<(), Problem> {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(Problem::with(
-            "OpenBot could not remove a saved credential on this computer.",
+            "Supabots could not remove a saved credential on this computer.",
             format!("{}: {error}", path.display()),
         )),
     }
@@ -809,7 +809,7 @@ pub(crate) fn vault_dir(root: &Path) -> Result<PathBuf, Problem> {
     };
     prepare().map_err(|error| {
         Problem::with(
-            "OpenBot could not access the place it keeps your sign-in details.",
+            "Supabots could not access the place it keeps your sign-in details.",
             format!("{}: {error}", dir.display()),
         )
     })?;
@@ -846,7 +846,7 @@ fn owner_only(path: &Path) -> Result<(), Problem> {
     let mode = if path.is_dir() { 0o700 } else { 0o600 };
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).map_err(|error| {
         Problem::with(
-            "OpenBot could not make your saved sign-in details private to your account.",
+            "Supabots could not make your saved sign-in details private to your account.",
             format!("{}: {error}", path.display()),
         )
     })
@@ -1003,7 +1003,7 @@ mod file_store_tests {
 
         assert_eq!(
             problem.said,
-            "OpenBot could not read your saved sign-in details on this computer."
+            "Supabots could not read your saved sign-in details on this computer."
         );
         let detail = problem.detail.unwrap();
         assert!(detail.contains(path.to_string_lossy().as_ref()), "{detail}");
@@ -1418,7 +1418,7 @@ mod cache_tests {
             super::ReadPolicy::NoUi,
         )
         .expect_err("no_ui Start/Ask must report unreadable .env input");
-        assert_eq!(no_ui.said, "OpenBot could not read its settings.");
+        assert_eq!(no_ui.said, "Supabots could not read its settings.");
         assert!(
             no_ui
                 .detail
@@ -1436,7 +1436,7 @@ mod cache_tests {
         let cache = std::sync::Mutex::new(BTreeMap::new());
         let attempts = std::sync::Mutex::new(0);
         let denied = Problem::with(
-            "OpenBot needs permission to read saved credentials for this action.",
+            "Supabots needs permission to read saved credentials for this action.",
             "interaction refused",
         );
 

@@ -693,7 +693,7 @@ mod tests {
         f.prepared(None);
         let problem = require_with(&f.root, Some(&None), |_| Ok(())).unwrap_err();
         assert!(
-            format!("{problem:?}").contains("before OpenBot ran its server in a container"),
+            format!("{problem:?}").contains("before Supabots ran its server in a container"),
             "{problem:?}"
         );
     }
@@ -781,12 +781,12 @@ mod tests {
             write_record(
                 &config,
                 "last-launched-root.json",
-                &PathBuf::from(r"\\?\C:\Users\Administrator\OpenBot"),
+                &PathBuf::from(r"\\?\C:\Users\Administrator\Supabots"),
             )
             .unwrap();
             assert_eq!(
                 selected_root(&config),
-                Some(PathBuf::from(r"C:\Users\Administrator\OpenBot"))
+                Some(PathBuf::from(r"C:\Users\Administrator\Supabots"))
             );
         }
     }

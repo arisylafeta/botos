@@ -102,7 +102,7 @@ test("a kept server that doesn't answer shows its address and why, and this comp
   expect(navigated).not.toHaveBeenCalled();
 
   await userEvent.click(
-    view.getByRole("button", { name: "Use BotOS on this computer instead" }),
+    view.getByRole("button", { name: "Use Supabots on this computer instead" }),
   );
   expect(localStorage.getItem(REMOTE_SERVER_KEY)).toBe(THIS_COMPUTER);
   await waitFor(() => expect(invokeCalls).toContain("connection"));
@@ -119,7 +119,7 @@ test("asked from Settings to choose where it runs, a kept server waits on the sc
       ? { kind: "choose", message: null }
       : null;
   const view = render(<App />);
-  expect(await view.findByText("Connect to your BotOS server")).toBeTruthy();
+  expect(await view.findByText("Connect to your Supabots server")).toBeTruthy();
   expect(navigated).not.toHaveBeenCalled();
 });
 

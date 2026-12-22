@@ -947,7 +947,7 @@ mod tests {
         let port = rig.relay.address().port();
         for host in [
             format!("localhost:{port}"),
-            "openbot.example.com".to_owned(),
+            "supabots.example.com".to_owned(),
             format!("[::1]:{port}"),
             "127.0.0.1".to_owned(),
             format!("127.0.0.1:{}", port.wrapping_add(1)),
@@ -1030,7 +1030,7 @@ mod tests {
             "x-forwarded-host",
             "x-forwarded-proto",
         ] {
-            assert!(!headers.contains_key(gone), "{gone} reached OpenBot");
+            assert!(!headers.contains_key(gone), "{gone} reached Supabots");
         }
         assert_eq!(headers["x-request-id"], "kept-as-sent");
         assert_eq!(headers["content-type"], "application/json");
@@ -1348,7 +1348,7 @@ mod tests {
         assert_eq!(
             rig.openbot.seen().len(),
             seen,
-            "nothing more reached OpenBot"
+            "nothing more reached Supabots"
         );
         assert_eq!(
             *rig.ended.lock().unwrap(),
@@ -1577,7 +1577,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         assert!(
             rig.ended.lock().unwrap().is_empty(),
-            "the person was told OpenBot was unreachable"
+            "the person was told Supabots was unreachable"
         );
     }
 
@@ -1606,7 +1606,7 @@ mod tests {
             keep_a_connection_open(&window);
             let answered = write.send().unwrap();
             assert_eq!(answered.status(), 502, "write {sent}");
-            assert_eq!(answered.text().unwrap(), "OpenBot could not be reached.");
+            assert_eq!(answered.text().unwrap(), "Supabots could not be reached.");
             assert_eq!(rig.openbot.closed_unanswered(), sent + 1, "sent once");
         }
         assert_eq!(
@@ -1726,7 +1726,7 @@ mod tests {
         let rig = rig();
         let mut window = WebKitWindow::new();
         let arrived = window.navigate(SETUP_PAGE, &rig.relay.entry());
-        assert_eq!(arrived.body, "<!doctype html><title>OpenBot</title>");
+        assert_eq!(arrived.body, "<!doctype html><title>Supabots</title>");
         assert_eq!(arrived.status, 200);
         assert_eq!(arrived.url.as_str(), format!("{}/", rig.relay.origin()));
         let app = rig.openbot.seen_at("/");
@@ -1755,7 +1755,7 @@ mod tests {
         for from in [SETUP_PAGE, rig.relay.origin().as_str()] {
             let refused = stranger.navigate(from, &format!("{}/", rig.relay.origin()));
             assert_eq!(refused.status, 403, "from {from}");
-            assert_eq!(refused.body, "This relay is for the OpenBot window.");
+            assert_eq!(refused.body, "This relay is for the Supabots window.");
         }
         assert_eq!(rig.openbot.seen_at("/").len(), 0);
 

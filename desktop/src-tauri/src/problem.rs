@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn a_taken_port_says_so_in_words_somebody_can_act_on() {
         let said = said_about("Bind for 0.0.0.0:4202 failed: port is already allocated");
-        assert!(said.contains("port OpenBot needs"), "{said}");
+        assert!(said.contains("port Supabots needs"), "{said}");
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
     /// disk had stopped writing, and nothing on it said the disk was full.
     const FULL_MAC_CARD: &str = "Image ghcr.io/copilotkit/openbot@sha256:479cccd42fc8942c98c7f326b065ca53cfd58f91d78fd1d5a2680b684e1a5f70: write /var/lib/desktop-containerd/daemon/io.containerd.metadata.v1.bolt/meta.db: input/output error
 Error response from daemon: write /var/lib/desktop-containerd/daemon/io.containerd.metadata.v1.bolt/meta.db: input/output error
-putting back: OpenBot could not put its database back.
+putting back: Supabots could not put its database back.
 Postgres did not start on its own: time=\"2026-11-17T13:46:50-08:00\" level=warning msg=\"The \\\"OPENAI_API_KEY\\\" variable is not set. Defaulting to a blank string.\"
 unable to get image 'pgvector/pgvector:pg17': Error response from daemon: rpc error: code = Unknown desc = blob sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f expected at /var/lib/desktop-containerd/daemon/io.containerd.content.v1.content/blobs/sha256/cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f: open /var/lib/desktop-containerd/daemon/io.containerd.content.v1.content/blobs/sha256/cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f: input/output error";
 
@@ -382,7 +382,7 @@ unable to get image 'pgvector/pgvector:pg17': Error response from daemon: rpc er
 
         // The card itself: its sentence, and above the raw output, the line that says what to do.
         let card = Problem::with(
-            "OpenBot couldn't update or put the version it had back. Choose Retry to try putting it \
+            "Supabots couldn't update or put the version it had back. Choose Retry to try putting it \
              back again.",
             FULL_MAC_CARD,
         );
@@ -411,7 +411,7 @@ unable to get image 'pgvector/pgvector:pg17': Error response from daemon: rpc er
         );
         assert_eq!(disk_full("dial tcp: i/o timeout", "macos", false), None);
         assert_eq!(
-            Problem::with("OpenBot couldn't start.", "exit 1")
+            Problem::with("Supabots couldn't start.", "exit 1")
                 .explained("macos", false)
                 .cause(),
             None

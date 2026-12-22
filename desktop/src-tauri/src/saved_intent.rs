@@ -753,7 +753,7 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert_eq!(problem.said, "OpenBot could not write its settings.");
+        assert_eq!(problem.said, "Supabots could not write its settings.");
         assert_eq!(
             SavedIntent::read(&root).model,
             Some(ModelIntent::ClaudePlan)

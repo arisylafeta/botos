@@ -1951,7 +1951,7 @@ def login_chatgpt(*, store_path=None, host="localhost", port=1455, callback_path
 
         let again = callback_on(relay, "ac.again", &state).unwrap();
         assert!(
-            again.contains("OpenBot already has this sign-in"),
+            again.contains("Supabots already has this sign-in"),
             "{again}"
         );
         assert!(
@@ -2008,7 +2008,7 @@ def login_chatgpt(*, store_path=None, host="localhost", port=1455, callback_path
              ERR_CONNECTION_REFUSED and the person concludes the sign-in failed",
         );
         assert!(late.starts_with("HTTP/1.1 200"), "{late}");
-        assert!(late.contains("OpenBot is signed in to ChatGPT"), "{late}");
+        assert!(late.contains("Supabots is signed in to ChatGPT"), "{late}");
         assert!(
             !late.contains("ac.second"),
             "the page must never echo a code"

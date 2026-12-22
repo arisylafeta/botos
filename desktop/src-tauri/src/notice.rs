@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn only_a_launch_for_a_notices_link_passes_the_foreground_on() {
         let args = |rest: &[&str]| {
-            std::iter::once("C:\\OpenBot\\OpenBot.exe")
+            std::iter::once("C:\\Supabots\\Supabots.exe")
                 .chain(rest.iter().copied())
                 .map(String::from)
                 .collect::<Vec<_>>()
@@ -329,7 +329,7 @@ mod tests {
         assert!(!launched_by_link(args(&[])));
         assert!(!launched_by_link(args(&["--restarted"])));
         // The executable's own path is never the link, whatever folder it is in.
-        assert!(!launched_by_link(vec!["openbot:\\OpenBot.exe".to_owned()]));
+        assert!(!launched_by_link(vec!["openbot:\\Supabots.exe".to_owned()]));
     }
 
     /// The launch Windows makes for a toast's link passes the foreground on first thing in `main`,

@@ -562,7 +562,7 @@ mod tests {
             "write /var/lib/docker/tmp/GetImageBlob123: no space left on device",
             "Images          14        3         18.2GB    12.1GB (66%)",
             "27.3.1",
-            "[launch] OpenBot Desktop 1.0.0-rc.1 (Built 2026-11-08 06:40 UTC from 52ea4b5) on macos aarch64",
+            "[launch] Supabots Desktop 1.0.0-rc.1 (Built 2026-11-08 06:40 UTC from 52ea4b5) on macos aarch64",
             "WARN [local check] before local start: 8 CPUs and 7.7 GiB of memory, 0.0 GiB free of 58.4 GiB in a container; short of disk (nearly full)",
             r#"{"level":30,"time":"2026-11-08T10:12:03.000Z","event":"consent.state.invalid","flowId":"setup-abc","runId":"run-7"}"#,
             "stack local-7f3a2c is starting",
@@ -585,7 +585,7 @@ mod tests {
     #[test]
     fn a_bundle_opens_with_a_summary_and_has_every_section_redacted() {
         let facts = Facts {
-            desktop: "OpenBot Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5)".into(),
+            desktop: "Supabots Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5)".into(),
             system: "macos aarch64".into(),
             failure: Some("The backend could not start.\nexit 1".into()),
             engine: Some(full_engine()),
@@ -607,7 +607,7 @@ mod tests {
         };
         let text = bundle(&facts, Some("/Users/dana"));
         assert!(text.starts_with(
-            "# OpenBot troubleshooting logs\n\nSummary: OpenBot Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5) on macos aarch64.\nFailed: The backend could not start. / exit 1\nContainer engine: docker 28.5.1. 8 CPUs and 7.7 GiB of memory, 0.0 GiB free of 58.4 GiB in a container; short of disk (nearly full).\n\nRedacted on this computer"
+            "# Supabots troubleshooting logs\n\nSummary: Supabots Desktop 1.0.0 (Built 2026-11-08 06:40 UTC from 52ea4b5) on macos aarch64.\nFailed: The backend could not start. / exit 1\nContainer engine: docker 28.5.1. 8 CPUs and 7.7 GiB of memory, 0.0 GiB free of 58.4 GiB in a container; short of disk (nearly full).\n\nRedacted on this computer"
         ), "{text}");
         for expected in [
             "System: macos aarch64",
@@ -657,7 +657,7 @@ mod tests {
             )
         };
         let log = [
-            "server-1  | OpenBot server listening on 0.0.0.0:4000".to_owned(),
+            "server-1  | Supabots server listening on 0.0.0.0:4000".to_owned(),
             refused("other", "API Error: Connection dropped (ECONNRESET)"),
             r#"server-1  | {"type":"run-model","agentId":"personal-assistant","runId":"run-1"}"#
                 .to_owned(),
@@ -699,7 +699,7 @@ mod tests {
         // A server that said nothing of the kind, and one that isn't running, each say so.
         let quiet = bundle(
             &Facts {
-                server_log: Some("server-1  | OpenBot server listening".into()),
+                server_log: Some("server-1  | Supabots server listening".into()),
                 ..Facts::default()
             },
             None,

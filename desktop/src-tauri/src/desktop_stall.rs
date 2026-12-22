@@ -374,12 +374,12 @@ mod tests {
     /// OpenBot's services typically start in 9 seconds (Start's journey): past 129 seconds it is one
     /// `setup_stalled`, however long it then runs, and nothing when it finishes.
     fn services_run_long(app: &tauri::AppHandle<tauri::test::MockRuntime>, start: Instant) {
-        row_running_at(app, "services", "Starting OpenBot's services.", start);
+        row_running_at(app, "services", "Starting Supabots' services.", start);
         for second in (0..=129).step_by(5) {
             row_running_at(
                 app,
                 "services",
-                "Starting OpenBot's services.",
+                "Starting Supabots' services.",
                 at(start, second),
             );
             tick(app, at(start, second), Some(true));

@@ -660,7 +660,7 @@ mod native {
                 let window = CreateWindowExW(
                     Default::default(),
                     w!("OpenBotFirstPaintTest"),
-                    w!("OpenBot"),
+                    w!("Supabots"),
                     WS_OVERLAPPEDWINDOW,
                     100,
                     100,

@@ -414,9 +414,9 @@ mod tests {
         assert_eq!(
             said,
             [
-                "Stopping OpenBot.",
-                "Stopping OpenBot's services.",
-                "Stopping the software OpenBot runs on.",
+                "Stopping Supabots.",
+                "Stopping Supabots' services.",
+                "Stopping the software Supabots runs on.",
             ]
         );
     }
@@ -447,12 +447,12 @@ mod tests {
         assert_eq!(
             said,
             [
-                "Stopping OpenBot.",
-                "Stopping OpenBot's services.",
-                "Removing OpenBot's services.",
-                "Stopping the software OpenBot runs on.",
-                "Removing the software OpenBot runs on.",
-                "Removing OpenBot's files.",
+                "Stopping Supabots.",
+                "Stopping Supabots' services.",
+                "Removing Supabots' services.",
+                "Stopping the software Supabots runs on.",
+                "Removing the software Supabots runs on.",
+                "Removing Supabots' files.",
             ]
         );
     }
@@ -601,8 +601,8 @@ mod tests {
         assert_eq!(
             failures,
             [
-                "Couldn't stop OpenBot. Uninstalling anyway.",
-                "Couldn't stop the software OpenBot runs on. Uninstalling anyway.",
+                "Couldn't stop Supabots. Uninstalling anyway.",
+                "Couldn't stop the software Supabots runs on. Uninstalling anyway.",
             ]
         );
     }
@@ -668,7 +668,7 @@ mod tests {
 
     fn installation(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let home = crate::test_support::temp_root(name);
-        let root = home.join("OpenBot");
+        let root = home.join("Supabots");
         for entry in LEFT_ON_BOX_I {
             let path = root.join(entry);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -717,7 +717,7 @@ mod tests {
         assert!(home.join(".env").exists());
         let drive = Path::new(if cfg!(windows) { "C:\\" } else { "/" });
         assert!(remove_installation(drive, Some(&home)).is_err());
-        assert!(remove_installation(Path::new("OpenBot"), Some(&home)).is_err());
+        assert!(remove_installation(Path::new("Supabots"), Some(&home)).is_err());
 
         // A folder with none of OpenBot's records: nothing in it goes.
         for record in RECORDS {
@@ -793,7 +793,7 @@ mod tests {
         let stop = nsis_macro("OPENBOT_STOP_WHAT_OPENBOT_RUNS");
         let close = stop
             .find("!insertmacro CheckIfAppIsRunning")
-            .expect("a running OpenBot is closed first");
+            .expect("a running Supabots is closed first");
         assert!(close < stop.find(COMMAND).unwrap());
         let ticked = stop
             .split("${If} $DeleteAppDataCheckboxState = 1")

@@ -1525,8 +1525,8 @@ pub mod local_api {
     pub fn host_loopback_config() -> String {
         let address = super::ROOTLESS_HOST_LOOPBACK;
         format!(
-            "# Written by OpenBot Desktop: lets its containers reach services this machine runs on\n\
-             # 127.0.0.1, such as OpenBot's backend, at {address}.\n\
+            "# Written by Supabots Desktop: lets its containers reach services this machine runs on\n\
+             # 127.0.0.1, such as Supabots' backend, at {address}.\n\
              [engine]\n\
              network_cmd_options = [\"allow_host_loopback=true\", {{append=true}}]\n\
              \n\
@@ -1570,7 +1570,7 @@ pub mod local_api {
 
     fn problem(detail: impl Into<String>) -> Problem {
         Problem::with(
-            "OpenBot could not prepare its container API. Try again.",
+            "Supabots could not prepare its container API. Try again.",
             detail,
         )
     }

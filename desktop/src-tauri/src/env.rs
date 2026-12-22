@@ -1665,7 +1665,7 @@ pub fn write(
     {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "OpenBot setting names and values must not contain line breaks.",
+            "Supabots setting names and values must not contain line breaks.",
         ));
     }
     let existing = match std::fs::read_to_string(path) {

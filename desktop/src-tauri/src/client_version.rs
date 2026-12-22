@@ -450,11 +450,11 @@ mod tests {
         let _version = as_version("1.1.0");
         let plain = Some((
             APP_TOO_OLD,
-            "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+            "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
         ));
         let security = Some((
             APP_TOO_OLD_SECURITY,
-            "This version of OpenBot has a security problem. Update to keep using it.",
+            "This version of Supabots has a security problem. Update to keep using it.",
         ));
         for (shape, said) in [
             (Shape::Answers("raised"), plain),

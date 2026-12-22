@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(
             record_location(Os::Windows, dirs),
             local
-                .join("OpenBot")
+                .join("Supabots")
                 .join("recorder")
                 .join("recorder-store-extensions.json")
         );
@@ -740,7 +740,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot Desktop could not add the Recorder to your browser."
+            "Supabots Desktop could not add the Recorder to your browser."
         );
         assert!(problem
             .detail

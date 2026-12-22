@@ -15185,7 +15185,7 @@ mod tests {
         assert_eq!(
             after_exit(&quit),
             AfterExit::OpenAgain,
-            "a launch that came while OpenBot quit was dropped"
+            "a launch that came while Supabots quit was dropped"
         );
         // The Shutting down screen stays as it is: the launch is not a restore that takes the
         // window to OpenBot or setup halfway through stopping.
@@ -15454,7 +15454,7 @@ mod tests {
         let root = temp_root("openbot-quit-cleanup-notice");
         let lines = vec![
             "[exit] cleanup failed: Compose down failed: /Users/alice/OpenBot/docker-compose.yml refused token=secret".to_string(),
-            "[exit] cleanup failed: C:\\Users\\alice\\OpenBot\\owned.exe OAuth password".to_string(),
+            "[exit] cleanup failed: C:\\Users\\alice\\Supabots\\owned.exe OAuth password".to_string(),
         ];
 
         write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -15462,7 +15462,7 @@ mod tests {
             .unwrap()
             .expect("notice should be present");
         let detail = first.detail.unwrap();
-        assert_eq!(first.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(first.said, "Supabots had trouble shutting down last time.");
         assert!(detail.contains("containers stopped"), "{detail}");
         assert!(detail.contains("app processes stopped"), "{detail}");
         assert!(!detail.contains("Compose down failed"), "{detail}");
@@ -15703,7 +15703,7 @@ mod tests {
         assert_eq!(
             window.url().unwrap().as_str(),
             home,
-            "a server that answers keeps the window on OpenBot"
+            "a server that answers keeps the window on Supabots"
         );
 
         let gone = std::time::Instant::now();
@@ -15717,7 +15717,7 @@ mod tests {
         }
         assert!(
             gone.elapsed() >= SERVER_GONE_AFTER,
-            "a moment's silence is not a stopped OpenBot"
+            "a moment's silence is not a stopped Supabots"
         );
         // Shown as stopped, the way bringing the window forward shows it: no failure to explain,
         // and the run is still this session's for Start to raise again.
@@ -16480,7 +16480,7 @@ mod tests {
         )
         .expect_err("unreadable .env must stop saved-key resolution");
 
-        assert_eq!(problem.said, "OpenBot could not read its settings.");
+        assert_eq!(problem.said, "Supabots could not read its settings.");
         assert!(
             problem
                 .detail
@@ -16735,7 +16735,7 @@ mod tests {
         assert!(error.leftover_volumes().is_empty());
         assert!(error
             .said
-            .contains("OpenBot will not replace the key automatically"));
+            .contains("Supabots will not replace the key automatically"));
 
         // Stopped containers that hold the volumes join the confirmation; running ones block it.
         let mut held = leftovers_without_database(&BOT_LEFTOVERS);
@@ -17792,7 +17792,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert!(started.into_inner(), "OpenBot's machine is started");
+        assert!(started.into_inner(), "Supabots' machine is started");
 
         // While the machine answers, a running OpenBot's engine is still left alone.
         assert!(own_containers_up(&shell, |_| true));
@@ -18000,7 +18000,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             error.said,
-            "OpenBot couldn't start again after reconnecting to the internet. Try Start again."
+            "Supabots couldn't start again after reconnecting to the internet. Try Start again."
         );
     }
 
@@ -18089,8 +18089,8 @@ mod tests {
             true,
             Ok(()),
             Err(Problem::plain(
-                "Docker on this computer is too old to run OpenBot. Update Docker, then start \
-                 OpenBot again.",
+                "Docker on this computer is too old to run Supabots. Update Docker, then start \
+                 Supabots again.",
             )),
         );
         assert!(result
@@ -18328,7 +18328,7 @@ mod tests {
                     .borrow_mut()
                     .push(format!("cleanup:{}", root.display()));
                 Err(Problem::with(
-                    "OpenBot could not inspect or stop its host processes.",
+                    "Supabots could not inspect or stop its host processes.",
                     "lsof exited with status 2",
                 ))
             },
@@ -18347,7 +18347,7 @@ mod tests {
             ]
         );
         assert!(
-            problem.contains("OpenBot could not inspect or stop its host processes."),
+            problem.contains("Supabots could not inspect or stop its host processes."),
             "{problem}"
         );
         assert!(problem.contains("lsof exited with status 2"), "{problem}");
@@ -18379,7 +18379,7 @@ mod tests {
                     .borrow_mut()
                     .push(format!("cleanup:{}", root.display()));
                 Err(Problem::with(
-                    "OpenBot could not inspect or stop its host processes.",
+                    "Supabots could not inspect or stop its host processes.",
                     "taskkill exited with status 5",
                 ))
             },
@@ -18829,9 +18829,9 @@ mod tests {
             (
                 "deployment",
                 true,
-                "Downloading OpenBot internal-d2df1b062ac0.",
+                "Downloading Supabots internal-d2df1b062ac0.",
             ),
-            ("deployment", false, "v1.0.1 in C:\\Users\\you\\OpenBot"),
+            ("deployment", false, "v1.0.1 in C:\\Users\\you\\Supabots"),
             ("install-engine", false, "Compose 5.5.1 installed."),
             ("health-gate", false, "engine API 6.1.4"),
         ] {
@@ -18845,10 +18845,10 @@ mod tests {
                 "deployment",
                 true,
                 true,
-                "Downloading OpenBot internal-d2df1b062ac0.".into()
+                "Downloading Supabots internal-d2df1b062ac0.".into()
             )
             .said,
-            "Downloading OpenBot."
+            "Downloading Supabots."
         );
     }
 
@@ -19195,7 +19195,7 @@ mod tests {
             while_signing_in(|| panic!("the sign-in failed"), || {});
         });
         assert!(failed.is_err());
-        assert!(!held_back("OpenBot is showing"));
+        assert!(!held_back("Supabots is showing"));
         // `bring_to_front` asks before it does anything, and the sign-in runs inside the hold.
         let main = include_str!("main.rs");
         let body = &main[main.find("fn bring_to_front<").unwrap()..];
@@ -19249,7 +19249,7 @@ mod tests {
         });
         assert_eq!(
             *asked.borrow(),
-            [("the installer started OpenBot".to_owned(), false)]
+            [("the installer started Supabots".to_owned(), false)]
         );
         // Any other launch asks nothing.
         forward_at_first_show(false, |why| {
@@ -19333,7 +19333,7 @@ mod tests {
     fn the_main_window_built_in_setup_keeps_every_property_the_configured_window_had() {
         // The entry as it stood while Tauri created the window from it.
         let pinned = serde_json::json!({
-            "title": "OpenBot",
+            "title": "Supabots",
             "width": 1000,
             "height": 800,
             "minWidth": 720,
@@ -19369,7 +19369,7 @@ mod tests {
             .iter()
             .find(|window| window.label == "main")
             .unwrap();
-        assert_eq!(built.title, "OpenBot");
+        assert_eq!(built.title, "Supabots");
         assert_eq!((built.width, built.height), (1000.0, 800.0));
         assert_eq!(
             (built.min_width, built.min_height),
@@ -20244,7 +20244,7 @@ mod tests {
         })
         .unwrap();
         let openbot = read_quit_cleanup_notice(&root).unwrap().unwrap();
-        assert_eq!(openbot.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(openbot.said, "Supabots had trouble shutting down last time.");
         assert!(openbot
             .detail
             .as_deref()
@@ -20286,8 +20286,8 @@ mod tests {
         let mut status = QuitStatus::default();
         status.begin();
         let started = status.seq;
-        status.record(QuitStep::OpenBot, QuitStepState::Running);
-        status.record(QuitStep::OpenBot, QuitStepState::Failed);
+        status.record(QuitStep::Supabots, QuitStepState::Running);
+        status.record(QuitStep::Supabots, QuitStepState::Failed);
         status.record(QuitStep::Intelligence, QuitStepState::Running);
         assert!(status.seq > started);
         assert_eq!(
@@ -20538,7 +20538,7 @@ mod tests {
 
         assert_eq!(
             failed(Err(local_eval::Failure::Unavailable)),
-            "this build has no command-line tool to stop the backend OpenBot created"
+            "this build has no command-line tool to stop the backend Supabots created"
         );
         assert_eq!(
             failed(Err(local_eval::Failure::Timeout)),
@@ -20612,14 +20612,14 @@ mod tests {
             [
                 "Compose down failed: compose down refused",
                 "Backend stop failed: this build has no command-line tool to stop the backend \
-                 OpenBot created"
+                 Supabots created"
             ]
         );
         let _ = std::fs::remove_dir_all(root);
     }
 
     const NO_CLI_LINE: &str =
-        "Backend stop failed: this build has no command-line tool to stop the backend OpenBot created";
+        "Backend stop failed: this build has no command-line tool to stop the backend Supabots created";
 
     #[test]
     fn an_intelligence_failure_on_quit_is_shown_next_launch_without_recovery() {
@@ -20650,8 +20650,8 @@ mod tests {
         // Said in the window's words: the part of OpenBot that did not stop, not its product name.
         assert_eq!(
             problem.said,
-            "When OpenBot last quit, some of its services didn't stop. They may still be running. \
-             Stopping OpenBot again asks them to stop."
+            "When Supabots last quit, some of its services didn't stop. They may still be running. \
+             Stopping Supabots again asks them to stop."
         );
         assert!(!problem.said.contains("app processes"), "{problem:?}");
         assert_eq!(take_local_eval_stop_notice(&root), None, "shown once");
@@ -20675,7 +20675,7 @@ mod tests {
         let openbot = read_quit_cleanup_notice(&root).unwrap().unwrap();
         assert_eq!(
             openbot.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
         assert!(take_local_eval_stop_notice(&root).is_some());
         let _ = std::fs::remove_dir_all(root);
@@ -20694,7 +20694,7 @@ mod tests {
             .expect("an Intelligence failure is still said");
         assert_eq!(
             problem.said,
-            "OpenBot stopped, but some of its services didn't. They may still be running."
+            "Supabots stopped, but some of its services didn't. They may still be running."
         );
         assert_eq!(problem.detail.as_deref(), Some(NO_CLI_LINE));
         assert!(!recovery_required(&shell, &root));
@@ -20707,7 +20707,7 @@ mod tests {
         let problem = settle_menu_stop(&shell, &root, both).unwrap();
         assert_eq!(
             problem.said,
-            "OpenBot could not finish stopping. Try Stop OpenBot again."
+            "Supabots could not finish stopping. Try Stop Supabots again."
         );
         assert_eq!(
             problem.detail.as_deref(),
@@ -21239,7 +21239,7 @@ fn main() {
     #[test]
     fn a_stack_recorded_for_another_folder_is_never_recorded_as_openbots() {
         let home = temp_root("openbot-local-eval-setup-foreign");
-        let root = home.join("OpenBot");
+        let root = home.join("Supabots");
         std::fs::create_dir_all(&root).unwrap();
         let foreign = local_eval_completed_for("local-abc123", &[&home]);
         set_up_local_eval_at(&root, |_| Ok((foreign.clone(), LOCAL_EVAL_PIN.to_owned()))).unwrap();
@@ -21300,7 +21300,7 @@ fn main() {
                 LOCAL_EVAL_PIN.to_owned(),
             ))
         })
-        .expect_err("an unrecorded stack would never be stopped with OpenBot");
+        .expect_err("an unrecorded stack would never be stopped with Supabots");
         let SetupError::Unrecorded(problem) = error else {
             panic!("{error:?}");
         };
@@ -21671,7 +21671,7 @@ fn main() {
     #[test]
     fn details_name_the_installation_folder_without_the_windows_extended_length_prefix() {
         let config = temp_root("openbot-details-installed-in");
-        let root = config.join("OpenBot");
+        let root = config.join("Supabots");
         std::fs::create_dir_all(&root).unwrap();
         preparation::save_selected_root(&config, &root).unwrap();
         let shown = |config: &Path| {
@@ -21694,10 +21694,10 @@ fn main() {
         {
             std::fs::write(
                 config.join("last-launched-root.json"),
-                r#""\\\\?\\C:\\Users\\Administrator\\OpenBot""#,
+                r#""\\\\?\\C:\\Users\\Administrator\\Supabots""#,
             )
             .unwrap();
-            assert_eq!(shown(&config), r"C:\Users\Administrator\OpenBot");
+            assert_eq!(shown(&config), r"C:\Users\Administrator\Supabots");
         }
         std::fs::remove_dir_all(config).unwrap();
     }
@@ -23542,7 +23542,7 @@ fn main() {
 
         let commands = std::fs::read_to_string(&record).expect("command record");
         assert_eq!(
-            problem.said, "Part of OpenBot stopped during startup.",
+            problem.said, "Part of Supabots stopped during startup.",
             "problem={problem:?} commands={commands}"
         );
         assert_eq!(
@@ -23633,7 +23633,7 @@ fn main() {
         .expect_err("the fixture's dead service fails Start after the identity handoff");
         let took = asked.elapsed();
 
-        assert_eq!(problem.said, "Part of OpenBot stopped during startup.");
+        assert_eq!(problem.said, "Part of Supabots stopped during startup.");
         let commands = std::fs::read_to_string(&record).expect("command record");
         assert!(
             commands.contains(
@@ -23706,7 +23706,7 @@ fn main() {
             ),
             "{commands}"
         );
-        assert_eq!(problem.said, "Part of OpenBot stopped during startup.");
+        assert_eq!(problem.said, "Part of Supabots stopped during startup.");
         let detail = problem.detail.as_deref().unwrap_or_default();
         assert!(
             detail.contains("agent-computer stopped: agent-computer died after boot"),
@@ -23780,7 +23780,7 @@ fn main() {
             (
                 "dead-service",
                 telemetry::SetupErrorClass::Unknown,
-                "Part of OpenBot stopped during startup.",
+                "Part of Supabots stopped during startup.",
             ),
         ] {
             let root = temp_root(&format!("openbot-failed-start-{scenario}"));
@@ -24460,7 +24460,7 @@ fn escaped(path: &Path) -> String {
             format!("{HOME_STACK}\t{}\t52796", home.display()),
         )
         .unwrap();
-        let root = home.join("OpenBot");
+        let root = home.join("Supabots");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(
             root.join(".env"),
@@ -24732,7 +24732,7 @@ fn main() {
         };
         assert!(
             problem.said.starts_with(
-                "The saved settings of OpenBot's services on this computer can't be read."
+                "The saved settings of Supabots' services on this computer can't be read."
             ),
             "{problem:?}"
         );
@@ -25091,7 +25091,7 @@ fn main() {
         )
         .unwrap();
         let notice = last_failure_now(app.handle()).expect("persisted Quit notice");
-        assert_eq!(notice.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(notice.said, "Supabots had trouble shutting down last time.");
         assert!(notice
             .detail
             .as_ref()
@@ -25167,7 +25167,7 @@ fn main() {
             "restore must not consume the persisted notice before React asks for it"
         );
         let notice = last_failure_now(app.handle()).expect("persisted Quit notice");
-        assert_eq!(notice.said, "OpenBot had trouble shutting down last time.");
+        assert_eq!(notice.said, "Supabots had trouble shutting down last time.");
         assert!(notice
             .detail
             .as_ref()
@@ -25198,7 +25198,7 @@ fn main() {
 
         assert!(recovery_required(&shell, &f.owned));
         let failure = last_failure_now(app.handle()).expect("volatile sink failure");
-        assert_eq!(failure.said, "OpenBot could not record a shutdown problem.");
+        assert_eq!(failure.said, "Supabots could not record a shutdown problem.");
         assert!(failure
             .detail
             .as_ref()
@@ -25828,7 +25828,7 @@ fn main() {
         config.app.windows[0].label = "another-window".into();
         assert_eq!(
             configured_setup_url(&config, true, true).unwrap_err(),
-            "the OpenBot setup window is not configured",
+            "the Supabots setup window is not configured",
         );
     }
 
@@ -26083,7 +26083,7 @@ fn main() {
         security["securityMinimumClients"]["desktop"] = format!("{}.0.0", major + 1).into();
         let plain = (
             "app-too-old",
-            "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going.",
+            "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going.",
         );
 
         for (too_new, (kind, said)) in [
@@ -26093,7 +26093,7 @@ fn main() {
                 security,
                 (
                     "app-too-old-security",
-                    "This version of OpenBot has a security problem. Update to keep using it.",
+                    "This version of Supabots has a security problem. Update to keep using it.",
                 ),
             ),
         ] {
@@ -26517,9 +26517,9 @@ mod release_1_0_3_quit_notice {
     fn quit_cleanup_failure_summary(failure: QuitCleanupFailure) -> &'static str {
         match failure {
             QuitCleanupFailure::HostProcesses => {
-                "OpenBot could not confirm all app processes stopped."
+                "Supabots could not confirm all app processes stopped."
             }
-            QuitCleanupFailure::Containers => "OpenBot could not confirm all containers stopped.",
+            QuitCleanupFailure::Containers => "Supabots could not confirm all containers stopped.",
         }
     }
 
@@ -26530,7 +26530,7 @@ mod release_1_0_3_quit_notice {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => {
                 return Err(Problem::with(
-                    "OpenBot could not read its previous shutdown notice.",
+                    "Supabots could not read its previous shutdown notice.",
                     format!("{}: {error}", path.display()),
                 ))
             }
@@ -26539,14 +26539,14 @@ mod release_1_0_3_quit_notice {
             .metadata()
             .map_err(|error| {
                 Problem::with(
-                    "OpenBot could not read its previous shutdown notice.",
+                    "Supabots could not read its previous shutdown notice.",
                     format!("{}: {error}", path.display()),
                 )
             })?
             .len();
         if size > QUIT_CLEANUP_NOTICE_LIMIT as u64 {
             return Err(Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!(
                     "{}: shutdown notice exceeded its size limit",
                     path.display()
@@ -26555,13 +26555,13 @@ mod release_1_0_3_quit_notice {
         }
         let notice: QuitCleanupNotice = serde_json::from_reader(file).map_err(|error| {
             Problem::with(
-                "OpenBot could not read its previous shutdown notice.",
+                "Supabots could not read its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             )
         })?;
         std::fs::remove_file(&path).map_err(|error| {
             Problem::with(
-                "OpenBot could not clear its previous shutdown notice.",
+                "Supabots could not clear its previous shutdown notice.",
                 format!("{}: {error}", path.display()),
             )
         })?;
@@ -26575,7 +26575,7 @@ mod release_1_0_3_quit_notice {
             return Ok(None);
         }
         Ok(Some(Problem::with(
-            "OpenBot had trouble shutting down last time.",
+            "Supabots had trouble shutting down last time.",
             detail,
         )))
     }
@@ -26606,11 +26606,11 @@ mod release_1_0_3_quit_notice {
             .expect("and says it");
         assert_eq!(
             rolled_back.said,
-            "OpenBot had trouble shutting down last time."
+            "Supabots had trouble shutting down last time."
         );
         assert_eq!(
             rolled_back.detail.as_deref(),
-            Some("OpenBot could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
         );
 
         super::write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -26618,7 +26618,7 @@ mod release_1_0_3_quit_notice {
         assert_eq!(now.said, ENGINE_UNREACHABLE_AT_STOP);
         assert_eq!(
             now.detail.as_deref(),
-            Some("OpenBot could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all app processes stopped.\nOpenBot could not confirm all containers stopped.")
         );
         let _ = std::fs::remove_dir_all(root);
     }
@@ -26636,7 +26636,7 @@ mod release_1_0_3_quit_notice {
         let rolled_back = read_quit_cleanup_notice(&root).unwrap().unwrap();
         assert_eq!(
             rolled_back.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
 
         super::write_quit_cleanup_notice(&root, &lines).unwrap();
@@ -26644,7 +26644,7 @@ mod release_1_0_3_quit_notice {
         assert_eq!(now.said, ENGINE_UNREACHABLE_AT_STOP);
         assert_eq!(
             now.detail.as_deref(),
-            Some("OpenBot could not confirm all containers stopped.")
+            Some("Supabots could not confirm all containers stopped.")
         );
         let _ = std::fs::remove_dir_all(root);
     }

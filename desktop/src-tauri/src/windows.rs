@@ -1467,7 +1467,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn a_podman_machines_drive_is_read_from_the_folder_wsl_recorded() {
-        let registry = format!(r"Software\OpenBot\Tests\Lxss-{}", std::process::id());
+        let registry = format!(r"Software\Supabots\Tests\Lxss-{}", std::process::id());
         let folder = temp_root("wsl-distribution");
         std::fs::create_dir_all(&folder).unwrap();
         let entry = |id: &str, name: &str, base: &str| {
@@ -1507,7 +1507,7 @@ mod tests {
         assert_eq!(LXSS, r"Software\Microsoft\Windows\CurrentVersion\Lxss");
         assert_eq!(WSL_WELCOME_SHOWN, "OOBEComplete");
 
-        let registry = format!(r"Software\OpenBot\Tests\LxssWelcome-{}", std::process::id());
+        let registry = format!(r"Software\Supabots\Tests\LxssWelcome-{}", std::process::id());
         let fresh = skip_wsl_welcome_in(&registry);
         let after_fresh = windows_registry::CURRENT_USER
             .open(&registry)
@@ -1994,7 +1994,7 @@ mod tests {
         assert_eq!(blocker.instruction(), "Virtual Machine Platform is switched off. \
             Open Windows Terminal or PowerShell as an administrator, run \
             `dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart`, \
-            restart Windows, and start OpenBot again.");
+            restart Windows, and start Supabots again.");
         assert!(blocker.ours_to_fix());
     }
 
@@ -2800,7 +2800,7 @@ mod tests {
             let said = blocker.instruction();
             // "OpenBot cannot" is the honest half of this and must survive the check.
             assert!(
-                !said.contains("OpenBot can install") && !said.contains("OpenBot can convert"),
+                !said.contains("Supabots can install") && !said.contains("Supabots can convert"),
                 "promises what nothing does: {said}"
             );
         }
@@ -2843,7 +2843,7 @@ mod tests {
         assert!(instruction.contains("Windows Terminal or PowerShell as an administrator and run"));
         assert!(instruction.to_ascii_lowercase().contains("restart"));
         assert!(instruction.contains("your own account"));
-        assert!(!instruction.contains("run OpenBot once"));
+        assert!(!instruction.contains("run Supabots once"));
         assert!(!instruction.contains("account does not have"));
     }
 
@@ -2891,7 +2891,7 @@ mod tests {
         assert_eq!(
             machine_name(0x014C),
             None,
-            "32-bit x86 is not a machine OpenBot runs on"
+            "32-bit x86 is not a machine Supabots runs on"
         );
         if !cfg!(target_os = "windows") {
             assert_eq!(machine_arch(), std::env::consts::ARCH);

@@ -1288,12 +1288,12 @@ Internal requirements count=1 size=180
         assert_eq!(minutes_left(10, None, Duration::from_secs(60)), None);
         assert_eq!(
             updating_line(Some(5)).said,
-            "The Docker Desktop on this computer is too old for OpenBot, so OpenBot is updating \
+            "The Docker Desktop on this computer is too old for Supabots, so Supabots is updating \
              it. About 5 minutes left."
         );
         assert_eq!(
             updating_line(Some(1)).said,
-            "The Docker Desktop on this computer is too old for OpenBot, so OpenBot is updating \
+            "The Docker Desktop on this computer is too old for Supabots, so Supabots is updating \
              it. About a minute left."
         );
     }
@@ -1315,7 +1315,7 @@ Internal requirements count=1 size=180
     #[test]
     fn a_path_reaches_powershell_in_the_environment_not_after_the_command() {
         let installer = Path::new(
-            r"C:\Users\Administrator\OpenBot\openbot-engine\docker-desktop\245422\Docker Desktop Installer.exe",
+            r"C:\Users\Administrator\Supabots\openbot-engine\docker-desktop\245422\Docker Desktop Installer.exe",
         );
         let shape = |command: &std::process::Command, variable: &str| {
             let args: Vec<String> = command

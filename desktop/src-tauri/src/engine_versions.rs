@@ -835,7 +835,7 @@ mod tests {
         };
         assert_eq!(
             other_docker.said,
-            "Docker on this computer is too old to run OpenBot. Update Docker, then start OpenBot \
+            "Docker on this computer is too old to run Supabots. Update Docker, then start Supabots \
              again."
         );
     }
@@ -938,7 +938,7 @@ mod tests {
         let Checked::Updated { said, now } = run(Engine::Docker, &mut fake).unwrap() else {
             panic!("Docker Desktop 4.27.2 is updated");
         };
-        assert_eq!(said, "OpenBot updated Docker.");
+        assert_eq!(said, "Supabots updated Docker.");
         assert_eq!(now, docker_4_76());
         assert_eq!(
             fake.done,
@@ -950,7 +950,7 @@ mod tests {
     fn an_update_that_left_the_old_version_running_says_so() {
         let mut fake = Fake::new(vec![docker_4_27_2()]);
         let problem = run(Engine::Docker, &mut fake).unwrap_err();
-        assert!(problem.said.starts_with("OpenBot updated Docker, but"));
+        assert!(problem.said.starts_with("Supabots updated Docker, but"));
         assert!(problem.detail.unwrap().contains("Compose 2.24.5"));
     }
 
@@ -972,7 +972,7 @@ mod tests {
         let Checked::Updated { said, now } = run(Engine::Podman, &mut fake).unwrap() else {
             panic!("Podman is updated");
         };
-        assert_eq!(said, "OpenBot updated the software it runs on.");
+        assert_eq!(said, "Supabots updated the software it runs on.");
         assert_eq!(now, all_new);
         assert_eq!(
             fake.done,
@@ -1031,7 +1031,7 @@ mod tests {
         let Checked::Updated { said: row, now } = on_windows(&mut fake, &mut said).unwrap() else {
             panic!("Podman is updated, and answers");
         };
-        assert_eq!(row, "OpenBot updated the software it runs on.");
+        assert_eq!(row, "Supabots updated the software it runs on.");
         assert_eq!(now, podman_6_1_1());
         assert_eq!(
             fake.done,
@@ -1045,7 +1045,7 @@ mod tests {
                 "answers"
             ]
         );
-        assert_eq!(said, ["Restarting the software OpenBot runs on."]);
+        assert_eq!(said, ["Restarting the software Supabots runs on."]);
     }
 
     /// An engine that does not answer after its update is a failure, with Try again, and never
@@ -1058,7 +1058,7 @@ mod tests {
         let problem = on_windows(&mut fake, &mut Vec::new()).unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot updated Podman, but Podman isn't answering. Try again."
+            "Supabots updated Podman, but Podman isn't answering. Try again."
         );
         let detail = problem.detail.unwrap();
         assert!(detail.contains(PIPE_GONE), "{detail}");
@@ -1077,7 +1077,7 @@ mod tests {
         let problem = run(Engine::Docker, &mut docker).unwrap_err();
         assert_eq!(
             problem.said,
-            "OpenBot updated Docker, but Docker isn't answering. Try again."
+            "Supabots updated Docker, but Docker isn't answering. Try again."
         );
         assert!(!docker.done.contains(&"restart"));
     }
@@ -1094,7 +1094,7 @@ mod tests {
             Checked::Restarted(podman_6_1_1())
         );
         assert_eq!(fake.done, ["read", "answers", "restart", "answers"]);
-        assert_eq!(said, ["Restarting the software OpenBot runs on."]);
+        assert_eq!(said, ["Restarting the software Supabots runs on."]);
 
         // The same before the back end is asked on a relaunch, where no versions are read.
         let mut fake = Fake::new(vec![podman_6_1_1()]);
@@ -1109,7 +1109,7 @@ mod tests {
         let problem = on_windows(&mut fake, &mut Vec::new()).unwrap_err();
         assert_eq!(
             problem.said,
-            "The software OpenBot runs on isn't answering. Try again."
+            "The software Supabots runs on isn't answering. Try again."
         );
         assert_eq!(fake.done, ["read", "answers", "restart", "answers"]);
     }
@@ -1142,7 +1142,7 @@ mod tests {
         let mut fake = Fake::new(vec![podman_readings(PODMAN_5_8_9, COMPOSE_5_5_1_SHORT)]);
         let problem =
             ensure(Engine::Podman, "macos", "x86_64", &mut fake, &mut |_| {}).unwrap_err();
-        assert!(problem.said.ends_with("then start OpenBot again."));
+        assert!(problem.said.ends_with("then start Supabots again."));
         assert_eq!(fake.done, ["read"]);
     }
 }

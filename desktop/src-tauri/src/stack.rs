@@ -8098,7 +8098,7 @@ fn main() {
 
         assert_eq!(
             problem.said,
-            "OpenBot couldn't check on its own services. Try again."
+            "Supabots couldn't check on its own services. Try again."
         );
         assert!(
             problem
@@ -8127,7 +8127,7 @@ fn main() {
 
         assert_eq!(
             problem.said,
-            "OpenBot couldn't check on its own services. Try again."
+            "Supabots couldn't check on its own services. Try again."
         );
         let detail = problem.detail.as_deref().unwrap_or_default();
         assert!(
@@ -8193,7 +8193,7 @@ fn main() {
 
             assert_eq!(
                 problem.said,
-                "OpenBot couldn't check on its own services. Try again."
+                "Supabots couldn't check on its own services. Try again."
             );
             assert!(
                 problem
@@ -8244,7 +8244,7 @@ fn main() {
             attempted.push(pid);
             if pid == 9000 {
                 Err(Problem::with(
-                    "OpenBot could not inspect or stop its host processes.",
+                    "Supabots could not inspect or stop its host processes.",
                     format!("taskkill /PID {pid} /T /F exited with status 5"),
                 ))
             } else {
@@ -8256,7 +8256,7 @@ fn main() {
         assert_eq!(attempted, vec![9000, 9001]);
         assert_eq!(
             problem.said,
-            "OpenBot could not inspect or stop its host processes."
+            "Supabots could not inspect or stop its host processes."
         );
         assert!(
             problem
@@ -10616,7 +10616,7 @@ fn main() {
         }
         let path = PathFixture::with_fake_engine("stale-share");
         let [docker, _] = computer_stop_addresses(&path);
-        let (root, _) = computer_stop_root(&path, "OpenBot", "{}");
+        let (root, _) = computer_stop_root(&path, "Supabots", "{}");
         let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_default();
         let reset = || {
             for name in [
@@ -12432,7 +12432,7 @@ fn main() {
             result.unwrap_err(),
             NotReady::NotAnswering(format!("the API is not answering on port {port}."))
         );
-        let what = format!("[wait] OpenBot's services, GET /health on port {port} (API)");
+        let what = format!("[wait] Supabots' services, GET /health on port {port} (API)");
         let first = &lines[0];
         assert!(first.starts_with(&what), "{lines:#?}");
         assert!(
@@ -12499,14 +12499,14 @@ fn main() {
 "#;
 
     /// The refusing server's own log, as the engine gives it: `docker logs --tail 40`'s stderr.
-    const REFUSAL_STDERR: &str = "OpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\n";
+    const REFUSAL_STDERR: &str = "Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nOpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\n";
 
     /// `compose logs --tail 40 server` for the same server. Compose merges both streams, so the
     /// next attempt's stdout already follows the sentence.
-    const REFUSAL_COMPOSE_LOG: &str = "server-1  | Listening soon.\nserver-1  | OpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.\nserver-1  | OpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.";
+    const REFUSAL_COMPOSE_LOG: &str = "server-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.\nserver-1  | Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.\nserver-1  | Listening soon.";
 
     const REFUSAL: &str =
-        "OpenBot can't start without a licence. Set OPENBOT_LICENSE and start it again.";
+        "Supabots can't start without a licence. Set OPENBOT_LICENSE and start it again.";
 
     /// A server that exits 78 is recognised as refusing to start, whether Docker is restarting it
     /// or it has stopped, from the rows Compose really prints. A crash (exit 1) is not.
@@ -12816,7 +12816,7 @@ fn main() {
     fn legacy_project_name_is_the_folder_name_as_compose_normalises_it() {
         assert_eq!(project_name(Path::new("/Users/someone/OpenBot")), "openbot");
         assert_eq!(
-            project_name(Path::new("/home/someone/My OpenBot!")),
+            project_name(Path::new("/home/someone/My Supabots!")),
             "myopenbot"
         );
         assert_eq!(project_name(Path::new("/srv/_x")), "x");
@@ -12830,7 +12830,7 @@ fn main() {
     /// A folder named the way the default one is, so its legacy (folder-derived) project is
     /// `openbot`: the name a developer's source checkout called `openbot` also runs as.
     fn project_choice_root(path: &PathFixture, label: &str) -> (PathBuf, PathBuf) {
-        let root = path.bin.join(label).join("OpenBot");
+        let root = path.bin.join(label).join("Supabots");
         std::fs::create_dir_all(&root).unwrap();
         let record = path.bin.join(format!("{label}.log"));
         std::fs::write(&record, "").unwrap();
@@ -13013,7 +13013,7 @@ fn main() {
         // Made by an earlier app: a stamp, and no project record.
         crate::deployment::record(&root, "v0.2.0", false).unwrap();
         // Compose labels the folder as given, which need not be its canonical spelling.
-        let spelled = root.join("..").join("OpenBot");
+        let spelled = root.join("..").join("Supabots");
         std::fs::write(
             root.join(".fixture-containers"),
             compose_container_row("c1", "postgres", "openbot", &spelled),
@@ -13106,7 +13106,7 @@ fn main() {
         assert!(
             problem
                 .said
-                .contains("another copy of OpenBot on this computer is using it"),
+                .contains("another copy of Supabots on this computer is using it"),
             "{}",
             problem.said
         );

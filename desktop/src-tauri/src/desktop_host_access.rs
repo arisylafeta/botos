@@ -360,7 +360,7 @@ mod tests {
     fn folder_access_names_no_internal_requester_and_the_page_as_it_is_called() {
         assert_eq!(
             folder_access_message("Personal Assistant", r"C:\acc\share"),
-            "Bot: Personal Assistant\n\nFolder: C:\\acc\\share\n\nAllow this Bot to read this folder for this OpenBot session? Each edit and command asks separately. You can revoke access in Settings → Computer."
+            "Bot: Personal Assistant\n\nFolder: C:\\acc\\share\n\nAllow this Bot to read this folder for this Supabots session? Each edit and command asks separately. You can revoke access in Settings → Computer."
         );
     }
 
@@ -373,7 +373,7 @@ mod tests {
         let inner = root.join("reports");
         std::fs::create_dir_all(&inner).unwrap();
         let access = "The approved folder stays read-only. The command can write only to its temporary workspace.";
-        let setting = "Your OpenBot setting: ask every time. Change it in Settings → Approvals.";
+        let setting = "Your Supabots setting: ask every time. Change it in Settings → Approvals.";
 
         assert_eq!(
             command_message("Personal Assistant", &root, None, "dir", access, setting),

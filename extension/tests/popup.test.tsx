@@ -1510,7 +1510,7 @@ test("kept events are discarded only after the dialog confirms, and Cancel sends
   expect(queryByText(/Discard them\?/)).toBeNull();
   fireEvent.click(getByRole("button", { name: "Cancel" }));
   await waitFor(() =>
-    expect(queryByText(/OpenBot's backend will never receive them/)).toBeNull(),
+    expect(queryByText(/Supabots' backend will never receive them/)).toBeNull(),
   );
   expect(sent.some((m) => m.type === "page.kept.discard")).toBe(false);
   fireEvent.click(getByRole("button", { name: "Discard kept events" }));
@@ -1604,11 +1604,11 @@ test("signed out with recordings kept, the popup says how to send them and Disca
   expect(queryByText("Sending to Supabots' backend")).toBeNull();
   expect(queryByRole("link")).toBeNull();
   fireEvent.click(getByRole("button", { name: "Discard kept events" }));
-  await findByText(/OpenBot's backend will never receive them/);
+  await findByText(/Supabots' backend will never receive them/);
   expect(sent.some((m) => m.type === "page.kept.discard")).toBe(false);
   fireEvent.click(getByRole("button", { name: "Cancel" }));
   await waitFor(() =>
-    expect(queryByText(/OpenBot's backend will never receive them/)).toBeNull(),
+    expect(queryByText(/Supabots' backend will never receive them/)).toBeNull(),
   );
   expect(sent.some((m) => m.type === "page.kept.discard")).toBe(false);
   fireEvent.click(getByRole("button", { name: "Discard kept events" }));

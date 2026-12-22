@@ -933,12 +933,12 @@ mod tests {
             assert!(html.contains(&format!("<p>{sentence}</p>")), "{html}");
             if ending != Ending::NotLetIn {
                 assert!(
-                    sentence.contains("Go back to the OpenBot app"),
+                    sentence.contains("Go back to the Supabots app"),
                     "{sentence}"
                 );
             }
             assert!(!heading.contains('\u{2014}') && !sentence.contains('\u{2014}'));
-            assert!(html.contains("<title>OpenBot</title>"), "{html}");
+            assert!(html.contains("<title>Supabots</title>"), "{html}");
             assert!(html.contains("class=\"orb\""), "{html}");
             assert!(
                 html.contains("@media (prefers-color-scheme: dark)"),

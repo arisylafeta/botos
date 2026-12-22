@@ -580,7 +580,7 @@ mod tests {
         let start = std::time::Instant::now();
         let at = |seconds: u64| start + std::time::Duration::from_secs(seconds);
         let mut wait = WaitLog::new(
-            "OpenBot's services, GET /health on port 64770 (API) and port 64771 (app)",
+            "Supabots' services, GET /health on port 64770 (API) and port 64771 (app)",
             start,
         );
         let refused = "API not answering (http://127.0.0.1:64770/health: Connection refused (os \
@@ -589,7 +589,7 @@ mod tests {
         assert_eq!(
             wait.answered(at(1), refused).unwrap(),
             format!(
-                "[wait] OpenBot's services, GET /health on port 64770 (API) and port 64771 \
+                "[wait] Supabots' services, GET /health on port 64770 (API) and port 64771 \
                  (app): {refused} (1.0s in, check 1)"
             )
         );
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(
             wait.ended(at(302), "gave up: the API is not answering on port 64770."),
             format!(
-                "[wait] OpenBot's services, GET /health on port 64770 (API) and port 64771 \
+                "[wait] Supabots' services, GET /health on port 64770 (API) and port 64771 \
                  (app): gave up: the API is not answering on port 64770. after 5m 02s and 4 \
                  checks; last answer: {unavailable}"
             )
@@ -722,12 +722,12 @@ mod tests {
             "[engine] docker 27.3.1 is answering at unix:///var/run/docker.sock",
             "pulled ghcr.io/copilotkit/openbot-server:0.3.2 for openbot-desktop-server-1",
             "[app update] could not read https://github.com/CopilotKit/OpenBot/releases/latest/download/latest.json: 404",
-            r"[start] installed in C:\Users\Administrator\OpenBot, app on port 3010",
+            r"[start] installed in C:\Users\Administrator\Supabots, app on port 3010",
             "[start] using k3d-local-abc-server-0 and cpki-app-api-test",
             "[step engine] Docker Desktop 4.36.0 is running.",
             "[exit] code 0, Os { code: 2, kind: NotFound, message: \"No such file or directory\" }",
             "[start] model anthropic, signed in with a subscription",
-            "OpenBot Desktop 0.3.2 (v0.3.2 (b214c97e)) on macos aarch64",
+            "Supabots Desktop 0.3.2 (v0.3.2 (b214c97e)) on macos aarch64",
         ] {
             assert_eq!(redact(line), line);
         }

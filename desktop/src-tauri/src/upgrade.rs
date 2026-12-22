@@ -661,7 +661,7 @@ mod tests {
         }
         assert_eq!(
             kept_said(&planned),
-            "OpenBot couldn't update, so it's still on the version it had, with your data as it was."
+            "Supabots couldn't update, so it's still on the version it had, with your data as it was."
         );
         assert!(moving_said(&planned)
             .log_entry()
@@ -899,11 +899,11 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("back_up", "Backing up your data."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         std::fs::remove_dir_all(root).unwrap();
@@ -915,10 +915,10 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         std::fs::remove_dir_all(root).unwrap();
@@ -930,22 +930,22 @@ mod tests {
         assert_eq!(
             lines(&steps),
             said(&[
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("back_up", "Backing up your data."),
                 ("lay_out", "Downloading the update."),
                 ("install", "Installing the update."),
-                ("stop", "Stopping OpenBot."),
+                ("stop", "Stopping Supabots."),
                 ("restore", "Putting your data back."),
-                ("start", "Starting OpenBot."),
+                ("start", "Starting Supabots."),
             ])
         );
         assert_eq!(
             put_back_said(&root).said,
-            "OpenBot is back on the version it had."
+            "Supabots is back on the version it had."
         );
         assert_eq!(
             put_back_said(&root).detail.as_deref(),
-            Some("OpenBot is back on v0.3.0.")
+            Some("Supabots is back on v0.3.0.")
         );
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1181,7 +1181,7 @@ mod real_engine {
             "create table if not exists fixture_migrations(version text not null, ran_at timestamptz not null default now()); insert into fixture_migrations(version) values ('{version}');"
         );
         format!(
-            r#"# OpenBot fixture {version}
+            r#"# Supabots fixture {version}
 services:
   postgres:
     image: {POSTGRES}
@@ -1189,7 +1189,7 @@ services:
       POSTGRES_DB: openbot
       POSTGRES_USER: openbot
       POSTGRES_PASSWORD: openbot
-    # Published on loopback, as OpenBot's own Compose file does, so a client on the host can reach it.
+    # Published on loopback, as Supabots' own Compose file does, so a client on the host can reach it.
     ports:
       - "127.0.0.1:${{POSTGRES_PORT:-5432}}:5432"
     volumes:

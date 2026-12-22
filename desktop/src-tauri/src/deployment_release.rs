@@ -521,11 +521,11 @@ mod tests {
         assert_eq!(problem.kind, Some(crate::client_version::APP_TOO_OLD));
         assert_eq!(
             problem.said,
-            "The OpenBot on this computer needs a newer version of this app. Update OpenBot to keep going."
+            "The Supabots on this computer needs a newer version of this app. Update Supabots to keep going."
         );
         assert!(
             problem.detail.as_deref().is_some_and(|detail| detail
-                .contains("OpenBot v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1")),
+                .contains("Supabots v1.3.0 needs launcherApi 2; this app is v1.1.1 and speaks launcherApi 1")),
             "{problem:?}"
         );
         // Never moved back: Start has no upgrade to make, and the release is as it was laid out.
@@ -750,7 +750,7 @@ mod tests {
     #[test]
     fn githubs_exact_tag_is_used_instead_of_the_release_title() {
         assert_eq!(
-            release_tag(br#"{"name":"OpenBot September release","tag_name":"v0.0.9"}"#).unwrap(),
+            release_tag(br#"{"name":"Supabots September release","tag_name":"v0.0.9"}"#).unwrap(),
             "v0.0.9"
         );
     }

@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(result.unwrap(), "Docker Desktop is running.");
         assert_eq!(fake.opened.get(), 1, "nothing was opened again");
         assert!(said.is_empty());
-        assert_eq!(fake.backs.get(), 0, "OpenBot never left the front");
+        assert_eq!(fake.backs.get(), 0, "Supabots never left the front");
     }
 
     #[test]
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(*at, 0);
         assert!(line.elsewhere);
         assert!(line.said.starts_with("Docker Desktop is starting"));
-        assert!(line.said.contains("OpenBot comes back"));
+        assert!(line.said.contains("Supabots comes back"));
 
         // Not brought back while Docker was still starting: that would cover Docker's own window
         // just when it may need the person.

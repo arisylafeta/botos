@@ -220,23 +220,23 @@ mod tests {
     #[test]
     fn a_typed_address_is_kept_as_scheme_and_host() {
         for (typed, kept) in [
-            ("https://openbot.example.com", "https://openbot.example.com"),
+            ("https://supabots.example.com", "https://supabots.example.com"),
             (
                 "  https://OpenBot.Example.com/  ",
-                "https://openbot.example.com",
+                "https://supabots.example.com",
             ),
             (
-                "https://openbot.example.com/settings/computer?x=1#top",
-                "https://openbot.example.com",
+                "https://supabots.example.com/settings/computer?x=1#top",
+                "https://supabots.example.com",
             ),
-            ("openbot.example.com", "https://openbot.example.com"),
+            ("supabots.example.com", "https://supabots.example.com"),
             (
-                "openbot.example.com:8443/",
-                "https://openbot.example.com:8443",
+                "supabots.example.com:8443/",
+                "https://supabots.example.com:8443",
             ),
             (
-                "https://openbot.example.com:443",
-                "https://openbot.example.com",
+                "https://supabots.example.com:443",
+                "https://supabots.example.com",
             ),
             ("http://127.0.0.1:4000/", "http://127.0.0.1:4000"),
             ("http://[::1]:4000", "http://[::1]:4000"),
@@ -252,19 +252,19 @@ mod tests {
             "   ",
             "openbot",
             "not an address",
-            "http://openbot.example.com",
+            "http://supabots.example.com",
             "http://localhost:4000",
             "http://192.168.1.20:4000",
-            "ftp://openbot.example.com",
+            "ftp://supabots.example.com",
             "file:///etc/hosts",
-            "https://someone:secret@openbot.example.com",
+            "https://someone:secret@supabots.example.com",
             "https://",
         ] {
             let problem = normalise(typed).expect_err(typed);
             assert_eq!(kind_of(&problem), Some(Kind::AddressInvalid), "{typed}");
             assert_eq!(
                 problem.said,
-                "That isn't an address OpenBot can connect to. Use one that starts with https://, such as https://openbot.example.com."
+                "That isn't an address Supabots can connect to. Use one that starts with https://, such as https://supabots.example.com."
             );
         }
     }
@@ -307,7 +307,7 @@ mod tests {
         assert_eq!(kind_of(&problem), Some(Kind::Unreachable));
         assert_eq!(
             problem.said,
-            format!("OpenBot couldn't reach 127.0.0.1:{port}. Check the address and your network, then try again.")
+            format!("Supabots couldn't reach 127.0.0.1:{port}. Check the address and your network, then try again.")
         );
     }
 
@@ -363,7 +363,7 @@ mod tests {
             assert_eq!(
                 problem.said,
                 format!(
-                    "The OpenBot at {} needs a newer version of this app. Update OpenBot, then connect again.",
+                    "The Supabots at {} needs a newer version of this app. Update Supabots, then connect again.",
                     host_of(&server.address())
                 ),
                 "{name}"
@@ -377,7 +377,7 @@ mod tests {
         assert_eq!(kind_of(&problem), Some(Kind::AppTooOldSecurity));
         assert_eq!(
             problem.said,
-            "This version of OpenBot has a security problem. Update to keep using it."
+            "This version of Supabots has a security problem. Update to keep using it."
         );
         assert_eq!(
             problem.detail.as_deref(),

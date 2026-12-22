@@ -1279,7 +1279,7 @@ mod tests {
         assert!(asked.is_err());
         server.join().unwrap();
         assert_eq!(known.newer(), Some(v("0.3.3")));
-        assert_eq!(prompt(&asked).title, "OpenBot couldn't check for updates");
+        assert_eq!(prompt(&asked).title, "Supabots couldn't check for updates");
     }
 
     #[test]
@@ -1334,9 +1334,9 @@ mod tests {
                 ready: None,
             })),
             Prompt {
-                title: "OpenBot 0.3.3 is available".into(),
+                title: "Supabots 0.3.3 is available".into(),
                 message:
-                    "You are running 0.3.2. Updating downloads the new version and restarts OpenBot."
+                    "You are running 0.3.2. Updating downloads the new version and restarts Supabots."
                         .into(),
                 buttons: Some(("Update and restart", "Not now")),
             }
@@ -1344,8 +1344,8 @@ mod tests {
         let up_to_date = prompt(&Ok(Asked::UpToDate {
             current: "0.3.2".into(),
         }));
-        assert_eq!(up_to_date.title, "OpenBot is up to date");
-        assert_eq!(up_to_date.message, "OpenBot 0.3.2 is up to date.");
+        assert_eq!(up_to_date.title, "Supabots is up to date");
+        assert_eq!(up_to_date.message, "Supabots 0.3.2 is up to date.");
         assert_eq!(up_to_date.buttons, None);
         let not_offered = prompt(&Ok(Asked::NotOffered {
             current: "0.3.2-internal.1.gabc".into(),

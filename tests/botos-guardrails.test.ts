@@ -173,7 +173,7 @@ describe("BotOS architectural guardrails", () => {
       ),
       ...walkFiles(
         join(REPO_ROOT, "desktop/src"),
-        new Set([".ts", ".tsx", ".html"]),
+        new Set([".ts", ".tsx", ".html", ".json"]),
       ),
       ...walkFiles(
         join(REPO_ROOT, "extension/src"),

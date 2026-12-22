@@ -3460,8 +3460,8 @@ table ip nat { # handle 5
         assert!(problem.restart_windows);
         assert_eq!(
             problem.said,
-            "Windows needs to restart to finish setting up the software OpenBot runs on. Restart \
-             Windows, then open OpenBot again."
+            "Windows needs to restart to finish setting up the software Supabots runs on. Restart \
+             Windows, then open Supabots again."
         );
         // And the same from the start step, which is where setup shows it.
         let stopped = StepOutcome::stopped(Step::StartMachine, &error);
@@ -3605,7 +3605,7 @@ table ip nat { # handle 5
         );
         assert_eq!(
             RECONNECTING,
-            "Reconnecting OpenBot to the internet. This can take a minute or two."
+            "Reconnecting Supabots to the internet. This can take a minute or two."
         );
     }
 
@@ -3677,7 +3677,7 @@ table ip nat { # handle 5
             &mut real_clock(),
             || (),
         )
-        .expect("borrowed Podman machines are outside OpenBot's provisioning scope");
+        .expect("borrowed Podman machines are outside Supabots' provisioning scope");
 
         assert!(!called);
     }
@@ -4164,7 +4164,7 @@ table ip nat { # handle 5
         let explained = explain_machine_error("some novel failure");
         assert_eq!(
             explained,
-            "OpenBot couldn't prepare this computer to run it. Try again."
+            "Supabots couldn't prepare this computer to run it. Try again."
         );
         let stopped = StepOutcome::stopped(Step::CreateMachine, "some novel failure");
         assert_eq!(stopped.detail.as_deref(), Some("some novel failure"));

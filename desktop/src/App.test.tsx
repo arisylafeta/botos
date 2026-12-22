@@ -736,11 +736,11 @@ test("the first screen offers Supabots (Self-Contained), then Supabots for Busin
   await userEvent.click(connect);
   await userEvent.click(
     view.getByRole("button", {
-      name: "Connect straight to your own BotOS server instead",
+      name: "Connect straight to your own Supabots server instead",
     }),
   );
   expect(
-    view.getByRole("heading", { name: "Connect to your BotOS server" }),
+    view.getByRole("heading", { name: "Connect to your Supabots server" }),
   ).toBeTruthy();
   expect(view.getByLabelText("Server address")).toBeTruthy();
   expect(localCliCalls()).toEqual([]);
@@ -1056,7 +1056,7 @@ test("Connect to it asks for an address in place of Install, and going back brin
   // What Self-Contained asks of this computer, and its Install, are not this choice's.
   expect(buttons(view)).toEqual([
     "Connect",
-    "Connect straight to your own BotOS server instead",
+    "Connect straight to your own Supabots server instead",
     "Use Supabots on this computer instead",
   ]);
   expect(
@@ -1178,7 +1178,7 @@ for (const { kind, said, at, offer } of CONNECT_PROBLEMS) {
       expect(field.getAttribute("aria-invalid")).toBe("true");
       expect(buttons(view)).toEqual([
         "Connect",
-        "Connect straight to your own BotOS server instead",
+        "Connect straight to your own Supabots server instead",
         "Use Supabots on this computer instead",
       ]);
       // A sentence about the address goes once the address changes.
@@ -1371,7 +1371,7 @@ test("asked from Settings to choose where Supabots runs, the first screen opens 
   expect(view.queryByRole("alert")).toBeNull();
   expect(buttons(view)).toEqual([
     "Connect",
-    "Connect straight to your own BotOS server instead",
+    "Connect straight to your own Supabots server instead",
     "Use Supabots on this computer instead",
   ]);
   // Nothing of an install on this computer has been asked for yet.
@@ -1718,7 +1718,7 @@ test("a signed-out first run signs in and accepts the agreement as its own step,
   await view.findByText("Finish signing in to Supabots in your browser…");
   expect(
     view.getByText(
-      /OpenBot keeps your conversations and files on this computer/,
+      /Supabots keeps your conversations and files on this computer/,
     ),
   ).toBeTruthy();
   expect(stepLabel(view)).toBe("Account");
@@ -2508,15 +2508,15 @@ for (const platform of ["macOS", "Windows"] as const) {
     // Once everything is installed, the AI step says so, and what comes next.
     const installed = beats.find(({ beat }) => beat === "AI, installed");
     expect(installed?.text).toContain(
-      "Supabots is installedCompleteOpenBot starts as soon as you connect your AI.",
+      "Supabots is installedCompleteSupabots starts as soon as you connect your AI.",
     );
     // The Install step's own rows say how far along, the time so far and the time left. Its row
     // is not named as the heading above it is: on Windows F both said "Installing OpenBot".
     const install = beats.find(({ beat }) => beat === "install");
     expect(install?.text).toMatch(
-      /Downloading OpenBotStep 2 of 4 · \d+s elapsedLess than a minute left\./,
+      /Downloading SupabotsStep 2 of 4 · \d+s elapsedLess than a minute left\./,
     );
-    expect(install?.text).not.toContain("Installing OpenBotStep");
+    expect(install?.text).not.toContain("Installing SupabotsStep");
   });
 }
 

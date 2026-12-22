@@ -114,21 +114,21 @@ mod tests {
 
         let connected = Choice {
             mode: Mode::Connected,
-            address: Some("https://openbot.example.com".into()),
+            address: Some("https://supabots.example.com".into()),
             organization_id: None,
         };
         write(&dir, &connected).unwrap();
         assert_eq!(read(&dir), connected);
         assert_eq!(
             read(&dir).connected_to(),
-            Some("https://openbot.example.com")
+            Some("https://supabots.example.com")
         );
         // The file is the agreed shape, and nothing else is written beside it.
         let file: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join(FILE)).unwrap()).unwrap();
         assert_eq!(
             file,
-            serde_json::json!({ "mode": "connected", "address": "https://openbot.example.com" })
+            serde_json::json!({ "mode": "connected", "address": "https://supabots.example.com" })
         );
         let names: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(read(&dir).connected_to(), None);
         assert_eq!(
             read(&dir).address.as_deref(),
-            Some("https://openbot.example.com")
+            Some("https://supabots.example.com")
         );
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -155,7 +155,7 @@ mod tests {
         let dir = temp_root("connection-choice-organisation");
         let chosen = Choice {
             mode: Mode::Connected,
-            address: Some("https://openbot.example.com".into()),
+            address: Some("https://supabots.example.com".into()),
             organization_id: Some("org_9fK2-a".into()),
         };
         write(&dir, &chosen).unwrap();
@@ -170,13 +170,13 @@ mod tests {
         assert!(valid_organization(&"x".repeat(128)));
         std::fs::write(
             dir.join(FILE),
-            r#"{"mode":"connected","address":"https://openbot.example.com","organizationId":"a b"}"#,
+            r#"{"mode":"connected","address":"https://supabots.example.com","organizationId":"a b"}"#,
         )
         .unwrap();
         assert_eq!(read(&dir).organization_id, None);
         assert_eq!(
             read(&dir).connected_to(),
-            Some("https://openbot.example.com")
+            Some("https://supabots.example.com")
         );
         let _ = std::fs::remove_dir_all(dir);
     }
