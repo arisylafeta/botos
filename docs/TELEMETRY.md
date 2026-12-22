@@ -4,7 +4,7 @@ OpenBot forwards bounded usage events through the public `@copilotkit/shared` te
 
 ## Configuration and scope
 
-Set `OPENBOT_PRODUCT_TELEMETRY=1` to opt in on self-hosted, organization-hosted and local-evaluation servers. The desktop distribution follows its existing telemetry disclosure; `OPENBOT_PRODUCT_TELEMETRY=0` disables these events. `DO_NOT_TRACK=1|true` or `COPILOTKIT_TELEMETRY_DISABLED=1|true` overrides collection everywhere. Existing `COPILOTKIT_TELEMETRY_URL` configuration still selects the shared sink.
+Set `SUPABOTS_PRODUCT_TELEMETRY=1` to opt in on self-hosted, organization-hosted and local-evaluation servers. The desktop distribution follows its existing telemetry disclosure; `SUPABOTS_PRODUCT_TELEMETRY=0` disables these events. `DO_NOT_TRACK=1|true` or `COPILOTKIT_TELEMETRY_DISABLED=1|true` overrides collection everywhere. Existing `COPILOTKIT_TELEMETRY_URL` configuration still selects the shared sink.
 
 `deployment_id` uses the existing `DEPLOYMENT_ID`, then `CPK_TELEMETRY_ID`, or the literal `unknown`. `user_id` is an HMAC of authenticated actor and deployment scope using the server's already-required `KEY_ENCRYPTION_KEY`; the key and raw actor ID are never exported. Changing that key or deployment identifier changes the pseudonym. Unknown deployment scope is reported separately, not presented as a known deployment or globally unique person. API-key ownership does not establish the identity of an end user.
 

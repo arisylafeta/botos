@@ -142,11 +142,11 @@ when that engine is reachable from this container; unset, new Bots run on the bu
 
 **Authentication is required.** With no identity provider configured, the deployment refuses to start,
 because a public URL where every visitor is an administrator fails silently: it looks like it works.
-Configure Google, Microsoft or Okta, or set `OPENBOT_SINGLE_USER=true` to say you meant an open
+Configure Google, Microsoft or Okta, or set `SUPABOTS_SINGLE_USER=true` to say you meant an open
 deployment. `NODE_ENV` does not affect this.
 
-That flag does not cover a public address. `OPENBOT_SINGLE_USER=true` alongside an
-`OPENBOT_PUBLIC_URL`, `OPENBOT_APP_URL` or `TRUSTED_ORIGINS` entry that the public internet routes
+That flag does not cover a public address. `SUPABOTS_SINGLE_USER=true` alongside an
+`SUPABOTS_PUBLIC_URL`, `SUPABOTS_APP_URL` or `TRUSTED_ORIGINS` entry that the public internet routes
 to now refuses to start and names the address, because an open deployment on a public address is
 one where every visitor is the administrator. A private address is a different thing and still
 runs: a home LAN, a Tailscale or VPN address, or a `.local` name is allowed, with a warning at boot

@@ -19,7 +19,7 @@ async function runProductionEntry() {
     [
       "DATABASE_URL=postgres://openbot:openbot@127.0.0.1:1/openbot",
       "KEY_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-      "OPENBOT_SINGLE_USER=true",
+      "SUPABOTS_SINGLE_USER=true",
       "MANAGED_AGENT_AG_UI_URL=http://127.0.0.1:4200/ag-ui",
       "MANAGED_AGENT_TOKEN=synthetic-managed-token",
       "COMPUTER_SUPERVISOR_URL=http://127.0.0.1:4300",

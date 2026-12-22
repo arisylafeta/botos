@@ -3799,7 +3799,7 @@ mod tests {
 /// not complete the operation.", which told the Bot nothing, so it retried or gave up.
 ///
 /// Runs Docker, so it is opt-in: `cargo test --lib host_access::live -- --ignored
-/// --test-threads=1`. The image is `ubuntu:24.04` unless `OPENBOT_SANDBOX_TEST_IMAGE` names
+/// --test-threads=1`. The image is `ubuntu:24.04` unless `SUPABOTS_SANDBOX_TEST_IMAGE` names
 /// another; it has the `timeout` and shell the sandbox runs and no Python, as the computer had none.
 #[cfg(test)]
 mod live {
@@ -3821,7 +3821,7 @@ mod live {
     }
 
     fn image() -> String {
-        std::env::var("OPENBOT_SANDBOX_TEST_IMAGE").unwrap_or_else(|_| "ubuntu:24.04".into())
+        std::env::var("SUPABOTS_SANDBOX_TEST_IMAGE").unwrap_or_else(|_| "ubuntu:24.04".into())
     }
 
     /// A broker with one grant on a fresh folder, as the desktop holds one after Choose folder.

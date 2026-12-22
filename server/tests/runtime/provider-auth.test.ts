@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { OAuthCredentials } from "@mariozechner/pi-ai";
 import {
   normalizePiProvider,
-  parseProviderAndModel,
   PiProviderAuthError,
+  parseProviderAndModel,
   resolvePiModel,
   resolvePiProviderAuth,
 } from "../../src/runtime";
@@ -211,11 +211,11 @@ describe("Pi provider & OAuth credential resolution", () => {
     expect(resolved.model.api).toBe("openai-completions");
   });
 
-  test("respects BOTOS_PROVIDER / BOTOS_MODEL with BOT_* fallbacks and auto-inference", async () => {
+  test("respects SUPABOTS_PROVIDER / SUPABOTS_MODEL with BOT_* fallbacks and auto-inference", async () => {
     const botosEnv = await resolvePiProviderAuth({
       env: {
-        BOTOS_PROVIDER: "openrouter",
-        BOTOS_MODEL: "google/gemini-2.5-flash",
+        SUPABOTS_PROVIDER: "openrouter",
+        SUPABOTS_MODEL: "google/gemini-2.5-flash",
         OPENROUTER_API_KEY: "sk-or-test",
       },
     });
@@ -247,14 +247,22 @@ describe("Pi provider & OAuth credential resolution", () => {
     expect(model.api).toBe("openai-completions");
 
     // Anthropic SDK appends `/v1/messages` itself, so ANTHROPIC_BASE_URL must strip trailing slashes and `/v1`.
-    const anthropicWithV1 = resolvePiModel("anthropic", "claude-3-7-sonnet-20250219", {
-      env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/v1/" },
-    });
+    const anthropicWithV1 = resolvePiModel(
+      "anthropic",
+      "claude-3-7-sonnet-20250219",
+      {
+        env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/v1/" },
+      },
+    );
     expect(anthropicWithV1.baseUrl).toBe("https://anthropic-proxy.example.com");
 
-    const anthropicRoot = resolvePiModel("anthropic", "claude-3-7-sonnet-20250219", {
-      env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/" },
-    });
+    const anthropicRoot = resolvePiModel(
+      "anthropic",
+      "claude-3-7-sonnet-20250219",
+      {
+        env: { ANTHROPIC_BASE_URL: "https://anthropic-proxy.example.com/" },
+      },
+    );
     expect(anthropicRoot.baseUrl).toBe("https://anthropic-proxy.example.com");
   });
 });

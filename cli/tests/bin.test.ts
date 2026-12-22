@@ -20,7 +20,7 @@ const cliDir = join(import.meta.dir, "..");
 const bin = join(cliDir, "dist", "index.js");
 let scratch: string;
 
-// A clean environment: no provider keys from the developer's shell, no BOTOS_HOME.
+// A clean environment: no provider keys from the developer's shell, no SUPABOTS_HOME.
 const childEnv = { PATH: process.env.PATH ?? "", HOME: tmpdir() };
 
 function botos(...args: string[]) {

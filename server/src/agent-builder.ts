@@ -211,10 +211,10 @@ export function runtimeModelForEnvironment(
   environment: Record<string, string | undefined> = process.env,
 ): RuntimeModel {
   const selectedModel = (
-    environment.BOTOS_MODEL ?? environment.BOT_MODEL
+    environment.SUPABOTS_MODEL ?? environment.BOT_MODEL
   )?.trim();
   const selectedProvider = (
-    environment.BOTOS_PROVIDER ?? environment.BOT_PROVIDER
+    environment.SUPABOTS_PROVIDER ?? environment.BOT_PROVIDER
   )
     ?.trim()
     .toLowerCase();

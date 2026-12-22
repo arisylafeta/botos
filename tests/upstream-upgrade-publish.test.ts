@@ -379,7 +379,7 @@ describe("pushing with GITHUB_TOKEN", () => {
     expect(result.stderr).toContain(
       "GITHUB_TOKEN cannot push changes to .github/workflows",
     );
-    expect(result.summary).toContain("OPENBOT_UPGRADE_APP_CLIENT_ID");
+    expect(result.summary).toContain("SUPABOTS_UPGRADE_APP_CLIENT_ID");
     expect(() =>
       git(repo.remote, "rev-parse", "--verify", `refs/heads/${branch}`),
     ).toThrow();
@@ -466,10 +466,10 @@ describe("the upstream upgrade workflow", () => {
       step.uses?.startsWith("actions/create-github-app-token@"),
     );
     expect(app?.uses).toMatch(/@[0-9a-f]{40}$/);
-    expect(app?.if).toBe("vars.OPENBOT_UPGRADE_APP_CLIENT_ID != ''");
+    expect(app?.if).toBe("vars.SUPABOTS_UPGRADE_APP_CLIENT_ID != ''");
     expect(app?.with).toMatchObject({
-      "client-id": expression("vars.OPENBOT_UPGRADE_APP_CLIENT_ID"),
-      "private-key": expression("secrets.OPENBOT_UPGRADE_APP_PRIVATE_KEY"),
+      "client-id": expression("vars.SUPABOTS_UPGRADE_APP_CLIENT_ID"),
+      "private-key": expression("secrets.SUPABOTS_UPGRADE_APP_PRIVATE_KEY"),
       "permission-contents": "write",
       "permission-pull-requests": "write",
       "permission-workflows": "write",

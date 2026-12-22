@@ -15,7 +15,7 @@ loaded and asked as before: [`entry`] given no token is the page itself.
 */
 
 /// The setting the server reads, and the name the credential store keeps it under.
-pub const NAME: &str = "OPENBOT_INSTALL_TOKEN";
+pub const NAME: &str = "SUPABOTS_INSTALL_TOKEN";
 
 /// The header a native caller sends it in.
 pub const HEADER: &str = "X-OpenBot-Install-Token";

@@ -69,7 +69,7 @@ describe("release order", () => {
   });
 
   test("an app below a minimum is the one refused, and not one at it", () => {
-    // As a server whose admin raised Desktop to 1.2.0 (OPENBOT_MINIMUM_CLIENTS=desktop=1.2.0).
+    // As a server whose admin raised Desktop to 1.2.0 (SUPABOTS_MINIMUM_CLIENTS=desktop=1.2.0).
     const raised = cases.deployments.raised.minimumClients;
     const named = parseClientHeader("web/1.1.0 desktop/1.1.0");
     expect(belowMinimum(named, raised)).toEqual({

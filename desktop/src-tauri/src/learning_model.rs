@@ -47,7 +47,7 @@ use crate::env::ModelCredential;
 pub const TOKEN: &str = "LEARNING_MODEL_TOKEN";
 
 /// The setting that tells the server why Learning has no model, so Settings can say so.
-pub const UNAVAILABLE: &str = "OPENBOT_LEARNING_MODEL_UNAVAILABLE";
+pub const UNAVAILABLE: &str = "SUPABOTS_LEARNING_MODEL_UNAVAILABLE";
 
 /// Where the server answers Learning, under its own port.
 pub const ENDPOINT_PATH: &str = "/api/learning-model/v1";

@@ -14,15 +14,15 @@
  * Opt-in, because it needs a cluster it may write to and the release builds. On a kind cluster
  * with a plain-HTTP registry on the kind network:
  *
- *   OPENBOT_AGENT_E2E_KUBECONFIG=~/.kube/config      cluster to use (namespaces openbot-system, openbot)
- *   OPENBOT_AGENT_E2E_CHART=/path/to/charts/openbot-agent
- *   OPENBOT_AGENT_E2E_IMAGE=openbot-management-agent:e2e   loaded into the cluster
- *   OPENBOT_AGENT_E2E_RELEASES=/path    with <version>/openbot-bundle-*.tgz and <version>.json manifests
- *   OPENBOT_AGENT_E2E_FROM=v1.1.0  OPENBOT_AGENT_E2E_TO=v1.1.1-rc.1
- *   OPENBOT_AGENT_E2E_PUSH=localhost:5001     registry as this machine reaches it
- *   OPENBOT_AGENT_E2E_PULL=kind-registry:5000 the same registry as the cluster reaches it
- *   OPENBOT_AGENT_E2E_HOST=172.18.0.1         this machine as the cluster reaches it
- *   OPENBOT_AGENT_E2E_VALUES=/path/values.yaml  the bundle's own values (licence etc.), never committed
+ *   SUPABOTS_AGENT_E2E_KUBECONFIG=~/.kube/config      cluster to use (namespaces openbot-system, openbot)
+ *   SUPABOTS_AGENT_E2E_CHART=/path/to/charts/openbot-agent
+ *   SUPABOTS_AGENT_E2E_IMAGE=openbot-management-agent:e2e   loaded into the cluster
+ *   SUPABOTS_AGENT_E2E_RELEASES=/path    with <version>/openbot-bundle-*.tgz and <version>.json manifests
+ *   SUPABOTS_AGENT_E2E_FROM=v1.1.0  SUPABOTS_AGENT_E2E_TO=v1.1.1-rc.1
+ *   SUPABOTS_AGENT_E2E_PUSH=localhost:5001     registry as this machine reaches it
+ *   SUPABOTS_AGENT_E2E_PULL=kind-registry:5000 the same registry as the cluster reaches it
+ *   SUPABOTS_AGENT_E2E_HOST=172.18.0.1         this machine as the cluster reaches it
+ *   SUPABOTS_AGENT_E2E_VALUES=/path/values.yaml  the bundle's own values (licence etc.), never committed
  */
 import {
   afterAll,
@@ -44,7 +44,7 @@ import {
 
 setDefaultTimeout(3_600_000);
 const env = process.env;
-const kubeconfig = env.OPENBOT_AGENT_E2E_KUBECONFIG;
+const kubeconfig = env.SUPABOTS_AGENT_E2E_KUBECONFIG;
 const installId = "0b7f4f2e-3a49-4f61-9d2c-6c1d5a7e8f90";
 const SYSTEM = "openbot-system";
 const PRODUCT = "openbot";
@@ -102,7 +102,7 @@ interface Build {
   digest: string;
 }
 function push(version: string): Build {
-  const directory = join(env.OPENBOT_AGENT_E2E_RELEASES ?? "", version);
+  const directory = join(env.SUPABOTS_AGENT_E2E_RELEASES ?? "", version);
   const chart = readdirSync(directory).find(
     (file) => file.startsWith("openbot-bundle-") && file.endsWith(".tgz"),
   );
@@ -113,7 +113,7 @@ function push(version: string): Build {
     [
       "push",
       join(directory, chart),
-      `oci://${env.OPENBOT_AGENT_E2E_PUSH}/charts`,
+      `oci://${env.SUPABOTS_AGENT_E2E_PUSH}/charts`,
       "--plain-http",
     ],
     { encoding: "utf8" },
@@ -126,7 +126,7 @@ function push(version: string): Build {
   return {
     version,
     manifest: readFileSync(
-      join(env.OPENBOT_AGENT_E2E_RELEASES ?? "", `${version}.json`),
+      join(env.SUPABOTS_AGENT_E2E_RELEASES ?? "", `${version}.json`),
       "utf8",
     ),
     digest,
@@ -143,11 +143,11 @@ let fullDatabaseUrl = "";
 async function desire(build: Build) {
   const charts = {
     openbot: {
-      ref: `oci://${env.OPENBOT_AGENT_E2E_PULL}/charts/openbot`,
+      ref: `oci://${env.SUPABOTS_AGENT_E2E_PULL}/charts/openbot`,
       digest: build.digest,
     },
     bundle: {
-      ref: `oci://${env.OPENBOT_AGENT_E2E_PULL}/charts/openbot-bundle`,
+      ref: `oci://${env.SUPABOTS_AGENT_E2E_PULL}/charts/openbot-bundle`,
       digest: build.digest,
     },
   };
@@ -170,12 +170,12 @@ const pinned = () =>
 
 run("management agent on a real cluster", () => {
   beforeAll(async () => {
-    const host = env.OPENBOT_AGENT_E2E_HOST ?? "";
+    const host = env.SUPABOTS_AGENT_E2E_HOST ?? "";
     pki = makePki(installId, [host]);
     service = new FakeManagementService(pki, installId);
     const port = await service.start(0, "0.0.0.0");
-    from = push(env.OPENBOT_AGENT_E2E_FROM ?? "v1.1.0");
-    to = push(env.OPENBOT_AGENT_E2E_TO ?? "v1.1.1-rc.1");
+    from = push(env.SUPABOTS_AGENT_E2E_FROM ?? "v1.1.0");
+    to = push(env.SUPABOTS_AGENT_E2E_TO ?? "v1.1.1-rc.1");
     expect(from.digest).not.toBe(to.digest);
 
     for (const namespace of [SYSTEM, PRODUCT])
@@ -209,12 +209,12 @@ run("management agent on a real cluster", () => {
       "ca.crt": pki.ca,
     });
     secret("openbot-values", SYSTEM, {
-      "values.yaml": readFileSync(env.OPENBOT_AGENT_E2E_VALUES ?? "", "utf8"),
+      "values.yaml": readFileSync(env.SUPABOTS_AGENT_E2E_VALUES ?? "", "utf8"),
     });
     // Filled in once the bundle has made its database; the backup Job reads it.
     secret("openbot-backup-db", SYSTEM, { DATABASE_URL: "" });
 
-    const [repository, tag] = (env.OPENBOT_AGENT_E2E_IMAGE ?? "").split(":");
+    const [repository, tag] = (env.SUPABOTS_AGENT_E2E_IMAGE ?? "").split(":");
     const values = {
       installId,
       commandPublicKey: service.publicKey,
@@ -228,7 +228,7 @@ run("management agent on a real cluster", () => {
         chart: "bundle",
         releaseName: "openbot",
         namespace: PRODUCT,
-        url: `oci://${env.OPENBOT_AGENT_E2E_PULL}/charts/openbot-bundle`,
+        url: `oci://${env.SUPABOTS_AGENT_E2E_PULL}/charts/openbot-bundle`,
         insecure: true,
         valuesFrom: [
           { kind: "Secret", name: "openbot-values", valuesKey: "values.yaml" },
@@ -258,7 +258,7 @@ run("management agent on a real cluster", () => {
       "upgrade",
       "--install",
       "openbot-agent",
-      env.OPENBOT_AGENT_E2E_CHART ?? "",
+      env.SUPABOTS_AGENT_E2E_CHART ?? "",
       "-n",
       SYSTEM,
       "--values",

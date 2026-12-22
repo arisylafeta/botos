@@ -78,7 +78,7 @@ RUN ln -s /app/node_modules /shared/node_modules
 # The built Recorder, put into every person's browser this computer opens. Without it the computer
 # still serves Bots and refuses to open a person's browser, saying why.
 COPY --from=recorder-build /src/extension/dist /recorder
-ENV OPENBOT_RECORDER_DIR=/recorder
+ENV SUPABOTS_RECORDER_DIR=/recorder
 
 # The X server's socket directory and the keysym names its keyboard data needs, as the root Dockerfile
 # has them: Xvfb as any user but root refuses to make the first, and xkbcomp warns at every start

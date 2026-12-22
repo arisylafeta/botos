@@ -73,8 +73,8 @@ describe("deployment configuration", () => {
   test("organization authority disables the standalone actor without requiring local provider secrets", () => {
     const config = loadConfig({
       ...withoutSignIn,
-      OPENBOT_SINGLE_USER: "true",
-      OPENBOT_ORGANIZATION_AUTH_URL: "https://openbot.company.example",
+      SUPABOTS_SINGLE_USER: "true",
+      SUPABOTS_ORGANIZATION_AUTH_URL: "https://openbot.company.example",
     });
     expect(config.singleUser).toBe(false);
     expect(config.auth).toBeUndefined();
@@ -112,7 +112,7 @@ describe("deployment configuration", () => {
       MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
       // Explicit, because no provider means every visitor is the administrator and a deployment has
       // to say it meant that. See single-user.test.ts.
-      OPENBOT_SINGLE_USER: "true",
+      SUPABOTS_SINGLE_USER: "true",
     });
 
     expect(config.auth).toBeUndefined();
@@ -210,7 +210,7 @@ describe("deployment configuration", () => {
     const published = loadConfig({
       ...baseEnvironment,
       INTELLIGENCE_GATEWAY_PROXY: "on",
-      OPENBOT_PUBLIC_URL: "https://openbot.example.com/",
+      SUPABOTS_PUBLIC_URL: "https://openbot.example.com/",
     });
     if (published.runtime.mode !== "intelligence") {
       throw new Error("expected the Intelligence runtime");
@@ -261,7 +261,7 @@ describe("deployment configuration", () => {
       KEY_ENCRYPTION_KEY: baseEnvironment.KEY_ENCRYPTION_KEY,
       MANAGED_AGENT_AG_UI_URL: baseEnvironment.MANAGED_AGENT_AG_UI_URL,
       MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
-      OPENBOT_SINGLE_USER: "true",
+      SUPABOTS_SINGLE_USER: "true",
     });
 
     expect(config.runtime.mode).toBe("intelligence");
@@ -433,10 +433,10 @@ describe("deployment configuration", () => {
     });
   });
 
-  test("parses BOTOS_ALLOWED_EMAILS and SIGNIN_ALLOWED_EMAILS with precedence", () => {
+  test("parses SUPABOTS_ALLOWED_EMAILS and SIGNIN_ALLOWED_EMAILS with precedence", () => {
     const fromBotos = loadConfig({
       ...baseEnvironment,
-      BOTOS_ALLOWED_EMAILS:
+      SUPABOTS_ALLOWED_EMAILS:
         " Ari.Sylafeta@Gmail.COM. , , teammate@EXAMPLE.com ",
     });
     expect(fromBotos.auth?.allowedEmails).toEqual([
@@ -452,19 +452,19 @@ describe("deployment configuration", () => {
 
     const precedence = loadConfig({
       ...baseEnvironment,
-      BOTOS_ALLOWED_EMAILS: "ari.sylafeta@gmail.com",
+      SUPABOTS_ALLOWED_EMAILS: "ari.sylafeta@gmail.com",
       SIGNIN_ALLOWED_EMAILS: "other@example.com",
     });
     expect(precedence.auth?.allowedEmails).toEqual(["ari.sylafeta@gmail.com"]);
   });
 
   test.each([",", "@", "not-an-email", "@gmail.com", "user@", "a@b@c.com"])(
-    "refuses to start when BOTOS_ALLOWED_EMAILS is invalid (%p)",
+    "refuses to start when SUPABOTS_ALLOWED_EMAILS is invalid (%p)",
     (value) => {
       expect(() =>
         loadConfig({
           ...baseEnvironment,
-          BOTOS_ALLOWED_EMAILS: value,
+          SUPABOTS_ALLOWED_EMAILS: value,
         }),
       ).toThrow("names no valid email address");
     },
@@ -568,7 +568,7 @@ describe("deployment configuration", () => {
   };
 
   /** What a deployment with no provider has to say before it is allowed to come up. */
-  const OPEN = { OPENBOT_SINGLE_USER: "true" };
+  const OPEN = { SUPABOTS_SINGLE_USER: "true" };
 
   test("enables Microsoft, and admits any account until told a directory", () => {
     const config = loadConfig({
@@ -723,19 +723,19 @@ describe("deployment configuration", () => {
   // NODE_ENV: the image and the chart both set it to production for every deployment, the local
   // trial included, so it says nothing about who can reach this.
   test.each([
-    ["a public URL", { OPENBOT_PUBLIC_URL: "https://openbot.example.com" }],
-    ["an app URL", { OPENBOT_APP_URL: "https://openbot.example.com" }],
+    ["a public URL", { SUPABOTS_PUBLIC_URL: "https://openbot.example.com" }],
+    ["an app URL", { SUPABOTS_APP_URL: "https://openbot.example.com" }],
     ["a trusted origin", { TRUSTED_ORIGINS: "https://openbot.example.com" }],
     [
       "one published origin among loopback ones",
       { TRUSTED_ORIGINS: "http://localhost:3010,https://openbot.example.com" },
     ],
-    ["an address that is not a URL at all", { OPENBOT_PUBLIC_URL: "openbot" }],
+    ["an address that is not a URL at all", { SUPABOTS_PUBLIC_URL: "openbot" }],
     [
       "a public URL missing its scheme",
-      { OPENBOT_PUBLIC_URL: "example.com:3010" },
+      { SUPABOTS_PUBLIC_URL: "example.com:3010" },
     ],
-    ["an app URL missing its scheme", { OPENBOT_APP_URL: "example.com:3010" }],
+    ["an app URL missing its scheme", { SUPABOTS_APP_URL: "example.com:3010" }],
     [
       "a trusted origin missing its scheme",
       { TRUSTED_ORIGINS: "http://localhost:3010,example.com:3010" },
@@ -743,7 +743,7 @@ describe("deployment configuration", () => {
   ])("refuses no sign-in combined with %s", (_label, published) => {
     expect(() =>
       loadConfig({ ...withoutSignIn, ...OPEN, ...published }),
-    ).toThrow("OPENBOT_SINGLE_USER");
+    ).toThrow("SUPABOTS_SINGLE_USER");
   });
 
   /*
@@ -752,11 +752,14 @@ describe("deployment configuration", () => {
    * this feature's own audience. They are allowed and warned about, not refused.
    */
   test.each([
-    ["a home LAN address", { OPENBOT_PUBLIC_URL: "http://192.168.1.10:3001" }],
-    ["a 10/8 address", { OPENBOT_PUBLIC_URL: "http://10.0.0.5:3001" }],
-    ["a 172.16/12 address", { OPENBOT_PUBLIC_URL: "http://172.20.1.4:3001" }],
-    ["a Tailscale address", { OPENBOT_PUBLIC_URL: "http://100.101.102.103" }],
-    ["a unique-local IPv6 address", { OPENBOT_PUBLIC_URL: "http://[fd00::1]" }],
+    ["a home LAN address", { SUPABOTS_PUBLIC_URL: "http://192.168.1.10:3001" }],
+    ["a 10/8 address", { SUPABOTS_PUBLIC_URL: "http://10.0.0.5:3001" }],
+    ["a 172.16/12 address", { SUPABOTS_PUBLIC_URL: "http://172.20.1.4:3001" }],
+    ["a Tailscale address", { SUPABOTS_PUBLIC_URL: "http://100.101.102.103" }],
+    [
+      "a unique-local IPv6 address",
+      { SUPABOTS_PUBLIC_URL: "http://[fd00::1]" },
+    ],
     ["an mDNS name", { TRUSTED_ORIGINS: "http://openbot.local:3010" }],
     ["a single-label LAN name", { TRUSTED_ORIGINS: "http://nas:3010" }],
   ])("still runs with no sign-in on %s", (_label, reachable) => {
@@ -768,12 +771,12 @@ describe("deployment configuration", () => {
   // 172.32 is outside 172.16/12, and 100.128 is outside 100.64/10. The near miss is the case a
   // hand-written range check gets wrong, so both are pinned as refused.
   test.each([
-    ["just outside 172.16/12", { OPENBOT_PUBLIC_URL: "http://172.32.0.1" }],
-    ["just outside 100.64/10", { OPENBOT_PUBLIC_URL: "http://100.128.0.1" }],
+    ["just outside 172.16/12", { SUPABOTS_PUBLIC_URL: "http://172.32.0.1" }],
+    ["just outside 100.64/10", { SUPABOTS_PUBLIC_URL: "http://100.128.0.1" }],
   ])("refuses no sign-in on %s", (_label, published) => {
     expect(() =>
       loadConfig({ ...withoutSignIn, ...OPEN, ...published }),
-    ).toThrow("OPENBOT_SINGLE_USER");
+    ).toThrow("SUPABOTS_SINGLE_USER");
   });
 
   // A name that merely starts with 127. is a public name, not loopback. Only a whole 127.x.x.x
@@ -781,7 +784,7 @@ describe("deployment configuration", () => {
   test.each([
     [
       "a public name starting 127.",
-      { OPENBOT_PUBLIC_URL: "https://127.example.com" },
+      { SUPABOTS_PUBLIC_URL: "https://127.example.com" },
     ],
     [
       "a wildcard DNS name that starts 127.",
@@ -790,7 +793,7 @@ describe("deployment configuration", () => {
   ])("refuses no sign-in on %s", (_label, published) => {
     expect(() =>
       loadConfig({ ...withoutSignIn, ...OPEN, ...published }),
-    ).toThrow("OPENBOT_SINGLE_USER");
+    ).toThrow("SUPABOTS_SINGLE_USER");
   });
 
   // The local workflow the flag exists for, and the two addresses the quick start hands out.
@@ -798,7 +801,7 @@ describe("deployment configuration", () => {
     {},
     { TRUSTED_ORIGINS: "http://localhost:3010" },
     { TRUSTED_ORIGINS: "http://127.0.0.1:3010,http://[::1]:3010" },
-    { OPENBOT_PUBLIC_URL: "http://127.0.0.1:3001" },
+    { SUPABOTS_PUBLIC_URL: "http://127.0.0.1:3001" },
     // The chart and the image both set this for every install; it must decide nothing. A real key
     // comes with it because the gate beside this one refuses the example key under production, and
     // this case is about sign-in rather than about that.
@@ -906,33 +909,32 @@ describe("deployment configuration", () => {
     ).toBe(3005);
   });
 
-  test("BOTOS_PORT wins over PORT and SERVER_PORT, and empty falls through", () => {
+  test("SUPABOTS_PORT wins over PORT and SERVER_PORT, and empty falls through", () => {
     expect(
-      loadConfig({ ...baseEnvironment, BOTOS_PORT: "4000", PORT: "3001" }).port,
+      loadConfig({ ...baseEnvironment, SUPABOTS_PORT: "4000", PORT: "3001" })
+        .port,
     ).toBe(4000);
     expect(
-      loadConfig({ ...baseEnvironment, BOTOS_PORT: "", PORT: "3005" }).port,
+      loadConfig({ ...baseEnvironment, SUPABOTS_PORT: "", PORT: "3005" }).port,
     ).toBe(3005);
     expect(() =>
-      loadConfig({ ...baseEnvironment, BOTOS_PORT: "30o1" }),
-    ).toThrow("BOTOS_PORT must be a whole number");
+      loadConfig({ ...baseEnvironment, SUPABOTS_PORT: "30o1" }),
+    ).toThrow("SUPABOTS_PORT must be a whole number");
   });
 
-  test("BOTOS_PUBLIC_URL wins over OPENBOT_PUBLIC_URL, which still works alone", () => {
+  test("SUPABOTS_PUBLIC_URL trims trailing slashes and empty falls through to BETTER_AUTH_URL", () => {
     expect(
       loadConfig({
         ...baseEnvironment,
-        BOTOS_PUBLIC_URL: "https://botos.example.com/",
-        OPENBOT_PUBLIC_URL: "https://openbot.example.com",
+        SUPABOTS_PUBLIC_URL: "https://supabots.example.com/",
       }).publicUrl,
-    ).toBe("https://botos.example.com");
+    ).toBe("https://supabots.example.com");
     expect(
       loadConfig({
         ...baseEnvironment,
-        BOTOS_PUBLIC_URL: "",
-        OPENBOT_PUBLIC_URL: "https://openbot.example.com",
+        SUPABOTS_PUBLIC_URL: "",
       }).publicUrl,
-    ).toBe("https://openbot.example.com");
+    ).toBe("http://localhost:3001");
   });
 
   /*
@@ -1151,12 +1153,12 @@ describe("accessibility", () => {
   });
 
   test.each(["true", "1"])(
-    "is off on OPENBOT_ACCESSIBILITY_DISABLED=%p",
+    "is off on SUPABOTS_ACCESSIBILITY_DISABLED=%p",
     (value) => {
       expect(
         loadConfig({
           ...baseEnvironment,
-          OPENBOT_ACCESSIBILITY_DISABLED: value,
+          SUPABOTS_ACCESSIBILITY_DISABLED: value,
         }).accessibility,
       ).toBe(false);
     },
@@ -1166,12 +1168,12 @@ describe("accessibility", () => {
   // else has not opted out, and silently treating it as opt-out would be a
   // setting that appears to work and does not.
   test.each(["false", "no", "", "yes"])(
-    "stays on for OPENBOT_ACCESSIBILITY_DISABLED=%p",
+    "stays on for SUPABOTS_ACCESSIBILITY_DISABLED=%p",
     (value) => {
       expect(
         loadConfig({
           ...baseEnvironment,
-          OPENBOT_ACCESSIBILITY_DISABLED: value,
+          SUPABOTS_ACCESSIBILITY_DISABLED: value,
         }).accessibility,
       ).toBe(true);
     },
@@ -1191,25 +1193,28 @@ describe("generated interfaces", () => {
     expect(loadConfig(baseEnvironment).generativeUi).toBe(true);
   });
 
-  test.each(["true", "1"])("stay on for OPENBOT_GENERATIVE_UI=%p", (value) => {
+  test.each(["true", "1"])("stay on for SUPABOTS_GENERATIVE_UI=%p", (value) => {
     expect(
-      loadConfig({ ...baseEnvironment, OPENBOT_GENERATIVE_UI: value })
+      loadConfig({ ...baseEnvironment, SUPABOTS_GENERATIVE_UI: value })
         .generativeUi,
     ).toBe(true);
   });
 
-  test.each(["false", "0"])("are off for OPENBOT_GENERATIVE_UI=%p", (value) => {
-    expect(
-      loadConfig({ ...baseEnvironment, OPENBOT_GENERATIVE_UI: value })
-        .generativeUi,
-    ).toBe(false);
-  });
-
-  test.each(["no", "", "yes", "TRUE", "on"])(
-    "stay on for OPENBOT_GENERATIVE_UI=%p",
+  test.each(["false", "0"])(
+    "are off for SUPABOTS_GENERATIVE_UI=%p",
     (value) => {
       expect(
-        loadConfig({ ...baseEnvironment, OPENBOT_GENERATIVE_UI: value })
+        loadConfig({ ...baseEnvironment, SUPABOTS_GENERATIVE_UI: value })
+          .generativeUi,
+      ).toBe(false);
+    },
+  );
+
+  test.each(["no", "", "yes", "TRUE", "on"])(
+    "stay on for SUPABOTS_GENERATIVE_UI=%p",
+    (value) => {
+      expect(
+        loadConfig({ ...baseEnvironment, SUPABOTS_GENERATIVE_UI: value })
           .generativeUi,
       ).toBe(true);
     },
@@ -1221,7 +1226,7 @@ describe("generated interfaces", () => {
     expect(
       loadConfig({
         ...baseEnvironment,
-        OPENBOT_GENERATIVE_UI_DISABLED: "false",
+        SUPABOTS_GENERATIVE_UI_DISABLED: "false",
       }).generativeUi,
     ).toBe(true);
   });
@@ -1233,20 +1238,20 @@ describe("the self-host banner", () => {
   });
 
   test.each(["false", "0"])(
-    "is off for OPENBOT_SELF_HOST_BANNER=%p",
+    "is off for SUPABOTS_SELF_HOST_BANNER=%p",
     (value) => {
       expect(
-        loadConfig({ ...baseEnvironment, OPENBOT_SELF_HOST_BANNER: value })
+        loadConfig({ ...baseEnvironment, SUPABOTS_SELF_HOST_BANNER: value })
           .selfHostBanner,
       ).toBe(false);
     },
   );
 
   test.each(["true", "1", "", "no"])(
-    "stays on for OPENBOT_SELF_HOST_BANNER=%p",
+    "stays on for SUPABOTS_SELF_HOST_BANNER=%p",
     (value) => {
       expect(
-        loadConfig({ ...baseEnvironment, OPENBOT_SELF_HOST_BANNER: value })
+        loadConfig({ ...baseEnvironment, SUPABOTS_SELF_HOST_BANNER: value })
           .selfHostBanner,
       ).toBe(true);
     },
@@ -1259,10 +1264,10 @@ describe("automatic Learning container assignment", () => {
   });
 
   test.each(["false", "0"])(
-    "is off for OPENBOT_LEARNING_AUTO_ASSIGN=%p",
+    "is off for SUPABOTS_LEARNING_AUTO_ASSIGN=%p",
     (value) => {
       expect(
-        loadConfig({ ...baseEnvironment, OPENBOT_LEARNING_AUTO_ASSIGN: value })
+        loadConfig({ ...baseEnvironment, SUPABOTS_LEARNING_AUTO_ASSIGN: value })
           .learningAutoAssign,
       ).toBe(false);
     },
@@ -1312,7 +1317,7 @@ describe("memory sources and background research", () => {
 
   test.each(["false", "0"])("memory sources switch off with %p", (value) => {
     expect(
-      loadConfig({ ...baseEnvironment, OPENBOT_MEMORY_SOURCE_DEFAULTS: value })
+      loadConfig({ ...baseEnvironment, SUPABOTS_MEMORY_SOURCE_DEFAULTS: value })
         .memoryDefaults,
     ).toEqual({ sources: false, research: false });
   });
@@ -1321,7 +1326,7 @@ describe("memory sources and background research", () => {
     "research by default comes back only with %p",
     (value) => {
       expect(
-        loadConfig({ ...baseEnvironment, OPENBOT_PROACTIVE_DEFAULTS: value })
+        loadConfig({ ...baseEnvironment, SUPABOTS_PROACTIVE_DEFAULTS: value })
           .memoryDefaults,
       ).toEqual({ sources: true, research: true });
     },
@@ -1454,13 +1459,13 @@ test("an Arcade key and a broker provider are read, and an unknown provider is r
   const set = loadConfig({
     ...baseEnvironment,
     ARCADE_API_KEY: "  arc_example  ",
-    OPENBOT_BROKER_PROVIDER: " arcade ",
+    SUPABOTS_BROKER_PROVIDER: " arcade ",
   });
   expect(set.arcadeApiKey).toBe("arc_example");
   expect(set.brokerProvider).toBe("arcade");
   expect(() =>
-    loadConfig({ ...baseEnvironment, OPENBOT_BROKER_PROVIDER: "zapier" }),
-  ).toThrow(/OPENBOT_BROKER_PROVIDER must be "composio" or "arcade"/);
+    loadConfig({ ...baseEnvironment, SUPABOTS_BROKER_PROVIDER: "zapier" }),
+  ).toThrow(/SUPABOTS_BROKER_PROVIDER must be "composio" or "arcade"/);
 });
 
 /**
@@ -1471,15 +1476,15 @@ test("an Arcade key and a broker provider are read, and an unknown provider is r
 describe("edition", () => {
   const personalEnvironment = {
     ...withoutSignIn,
-    OPENBOT_EDITION: "personal",
-    OPENBOT_SINGLE_USER: "true",
+    SUPABOTS_EDITION: "personal",
+    SUPABOTS_SINGLE_USER: "true",
     AGENT_COMPUTER_URL: "http://127.0.0.1:7000",
   };
 
   test("defaults to team", () => {
     expect(loadConfig(baseEnvironment).edition).toBe("team");
     expect(
-      loadConfig({ ...baseEnvironment, OPENBOT_EDITION: "" }).edition,
+      loadConfig({ ...baseEnvironment, SUPABOTS_EDITION: "" }).edition,
     ).toBe("team");
   });
 
@@ -1494,8 +1499,8 @@ describe("edition", () => {
   test("personal edition takes the app's own loopback address as its public URL", () => {
     const config = loadConfig({
       ...personalEnvironment,
-      OPENBOT_IN_CONTAINER: "true",
-      OPENBOT_PUBLIC_URL: "http://127.0.0.1:3010",
+      SUPABOTS_IN_CONTAINER: "true",
+      SUPABOTS_PUBLIC_URL: "http://127.0.0.1:3010",
       TRUSTED_ORIGINS:
         "http://localhost:3010,http://127.0.0.1:3010,http://[::1]:3010",
     });
@@ -1508,13 +1513,13 @@ describe("edition", () => {
 
   test("refuses an unknown value", () => {
     expect(() =>
-      loadConfig({ ...personalEnvironment, OPENBOT_EDITION: "consumer" }),
-    ).toThrow(/OPENBOT_EDITION.*"team".*"personal"/);
+      loadConfig({ ...personalEnvironment, SUPABOTS_EDITION: "consumer" }),
+    ).toThrow(/SUPABOTS_EDITION.*"team".*"personal"/);
   });
 
   test("personal edition refuses without single-user mode", () => {
-    const { OPENBOT_SINGLE_USER: _, ...environment } = personalEnvironment;
-    expect(() => loadConfig(environment)).toThrow("OPENBOT_SINGLE_USER=true");
+    const { SUPABOTS_SINGLE_USER: _, ...environment } = personalEnvironment;
+    expect(() => loadConfig(environment)).toThrow("SUPABOTS_SINGLE_USER=true");
   });
 
   test("personal edition refuses an identity provider", () => {

@@ -134,7 +134,7 @@ test("a signed Mac build bundles the CLI, then signs its binaries before the bui
   expect(calls[1]).toContain("Developer ID Application: Example (TEAM123456)");
   expect(calls[1]).toContain("cli-bundle.entitlements.plist");
   expect(plan.configs).toContain(CLI_OVERLAY);
-  expect(plan.env.OPENBOT_BUNDLED_CLI).toBe("1");
+  expect(plan.env.SUPABOTS_BUNDLED_CLI).toBe("1");
 });
 
 test("a signed Windows build bundles the CLI and signs nothing in it itself", () => {
@@ -143,7 +143,7 @@ test("a signed Windows build bundles the CLI and signs nothing in it itself", ()
     expect.stringContaining("scripts/cli-bundle.ts win32 x64"),
   ]);
   expect(plan.configs).toContain(CLI_OVERLAY);
-  expect(plan.env.OPENBOT_BUNDLED_CLI).toBe("1");
+  expect(plan.env.SUPABOTS_BUNDLED_CLI).toBe("1");
 });
 
 /** A stand-in OpenBot.app: a signed main program and, unless `withCli` is false, a CLI bundle. */

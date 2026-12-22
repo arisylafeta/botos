@@ -121,7 +121,7 @@ export function personRefusal(
  *
  * THE REMEDY AND THE READER HAD COME APART, WHICH IS WHAT THIS CLOSES. Both routes that check a
  * return address are `requireUser`, so the sentence they answer with reaches somebody who pressed
- * Connect — and `OPENBOT_APP_URL` is a variable they cannot set, named beside a vendor they may not
+ * Connect — and `SUPABOTS_APP_URL` is a variable they cannot set, named beside a vendor they may not
  * even be on. {@link BrokerReturnUrlError} answers them with neither now, which would leave the
  * operator's half nowhere at all if it were not written here: a misconfigured address would be
  * invisible to the one person who can correct it.

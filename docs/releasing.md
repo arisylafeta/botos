@@ -231,12 +231,12 @@ that gives it its own `identifier` and a `plugins.updater` with the real `pubkey
 `"endpoints": ["http://127.0.0.1:<port>/latest.json"]` and
 `"dangerousInsecureTransportProtocol": true`. Serve a `latest.json` there with a newer `version`,
 start an OpenBot of your own (server and app), and run the binary with
-`OPENBOT_DESKTOP_TEST_APP_URL` set to that app's address: a debug build shows it in its window as
+`SUPABOTS_DESKTOP_TEST_APP_URL` set to that app's address: a debug build shows it in its window as
 its own OpenBot. Give the run its own `HOME` as well, so nothing it does can reach an installed
 OpenBot in `~/OpenBot`. Release builds never read the variable.
 
 To try the background download of an update (`desktop/src-tauri/src/update_ready.rs`) on a test
-machine, start an **internal** build with `OPENBOT_TEST_UPDATE_FEED` set to a folder holding a
+machine, start an **internal** build with `SUPABOTS_TEST_UPDATE_FEED` set to a folder holding a
 `latest.json` (only its `version` is read) and the `desktop-images.json` of the build it names. The
 build reads that folder as its update feed: it logs `[update ready] using a test feed from <folder>`,
 offers the version, and downloads its images in the background. It installs nothing, since an
@@ -334,7 +334,7 @@ environment **secrets**:
 | `TAURI_SIGNING_PRIVATE_KEY` | The Tauri updater private key (`tauri signer generate`) |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | That key's password |
 
-The job also reads the existing `OPENBOT_GOOGLE_MODEL_OAUTH_*` variables and secret, as the other
+The job also reads the existing `SUPABOTS_GOOGLE_MODEL_OAUTH_*` variables and secret, as the other
 desktop builds do. Desktop Windows signing's **Sign the installer for the updater** job reads the
 two `TAURI_SIGNING_*` secrets from this environment too; nothing else outside it holds them.
 
@@ -547,7 +547,7 @@ anything, and fails if anything else changed. The allowed difference is:
 - the `version` in `package.json`
 - `CHANGELOG.md`
 - the `version` in `release-policy.json`
-- the `OPENBOT_BACKEND_TAG` line in `backend-images.env`
+- the `SUPABOTS_BACKEND_TAG` line in `backend-images.env`
 - the `openbot-desktop` version in `desktop/src-tauri/Cargo.toml` and `Cargo.lock`
 
 A final also cannot change `desktop/intelligence-cli.json`, so it bundles the CLI the candidate
@@ -1123,7 +1123,7 @@ release commit:
 - When the release commit changes nothing but the release files from the commit it merged onto
   (its first parent), and main's CI passed on that commit, they do not. That commit's tree has been
   through all of them already. The release files are `CHANGELOG.md` and `release-policy.json`, which
-  may change freely, and the `version` in `package.json`, the `OPENBOT_BACKEND_TAG` line in
+  may change freely, and the `version` in `package.json`, the `SUPABOTS_BACKEND_TAG` line in
   `backend-images.env` and the `openbot-desktop` version line in
   `desktop/src-tauri/Cargo.toml` and `Cargo.lock`, which may change nothing else. Only a run of `ci.yml` for a push to this repository's `main`, at
   exactly that commit, counts; a pull request's run tests a merge of the PR, not the commit, and
@@ -1143,7 +1143,7 @@ never ran on, so a final always runs the full suite.
 
 **No secrets are required to release.** CI and **Create release PR** use only the built-in
 `GITHUB_TOKEN`. **Publish release**, **Internal build** and the desktop build workflows also pass
-`OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` to the installer build when it is set, and build without
+`SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` to the installer build when it is set, and build without
 it when it is not. Signed desktop builds are the exception: they read the `macos-signing` and
 `windows-signing` environments described above and in [Windows signing](windows-signing.md).
 Downloads sync signs in to AWS with GitHub's OIDC token rather than a stored key.
@@ -1266,11 +1266,11 @@ the release PR:
 
 ```sh
 bash scripts/start.sh
-export OPENBOT_SMOKE_COOKIE='better-auth.session_token=...'   # from a signed-in browser
+export SUPABOTS_SMOKE_COOKIE='better-auth.session_token=...'   # from a signed-in browser
 bun run test:smoke
 ```
 
-A deployment with sign-in needs `OPENBOT_SMOKE_COOKIE` from an administrator's session.
+A deployment with sign-in needs `SUPABOTS_SMOKE_COOKIE` from an administrator's session.
 
 The session is the second half of "a machine with real credentials": the routes the journey proves
 are behind `requireUser`, so a run without one answers 401 three times and says nothing about the

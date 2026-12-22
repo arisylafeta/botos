@@ -31,7 +31,7 @@ licence token, or closed image.
 Requirements: Docker with Compose, and a key or subscription token for one model provider.
 
 ```sh
-git clone https://github.com/arisylafeta/botos.git
+git clone https://github.com/arisylafeta/supabots.git
 cd botos
 cp .env.example .env
 ```
@@ -39,10 +39,10 @@ cp .env.example .env
 Edit `.env` and set one provider:
 
 ```sh
-BOTOS_PROVIDER=anthropic          # anthropic | google | openai | openrouter | ollama
+SUPABOTS_PROVIDER=anthropic          # anthropic | google | openai | openrouter | ollama
 ANTHROPIC_API_KEY=...             # or CLAUDE_CODE_OAUTH_TOKEN, GOOGLE_API_KEY,
                                   #    OPENAI_API_KEY, OPENROUTER_API_KEY, OLLAMA_BASE_URL
-# BOTOS_MODEL=...                 # optional; each provider has a default
+# SUPABOTS_MODEL=...                 # optional; each provider has a default
 ```
 
 Generate a real encryption key instead of the example one:
@@ -60,9 +60,9 @@ docker compose up -d --build      # builds botos:latest and starts postgres + bo
 Open <http://localhost:3010>. The API is also on <http://localhost:3001>, and `/health` reports
 readiness.
 
-`.env.example` turns on `OPENBOT_SINGLE_USER=true`, so you are signed in as the only
+`.env.example` turns on `SUPABOTS_SINGLE_USER=true`, so you are signed in as the only
 administrator with no login. Configure Google, Microsoft or Okta sign-in
-([docs/configuration.md](docs/configuration.md)) and set `BOTOS_PUBLIC_URL` before anyone else can
+([docs/configuration.md](docs/configuration.md)) and set `SUPABOTS_PUBLIC_URL` before anyone else can
 reach the server. BotOS refuses to start in single-user mode on a public address.
 
 Optional services are Compose profiles:
@@ -79,17 +79,17 @@ Settings come from environment variables. The common ones:
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string |
 | `KEY_ENCRYPTION_KEY` | Encrypts stored credentials (`openssl rand -base64 32`) |
-| `BOTOS_PUBLIC_URL` | The public `https://` address of this server |
-| `BOTOS_PROVIDER`, `BOTOS_MODEL` | Default provider and model for Bots |
-| `BOTOS_PORT` | Port the server listens on (default `3001`) |
+| `SUPABOTS_PUBLIC_URL` | The public `https://` address of this server |
+| `SUPABOTS_PROVIDER`, `SUPABOTS_MODEL` | Default provider and model for Bots |
+| `SUPABOTS_PORT` | Port the server listens on (default `3001`) |
 | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` | Claude by API key or subscription |
 | `GOOGLE_API_KEY` | Gemini |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI, or any OpenAI-compatible endpoint |
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `OLLAMA_BASE_URL` | Local Ollama (default `http://127.0.0.1:11434/v1`) |
 
-The older names still work: `OPENBOT_PUBLIC_URL`, `BOT_PROVIDER`, `BOT_MODEL` and
-`PORT`/`SERVER_PORT`. If both are set, the `BOTOS_*` name wins. The full reference is
+The generic names still work: `BOT_PROVIDER`, `BOT_MODEL` and
+`PORT`/`SERVER_PORT`. If both are set, the `SUPABOTS_*` name wins. The full reference is
 [docs/configuration.md](docs/configuration.md) and [`.env.example`](.env.example).
 
 ## Building the image

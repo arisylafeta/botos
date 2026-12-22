@@ -69,5 +69,5 @@ variable "ssh_allowed_cidrs" {
 variable "botos_image" {
   description = "BotOS container image written into /opt/botos/.env. Pin a version tag in production."
   type        = string
-  default     = "ghcr.io/arisylafeta/botos:latest"
+  default     = "ghcr.io/arisylafeta/supabots:latest"
 }

@@ -14,9 +14,9 @@ import type { Browser, Page } from "playwright-core";
  * inline script sets the theme before the first paint, with the app's real theme provider bundled
  * from the fixture beside this file in place of the app.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/theme-follows-system.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/theme-follows-system.test.tsx
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

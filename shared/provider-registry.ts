@@ -266,9 +266,9 @@ export const PROVIDER_REGISTRY: Readonly<
       },
     ],
     envVars: {
-      apiKey: ["BOTOS_IMAGE_API_KEY"],
-      baseUrl: ["BOTOS_IMAGE_BASE_URL"],
-      model: ["BOTOS_IMAGE_MODEL"],
+      apiKey: ["SUPABOTS_IMAGE_API_KEY"],
+      baseUrl: ["SUPABOTS_IMAGE_BASE_URL"],
+      model: ["SUPABOTS_IMAGE_MODEL"],
     },
     vaultKeyId: "custom-image-api-key",
     requiresApiKey: false,

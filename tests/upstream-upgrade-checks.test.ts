@@ -69,7 +69,7 @@ describe("the integration job's environment", () => {
 
   test("defaults to the candidate's own CI checks", () => {
     expect(integrate.env?.UPGRADE_CHECKS).toBe(
-      expression("vars.OPENBOT_UPGRADE_CHECKS || 'ci'"),
+      expression("vars.SUPABOTS_UPGRADE_CHECKS || 'ci'"),
     );
     const run = integrate.steps.find((step) => step.run?.includes("--output"));
     expect(run?.run).toContain('--checks "$UPGRADE_CHECKS"');

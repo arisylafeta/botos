@@ -37,7 +37,7 @@ suffixes, no cloud metadata hosts, no credentials in the address, and no redirec
 whose metadata names a resource for a different address, or whose authorization server metadata names
 a different issuer, is refused.
 
-`OPENBOT_ALLOW_LOOPBACK_MCP=1` admits `http://127.0.0.1:<port>` and `[::1]` for development and the
+`SUPABOTS_ALLOW_LOOPBACK_MCP=1` admits `http://127.0.0.1:<port>` and `[::1]` for development and the
 end-to-end tests, which run a real OAuth MCP server on this machine.
 Leave it unset anywhere people use OpenBot.
 

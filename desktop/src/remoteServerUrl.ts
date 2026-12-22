@@ -6,7 +6,7 @@
  * Where the choice comes from, first match wins:
  * 1. what the person chose on this computer (the launcher's "Connect to your BotOS server", kept in the setup page's
  *    localStorage), which may also be "this computer" to set aside the build's server;
- * 2. `BOTOS_SERVER_URL`, read as the launcher is built (`vite.config.ts`).
+ * 2. `SUPABOTS_SERVER_URL`, read as the launcher is built (`vite.config.ts`).
  *
  * Nothing here touches the DOM or Tauri, so tests drive every decision.
  */
@@ -99,7 +99,7 @@ export function normalizeRemoteServer(typed: string): RemoteServerResult {
 }
 
 /**
- * The server to open at launch, or null for this computer. A kept choice wins over the build's `BOTOS_SERVER_URL`;
+ * The server to open at launch, or null for this computer. A kept choice wins over the build's `SUPABOTS_SERVER_URL`;
  * an address that is no longer usable counts as none.
  */
 export function remoteServerFrom({

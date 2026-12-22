@@ -248,12 +248,12 @@ test("Learning-enabled voice sends substantive work through the selected channel
   await provider.connect({ ...input, learningEnabled: true });
 });
 
-describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
+describe("openai-live configuration and SUPABOTS_VOICE_* precedence", () => {
   test("defaults model to gpt-live-1.2 and voice to marin for openai-live", () => {
     expect(
       voiceConfig({
-        BOTOS_VOICE_PROVIDER: "openai-live",
-        BOTOS_VOICE_API_KEY: "live-secret",
+        SUPABOTS_VOICE_PROVIDER: "openai-live",
+        SUPABOTS_VOICE_API_KEY: "live-secret",
       }),
     ).toEqual({
       provider: "openai-live",
@@ -263,32 +263,32 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
     });
     expect(() =>
       voiceConfig({
-        BOTOS_VOICE_PROVIDER: "openai-live",
+        SUPABOTS_VOICE_PROVIDER: "openai-live",
       }),
     ).toThrow("VOICE_API_KEY");
   });
 
-  test("an explicit BOTOS_VOICE_MODEL still pins an older live model", () => {
+  test("an explicit SUPABOTS_VOICE_MODEL still pins an older live model", () => {
     expect(
       voiceConfig({
-        BOTOS_VOICE_PROVIDER: "openai-live",
-        BOTOS_VOICE_MODEL: "gpt-live-1.1",
-        BOTOS_VOICE_API_KEY: "live-secret",
+        SUPABOTS_VOICE_PROVIDER: "openai-live",
+        SUPABOTS_VOICE_MODEL: "gpt-live-1.1",
+        SUPABOTS_VOICE_API_KEY: "live-secret",
       })?.model,
     ).toBe("gpt-live-1.1");
     expect(DEFAULT_OPENAI_LIVE_MODEL).toBe("gpt-live-1.2");
   });
 
-  test("prefers non-empty BOTOS_VOICE_* values over legacy VOICE_*", () => {
+  test("prefers non-empty SUPABOTS_VOICE_* values over legacy VOICE_*", () => {
     expect(
       voiceConfig({
-        BOTOS_VOICE_PROVIDER: "openai-live",
+        SUPABOTS_VOICE_PROVIDER: "openai-live",
         VOICE_PROVIDER: "openai-realtime",
-        BOTOS_VOICE_MODEL: "gpt-live-1.2-preview",
+        SUPABOTS_VOICE_MODEL: "gpt-live-1.2-preview",
         VOICE_MODEL: "gpt-realtime",
-        BOTOS_VOICE_API_KEY: "botos-key",
+        SUPABOTS_VOICE_API_KEY: "botos-key",
         VOICE_API_KEY: "legacy-key",
-        BOTOS_VOICE_NAME: "cedar",
+        SUPABOTS_VOICE_NAME: "cedar",
         VOICE_NAME: "marin",
       }),
     ).toEqual({
@@ -300,9 +300,9 @@ describe("openai-live configuration and BOTOS_VOICE_* precedence", () => {
 
     expect(
       voiceConfig({
-        BOTOS_VOICE_PROVIDER: "   ",
+        SUPABOTS_VOICE_PROVIDER: "   ",
         VOICE_PROVIDER: "openai-live",
-        BOTOS_VOICE_API_KEY: "",
+        SUPABOTS_VOICE_API_KEY: "",
         VOICE_API_KEY: "legacy-key",
       }),
     ).toEqual({

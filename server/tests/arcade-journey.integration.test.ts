@@ -490,7 +490,7 @@ function build() {
   const args = new Array(createApp.length) as unknown as Parameters<
     typeof createApp
   >;
-  args[0] = loadConfig(testEnvironment({ OPENBOT_APP_URL: APP_URL }));
+  args[0] = loadConfig(testEnvironment({ SUPABOTS_APP_URL: APP_URL }));
   args[1] = {
     handler: () => new Response(null, { status: 204 }),
     api: {

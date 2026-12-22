@@ -18,6 +18,7 @@ import {
   type SkillApprovalStore,
   UnnamedSkillError,
 } from "./approvals";
+import type { LearningModelCalls } from "./model-endpoint";
 import {
   CANDIDATE_ID,
   type LearningManagement,
@@ -31,7 +32,6 @@ import {
   reviewProposal,
   runSummary,
 } from "./review";
-import type { LearningModelCalls } from "./model-endpoint";
 import type { LearningSettingsStore } from "./settings";
 import type { LearningSharingStore } from "./sharing";
 
@@ -86,7 +86,7 @@ export type PersonalLearningRouteDeps = {
   ) => Promise<Map<string, string | null>>;
   /**
    * Why OpenBot Desktop could not give its local Intelligence's Learning agent a model, from
-   * `OPENBOT_LEARNING_MODEL_UNAVAILABLE`. See `learningModelUnavailable`.
+   * `SUPABOTS_LEARNING_MODEL_UNAVAILABLE`. See `learningModelUnavailable`.
    */
   modelUnavailable?: LearningModelUnavailable;
 };

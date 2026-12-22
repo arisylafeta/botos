@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
-import type { LambdaSendOptions } from "../src/telemetry/product";
 import { Hono, type MiddlewareHandler } from "hono";
-
 import type { AppVariables } from "../src/auth/guards";
+import type { LambdaSendOptions } from "../src/telemetry/product";
 import { createProductTelemetry } from "../src/telemetry/product";
 import { createProductTelemetryRoutes } from "../src/telemetry/product-routes";
 
@@ -11,7 +10,7 @@ async function fixture() {
   const telemetry = await createProductTelemetry({
     privacyKey: "synthetic-key",
     deploymentId: "deployment",
-    env: { OPENBOT_PRODUCT_TELEMETRY: "1" },
+    env: { SUPABOTS_PRODUCT_TELEMETRY: "1" },
     send: async (event) => {
       sent.push(event);
     },

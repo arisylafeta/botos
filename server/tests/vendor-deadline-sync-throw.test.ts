@@ -10,7 +10,7 @@
  *
  * ONCE REACHED THROUGH A ROUTE, NOW ASSERTED ON THE HELPER. The Composio connect route used to
  * build its return address inside the deadline's callback, and `brokerReturnUrl` throws
- * synchronously on an `OPENBOT_APP_URL` with its scheme left off (`app.example` rather than
+ * synchronously on an `SUPABOTS_APP_URL` with its scheme left off (`app.example` rather than
  * `https://app.example`). Connect now checks that address before anything is asked of the broker,
  * so the route no longer arms a deadline for it at all, which the second test pins. The helper's
  * own promise still matters for the next call that throws while it is built, so the first test

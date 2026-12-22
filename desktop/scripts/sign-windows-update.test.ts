@@ -4,7 +4,7 @@
  * the app is built with.
  *
  * minisign is installed where the release regressions run (desktop-macos-signing.yml), which sets
- * OPENBOT_REQUIRE_MINISIGN so a missing one fails there instead of skipping.
+ * SUPABOTS_REQUIRE_MINISIGN so a missing one fails there instead of skipping.
  */
 import { afterEach, expect, test } from "bun:test";
 import {
@@ -25,7 +25,7 @@ const realOverlay = join(
   "desktop/src-tauri/tauri.windows-signing.conf.json",
 );
 const minisign = Bun.which("minisign");
-if (!minisign && process.env.OPENBOT_REQUIRE_MINISIGN === "1") {
+if (!minisign && process.env.SUPABOTS_REQUIRE_MINISIGN === "1") {
   throw new Error("minisign is not installed, and these tests must run here.");
 }
 

@@ -49,8 +49,8 @@ or a file, and one more Ed25519 public key (raw 32 bytes, base64) to trust besid
 Only an internal build reads them (`app_update::internal`). A stable or candidate build never does,
 whatever its environment says.
 */
-pub const TEST_FLOOR: &str = "OPENBOT_TEST_SECURITY_FLOOR";
-pub const TEST_KEY: &str = "OPENBOT_TEST_SECURITY_FLOOR_KEY";
+pub const TEST_FLOOR: &str = "SUPABOTS_TEST_SECURITY_FLOOR";
+pub const TEST_KEY: &str = "SUPABOTS_TEST_SECURITY_FLOOR_KEY";
 
 /// `shared/security-floor.json`: the keys a floor must be signed with.
 const CONFIG: &str = include_str!("../../../shared/security-floor.json");

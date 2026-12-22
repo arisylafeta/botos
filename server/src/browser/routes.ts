@@ -290,7 +290,7 @@ const SENTENCES = {
  * for the computer's own setup failures. The fourth end-to-end run showed sentences like this one on the Browser page.
  */
 const NO_ADDRESS =
-  "This Supabots has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set OPENBOT_PUBLIC_URL to this Supabots' https address.";
+  "This Supabots has no address a person's browser can reach it at, so the Recorder in it cannot be connected. Set SUPABOTS_PUBLIC_URL to this Supabots' https address.";
 
 /** OpenBot did not get the computer's answer: 502 when nothing answered, 504 when it took too long to. */
 export class BrowserCallError extends Error {
@@ -753,7 +753,7 @@ export function isWebAddress(input: string): boolean {
  *
  * A browser this computer cannot run at all (503: no built Recorder on it, or no Chrome or Edge) is OpenBot's setup, not
  * anything the person did or can do. The computer's sentence for it is written for whoever runs OpenBot: it names
- * `OPENBOT_RECORDER_DIR` and a build command, and the fourth end-to-end run showed it on the Browser page. So the person
+ * `SUPABOTS_RECORDER_DIR` and a build command, and the fourth end-to-end run showed it on the Browser page. So the person
  * is told `words.notSetUp`, which says who can see to it, and the computer's own sentence stays in both logs
  * (`browser-computer-failed` here, `computer-browser-open-failed` on the computer).
  */

@@ -100,12 +100,12 @@ export function selectProviderWiring(
   if (decision.kind === "misnamed") {
     const keyName = BROKERED_PROFILE[decision.named].envVar;
     throw new Error(
-      `OPENBOT_BROKER_PROVIDER=${decision.named} names a provider whose ${keyName} is not set to a key. Set ${keyName} to this deployment's key, or change or unset OPENBOT_BROKER_PROVIDER.`,
+      `SUPABOTS_BROKER_PROVIDER=${decision.named} names a provider whose ${keyName} is not set to a key. Set ${keyName} to this deployment's key, or change or unset SUPABOTS_BROKER_PROVIDER.`,
     );
   }
   if (decision.kind === "ambiguous") {
     throw new Error(
-      "COMPOSIO_API_KEY and ARCADE_API_KEY are both set and OPENBOT_BROKER_PROVIDER is unset, so no provider is active and nothing brokered would work. Set OPENBOT_BROKER_PROVIDER to composio or arcade to say which vendor is live, or unset the key of the vendor this deployment is not using.",
+      "COMPOSIO_API_KEY and ARCADE_API_KEY are both set and SUPABOTS_BROKER_PROVIDER is unset, so no provider is active and nothing brokered would work. Set SUPABOTS_BROKER_PROVIDER to composio or arcade to say which vendor is live, or unset the key of the vendor this deployment is not using.",
     );
   }
   if (decision.kind === "unconfigured") {
@@ -199,7 +199,7 @@ export function storedProvider(
   if (decision.kind === "misnamed") {
     // Unreachable: `selectProviderWiring` stops the server on this before any store is built.
     throw new Error(
-      `OPENBOT_BROKER_PROVIDER=${decision.named} names a provider whose ${BROKERED_PROFILE[decision.named].envVar} is not set.`,
+      `SUPABOTS_BROKER_PROVIDER=${decision.named} names a provider whose ${BROKERED_PROFILE[decision.named].envVar} is not set.`,
     );
   }
   const owners = [...new Set(rowOwners)];
@@ -210,9 +210,9 @@ export function storedProvider(
     throw new Error(
       `This deployment holds brokered connections at ${counted}, and nothing names which provider is active: ${
         decision.kind === "ambiguous"
-          ? `${decision.configured.map((p) => BROKERED_PROFILE[p].envVar).join(" and ")} are both set and OPENBOT_BROKER_PROVIDER is unset`
+          ? `${decision.configured.map((p) => BROKERED_PROFILE[p].envVar).join(" and ")} are both set and SUPABOTS_BROKER_PROVIDER is unset`
           : "no broker API key is set"
-      }. Nothing in this deployment can end them while both are held: activating either provider is refused while the other still holds connections. End one vendor's accounts in that vendor's own dashboard and delete its rows from brokered_connections by hand, then set OPENBOT_BROKER_PROVIDER to the other.`,
+      }. Nothing in this deployment can end them while both are held: activating either provider is refused while the other still holds connections. End one vendor's accounts in that vendor's own dashboard and delete its rows from brokered_connections by hand, then set SUPABOTS_BROKER_PROVIDER to the other.`,
     );
   }
   const owner = owners[0];
@@ -232,7 +232,7 @@ export const ARCADE_VERIFY_PATH = "/api/plugins/arcade/verify";
  * before each consent it mints (`pointVerifierHere` in `./arcade-adapter`). Undefined when the
  * deployment does not know its own public origin.
  *
- * Takes the configured public origin (`OPENBOT_PUBLIC_URL`, else `BETTER_AUTH_URL`, already stripped
+ * Takes the configured public origin (`SUPABOTS_PUBLIC_URL`, else `BETTER_AUTH_URL`, already stripped
  * of trailing slashes by config); the strip is repeated here so a caller cannot double the slash.
  */
 export function arcadeVerifierAddress(
@@ -262,7 +262,7 @@ export function arcadeVerifierNotice(
 ): string | null {
   const address = arcadeVerifierAddress(publicUrl);
   if (!address) {
-    return `Arcade is the active broker, but OPENBOT_PUBLIC_URL and BETTER_AUTH_URL are both unset, so this deployment does not know its own origin and cannot check that its Arcade project's user verifier names <this deployment's public origin>${ARCADE_VERIFY_PATH}. A consent will come back to whatever address the project names, and anywhere else that is a page that does not exist. Set OPENBOT_PUBLIC_URL; see docs/plugins/arcade.md, "The verifier URL".`;
+    return `Arcade is the active broker, but SUPABOTS_PUBLIC_URL and BETTER_AUTH_URL are both unset, so this deployment does not know its own origin and cannot check that its Arcade project's user verifier names <this deployment's public origin>${ARCADE_VERIFY_PATH}. A consent will come back to whatever address the project names, and anywhere else that is a page that does not exist. Set SUPABOTS_PUBLIC_URL; see docs/plugins/arcade.md, "The verifier URL".`;
   }
   if (ownsProject) return null;
   return `Arcade is the active broker and this deployment signs people in, so it treats its Arcade project as shared and never changes the project's user verifier. Connect checks it before every consent and refuses until it names ${address}. Set the custom verifier to that address in Arcade's dashboard (Auth, Settings); see docs/plugins/arcade.md, "The verifier URL".`;

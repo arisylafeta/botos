@@ -1,6 +1,6 @@
 /**
  * The launcher connects straight to a self-hosted BotOS server: the address a person types or the build names
- * (`BOTOS_SERVER_URL`) is normalised and chosen here, and the server is checked to answer before the window goes there.
+ * (`SUPABOTS_SERVER_URL`) is normalised and chosen here, and the server is checked to answer before the window goes there.
  */
 import { describe, expect, test } from "bun:test";
 import {
@@ -77,7 +77,7 @@ test("isPrivateHost tells private and public hosts apart", () => {
 });
 
 describe("remoteServerFrom", () => {
-  test("a server chosen on this computer wins over BOTOS_SERVER_URL", () => {
+  test("a server chosen on this computer wins over SUPABOTS_SERVER_URL", () => {
     expect(
       remoteServerFrom({
         saved: "http://192.168.1.20:3200",

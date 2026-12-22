@@ -6,7 +6,7 @@
 // (https://chromium.googlesource.com/chromium/src/+/refs/tags/60.0.3112.1/chrome/common/extensions/docs/templates/articles/packaging.html).
 // Edge Add-ons always assigns its own id, so its package carries no key.
 //
-// The private key is read from the path in OPENBOT_RECORDER_SIGNING_KEY, else ~/.config/openbot-recorder, and goes
+// The private key is read from the path in SUPABOTS_RECORDER_SIGNING_KEY, else ~/.config/openbot-recorder, and goes
 // nowhere but into the Chrome zip, built in memory: it is never printed and never written to disk on its own. The zips
 // are refused anywhere inside a git work tree, so a package holding the key cannot be committed by accident.
 //
@@ -36,7 +36,7 @@ export const CHROME_PACKAGE = "chrome-web-store.zip";
 export const EDGE_PACKAGE = "edge-add-ons.zip";
 /** Where the Chrome Web Store looks for the key on a new item's first upload. */
 export const KEY_FILE = "key.pem";
-export const SIGNING_KEY_VARIABLE = "OPENBOT_RECORDER_SIGNING_KEY";
+export const SIGNING_KEY_VARIABLE = "SUPABOTS_RECORDER_SIGNING_KEY";
 /** The Chrome Web Store refuses an upload whose manifest description is longer, and shows it as the item's summary:
  * https://developer.chrome.com/docs/webstore/prepare */
 export const DESCRIPTION_MAX = 132;
@@ -51,7 +51,7 @@ export class StorePackageError extends Error {
   }
 }
 
-/** The path in OPENBOT_RECORDER_SIGNING_KEY, else the key's home in the person's own config. */
+/** The path in SUPABOTS_RECORDER_SIGNING_KEY, else the key's home in the person's own config. */
 export function signingKeyPath(
   env: Record<string, string | undefined>,
   home: string,

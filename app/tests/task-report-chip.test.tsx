@@ -18,14 +18,14 @@ import { apiTask, RESULTS, STATES, TITLES } from "./task-report-chip.data";
  * stylesheet, for a task in every state its card reads (Working, Needs you, Done, Couldn't finish,
  * Stopped), as the conversation draws when it is opened again.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/task-report-chip.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/task-report-chip.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each page is saved as task-report-chip-<engine>-<theme>-<width>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each page is saved as task-report-chip-<engine>-<theme>-<width>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

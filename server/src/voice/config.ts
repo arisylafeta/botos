@@ -1,4 +1,4 @@
-/** The OpenAI live voice model used when `BOTOS_VOICE_MODEL` / `VOICE_MODEL` names none. */
+/** The OpenAI live voice model used when `SUPABOTS_VOICE_MODEL` / `VOICE_MODEL` names none. */
 export const DEFAULT_OPENAI_LIVE_MODEL = "gpt-live-1.2";
 
 export type VoiceConfig = {
@@ -13,15 +13,15 @@ export function voiceConfig(
   environment: Record<string, string | undefined>,
 ): VoiceConfig | undefined {
   const provider =
-    environment.BOTOS_VOICE_PROVIDER?.trim() ||
+    environment.SUPABOTS_VOICE_PROVIDER?.trim() ||
     environment.VOICE_PROVIDER?.trim();
   const model =
-    environment.BOTOS_VOICE_MODEL?.trim() || environment.VOICE_MODEL?.trim();
+    environment.SUPABOTS_VOICE_MODEL?.trim() || environment.VOICE_MODEL?.trim();
   const apiKey =
-    environment.BOTOS_VOICE_API_KEY?.trim() ||
+    environment.SUPABOTS_VOICE_API_KEY?.trim() ||
     environment.VOICE_API_KEY?.trim();
   const voice =
-    environment.BOTOS_VOICE_NAME?.trim() || environment.VOICE_NAME?.trim();
+    environment.SUPABOTS_VOICE_NAME?.trim() || environment.VOICE_NAME?.trim();
   if (!provider && !model && !apiKey && !voice) return undefined;
   if (
     provider !== "openai-live" &&

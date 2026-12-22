@@ -76,7 +76,7 @@ export function parseEdition(raw: string | undefined): Edition {
   if (value === "" || value === "team") return "team";
   if (value === "personal") return "personal";
   throw new Error(
-    `OPENBOT_EDITION is "${value}". It must be "team" or "personal", or unset for "team".`,
+    `SUPABOTS_EDITION is "${value}". It must be "team" or "personal", or unset for "team".`,
   );
 }
 

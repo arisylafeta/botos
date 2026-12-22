@@ -14,7 +14,7 @@ export const HELP = `botos ${VERSION} — deploy and manage your self-hosted Bot
 Usage: botos <command> [options]
 
 Commands:
-  setup, init       Configure BotOS in BOTOS_HOME (interactive, or --yes for defaults) and start it
+  setup, init       Configure BotOS in SUPABOTS_HOME (interactive, or --yes for defaults) and start it
   up                Start BotOS and wait until it is healthy
   down              Stop BotOS (data stays in Docker volumes)
   status            Containers, /health and the deployment summary
@@ -34,13 +34,13 @@ Setup options:
   --google-client-id <id>     Google OAuth client for sign-in on a domain
   --google-client-secret <s>
   --port <port>               Local port, bound to 127.0.0.1 (default ${DEFAULT_PORT})
-  --image <ref>               BotOS server image (default ghcr.io/arisylafeta/botos:latest)
+  --image <ref>               BotOS server image (default ghcr.io/arisylafeta/supabots:latest)
   --source <dir>              Build images from a local BotOS checkout instead of pulling
   --with-computer             Add the agent computer (browser and shell for Bots)
   --no-start                  Write the files but do not start BotOS
 
 Common options:
-  --home <dir>                Where settings live (default $BOTOS_HOME or ~/.botos)
+  --home <dir>                Where settings live (default $SUPABOTS_HOME or ~/.botos)
   --timeout <seconds>         How long up/update/setup wait for /health (default 300)
   --tail <n>, --no-follow     For logs
   -h, --help                  Show this help

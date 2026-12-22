@@ -37,15 +37,15 @@ import {
  *   - The page Desktop's sign-in comes back to says the app is connected and counts down from 5
  *     before it hands back to the window.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/consent-handoff.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/consent-handoff.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> every screen is also saved in light and dark, as
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> every screen is also saved in light and dark, as
  * consent-handoff-<engine>-<screen>-<theme>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (
@@ -712,7 +712,7 @@ describe.skipIf(!asked)(
 );
 
 /*
- * THE SCREENS, SAVED FOR A PERSON TO LOOK AT, in light and dark. Only with OPENBOT_APP_SHOTS set:
+ * THE SCREENS, SAVED FOR A PERSON TO LOOK AT, in light and dark. Only with SUPABOTS_APP_SHOTS set:
  * nothing is asserted here that the cases above do not already.
  */
 describe.skipIf(!asked || !shots)("the screens, for a look", () => {

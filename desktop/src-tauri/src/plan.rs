@@ -451,12 +451,12 @@ impl SigningIn {
         /*
          * A way to see what the terminal actually said, for diagnosing this by hand.
          *
-         * Off unless `OPENBOT_SIGNIN_TRANSCRIPT` names a file, because the transcript can contain
+         * Off unless `SUPABOTS_SIGNIN_TRANSCRIPT` names a file, because the transcript can contain
          * the token: a sign-in that printed one in a shape the scan did not match is exactly the
          * case worth looking at, and exactly the case where the file holds a live credential. Never
          * on in a build somebody installs, and never in the message handed to the window.
          */
-        if let Ok(path) = std::env::var("OPENBOT_SIGNIN_TRANSCRIPT") {
+        if let Ok(path) = std::env::var("SUPABOTS_SIGNIN_TRANSCRIPT") {
             if let Ok(seen) = self.output.lock() {
                 let _ = std::fs::write(path, seen.as_str());
             }

@@ -60,7 +60,7 @@ Only an internal build reads it (`internal`). A stable or candidate build never 
 environment says. It installs nothing: an internal build has no updater, so Update and restart
 refuses, and the next build is installed by hand.
 */
-pub const TEST_FEED: &str = "OPENBOT_TEST_UPDATE_FEED";
+pub const TEST_FEED: &str = "SUPABOTS_TEST_UPDATE_FEED";
 
 /// An internal build: `X.Y.Z-internal.<commits>.g<commit>`, or `X.Y.Z-rc.N.internal.…` when it was
 /// built after a candidate.
@@ -840,7 +840,7 @@ mod tests {
         let url = |address: &str| reqwest::Url::parse(address).unwrap();
         let mirror_and_github = vec![
             url("https://downloads.example.com/latest/latest.json"),
-            url("https://github.com/arisylafeta/botos/releases/latest/download/latest.json"),
+            url("https://github.com/arisylafeta/supabots/releases/latest/download/latest.json"),
         ];
         assert_eq!(
             feed_after(
@@ -848,14 +848,14 @@ mod tests {
                 &mirror_and_github
             ),
             Some(url(
-                "https://github.com/arisylafeta/botos/releases/latest/download/latest.json"
+                "https://github.com/arisylafeta/supabots/releases/latest/download/latest.json"
             ))
         );
         let signed: Value = serde_json::from_str(include_str!("../tauri.macos-signing.conf.json"))
             .expect("the signing overlay is JSON");
         let feeds = endpoints(Some(&signed["plugins"]["updater"])).unwrap();
         for failed in [
-            "https://github.com/arisylafeta/botos/releases/download/desktop-v1.1.0/Supabots-darwin-aarch64.app.tar.gz",
+            "https://github.com/arisylafeta/supabots/releases/download/desktop-v1.1.0/Supabots-darwin-aarch64.app.tar.gz",
             "https://example.com/Supabots.app.tar.gz",
         ] {
             assert_eq!(feed_after(&url(failed), &feeds), None, "{failed}");
@@ -871,7 +871,7 @@ mod tests {
         let found = endpoints(Some(&signed["plugins"]["updater"])).unwrap();
         assert_eq!(
             found.first().map(reqwest::Url::as_str),
-            Some("https://github.com/arisylafeta/botos/releases/latest/download/latest.json")
+            Some("https://github.com/arisylafeta/supabots/releases/latest/download/latest.json")
         );
         // Plain HTTP only where the updater would also take it.
         let local = serde_json::json!({ "endpoints": ["http://127.0.0.1:9/latest.json"] });
@@ -1179,7 +1179,7 @@ mod tests {
             assert_eq!(feed.current, v("0.3.2"));
             assert_eq!(
                 feed.endpoints.first().map(reqwest::Url::as_str),
-                Some("https://github.com/arisylafeta/botos/releases/latest/download/latest.json")
+                Some("https://github.com/arisylafeta/supabots/releases/latest/download/latest.json")
             );
             assert_eq!(Some(feed.platform), platform());
         }

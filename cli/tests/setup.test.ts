@@ -122,9 +122,9 @@ describe("botos setup --yes", () => {
     expect(second.KEY_ENCRYPTION_KEY).toBe(first.KEY_ENCRYPTION_KEY as string);
     expect(second.COMPUTER_TOKEN).toBe(first.COMPUTER_TOKEN as string);
     expect(second.ANTHROPIC_API_KEY).toBe("k1");
-    expect(second.BOTOS_HTTP_PORT).toBe("4100");
+    expect(second.SUPABOTS_HTTP_PORT).toBe("4100");
     expect(second.COMPOSE_PROFILES).toBe("computer");
-    expect(second.BOTOS_MODEL).toBe("claude-opus-5-5");
+    expect(second.SUPABOTS_MODEL).toBe("claude-opus-5-5");
 
     await main(
       ["setup", "--yes", "--no-start", "--home", dir, "--no-with-computer"],
@@ -157,10 +157,10 @@ describe("botos setup --yes", () => {
       runtime,
     );
     const env = parseEnv(readFileSync(join(dir, ".env"), "utf8"));
-    expect(env.BOTOS_PROVIDER).toBe("openai");
+    expect(env.SUPABOTS_PROVIDER).toBe("openai");
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(env.OPENAI_API_KEY).toBeUndefined();
-    expect(env.BOTOS_MODEL).toBeUndefined();
+    expect(env.SUPABOTS_MODEL).toBeUndefined();
   });
 
   test("takes the key from the shell environment when --api-key is absent", () => {
@@ -179,7 +179,7 @@ describe("botos setup --yes", () => {
     const config = configFromArgs(
       parseArgs(["setup"]),
       { env: {} },
-      { BOTOS_PROVIDER: "anthropic", CLAUDE_CODE_OAUTH_TOKEN: "oat" },
+      { SUPABOTS_PROVIDER: "anthropic", CLAUDE_CODE_OAUTH_TOKEN: "oat" },
       "/x",
     );
     expect(config.provider).toBe("claude-oauth");
@@ -289,13 +289,13 @@ describe("the interactive wizard", () => {
     expect(asked).toHaveLength(10);
 
     const env = parseEnv(readFileSync(join(dir, ".env"), "utf8"));
-    expect(env.BOTOS_PROVIDER).toBe("openrouter");
+    expect(env.SUPABOTS_PROVIDER).toBe("openrouter");
     expect(env.OPENROUTER_API_KEY).toBe("sk-or-WIZARD");
-    expect(env.BOTOS_MODEL).toBeUndefined();
-    expect(env.BOTOS_DOMAIN).toBe("bots.example.com");
+    expect(env.SUPABOTS_MODEL).toBeUndefined();
+    expect(env.SUPABOTS_DOMAIN).toBe("bots.example.com");
     expect(env.GOOGLE_OAUTH_CLIENT_ID).toBe("gid");
     expect(env.GOOGLE_OAUTH_CLIENT_SECRET).toBe("gsecret");
-    expect(env.BOTOS_HTTP_PORT).toBe("4321");
+    expect(env.SUPABOTS_HTTP_PORT).toBe("4321");
     expect(env.COMPOSE_PROFILES).toBe("caddy,computer");
     expect(runtime.stdout.join("\n")).not.toContain("sk-or-WIZARD");
     expect(runtime.stdout.join("\n")).not.toContain("gsecret");
@@ -316,10 +316,10 @@ describe("the interactive wizard", () => {
       prompter: () => prompter,
     });
     const env = parseEnv(readFileSync(join(dir, ".env"), "utf8"));
-    expect(env.BOTOS_PROVIDER).toBe("ollama");
+    expect(env.SUPABOTS_PROVIDER).toBe("ollama");
     expect(env.OLLAMA_BASE_URL).toBe("http://10.0.0.5:11434/v1");
-    expect(env.BOTOS_MODEL).toBe("llama3.2");
-    expect(env.OPENBOT_SINGLE_USER).toBe("true");
+    expect(env.SUPABOTS_MODEL).toBe("llama3.2");
+    expect(env.SUPABOTS_SINGLE_USER).toBe("true");
     expect(asked.some((q) => q.includes("Ollama URL"))).toBe(true);
 
     const untouched = scriptedPrompter([]);

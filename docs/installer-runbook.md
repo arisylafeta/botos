@@ -131,7 +131,7 @@ The script:
 **Expected:** it ends by printing each stage's time, the manifest, and the app's path under
 `~/.openbot-local-build/apps/`. To install it, quit OpenBot and copy the app into `/Applications`.
 
-Set `OPENBOT_LOCAL_IMAGES` to build other Bot images (`OPENBOT_LOCAL_IMAGES="agent-mastra"`), or to
+Set `SUPABOTS_LOCAL_IMAGES` to build other Bot images (`SUPABOTS_LOCAL_IMAGES="agent-mastra"`), or to
 an empty string to build none. The other settings are at the top of the script.
 
 A local build is for Docker only. Podman cannot pull from a registry on the Mac's own `127.0.0.1`.

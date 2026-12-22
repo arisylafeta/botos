@@ -34,11 +34,11 @@ export function createReleaseStatusRoutes(
   env: NodeJS.ProcessEnv = process.env,
 ) {
   const identity = {
-    version: env.OPENBOT_BUILD_VERSION,
-    commit: env.OPENBOT_BUILD_COMMIT,
-    distributionId: env.OPENBOT_BUILD_DISTRIBUTION_ID,
-    repository: env.OPENBOT_BUILD_REPOSITORY,
-    channel: env.OPENBOT_BUILD_CHANNEL,
+    version: env.SUPABOTS_BUILD_VERSION,
+    commit: env.SUPABOTS_BUILD_COMMIT,
+    distributionId: env.SUPABOTS_BUILD_DISTRIBUTION_ID,
+    repository: env.SUPABOTS_BUILD_REPOSITORY,
+    channel: env.SUPABOTS_BUILD_CHANNEL,
   };
   const valid =
     Object.values(identity).every(

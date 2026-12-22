@@ -14,7 +14,7 @@ import type { AgentConfig } from "./config";
 import { type Flux, ready } from "./flux";
 import { type Kube, run } from "./kube";
 
-export const AGENT_VERSION = process.env.OPENBOT_AGENT_VERSION ?? "0.1.0";
+export const AGENT_VERSION = process.env.SUPABOTS_AGENT_VERSION ?? "0.1.0";
 
 interface Workload {
   metadata: { name: string; labels?: Record<string, string> };

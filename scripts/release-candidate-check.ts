@@ -29,7 +29,7 @@ function withoutPackageVersion(text: string): string {
 function withoutImageTag(text: string): string {
   return text
     .split("\n")
-    .filter((line) => !/^OPENBOT_BACKEND_TAG=/.test(line))
+    .filter((line) => !/^SUPABOTS_BACKEND_TAG=/.test(line))
     .join("\n");
 }
 

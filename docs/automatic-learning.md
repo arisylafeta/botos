@@ -41,7 +41,7 @@ With no container assigned, the server asks Intelligence, using its runtime key,
 - It creates the container with the runtime key where Intelligence allows it, and otherwise only with a credential that can. See [Creating the container](#creating-the-container).
 - It is safe on many replicas. The save only succeeds where nothing was ever saved, so one replica wins and writes the audit row.
 - It never blocks startup or a turn. A missing container, a plan without Learning, or an unreachable Intelligence is logged once as a `learning-auto-assign` line and tried again later. The Admin page says which one applies.
-- `OPENBOT_LEARNING_AUTO_ASSIGN=false` (Helm: `config.learning.autoAssign: false`) turns it off.
+- `SUPABOTS_LEARNING_AUTO_ASSIGN=false` (Helm: `config.learning.autoAssign: false`) turns it off.
 
 ## Creating the container
 

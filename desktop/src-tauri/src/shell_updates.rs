@@ -41,8 +41,8 @@ pub fn trust(public_key: Option<&str>, endpoint: Option<&str>) -> Result<Option<
 }
 pub fn compiled_trust() -> Result<Option<Trust>, String> {
     trust(
-        option_env!("OPENBOT_SHELL_UPDATE_PUBLIC_KEY"),
-        option_env!("OPENBOT_SHELL_UPDATE_ENDPOINT"),
+        option_env!("SUPABOTS_SHELL_UPDATE_PUBLIC_KEY"),
+        option_env!("SUPABOTS_SHELL_UPDATE_ENDPOINT"),
     )
 }
 /// Whether to register the updater plugin, making sure the configuration it reads exists first.

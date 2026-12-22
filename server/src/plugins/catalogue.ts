@@ -830,12 +830,12 @@ function readsAsCredential(name: string): boolean {
  * machine's own loopback address, `127.0.0.1` or `[::1]`, over http or https.
  *
  * For developing an MCP server against OpenBot and for the end-to-end tests that run one, never for
- * a deployment people use: `OPENBOT_ALLOW_LOOPBACK_MCP=1` in the environment, and nothing a request
+ * a deployment people use: `SUPABOTS_ALLOW_LOOPBACK_MCP=1` in the environment, and nothing a request
  * carries, turns it on. Every other address keeps every rule, and a loopback address with userinfo
  * in it is still refused.
  */
 function loopbackServerAdmitted(url: URL): boolean {
-  if (process.env.OPENBOT_ALLOW_LOOPBACK_MCP !== "1") return false;
+  if (process.env.SUPABOTS_ALLOW_LOOPBACK_MCP !== "1") return false;
   if (url.username || url.password) return false;
   if (url.protocol !== "http:" && url.protocol !== "https:") return false;
   return url.hostname === "127.0.0.1" || url.hostname === "[::1]";

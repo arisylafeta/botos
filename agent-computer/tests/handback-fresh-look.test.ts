@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reservePort } from "../../tests/support/reserved-port";
 import type { ComputerControlState } from "../../shared/computer-control";
+import { reservePort } from "../../tests/support/reserved-port";
 
 /**
  * The fresh look a handback asks for, on the real computer: its process, its dispatcher, its control
@@ -14,9 +14,9 @@ import type { ComputerControlState } from "../../shared/computer-control";
  * too, and every restart set it again, so the first page a later conversation opened came back as
  * "Take a fresh browser snapshot after handback before acting."
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/handback-fresh-look.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/handback-fresh-look.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 const TOKEN = "handback-fresh-look-token";
 const BOT = "handback-bot";
 

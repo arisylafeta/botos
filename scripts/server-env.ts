@@ -9,7 +9,7 @@ import { parseEnv } from "node:util";
  * That is the order the server always read them in when it ran on the host, `bun --env-file=../.env`
  * with the script's own exports on top, and the order everything else in start.sh reads them in.
  * A container is handed only what is named for it, so this writes the result to a file Compose reads
- * (`OPENBOT_SERVER_ENV_FILE` in docker-compose.yml). `environment:` there still wins over the file,
+ * (`SUPABOTS_SERVER_ENV_FILE` in docker-compose.yml). `environment:` there still wins over the file,
  * which is how the server is given container addresses rather than the host's loopback.
  *
  * WHICH SETTINGS: every one `.env` has, every one `.env.example` and `.env.personal.example` list,
@@ -21,11 +21,11 @@ import { parseEnv } from "node:util";
 
 /** Read for a run from the environment, and listed in neither template. */
 const RUN_SETTINGS = [
-  "OPENBOT_EDITION",
-  "OPENBOT_ONE_COMPUTER_EACH",
-  "OPENBOT_BROKER_PROVIDER",
-  "OPENBOT_MODEL_CAPABILITIES_URL",
-  "OPENBOT_ALLOW_LOOPBACK_MCP",
+  "SUPABOTS_EDITION",
+  "SUPABOTS_ONE_COMPUTER_EACH",
+  "SUPABOTS_BROKER_PROVIDER",
+  "SUPABOTS_MODEL_CAPABILITIES_URL",
+  "SUPABOTS_ALLOW_LOOPBACK_MCP",
   "ARCADE_API_KEY",
   "COMPOSIO_BASE_URL",
   "DO_NOT_TRACK",

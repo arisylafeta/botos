@@ -96,12 +96,12 @@ export function renderEnv(
     "# ── Stack ──",
     ["COMPOSE_PROJECT_NAME", "botos"],
     ["COMPOSE_PROFILES", profiles],
-    ["BOTOS_IMAGE", config.image],
-    ["BOTOS_COMPUTER_IMAGE", config.computerImage],
+    ["SUPABOTS_IMAGE", config.image],
+    ["SUPABOTS_COMPUTER_IMAGE", config.computerImage],
   ];
-  if (config.source) lines.push(["BOTOS_SOURCE", config.source]);
-  lines.push(["BOTOS_HTTP_PORT", String(config.port)]);
-  if (config.domain) lines.push(["BOTOS_DOMAIN", config.domain]);
+  if (config.source) lines.push(["SUPABOTS_SOURCE", config.source]);
+  lines.push(["SUPABOTS_HTTP_PORT", String(config.port)]);
+  if (config.domain) lines.push(["SUPABOTS_DOMAIN", config.domain]);
 
   lines.push(
     "",
@@ -110,9 +110,9 @@ export function renderEnv(
     ["KEY_ENCRYPTION_KEY", secrets.KEY_ENCRYPTION_KEY],
     "",
     "# ── Model provider ──",
-    ["BOTOS_PROVIDER", spec.runtimeProvider],
+    ["SUPABOTS_PROVIDER", spec.runtimeProvider],
   );
-  if (config.model) lines.push(["BOTOS_MODEL", config.model]);
+  if (config.model) lines.push(["SUPABOTS_MODEL", config.model]);
   if (spec.credentialKey) {
     if (config.credential) lines.push([spec.credentialKey, config.credential]);
     else
@@ -126,7 +126,7 @@ export function renderEnv(
   lines.push("", "# ── Access ──");
   if (config.domain) {
     const url = publicUrl(config);
-    lines.push(["BOTOS_PUBLIC_URL", url]);
+    lines.push(["SUPABOTS_PUBLIC_URL", url]);
     if (hasSignIn(config)) {
       lines.push(
         ["BETTER_AUTH_URL", url],
@@ -148,7 +148,7 @@ export function renderEnv(
   } else {
     lines.push(
       "# One administrator, no sign-in. Safe only because the port is bound to 127.0.0.1.",
-      ["OPENBOT_SINGLE_USER", "true"],
+      ["SUPABOTS_SINGLE_USER", "true"],
     );
   }
 

@@ -93,7 +93,7 @@ export function personHoldsTheWheel(since: string): ComputerControlState {
  *     so their own browser does not run there, but Record in one of those Bots' browsers does: the connection it holds
  *     is the person's own, beside only their own Bots' work. The supervisor and a Sandbox start one per person, and
  *     the Bots on it may be shared with them by anybody, so their own browser gets a computer of its own.
- *   - `personal`: the personal edition's one computer (`COMPUTER_PERSON_ID` with `OPENBOT_EDITION=personal`, as
+ *   - `personal`: the personal edition's one computer (`COMPUTER_PERSON_ID` with `SUPABOTS_EDITION=personal`, as
  *     scripts/start.sh and OpenBot Desktop start it). Its one person owns every Bot on it, as on their own laptop, and
  *     already signs in to sites in those Bots' browsers here, so their own browser runs here too, shown in the page as
  *     a hosted one is, and Record runs in their Bots' browsers.
@@ -116,7 +116,7 @@ export function computerOwner(
   if (id) return { kind: "one", id };
   const person = env.COMPUTER_PERSON_ID?.trim();
   if (!person) return { kind: "shared" };
-  return env.OPENBOT_EDITION?.trim().toLowerCase() === "personal"
+  return env.SUPABOTS_EDITION?.trim().toLowerCase() === "personal"
     ? { kind: "personal", id: person }
     : { kind: "person", id: person };
 }

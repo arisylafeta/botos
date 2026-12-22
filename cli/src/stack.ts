@@ -32,11 +32,11 @@ export function loadStack(home: string): Stack {
   const env = readEnvFile(envPath);
   let port = DEFAULT_PORT;
   try {
-    port = parsePort(env.BOTOS_HTTP_PORT);
+    port = parsePort(env.SUPABOTS_HTTP_PORT);
   } catch {
     // doctor reports a bad port; everything else falls back to the default.
   }
-  const domain = env.BOTOS_DOMAIN?.trim();
+  const domain = env.SUPABOTS_DOMAIN?.trim();
   return {
     home,
     envPath,
@@ -52,7 +52,7 @@ export function requireStack(home: string): Stack {
   const stack = loadStack(home);
   if (!existsSync(stack.composePath) || !existsSync(stack.envPath)) {
     throw new CliError(
-      `No BotOS setup in ${home}. Run \`botos setup\` first (or pass --home / set BOTOS_HOME).`,
+      `No BotOS setup in ${home}. Run \`botos setup\` first (or pass --home / set SUPABOTS_HOME).`,
     );
   }
   return stack;

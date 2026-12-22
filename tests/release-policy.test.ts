@@ -296,7 +296,7 @@ describe("release policy", () => {
         migration: null,
       });
       expect(
-        validate(repo, { ...env, OPENBOT_RELEASE_FILES: published(to) }),
+        validate(repo, { ...env, SUPABOTS_RELEASE_FILES: published(to) }),
       ).toEqual({
         exitCode: 0,
         output: expect.stringContaining("describes v0.4.0"),
@@ -309,7 +309,7 @@ describe("release policy", () => {
       });
       const result = validate(repo, {
         ...env,
-        OPENBOT_RELEASE_FILES: published("0099_shipped_in_the_image"),
+        SUPABOTS_RELEASE_FILES: published("0099_shipped_in_the_image"),
       });
       expect(result.exitCode).not.toBe(0);
       expect(result.output).toContain(
@@ -326,7 +326,7 @@ describe("release policy", () => {
       });
       const result = validate(repo, {
         ...env,
-        OPENBOT_RELEASE_FILES: published(to, "v0.3.9"),
+        SUPABOTS_RELEASE_FILES: published(to, "v0.3.9"),
       });
       expect(result.exitCode).not.toBe(0);
       expect(result.output).toContain(
@@ -353,7 +353,7 @@ describe("release policy", () => {
         { tags: { "v0.3.0": from, "v0.3.1": null }, migration: null },
       );
       const files = published(to);
-      const without = validate(repo, { ...env, OPENBOT_RELEASE_FILES: files });
+      const without = validate(repo, { ...env, SUPABOTS_RELEASE_FILES: files });
       expect(without.exitCode).not.toBe(0);
       expect(without.output).toContain(
         "nothing says which database v0.3.1 left",
@@ -361,15 +361,15 @@ describe("release policy", () => {
       expect(
         validate(repo, {
           ...env,
-          OPENBOT_RELEASE_FILES: files,
-          OPENBOT_RELEASE_MANIFESTS: manifests({ "v0.3.1": from }),
+          SUPABOTS_RELEASE_FILES: files,
+          SUPABOTS_RELEASE_MANIFESTS: manifests({ "v0.3.1": from }),
         }).exitCode,
       ).toBe(0);
       // The manifest is evidence, not permission: another database in it stops the release.
       const other = validate(repo, {
         ...env,
-        OPENBOT_RELEASE_FILES: files,
-        OPENBOT_RELEASE_MANIFESTS: manifests({ "v0.3.1": "0061_other" }),
+        SUPABOTS_RELEASE_FILES: files,
+        SUPABOTS_RELEASE_MANIFESTS: manifests({ "v0.3.1": "0061_other" }),
       });
       expect(other.exitCode).not.toBe(0);
       expect(other.output).toContain("0061_other");
@@ -395,7 +395,7 @@ describe("release policy", () => {
         const { repo, env } = declaring(true);
         const result = validate(repo, {
           ...env,
-          OPENBOT_RELEASE_FILES: published(to, "v0.4.0", false),
+          SUPABOTS_RELEASE_FILES: published(to, "v0.4.0", false),
         });
         expect(result.exitCode).not.toBe(0);
         expect(result.output).toContain(
@@ -410,7 +410,7 @@ describe("release policy", () => {
         const { repo, env } = declaring(false);
         const result = validate(repo, {
           ...env,
-          OPENBOT_RELEASE_FILES: published(to, "v0.4.0", true),
+          SUPABOTS_RELEASE_FILES: published(to, "v0.4.0", true),
         });
         expect(result.exitCode).not.toBe(0);
         expect(result.output).toContain(
@@ -423,7 +423,7 @@ describe("release policy", () => {
         expect(
           validate(repo, {
             ...env,
-            OPENBOT_RELEASE_FILES: published(to, "v0.4.0", true),
+            SUPABOTS_RELEASE_FILES: published(to, "v0.4.0", true),
           }).exitCode,
         ).toBe(0);
       });
@@ -433,7 +433,7 @@ describe("release policy", () => {
         expect(
           validate(repo, {
             ...env,
-            OPENBOT_RELEASE_FILES: published(to, "v0.4.0", "absent"),
+            SUPABOTS_RELEASE_FILES: published(to, "v0.4.0", "absent"),
           }),
         ).toEqual({
           exitCode: 0,
@@ -443,7 +443,7 @@ describe("release policy", () => {
         expect(
           validate(other, {
             ...otherEnv,
-            OPENBOT_RELEASE_FILES: published(to, "v0.4.0", "absent"),
+            SUPABOTS_RELEASE_FILES: published(to, "v0.4.0", "absent"),
           }).exitCode,
         ).not.toBe(0);
       });
@@ -454,7 +454,7 @@ describe("release policy", () => {
     const { repo, env } = publisher(forVersion("v0.3.0", ["v0.2.0"]));
     const result = validate(repo, {
       ...env,
-      OPENBOT_RELEASE_POLICY: JSON.stringify(forVersion("v0.4.0")),
+      SUPABOTS_RELEASE_POLICY: JSON.stringify(forVersion("v0.4.0")),
     });
     expect(result.exitCode).not.toBe(0);
     expect(result.output).toContain('describes "v0.3.0"');

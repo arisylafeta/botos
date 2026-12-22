@@ -1,7 +1,7 @@
 import type { TurnRunner } from "@openbot/toolkit/turn-types";
-import type { CopilotRuntimeHooks } from "../intelligence-types";
 import type { IdentifyActor } from "../agent-builder";
 import type { DeliveryInbox } from "../delivery/types";
+import type { CopilotRuntimeHooks } from "../intelligence-types";
 import {
   appAnalyticsContext,
   type ProductTelemetry,
@@ -60,7 +60,7 @@ export async function prepareProductRequest(
       rootTaskId: `${body.threadId}:${lastUser?.id ?? body.runId}`,
       trigger: "human",
       surface:
-        process.env.OPENBOT_DISTRIBUTION === "desktop" ? "desktop" : "web",
+        process.env.SUPABOTS_DISTRIBUTION === "desktop" ? "desktop" : "web",
     });
     return new Request(request, {
       body: JSON.stringify({

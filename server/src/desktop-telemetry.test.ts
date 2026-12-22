@@ -5,23 +5,23 @@ describe("desktop runtime metadata", () => {
   test("leaves ordinary server deployments untagged", () => {
     expect(desktopTelemetryProperties({})).toEqual({});
     expect(
-      desktopTelemetryProperties({ OPENBOT_DISTRIBUTION: "server" }),
+      desktopTelemetryProperties({ SUPABOTS_DISTRIBUTION: "server" }),
     ).toEqual({});
   });
 
   test("carries only the shell's bounded metadata", () => {
     expect(
       desktopTelemetryProperties({
-        OPENBOT_DISTRIBUTION: "desktop",
-        OPENBOT_VERSION: "0.0.9",
-        OPENBOT_PLATFORM: "macos",
-        OPENBOT_ARCH: "aarch64",
-        OPENBOT_OS_VERSION: "15.6.1",
-        OPENBOT_ENGINE: "podman",
+        SUPABOTS_DISTRIBUTION: "desktop",
+        SUPABOTS_VERSION: "0.0.9",
+        SUPABOTS_PLATFORM: "macos",
+        SUPABOTS_ARCH: "aarch64",
+        SUPABOTS_OS_VERSION: "15.6.1",
+        SUPABOTS_ENGINE: "podman",
         OPENAI_API_KEY: "synthetic-secret",
         CPK_TELEMETRY_ID: "identity-belongs-in-the-transport",
         HOME: "/Users/private-name",
-        OPENBOT_BASE_URL: "https://private.example",
+        SUPABOTS_BASE_URL: "https://private.example",
       }),
     ).toEqual({
       openbot_distribution: "desktop",
@@ -36,9 +36,9 @@ describe("desktop runtime metadata", () => {
   test("keeps a release candidate's label on the app version only", () => {
     expect(
       desktopTelemetryProperties({
-        OPENBOT_DISTRIBUTION: "desktop",
-        OPENBOT_VERSION: "1.0.0-rc.5",
-        OPENBOT_OS_VERSION: "15.6.1-rc.5",
+        SUPABOTS_DISTRIBUTION: "desktop",
+        SUPABOTS_VERSION: "1.0.0-rc.5",
+        SUPABOTS_OS_VERSION: "15.6.1-rc.5",
       }),
     ).toEqual({
       openbot_distribution: "desktop",
@@ -47,8 +47,8 @@ describe("desktop runtime metadata", () => {
     for (const value of ["1.0.0-beta", "0.3.4", "1.0.0-canary.12"]) {
       expect(
         desktopTelemetryProperties({
-          OPENBOT_DISTRIBUTION: "desktop",
-          OPENBOT_VERSION: value,
+          SUPABOTS_DISTRIBUTION: "desktop",
+          SUPABOTS_VERSION: value,
         }).openbot_version,
       ).toBe(value);
     }
@@ -68,12 +68,12 @@ describe("desktop runtime metadata", () => {
   ])("rejects arbitrary text in every metadata field: %s", (value) => {
     expect(
       desktopTelemetryProperties({
-        OPENBOT_DISTRIBUTION: "desktop",
-        OPENBOT_VERSION: value,
-        OPENBOT_OS_VERSION: value,
-        OPENBOT_PLATFORM: value,
-        OPENBOT_ARCH: value,
-        OPENBOT_ENGINE: value,
+        SUPABOTS_DISTRIBUTION: "desktop",
+        SUPABOTS_VERSION: value,
+        SUPABOTS_OS_VERSION: value,
+        SUPABOTS_PLATFORM: value,
+        SUPABOTS_ARCH: value,
+        SUPABOTS_ENGINE: value,
       }),
     ).toEqual({ openbot_distribution: "desktop" });
   });

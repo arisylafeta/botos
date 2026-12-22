@@ -27,9 +27,9 @@
  * Never throws: a listing that cannot be read leaves the deployment's own model and nothing to pick.
  */
 import { Hono, type MiddlewareHandler } from "hono";
+import type { RuntimeModel } from "./agent-builder";
 import { type AppVariables, requireAdmin } from "./auth/guards";
 import { botosModel } from "./config";
-import type { RuntimeModel } from "./agent-builder";
 import { onModelRejected } from "./model-rejection";
 
 export {
@@ -799,7 +799,7 @@ export function createModelCatalogue(options: {
   refreshMs?: number;
   timeoutMs?: number;
   /**
-   * Where capability data is read: models.dev unless `OPENBOT_MODEL_CAPABILITIES_URL` says
+   * Where capability data is read: models.dev unless `SUPABOTS_MODEL_CAPABILITIES_URL` says
    * otherwise. `off` (or null here) reads none, which leaves each provider's own data.
    */
   capabilitiesUrl?: string | null;
@@ -816,7 +816,7 @@ export function createModelCatalogue(options: {
   const capabilitiesUrl = (() => {
     const configured =
       options.capabilitiesUrl === undefined
-        ? environment.OPENBOT_MODEL_CAPABILITIES_URL?.trim() || MODELS_DEV
+        ? environment.SUPABOTS_MODEL_CAPABILITIES_URL?.trim() || MODELS_DEV
         : options.capabilitiesUrl;
     return !configured || configured === "off" ? null : configured;
   })();

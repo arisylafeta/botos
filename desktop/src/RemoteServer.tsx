@@ -1,8 +1,8 @@
 import { useId, useState } from "react";
 import {
   normalizeRemoteServer,
-  reachRemoteServer,
   type RemoteServerResult,
+  reachRemoteServer,
 } from "./remoteServerUrl";
 import { StatusLine } from "./SetupProgress";
 
@@ -12,7 +12,7 @@ import { StatusLine } from "./SetupProgress";
  * and no cloud relay is involved.
  *
  * Shown when the person picks "Connect to your BotOS server" on the first screen, and when a server chosen earlier (or
- * the build's `BOTOS_SERVER_URL`) didn't answer, with what went wrong under the field.
+ * the build's `SUPABOTS_SERVER_URL`) didn't answer, with what went wrong under the field.
  */
 export function RemoteServer({
   address: initial,

@@ -18,12 +18,12 @@ import { compile } from "tailwindcss";
  * browser's decision. The transcript is the real component, bundled from the fixture beside this
  * file, with the app's own stylesheet.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/large-picture-tile.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/large-picture-tile.test.tsx
  *
- * `OPENBOT_SHOTS=<dir>` also saves the tiles light and dark, wide and on a phone, and the lightbox.
+ * `SUPABOTS_SHOTS=<dir>` also saves the tiles light and dark, wide and on a phone, and the lightbox.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

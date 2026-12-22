@@ -215,7 +215,7 @@ config:
   learning:
     containerId: ""
     revision: ""
-    # false stops the automatic assignment (OPENBOT_LEARNING_AUTO_ASSIGN=false).
+    # false stops the automatic assignment (SUPABOTS_LEARNING_AUTO_ASSIGN=false).
     autoAssign: true
     # The model the bundled Intelligence's Learning agent runs on, as `provider/model`, such as
     # `anthropic/claude-opus-4-8`. Not a starting value like the three above: Admin does not change

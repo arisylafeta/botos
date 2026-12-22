@@ -16,14 +16,14 @@ import { compile } from "tailwindcss";
  * locale, and its names for languages are the engine's. The composer is the real component, bundled
  * from the fixture beside this file, with the desktop app faked by its channel contract.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/composer-dictation-language.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/composer-dictation-language.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each state is saved as dictation-fallback-<engine>-<theme>-<case>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each state is saved as dictation-fallback-<engine>-<theme>-<case>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

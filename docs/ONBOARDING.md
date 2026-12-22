@@ -13,7 +13,7 @@ Supabots uses a single capability-aware provider registry (`shared/provider-regi
 | `google` | Google Gemini | Chat, Voice, Image | Chat: `gemini-2.5-flash`<br>Voice: `gemini-2.5-flash-native-audio`<br>Image: `gemini-2.5-flash-image` | `GEMINI_API_KEY` or `GOOGLE_API_KEY`, `GOOGLE_GENERATIVE_AI_BASE_URL` | `google-api-key` |
 | `xai` | xAI | Voice, Image | Voice: `grok-realtime`<br>Image: `grok-imagine-image-2.0` | `XAI_API_KEY` | `xai-api-key` |
 | `fal` | Fal.ai | Image | Generate: `fal-ai/flux-pro/v1.1`<br>Edit: `fal-ai/flux-kontext/pro` | `FAL_KEY` or `FAL_API_KEY` | `fal-api-key` |
-| `custom` | Custom OpenAI-Compatible | Image | `gpt-image-1` (overridable via `BOTOS_IMAGE_MODEL`) | `BOTOS_IMAGE_BASE_URL`, `BOTOS_IMAGE_API_KEY` (optional), `BOTOS_IMAGE_MODEL` | `custom-image-api-key` |
+| `custom` | Custom OpenAI-Compatible | Image | `gpt-image-1` (overridable via `SUPABOTS_IMAGE_MODEL`) | `SUPABOTS_IMAGE_BASE_URL`, `SUPABOTS_IMAGE_API_KEY` (optional), `SUPABOTS_IMAGE_MODEL` | `custom-image-api-key` |
 
 ---
 
@@ -23,13 +23,13 @@ Configure the primary reasoning model used by built-in Bots:
 
 ```bash
 # Choose provider ("openai" or "anthropic") and optional model override
-BOTOS_PROVIDER=anthropic
-BOTOS_MODEL=claude-sonnet-5-5
+SUPABOTS_PROVIDER=anthropic
+SUPABOTS_MODEL=claude-sonnet-5-5
 ANTHROPIC_API_KEY=sk-ant-...
 
 # Or OpenAI (including compatible gateways via OPENAI_BASE_URL)
-BOTOS_PROVIDER=openai
-BOTOS_MODEL=gpt-5.5
+SUPABOTS_PROVIDER=openai
+SUPABOTS_MODEL=gpt-5.5
 OPENAI_API_KEY=sk-...
 # Optional custom gateway (OpenRouter, LiteLLM, Ollama, vLLM):
 # OPENAI_BASE_URL=https://openrouter.ai/api/v1
@@ -45,16 +45,16 @@ Real-time bidirectional voice is opted in explicitly so chat credentials never s
 
 ```bash
 # OpenAI Live / Realtime
-BOTOS_VOICE_PROVIDER=openai-live        # or "openai-realtime" | "xai-realtime"
-BOTOS_VOICE_MODEL=gpt-live-1.2          # default for openai-live
-BOTOS_VOICE_API_KEY=sk-...
-BOTOS_VOICE_NAME=marin                  # default: "marin" (OpenAI) or "ara" (xAI)
+SUPABOTS_VOICE_PROVIDER=openai-live        # or "openai-realtime" | "xai-realtime"
+SUPABOTS_VOICE_MODEL=gpt-live-1.2          # default for openai-live
+SUPABOTS_VOICE_API_KEY=sk-...
+SUPABOTS_VOICE_NAME=marin                  # default: "marin" (OpenAI) or "ara" (xAI)
 
 # Or xAI Grok Realtime
-BOTOS_VOICE_PROVIDER=xai-realtime
-BOTOS_VOICE_MODEL=grok-realtime
-BOTOS_VOICE_API_KEY=xai-...
-BOTOS_VOICE_NAME=ara
+SUPABOTS_VOICE_PROVIDER=xai-realtime
+SUPABOTS_VOICE_MODEL=grok-realtime
+SUPABOTS_VOICE_API_KEY=xai-...
+SUPABOTS_VOICE_NAME=ara
 ```
 
 Legacy aliases (`VOICE_PROVIDER`, `VOICE_MODEL`, `VOICE_API_KEY`, `VOICE_NAME`) are also supported.
@@ -67,41 +67,41 @@ When any image-capable provider is configured (in the encrypted Vault or environ
 
 ### Auto-Detection Order
 
-If `BOTOS_IMAGE_PROVIDER` is unset, Supabots resolves the first configured image provider in this priority order:
+If `SUPABOTS_IMAGE_PROVIDER` is unset, Supabots resolves the first configured image provider in this priority order:
 
 1. `google` (`GEMINI_API_KEY` / `GOOGLE_API_KEY` or Vault `google-api-key`)
 2. `xai` (`XAI_API_KEY` or Vault `xai-api-key`)
 3. `openai` (`OPENAI_API_KEY` or Vault `openai-api-key`)
 4. `fal` (`FAL_KEY` / `FAL_API_KEY` or Vault `fal-api-key`)
-5. `custom` (`BOTOS_IMAGE_BASE_URL` + optional `BOTOS_IMAGE_API_KEY` or Vault `custom-image-api-key`)
+5. `custom` (`SUPABOTS_IMAGE_BASE_URL` + optional `SUPABOTS_IMAGE_API_KEY` or Vault `custom-image-api-key`)
 
 ### Provider Configuration Examples
 
 ```bash
 # Google Gemini / Nano Banana (default model: gemini-2.5-flash-image)
-BOTOS_IMAGE_PROVIDER=google
+SUPABOTS_IMAGE_PROVIDER=google
 GEMINI_API_KEY=AIza...
 # Optional model override:
-# BOTOS_IMAGE_MODEL=gemini-3.1-flash-image
+# SUPABOTS_IMAGE_MODEL=gemini-3.1-flash-image
 
 # xAI Grok Imagine (default model: grok-imagine-image-2.0)
-BOTOS_IMAGE_PROVIDER=xai
+SUPABOTS_IMAGE_PROVIDER=xai
 XAI_API_KEY=xai-...
 
 # OpenAI (default model: gpt-image-1)
-BOTOS_IMAGE_PROVIDER=openai
+SUPABOTS_IMAGE_PROVIDER=openai
 OPENAI_API_KEY=sk-...
 
 # Fal.ai (default generate: fal-ai/flux-pro/v1.1, edit: fal-ai/flux-kontext/pro)
-BOTOS_IMAGE_PROVIDER=fal
+SUPABOTS_IMAGE_PROVIDER=fal
 FAL_KEY=...
 
 # Custom OpenAI-Compatible Endpoint (OpenRouter, Together, Fireworks, LiteLLM, local Flux/ComfyUI)
-BOTOS_IMAGE_PROVIDER=custom
-BOTOS_IMAGE_BASE_URL=http://localhost:8188/v1
-BOTOS_IMAGE_MODEL=flux-1-dev
+SUPABOTS_IMAGE_PROVIDER=custom
+SUPABOTS_IMAGE_BASE_URL=http://localhost:8188/v1
+SUPABOTS_IMAGE_MODEL=flux-1-dev
 # Optional bearer key (omit for keyless local proxies):
-# BOTOS_IMAGE_API_KEY=...
+# SUPABOTS_IMAGE_API_KEY=...
 ```
 
 ### Security Invariants

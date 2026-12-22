@@ -38,12 +38,12 @@ const FIXTURE_FIRST_LAUNCH_HOOK: &str = r#"
 static OPENBOT_FIXTURE_FIRST_LAUNCH: extern "C" fn() = openbot_fixture_first_launch;
 #[cfg(target_os = "macos")]
 extern "C" fn openbot_fixture_first_launch() {
-    if std::env::var_os("OPENBOT_TEST_FIXTURE_FIRST_LAUNCH").is_some() {
+    if std::env::var_os("SUPABOTS_TEST_FIXTURE_FIRST_LAUNCH").is_some() {
         std::process::exit(0);
     }
 }
 "#;
-const FIXTURE_FIRST_LAUNCH: &str = "OPENBOT_TEST_FIXTURE_FIRST_LAUNCH";
+const FIXTURE_FIRST_LAUNCH: &str = "SUPABOTS_TEST_FIXTURE_FIRST_LAUNCH";
 
 /// Runtime PATH belongs to the scenario under test; the compiler and linker tools belong to
 /// Cargo's build environment. Neither an inherited runtime RUSTC nor another test can replace it.
@@ -63,8 +63,8 @@ pub(crate) fn compile_fixture(source: &std::path::Path, binary: &std::path::Path
         source.file_name().unwrap().to_string_lossy()
     ));
     std::fs::write(&built_from, text).expect("the fixture's build source should be writable");
-    let output = std::process::Command::new(env!("OPENBOT_TEST_RUSTC"))
-        .env("PATH", env!("OPENBOT_TEST_TOOL_PATH"))
+    let output = std::process::Command::new(env!("SUPABOTS_TEST_RUSTC"))
+        .env("PATH", env!("SUPABOTS_TEST_TOOL_PATH"))
         // Source filenames can include executable suffixes, which are invalid crate names.
         .args(["--crate-name", "openbot_test_fixture"])
         .arg(&built_from)
@@ -138,7 +138,7 @@ fn main() {
 /// parent suite stays parallel; unrelated HTTP, compiler, and ownership tests keep their PATH.
 /// Return true in the parent after the child passes, so the caller can return immediately.
 pub(crate) fn isolated_process(test: &str) -> bool {
-    const MARKER: &str = "OPENBOT_ISOLATED_TEST";
+    const MARKER: &str = "SUPABOTS_ISOLATED_TEST";
     if std::env::var(MARKER).ok().as_deref() == Some(test) {
         return false;
     }

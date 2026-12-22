@@ -27,7 +27,7 @@ import { currentOrganizationId } from "@/lib/organizations/current";
 
 declare const __OPENBOT_APP_VERSION__: string | undefined;
 
-/** The release this build was made for, from the image's OPENBOT_BUILD_VERSION, when it was given one. */
+/** The release this build was made for, from the image's SUPABOTS_BUILD_VERSION, when it was given one. */
 function appVersion(): string | undefined {
   const version =
     typeof __OPENBOT_APP_VERSION__ === "string"

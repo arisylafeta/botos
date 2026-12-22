@@ -36,12 +36,12 @@ write_files:
       set_env() { sed -i "s|^$1=.*|$1=$2|" .env; }
       set_env POSTGRES_PASSWORD "$(openssl rand -hex 32)"
       set_env KEY_ENCRYPTION_KEY "$(openssl rand -base64 32)"
-      set_env BOTOS_DOMAIN "${botos_domain}"
-      # Public deployment: no single-user mode, origins derived from BOTOS_DOMAIN, HTTPS via caddy.
-      sed -i -e 's|^OPENBOT_SINGLE_USER=|# OPENBOT_SINGLE_USER=|' \
+      set_env SUPABOTS_DOMAIN "${botos_domain}"
+      # Public deployment: no single-user mode, origins derived from SUPABOTS_DOMAIN, HTTPS via caddy.
+      sed -i -e 's|^SUPABOTS_SINGLE_USER=|# SUPABOTS_SINGLE_USER=|' \
              -e 's|^TRUSTED_ORIGINS=|# TRUSTED_ORIGINS=|' \
              -e 's|^# COMPOSE_PROFILES=caddy|COMPOSE_PROFILES=caddy|' \
-             -e 's|^# BOTOS_IMAGE=.*|BOTOS_IMAGE=${botos_image}|' \
+             -e 's|^# SUPABOTS_IMAGE=.*|SUPABOTS_IMAGE=${botos_image}|' \
              -e 's|^# BETTER_AUTH_URL=.*|# BETTER_AUTH_URL=https://${botos_domain}|' .env
       chmod 600 .env
   - path: /opt/botos/NEXT_STEPS.txt

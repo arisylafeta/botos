@@ -689,11 +689,11 @@ mod tests {
 
 /**
 The pause and give-back on a real Mac, with throwaway machines only: a rootless one standing for the
-person's (`OPENBOT_LIVE_THEIRS`, running, with a container running in it) and a rootful one standing
-for OpenBot's (`OPENBOT_LIVE_OWN`, stopped). Nothing else is touched. Run by hand:
+person's (`SUPABOTS_LIVE_THEIRS`, running, with a container running in it) and a rootful one standing
+for OpenBot's (`SUPABOTS_LIVE_OWN`, stopped). Nothing else is touched. Run by hand:
 
 ```text
-OPENBOT_LIVE_THEIRS=obtest-theirs OPENBOT_LIVE_OWN=obtest-own \
+SUPABOTS_LIVE_THEIRS=obtest-theirs SUPABOTS_LIVE_OWN=obtest-own \
   cargo test --lib own_machine::live -- --ignored --nocapture --test-threads=1
 ```
 */
@@ -733,10 +733,10 @@ mod live {
     }
 
     #[test]
-    #[ignore = "starts and stops the throwaway Podman machines named in OPENBOT_LIVE_THEIRS and OPENBOT_LIVE_OWN"]
+    #[ignore = "starts and stops the throwaway Podman machines named in SUPABOTS_LIVE_THEIRS and SUPABOTS_LIVE_OWN"]
     fn a_rootless_machine_is_paused_after_yes_and_given_back_on_quit() {
-        let theirs = std::env::var("OPENBOT_LIVE_THEIRS").expect("OPENBOT_LIVE_THEIRS");
-        let own = std::env::var("OPENBOT_LIVE_OWN").expect("OPENBOT_LIVE_OWN");
+        let theirs = std::env::var("SUPABOTS_LIVE_THEIRS").expect("SUPABOTS_LIVE_THEIRS");
+        let own = std::env::var("SUPABOTS_LIVE_OWN").expect("SUPABOTS_LIVE_OWN");
         let default_before = default_connection();
         assert_eq!(
             running(),

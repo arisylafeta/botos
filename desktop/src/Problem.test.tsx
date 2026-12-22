@@ -19,7 +19,7 @@ const { Failure, InlineFailure, TroubleshootingLogs } = await import(
   "./Problem"
 );
 
-const previousSupportUrl = process.env.VITE_OPENBOT_SUPPORT_URL;
+const previousSupportUrl = process.env.VITE_SUPABOTS_SUPPORT_URL;
 
 beforeAll(() =>
   GlobalRegistrator.register({
@@ -31,8 +31,8 @@ afterEach(() => {
   invokeFailure = null;
   answers = {};
   if (previousSupportUrl === undefined)
-    delete process.env.VITE_OPENBOT_SUPPORT_URL;
-  else process.env.VITE_OPENBOT_SUPPORT_URL = previousSupportUrl;
+    delete process.env.VITE_SUPABOTS_SUPPORT_URL;
+  else process.env.VITE_SUPABOTS_SUPPORT_URL = previousSupportUrl;
   cleanup();
 });
 afterAll(() => GlobalRegistrator.unregister());
@@ -212,7 +212,9 @@ test("a failure offers its troubleshooting logs, with what failed", async () => 
     value: { writeText: async (text: string) => void copied.push(text) },
   });
   const view = render(
-    <Failure problem={{ said: "Supabots couldn't start.", detail: "exit 1" }} />,
+    <Failure
+      problem={{ said: "Supabots couldn't start.", detail: "exit 1" }}
+    />,
   );
   expect(view.getByRole("alert").textContent).toContain(
     "Paste these logs into the AI assistant you use",
@@ -254,7 +256,7 @@ test("troubleshooting logs that cannot be saved say so", async () => {
 
 for (const Component of [Failure, InlineFailure]) {
   test(`${Component.name} offers external setup help without including error data`, () => {
-    delete process.env.VITE_OPENBOT_SUPPORT_URL;
+    delete process.env.VITE_SUPABOTS_SUPPORT_URL;
     const view = render(
       <Component
         problem={{
@@ -283,7 +285,8 @@ for (const Component of [Failure, InlineFailure]) {
 }
 
 test("setup help honors a branded support URL", () => {
-  process.env.VITE_OPENBOT_SUPPORT_URL = "https://support.example.test/openbot";
+  process.env.VITE_SUPABOTS_SUPPORT_URL =
+    "https://support.example.test/openbot";
   const view = render(<Failure problem={{ said: "Synthetic failure." }} />);
   expect(
     view.getByRole("link", { name: "Get setup help" }).getAttribute("href"),
@@ -298,7 +301,7 @@ test("setup help honors a branded support URL", () => {
 });
 
 test("setup help reports a failed browser open and allows retry", async () => {
-  delete process.env.VITE_OPENBOT_SUPPORT_URL;
+  delete process.env.VITE_SUPABOTS_SUPPORT_URL;
   invokeFailure = "synthetic browser refusal";
   const view = render(<Failure problem={{ said: "Synthetic failure." }} />);
   const help = view.getByRole("link", { name: "Get setup help" });

@@ -371,12 +371,12 @@ process.stdout.write(JSON.stringify({{ token, keys: JSON.stringify({{ [kid]: key
         )
         .unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", sha256(&program));
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY", &entry);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY_SHA256", sha256(&entry));
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", sha256(&program));
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY", &entry);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY_SHA256", sha256(&entry));
         // The release this app's CLI installs.
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE", ATTEMPTED);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE", ATTEMPTED);
         std::env::set_var("HOME", &home);
         std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
         std::env::set_var(
@@ -538,11 +538,11 @@ process.stdout.write(JSON.stringify({{ token, keys: JSON.stringify({{ [kid]: key
         .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", sha256(&program));
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY", &entry);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY_SHA256", sha256(&entry));
-        std::env::remove_var("OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE");
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", sha256(&program));
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY", &entry);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY_SHA256", sha256(&entry));
+        std::env::remove_var("SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE");
         std::env::set_var("HOME", &home);
         std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
         std::env::set_var("DO_NOT_TRACK", "1");

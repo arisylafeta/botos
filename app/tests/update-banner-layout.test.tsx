@@ -17,13 +17,13 @@ import { compile } from "tailwindcss";
  * banner is the real component with the app's stylesheet; only the desktop app's answer is
  * scripted, moving through the states the shell reports.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/update-banner-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/update-banner-layout.test.tsx
  *
- * With OPENBOT_APP_SHOTS=<dir> it also saves the banner in each state at the default width, light
+ * With SUPABOTS_APP_SHOTS=<dir> it also saves the banner in each state at the default width, light
  * and dark, as update-banner-<state>-<theme>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
 
 const APP = join(import.meta.dir, "..");
 const ORIGIN = "http://openbot.test";

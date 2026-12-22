@@ -14,9 +14,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
  * answers on a first run: install done, the account passed, the rest of OpenBot setting up behind
  * the step, its download arriving and ending.
  *
- *   OPENBOT_APP_BROWSER=1 bun test src/setupLayout.browser.test.ts
+ *   SUPABOTS_APP_BROWSER=1 bun test src/setupLayout.browser.test.ts
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
 
 /*
  * Playwright comes from the root install, which the real-browser CI job has. The desktop's own
@@ -384,10 +384,10 @@ beforeAll(async () => {
     webkit: { launch(): Promise<Browser> };
   };
   ({ chromium } = playwright);
-  // The CI job installs full Chromium without the headless shell. `OPENBOT_APP_ENGINE=webkit` is
+  // The CI job installs full Chromium without the headless shell. `SUPABOTS_APP_ENGINE=webkit` is
   // for a look in the engine the Mac window draws with, on a machine that has it installed.
   browser =
-    process.env.OPENBOT_APP_ENGINE === "webkit"
+    process.env.SUPABOTS_APP_ENGINE === "webkit"
       ? await playwright.webkit.launch()
       : await chromium.launch({ channel: "chromium" });
 });
@@ -758,7 +758,9 @@ describe.skipIf(!asked)(
           await page.waitForTimeout(1200);
           const seen: (number | undefined)[] = [];
           // A plain line: setting up, with nothing downloading.
-          await page.getByText(/Setting up Supabots on this computer/).waitFor();
+          await page
+            .getByText(/Setting up Supabots on this computer/)
+            .waitFor();
           seen.push(await top(page, "Continue"));
           // Downloading the rest, with its bar and bytes.
           await page.evaluate(() => {
@@ -1146,7 +1148,9 @@ describe.skipIf(!asked)("the Start screen while Supabots updates", () => {
       const page = await browser.newPage({ viewport: { width, height } });
       try {
         await open(page, "#start");
-        await page.getByRole("listitem", { name: "Opening Supabots" }).waitFor();
+        await page
+          .getByRole("listitem", { name: "Opening Supabots" })
+          .waitFor();
         await page.waitForTimeout(600);
         const before = await anchors(page);
         expect(before.heading).toBeGreaterThan(0);
@@ -1218,7 +1222,7 @@ describe.skipIf(!asked)("the Start screen while Supabots updates", () => {
  * David's decision for 1.0.2: on a Mac whose own Podman OpenBot can't use, the account step says
  * OpenBot needs its own and offers to pause theirs, with one button. The card, its button and the
  * background row are all in the window at the setup window's sizes, without the page growing.
- * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of each size for a look.
+ * `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of each size for a look.
  */
 describe.skipIf(!asked)("the offer to pause the person's Podman", () => {
   for (const [width, height] of [
@@ -1263,7 +1267,7 @@ describe.skipIf(!asked)("the offer to pause the person's Podman", () => {
             window: window.innerHeight,
           })),
         ).toEqual({ page: height, window: height });
-        const shots = process.env.OPENBOT_APP_SHOTS;
+        const shots = process.env.SUPABOTS_APP_SHOTS;
         if (shots)
           await page.screenshot({
             path: `${shots}/pause-podman-${width}x${height}.png`,
@@ -1434,7 +1438,9 @@ describe.skipIf(!asked)(
               };
             });
           // Setting up, then downloading the rest with its bar and bytes, then installed.
-          await page.getByText(/Setting up Supabots on this computer/).waitFor();
+          await page
+            .getByText(/Setting up Supabots on this computer/)
+            .waitFor();
           await page.waitForTimeout(1100);
           const plain = await read();
           expect(plain).toEqual({
@@ -1520,7 +1526,7 @@ describe.skipIf(!asked)(
  * then moved down 49 px three times in about three seconds as the second, third and fourth rows
  * arrived, 147 px in all. A click aimed at it landed on nothing, and the box stayed ticked. The
  * choice sits above the rows now, under the step's own words, and holds its place for the whole step.
- * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of the step's first and last moments at each size.
+ * `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of the step's first and last moments at each size.
  */
 describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
   for (const [width, height] of [
@@ -1564,7 +1570,7 @@ describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
           return { x: at?.x, y: at?.y, reached };
         };
         const rows = () => page.locator(".steps > .step").count();
-        const shots = process.env.OPENBOT_APP_SHOTS;
+        const shots = process.env.SUPABOTS_APP_SHOTS;
         const keep = async (moment: string) => {
           if (shots)
             await page.screenshot({
@@ -1588,7 +1594,9 @@ describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
             globalThis as unknown as { __fake: { finishSetUp: () => void } }
           ).__fake.finishSetUp(),
         );
-        await page.getByRole("listitem", { name: "Opening Supabots" }).waitFor();
+        await page
+          .getByRole("listitem", { name: "Opening Supabots" })
+          .waitFor();
         await page.waitForTimeout(600);
         expect(await rows()).toBe(4);
         await keep("last-row");
@@ -1617,7 +1625,7 @@ describe.skipIf(!asked)("Finishing setup's usage data choice", () => {
  * Seen on a Mac's first install: on Finishing setup, "Connecting OpenBot" stopped with "Setup
  * stopped partway through with an error. Retry. If it stops again, copy the logs below.", and the
  * card had nothing below it but Retry. The logs it names are in the card now, and in view.
- * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of the stopped card.
+ * `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of the stopped card.
  */
 describe.skipIf(!asked)("Finishing setup when a step stops", () => {
   test("offers the logs its sentence names, in view", async () => {
@@ -1642,10 +1650,10 @@ describe.skipIf(!asked)("Finishing setup when a step stops", () => {
       );
       await page.getByRole("button", { name: "Retry", exact: true }).waitFor();
       await page.waitForTimeout(600);
-      const shots = process.env.OPENBOT_APP_SHOTS;
+      const shots = process.env.SUPABOTS_APP_SHOTS;
       if (shots)
         await page.screenshot({
-          path: `${shots}/finishing-setup-stopped-${process.env.OPENBOT_APP_ENGINE ?? "chromium"}.png`,
+          path: `${shots}/finishing-setup-stopped-${process.env.SUPABOTS_APP_ENGINE ?? "chromium"}.png`,
         });
       const connect = await page
         .getByRole("listitem", { name: "Connecting Supabots" })
@@ -1680,7 +1688,7 @@ describe.skipIf(!asked)("Finishing setup when a step stops", () => {
  * that said "OpenBot did not start." and a second copy of the logs. What it needs is the heading and
  * the sentence under it, with Retry beside it, in the window as it opens; the row that stopped says
  * why; the logs are offered once. For OpenBot's own update, and for the back end's, which the window
- * runs first. `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of each, light and dark.
+ * runs first. `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of each, light and dark.
  */
 describe.skipIf(!asked)("an update this computer has no room for", () => {
   const cases = [
@@ -1707,10 +1715,10 @@ describe.skipIf(!asked)("an update this computer has no room for", () => {
             .getByRole("button", { name: "Retry", exact: true })
             .waitFor();
           await page.waitForTimeout(600);
-          const shots = process.env.OPENBOT_APP_SHOTS;
+          const shots = process.env.SUPABOTS_APP_SHOTS;
           if (shots)
             await page.screenshot({
-              path: `${shots}/no-room-${hash.slice(1)}-${colorScheme}-${process.env.OPENBOT_APP_ENGINE ?? "chromium"}.png`,
+              path: `${shots}/no-room-${hash.slice(1)}-${colorScheme}-${process.env.SUPABOTS_APP_ENGINE ?? "chromium"}.png`,
             });
           const seen = await page.evaluate(() => {
             const box = (element: Element | null | undefined) => {
@@ -1996,8 +2004,8 @@ describe.skipIf(!asked)("the Start screen's words and card", () => {
  * less a title bar), in light and dark, the card shows whole, the progress first, the note under it.
  * Docker Desktop's three-line hand-off makes the journey 44px taller, which scrolled the card by
  * 12px: while it shows, the note keeps its heading and the pitch and leaves out the sentence between.
- * Run with `OPENBOT_APP_ENGINE=webkit` too, the engine the Mac window draws with.
- * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of each, taken before anything is asserted.
+ * Run with `SUPABOTS_APP_ENGINE=webkit` too, the engine the Mac window draws with.
+ * `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of each, taken before anything is asserted.
  */
 const DOCKER_STARTING =
   "Docker Desktop is starting in its own window. If it asks you to accept its terms or sign in, do that there. Supabots comes back when Docker is ready.";
@@ -2075,10 +2083,10 @@ describe.skipIf(!asked)(
             .locator(".journey-said", { hasText: "Downloading the update" })
             .waitFor();
           await page.waitForTimeout(400);
-          const shots = process.env.OPENBOT_APP_SHOTS;
+          const shots = process.env.SUPABOTS_APP_SHOTS;
           if (shots)
             await page.screenshot({
-              path: `${shots}/update-screen-${process.env.OPENBOT_APP_ENGINE ?? "chromium"}-${scheme}.png`,
+              path: `${shots}/update-screen-${process.env.SUPABOTS_APP_ENGINE ?? "chromium"}-${scheme}.png`,
             });
 
           const seen = await updateScreen(page);
@@ -2106,7 +2114,7 @@ describe.skipIf(!asked)(
           await page.waitForTimeout(400);
           if (shots)
             await page.screenshot({
-              path: `${shots}/update-screen-${process.env.OPENBOT_APP_ENGINE ?? "chromium"}-${scheme}-docker.png`,
+              path: `${shots}/update-screen-${process.env.SUPABOTS_APP_ENGINE ?? "chromium"}-${scheme}-docker.png`,
             });
           const handingOff = await updateScreen(page);
           expect(handingOff.journeyHeight).toBe(seen.journeyHeight + 44);
@@ -2225,11 +2233,11 @@ describe.skipIf(!asked)(
  * When this app is too old for its OpenBot (`client_version.rs`), the window says the shell's
  * sentence and offers its one way on, Update and restart, in view and uncovered, without outgrowing
  * the window. Beside them problems the screen always had, a sign-in that ended and a found-running
- * OpenBot that fails to show, for comparison. With `OPENBOT_SHOTS_DIR` set, each is
+ * OpenBot that fails to show, for comparison. With `SUPABOTS_SHOTS_DIR` set, each is
  * saved there in light and dark, at the window's default size.
  */
 describe.skipIf(!asked)("an Supabots this app is too old for", () => {
-  const shots = process.env.OPENBOT_SHOTS_DIR;
+  const shots = process.env.SUPABOTS_SHOTS_DIR;
   const states: {
     name: string;
     at: string;
@@ -2472,13 +2480,13 @@ describe.skipIf(!asked)("an Supabots this app is too old for", () => {
  * After Stop, the Status window's App row said Stopped and offered nothing, while the services row
  * under it offered Start. The App row offers Start now, laid out as the services row's: the same
  * button, as far under its heading, at the same left edge. In the window's own size, light and dark.
- * `OPENBOT_APP_SHOTS=<folder>` keeps a screenshot of the window, stopped and running.
+ * `SUPABOTS_APP_SHOTS=<folder>` keeps a screenshot of the window, stopped and running.
  */
 describe.skipIf(!asked)("the Status window after Stop", () => {
   for (const colorScheme of ["light", "dark"] as const)
     test(`the App row offers Start as the services row does (${colorScheme})`, async () => {
-      const shots = process.env.OPENBOT_APP_SHOTS;
-      const engine = process.env.OPENBOT_APP_ENGINE ?? "chromium";
+      const shots = process.env.SUPABOTS_APP_SHOTS;
+      const engine = process.env.SUPABOTS_APP_ENGINE ?? "chromium";
       for (const state of ["running", "stopped"] as const) {
         const page = await browser.newPage({
           viewport: { width: 640, height: 720 },
@@ -2537,13 +2545,13 @@ describe.skipIf(!asked)("the Status window after Stop", () => {
  * Start brought everything up in the main window, the services row still said Stopped, with Start,
  * until Refresh: told the Start finished (`status:refresh`), it reads its readiness again. Each
  * screenshot is taken before anything is asserted, so a run against the earlier window keeps its
- * look too. `OPENBOT_APP_SHOTS=<folder>` keeps them, light and dark.
+ * look too. `SUPABOTS_APP_SHOTS=<folder>` keeps them, light and dark.
  */
 describe.skipIf(!asked)(
   "the Status window through an update and a start",
   () => {
-    const shots = process.env.OPENBOT_APP_SHOTS;
-    const engine = process.env.OPENBOT_APP_ENGINE ?? "chromium";
+    const shots = process.env.SUPABOTS_APP_SHOTS;
+    const engine = process.env.SUPABOTS_APP_ENGINE ?? "chromium";
     const shoot = (page: Page, name: string, colorScheme: string) =>
       shots
         ? page.screenshot({

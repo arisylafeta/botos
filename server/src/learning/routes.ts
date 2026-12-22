@@ -30,8 +30,8 @@ import {
 } from "./review";
 import { type LearningSettingsStore, parseLearningSettings } from "./settings";
 
-export type { LearningManagement, LearningModelUnavailable };
 export { learningModelUnavailable } from "./review";
+export type { LearningManagement, LearningModelUnavailable };
 
 /** The longest the settings page waits for an automatic check before answering without it. */
 const AUTO_ASSIGN_WAIT_MS = 3_000;
@@ -46,7 +46,7 @@ export type LearningAdminDependencies = {
   manage?: LearningManagement;
   /**
    * Why OpenBot Desktop could not give its local Intelligence's Learning agent a model, from
-   * `OPENBOT_LEARNING_MODEL_UNAVAILABLE`. See `learningModelUnavailable`.
+   * `SUPABOTS_LEARNING_MODEL_UNAVAILABLE`. See `learningModelUnavailable`.
    */
   modelUnavailable?: LearningModelUnavailable;
   /** What admins decided about skills people learned, kept by OpenBot. */

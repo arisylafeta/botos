@@ -116,7 +116,7 @@ public static class OpenBotCredentialLock {
 $deadline=[DateTime]::UtcNow.AddSeconds(5)
 $file=$null
 while ($null -eq $file) {
-  try { $file=[OpenBotCredentialLock]::Open($env:OPENBOT_CREDENTIAL_LOCK) }
+  try { $file=[OpenBotCredentialLock]::Open($env:SUPABOTS_CREDENTIAL_LOCK) }
   catch {
     $cause=$_.Exception.GetBaseException()
     if ($cause -isnot [System.ComponentModel.Win32Exception] -or $cause.NativeErrorCode -ne 32 -or [DateTime]::UtcNow -ge $deadline) { exit 1 }
@@ -138,7 +138,7 @@ const WINDOWS_LOCK_HELPER_ANSWER_MS = 60_000;
 async function windowsLock(path: string): Promise<() => Promise<void>> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    OPENBOT_CREDENTIAL_LOCK: path,
+    SUPABOTS_CREDENTIAL_LOCK: path,
   };
   delete env.PSModulePath;
   const child = Bun.spawn(

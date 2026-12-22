@@ -66,9 +66,9 @@ test("shell publication CLI writes reviewable metadata and refuses to replace it
   ];
   const env = {
     ...process.env,
-    OPENBOT_DISTRIBUTION_ID: "acme.openbot",
-    OPENBOT_RELEASE_REPOSITORY: "acme/openbot",
-    OPENBOT_RELEASE_CHANNEL: "stable",
+    SUPABOTS_DISTRIBUTION_ID: "acme.openbot",
+    SUPABOTS_RELEASE_REPOSITORY: "acme/openbot",
+    SUPABOTS_RELEASE_CHANNEL: "stable",
   };
   const first = Bun.spawnSync(command, { env, stdout: "pipe", stderr: "pipe" });
   expect(first.exitCode).toBe(0);
@@ -91,8 +91,8 @@ test("shell build entrypoint refuses absent trust before native work without exp
     {
       env: {
         ...process.env,
-        OPENBOT_SHELL_UPDATE_PUBLIC_KEY: "",
-        OPENBOT_SHELL_UPDATE_ENDPOINT: "",
+        SUPABOTS_SHELL_UPDATE_PUBLIC_KEY: "",
+        SUPABOTS_SHELL_UPDATE_ENDPOINT: "",
         TAURI_SIGNING_PRIVATE_KEY: "synthetic-private-test-material",
       },
       stdout: "pipe",
@@ -118,7 +118,7 @@ test("shell build supplies the compiled public trust to Tauri's artifact bundler
     preload,
     `import { writeFileSync } from "node:fs";
 Bun.spawnSync = (argv, options) => {
-  writeFileSync(process.env.OPENBOT_BUILD_CAPTURE, JSON.stringify({
+  writeFileSync(process.env.SUPABOTS_BUILD_CAPTURE, JSON.stringify({
     argv,
     privateKeyAvailable: options.env.TAURI_SIGNING_PRIVATE_KEY === "synthetic-private-signing-material"
   }));
@@ -137,9 +137,9 @@ Bun.spawnSync = (argv, options) => {
     {
       env: {
         ...process.env,
-        OPENBOT_BUILD_CAPTURE: capture,
-        OPENBOT_SHELL_UPDATE_PUBLIC_KEY: "synthetic-public-signing-key",
-        OPENBOT_SHELL_UPDATE_ENDPOINT: "https://updates.example/latest.json",
+        SUPABOTS_BUILD_CAPTURE: capture,
+        SUPABOTS_SHELL_UPDATE_PUBLIC_KEY: "synthetic-public-signing-key",
+        SUPABOTS_SHELL_UPDATE_ENDPOINT: "https://updates.example/latest.json",
         TAURI_SIGNING_PRIVATE_KEY: "synthetic-private-signing-material",
       },
       stdout: "pipe",
@@ -251,9 +251,9 @@ test("official and fork desktop identities conform to actual publisher defaults"
   );
   for (const vector of fixture) {
     const configured = {
-      OPENBOT_RELEASE_REPOSITORY: vector.repository,
-      OPENBOT_DISTRIBUTION_ID: vector.distributionId,
-      OPENBOT_RELEASE_CHANNEL: vector.channel,
+      SUPABOTS_RELEASE_REPOSITORY: vector.repository,
+      SUPABOTS_DISTRIBUTION_ID: vector.distributionId,
+      SUPABOTS_RELEASE_CHANNEL: vector.channel,
     };
     const producer = readReleaseConfiguration(
       {
@@ -261,8 +261,8 @@ test("official and fork desktop identities conform to actual publisher defaults"
         GITHUB_REPOSITORY: vector.repository ?? vector.expected.repository,
         GITHUB_SHA: commit,
         VERSION: "v0.3.0",
-        OPENBOT_UPSTREAM_COMMIT: commit,
-        OPENBOT_RELEASE_POLICY: JSON.stringify({
+        SUPABOTS_UPSTREAM_COMMIT: commit,
+        SUPABOTS_RELEASE_POLICY: JSON.stringify({
           compatibility: manifest.compatibility,
           upgrade: manifest.upgrade,
         }),
@@ -284,13 +284,13 @@ test("official and fork desktop identities conform to actual publisher defaults"
       "utf8",
     );
     expect(workflow).toContain(
-      `OPENBOT_DISTRIBUTION_ID: ${githubExpression("vars.OPENBOT_DISTRIBUTION_ID || github.repository")}`,
+      `SUPABOTS_DISTRIBUTION_ID: ${githubExpression("vars.SUPABOTS_DISTRIBUTION_ID || github.repository")}`,
     );
     expect(workflow).toContain(
-      `OPENBOT_RELEASE_REPOSITORY: ${githubExpression("github.repository")}`,
+      `SUPABOTS_RELEASE_REPOSITORY: ${githubExpression("github.repository")}`,
     );
     expect(workflow).toContain(
-      `OPENBOT_RELEASE_CHANNEL: ${githubExpression("vars.OPENBOT_RELEASE_CHANNEL || 'stable'")}`,
+      `SUPABOTS_RELEASE_CHANNEL: ${githubExpression("vars.SUPABOTS_RELEASE_CHANNEL || 'stable'")}`,
     );
   }
 });

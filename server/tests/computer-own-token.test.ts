@@ -87,7 +87,7 @@ async function startComputer(
       PORT: String(port),
       PROFILES_DIR: join(dir, "profiles"),
       WORKSPACE_DIR: join(dir, "workspace"),
-      OPENBOT_RECORDER_DIR: join(dir, "recorder"),
+      SUPABOTS_RECORDER_DIR: join(dir, "recorder"),
       COMPUTER_BROWSER_BACKEND: "managed",
       COMPUTER_BROWSER_MODE: "headless",
       ...environment,

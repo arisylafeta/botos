@@ -99,7 +99,7 @@ describe("runtime capabilities", () => {
    */
   test("reports generated interfaces as off when the deployment opts out", async () => {
     const disabled = createApp(
-      loadConfig(testEnvironment({ OPENBOT_GENERATIVE_UI: "false" })),
+      loadConfig(testEnvironment({ SUPABOTS_GENERATIVE_UI: "false" })),
     );
 
     const response = await disabled.request(
@@ -113,7 +113,7 @@ describe("runtime capabilities", () => {
   // A fork running OpenBot for its own people turns the banner off, and the browser has to hear it.
   test("reports the self-host banner as off when the deployment opts out", async () => {
     const disabled = createApp(
-      loadConfig(testEnvironment({ OPENBOT_SELF_HOST_BANNER: "false" })),
+      loadConfig(testEnvironment({ SUPABOTS_SELF_HOST_BANNER: "false" })),
     );
 
     const response = await disabled.request(
@@ -134,8 +134,8 @@ describe("runtime capabilities", () => {
           BETTER_AUTH_SECRET: undefined,
           BETTER_AUTH_URL: undefined,
           INITIAL_ADMIN_EMAILS: undefined,
-          OPENBOT_EDITION: "personal",
-          OPENBOT_SINGLE_USER: "true",
+          SUPABOTS_EDITION: "personal",
+          SUPABOTS_SINGLE_USER: "true",
           AGENT_COMPUTER_URL: "http://127.0.0.1:7000",
         }),
       ),
@@ -156,7 +156,7 @@ describe("authentication availability", () => {
     const single = createApp(
       loadConfig(
         testEnvironment({
-          OPENBOT_SINGLE_USER: "true",
+          SUPABOTS_SINGLE_USER: "true",
           BETTER_AUTH_URL: undefined,
           BETTER_AUTH_SECRET: undefined,
           GOOGLE_OAUTH_CLIENT_ID: undefined,

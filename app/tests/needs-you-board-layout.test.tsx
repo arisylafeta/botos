@@ -30,14 +30,14 @@ import { answerScheduleLists, pathOf } from "./schedules-api";
  * is beside the page): no row's words are cut or squeezed, no button sits on them or outside its
  * row, a row's buttons keep to one line, and every action is still on the row or in its menu.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/needs-you-board-layout.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/needs-you-board-layout.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each page is saved as <page>-<engine>-<theme>-<width>.png, light and dark.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each page is saved as <page>-<engine>-<theme>-<width>.png, light and dark.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

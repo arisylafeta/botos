@@ -9,6 +9,7 @@ import type { SharedUseStore } from "../plugins/shared-use-store";
 import { testAgentConnection } from "./connection-test";
 import { checkAgentEndpoint } from "./endpoint";
 import { takesModelChoice } from "./harness-model";
+import { parseBotImageSettings } from "./image-settings";
 import { isolationState, mayIsolate } from "./isolation";
 import { isManagedEndpoint } from "./managed-endpoint";
 import { canManageAgent } from "./profile-policy";
@@ -26,7 +27,6 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
-import { parseBotImageSettings } from "./image-settings";
 import { parseVoiceSettings } from "./voice-settings";
 
 type AgentInputParseResult =
@@ -389,7 +389,7 @@ export function createAgentRoutes(
    */
   isolation?: { available: boolean },
   /**
-   * The name this server's container reaches the person's machine by (`OPENBOT_THIS_MACHINE_HOST`),
+   * The name this server's container reaches the person's machine by (`SUPABOTS_THIS_MACHINE_HOST`),
    * so a connection test dials an agent on their loopback where a run will. See onThisMachine.
    */
   dial?: { thisMachineHost?: string },

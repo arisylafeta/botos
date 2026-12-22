@@ -376,7 +376,7 @@ export function resolvePiModel(
   const env = options?.env ?? process.env;
   const openAiApiPref = readEnv(
     env,
-    "BOTOS_OPENAI_API",
+    "SUPABOTS_OPENAI_API",
     "COPILOTKIT_OPENAI_API",
   )?.value.toLowerCase();
   const useOpenAIResponses = openAiApiPref === "responses";
@@ -443,8 +443,8 @@ export async function resolvePiProviderAuth(
   const env = input.env ?? process.env;
   const resolveOAuth = input.resolveOAuthApiKey ?? getOAuthApiKey;
 
-  const envProvider = readEnv(env, "BOTOS_PROVIDER", "BOT_PROVIDER")?.value;
-  const envModel = readEnv(env, "BOTOS_MODEL", "BOT_MODEL")?.value;
+  const envProvider = readEnv(env, "SUPABOTS_PROVIDER", "BOT_PROVIDER")?.value;
+  const envModel = readEnv(env, "SUPABOTS_MODEL", "BOT_MODEL")?.value;
 
   const parsed = parseProviderAndModel(
     input.model ?? envModel,

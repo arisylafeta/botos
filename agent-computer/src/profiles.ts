@@ -422,7 +422,7 @@ export type ProfilesOptions = {
    */
   personDisplay?: PersonDisplay;
   /**
-   * The built Recorder (`OPENBOT_RECORDER_DIR`), read at every launch of a Bot's browser, so a rebuilt Recorder is the
+   * The built Recorder (`SUPABOTS_RECORDER_DIR`), read at every launch of a Bot's browser, so a rebuilt Recorder is the
    * one the next browser gets. Defaults to this process's environment as it is at that launch.
    */
   recorderDir?: () => string | undefined;

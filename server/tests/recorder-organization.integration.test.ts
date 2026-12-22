@@ -71,7 +71,7 @@ const config = loadConfig({
   INTELLIGENCE_GATEWAY_WS_URL: "ws://127.0.0.1:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
   COPILOTKIT_LICENSE_TOKEN: "license-token",
-  OPENBOT_ORGANIZATION_AUTH_URL: `http://127.0.0.1:${authorityPort}`,
+  SUPABOTS_ORGANIZATION_AUTH_URL: `http://127.0.0.1:${authorityPort}`,
 });
 const audits: AuditEventInput[] = [];
 const auditStore = {

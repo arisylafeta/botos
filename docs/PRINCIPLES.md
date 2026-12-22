@@ -31,7 +31,7 @@ Clients (app/, desktop/, mobile/, extension/)
 - Messaging gateways (Slack, Teams, SMS, and later Telegram/WhatsApp) belong in `server/src/delivery/` behind `TextTransport`.
 
 ## 5. Upstream-Merge Hygiene
-- Rebrand user-facing surfaces (UI titles, docs, CLI, Docker images, `BOTOS_*` env vars with `OPENBOT_*` fallbacks) to **BotOS**.
+- Rebrand user-facing surfaces (UI titles, docs, CLI, Docker images, `SUPABOTS_*` env vars) to **Supabots**.
 - Keep internal workspace package names (`@openbot/shared`, `@openbot/toolkit`) intact while `upstream` (`CopilotKit/OpenBot`) merges remain useful so `app/`, `api/`, `desktop/`, and `mobile/` merge cleanly.
 - Because upstream deleted `server/`, keep all BotOS backend architecture cleanly inside `server/src/`.
 

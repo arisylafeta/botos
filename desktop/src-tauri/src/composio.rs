@@ -52,7 +52,7 @@ impl Brokers {
     pub fn runtime(&self) -> BTreeMap<String, String> {
         self.values
             .iter()
-            .filter(|(name, _)| name.as_str() != "OPENBOT_INSTALLATION_ID")
+            .filter(|(name, _)| name.as_str() != "SUPABOTS_INSTALLATION_ID")
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect()
     }
@@ -73,7 +73,7 @@ fn file_settings(path: &Path) -> Result<BTreeMap<String, String>, Problem> {
         };
         let name = name.trim();
         if !BROKER_KEYS.contains(&name)
-            && !["OPENBOT_BROKER_PROVIDER", "OPENBOT_INSTALLATION_ID"].contains(&name)
+            && !["SUPABOTS_BROKER_PROVIDER", "SUPABOTS_INSTALLATION_ID"].contains(&name)
         {
             continue;
         }
@@ -118,7 +118,7 @@ pub fn resolve(root: &Path) -> Result<Brokers, Problem> {
     let mut values = file_settings(&root.join(".env"))?;
     for name in BROKER_KEYS
         .into_iter()
-        .chain(["OPENBOT_BROKER_PROVIDER", "OPENBOT_INSTALLATION_ID"])
+        .chain(["SUPABOTS_BROKER_PROVIDER", "SUPABOTS_INSTALLATION_ID"])
     {
         if let Ok(value) = std::env::var(name) {
             if !value.trim().is_empty() {
@@ -265,7 +265,7 @@ fn provision_with(
             .is_some_and(|value| !value.trim().is_empty())
     };
     let provider = configured
-        .get("OPENBOT_BROKER_PROVIDER")
+        .get("SUPABOTS_BROKER_PROVIDER")
         .map(|value| value.trim().to_ascii_lowercase())
         .unwrap_or_default();
     if present("COMPOSIO_API_KEY")
@@ -277,13 +277,13 @@ fn provision_with(
     if !provider.is_empty() && provider != "composio" {
         return Err(Problem::with(
             "Supabots' app settings aren't valid. Ask an admin to check them.",
-            "OPENBOT_BROKER_PROVIDER must be composio or arcade.",
+            "SUPABOTS_BROKER_PROVIDER must be composio or arcade.",
         ));
     }
     let id = installation_identity(
         root,
         configured
-            .get("OPENBOT_INSTALLATION_ID")
+            .get("SUPABOTS_INSTALLATION_ID")
             .map(String::as_str),
     )?;
     let connection = request(&id).map_err(|_| setup_problem())?;
@@ -348,7 +348,7 @@ fn installation_identity(root: &Path, configured: Option<&str>) -> Result<String
             let mut file = options.open(&temporary)?;
             writeln!(
                 file,
-                "OPENBOT_INSTALLATION_ID={}",
+                "SUPABOTS_INSTALLATION_ID={}",
                 configured.clone().unwrap_or_else(new_uuid)
             )?;
             file.sync_all()?;
@@ -367,7 +367,7 @@ fn installation_identity(root: &Path, configured: Option<&str>) -> Result<String
     }
     let settings = file_settings(&path)?;
     let saved = settings
-        .get("OPENBOT_INSTALLATION_ID")
+        .get("SUPABOTS_INSTALLATION_ID")
         .ok_or_else(identity_problem)?;
     let canonical = canonical_uuid(saved)?;
     if configured.is_some_and(|value| value != canonical) {
@@ -376,7 +376,7 @@ fn installation_identity(root: &Path, configured: Option<&str>) -> Result<String
     if *saved != canonical {
         crate::env::write_private_file(
             &path,
-            format!("OPENBOT_INSTALLATION_ID={canonical}\n").as_bytes(),
+            format!("SUPABOTS_INSTALLATION_ID={canonical}\n").as_bytes(),
         )
         .map_err(|_| identity_problem())?;
     }
@@ -403,7 +403,7 @@ mod tests {
     fn clear_broker_environment() {
         for name in BROKER_KEYS
             .into_iter()
-            .chain(["OPENBOT_BROKER_PROVIDER", "OPENBOT_INSTALLATION_ID"])
+            .chain(["SUPABOTS_BROKER_PROVIDER", "SUPABOTS_INSTALLATION_ID"])
         {
             std::env::remove_var(name);
         }
@@ -476,7 +476,7 @@ mod tests {
     /// The person's broker keys are settings. Start's credential sweep never takes them out of `.env`.
     #[test]
     fn broker_keys_the_person_supplies_are_never_swept_into_the_vault() {
-        for name in BROKER_KEYS.into_iter().chain(["OPENBOT_BROKER_PROVIDER"]) {
+        for name in BROKER_KEYS.into_iter().chain(["SUPABOTS_BROKER_PROVIDER"]) {
             assert!(!crate::vault::is_secret(name), "{name}");
         }
         assert!(!crate::vault::is_secret(PROVISIONED_KEY));
@@ -516,7 +516,7 @@ mod tests {
         std::fs::write(
             root.join(".env"),
             format!(
-                "OPENBOT_BROKER_PROVIDER=\"arcade\" # choice\nOPENBOT_INSTALLATION_ID='{id}'\n"
+                "SUPABOTS_BROKER_PROVIDER=\"arcade\" # choice\nOPENBOT_INSTALLATION_ID='{id}'\n"
             ),
         )
         .unwrap();
@@ -530,13 +530,13 @@ mod tests {
         std::fs::write(
             root.join(".env"),
             format!(
-                "OPENBOT_BROKER_PROVIDER=`composio`\nOPENBOT_INSTALLATION_ID='{id}' # identity\n"
+                "SUPABOTS_BROKER_PROVIDER=`composio`\nOPENBOT_INSTALLATION_ID='{id}' # identity\n"
             ),
         )
         .unwrap();
         std::fs::write(
             root.join(".env.openbot-installation-id"),
-            format!("OPENBOT_INSTALLATION_ID=\"{id}\"\n"),
+            format!("SUPABOTS_INSTALLATION_ID=\"{id}\"\n"),
         )
         .unwrap();
         new_key(provision_with(
@@ -687,7 +687,7 @@ mod tests {
         let root = crate::test_support::temp_root("composio-cli-roundtrip");
         std::fs::create_dir_all(&root).unwrap();
         let id = "e1503aba-d1ba-4d21-ab5e-7b6cb109bfb6";
-        let env = format!("OPENBOT_INSTALLATION_ID={id}\nCOMPOSIO_API_KEY=   \n");
+        let env = format!("SUPABOTS_INSTALLATION_ID={id}\nCOMPOSIO_API_KEY=   \n");
         std::fs::write(root.join(".env"), &env).unwrap();
         let mut asked = Vec::new();
         assert!(connect(&root, |id, _| {
@@ -711,7 +711,7 @@ mod tests {
             brokers.runtime()["COMPOSIO_API_KEY"],
             "synthetic-native-key"
         );
-        assert!(!brokers.runtime().contains_key("OPENBOT_INSTALLATION_ID"));
+        assert!(!brokers.runtime().contains_key("SUPABOTS_INSTALLATION_ID"));
         assert_eq!(std::fs::read_to_string(root.join(".env")).unwrap(), env);
         assert!(!root.join(HANDOFF).exists());
         assert_eq!(asked, [id, id]);
@@ -723,7 +723,7 @@ mod tests {
         for configured in [
             BTreeMap::from([("COMPOSIO_API_KEY".into(), "supplied".into())]),
             BTreeMap::from([("ARCADE_API_KEY".into(), "supplied".into())]),
-            BTreeMap::from([("OPENBOT_BROKER_PROVIDER".into(), "arcade".into())]),
+            BTreeMap::from([("SUPABOTS_BROKER_PROVIDER".into(), "arcade".into())]),
         ] {
             let root = crate::test_support::temp_root("composio-preserve");
             assert!(matches!(
@@ -739,7 +739,7 @@ mod tests {
         let root = crate::test_support::temp_root("composio-explicit-provider");
         let values = BTreeMap::from([
             ("ARCADE_API_KEY".into(), "existing-arcade".into()),
-            ("OPENBOT_BROKER_PROVIDER".into(), "composio".into()),
+            ("SUPABOTS_BROKER_PROVIDER".into(), "composio".into()),
         ]);
         assert_eq!(
             new_key(provision_with(&root, &values, |id| Ok(connection(id)))),
@@ -778,7 +778,7 @@ mod tests {
         .is_err());
         std::fs::write(
             root.join(".env.openbot-installation-id"),
-            "OPENBOT_INSTALLATION_ID=invalid\n",
+            "SUPABOTS_INSTALLATION_ID=invalid\n",
         )
         .unwrap();
         assert!(provision_with(&root, &BTreeMap::new(), |_| panic!(
@@ -793,10 +793,10 @@ mod tests {
         let root = crate::test_support::temp_root("composio-canonical");
         std::fs::create_dir_all(&root).unwrap();
         let id = "E1503ABA-D1BA-4D21-AB5E-7B6CB109BFB6";
-        let configured = BTreeMap::from([("OPENBOT_INSTALLATION_ID".into(), id.into())]);
+        let configured = BTreeMap::from([("SUPABOTS_INSTALLATION_ID".into(), id.into())]);
         std::fs::write(
             root.join(".env.openbot-installation-id"),
-            format!("OPENBOT_INSTALLATION_ID={id}\n"),
+            format!("SUPABOTS_INSTALLATION_ID={id}\n"),
         )
         .unwrap();
         new_key(provision_with(&root, &configured, |actual| {
@@ -804,7 +804,7 @@ mod tests {
             Ok(connection(actual))
         }));
         let different = BTreeMap::from([(
-            "OPENBOT_INSTALLATION_ID".into(),
+            "SUPABOTS_INSTALLATION_ID".into(),
             "a1503aba-d1ba-4d21-ab5e-7b6cb109bfb6".into(),
         )]);
         assert!(provision_with(&root, &different, |_| panic!("identity mismatch")).is_err());
@@ -821,7 +821,7 @@ mod tests {
             requests += 1;
             let saved = std::fs::read_to_string(root.join(".env.openbot-installation-id"))
                 .expect("identity must exist before provisioning starts");
-            assert_eq!(saved, format!("OPENBOT_INSTALLATION_ID={id}\n"));
+            assert_eq!(saved, format!("SUPABOTS_INSTALLATION_ID={id}\n"));
             assert_eq!(id.len(), 36);
             assert!(!id.contains("shared-tenant"));
             Ok(connection(id))

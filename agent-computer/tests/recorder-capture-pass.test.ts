@@ -28,9 +28,9 @@ import type { Profiles } from "../src/profiles";
  * Real Chromium, the real filter and the computer's own routes; the fixture Recorder with an
  * offscreen document that asks for the pass as the Recorder's does (`fixtures/recorder-pass`).
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/recorder-capture-pass.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/recorder-capture-pass.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 
 const FIXTURE = join(import.meta.dir, "fixtures", "recorder");
 const PASS = join(import.meta.dir, "fixtures", "recorder-pass");

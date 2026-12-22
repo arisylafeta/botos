@@ -37,16 +37,16 @@ describe("compose.yaml", () => {
   test("botos listens on loopback only, with the database reached by service name", () => {
     const botos = services().botos as Service;
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose interpolation, not a JS template
-    expect(botos.ports).toEqual(["127.0.0.1:${BOTOS_HTTP_PORT:-3200}:3001"]);
+    expect(botos.ports).toEqual(["127.0.0.1:${SUPABOTS_HTTP_PORT:-3200}:3001"]);
     expect(botos.environment?.DATABASE_URL).toBe(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose interpolation, not a JS template
       "postgres://botos:${POSTGRES_PASSWORD}@postgres:5432/botos",
     );
     expect(botos.environment?.COPILOTKIT_TELEMETRY_DISABLED).toBe("true");
-    expect(botos.environment?.BOTOS_PORT).toBe("3001");
+    expect(botos.environment?.SUPABOTS_PORT).toBe("3001");
     expect(botos.image).toBe(
       // biome-ignore lint/suspicious/noTemplateCurlyInString: Compose interpolation, not a JS template
-      "${BOTOS_IMAGE:-ghcr.io/arisylafeta/botos:latest}",
+      "${SUPABOTS_IMAGE:-ghcr.io/arisylafeta/supabots:latest}",
     );
     expect(botos.build).toBeUndefined();
   });

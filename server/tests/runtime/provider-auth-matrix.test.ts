@@ -60,13 +60,13 @@ const PROVIDER_ENV_NAMES = [
   "OLLAMA_BASE_URL",
   "OLLAMA_HOST",
   "OLLAMA_API_KEY",
-  "BOTOS_PROVIDER",
+  "SUPABOTS_PROVIDER",
   "BOT_PROVIDER",
-  "BOTOS_MODEL",
+  "SUPABOTS_MODEL",
   "BOT_MODEL",
-  "BOTOS_OPENAI_API",
+  "SUPABOTS_OPENAI_API",
   "COPILOTKIT_OPENAI_API",
-  "BOTOS_RUNTIME",
+  "SUPABOTS_RUNTIME",
   "PICKED_HARNESS_URL",
 ] as const;
 
@@ -764,14 +764,14 @@ describe("OpenAI / ChatGPT on the wire", () => {
     expect(JSON.parse(call.body).model).toBe("my-compatible-model");
   });
 
-  test("BOTOS_OPENAI_API=responses routes a custom OPENAI_BASE_URL through the Responses API", async () => {
+  test("SUPABOTS_OPENAI_API=responses routes a custom OPENAI_BASE_URL through the Responses API", async () => {
     const events = await run({
       provider: "openai",
       model: "gpt-4.1",
       env: {
         OPENAI_API_KEY: "test-openai-api-key",
         OPENAI_BASE_URL: base,
-        BOTOS_OPENAI_API: "responses",
+        SUPABOTS_OPENAI_API: "responses",
       },
     });
     expectFinished(events, "pong-responses");

@@ -19,8 +19,8 @@ fn main() {
     }
     // An image the test says this engine does not have, until something pulls it. Every other
     // image is here.
-    let missing = std::env::var("OPENBOT_TEST_ENGINE_MISSING_IMAGE").ok();
-    let pulled_record = std::env::var_os("OPENBOT_TEST_ENGINE_RECORD")
+    let missing = std::env::var("SUPABOTS_TEST_ENGINE_MISSING_IMAGE").ok();
+    let pulled_record = std::env::var_os("SUPABOTS_TEST_ENGINE_RECORD")
         .map(|record| std::path::PathBuf::from(format!("{}.pulled", record.to_string_lossy())));
     let pulled = |image: &str| {
         pulled_record.as_ref().is_some_and(|path| {
@@ -52,7 +52,7 @@ fn main() {
         println!("fixture");
         return;
     }
-    if let Some(path) = std::env::var_os("OPENBOT_TEST_ENGINE_RECORD") {
+    if let Some(path) = std::env::var_os("SUPABOTS_TEST_ENGINE_RECORD") {
         let cwd = std::fs::canonicalize(std::env::current_dir().unwrap()).unwrap();
         let mut log = std::fs::OpenOptions::new()
             .create(true)
@@ -82,7 +82,7 @@ fn main() {
                     "server-env",
                     format!(
                         "{env}host-token-length={}\nencryption-key-length={}\n",
-                        length("OPENBOT_DESKTOP_HOST_TOKEN"),
+                        length("SUPABOTS_DESKTOP_HOST_TOKEN"),
                         length("KEY_ENCRYPTION_KEY"),
                     ),
                 )
@@ -212,7 +212,7 @@ fn main() {
             }
             // Whether Compose was handed the desktop's host token, by its length only: the
             // token itself is never written anywhere.
-            if let Some(token) = std::env::var_os("OPENBOT_DESKTOP_HOST_TOKEN") {
+            if let Some(token) = std::env::var_os("SUPABOTS_DESKTOP_HOST_TOKEN") {
                 std::fs::write("host-token-at-up", token.len().to_string()).unwrap();
             }
         }

@@ -13,7 +13,7 @@
 #      supervisor and all-in-one images at the digest of the tag in backend-images.env, as a release
 #      pins them; every other image at the latest release's ghcr digest; `version`
 #      local-<12 char commit>, `commit` HEAD.
-#   5. The app is built pinned to that manifest (OPENBOT_PINNED_DEPLOYMENT), with the bundled CLI,
+#   5. The app is built pinned to that manifest (SUPABOTS_PINNED_DEPLOYMENT), with the bundled CLI,
 #      ad-hoc signed, and copied out of the shared target directory. Its path is printed.
 #
 # Everything is built from HEAD: the images, the app and the archive the app downloads all have to
@@ -24,23 +24,23 @@
 # local build installed on Podman fails at the pull.
 #
 # Settings, all optional:
-#   OPENBOT_LOCAL_IMAGES         Images to build from HEAD, space separated. Unset: the harness a
+#   SUPABOTS_LOCAL_IMAGES         Images to build from HEAD, space separated. Unset: the harness a
 #                                Claude plan runs and the default Bot. Empty: none, every image comes
 #                                from the base release
 #                                and backend-images.env.
-#   OPENBOT_LOCAL_BASE_RELEASE   Release whose images fill in the rest. Default: the latest release.
-#   OPENBOT_LOCAL_REGISTRY_PORT  Default 5050.
-#   OPENBOT_LOCAL_BUILD_DIR      Where manifests, logs and apps go. Default ~/.openbot-local-build.
-#   OPENBOT_LOCAL_NO_PUSH=1      Do not push HEAD (it must already be on GitHub).
+#   SUPABOTS_LOCAL_BASE_RELEASE   Release whose images fill in the rest. Default: the latest release.
+#   SUPABOTS_LOCAL_REGISTRY_PORT  Default 5050.
+#   SUPABOTS_LOCAL_BUILD_DIR      Where manifests, logs and apps go. Default ~/.openbot-local-build.
+#   SUPABOTS_LOCAL_NO_PUSH=1      Do not push HEAD (it must already be on GitHub).
 #   CARGO_TARGET_DIR             Default: the main checkout's desktop/src-tauri/target, so worktrees
 #                                share one Rust build cache.
 set -euo pipefail
 
 REPOSITORY="CopilotKit/OpenBot"
 REGISTRY_NAME="openbot-local-registry"
-REGISTRY_PORT="${OPENBOT_LOCAL_REGISTRY_PORT:-5050}"
+REGISTRY_PORT="${SUPABOTS_LOCAL_REGISTRY_PORT:-5050}"
 REGISTRY="127.0.0.1:${REGISTRY_PORT}"
-STATE="${OPENBOT_LOCAL_BUILD_DIR:-$HOME/.openbot-local-build}"
+STATE="${SUPABOTS_LOCAL_BUILD_DIR:-$HOME/.openbot-local-build}"
 # agent-claude-sdk, the harness a Claude plan picks and the sign-in image. The server, supervisor
 # and agent-computer a Claude-plan install also runs are the published OpenBot images, at the tag
 # in backend-images.env. And agent-langgraph-ts, the default Bot every other sign-in runs: a base
@@ -48,7 +48,7 @@ STATE="${OPENBOT_LOCAL_BUILD_DIR:-$HOME/.openbot-local-build}"
 # published list names.
 DEFAULT_IMAGES="agent-claude-sdk agent-langgraph-ts"
 IMAGES=()
-for image in ${OPENBOT_LOCAL_IMAGES-$DEFAULT_IMAGES}; do IMAGES+=("$image"); done
+for image in ${SUPABOTS_LOCAL_IMAGES-$DEFAULT_IMAGES}; do IMAGES+=("$image"); done
 
 export PATH="$HOME/.cargo/bin:$PATH"
 
@@ -114,7 +114,7 @@ stage_done
 
 # --- 1. The commit on GitHub ---------------------------------------------------------------------
 stage "push $BRANCH"
-if [ "${OPENBOT_LOCAL_NO_PUSH:-}" != 1 ]; then
+if [ "${SUPABOTS_LOCAL_NO_PUSH:-}" != 1 ]; then
   remote="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
   if [ "$remote" = "$COMMIT" ]; then
     echo "origin/$BRANCH is already $SHORT"
@@ -137,7 +137,7 @@ case "$state" in
   running) ;;
   "")
     if lsof -nP -iTCP:"$REGISTRY_PORT" -sTCP:LISTEN > /dev/null 2>&1; then
-      die "port $REGISTRY_PORT is taken by something else; set OPENBOT_LOCAL_REGISTRY_PORT"
+      die "port $REGISTRY_PORT is taken by something else; set SUPABOTS_LOCAL_REGISTRY_PORT"
     fi
     docker run -d --name "$REGISTRY_NAME" --restart unless-stopped \
       -p "$REGISTRY:5000" -v "$REGISTRY_NAME:/var/lib/registry" registry:2 > /dev/null
@@ -179,11 +179,11 @@ for image in ${IMAGES[@]+"${IMAGES[@]}"}; do
   logged "$LOGS/$image.log" docker buildx build \
     --platform linux/arm64 \
     --file "$SRC/$image/Dockerfile" \
-    --build-arg "OPENBOT_BUILD_VERSION=$VERSION" \
-    --build-arg "OPENBOT_BUILD_COMMIT=$COMMIT" \
-    --build-arg "OPENBOT_BUILD_DISTRIBUTION_ID=$REPOSITORY" \
-    --build-arg "OPENBOT_BUILD_REPOSITORY=$REPOSITORY" \
-    --build-arg "OPENBOT_BUILD_CHANNEL=stable" \
+    --build-arg "SUPABOTS_BUILD_VERSION=$VERSION" \
+    --build-arg "SUPABOTS_BUILD_COMMIT=$COMMIT" \
+    --build-arg "SUPABOTS_BUILD_DISTRIBUTION_ID=$REPOSITORY" \
+    --build-arg "SUPABOTS_BUILD_REPOSITORY=$REPOSITORY" \
+    --build-arg "SUPABOTS_BUILD_CHANNEL=stable" \
     --provenance=false --sbom=false \
     --metadata-file "$meta" \
     --tag "$name:sha-$COMMIT" \
@@ -204,7 +204,7 @@ done
 
 # --- 4. The manifest -----------------------------------------------------------------------------
 stage "manifest $VERSION"
-BASE="${OPENBOT_LOCAL_BASE_RELEASE:-$(gh release view -R "$REPOSITORY" --json tagName -q .tagName)}"
+BASE="${SUPABOTS_LOCAL_BASE_RELEASE:-$(gh release view -R "$REPOSITORY" --json tagName -q .tagName)}"
 base="$STATE/manifests/base-$BASE.json"
 if [ ! -s "$base" ]; then
   gh release download "$BASE" -R "$REPOSITORY" -p container-images.json -O "$base.tmp"
@@ -213,8 +213,8 @@ fi
 # The OpenBot image (the server and every Bot's computer run from it) and the supervisor's, by the
 # digest the tag in backend-images.env names now, under the names a release's manifest gives them:
 # `openbot`, `server` and `agent-computer` are the one image.
-BACKEND_TAG="$(sed -n 's/^OPENBOT_BACKEND_TAG=//p' backend-images.env | tail -1)"
-[ -n "$BACKEND_TAG" ] || die "backend-images.env names no OPENBOT_BACKEND_TAG"
+BACKEND_TAG="$(sed -n 's/^SUPABOTS_BACKEND_TAG=//p' backend-images.env | tail -1)"
+[ -n "$BACKEND_TAG" ] || die "backend-images.env names no SUPABOTS_BACKEND_TAG"
 PINNED="{}"
 for pair in openbot:openbot server:openbot agent-computer:openbot supervisor:openbot-supervisor; do
   name="${pair%%:*}"
@@ -261,8 +261,8 @@ cd "$ROOT/desktop"
 logged "$LOGS/tauri-build.log" env \
   CARGO_TARGET_DIR="$TARGET_DIR" \
   APPLE_SIGNING_IDENTITY=- \
-  OPENBOT_BUNDLED_CLI=1 \
-  OPENBOT_PINNED_DEPLOYMENT="$MANIFEST" \
+  SUPABOTS_BUNDLED_CLI=1 \
+  SUPABOTS_PINNED_DEPLOYMENT="$MANIFEST" \
   bun run tauri build \
   --config src-tauri/tauri.build-version.conf.json \
   --config src-tauri/tauri.bundled-cli.conf.json \

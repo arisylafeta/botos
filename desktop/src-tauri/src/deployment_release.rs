@@ -68,9 +68,9 @@ pub fn distribution_defaults(
 /// The distributor this app was built for.
 pub fn compiled_distribution() -> Distribution {
     distribution_defaults(
-        option_env!("OPENBOT_DISTRIBUTION_ID"),
-        option_env!("OPENBOT_RELEASE_REPOSITORY"),
-        option_env!("OPENBOT_RELEASE_CHANNEL"),
+        option_env!("SUPABOTS_DISTRIBUTION_ID"),
+        option_env!("SUPABOTS_RELEASE_REPOSITORY"),
+        option_env!("SUPABOTS_RELEASE_CHANNEL"),
     )
 }
 

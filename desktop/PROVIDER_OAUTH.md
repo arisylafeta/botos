@@ -20,21 +20,21 @@ client in a Google Cloud project with the Generative Language API enabled. Set
 these variables when building the desktop app to include its defaults. Runtime
 process environment variables can override those defaults:
 
-- `OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID`: that desktop client's ID.
-- `OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET`: the client secret, when issued.
-- `OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT`: the project that supplies API quota.
+- `SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_ID`: that desktop client's ID.
+- `SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET`: the client secret, when issued.
+- `SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT`: the project that supplies API quota.
 
 For GitHub-built artifacts, configure repository Actions **variables** named
-`OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID` and
-`OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT`, plus an Actions **secret** named
-`OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` when the client has one. Every
+`SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_ID` and
+`SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT`, plus an Actions **secret** named
+`SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` when the client has one. Every
 workflow that builds the desktop app passes these settings to the native build:
 Desktop build (which Desktop, Internal build and Publish release call) and
 both signing workflows. They become defaults inside the distributed desktop app;
 the desktop client credential is not a user access or refresh token.
 
 When calling the Desktop workflow as a reusable workflow, pass its optional
-`OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` secret explicitly or use
+`SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET` secret explicitly or use
 `secrets: inherit`. GitHub does not provide repository secrets to fork pull
 requests. Missing settings do not fail the build; API-key connections remain
 available, and Google sign-in requires a configured build or runtime settings.
@@ -54,7 +54,7 @@ page, the user approves the displayed code, and OpenBot receives refreshable
 credentials. API calls use `https://api.x.ai/v1`.
 
 The integration follows the public OAuth flow in xAI's endorsed OpenCode
-integration. A distributor can set `OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID` to an
+integration. A distributor can set `SUPABOTS_XAI_MODEL_OAUTH_CLIENT_ID` to an
 alternative registered client. Account entitlements and provider limits still
 apply.
 
@@ -76,8 +76,8 @@ deployment exactly as a typed endpoint key is, as `OPENAI_API_KEY` against that 
 URL, and saved in the protected store under the same endpoint-scoped entry. Bots run
 the `pareto` model; the composer lists what the gateway's `/v1/models` publishes.
 
-A distributor can set `OPENBOT_UNBIASED_OAUTH_CLIENT_ID` to an alternative client
-registered with Unbiased AI. `OPENBOT_UNBIASED_PLATFORM_URL` points the flow at another
+A distributor can set `SUPABOTS_UNBIASED_OAUTH_CLIENT_ID` to an alternative client
+registered with Unbiased AI. `SUPABOTS_UNBIASED_PLATFORM_URL` points the flow at another
 platform for testing against a mock; the approval URL must belong to that platform.
 
 References: Unbiased AI's partner integration guide, which Unbiased AI shares with each
@@ -85,7 +85,7 @@ partner, and [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628).
 
 ## Other build-time settings
 
-`VITE_OPENBOT_SUPPORT_URL` replaces the support link a startup failure offers. Unset, it points at
+`VITE_SUPABOTS_SUPPORT_URL` replaces the support link a startup failure offers. Unset, it points at
 this repository's issues. A whitelabel build points it at its own support channel.
 
 ## Credential lifecycle

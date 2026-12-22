@@ -2,11 +2,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 export function shellDistribution(env: Record<string, string | undefined>) {
-  const repository = env.OPENBOT_RELEASE_REPOSITORY || "CopilotKit/OpenBot";
+  const repository = env.SUPABOTS_RELEASE_REPOSITORY || "CopilotKit/OpenBot";
   return {
-    id: env.OPENBOT_DISTRIBUTION_ID || repository,
+    id: env.SUPABOTS_DISTRIBUTION_ID || repository,
     repository,
-    channel: env.OPENBOT_RELEASE_CHANNEL || "stable",
+    channel: env.SUPABOTS_RELEASE_CHANNEL || "stable",
   };
 }
 

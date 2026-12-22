@@ -783,7 +783,7 @@ export function checkDatabaseTransition(
   const to = inTree ?? published.release;
   if (!to)
     throw new Error(
-      `Nothing says which database this release migrates to: ${commit} has no ${MIGRATION_JOURNAL}, and no published release files were given. Fetch them with scripts/release-files.sh and name the folder in OPENBOT_RELEASE_FILES.`,
+      `Nothing says which database this release migrates to: ${commit} has no ${MIGRATION_JOURNAL}, and no published release files were given. Fetch them with scripts/release-files.sh and name the folder in SUPABOTS_RELEASE_FILES.`,
     );
   if (database.to !== to)
     throw new Error(
@@ -809,7 +809,7 @@ export function checkDatabaseTransition(
           publishedDatabase(published.manifests, version);
         if (!last)
           throw new Error(
-            `${RELEASE_POLICY_FILE} upgrades from ${version}, but nothing says which database ${version} left: its tag has no ${MIGRATION_JOURNAL}, and its release-manifest.json was not given. Download it from the ${version} release as ${version}.json into the folder OPENBOT_RELEASE_MANIFESTS names.`,
+            `${RELEASE_POLICY_FILE} upgrades from ${version}, but nothing says which database ${version} left: its tag has no ${MIGRATION_JOURNAL}, and its release-manifest.json was not given. Download it from the ${version} release as ${version}.json into the folder SUPABOTS_RELEASE_MANIFESTS names.`,
           );
         return last;
       }),
@@ -836,7 +836,7 @@ export function readReleaseConfiguration(
   if (existsSync(baselineFile))
     baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
   const upstreamRepository =
-    env.OPENBOT_UPSTREAM_REPOSITORY || "CopilotKit/openbot";
+    env.SUPABOTS_UPSTREAM_REPOSITORY || "CopilotKit/openbot";
   const recordedCommit =
     typeof baseline === "object" &&
     baseline !== null &&
@@ -849,33 +849,33 @@ export function readReleaseConfiguration(
       ? baseline.upstreamCommit
       : undefined;
   const upstreamCommit =
-    env.OPENBOT_UPSTREAM_COMMIT ||
+    env.SUPABOTS_UPSTREAM_COMMIT ||
     recordedCommit ||
     (env.GITHUB_REPOSITORY.toLowerCase() === upstreamRepository.toLowerCase()
       ? env.GITHUB_SHA
       : undefined);
   if (!upstreamCommit)
     throw new Error(
-      "Fork publication requires OPENBOT_UPSTREAM_COMMIT or a matching .openbot-upstream.json baseline",
+      "Fork publication requires SUPABOTS_UPSTREAM_COMMIT or a matching .openbot-upstream.json baseline",
     );
   const configuration: ReleaseConfiguration = {
     repositoryRoot: resolve(repositoryRoot),
     outputDirectory: resolve(
       repositoryRoot,
-      env.OPENBOT_RELEASE_OUTPUT || "release-assets",
+      env.SUPABOTS_RELEASE_OUTPUT || "release-assets",
     ),
     repository: env.GITHUB_REPOSITORY,
-    distributionId: env.OPENBOT_DISTRIBUTION_ID || env.GITHUB_REPOSITORY,
-    channel: env.OPENBOT_RELEASE_CHANNEL || "stable",
+    distributionId: env.SUPABOTS_DISTRIBUTION_ID || env.GITHUB_REPOSITORY,
+    channel: env.SUPABOTS_RELEASE_CHANNEL || "stable",
     version: env.VERSION,
     commit: env.GITHUB_SHA,
     upstreamRepository,
     upstreamCommit,
-    ...(env.OPENBOT_CHART_PATH || env.OPENBOT_CHART_VERSION
+    ...(env.SUPABOTS_CHART_PATH || env.SUPABOTS_CHART_VERSION
       ? {
           chart: {
-            path: resolve(repositoryRoot, env.OPENBOT_CHART_PATH || ""),
-            version: env.OPENBOT_CHART_VERSION || "",
+            path: resolve(repositoryRoot, env.SUPABOTS_CHART_PATH || ""),
+            version: env.SUPABOTS_CHART_VERSION || "",
           },
         }
       : {}),
@@ -925,8 +925,8 @@ function readImages(path: string): ReleaseManifest["artifacts"]["images"] {
 }
 
 if (import.meta.main) {
-  const published = process.env.OPENBOT_PUBLISHED_ASSETS
-    ? resolve(process.env.OPENBOT_PUBLISHED_ASSETS)
+  const published = process.env.SUPABOTS_PUBLISHED_ASSETS
+    ? resolve(process.env.SUPABOTS_PUBLISHED_ASSETS)
     : undefined;
   const provenance = process.argv.indexOf("--adopt-provenance");
   if (provenance !== -1) {
@@ -948,9 +948,9 @@ if (import.meta.main) {
     parseReleaseManifest(placeholderManifest(configuration, policy));
     // What the OpenBot images of this version published beside them: the charts this release
     // attaches, and the database its server migrates to.
-    const files = process.env.OPENBOT_RELEASE_FILES
+    const files = process.env.SUPABOTS_RELEASE_FILES
       ? readReleaseFiles(
-          resolve(process.env.OPENBOT_RELEASE_FILES),
+          resolve(process.env.SUPABOTS_RELEASE_FILES),
           configuration.version,
         )
       : undefined;
@@ -961,8 +961,8 @@ if (import.meta.main) {
         policy,
         {
           ...(files ? { release: files.database } : {}),
-          ...(process.env.OPENBOT_RELEASE_MANIFESTS
-            ? { manifests: resolve(process.env.OPENBOT_RELEASE_MANIFESTS) }
+          ...(process.env.SUPABOTS_RELEASE_MANIFESTS
+            ? { manifests: resolve(process.env.SUPABOTS_RELEASE_MANIFESTS) }
             : {}),
         },
       );
@@ -972,7 +972,7 @@ if (import.meta.main) {
       );
     } else {
       const imageManifest = resolve(
-        process.env.OPENBOT_IMAGE_MANIFEST || "container-images.json",
+        process.env.SUPABOTS_IMAGE_MANIFEST || "container-images.json",
       );
       adoptPublishedImageManifest(imageManifest, published);
       const images = parseReleaseManifest({

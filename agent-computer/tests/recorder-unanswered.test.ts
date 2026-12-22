@@ -17,9 +17,9 @@ import { join } from "node:path";
  * the moment the launcher hands the worker a message: for three seconds, longer than the two a
  * readiness check allows, and then for good.
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/recorder-unanswered.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/recorder-unanswered.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
 
 type Stalled = {
   child: ReturnType<typeof Bun.spawn>;

@@ -613,7 +613,7 @@ describe("reviewing proposed skills in Admin, against Intelligence's project-key
     const { app, store } = admin("current", "admin", "no-dashboard", {
       noModel: true,
       modelUnavailable: learningModelUnavailable({
-        OPENBOT_LEARNING_MODEL_UNAVAILABLE: "unsupported",
+        SUPABOTS_LEARNING_MODEL_UNAVAILABLE: "unsupported",
       }),
     });
     await useDefault(store);

@@ -23,7 +23,7 @@ mod stop_ipc {
             let root = temp_root("stop-ipc");
             std::fs::create_dir_all(root.join(".logs")).unwrap();
             std::fs::write(root.join("docker-compose.yml"), "services: {}\n").unwrap();
-            std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", root.join("commands.log"));
+            std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", root.join("commands.log"));
             let app = tauri::test::mock_builder()
                 .manage(Shell::default())
                 .invoke_handler(tauri::generate_handler![stop_stack])

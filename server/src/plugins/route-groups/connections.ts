@@ -171,7 +171,7 @@ export function mountConnectionRoutes({
      * row met `catalogueEntry`, which has never heard of `composio-linear`, and the person
      * pressing Connect was told the app "is not connected as an individual person" — the exact
      * opposite of true about the one kind of row that is ONLY ever connected as an individual
-     * person. On a deployment with no `OPENBOT_PUBLIC_URL` it failed one step earlier still,
+     * person. On a deployment with no `SUPABOTS_PUBLIC_URL` it failed one step earlier still,
      * refusing for want of a setting that has no bearing on a flow it does not enter.
      *
      * The app comes off the row's url via `appOfUrl` rather than off its id, for the reason the
@@ -744,8 +744,8 @@ export function mountConnectionRoutes({
        * hosted page having just granted access, with no route back to the deployment that asked
        * for it and nothing here knowing it happened.
        *
-       * The OAuth flow below refuses for its missing `OPENBOT_PUBLIC_URL` in these same terms and
-       * for this same reason. `OPENBOT_APP_URL` is the setting here because the two addresses are
+       * The OAuth flow below refuses for its missing `SUPABOTS_PUBLIC_URL` in these same terms and
+       * for this same reason. `SUPABOTS_APP_URL` is the setting here because the two addresses are
        * genuinely different: the API is one origin and the browser app is another, and it is a
        * page this person is coming back to rather than an endpoint.
        *
@@ -753,7 +753,7 @@ export function mountConnectionRoutes({
        * GIVES ONE GUARD EARLIER. Neither an app whose secret the person types nor one that needs no
        * credential at all mints a link or has a return leg, so this setting has no bearing on either
        * flow — and standing before the fork, this guard meant no key app and no no-auth app could be
-       * connected on a deployment without `OPENBOT_APP_URL`, refused in the name of a remedy that
+       * connected on a deployment without `SUPABOTS_APP_URL`, refused in the name of a remedy that
        * would not have helped. It stays after the one-account guard for
        * the reason that guard's own comment gives: somebody who already has an account attached is
        * told the step to take, rather than handed an operator's configuration complaint about a
@@ -763,7 +763,7 @@ export function mountConnectionRoutes({
         return context.json(
           {
             error:
-              "Connecting apps isn't set up yet. Ask an admin to set OPENBOT_APP_URL.",
+              "Connecting apps isn't set up yet. Ask an admin to set SUPABOTS_APP_URL.",
           },
           503,
         );
@@ -930,7 +930,7 @@ export function mountConnectionRoutes({
       return context.json(
         {
           error:
-            "Connecting apps isn't set up yet. Ask an admin to set OPENBOT_PUBLIC_URL.",
+            "Connecting apps isn't set up yet. Ask an admin to set SUPABOTS_PUBLIC_URL.",
         },
         503,
       );
@@ -1036,7 +1036,7 @@ export function mountConnectionRoutes({
     /*
      * A dynamic entry introduces the deployment itself on first use; a manual one still waits
      * for an administrator. Registration lives here, on the one handler that already refuses
-     * without OPENBOT_PUBLIC_URL — the redirect URI it registers is guaranteed to exist.
+     * without SUPABOTS_PUBLIC_URL — the redirect URI it registers is guaranteed to exist.
      */
     /*
      * A vendor in the catalogue that nobody has added to this deployment reaches here, gets past
@@ -1569,7 +1569,7 @@ export function mountConnectionRoutes({
    * Whoever chooses it chooses where somebody lands holding a just-completed consent, so the caller
    * may pick one of two pages ({@link ConnectOrigin}) and nothing more.
    *
-   * CHECKED BEFORE ANYTHING IS MINTED. `appUrl` is an environment string, `OPENBOT_APP_URL` or the
+   * CHECKED BEFORE ANYTHING IS MINTED. `appUrl` is an environment string, `SUPABOTS_APP_URL` or the
    * first `TRUSTED_ORIGINS` entry, and `openbot.example.com` with the scheme left off builds a
    * callback that is not a callback. That failure would land after somebody had consented, on the
    * vendor's page, where this deployment cannot tell them anything; {@link brokerReturnUrl} moves it
@@ -1758,7 +1758,7 @@ export function mountConnectionRoutes({
    * the consent is for. Answers the response the route sends.
    *
    * ORDERING PRINCIPLE: EVERYTHING THAT CAN FAIL WITHOUT THE VENDOR RUNS BEFORE THE CLAIM; THE
-   * CLAIM IS THE LAST THING BEFORE THE MINT. A bad `OPENBOT_APP_URL` must not leave a live attempt
+   * CLAIM IS THE LAST THING BEFORE THE MINT. A bad `SUPABOTS_APP_URL` must not leave a live attempt
    * with no mint behind it, and the mint runs after the insert so a mint can never exist without a
    * row to correlate it. Both callers therefore build `returnUrl` before calling this.
    *
@@ -2175,7 +2175,7 @@ export function mountConnectionRoutes({
       return context.json(
         {
           error:
-            "Connecting apps isn't set up yet. Ask an admin to set OPENBOT_APP_URL.",
+            "Connecting apps isn't set up yet. Ask an admin to set SUPABOTS_APP_URL.",
         },
         503,
       );

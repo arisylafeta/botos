@@ -1,7 +1,7 @@
 import {
+  enterpriseControls,
   mcpAddressRefusal,
   normalizedServerAddress,
-  enterpriseControls,
 } from "../../admin/controls";
 import { requireAdmin } from "../../auth/guards";
 import { reasonWithoutStatement } from "../../db/query-failure";
@@ -18,17 +18,17 @@ import { vendorSentence } from "../composio";
 import { redirectUriFor } from "../oauth";
 import { ALWAYS_ON_REFUSAL, isAlwaysOn } from "../personal-defaults";
 import {
+  BROKERED_ID_PREFIXES,
+  BROKERED_SCREEN_NAMES,
+  MEMORY_TOOLS_SERVER,
+} from "../plugin-store/model";
+import {
   probeRemoteServer,
   type RemoteOAuthConfig,
   RemoteServerRefusedError,
 } from "../remote-oauth";
 import { asAccountMode } from "../shared-accounts";
 import { asSharedUseApproval, type SharedUseApproval } from "../shared-use";
-import {
-  BROKERED_ID_PREFIXES,
-  BROKERED_SCREEN_NAMES,
-  MEMORY_TOOLS_SERVER,
-} from "../plugin-store/model";
 import {
   CatalogueEntryUnknownError,
   CustomServerRefusedError,
@@ -383,7 +383,7 @@ export function mountServerRoutes({
                 refusedWith ??
                 (connect?.publicUrl
                   ? `Couldn't set up signing in to ${title}. Try again in a moment.`
-                  : "Signing in to a server isn't set up yet. Set OPENBOT_PUBLIC_URL."),
+                  : "Signing in to a server isn't set up yet. Set SUPABOTS_PUBLIC_URL."),
             },
             400,
           );

@@ -107,17 +107,17 @@ pub(crate) fn pkce_challenge(verifier: &str) -> String {
 }
 fn configured(name: &str) -> Option<String> {
     let embedded = match name {
-        "OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID")
+        "SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_ID" => {
+            option_env!("SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_ID")
         }
-        "OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET")
+        "SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET" => {
+            option_env!("SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET")
         }
-        "OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT" => {
-            option_env!("OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT")
+        "SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT" => {
+            option_env!("SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT")
         }
-        "OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID" => option_env!("OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID"),
-        "OPENBOT_UNBIASED_OAUTH_CLIENT_ID" => option_env!("OPENBOT_UNBIASED_OAUTH_CLIENT_ID"),
+        "SUPABOTS_XAI_MODEL_OAUTH_CLIENT_ID" => option_env!("SUPABOTS_XAI_MODEL_OAUTH_CLIENT_ID"),
+        "SUPABOTS_UNBIASED_OAUTH_CLIENT_ID" => option_env!("SUPABOTS_UNBIASED_OAUTH_CLIENT_ID"),
         _ => None,
     };
     std::env::var(name)
@@ -177,11 +177,11 @@ pub fn begin(root: &Path, provider: &str) -> Result<Authorization, String> {
     let flow = reserve(root);
     let (pending, url, user_code) = match provider {
         "google" => {
-            let client_id = configured("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_ID").ok_or("Google sign-in needs this Supabots build's registered desktop OAuth client. Use an API key until it is configured.")?;
-            let project = configured("OPENBOT_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT").ok_or(
+            let client_id = configured("SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_ID").ok_or("Google sign-in needs this Supabots build's registered desktop OAuth client. Use an API key until it is configured.")?;
+            let project = configured("SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT").ok_or(
                 "Google sign-in needs a Google Cloud quota project with the Gemini API enabled.",
             )?;
-            let client_secret = configured("OPENBOT_GOOGLE_MODEL_OAUTH_CLIENT_SECRET");
+            let client_secret = configured("SUPABOTS_GOOGLE_MODEL_OAUTH_CLIENT_SECRET");
             let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
             listener.set_nonblocking(true).map_err(|e| e.to_string())?;
             let redirect = format!(
@@ -219,7 +219,7 @@ pub fn begin(root: &Path, provider: &str) -> Result<Authorization, String> {
             )
         }
         "xai" => {
-            let client_id = configured("OPENBOT_XAI_MODEL_OAUTH_CLIENT_ID")
+            let client_id = configured("SUPABOTS_XAI_MODEL_OAUTH_CLIENT_ID")
                 .unwrap_or_else(|| XAI_CLIENT.into());
             let body = response_json(
                 http()?
@@ -259,7 +259,7 @@ pub fn begin(root: &Path, provider: &str) -> Result<Authorization, String> {
             )
         }
         "unbiased" => {
-            let client_id = configured("OPENBOT_UNBIASED_OAUTH_CLIENT_ID")
+            let client_id = configured("SUPABOTS_UNBIASED_OAUTH_CLIENT_ID")
                 .unwrap_or_else(|| UNBIASED_CLIENT.into());
             let (pending, url, user_code) = begin_unbiased(&unbiased_platform(), &client_id)?;
             (pending, url, Some(user_code))
@@ -325,7 +325,7 @@ fn xai_verification_url(body: &serde_json::Value) -> Result<String, String> {
 /// Where the Unbiased AI flow starts: the platform, or an override for driving this client against a
 /// mock of it (Unbiased AI ships a conformance kit that works that way).
 fn unbiased_platform() -> String {
-    configured("OPENBOT_UNBIASED_PLATFORM_URL")
+    configured("SUPABOTS_UNBIASED_PLATFORM_URL")
         .map(|url| url.trim_end_matches('/').to_owned())
         .unwrap_or_else(|| UNBIASED_PLATFORM.into())
 }
@@ -778,10 +778,10 @@ fn write(
             return Err("The provider credential directory cannot be redirected.".into());
         }
         // Give new atomically replaced files an owner-only inherited DACL, including runtime refreshes.
-        let script = "$ErrorActionPreference='Stop'; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetOwner($sid); $acl.SetAccessRuleProtection($true,$false); $rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $env:OPENBOT_OAUTH_DIRECTORY -AclObject $acl";
+        let script = "$ErrorActionPreference='Stop'; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=New-Object System.Security.AccessControl.DirectorySecurity; $acl.SetOwner($sid); $acl.SetAccessRuleProtection($true,$false); $rule=New-Object System.Security.AccessControl.FileSystemAccessRule($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $env:SUPABOTS_OAUTH_DIRECTORY -AclObject $acl";
         let output = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("OPENBOT_OAUTH_DIRECTORY", directory)
+            .env("SUPABOTS_OAUTH_DIRECTORY", directory)
             // A PowerShell 7 parent passes its incompatible modules through Cargo/OpenBot.
             // Let Windows PowerShell rebuild its own default module search path.
             .env_remove("PSModulePath")
@@ -1303,13 +1303,13 @@ mod tests {
     fn unbiased_begin_and_finish_hand_back_the_key_and_clear_the_slot() {
         let _slot = ACTIVE_SLOT.lock().unwrap_or_else(|e| e.into_inner());
         let platform = mock_platform(grant(1, 900), vec![issued("sk_pareto_public")]);
-        std::env::remove_var("OPENBOT_UNBIASED_OAUTH_CLIENT_ID");
+        std::env::remove_var("SUPABOTS_UNBIASED_OAUTH_CLIENT_ID");
         std::env::set_var(
-            "OPENBOT_UNBIASED_PLATFORM_URL",
+            "SUPABOTS_UNBIASED_PLATFORM_URL",
             format!("{}/", platform.url),
         );
         let authorization = begin(&std::env::temp_dir(), "unbiased").unwrap();
-        std::env::remove_var("OPENBOT_UNBIASED_PLATFORM_URL");
+        std::env::remove_var("SUPABOTS_UNBIASED_PLATFORM_URL");
         assert_eq!(authorization.user_code.as_deref(), Some("BCDF-GHJK"));
         assert_eq!(
             authorization.url,
@@ -1530,7 +1530,7 @@ mod tests {
 
     #[test]
     fn credential_lock_child_process() {
-        let Some(path) = std::env::var_os("OPENBOT_TEST_CREDENTIAL_LOCK_CHILD") else {
+        let Some(path) = std::env::var_os("SUPABOTS_TEST_CREDENTIAL_LOCK_CHILD") else {
             return;
         };
         let _lock = credential_lock::acquire(Path::new(&path)).unwrap();
@@ -1577,7 +1577,7 @@ mod tests {
         let native = credential_lock::acquire(&path).unwrap();
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../server/tests/fixtures/provider-oauth-lock-owner.ts");
-        let bun = std::env::var_os("OPENBOT_TEST_BUN").unwrap_or_else(|| "bun".into());
+        let bun = std::env::var_os("SUPABOTS_TEST_BUN").unwrap_or_else(|| "bun".into());
         let mut child = LockChild(
             crate::quiet::command(bun)
                 .args([fixture.as_os_str(), path.as_os_str()])
@@ -1645,7 +1645,7 @@ mod tests {
         let path = root.join("model-oauth.json");
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../server/tests/fixtures/provider-oauth-lock-owner.ts");
-        let bun = std::env::var_os("OPENBOT_TEST_BUN").unwrap_or_else(|| "bun".into());
+        let bun = std::env::var_os("SUPABOTS_TEST_BUN").unwrap_or_else(|| "bun".into());
         let started = Instant::now();
         let mut child = LockChild(
             crate::quiet::command(bun)
@@ -1680,7 +1680,7 @@ mod tests {
                     "provider_oauth::tests::credential_lock_child_process",
                     "--nocapture",
                 ])
-                .env("OPENBOT_TEST_CREDENTIAL_LOCK_CHILD", &path)
+                .env("SUPABOTS_TEST_CREDENTIAL_LOCK_CHILD", &path)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::inherit())

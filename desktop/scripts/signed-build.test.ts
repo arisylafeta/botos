@@ -140,7 +140,7 @@ test("a candidate is pinned to its own release's images, and carries no updater"
     "--clobber",
   ]);
   expect(result.pinned).toBe("v0.3.0-rc.1");
-  expect(result.env.OPENBOT_PINNED_DEPLOYMENT).toBe(
+  expect(result.env.SUPABOTS_PINNED_DEPLOYMENT).toBe(
     join(dir, "work", "container-images.json"),
   );
   expect(result.updater).toBe(false);
@@ -296,7 +296,7 @@ test("the CLI is bundled whenever the tree has the overlay for it, pinned or not
       "x64",
     ]);
     expect(result.configs.at(-1)).toBe(CLI_OVERLAY);
-    expect(result.env.OPENBOT_BUNDLED_CLI).toBe("1");
+    expect(result.env.SUPABOTS_BUNDLED_CLI).toBe("1");
   }
 });
 

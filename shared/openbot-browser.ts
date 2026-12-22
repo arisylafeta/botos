@@ -380,11 +380,11 @@ export type BrowserApiState = BrowserState & {
 
 /* CONFIGURATION, by name. */
 /** On the computer: the built Recorder (`extension/dist`), absolute. Without it `/browser/open` refuses. */
-export const RECORDER_DIR_ENV = "OPENBOT_RECORDER_DIR";
+export const RECORDER_DIR_ENV = "SUPABOTS_RECORDER_DIR";
 /** On the server: the computer that runs people's browsers here, when it is not the Bots' computer (a host-side local
  * Chrome computer, `http://127.0.0.1:4101`, as scripts/start.sh starts it). Unset: the normal computer provider
  * locates it. */
-export const BROWSER_URL_ENV = "OPENBOT_BROWSER_URL";
+export const BROWSER_URL_ENV = "SUPABOTS_BROWSER_URL";
 /**
  * On the computer: `on` when it runs people's own browsers and nothing else (a host-side local Chrome computer). Such a
  * computer refuses every Bot, and a computer without it runs a person's browser only when it was started for that one

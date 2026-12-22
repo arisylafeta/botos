@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { reservePort } from "../../tests/support/reserved-port";
 import {
   type RealBrowser,
   realBrowserComputerPaths,
 } from "../../shared/openbot-browser";
 import { recorderStorePage } from "../../shared/recorder-extension";
+import { reservePort } from "../../tests/support/reserved-port";
 import { runnable } from "../src/person-launch";
 import {
   appPathFromRegQuery,
@@ -167,7 +167,7 @@ describe("what the person's browser is started with", () => {
         LANG: "en_GB.UTF-8",
         COMPUTER_TOKEN: "computer-secret",
         COMPUTER_BROWSER_BACKEND: "local-chrome",
-        OPENBOT_RECORDER_DIR: "/deployment/extension/dist",
+        SUPABOTS_RECORDER_DIR: "/deployment/extension/dist",
         PORT: "4101",
         PROFILES_DIR: "/data/profiles",
         WORKSPACE_DIR: "/data/workspace",
@@ -750,7 +750,7 @@ describe("the commands, run for real", () => {
  * this runs where it needs none (macOS and Windows), or on Linux when that is asked for.
  */
 const canRunLocal =
-  process.platform !== "linux" || process.env.OPENBOT_HEADED_BROWSER === "1";
+  process.platform !== "linux" || process.env.SUPABOTS_HEADED_BROWSER === "1";
 const TOKEN = "real-browser-computer-token";
 
 type Computer = { base: string; child: ReturnType<typeof Bun.spawn> };

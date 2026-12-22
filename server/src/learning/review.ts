@@ -1,4 +1,3 @@
-import type { IntelligenceClientLike } from "../intelligence-types";
 import type {
   LearningEvidence,
   LearningProposal,
@@ -6,6 +5,7 @@ import type {
   LearningRunSummary,
 } from "@openbot/shared/learning";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { IntelligenceClientLike } from "../intelligence-types";
 import type { LearningModelCalls } from "./model-endpoint";
 
 /** The runtime key's own Learning routes: a project's containers, runs and proposed Skills. */
@@ -37,14 +37,14 @@ export function requestFailure(error: unknown): {
 export type LearningModelUnavailable = "unsupported";
 
 /**
- * Desktop's reason, from `OPENBOT_LEARNING_MODEL_UNAVAILABLE`, or undefined. Only Desktop writes the
+ * Desktop's reason, from `SUPABOTS_LEARNING_MODEL_UNAVAILABLE`, or undefined. Only Desktop writes the
  * setting, so an OpenBot whose Learning runs on an organization's Intelligence keeps the message for
  * whoever runs that back end.
  */
 export function learningModelUnavailable(
   environment: Record<string, string | undefined>,
 ): LearningModelUnavailable | undefined {
-  return environment.OPENBOT_LEARNING_MODEL_UNAVAILABLE?.trim() ===
+  return environment.SUPABOTS_LEARNING_MODEL_UNAVAILABLE?.trim() ===
     "unsupported"
     ? "unsupported"
     : undefined;

@@ -18,15 +18,15 @@ import { NOT_ITS_OWN_COMPUTER, ONLY_THE_PERSONS } from "../src/person-access";
  * and that a person's input reaches their browser through the live screen without anybody taking
  * control first.
  *
- *   OPENBOT_COMPUTER_BROWSER=1 bun test tests/person-browser-computer.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 bun test tests/person-browser-computer.test.ts
  *
  * One case reaches the public internet (Google, through the computer's own egress filter), so it
  * runs only when that is asked for as well:
  *
- *   OPENBOT_COMPUTER_BROWSER=1 OPENBOT_LIVE_NETWORK=1 bun test tests/person-browser-computer.test.ts
+ *   SUPABOTS_COMPUTER_BROWSER=1 SUPABOTS_LIVE_NETWORK=1 bun test tests/person-browser-computer.test.ts
  */
-const asked = process.env.OPENBOT_COMPUTER_BROWSER === "1";
-const online = asked && process.env.OPENBOT_LIVE_NETWORK === "1";
+const asked = process.env.SUPABOTS_COMPUTER_BROWSER === "1";
+const online = asked && process.env.SUPABOTS_LIVE_NETWORK === "1";
 const TOKEN = "person-browser-computer-token";
 const PERSON = "person-fedcba9876543210fedcba9876543210";
 const FIXTURE = join(import.meta.dir, "fixtures", "recorder");
@@ -147,7 +147,7 @@ beforeAll(async () => {
   });
   // Started for the person's browser alone, as a supervisor starts the container it makes for it.
   computer = await startComputer("with-recorder", {
-    OPENBOT_RECORDER_DIR: FIXTURE,
+    SUPABOTS_RECORDER_DIR: FIXTURE,
     COMPUTER_BOT_ID: PERSON,
   });
 }, 30_000);
@@ -358,7 +358,7 @@ describe.skipIf(!asked)("a person's browser on the computer", () => {
 
   test("a computer without a built Recorder refuses to open one, and says why", async () => {
     const without = await startComputer("without-recorder", {
-      OPENBOT_RECORDER_DIR: "",
+      SUPABOTS_RECORDER_DIR: "",
       COMPUTER_BOT_ID: PERSON,
     });
     const response = await fetch(`${without.base}/browser/open`, {
@@ -371,7 +371,7 @@ describe.skipIf(!asked)("a person's browser on the computer", () => {
     });
     expect(response.status).toBe(503);
     expect(((await response.json()) as { error: string }).error).toContain(
-      "OPENBOT_RECORDER_DIR",
+      "SUPABOTS_RECORDER_DIR",
     );
     const state = await fetch(`${without.base}/browser/state`, {
       headers: {
@@ -404,7 +404,7 @@ describe("a person's browser on a computer whose browser is not installed", () =
         EGRESS_POLICY_REQUIRED: "0",
         PROFILES_DIR: join(dir, "profiles"),
         WORKSPACE_DIR: join(dir, "workspace"),
-        OPENBOT_RECORDER_DIR: FIXTURE,
+        SUPABOTS_RECORDER_DIR: FIXTURE,
         COMPUTER_BOT_ID: PERSON,
         // Where Playwright looks for its browsers: an empty folder, as an image built without them is.
         PLAYWRIGHT_BROWSERS_PATH: join(dir, "browsers"),
@@ -510,7 +510,7 @@ describe("a person's browser on a computer that is not its own", () => {
 
   test("is refused on the computer every Bot shares, before its profile, policy or live screen exist", async () => {
     const shared = await startComputer("shared", {
-      OPENBOT_RECORDER_DIR: FIXTURE,
+      SUPABOTS_RECORDER_DIR: FIXTURE,
       PROFILES_DIR: join(dir, "shared", "profiles"),
     });
     const opening = await open(shared);
@@ -525,7 +525,7 @@ describe("a person's browser on a computer that is not its own", () => {
     expect(await readdir(join(dir, "shared", "profiles"))).toEqual([]);
     // A Bot's computer, started for that Bot, refuses it as well.
     const bots = await startComputer("a-bot", {
-      OPENBOT_RECORDER_DIR: FIXTURE,
+      SUPABOTS_RECORDER_DIR: FIXTURE,
       COMPUTER_BOT_ID: "sales-bot",
     });
     expect((await open(bots)).status).toBe(503);
@@ -538,7 +538,7 @@ describe("a person's browser on a computer that is not its own", () => {
 
   test("is refused on a team's person's computer, where Bots anybody shares with them run", async () => {
     const theirs = await startComputer("a-person", {
-      OPENBOT_RECORDER_DIR: FIXTURE,
+      SUPABOTS_RECORDER_DIR: FIXTURE,
       COMPUTER_PERSON_ID: "u-ada",
       PROFILES_DIR: join(dir, "a-person", "profiles"),
     });
@@ -550,9 +550,9 @@ describe("a person's browser on a computer that is not its own", () => {
 
   test("runs on the personal edition's one computer, beside the one person's own Bots", async () => {
     const personal = await startComputer("personal", {
-      OPENBOT_RECORDER_DIR: FIXTURE,
+      SUPABOTS_RECORDER_DIR: FIXTURE,
       COMPUTER_PERSON_ID: "personal",
-      OPENBOT_EDITION: "personal",
+      SUPABOTS_EDITION: "personal",
       COMPUTER_SEPARATE_WORKSPACES: "on",
     });
     // The person's own routes go on to the browser host, which says the browser is not open yet.
@@ -578,7 +578,7 @@ describe("a person's browser on a computer that is not its own", () => {
 
   test("on Supabots Desktop's computer, which runs people's browsers and no Bot, a Bot is refused", async () => {
     const desktop = await startComputer("people-only", {
-      OPENBOT_RECORDER_DIR: FIXTURE,
+      SUPABOTS_RECORDER_DIR: FIXTURE,
       COMPUTER_PEOPLE_ONLY: "on",
     });
     for (const botId of ["sales-bot", "shared"]) {
@@ -600,9 +600,9 @@ describe.skipIf(!asked)(
   () => {
     test("opens in the page with the Recorder connected, and the person holds the wheel", async () => {
       const personal = await startComputer("personal-browser", {
-        OPENBOT_RECORDER_DIR: FIXTURE,
+        SUPABOTS_RECORDER_DIR: FIXTURE,
         COMPUTER_PERSON_ID: "personal",
-        OPENBOT_EDITION: "personal",
+        SUPABOTS_EDITION: "personal",
         // As docker-compose.yml starts the one computer.
         COMPUTER_SEPARATE_WORKSPACES: "on",
       });

@@ -12,7 +12,7 @@ import {
   E2E_CHART_TITLE,
 } from "./llm-stub";
 
-const asked = process.env.OPENBOT_E2E === "1";
+const asked = process.env.SUPABOTS_E2E === "1";
 
 const CHART_PROMPT = "Show a Q4 revenue bar chart by team.";
 const APPROVAL_PROMPT = "Please deploy release v2.4.0 to staging.";

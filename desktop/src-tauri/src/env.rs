@@ -12,7 +12,7 @@
 //!   production, so it would land in the warn branch and encrypt the credential vault with a key
 //!   printed in a public repository, objected to by a `console.warn` nobody running a window reads.
 //! - **The personal edition, always.** This app runs OpenBot for one person, so it writes
-//!   `OPENBOT_EDITION=personal` and the settings that edition requires: its own package, one computer
+//!   `SUPABOTS_EDITION=personal` and the settings that edition requires: its own package, one computer
 //!   and no supervisor. Unset, the server runs the team edition.
 
 use std::collections::BTreeMap;
@@ -796,7 +796,7 @@ pub fn compose(
             // Where the ChatGPT plan's model calls go; see `crate::plan::CHATGPT_PLAN_URL`.
             // Emptied on any other answer, which is also what stops that service being started.
             "CHATGPT_PLAN_HARNESS_URL",
-            "OPENBOT_MODEL_OAUTH_FILE",
+            "SUPABOTS_MODEL_OAUTH_FILE",
             "BOT_PROVIDER",
             /*
              * Retired, and cleared for exactly that reason. An earlier version put the ChatGPT
@@ -885,7 +885,7 @@ pub fn compose(
             model,
             ..
         } => {
-            env.insert("OPENBOT_MODEL_OAUTH_FILE".into(), path.clone());
+            env.insert("SUPABOTS_MODEL_OAUTH_FILE".into(), path.clone());
             env.insert("OPENAI_API_KEY".into(), proxy_token.clone());
             env.insert(
                 "OPENAI_BASE_URL".into(),
@@ -1075,7 +1075,7 @@ pub fn compose(
      * every Start, so a Start that moved the app to another port moves this with it.
      */
     env.insert(
-        "OPENBOT_PUBLIC_URL".into(),
+        "SUPABOTS_PUBLIC_URL".into(),
         format!("http://127.0.0.1:{}", ports.app),
     );
     env.insert(
@@ -1112,7 +1112,7 @@ pub fn compose(
      * the personal edition), which is what lets them record in a Bot's browser.
      *
      * The person's own browser runs there too, shown in the OpenBot window as hosted OpenBot shows
-     * it, so no `OPENBOT_BROWSER_URL` is written: that would send the server to a browser on this
+     * it, so no `SUPABOTS_BROWSER_URL` is written: that would send the server to a browser on this
      * machine's desktop, a separate Chrome window, which Desktop no longer runs. Start takes out
      * the one an earlier Desktop wrote ([`REMOVED_WHEN_UNSET`]).
      */
@@ -1137,7 +1137,7 @@ pub fn compose(
     // The server is a container on the Bots' network now, so they reach it by name and on its own
     // port, whichever host port this start published it on.
     env.insert(
-        "OPENBOT_TOOL_URL".into(),
+        "SUPABOTS_TOOL_URL".into(),
         "http://server:3001/api/agent-tools/call".into(),
     );
     /*
@@ -1145,7 +1145,7 @@ pub fn compose(
      * its model calls to the server's gateway with `MODEL_GATEWAY_TOKEN` (minted below) and the
      * gateway adds the connection's live key per request, so no engine holds a provider key and a
      * key changed in the app reaches every Bot on its next request. By name, on the Bots' network,
-     * as `OPENBOT_TOOL_URL` above. See `crate::ai_connection` for the rest.
+     * as `SUPABOTS_TOOL_URL` above. See `crate::ai_connection` for the rest.
      */
     env.extend(crate::ai_connection::gateway_settings());
     if let Some(connection) = crate::ai_connection::connection_setting(&model.credential) {
@@ -1167,13 +1167,13 @@ pub fn compose(
     // The personal edition: one person on their own machine, which is who this app installs OpenBot
     // for. Unset, the server runs the team edition, with its admin screens, its fintech Bots and a
     // computer per Bot. See docs/personal-edition.md.
-    env.insert("OPENBOT_EDITION".into(), "personal".into());
+    env.insert("SUPABOTS_EDITION".into(), "personal".into());
 
     // Which package the deployment runs. Without it the server falls back rather than using the one
     // that came with the deployment, and the Bots somebody was given are not the Bots they get.
     env.insert("TENANT_PACKAGE_DIR".into(), "../examples/personal".into());
 
-    // The one person, named. `OPENBOT_SINGLE_USER` says there is nobody else; this says who that
+    // The one person, named. `SUPABOTS_SINGLE_USER` says there is nobody else; this says who that
     // somebody is, so the routes that ask what an actor may do have an actor to answer about.
     env.insert("INITIAL_ADMIN_EMAILS".into(), "dev@openbot.local".into());
 
@@ -1183,7 +1183,7 @@ pub fn compose(
     // every visitor is an administrator, which is the right refusal on a server and the wrong
     // question on a laptop: there is nobody else here. Saying so explicitly is how that refusal is
     // answered, and it is the same switch `ci.yml` uses for the same reason.
-    env.insert("OPENBOT_SINGLE_USER".into(), "true".into());
+    env.insert("SUPABOTS_SINGLE_USER".into(), "true".into());
 
     // Pull the published images rather than build them. A desktop install has no toolchain and no
     // reason to compile Chromium.
@@ -1446,7 +1446,7 @@ pub const MINTED: [&str; 9] = [
 /// Settings `compose` writes only when this run's answer implies them, and Start takes out of the
 /// file when it does not. `write` keeps every line it does not own, so without this a value an
 /// earlier run wrote outlives the answer that implied it: `BOT_MODEL` once asked OpenAI for a model
-/// an earlier endpoint had named, and `OPENBOT_BROWSER_URL` would send the person to a browser that
+/// an earlier endpoint had named, and `SUPABOTS_BROWSER_URL` would send the person to a browser that
 /// no longer runs.
 pub const REMOVED_WHEN_UNSET: [&str; 12] = [
     "BOT_PROVIDER",
@@ -1465,27 +1465,27 @@ pub const REMOVED_WHEN_UNSET: [&str; 12] = [
     // browser now, and a server still pointed at one shows the person a separate window, or a port
     // nothing answers on, rather than their browser in the OpenBot window.
     "BROWSER_PORT",
-    "OPENBOT_BROWSER_URL",
-    "OPENBOT_BROWSER_CONTAINER_URL",
-    "OPENBOT_BROWSER_ABSENT",
+    "SUPABOTS_BROWSER_URL",
+    "SUPABOTS_BROWSER_CONTAINER_URL",
+    "SUPABOTS_BROWSER_ABSENT",
     // A machine that moves from rootless Podman to Docker must go back to `host-gateway`.
     HOST_GATEWAY_ENV,
     // Written by earlier apps that could sign in through an organization's OpenBot. This app runs
     // OpenBot for one person, so a Start takes it out rather than leave the server expecting it.
-    "OPENBOT_ORGANIZATION_AUTH_URL",
+    "SUPABOTS_ORGANIZATION_AUTH_URL",
 ];
 
 /// What `docker-compose.yml` maps `host.docker.internal` to, in place of `host-gateway`.
-pub const HOST_GATEWAY_ENV: &str = "OPENBOT_HOST_GATEWAY";
+pub const HOST_GATEWAY_ENV: &str = "SUPABOTS_HOST_GATEWAY";
 
 /// The name OpenBot's containers reach this machine by. Every engine gets there through it: Docker
 /// Desktop and the Podman machines forward it, and under rootless Podman `docker-compose.yml` maps it
 /// to [`crate::engine::ROOTLESS_HOST_LOOPBACK`] through [`HOST_GATEWAY_ENV`].
 pub const CONTAINER_HOST: &str = "host.docker.internal";
 
-/// Where the server's container is told that name (`OPENBOT_THIS_MACHINE_HOST` inside it, in
+/// Where the server's container is told that name (`SUPABOTS_THIS_MACHINE_HOST` inside it, in
 /// `docker-compose.yml`), so an agent a person registers on their own loopback is dialled here.
-pub const THIS_MACHINE_CONTAINER_HOST_ENV: &str = "OPENBOT_THIS_MACHINE_CONTAINER_HOST";
+pub const THIS_MACHINE_CONTAINER_HOST_ENV: &str = "SUPABOTS_THIS_MACHINE_CONTAINER_HOST";
 
 const PUBLISHED: [&str; 4] = [
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -2213,7 +2213,7 @@ HTTPS_PROXY=http://proxy:8080
             &BTreeMap::new(),
         );
         assert_eq!(
-            env.get("OPENBOT_EDITION").map(String::as_str),
+            env.get("SUPABOTS_EDITION").map(String::as_str),
             Some("personal")
         );
         assert_eq!(
@@ -2234,7 +2234,7 @@ HTTPS_PROXY=http://proxy:8080
             &BTreeMap::new(),
         );
         assert_eq!(
-            env.get("OPENBOT_SINGLE_USER").map(String::as_str),
+            env.get("SUPABOTS_SINGLE_USER").map(String::as_str),
             Some("true")
         );
     }
@@ -2363,7 +2363,7 @@ HTTPS_PROXY=http://proxy:8080
                 .filter_map(|line| line.strip_prefix(key)?.strip_prefix('='))
                 .collect()
         };
-        assert_eq!(lines("OPENBOT_EDITION"), ["personal"]);
+        assert_eq!(lines("SUPABOTS_EDITION"), ["personal"]);
         assert_eq!(lines("TENANT_PACKAGE_DIR"), ["../examples/personal"]);
         assert_eq!(lines("MY_OWN"), ["kept"]);
         for key in [
@@ -2385,7 +2385,7 @@ HTTPS_PROXY=http://proxy:8080
         let path = env_at(&dir);
         std::fs::write(
             &path,
-            "OPENBOT_ORGANIZATION_AUTH_URL=https://openbot.company.example\nMY_OWN=kept\n",
+            "SUPABOTS_ORGANIZATION_AUTH_URL=https://openbot.company.example\nMY_OWN=kept\n",
         )
         .unwrap();
         let settings = compose(
@@ -2397,7 +2397,7 @@ HTTPS_PROXY=http://proxy:8080
             None,
             &BTreeMap::new(),
         );
-        assert!(!settings.contains_key("OPENBOT_ORGANIZATION_AUTH_URL"));
+        assert!(!settings.contains_key("SUPABOTS_ORGANIZATION_AUTH_URL"));
         let purge: BTreeMap<String, String> = REMOVED_WHEN_UNSET
             .iter()
             .filter(|key| !settings.contains_key(**key))
@@ -2405,7 +2405,7 @@ HTTPS_PROXY=http://proxy:8080
             .collect();
         write(&path, &settings, &purge).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("OPENBOT_ORGANIZATION_AUTH_URL"), "{text}");
+        assert!(!text.contains("SUPABOTS_ORGANIZATION_AUTH_URL"), "{text}");
         assert!(text.contains("MY_OWN=kept"), "{text}");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -2467,9 +2467,9 @@ HTTPS_PROXY=http://proxy:8080
         std::fs::write(
             &path,
             "BROWSER_PORT=4107\n\
-             OPENBOT_BROWSER_URL=http://127.0.0.1:4107\n\
-             OPENBOT_BROWSER_CONTAINER_URL=http://host.docker.internal:4107\n\
-             OPENBOT_BROWSER_ABSENT=no-chrome-or-edge\n\
+             SUPABOTS_BROWSER_URL=http://127.0.0.1:4107\n\
+             SUPABOTS_BROWSER_CONTAINER_URL=http://host.docker.internal:4107\n\
+             SUPABOTS_BROWSER_ABSENT=no-chrome-or-edge\n\
              MY_OWN=kept\n",
         )
         .unwrap();
@@ -2492,16 +2492,16 @@ HTTPS_PROXY=http://proxy:8080
         write(&path, &settings, &purge).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         for key in [
-            "OPENBOT_BROWSER_URL",
-            "OPENBOT_BROWSER_CONTAINER_URL",
+            "SUPABOTS_BROWSER_URL",
+            "SUPABOTS_BROWSER_CONTAINER_URL",
             "BROWSER_PORT",
-            "OPENBOT_BROWSER_ABSENT",
+            "SUPABOTS_BROWSER_ABSENT",
         ] {
             assert!(!settings.contains_key(key), "{key} composed");
             assert!(!text.contains(key), "{key} left in the file:\n{text}");
         }
         assert!(text.contains("MY_OWN=kept"), "{text}");
-        assert_eq!(value_of(&text, "OPENBOT_EDITION"), "personal");
+        assert_eq!(value_of(&text, "SUPABOTS_EDITION"), "personal");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -2883,14 +2883,14 @@ HTTPS_PROXY=http://proxy:8080
             "a setting that is not a secret was carried forward and is now stale"
         );
         assert_eq!(
-            value_of(&written, "OPENBOT_TOOL_URL"),
+            value_of(&written, "SUPABOTS_TOOL_URL"),
             "http://server:3001/api/agent-tools/call",
             "Bots call the server container by name, on its own port, whatever the host port"
         );
     }
 
     /// Connecting an app over its own OAuth (Notion, and every other first-party one) refused with
-    /// "Ask an admin to set OPENBOT_PUBLIC_URL", because nothing wrote it: the vendor sends the
+    /// "Ask an admin to set SUPABOTS_PUBLIC_URL", because nothing wrote it: the vendor sends the
     /// person's browser back to that address, and without one there is nowhere to come back to.
     /// An installation that ran before this was written gets it on its next Start, and a Start that
     /// moved the app to another port moves it too, rather than keeping the address of the last one.
@@ -2899,12 +2899,12 @@ HTTPS_PROXY=http://proxy:8080
         let dir = tmp("public-url");
         let path = env_at(&dir);
         // What an earlier Desktop left behind: no public URL, and a line the person added.
-        std::fs::write(&path, "OPENBOT_EDITION=personal\nAPP_PORT=3010\n").unwrap();
+        std::fs::write(&path, "SUPABOTS_EDITION=personal\nAPP_PORT=3010\n").unwrap();
 
         write(&path, &fresh(), &BTreeMap::new()).unwrap();
         let written = std::fs::read_to_string(&path).unwrap();
         assert_eq!(
-            value_of(&written, "OPENBOT_PUBLIC_URL"),
+            value_of(&written, "SUPABOTS_PUBLIC_URL"),
             "http://127.0.0.1:3010"
         );
 
@@ -2925,14 +2925,14 @@ HTTPS_PROXY=http://proxy:8080
         std::fs::remove_dir_all(&dir).ok();
 
         assert_eq!(
-            value_of(&written, "OPENBOT_PUBLIC_URL"),
+            value_of(&written, "SUPABOTS_PUBLIC_URL"),
             "http://127.0.0.1:3011",
             "the public URL kept the port of an earlier Start"
         );
         assert_eq!(
             written
                 .lines()
-                .filter(|line| line.starts_with("OPENBOT_PUBLIC_URL="))
+                .filter(|line| line.starts_with("SUPABOTS_PUBLIC_URL="))
                 .count(),
             1
         );

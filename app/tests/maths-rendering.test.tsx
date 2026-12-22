@@ -18,14 +18,14 @@ import { compile } from "tailwindcss";
  * the code block drawn as written; and on a phone, the wide formula scrolling sideways inside its
  * own block while the page does not.
  *
- *   OPENBOT_APP_BROWSER=1 bun test app/tests/maths-rendering.test.tsx
+ *   SUPABOTS_APP_BROWSER=1 bun test app/tests/maths-rendering.test.tsx
  *
- * Chromium by default, as CI has it. OPENBOT_APP_ENGINES=chromium,webkit adds WebKit. With
- * OPENBOT_APP_SHOTS=<dir> each page is saved as maths-<engine>-<theme>-<width>-<surface>.png.
+ * Chromium by default, as CI has it. SUPABOTS_APP_ENGINES=chromium,webkit adds WebKit. With
+ * SUPABOTS_APP_SHOTS=<dir> each page is saved as maths-<engine>-<theme>-<width>-<surface>.png.
  */
-const asked = process.env.OPENBOT_APP_BROWSER === "1";
-const shots = process.env.OPENBOT_APP_SHOTS;
-const engines = (process.env.OPENBOT_APP_ENGINES ?? "chromium")
+const asked = process.env.SUPABOTS_APP_BROWSER === "1";
+const shots = process.env.SUPABOTS_APP_SHOTS;
+const engines = (process.env.SUPABOTS_APP_ENGINES ?? "chromium")
   .split(",")
   .map((engine) => engine.trim())
   .filter((engine) => engine === "chromium" || engine === "webkit") as (

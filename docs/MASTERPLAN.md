@@ -45,7 +45,7 @@ Web (app/ Liquid UI)  |  Desktop (Tauri v2)  |  Mobile (Expo 55)  |  Extension
 
 1. **Declarative `infra/` folder:**
    - `infra/compose.yaml` — clean 2-container production stack (`postgres` + `botos`, plus optional `caddy` and `agent-computer` profiles).
-   - `infra/Caddyfile` — declarative automatic HTTPS + WebSocket proxy driven by `BOTOS_DOMAIN`.
+   - `infra/Caddyfile` — declarative automatic HTTPS + WebSocket proxy driven by `SUPABOTS_DOMAIN`.
    - `infra/terraform/` (OpenTofu/Terraform) — optional declarative VPS + DNS provisioning (e.g., Hetzner + Cloudflare/DNS records) so domains and servers are reproducible from code.
 2. **Interactive `botos` CLI / Setup Wizard:** Guided provider setup (Claude, Gemini, OpenAI, OpenRouter, Ollama), automatic secret generation, optional Caddy HTTPS, optional `agent-computer` sandbox.
 3. **Published BotOS images:** Zero references to `ghcr.io/copilotkit/*` or `downloads.copilotkit.ai`.

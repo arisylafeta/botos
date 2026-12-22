@@ -8,8 +8,9 @@ Newest first. `Unreleased` is what is on `main` and not yet tagged.
 
 ## Unreleased
 
-### This fork (arisylafeta/openbot)
+### This fork (arisylafeta/supabots)
 
+- **Repository and environment variables migrated to `arisylafeta/supabots` and `SUPABOTS_*`.** All `OPENBOT_*` and `BOTOS_*` environment variables (including `SUPABOTS_PUBLIC_URL`, `SUPABOTS_SINGLE_USER`, `SUPABOTS_PORT`, `SUPABOTS_PROVIDER`, `SUPABOTS_MODEL`, `SUPABOTS_VOICE_*`, `SUPABOTS_IMAGE_*`, and `SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS`, where any invalid value stops the server at boot) now use the `SUPABOTS_*` prefix (and `VITE_SUPABOTS_*` for Vite frontend build variables).
 - **The server is built from source here, not pulled as an image.** Upstream now ships its server only as published images and removed `server/`, `worker/`, `docker/`, `supervisor/`, `toolkit/`, `charts/`, `spire/`, `agent-computer/` and `agent-bot/` from its tree. This fork keeps them and runs its own server, built from `server/Dockerfile`, on its own migrations (`server/drizzle`, at `0090_routine_goal_linked_by_run`). Upstream's server-side changes since then exist only inside its images and are not in this server.
 - **A deployment with no Intelligence URL of its own uses `intelligence-lite`.** Compose starts it beside Postgres, and the server container is pointed at `http://intelligence-lite:7100` and `ws://intelligence-lite:7100`. The development key, used only when neither `CPK_INTELLIGENCE_API_KEY` nor `INTELLIGENCE_API_KEY` is set, is `openbot-dev-intelligence-key`. Set a real key before exposing the port. Learning, the inspector, and trajectories answer that they are not enabled. Run one replica: thread locks are in Postgres, and live events reach only the sockets this process holds.
 - **Liquid-glass redesign of the web app,** and the "Book a call" / self-host banner, OpenBot for Business, the booking calendar and the onboarding business step are removed.

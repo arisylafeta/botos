@@ -48,11 +48,11 @@ services:
       context: .
       dockerfile: server/Dockerfile
       args:
-        OPENBOT_BUILD_VERSION: ${OPENBOT_BUILD_VERSION:-}
-        OPENBOT_BUILD_COMMIT: ${OPENBOT_BUILD_COMMIT:-}
-        OPENBOT_BUILD_DISTRIBUTION_ID: ${OPENBOT_BUILD_DISTRIBUTION_ID:-}
-        OPENBOT_BUILD_REPOSITORY: ${OPENBOT_BUILD_REPOSITORY:-}
-        OPENBOT_BUILD_CHANNEL: ${OPENBOT_BUILD_CHANNEL:-}
+        SUPABOTS_BUILD_VERSION: ${SUPABOTS_BUILD_VERSION:-}
+        SUPABOTS_BUILD_COMMIT: ${SUPABOTS_BUILD_COMMIT:-}
+        SUPABOTS_BUILD_DISTRIBUTION_ID: ${SUPABOTS_BUILD_DISTRIBUTION_ID:-}
+        SUPABOTS_BUILD_REPOSITORY: ${SUPABOTS_BUILD_REPOSITORY:-}
+        SUPABOTS_BUILD_CHANNEL: ${SUPABOTS_BUILD_CHANNEL:-}
     # Named, and pullable, for the same reason as agent-computer below: a release publishes this
     # image, and a machine that can name it does not need a toolchain to build it. `pull_policy`
     # is what decides between the two, because a service carrying a `build` section builds by
@@ -149,12 +149,12 @@ services:
       # The person's own browser, where a host-side computer runs it (scripts/start.sh's personal
       # edition), listening on the host's loopback, and its container address when one is given.
       # Unset, the person's browser runs on the computers the Bots run on and shows in the page.
-      OPENBOT_BROWSER_URL: ${OPENBOT_BROWSER_CONTAINER_URL:-${OPENBOT_BROWSER_URL:-}}
+      SUPABOTS_BROWSER_URL: ${SUPABOTS_BROWSER_CONTAINER_URL:-${SUPABOTS_BROWSER_URL:-}}
       # The name this container reaches the person's machine by, which OpenBot Desktop writes. With
       # it, an agent a person registers on their own loopback (`http://127.0.0.1:8765/ag-ui`) is
       # dialled there rather than at this container. A container name only, so a host server reading
       # the same `.env` never translates its own loopback.
-      OPENBOT_THIS_MACHINE_HOST: ${OPENBOT_THIS_MACHINE_CONTAINER_HOST:-}
+      SUPABOTS_THIS_MACHINE_HOST: ${SUPABOTS_THIS_MACHINE_CONTAINER_HOST:-}
       # The deployment's secrets, from the environment Compose runs in and then from `.env`, which
       # Compose reads for these `${...}` and the host server reads for itself. OpenBot Desktop keeps
       # them out of that file and hands them to Compose in its environment, so they reach this
@@ -172,27 +172,27 @@ services:
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       # The desktop's host-access broker proves itself with this. Minted per start and given to the
       # server alone, so it is named here and nowhere else in this file.
-      OPENBOT_DESKTOP_HOST_TOKEN: ${OPENBOT_DESKTOP_HOST_TOKEN:-}
+      SUPABOTS_DESKTOP_HOST_TOKEN: ${SUPABOTS_DESKTOP_HOST_TOKEN:-}
       # The app broker's settings. A Composio key the desktop provisioned at CopilotKit sign-in lives
       # in its protected store, never in `.env`, so it reaches this container only by being named
       # here. A key the person put in `.env` wins and arrives the same way.
       COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
       ARCADE_API_KEY: ${ARCADE_API_KEY:-}
-      OPENBOT_BROKER_PROVIDER: ${OPENBOT_BROKER_PROVIDER:-}
+      SUPABOTS_BROKER_PROVIDER: ${SUPABOTS_BROKER_PROVIDER:-}
       # A Google or xAI sign-in, which the server reads and renews itself. The file is on the host,
       # at `.openbot/model-oauth.json` beside this one, and reaches the container through the mount
       # below, so a host path here becomes the mount's. Empty stays empty: no sign-in, no file.
-      OPENBOT_MODEL_OAUTH_FILE: ${OPENBOT_MODEL_OAUTH_FILE:+/openbot/model-oauth.json}
+      SUPABOTS_MODEL_OAUTH_FILE: ${SUPABOTS_MODEL_OAUTH_FILE:+/openbot/model-oauth.json}
       # The secret local Intelligence's Learning agent sends when it asks the person's Claude or
       # ChatGPT plan for a step (server/src/learning/model-endpoint.ts). OpenBot Desktop mints it
       # once per installation and gives it to this service and that agent alone.
-      OPENBOT_LEARNING_MODEL_TOKEN: ${LEARNING_MODEL_TOKEN:-}
+      SUPABOTS_LEARNING_MODEL_TOKEN: ${LEARNING_MODEL_TOKEN:-}
     # Who the server runs as. The image's own user by default. On Linux the desktop names the host's,
     # because the sign-in file below is the host user's and readable by nobody else, and a bind mount
     # there keeps the host's numbers; Docker Desktop's file sharing on macOS and Windows does not.
     # Under rootless Podman on Linux it names container root, which that user namespace maps to the
     # host user; any other uid there is one of their subordinate ids and cannot read the file.
-    user: "${OPENBOT_SERVER_USER:-1001:1001}"
+    user: "${SUPABOTS_SERVER_USER:-1001:1001}"
     volumes:
       # The directory, not the file: the server renews the token by writing a sibling and renaming it
       # over the original, which a single-file mount cannot take. Not created here, because Docker
@@ -214,10 +214,10 @@ services:
       - "[::1]:${SERVER_PORT:-3001}:3001"
     # For whatever stays on the host and is addressed as such: a model endpoint on this machine, and
     # anything else the Bots below already reach the same way. OpenBot Desktop sets
-    # `OPENBOT_HOST_GATEWAY` under rootless Podman on Linux, where `host-gateway` is not this
+    # `SUPABOTS_HOST_GATEWAY` under rootless Podman on Linux, where `host-gateway` is not this
     # machine's loopback and the address it gives is.
     extra_hosts:
-      - "host.docker.internal:${OPENBOT_HOST_GATEWAY:-host-gateway}"
+      - "host.docker.internal:${SUPABOTS_HOST_GATEWAY:-host-gateway}"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -321,7 +321,7 @@ services:
       # The edition, read beside it: the personal edition's one computer also runs the person's own
       # browser, shown in the page, because every Bot here is theirs (person-access.ts). A team's
       # person's computer never does.
-      OPENBOT_EDITION: ${OPENBOT_EDITION:-}
+      SUPABOTS_EDITION: ${SUPABOTS_EDITION:-}
       # The laptop's loopback addresses a browser here is handed, as this container reaches them
       # (`<port>=<host>:<port>`, comma-separated). The Recorder reaches OpenBot only at https or at
       # loopback, so on a laptop it is given `http://127.0.0.1:<port>`, which in here is this
@@ -329,7 +329,7 @@ services:
       COMPUTER_LOOPBACK_RELAYS: ${COMPUTER_LOOPBACK_RELAYS:-}
     # Where a relay above sends a local Intelligence gateway: this machine. As for the server.
     extra_hosts:
-      - "host.docker.internal:${OPENBOT_HOST_GATEWAY:-host-gateway}"
+      - "host.docker.internal:${SUPABOTS_HOST_GATEWAY:-host-gateway}"
     volumes:
       - agent-workspace:/workspace
       # Chromium's user-data directory is volume-backed so logins survive container restarts.
@@ -539,7 +539,7 @@ services:
       # Every harness refuses without this; it is what makes the endpoint the server's alone.
       MANAGED_AGENT_TOKEN: ${MANAGED_AGENT_TOKEN:-}
       # Deployment-owned tools use the same signed callback as agent-langgraph.
-      OPENBOT_TOOL_URL: ${OPENBOT_TOOL_URL:-http://host.docker.internal:3001/api/agent-tools/call}
+      SUPABOTS_TOOL_URL: ${SUPABOTS_TOOL_URL:-http://host.docker.internal:3001/api/agent-tools/call}
       AGENT_TOOL_TOKEN: ${AGENT_TOOL_TOKEN:-}
       # Whichever the model screen chose. A harness reads the one its provider needs and ignores the
       # rest, and the ones the choice did not imply are written empty rather than left stale: see
@@ -561,7 +561,7 @@ services:
       # plan ran gpt-5.5, which it refuses.
       BOT_MODEL: ${BOT_MODEL:-}
     extra_hosts:
-      - "host.docker.internal:${OPENBOT_HOST_GATEWAY:-host-gateway}"
+      - "host.docker.internal:${SUPABOTS_HOST_GATEWAY:-host-gateway}"
     volumes:
       # A bind mount, not a named volume, and read-write on purpose. The signed-in plan's access
       # token expires within the hour and the harness renews it, so the renewal has to land back on
@@ -611,10 +611,10 @@ services:
       # Left as the default even though `server` above is now in this file, because the default is
       # what `scripts/start.sh` relies on and that server is on the host. A deployment that starts
       # `server` sets this to `http://server:3001/api/agent-tools/call`, for every Bot at once.
-      OPENBOT_TOOL_URL: ${OPENBOT_TOOL_URL:-http://host.docker.internal:3001/api/agent-tools/call}
+      SUPABOTS_TOOL_URL: ${SUPABOTS_TOOL_URL:-http://host.docker.internal:3001/api/agent-tools/call}
       AGENT_TOOL_TOKEN: ${AGENT_TOOL_TOKEN:-}
     extra_hosts:
-      - "host.docker.internal:${OPENBOT_HOST_GATEWAY:-host-gateway}"
+      - "host.docker.internal:${SUPABOTS_HOST_GATEWAY:-host-gateway}"
     healthcheck:
       test: ["CMD-SHELL", "bun -e \"await fetch('http://localhost:4201/health')\""]
       interval: 10s

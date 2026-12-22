@@ -206,11 +206,11 @@ export function acceptedBuildEnvironment(root: string): Record<string, string> {
     JSON.parse(readFileSync(join(root, ACCEPTED), "utf8")),
   );
   return {
-    OPENBOT_BUILD_VERSION: manifest.version,
-    OPENBOT_BUILD_COMMIT: manifest.source.commit,
-    OPENBOT_BUILD_DISTRIBUTION_ID: manifest.distribution.id,
-    OPENBOT_BUILD_REPOSITORY: manifest.distribution.repository,
-    OPENBOT_BUILD_CHANNEL: manifest.distribution.channel,
+    SUPABOTS_BUILD_VERSION: manifest.version,
+    SUPABOTS_BUILD_COMMIT: manifest.source.commit,
+    SUPABOTS_BUILD_DISTRIBUTION_ID: manifest.distribution.id,
+    SUPABOTS_BUILD_REPOSITORY: manifest.distribution.repository,
+    SUPABOTS_BUILD_CHANNEL: manifest.distribution.channel,
   };
 }
 /** What the candidate runs with. A host install builds its own images from the checked-out source
@@ -221,9 +221,9 @@ function backendTag(root: string): string | undefined {
   try {
     const line = readFileSync(join(root, "backend-images.env"), "utf8")
       .split("\n")
-      .filter((entry) => entry.startsWith("OPENBOT_BACKEND_TAG="))
+      .filter((entry) => entry.startsWith("SUPABOTS_BACKEND_TAG="))
       .at(-1);
-    return line?.slice("OPENBOT_BACKEND_TAG=".length).trim() || undefined;
+    return line?.slice("SUPABOTS_BACKEND_TAG=".length).trim() || undefined;
   } catch {
     return undefined;
   }
@@ -236,11 +236,11 @@ function candidateEnvironment(
 ): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {
     ...env,
-    OPENBOT_BUILD_VERSION: manifest.version,
-    OPENBOT_BUILD_COMMIT: manifest.source.commit,
-    OPENBOT_BUILD_DISTRIBUTION_ID: manifest.distribution.id,
-    OPENBOT_BUILD_REPOSITORY: manifest.distribution.repository,
-    OPENBOT_BUILD_CHANNEL: manifest.distribution.channel,
+    SUPABOTS_BUILD_VERSION: manifest.version,
+    SUPABOTS_BUILD_COMMIT: manifest.source.commit,
+    SUPABOTS_BUILD_DISTRIBUTION_ID: manifest.distribution.id,
+    SUPABOTS_BUILD_REPOSITORY: manifest.distribution.repository,
+    SUPABOTS_BUILD_CHANNEL: manifest.distribution.channel,
   };
   if (topology === "host") return result;
   // `missing`, not `never`: `docker compose pull` skips a service whose policy is `never`, so the
@@ -502,7 +502,7 @@ function preservedState(
     for (const key of [
       "COMPUTER_NAMESPACE",
       "TENANT_PACKAGE_DIR",
-      "OPENBOT_MODEL_OAUTH_FILE",
+      "SUPABOTS_MODEL_OAUTH_FILE",
     ]) {
       const existing = service.environment?.[key];
       if (existing && existing !== after.services[name]?.environment?.[key])
@@ -1014,7 +1014,7 @@ export async function applyLocalUpdate(
     env,
   );
   const operation = randomUUID();
-  candidateEnv.OPENBOT_UPDATE_OPERATION = operation;
+  candidateEnv.SUPABOTS_UPDATE_OPERATION = operation;
   const backupDirectory = resolve(options.backupDirectory, operation);
   let installed = false;
   // OpenBot's own services in the candidate's Compose file, known once that file is in place.
@@ -1210,8 +1210,8 @@ export async function applyLocalUpdate(
     phase("migrating");
     // The host topology runs the server from the OpenBot images at the tag the activated tree names
     // (backend-images.env), so its migrations are that image's, run as the image topology runs them.
-    if (options.topology === "host" && !candidateEnv.OPENBOT_BACKEND_TAG)
-      candidateEnv.OPENBOT_BACKEND_TAG = backendTag(root);
+    if (options.topology === "host" && !candidateEnv.SUPABOTS_BACKEND_TAG)
+      candidateEnv.SUPABOTS_BACKEND_TAG = backendTag(root);
     // A host install whose tree carries the server's source (this fork's Compose file builds the
     // server from server/Dockerfile) runs the candidate's own migrator from that source, as the
     // server on the host will. The `migrate` service's image is the accepted release's until

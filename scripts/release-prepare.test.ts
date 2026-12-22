@@ -93,12 +93,12 @@ test("a release pins the OpenBot images to its own version", () => {
 test("a release refuses a backend-images.env with no single tag line", () => {
   for (const text of [
     "# Nothing pinned.\n",
-    "OPENBOT_BACKEND_TAG=a\nOPENBOT_BACKEND_TAG=b\n",
+    "SUPABOTS_BACKEND_TAG=a\nOPENBOT_BACKEND_TAG=b\n",
   ]) {
     const { root } = fixture("0.2.0");
     writeFileSync(join(root, "backend-images.env"), text);
     expect(() => prepareRelease(root, "patch", "stable")).toThrow(
-      "must set OPENBOT_BACKEND_TAG on exactly one line",
+      "must set SUPABOTS_BACKEND_TAG on exactly one line",
     );
   }
 });

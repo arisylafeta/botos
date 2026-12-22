@@ -7,8 +7,8 @@ mod composio_ipc {
     const BROKER_ENVIRONMENT: [&str; 4] = [
         "COMPOSIO_API_KEY",
         "ARCADE_API_KEY",
-        "OPENBOT_BROKER_PROVIDER",
-        "OPENBOT_INSTALLATION_ID",
+        "SUPABOTS_BROKER_PROVIDER",
+        "SUPABOTS_INSTALLATION_ID",
     ];
 
     /// The project key the fake Ops makes. Synthetic: no real key is ever used here.
@@ -203,8 +203,8 @@ fn main() {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
             Self { dir }
         }
 
@@ -247,7 +247,7 @@ fn main() {
         std::fs::read_to_string(root.join(".env.openbot-installation-id"))
             .unwrap()
             .trim()
-            .trim_start_matches("OPENBOT_INSTALLATION_ID=")
+            .trim_start_matches("SUPABOTS_INSTALLATION_ID=")
             .to_owned()
     }
 

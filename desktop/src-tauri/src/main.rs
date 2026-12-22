@@ -5255,7 +5255,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
                 )
             })?;
             settings.insert(
-                "OPENBOT_SERVER_USER".into(),
+                "SUPABOTS_SERVER_USER".into(),
                 linux_server_user(found.engine, owner.uid(), owner.gid()),
             );
         }
@@ -6672,9 +6672,9 @@ fn require_no_exited_compose_services(
 /// ranks above `.env`.
 const PINNED_SETTINGS: [&str; 4] = [
     "PICKED_HARNESS_PORT",
-    "OPENBOT_TOOL_URL",
+    "SUPABOTS_TOOL_URL",
     "COMPUTER_NETWORK",
-    "OPENBOT_SERVER_USER",
+    "SUPABOTS_SERVER_USER",
 ];
 
 /**
@@ -6706,7 +6706,7 @@ fn compose_environment<R: tauri::Runtime>(
     // Handed to Compose with the rest; a service receives only what the Compose file names.
     secrets.extend(desktop_telemetry::runtime_env(app));
     // After the credential store has been written, so the token never is. See where Start mints it.
-    secrets.insert("OPENBOT_DESKTOP_HOST_TOKEN".into(), host_token.to_owned());
+    secrets.insert("SUPABOTS_DESKTOP_HOST_TOKEN".into(), host_token.to_owned());
     secrets
 }
 
@@ -8753,7 +8753,7 @@ mod app_page_tests {
     /// the variable set and a home of its own.
     #[test]
     fn a_second_openbot_keeps_its_own_lock_folders_and_installation() {
-        const CHILD: &str = "OPENBOT_TEST_SIDE_BY_SIDE_CHILD";
+        const CHILD: &str = "SUPABOTS_TEST_SIDE_BY_SIDE_CHILD";
         let Some(home) = std::env::var_os(CHILD).map(PathBuf::from) else {
             let home =
                 std::env::temp_dir().join(format!("openbot-side-by-side-{}", std::process::id()));
@@ -8891,7 +8891,7 @@ mod app_page_tests {
     /// in the running app.
     #[test]
     fn the_uninstallers_stop_runs_engine_commands_as_the_app_does() {
-        const CHILD: &str = "OPENBOT_TEST_UNINSTALL_ENGINE_CHILD";
+        const CHILD: &str = "SUPABOTS_TEST_UNINSTALL_ENGINE_CHILD";
         let Some(home) = std::env::var_os(CHILD).map(PathBuf::from) else {
             let home = std::env::temp_dir()
                 .join(format!("openbot-uninstall-engine-{}", std::process::id()));
@@ -9182,9 +9182,9 @@ impl DesktopStatus {
             app_port: None,
             version: desktop_version(app),
             build: build_description(
-                env!("OPENBOT_BUILD_COMMIT"),
-                env!("OPENBOT_BUILD_BRANCH"),
-                env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
+                env!("SUPABOTS_BUILD_COMMIT"),
+                env!("SUPABOTS_BUILD_BRANCH"),
+                env!("SUPABOTS_BUILD_TIME").parse().unwrap_or_default(),
             ),
             log_folder: logging::folder(app)
                 .ok()
@@ -9279,9 +9279,9 @@ fn read_desktop_status<R: tauri::Runtime>(
         app_port: ports.map(|ports| ports.app),
         version: desktop_version(app),
         build: build_description(
-            env!("OPENBOT_BUILD_COMMIT"),
-            env!("OPENBOT_BUILD_BRANCH"),
-            env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
+            env!("SUPABOTS_BUILD_COMMIT"),
+            env!("SUPABOTS_BUILD_BRANCH"),
+            env!("SUPABOTS_BUILD_TIME").parse().unwrap_or_default(),
         ),
         log_folder: logging::folder(app)
             .ok()
@@ -9477,9 +9477,9 @@ fn gather_troubleshooting_logs<R: tauri::Runtime>(
             "Supabots Desktop {} ({})",
             desktop_version(app),
             build_description(
-                env!("OPENBOT_BUILD_COMMIT"),
-                env!("OPENBOT_BUILD_BRANCH"),
-                env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
+                env!("SUPABOTS_BUILD_COMMIT"),
+                env!("SUPABOTS_BUILD_BRANCH"),
+                env!("SUPABOTS_BUILD_TIME").parse().unwrap_or_default(),
             )
         ),
         failure,
@@ -9911,7 +9911,7 @@ fn app_published_by(
 /// binary never reads the variable.
 #[cfg(debug_assertions)]
 fn recorder_host_test_app_url() -> Option<String> {
-    std::env::var("OPENBOT_RECORDER_HOST_TEST_APP_URL")
+    std::env::var("SUPABOTS_RECORDER_HOST_TEST_APP_URL")
         .ok()
         .filter(|url| !url.is_empty())
 }
@@ -9926,7 +9926,7 @@ fn recorder_host_test_app_url() -> Option<String> {
 /// and no installation. Debug builds only: a release binary never reads the variable.
 #[cfg(debug_assertions)]
 fn desktop_test_app_url() -> Option<String> {
-    std::env::var("OPENBOT_DESKTOP_TEST_APP_URL")
+    std::env::var("SUPABOTS_DESKTOP_TEST_APP_URL")
         .ok()
         .filter(|url| !url.is_empty())
 }
@@ -9936,9 +9936,9 @@ fn desktop_test_app_url() -> Option<String> {
     None
 }
 
-/// An OpenBot app a developer runs from source (`OPENBOT_DEV_APP_URL`, such as `cd app && SERVER_PORT=3001 bun run dev
+/// An OpenBot app a developer runs from source (`SUPABOTS_DEV_APP_URL`, such as `cd app && SERVER_PORT=3001 bun run dev
 /// --port 3030`, whose `/api` goes to this installation's server), shown in place of the installation's own once it has
-/// started, so a change to the app shows in the real window as it is saved. Unlike `OPENBOT_DESKTOP_TEST_APP_URL` it
+/// started, so a change to the app shows in the real window as it is saved. Unlike `SUPABOTS_DESKTOP_TEST_APP_URL` it
 /// waits for the installation: setup and Start run as they always do. Debug builds only: a release binary never reads
 /// the variable.
 ///
@@ -9947,7 +9947,7 @@ fn desktop_test_app_url() -> Option<String> {
 /// made room for the buttons.
 #[cfg(debug_assertions)]
 fn dev_app_url() -> Option<String> {
-    let address = std::env::var("OPENBOT_DEV_APP_URL")
+    let address = std::env::var("SUPABOTS_DEV_APP_URL")
         .ok()
         .filter(|url| !url.is_empty())?;
     Some(loopback_ip(&address))
@@ -12856,14 +12856,14 @@ the credits under them; Windows and Linux show the comments.
 */
 fn about_openbot(version: String) -> tauri::menu::AboutMetadata<'static> {
     let built = build_description(
-        env!("OPENBOT_BUILD_COMMIT"),
-        env!("OPENBOT_BUILD_BRANCH"),
-        env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
+        env!("SUPABOTS_BUILD_COMMIT"),
+        env!("SUPABOTS_BUILD_BRANCH"),
+        env!("SUPABOTS_BUILD_TIME").parse().unwrap_or_default(),
     );
     tauri::menu::AboutMetadata {
         name: Some("Supabots".into()),
         short_version: Some(version),
-        version: Some(env!("OPENBOT_BUILD_COMMIT").into()),
+        version: Some(env!("SUPABOTS_BUILD_COMMIT").into()),
         credits: Some(built.clone()),
         comments: Some(built),
         ..Default::default()
@@ -12892,9 +12892,9 @@ fn log_launch<R: tauri::Runtime>(app: &tauri::AppHandle<R>, local_offset: Option
         "[launch] Supabots Desktop {} ({}) on {} {}; local time is {local}; logs in {folder}",
         desktop_version(app),
         build_description(
-            env!("OPENBOT_BUILD_COMMIT"),
-            env!("OPENBOT_BUILD_BRANCH"),
-            env!("OPENBOT_BUILD_TIME").parse().unwrap_or_default(),
+            env!("SUPABOTS_BUILD_COMMIT"),
+            env!("SUPABOTS_BUILD_BRANCH"),
+            env!("SUPABOTS_BUILD_TIME").parse().unwrap_or_default(),
         ),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -13490,7 +13490,7 @@ fn recorder_home() -> Option<PathBuf> {
 }
 
 /// The variable a debug build's Recorder host install reads its home folder from.
-const RECORDER_HOST_TEST_HOME: &str = "OPENBOT_RECORDER_HOST_TEST_HOME";
+const RECORDER_HOST_TEST_HOME: &str = "SUPABOTS_RECORDER_HOST_TEST_HOME";
 
 fn non_empty_var(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(name).filter(|value| !value.is_empty())
@@ -13502,7 +13502,7 @@ fn non_empty_var(name: &str) -> Option<std::ffi::OsString> {
 ///
 /// A release build writes into this person's own browser folders. A debug build is a developer's binary, rebuilt on
 /// every change, and must never be registered as the host in the developer's own browsers, so it writes only under
-/// the folder `OPENBOT_RECORDER_HOST_TEST_HOME` names (a test's), takes every other folder from there too, never
+/// the folder `SUPABOTS_RECORDER_HOST_TEST_HOME` names (a test's), takes every other folder from there too, never
 /// writes the Windows registry, and without the variable writes nothing.
 ///
 /// One round at a time: the launch's rounds and a Start's may overlap, and both read and write Desktop's note of what
@@ -14210,7 +14210,7 @@ mod check_for_updates_tests {
     }
 
     /// The test feed reaches only an internal build, through the start the app itself makes: a
-    /// stable build started with `OPENBOT_TEST_UPDATE_FEED` set is offered nothing from it, and an
+    /// stable build started with `SUPABOTS_TEST_UPDATE_FEED` set is offered nothing from it, and an
     /// internal build started the same way is offered what it names.
     #[test]
     fn only_an_internal_build_is_offered_what_the_test_feed_names() {
@@ -15821,7 +15821,7 @@ mod tests {
     ) -> (tauri::App<tauri::test::MockRuntime>, PathBuf) {
         let root = temp_root(label);
         write_installed_deployment(&root);
-        std::fs::write(root.join(".env"), "OPENBOT_LOG_LEVEL=info\n").unwrap();
+        std::fs::write(root.join(".env"), "SUPABOTS_LOG_LEVEL=info\n").unwrap();
         let address = fake_engine(&root.join("engine-record"));
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
@@ -15856,7 +15856,7 @@ mod tests {
             *shell.root.lock().unwrap() = Some(root.clone());
         }
         assert!(
-            server_env(&root).contains("OPENBOT_LOG_LEVEL=info\n"),
+            server_env(&root).contains("SUPABOTS_LOG_LEVEL=info\n"),
             "{}",
             server_env(&root)
         );
@@ -15864,7 +15864,7 @@ mod tests {
         let env = std::fs::read_to_string(root.join(".env")).unwrap();
         std::fs::write(
             root.join(".env"),
-            env.replace("OPENBOT_LOG_LEVEL=info", "OPENBOT_LOG_LEVEL=debug"),
+            env.replace("SUPABOTS_LOG_LEVEL=info", "SUPABOTS_LOG_LEVEL=debug"),
         )
         .unwrap();
         (app, root)
@@ -15902,8 +15902,8 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
 
         assert!(restarted.is_ok(), "{:?}", restarted.err().map(|p| p.said));
-        assert!(after.contains("OPENBOT_LOG_LEVEL=debug\n"), "{after}");
-        assert!(!after.contains("OPENBOT_LOG_LEVEL=info"), "{after}");
+        assert!(after.contains("SUPABOTS_LOG_LEVEL=debug\n"), "{after}");
+        assert!(!after.contains("SUPABOTS_LOG_LEVEL=info"), "{after}");
         for (credential, given) in [
             ("host-token-length", "synthetic-host-token"),
             ("encryption-key-length", "synthetic-encryption-key"),
@@ -16097,7 +16097,7 @@ mod tests {
             "INTELLIGENCE_API_KEY",
             "INTELLIGENCE_API_URL",
             "INTELLIGENCE_GATEWAY_WS_URL",
-            "OPENBOT_ORGANIZATION_AUTH_URL",
+            "SUPABOTS_ORGANIZATION_AUTH_URL",
         ] {
             assert!(!configured.values.contains_key(hosted), "{json}");
         }
@@ -17147,12 +17147,12 @@ mod tests {
             ),
         )
         .unwrap();
-        let selected = match std::env::var("OPENBOT_TEST_ENGINE").as_deref() {
+        let selected = match std::env::var("SUPABOTS_TEST_ENGINE").as_deref() {
             Ok("podman") => engine::Engine::Podman,
             Ok("docker") | Err(_) => engine::Engine::Docker,
             Ok(other) => panic!("unknown explicit test engine: {other}"),
         };
-        let address = engine::Address::new(selected, std::env::var("OPENBOT_TEST_CONNECTION").ok())
+        let address = engine::Address::new(selected, std::env::var("SUPABOTS_TEST_CONNECTION").ok())
             .pin()
             .expect("explicit selected test runtime");
         let created = address
@@ -19543,7 +19543,7 @@ mod tests {
             about.short_version.as_deref(),
             Some("0.3.4-internal.892.g0c140734ecf0")
         );
-        assert_eq!(about.version.as_deref(), Some(env!("OPENBOT_BUILD_COMMIT")));
+        assert_eq!(about.version.as_deref(), Some(env!("SUPABOTS_BUILD_COMMIT")));
         assert!(about.credits.unwrap().starts_with("Built "));
     }
 
@@ -20823,9 +20823,9 @@ fn main() {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-            std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
-            std::env::remove_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY");
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+            std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
+            std::env::remove_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY");
             let root = local_eval_root(label, Some(local_eval_state::Ownership::Created));
             std::fs::write(cli.join("stack"), "running").unwrap();
             Self { cli, root }
@@ -21867,7 +21867,7 @@ fn main() {
     let original:Vec<String>=env::args().skip(1).collect();
     let mut args=original.clone();
     let cwd=env::current_dir().unwrap();
-    let record=PathBuf::from(env::var_os("OPENBOT_TEST_ENGINE_RECORD").unwrap());
+    let record=PathBuf::from(env::var_os("SUPABOTS_TEST_ENGINE_RECORD").unwrap());
     let base=record.parent().unwrap();
     let engine=PathBuf::from(env::args().next().unwrap()).file_name().unwrap().to_string_lossy().into_owned();
     let default=if engine=="docker" {"docker-context"} else {"podman-connection"};
@@ -21975,7 +21975,7 @@ fn main() {
                 std::fs::write(base.join("podman-connection"), "alpha").unwrap();
                 crate::test_support::compile_fixture(&source, &path.bin().join("docker"));
                 std::fs::copy(path.bin().join("docker"), path.bin().join("podman")).unwrap();
-                std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", base.join("commands.log"));
+                std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", base.join("commands.log"));
                 let app = tauri::test::mock_builder()
                     .manage(Shell::default())
                     .invoke_handler(tauri::generate_handler![
@@ -22894,7 +22894,7 @@ fn main() {
         let _path = SerializedPath::set_only_with("docker", "harness");
         let _cleanup = Cleanup(vec![root.clone(), _path.bin().to_path_buf()]);
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         // Reserve only an owned ephemeral loopback endpoint; no service thread until Start returns.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let remote = format!("http://{}/ag-ui", listener.local_addr().unwrap());
@@ -22970,7 +22970,7 @@ fn main() {
             _ => None,
         };
         if let Some(image) = switched_to {
-            std::env::set_var("OPENBOT_TEST_ENGINE_MISSING_IMAGE", image);
+            std::env::set_var("SUPABOTS_TEST_ENGINE_MISSING_IMAGE", image);
         }
         if case.ends_with("-plan") || switched_to.is_some() {
             std::fs::write(
@@ -23170,7 +23170,7 @@ fn main() {
         );
         assert!(!std::fs::read_to_string(root.join(".env"))
             .unwrap()
-            .contains("OPENBOT_DESKTOP_HOST_TOKEN"));
+            .contains("SUPABOTS_DESKTOP_HOST_TOKEN"));
         // Compose's bind mount does not create the sign-in folder, so Start must have.
         assert!(root.join(".openbot").is_dir());
         // Each Bot's computer goes on the network the server container is on.
@@ -23354,8 +23354,8 @@ fn main() {
         let image = format!("localhost/{published}@sha256:00");
         let path = SerializedPath::set_only_with("docker", "harness");
         let record = root.join("commands.log");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
-        std::env::set_var("OPENBOT_TEST_ENGINE_MISSING_IMAGE", &image);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_MISSING_IMAGE", &image);
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
             .invoke_handler(tauri::generate_handler![
@@ -23515,7 +23515,7 @@ fn main() {
         let record = temp_root("openbot-dead-compose-record").join("commands.log");
         std::fs::create_dir_all(record.parent().expect("record parent")).unwrap();
         let _path = SerializedPath::set_only_with("docker", "dead-service");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -23602,7 +23602,7 @@ fn main() {
         let record = temp_root("openbot-slow-link-record").join("commands.log");
         std::fs::create_dir_all(record.parent().expect("record parent")).unwrap();
         let _path = SerializedPath::set_only_with("docker", "dead-service");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
             .manage(desktop_telemetry::DesktopTelemetry::for_tests(
@@ -23674,7 +23674,7 @@ fn main() {
         let record = temp_root("openbot-anthropic-bot-selection-record").join("commands.log");
         std::fs::create_dir_all(record.parent().expect("record parent")).unwrap();
         let _path = SerializedPath::set_only_with("docker", "anthropic");
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -24162,7 +24162,7 @@ fn main() {
         std::env::remove_var("DO_NOT_TRACK");
         no_engine_answers("openbot-update-already-on-it");
         let installation = installation_on_docker("openbot-update-already-on-it");
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE", BUNDLED_RELEASE);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE", BUNDLED_RELEASE);
         let cli = desktop_telemetry::fake_cli::FakeCli::pinned("openbot-update-already-cli", false);
         let on_record = |to: &str| {
             serde_json::json!({
@@ -24220,7 +24220,7 @@ fn main() {
         std::env::remove_var("DO_NOT_TRACK");
         no_engine_answers("openbot-update-incompatible");
         let installation = installation_on_docker("openbot-update-incompatible");
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_INTELLIGENCE", BUNDLED_RELEASE);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_INTELLIGENCE", BUNDLED_RELEASE);
         let cli =
             desktop_telemetry::fake_cli::FakeCli::pinned("openbot-update-incompatible-cli", false);
         let schema = format!(
@@ -24440,9 +24440,9 @@ fn escaped(path: &Path) -> String {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
-        std::env::remove_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY");
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
+        std::env::remove_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY");
 
         // The home folder, where `copilotkit local setup` once ran, and OpenBot's folder in it.
         let home = temp_root("openbot-parent-stack-home");
@@ -24631,9 +24631,9 @@ fn main() {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM", &program);
-        std::env::set_var("OPENBOT_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
-        std::env::remove_var("OPENBOT_DEV_LOCAL_EVAL_ENTRY");
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM", &program);
+        std::env::set_var("SUPABOTS_DEV_LOCAL_EVAL_PROGRAM_SHA256", digest);
+        std::env::remove_var("SUPABOTS_DEV_LOCAL_EVAL_ENTRY");
         let home = temp_root("openbot-lost-stack-home");
         std::env::set_var("HOME", &home);
         std::env::remove_var("XDG_CONFIG_HOME");
@@ -25457,7 +25457,7 @@ fn main() {
             static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let previous = std::env::var_os("PATH");
-            let previous_record = std::env::var_os("OPENBOT_TEST_ENGINE_RECORD");
+            let previous_record = std::env::var_os("SUPABOTS_TEST_ENGINE_RECORD");
             let bin = temp_root("openbot-fake-engine-bin");
             std::fs::create_dir_all(&bin).unwrap();
             Self::write_binary_under(&bin, binary, scenario);
@@ -25528,16 +25528,16 @@ fn main() {
                 std::env::remove_var("PATH");
             }
             if let Some(previous) = &self.previous_record {
-                std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", previous);
+                std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", previous);
             } else {
-                std::env::remove_var("OPENBOT_TEST_ENGINE_RECORD");
+                std::env::remove_var("SUPABOTS_TEST_ENGINE_RECORD");
             }
         }
     }
 
     fn fake_engine(record: &Path) -> engine::Address {
         std::fs::create_dir_all(record.parent().expect("record parent")).unwrap();
-        std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", record);
+        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", record);
         engine::Address::new(engine::Engine::Docker, None)
     }
 
