@@ -170,15 +170,6 @@ export function WebPushSection() {
       description="Receive Bot replies and input prompts even when Supabots isn't open."
       title="Push notifications on this device"
     >
-      {config.error ? (
-        <InlineNotice
-          className="mt-3"
-          onRetry={() => void config.refetch()}
-          retrying={config.isRefetching}
-        >
-          Couldn't load push notification settings.
-        </InlineNotice>
-      ) : null}
       {actionError ? (
         <InlineNotice className="mt-3">{actionError}</InlineNotice>
       ) : null}
@@ -189,6 +180,13 @@ export function WebPushSection() {
       ) : null}
       {config.isPending || subscribed === null ? (
         <LoadingRows label="Loading push notification settings" rows={1} />
+      ) : config.error ? (
+        <InlineNotice
+          onRetry={() => void config.refetch()}
+          retrying={config.isRefetching}
+        >
+          Couldn't load push notification settings.
+        </InlineNotice>
       ) : iosNeedsInstall ? (
         <PageRows>
           <QuietRow icon={IconDeviceMobile} title="Add Supabots to Home Screen">

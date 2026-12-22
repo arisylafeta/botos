@@ -235,7 +235,9 @@ export function BotSettingsRows({ agent }: { agent: AgentProfile }) {
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>{title}</ItemTitle>
-                <ItemDescription>{summary}</ItemDescription>
+                <ItemDescription className="min-h-[18px]">
+                  {summary || "\u00A0"}
+                </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <IconChevronRight className="size-4 text-muted-foreground" />

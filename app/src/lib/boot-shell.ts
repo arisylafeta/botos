@@ -70,6 +70,7 @@ function removeBootShell(): void {
   root.style.removeProperty("--boot-canvas");
   root.style.removeProperty("--boot-rail");
   delete root.dataset.bootRoute;
+  delete root.dataset.bootPage;
   delete root.dataset.bootSidebar;
   delete root.dataset.bootRail;
   delete root.dataset.bootWidth;
