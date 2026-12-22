@@ -103,7 +103,14 @@ export function ToolLine({
       )}
     >
       {icon ? (
-        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground/75 transition-colors duration-fast ease-out group-hover/step:text-foreground">
+        <span
+          className={cn(
+            "flex min-h-4 min-w-4 shrink-0 items-center justify-center transition-colors duration-fast ease-out",
+            !refused &&
+              !failed &&
+              "text-muted-foreground/75 group-hover/summary:text-foreground",
+          )}
+        >
           {icon}
         </span>
       ) : null}
@@ -159,17 +166,18 @@ export function ToolLine({
   }
 
   return (
-    <details className="tool-line group/step my-0.5 min-w-0">
+    <details className="tool-line my-0.5 min-w-0">
       {/*
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
        * of this component's React state. Bubble-free minimal columnar row: quiet hover tint, hover-
-       * revealed chevron (always visible on touch devices & while open), 40px touch floor on phone.
+       * and focus-revealed chevron (always visible on touch devices & while open), 44px touch floor
+       * on phones.
        */}
-      <summary className="-ml-2 flex min-h-7 w-[calc(100%+0.5rem)] cursor-pointer list-none items-center gap-2 rounded-[7px] px-2 py-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover/70 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-10 [&::-webkit-details-marker]:hidden">
+      <summary className="group/summary -ml-2 flex min-h-7 w-[calc(100%+0.5rem)] cursor-pointer list-none items-center gap-2 rounded-[7px] px-2 py-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover/70 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11 [&::-webkit-details-marker]:hidden">
         {text}
         <IconChevronRight
           aria-hidden
-          className="tool-line-chevron ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/step:opacity-90 group-focus-visible/step:opacity-90 group-open/step:opacity-90 motion-reduce:transition-none [@media(hover:none)]:opacity-65"
+          className="tool-line-chevron ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/summary:opacity-90 group-focus-visible/summary:opacity-90 motion-reduce:transition-none [[open]>summary>&]:opacity-90 [@media(hover:none)]:opacity-65"
           stroke={2}
         />
       </summary>
