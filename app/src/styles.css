@@ -438,18 +438,6 @@ body {
   overscroll-behavior: none;
 }
 
-/* Lock the underlying document on phones so iOS cannot scroll or rubber-band behind MobileViewport. */
-@media (max-width: 767px) {
-  html,
-  body {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
-}
-
 /* Controls never double-tap-zoom, so the browser can fire `click` without its 300ms wait. */
 button,
 a,

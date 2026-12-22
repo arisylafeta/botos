@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 /**
- * How much shorter than the layout viewport the visual one has to be before we call it a keyboard.
+ * How much shorter than the baseline viewport the visual one has to be before we call it a keyboard.
  * The URL bar collapsing or a find-in-page bar costs well under this; a phone keyboard is ~260px+.
  */
 export const KEYBOARD_THRESHOLD_PX = 120;
@@ -20,26 +20,28 @@ export type VisualViewportEnv = {
 };
 
 /**
- * Mirrors the visual viewport onto the root so the fixed mobile shell (`SidebarShell`) tracks
- * iOS's software keyboard smoothly without fighting iOS mid-animation:
- * - keyboard open → `--app-vh: <visible height>px`, `--app-vv-top: <offsetTop>px`, `data-keyboard-open="true"`;
- * - keyboard closed → all cleared and `window.scrollTo(0, 0)` called if iOS left the document
- *   shifted after dismiss, so closing the keyboard always returns cleanly to full `100dvh`.
+ * Unconditionally mirrors the live `visualViewport.height` and `offsetTop` onto the root so the
+ * fixed mobile shell (`SidebarShell`) ALWAYS fits the exact visible area above the iOS keyboard,
+ * even on iOS PWA builds where `window.innerHeight` shrinks alongside `visualViewport.height`.
  */
-export function syncVisualViewport(env: VisualViewportEnv): void {
+export function syncVisualViewport(
+  env: VisualViewportEnv,
+  baselineHeight?: number,
+): void {
   const { viewport, root } = env;
   if (!viewport) return;
-  const open = env.innerHeight() - viewport.height > KEYBOARD_THRESHOLD_PX;
+
+  const height = Math.round(viewport.height);
+  const offsetTop = Math.max(0, Math.round(viewport.offsetTop ?? 0));
+  const reference = Math.max(env.innerHeight(), baselineHeight ?? 0);
+  const open = reference - viewport.height > KEYBOARD_THRESHOLD_PX;
+
+  root.style.setProperty("--app-vh", `${height}px`);
+  root.style.setProperty("--app-vv-top", `${offsetTop}px`);
+
   if (open) {
-    root.style.setProperty("--app-vh", `${Math.round(viewport.height)}px`);
-    root.style.setProperty(
-      "--app-vv-top",
-      `${Math.max(0, Math.round(viewport.offsetTop ?? 0))}px`,
-    );
     root.dataset.keyboardOpen = "true";
   } else {
-    root.style.removeProperty("--app-vh");
-    root.style.removeProperty("--app-vv-top");
     delete root.dataset.keyboardOpen;
     if (env.scrollY() !== 0) env.scrollTo(0, 0);
   }
@@ -49,7 +51,12 @@ export function syncVisualViewport(env: VisualViewportEnv): void {
 export function subscribeVisualViewport(env: VisualViewportEnv): () => void {
   const { viewport, root } = env;
   if (!viewport) return () => {};
-  const sync = () => syncVisualViewport(env);
+  let baselineHeight = Math.max(env.innerHeight(), viewport.height);
+  const sync = () => {
+    const currentMax = Math.max(env.innerHeight(), viewport.height);
+    if (currentMax > baselineHeight) baselineHeight = currentMax;
+    syncVisualViewport(env, baselineHeight);
+  };
   viewport.addEventListener("resize", sync);
   viewport.addEventListener("scroll", sync);
   sync();

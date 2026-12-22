@@ -37,13 +37,14 @@ function fakeViewport(height: number, offsetTop = 0) {
 function env(
   viewport: ReturnType<typeof fakeViewport>,
   scrollY = 0,
+  innerHeight = 844,
 ): VisualViewportEnv & { scrolls: [number, number][] } {
   const root = document.createElement("html");
   const scrolls: [number, number][] = [];
   return {
     viewport: viewport as unknown as VisualViewportEnv["viewport"],
     root,
-    innerHeight: () => 844,
+    innerHeight: () => innerHeight,
     scrollY: () => scrollY,
     scrollTo: (x, y) => scrolls.push([x, y]),
     scrolls,
@@ -51,17 +52,18 @@ function env(
 }
 
 describe("syncVisualViewport", () => {
-  it("does nothing while the visible height matches the layout viewport", () => {
-    const e = env(fakeViewport(844));
+  it("always mirrors height and offsetTop while keeping keyboardOpen unset at full height", () => {
+    const e = env(fakeViewport(844, 0));
     syncVisualViewport(e);
-    expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
-    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("844px");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("0px");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
   it("ignores a small gap such as the URL bar settling", () => {
     const e = env(fakeViewport(780));
     syncVisualViewport(e);
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("780px");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
@@ -74,15 +76,34 @@ describe("syncVisualViewport", () => {
     expect(e.scrolls).toEqual([]);
   });
 
-  it("clears both and resets leftover document scroll when the keyboard closes", () => {
+  it("detects keyboard open via baselineHeight even when innerHeight shrinks with visualViewport", () => {
+    const viewport = fakeViewport(844, 0);
+    let inner = 844;
+    const root = document.createElement("html");
+    const stop = subscribeVisualViewport({
+      viewport: viewport as unknown as VisualViewportEnv["viewport"],
+      root,
+      innerHeight: () => inner,
+      scrollY: () => 0,
+      scrollTo: () => {},
+    });
+    inner = 500;
+    viewport.height = 500;
+    viewport.fire("resize");
+    expect(root.dataset.keyboardOpen).toBe("true");
+    expect(root.style.getPropertyValue("--app-vh")).toBe("500px");
+    stop();
+  });
+
+  it("clears keyboardOpen and resets leftover document scroll when the keyboard closes", () => {
     const viewport = fakeViewport(500, 32);
     const e = env(viewport, 32);
-    syncVisualViewport(e);
+    syncVisualViewport(e, 844);
     viewport.height = 844;
     viewport.offsetTop = 0;
-    syncVisualViewport(e);
-    expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
-    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
+    syncVisualViewport(e, 844);
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("844px");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("0px");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
     expect(e.scrolls).toEqual([[0, 0]]);
   });
