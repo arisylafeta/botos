@@ -58,13 +58,22 @@ const BASIS_WORDS: Record<WhatIfLayerId, string> = {
   approvals: "Rule",
 };
 
-/** The page each control's setting is on, as the sidebar names it. */
-const PAGE_WORDS: Record<NonNullable<WhatIfLayer["page"]>, string> = {
-  "/admin/plugins": "Open Apps",
-  "/admin/permissions": "Open Permissions",
-  "/admin/computers": "Open Computers",
-  "/admin/boundaries": "Open Boundaries",
-  "/admin/approvals": "Open Approvals",
+/** The page each control's setting is on, mapped to canonical routes. */
+const PAGE_LINKS: Record<
+  NonNullable<WhatIfLayer["page"]>,
+  { label: string; to: string }
+> = {
+  "/admin/plugins": { label: "Open Connections", to: "/connections" },
+  "/admin/permissions": {
+    label: "Open Permissions",
+    to: "/settings/permissions",
+  },
+  "/admin/computers": { label: "Open Computer", to: "/settings/computer" },
+  "/admin/boundaries": {
+    label: "Open Boundaries",
+    to: "/settings/boundaries",
+  },
+  "/admin/approvals": { label: "Open Approvals", to: "/settings/approvals" },
 };
 
 type PillTone = React.ComponentProps<typeof StatusPill>["tone"];
@@ -199,8 +208,8 @@ function LayerRow({ layer }: { layer: WhatIfLayer }) {
             </span>
           ) : null}
           {layer.page ? (
-            <Link className={LINK} to={layer.page}>
-              {PAGE_WORDS[layer.page]}
+            <Link className={LINK} to={PAGE_LINKS[layer.page].to}>
+              {PAGE_LINKS[layer.page].label}
             </Link>
           ) : null}
         </div>

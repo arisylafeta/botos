@@ -31,7 +31,7 @@ import {
 } from "@/components/plugins/brokered-account-row";
 import type { BrokerField } from "@/lib/plugins/mutations";
 import { Route as ConnectedAccountRoute } from "@/routes/_authed/_app/connections.$key";
-import { Route as AdminAppRoute } from "@/routes/_authed/admin/plugins/$key";
+import { Route as AdminAppRoute } from "@/routes/_authed/_app/connections.$key";
 import { type AppsFixture, answerAppsApi, type TodayServer } from "./apps-api";
 import {
   APP_ACCESS_REQUESTS_PATH,

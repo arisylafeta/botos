@@ -18,7 +18,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { appKeys } from "@/lib/apps/queries";
-import { Route as BotAppRoute } from "@/routes/_authed/admin/plugins/$key_.bots.$agentId";
+import { Route as BotAppRoute } from "@/routes/_authed/_app/connections.$key_.bots.$agentId";
 import { type AppsFixture, seedAppReads, type TodayServer } from "./apps-api";
 import { answerBotsList } from "./bots-api";
 

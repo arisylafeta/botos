@@ -19,10 +19,14 @@ test("provides the generated sign-in and chat routes", () => {
   );
 });
 
-test("provides the protected credential administration route", () => {
-  expect(router.routesByPath["/admin/credentials"]?.fullPath).toBe(
-    "/admin/credentials",
+test("provides the unified vault and settings routes", () => {
+  expect(router.routesByPath["/settings/vault"]?.fullPath).toBe(
+    "/settings/vault",
   );
+  expect(router.routesByPath["/settings/models"]?.fullPath).toBe(
+    "/settings/models",
+  );
+  expect(router.routesByPath["/admin/$"]?.fullPath).toBe("/admin/$");
 });
 
 test("splits route components without splitting loaders or providers", () => {
@@ -33,9 +37,9 @@ test("splits route components without splitting loaders or providers", () => {
   expect(
     selectedRouteSplitBehavior({ routeId: "/_authed/_app/channel/$channelId" }),
   ).toEqual([["component"]]);
-  expect(selectedRouteSplitBehavior({ routeId: "/admin/credentials" })).toEqual(
-    [["component"]],
-  );
+  expect(
+    selectedRouteSplitBehavior({ routeId: "/settings/vault" }),
+  ).toEqual([["component"]]);
   expect(
     selectedRouteSplitBehavior({ routeId: "/settings/connected-accounts/" }),
   ).toEqual([["component"]]);
@@ -71,9 +75,9 @@ test("uses explicit manual chunks for route components", () => {
   ).toBe("route-home");
   expect(
     selectOpenBotManualChunk(
-      "/repo/app/src/routes/_authed/admin/credentials.tsx?tsr-split=component",
+      "/repo/app/src/routes/_authed/settings/vault.tsx?tsr-split=component",
     ),
-  ).toBe("route-admin");
+  ).toBe("route-settings");
   expect(
     selectOpenBotManualChunk(
       "/repo/app/src/routes/_authed/settings/connected-accounts/index.tsx?tsr-split=component",

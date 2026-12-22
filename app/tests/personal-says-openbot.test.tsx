@@ -22,7 +22,7 @@ import {
   brokeredReach,
 } from "@/lib/plugins/provider-vocabulary";
 import { pluginKeys } from "@/lib/plugins/queries";
-import { Route as ActivityRoute } from "@/routes/_authed/settings/_personal/activity";
+import { Route as ActivityRoute } from "@/routes/_authed/settings/activity";
 import { type AppsFixture, seedAppReads, type TodayServer } from "./apps-api";
 import { seedAuditPage } from "./seed-audit-page";
 import { settleReactWork } from "./settle-react-work";

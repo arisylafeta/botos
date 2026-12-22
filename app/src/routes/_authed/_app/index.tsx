@@ -3,7 +3,6 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   Link,
-  redirect,
   useNavigate,
   useRouter,
   useSearch,
@@ -56,7 +55,6 @@ import {
 } from "@/lib/models/queries";
 import { useDraftModel } from "@/lib/models/run-model";
 import { newId } from "@/lib/new-id";
-import { takeInvitationLink } from "@/lib/organizations/invitation-link";
 import { useAnyBotSkillCommands } from "@/lib/plugins/skill-commands";
 import { routineDoes } from "@/lib/routines/merged";
 import {
@@ -96,18 +94,6 @@ export const Route = createFileRoute("/_authed/_app/")({
    * box: nothing is sent until the person sends it.
    */
   validateSearch: z.object({ ask: z.string().max(2000).optional() }),
-  beforeLoad: () => {
-    /*
-     * Somebody who opened an invitation's link before signing in lands here once they have, and
-     * is handed on to the invitation they came for (lib/organizations/invitation-link.ts).
-     */
-    const invitationId = takeInvitationLink();
-    if (invitationId)
-      throw redirect({
-        to: "/invitations/$invitationId",
-        params: { invitationId },
-      });
-  },
   component: RouteComponent,
 });
 
@@ -198,7 +184,7 @@ function RouteComponent() {
         sayModelNotUsed(bot, why, () => {
           void router.navigate({
             params: { agentId: bot.id },
-            to: "/bots/$agentId/agents",
+            to: "/bots/$agentId/setup",
           });
         }),
     };

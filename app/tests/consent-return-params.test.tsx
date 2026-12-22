@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Route as ConnectedAccountRoute } from "@/routes/_authed/_app/connections.$key";
-import { Route as AdminAppRoute } from "@/routes/_authed/admin/plugins/$key";
+import { Route as AdminAppRoute } from "@/routes/_authed/_app/connections.$key";
 import { ME_PATH } from "./accounts-api";
 import { type AppsFixture, answerAppsApi, type TodayServer } from "./apps-api";
 import {

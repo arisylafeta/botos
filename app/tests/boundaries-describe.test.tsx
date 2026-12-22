@@ -20,9 +20,9 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PolicyTranslation } from "@/lib/computers/policy-translate";
 import type { ActionPolicy } from "@/lib/computers/queries";
-import { Route as BoundariesRoute } from "@/routes/_authed/admin/boundaries";
-import { Route as RuleRoute } from "@/routes/_authed/admin/boundaries_.$index";
-import { Route as NewRuleRoute } from "@/routes/_authed/admin/boundaries_.new";
+import { Route as BoundariesRoute } from "@/routes/_authed/settings/boundaries";
+import { Route as RuleRoute } from "@/routes/_authed/settings/boundaries_.$index";
+import { Route as NewRuleRoute } from "@/routes/_authed/settings/boundaries_.new";
 import { answerBotsList } from "./bots-api";
 
 /**

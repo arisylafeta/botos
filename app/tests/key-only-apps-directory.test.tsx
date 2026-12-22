@@ -10,7 +10,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { Route as ComposioRoute } from "@/routes/_authed/admin/plugins/composio";
+import { Route as ComposioRoute } from "@/routes/_authed/_app/connections.browse.composio";
 import { answerAppsApi, type TodayDirectoryApp } from "./apps-api";
 import captured from "./fixtures/composio-key-apps.json";
 

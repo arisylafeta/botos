@@ -102,12 +102,10 @@ export function MobileTabBar() {
 
   if (!visible) return null;
 
-  // What the menu opens: the conversations and the menu in the app, a section list elsewhere.
-  const section = pathname.startsWith("/admin")
-    ? { short: "Admin", label: "Admin sections" }
-    : pathname.startsWith("/settings")
-      ? { short: "Settings", label: "Settings sections" }
-      : { short: "Menu", label: "Conversations and menu" };
+  // What the menu opens: the conversations and the menu in the app, settings sections in Settings.
+  const section = pathname.startsWith("/settings")
+    ? { short: "Settings", label: "Settings sections" }
+    : { short: "Menu", label: "Conversations and menu" };
 
   const tabs: Tab[] = [
     {

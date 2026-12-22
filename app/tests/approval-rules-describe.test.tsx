@@ -28,7 +28,7 @@ import type {
 } from "@/lib/approval-rules/queries";
 import type { ApprovalRuleTranslation } from "@/lib/approval-rules/translate";
 import type { ApprovalRuleInput } from "@/lib/approvals";
-import { Route as DescribeRoute } from "@/routes/_authed/admin/approvals_.describe";
+import { Route as DescribeRoute } from "@/routes/_authed/settings/approvals_.describe";
 import { answerBotsList } from "./bots-api";
 
 /**

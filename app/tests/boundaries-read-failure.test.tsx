@@ -16,7 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render } from "@testing-library/react";
 import type { ComponentType } from "react";
-import { Route as BoundariesRoute } from "@/routes/_authed/admin/boundaries";
+import { Route as BoundariesRoute } from "@/routes/_authed/settings/boundaries";
 
 /**
  * Boundaries is drawn from one read, the API's `getBoundaries`. When that read fails the page

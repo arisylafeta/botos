@@ -168,7 +168,7 @@ export function BoundariesNotSetUp() {
     <PageEmpty
       action={
         <Button
-          render={(props) => <Link {...props} to="/admin/computers" />}
+          render={(props) => <Link {...props} to="/settings/computer" />}
           size="sm"
           variant="secondary"
         >

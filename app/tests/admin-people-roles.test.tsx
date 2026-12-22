@@ -22,7 +22,7 @@ import {
   setCurrentOrganization,
 } from "@/lib/organizations/current";
 import { queryClient } from "@/query-client";
-import { Route } from "@/routes/_authed/admin/people";
+import { Route } from "@/routes/_authed/settings/people";
 import { ME_PATH, meResponse, PEOPLE_PATH, personBody } from "./accounts-api";
 import { settleReactWork } from "./settle-react-work";
 

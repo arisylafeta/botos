@@ -7,12 +7,9 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import { SegmentedTabs } from "@/components/liquid";
-import { AiModelSection } from "@/components/settings/ai-connection";
 import { NameRow } from "@/components/settings/profile";
 import { StandingInstructionsRow } from "@/components/settings/standing-instructions";
-import { StarOnGitHubSection } from "@/components/settings/star-on-github";
 import { ThemePackPicker } from "@/components/settings/theme-studio";
-import { UsageDataSection } from "@/components/settings/usage-data";
 import { useTheme } from "@/components/theme-provider";
 import {
   Item,
@@ -62,10 +59,6 @@ function RouteComponent() {
           <StandingInstructionsRow />
         </PageRows>
       </PageSection>
-      {/* Only in Supabots Desktop, which holds the AI connection and changes it in its own window. */}
-      <AiModelSection />
-      {/* Only in Supabots Desktop, which sends usage data and keeps this choice. */}
-      <UsageDataSection />
       <PageSection title="Appearance">
         <PageRows>
           {/*
@@ -133,8 +126,6 @@ function RouteComponent() {
           ))}
         </PageRows>
       </PageSection>
-      {/* Last: Supabots itself rather than this person's Supabots. Gone when the deployment says so. */}
-      <StarOnGitHubSection />
     </PageShell>
   );
 }

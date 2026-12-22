@@ -44,7 +44,6 @@ import type { ResponsibilityRecord } from "@/lib/responsibilities";
 import { orderTasks } from "@/lib/tasks/groups";
 import type { BotTask } from "@/lib/tasks/queries";
 import { queryClient } from "@/query-client";
-import { proposalStatusWord, runTitle } from "@/routes/_authed/admin/learning";
 import { settleReactWork } from "./settle-react-work";
 
 /*
@@ -309,17 +308,6 @@ test("a Learning run or proposal in a status the app doesn't know says nothing a
   expect(latestRunLine({ status: "succeeded", failure: null })).toBe(
     "Latest run finished.",
   );
-  const title = runTitle({
-    status: unknown("paused"),
-    triggerSource: "manual",
-  });
-  saysWhole(title);
-  expect(title).toBe("Manual");
-  expect(runTitle({ status: "queued", triggerSource: "automatic" })).toBe(
-    "Queued · Automatic",
-  );
-  expect(proposalStatusWord("archived")).toBeNull();
-  expect(proposalStatusWord("approved")).toBe("Published");
   expect(decidedNote("archived", false, "Published.")).toBeNull();
   expect(decidedNote("approved", false, "Published.")).toBe("Published.");
   expect(decidedNote("rejected", true, "Published.")).toBe(

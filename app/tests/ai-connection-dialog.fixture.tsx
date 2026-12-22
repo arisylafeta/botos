@@ -15,7 +15,6 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { setCurrentOrganization } from "@/lib/organizations/current";
 import { queryClient } from "@/query-client";
-import { Route as ApiKeysRoute } from "@/routes/_authed/settings/api-keys";
 import { Route as GeneralRoute } from "@/routes/_authed/settings/index";
 
 /**
@@ -54,7 +53,6 @@ const router = createRouter({
   routeTree: rootRoute.addChildren([
     settingsRoute.addChildren([
       settings("/settings", component(GeneralRoute)),
-      settings("/settings/api-keys", component(ApiKeysRoute)),
     ]),
     createRoute({
       getParentRoute: () => rootRoute,

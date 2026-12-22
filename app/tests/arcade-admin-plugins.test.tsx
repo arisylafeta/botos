@@ -37,7 +37,7 @@ test("no sentence names either broker", () => {
     expect(everythingSaid(provider)).not.toMatch(/composio|arcade/i);
   }
   expect(managePaths("team").brokerDirectory("arcade").to).toBe(
-    "/admin/plugins/arcade",
+    "/connections/browse/arcade",
   );
   expect(fromDirectory({ source: "directory" })).toBe(true);
 });
@@ -104,10 +104,10 @@ test("a configured deployment links to its own directory, whichever provider it 
 
 test("each provider's directory path is its own route", () => {
   expect(managePaths("team").brokerDirectory("composio").to).toBe(
-    "/admin/plugins/composio",
+    "/connections/browse/composio",
   );
   expect(managePaths("team").brokerDirectory("arcade").to).toBe(
-    "/admin/plugins/arcade",
+    "/connections/browse/arcade",
   );
 });
 

@@ -26,7 +26,7 @@ import {
 } from "@/components/audit/audit-cells";
 import type { GuidanceReading } from "@/lib/reviewer-guidance/check";
 import type { GuidanceBacktest } from "@/lib/reviewer-guidance/queries";
-import { Route as GuidanceRoute } from "@/routes/_authed/admin/approvals_.guidance";
+import { Route as GuidanceRoute } from "@/routes/_authed/settings/approvals_.guidance";
 import { answerBotsList } from "./bots-api";
 
 /**

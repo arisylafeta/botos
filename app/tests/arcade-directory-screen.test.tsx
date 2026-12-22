@@ -10,7 +10,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { Route as ArcadeRoute } from "@/routes/_authed/admin/plugins/arcade";
+import { Route as ArcadeRoute } from "@/routes/_authed/_app/connections.browse.arcade";
 import {
   APP_SETUP_PATH,
   answerAppsApi,

@@ -19,8 +19,8 @@ import {
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { appKeys } from "@/lib/apps/queries";
 import { Route as ConnectedAccountRoute } from "@/routes/_authed/_app/connections.$key";
-import { Route as AdminAppRoute } from "@/routes/_authed/admin/plugins/$key";
-import { Route as AdminToolRoute } from "@/routes/_authed/admin/plugins/$key_.tools.$tool";
+import { Route as AdminAppRoute } from "@/routes/_authed/_app/connections.$key";
+import { Route as AdminToolRoute } from "@/routes/_authed/_app/connections.$key_.tools.$tool";
 import { seedAppReads } from "./apps-api";
 import { answerBotsList } from "./bots-api";
 

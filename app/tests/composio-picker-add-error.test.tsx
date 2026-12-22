@@ -18,7 +18,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route as ComposioRoute } from "@/routes/_authed/admin/plugins/composio";
+import { Route as ComposioRoute } from "@/routes/_authed/_app/connections.browse.composio";
 import { APPS_PATH, answerAppsApi, appBody } from "./apps-api";
 
 /**
