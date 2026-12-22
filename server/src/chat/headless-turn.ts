@@ -34,7 +34,7 @@ import {
   type TurnRunner,
 } from "@openbot/toolkit/turn-types";
 import { toAgUiMessages } from "./pause-tools";
-import { runChannelTurn } from "./runner";
+import { type ChatRunnerDeps, runChannelTurn } from "./runner";
 import { type ChatStore, RunAlreadyActiveError } from "./store";
 import type { StreamBus } from "./stream-bus";
 import type { ChannelMessagePart, ChannelRunRecord, RunContext } from "./types";
@@ -99,6 +99,8 @@ export type ChatTurnRunnerOptions = {
   ) => Promise<void>;
   /** Optional override for tests to inspect the exact `RunContext` handed to `runChannelTurn`. */
   runTurnFn?: typeof runChannelTurn;
+  /** Optional fire-and-forget hook invoked after each turn persists and finishes. */
+  onTurnComplete?: ChatRunnerDeps["onTurnComplete"];
   generateId?: () => string;
 };
 
@@ -791,6 +793,9 @@ export function createChatTurnRunner(
           store,
           streamBus,
           ...(heartbeatIntervalMs !== undefined ? { heartbeatIntervalMs } : {}),
+          ...(options.onTurnComplete
+            ? { onTurnComplete: options.onTurnComplete }
+            : {}),
           generateId,
           resolveExecution: async ({ signal: runSignal }) => ({
             kind: "ag_ui_events" as const,

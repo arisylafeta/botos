@@ -179,6 +179,7 @@ import {
   resolveModelApiKey,
   resolveVaultProviderApiKey,
 } from "./credentials";
+import { createBotAvatarSeedResolver } from "./agents/avatar-png";
 import { botImageSettingsOf } from "./agents/image-settings";
 import { applyMigrations } from "./db/apply-migrations";
 import { createDatabase } from "./db/client";
@@ -203,6 +204,12 @@ import { createDeliveryScopes } from "./delivery/scope";
 import { createDeliveryStore } from "./delivery/store";
 import type { DeliveryScope } from "./delivery/types";
 import { DeliveryRefusedError } from "./delivery/types";
+import {
+  buildTurnPushPayload,
+  createWebPushService,
+  createWebPushStore,
+  readWebPushConfig,
+} from "./delivery/web-push";
 import { currentEdition, editionHasMemory, setEdition } from "./edition";
 import {
   createHostAccessBroker,
@@ -1389,6 +1396,42 @@ const responsibilityBindings = createResponsibilityBindingStore(database, {
   encryptionKey: config.keyEncryptionKey,
 });
 const deliveryStore = createDeliveryStore(database);
+const avatarSigningSecret = config.auth?.secret ?? config.keyEncryptionKey;
+const webPushService = createWebPushService({
+  config: readWebPushConfig(process.env),
+  store: createWebPushStore(database),
+  avatarSecret: avatarSigningSecret,
+});
+const notifyPushForTurn = ({
+  ctx,
+  status,
+  assistantText,
+}: {
+  ctx: Parameters<typeof buildTurnPushPayload>[0]["ctx"];
+  status: Parameters<typeof buildTurnPushPayload>[0]["status"];
+  assistantText: string;
+}) => {
+  if (!webPushService.enabled || !ctx.actorUserId) return;
+  const userId = ctx.actorUserId;
+  void (async () => {
+    const [botRow] = await database
+      .select({ name: agents.name })
+      .from(agents)
+      .where(eq(agents.id, ctx.agentId))
+      .limit(1);
+    const payload = buildTurnPushPayload({
+      ctx,
+      status,
+      botName: botRow?.name ?? "Supabots",
+      assistantText,
+      secret: avatarSigningSecret,
+    });
+    if (!payload) return;
+    await webPushService.notifyUser(userId, payload);
+  })().catch(() => {
+    // Never fail or delay a chat or routine turn on push delivery errors.
+  });
+};
 
 /*
  * Event triggers. Every kind authenticates with its vendor's own scheme and then goes through the
@@ -2215,6 +2258,7 @@ const routineRunner = createRoutineRunner({
     streamBus: chatStreamBus,
     workerId: chatWorkerId,
     contextKind: "routine",
+    onTurnComplete: notifyPushForTurn,
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
@@ -2874,6 +2918,7 @@ const wakeUpRunner = createWakeUpRunner({
     streamBus: chatStreamBus,
     workerId: chatWorkerId,
     contextKind: "routine",
+    onTurnComplete: notifyPushForTurn,
     prepareRunInput: prepareProductRunInput,
     onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
@@ -3576,6 +3621,7 @@ const app = createApp(
         runner: {
           store: chatStore,
           streamBus: chatStreamBus,
+          onTurnComplete: notifyPushForTurn,
           resolveExecution: async ({ ctx, runId, messages, signal }) => {
             if (!ctx.actorUserId) {
               throw new Error("A chat run requires an actorUserId.");
@@ -3904,6 +3950,17 @@ const app = createApp(
       profiles: agentProfileStore,
       tasks: taskRunner,
       auditStore: bootAuditStore,
+    },
+    botAvatar: {
+      resolveAvatarSeed: createBotAvatarSeedResolver(database),
+    },
+    webPush: {
+      service: webPushService,
+      findFirstBot: async (actor) => {
+        const bots = await agentProfileStore.list(actor);
+        const first = bots[0];
+        return first ? { id: first.id, name: first.name } : null;
+      },
     },
     models: modelCatalogue,
     modelChoices,

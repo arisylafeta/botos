@@ -59,6 +59,9 @@ export function replyNotice(
   return {
     title: name ? `${name} replied` : "Your Bot replied",
     body,
+    ...(agentId
+      ? { icon: `/api/bots/${encodeURIComponent(agentId)}/avatar.png` }
+      : {}),
     tag: conversationTag(activity.channelId),
     path: `/channel/${encodeURIComponent(activity.channelId)}`,
   };
