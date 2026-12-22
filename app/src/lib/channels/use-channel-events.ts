@@ -12,7 +12,6 @@ import {
 } from "@/lib/notifications/reply-notice";
 import { apiSocketPath, socketUrl as buildSocketUrl } from "@/lib/socket-url";
 import { type BotTask, taskKeys } from "@/lib/tasks/queries";
-import { type BotLine, botSaidOffTheList } from "./said-off-the-list";
 import {
   type AgentChannel,
   type ChannelPage,
@@ -20,6 +19,7 @@ import {
   type ChannelWork,
   channelKeys,
 } from "./queries";
+import { type BotLine, botSaidOffTheList } from "./said-off-the-list";
 
 /**
  * Keep the roster live.
@@ -87,6 +87,8 @@ export function parseChannelSocketMessage(
 export type ChannelActivityEvent = {
   channelId: string;
   lastMessage: string | null;
+  /** The roster's one-line preview of it, from a server that writes one. Else `lastMessage` stands in. */
+  lastMessagePreview?: string | null;
   lastMessageAt: string | null;
   lastMessageAgentId: string | null;
   /**
@@ -247,7 +249,12 @@ export function applyChannelEvent(
 
   // Preserve object identity for unchanged rows so memoized rows do not re-render.
   const next = page.channels.slice();
-  next[index] = { ...previous, ...activity };
+  // A preview the server wrote for the previous message must not outlive it.
+  next[index] = {
+    ...previous,
+    ...activity,
+    lastMessagePreview: activity.lastMessagePreview ?? activity.lastMessage,
+  };
   next.sort(byRecency);
 
   // An event that changes nothing visible, a duplicate, or a report the server ignored as stale,

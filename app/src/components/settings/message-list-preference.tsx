@@ -89,7 +89,7 @@ export function MessageListPreference() {
             <ChannelItemContent
               participantIds={["message-list-preview"]}
               name="General Assistant"
-              title="Plan next week"
+              preview="Here's the plan for next week."
               lastMessageAt="2h"
               emphasis={emphasis}
             />

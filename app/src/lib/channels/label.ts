@@ -38,3 +38,38 @@ export function conversationTitle(channel: {
 }): string {
   return (channel.summary || untitledLine(channel) || "").trim();
 }
+
+/**
+ * What a group is called in the sidebar and its header: the name a person gave it, else its Bots'
+ * names, which is what the server's `name` already is for a group.
+ *
+ * A server that sends `title` is taken at its word, so an unnamed group reads as its Bots rather
+ * than as a summary somebody never chose. One that predates `title` keeps a chosen name in
+ * `summary`, so that is read instead.
+ */
+export function groupName(channel: {
+  name: string;
+  title?: string | null;
+  summary?: string | null;
+}): string {
+  return chosenGroupName(channel) || channel.name;
+}
+
+/** The name a person gave a group, or empty while it is named for its Bots. See {@link groupName}. */
+export function chosenGroupName(channel: {
+  title?: string | null;
+  summary?: string | null;
+}): string {
+  const chosen =
+    channel.title !== undefined ? channel.title : (channel.summary ?? null);
+  return chosen?.trim() ?? "";
+}
+
+/** The roster's second line: the last thing said, as one line, or null when nothing has been. */
+export function lastMessagePreviewOf(channel: {
+  lastMessagePreview?: string | null;
+  lastMessage?: string | null;
+}): string | null {
+  const text = channel.lastMessagePreview ?? channel.lastMessage ?? null;
+  return text?.replace(/\s+/g, " ").trim() || null;
+}
