@@ -20,23 +20,30 @@ import {
 import { setChannelPinnedMutationOptions } from "@/lib/channels/mutations";
 import { useHiddenChannels } from "@/lib/settings/hidden-channels";
 import type { MessageListEmphasis } from "@/lib/settings/message-list";
-import { useTypedReveal } from "@/lib/typed-reveal";
 import { ChannelItemContent } from "./channel-item-content";
 
+/** The row look shared by every roster row, conversation or not-yet-started Bot. */
+export const ROSTER_ROW_CLASS =
+  "flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 outline-none transition-[background-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant";
+
+/** The open row: a quiet tonal pill with a specular top edge, no loud border. */
+export const ROSTER_ROW_SELECTED_CLASS = "liquid-chat-selected";
+
 /**
- * Memoized roster row. `use-channel-events` preserves unchanged row identity, and
- * `content-visibility` keeps off-screen rows cheap without virtualization.
+ * Memoized roster row: one Bot's conversation, or a group. `use-channel-events` preserves unchanged
+ * row identity, and `content-visibility` keeps off-screen rows cheap without virtualization.
  *
- * Right-click opens Pin, Rename and Delete. Rename is offered only to the person who started the
- * conversation, which is who the server lets rename it. Deleting is confirmed in a dialog that
- * names the channel, because the row it was invoked on is one of several identical-looking rows.
+ * Right-click opens Pin, Hide, Rename (groups only) and Delete. Rename is offered only to the person
+ * who started the group, which is who the server lets rename it; a Bot's conversation is named by
+ * its Bot. Deleting is confirmed in a dialog that names the channel.
  */
 export const Channel = memo(function Channel({
   channelId,
   participantIds,
   name,
-  summary,
-  untitled,
+  preview,
+  title,
+  chosenName,
   lastMessageAt,
   pinned,
   canRename,
@@ -46,11 +53,14 @@ export const Channel = memo(function Channel({
 }: {
   channelId: string;
   participantIds: string[];
+  /** The Bot's name, or the group's. */
   name: string;
-  /** What the conversation is about, once named. The channel name only says which Bot it is. */
-  summary?: string;
-  /** Used as the thread title until the conversation has been named. See `untitledLine`. */
-  untitled?: string;
+  /** The last message as one line, or null when nothing has been said. */
+  preview: string | null;
+  /** What the delete dialog calls it. */
+  title: string;
+  /** A group's chosen name, to rename from; empty while it is named for its Bots. */
+  chosenName?: string;
   lastMessageAt?: string;
   pinned: boolean;
   /** Whether this person started the conversation, and so may rename it. The server's answer. */
@@ -68,9 +78,7 @@ export const Channel = memo(function Channel({
     select: (params) =>
       (params as { channelId?: string }).channelId === channelId,
   });
-  /* Types in only on arrival; an already-named row draws it outright. */
-  const revealed = useTypedReveal(summary);
-  const threadTitle = revealed.text || untitled || "New conversation";
+  const isGroup = participantIds.length > 1;
   const setPinned = useMutation(setChannelPinnedMutationOptions(queryClient));
   const { isHidden, setHidden } = useHiddenChannels();
   const hidden = isHidden(channelId);
@@ -92,29 +100,20 @@ export const Channel = memo(function Channel({
         <ContextMenuTrigger>
           <Link
             // Two or more Bots is a group conversation, which has its own shared transcript.
-            to={
-              participantIds.length > 1
-                ? "/group/$channelId"
-                : "/channel/$channelId"
-            }
+            to={isGroup ? "/group/$channelId" : "/channel/$channelId"}
             params={{ channelId }}
-            className="flex w-full flex-row items-center gap-2 rounded-[12px] px-2.5 py-2 outline-none transition-[background-color,box-shadow] duration-fast ease-out [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:bg-surface-pressed active:duration-instant"
-            activeProps={{
-              className:
-                "bg-sidebar-accent hover:bg-sidebar-accent dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]",
-            }}
+            className={ROSTER_ROW_CLASS}
+            activeProps={{ className: ROSTER_ROW_SELECTED_CLASS }}
           >
             <ChannelItemContent
               participantIds={participantIds}
               name={name}
-              title={summary || untitled || "New conversation"}
-              displayedTitle={threadTitle}
+              preview={preview}
               lastMessageAt={lastMessageAt}
               emphasis={emphasis}
               busy={busy}
               unread={unread}
               pinned={pinned}
-              revealing={revealed.typing}
             />
           </Link>
         </ContextMenuTrigger>
@@ -135,10 +134,10 @@ export const Channel = memo(function Channel({
             {hidden ? <IconEye /> : <IconEyeOff />}
             {hidden ? "Show in sidebar" : "Hide from sidebar"}
           </ContextMenuItem>
-          {canRename ? (
+          {isGroup && canRename ? (
             <ContextMenuItem onClick={() => setRenaming(true)}>
               <IconPencil />
-              Rename conversation…
+              Rename group…
             </ContextMenuItem>
           ) : null}
           <ContextMenuItem
@@ -155,19 +154,22 @@ export const Channel = memo(function Channel({
           {pinProblem}
         </p>
       ) : null}
-      <RenameConversationDialog
-        channelId={channelId}
-        onOpenChange={setRenaming}
-        open={renaming}
-        title={summary || untitled || ""}
-      />
+      {isGroup ? (
+        <RenameConversationDialog
+          channelId={channelId}
+          kind="group"
+          onOpenChange={setRenaming}
+          open={renaming}
+          title={chosenName ?? ""}
+        />
+      ) : null}
       <DeleteConversationDialog
         channelId={channelId}
         // Away first when this row's channel is the one on screen.
         leave={isOpen ? () => navigate({ to: "/" }) : undefined}
         onOpenChange={setConfirming}
         open={confirming}
-        title={summary || untitled || ""}
+        title={title}
       />
     </>
   );

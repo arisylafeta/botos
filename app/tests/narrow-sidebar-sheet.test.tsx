@@ -81,16 +81,21 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-function conversation(id: string, summary: string): ChannelSummary {
+/** Each Bot's one conversation; its row reads the Bot's name over the last message. */
+function conversation(
+  id: string,
+  agentId: string,
+  lastMessage: string,
+): ChannelSummary {
   return {
     id,
-    name: "Personal Assistant",
-    agentIds: ["assistant"],
+    name: `Bot ${agentId}`,
+    agentIds: [agentId],
     threadId: id,
     active: true,
     lastMessageAt: "2026-11-08T14:00:00Z",
-    summary,
-    lastMessage: null,
+    summary: null,
+    lastMessage,
     lastMessageAgentId: null,
     createdAt: "2026-11-08T13:00:00Z",
     pinned: false,
@@ -170,8 +175,8 @@ function renderNarrowApp(
     pages: [
       {
         channels: [
-          conversation("models", "AI Model and Agent Framework"),
-          conversation("hn", "Hacker News Top Stories"),
+          conversation("models", "assistant", "AI Model and Agent Framework"),
+          conversation("hn", "researcher", "Hacker News Top Stories"),
         ],
         nextCursor: null,
       },

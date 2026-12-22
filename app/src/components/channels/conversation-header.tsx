@@ -5,6 +5,16 @@ import { SecondaryGlassButton } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 /**
+ * THE PILL IS EXACTLY AS TALL AS THE ICON BUTTONS BESIDE IT. `GlassIconButton` is `size-8` (32px),
+ * so the pill is locked to `h-8` and nothing inside it may grow it: the avatar's box is capped at the
+ * pill's height and allowed to overflow, so a topper (a crown, a santa hat, a sprout) rises a little
+ * above the rim instead of making the whole pill taller than the buttons next to it.
+ */
+const HEADER_PILL_HEIGHT = "h-8 max-h-8 min-h-8";
+const HEADER_PILL_CONTENT =
+  "flex h-full min-w-0 items-center gap-2 overflow-visible [&>*:first-child]:max-h-8 [&>*:first-child]:overflow-visible";
+
+/**
  * The quiet row at the top of every conversation: who it is with on the left, its few controls on
  * the right. No rule under it. The transcript below fades out as it reaches this row (see
  * `.chat-fade-top` on the scroller), so the split is soft rather than a line across the panel.
@@ -54,16 +64,15 @@ export function ConversationHeader({
             aria-label={pillLabel}
             aria-pressed={pillPressed}
             className={cn(
-              "h-10 max-w-full pl-1.5! pr-3! font-medium text-sm",
+              HEADER_PILL_HEIGHT,
+              "max-w-full overflow-visible pl-1! pr-3! font-medium text-sm",
               onPillClick ? "group/pill" : "cursor-default",
             )}
             onClick={onPillClick}
             size="sm"
           >
-            <span className="flex min-w-0 items-center">
-              <span className="flex min-w-0 items-center gap-2">
-                {children}
-              </span>
+            <span className="flex h-full min-w-0 items-center overflow-visible">
+              <span className={HEADER_PILL_CONTENT}>{children}</span>
               {/*
                * THE CHEVRON ONLY SHOWS ONCE THE PILL IS REACHED FOR. At rest it takes no room, so the
                * pill's ends are balanced around the name; on hover or keyboard focus it opens
@@ -95,8 +104,13 @@ export function ConversationHeader({
             </span>
           </SecondaryGlassButton>
         ) : (
-          <div className="chat-glass flex h-10 min-w-0 max-w-full items-center justify-center gap-2 rounded-full pl-1.5 pr-3 backdrop-blur-md">
-            {children}
+          <div
+            className={cn(
+              HEADER_PILL_HEIGHT,
+              "chat-glass flex min-w-0 max-w-full items-center justify-center overflow-visible rounded-full pl-1 pr-3 backdrop-blur-md",
+            )}
+          >
+            <span className={HEADER_PILL_CONTENT}>{children}</span>
           </div>
         )
       ) : (

@@ -115,7 +115,8 @@ function conversation(organization: string) {
     active: true,
     lastMessageAt: "2026-11-08T14:00:00Z",
     summary: CONVERSATIONS[organization],
-    lastMessage: null,
+    // The roster's second line is the last message, so the conversation's words are said there.
+    lastMessage: CONVERSATIONS[organization],
     lastMessageBotId: null,
     work: [],
     createdAt: "2026-11-08T13:00:00Z",

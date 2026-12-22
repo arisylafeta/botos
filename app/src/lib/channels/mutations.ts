@@ -3,7 +3,6 @@ import {
   mutationOptions,
   type QueryClient,
 } from "@tanstack/react-query";
-import { botLifecycleKeys } from "@/lib/bot-lifecycle/queries";
 import {
   createConversation,
   deleteConversation,
@@ -13,6 +12,7 @@ import {
   updateConversation,
 } from "@/lib/api/generated/conversations/conversations";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
+import { botLifecycleKeys } from "@/lib/bot-lifecycle/queries";
 import { settingsKeys } from "@/lib/settings/queries";
 import {
   type AgentChannel,
@@ -142,6 +142,8 @@ export function renameChannelMutationOptions(queryClient: QueryClient) {
         queryClient.invalidateQueries({ queryKey: channelKeys.list() }),
         // A search found it by its old name, or would find it by its new one.
         queryClient.invalidateQueries({ queryKey: channelKeys.searches() }),
+        // The open conversation's header names it from its own read.
+        queryClient.invalidateQueries({ queryKey: channelKeys.details() }),
       ]),
   });
 }

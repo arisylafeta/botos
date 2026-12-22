@@ -31,7 +31,7 @@ function row(busy: boolean) {
         lastMessageAt="2m"
         name="Personal Assistant"
         participantIds={["bot-1"]}
-        title="Plan the trip"
+        preview="Plan the trip"
       />
     </QueryClientProvider>,
   );
@@ -47,4 +47,23 @@ test("once the Bot is done, the conversation shows its time again", () => {
   const view = row(false);
   expect(view.getByText("2m")).toBeTruthy();
   expect(view.queryByText("Working")).toBeNull();
+});
+
+test("the second line is the last message, or says nothing has been said yet", () => {
+  expect(row(false).getByText("Plan the trip")).toBeTruthy();
+  cleanup();
+  const client = new QueryClient();
+  client.setQueryData(agentListQueryOptions().queryKey, []);
+  const empty = render(
+    <QueryClientProvider client={client}>
+      <ChannelItemContent
+        emphasis="agent"
+        name="Personal Assistant"
+        participantIds={["bot-1"]}
+        preview={null}
+      />
+    </QueryClientProvider>,
+  );
+  expect(empty.getByText("No messages yet")).toBeTruthy();
+  expect(empty.getByText("Personal Assistant")).toBeTruthy();
 });

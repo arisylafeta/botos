@@ -23,15 +23,18 @@ const MAX_NAME_LENGTH = 60;
  *
  * A dialog, like Delete beside it in the same menu, so the row keeps its avatar, time and dots
  * while the name is typed. Enter saves, Escape or Cancel leaves the name as it was, and an empty
- * name gives the conversation back the name OpenBot chose for it.
+ * name gives the conversation back the name Supabots chose for it (a group, its Bots' names).
  */
 export function RenameConversationDialog({
   channelId,
   title,
   onOpenChange,
   open,
+  kind = "conversation",
 }: {
   channelId: string;
+  /** A group is named for its Bots until renamed; a conversation for what Supabots wrote. */
+  kind?: "conversation" | "group";
   /** What the row shows now, to edit from. Empty for a conversation with no name yet. */
   title: string;
   onOpenChange: (open: boolean) => void;
@@ -79,9 +82,13 @@ export function RenameConversationDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename conversation</DialogTitle>
+          <DialogTitle>
+            {kind === "group" ? "Rename group" : "Rename conversation"}
+          </DialogTitle>
           <DialogDescription>
-            Leave it empty to go back to the name Supabots chose.
+            {kind === "group"
+              ? "Leave it empty to name the group after its Bots."
+              : "Leave it empty to go back to the name Supabots chose."}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="mt-4">
@@ -106,7 +113,9 @@ export function RenameConversationDialog({
                 }}
                 // All of it selected, so typing replaces the name and an arrow key keeps it.
                 onFocus={(event) => event.currentTarget.select()}
-                placeholder="New conversation"
+                placeholder={
+                  kind === "group" ? "Name this group" : "New conversation"
+                }
                 value={draft}
               />
             </Field>

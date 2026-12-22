@@ -64,7 +64,7 @@ const SURFACES = {
       emphasis="agent"
       name={bot.name}
       participantIds={[bot.id]}
-      title="Multiplying 17 by 23"
+      preview="Multiplying 17 by 23"
     />
   ),
   "its page": (bot: Bot) => <BotProfileHeader agent={bot} />,

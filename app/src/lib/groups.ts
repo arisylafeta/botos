@@ -220,13 +220,34 @@ export function sendGroupMessageMutationOptions(
   });
 }
 
+/**
+ * What starting a group sends. `title` is the group's optional name; a server that does not read it
+ * yet ignores it, and the group is called by its Bots' names until it is renamed.
+ */
+export type CreateGroupRequest = {
+  botIds: string[];
+  group: true;
+  title?: string;
+};
+
 /** Start a group; the Bots answer in the order given. */
 export function createGroupMutationOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationFn: async (agentIds: string[]): Promise<AgentChannel> => {
+    mutationFn: async (
+      input: string[] | { agentIds: string[]; title?: string },
+    ): Promise<AgentChannel> => {
+      const { agentIds, title } = Array.isArray(input)
+        ? { agentIds: input, title: undefined }
+        : input;
+      const body: CreateGroupRequest = {
+        botIds: agentIds,
+        group: true,
+        // Unnamed groups are called by their Bots' names.
+        ...(title?.trim() ? { title: title.trim() } : {}),
+      };
       const made = await createConversation(
         organizationId(),
-        { botIds: agentIds, group: true },
+        body as Parameters<typeof createConversation>[1],
         once(),
         { fallback: "The group could not be started." },
       );

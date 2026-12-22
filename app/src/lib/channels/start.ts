@@ -1,4 +1,3 @@
-import type { Attachment } from "@/lib/chat/attachment-types";
 import {
   MutationObserver,
   useMutation,
@@ -7,6 +6,7 @@ import {
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { uploadHeldFiles } from "@/components/channels/composer/attachments";
 import { stashFirstMessage } from "@/components/channels/transcript-messages";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import {
   createGroupMutationOptions,
   sendGroupMessageMutationOptions,
@@ -184,12 +184,17 @@ export function useStartChannel() {
     text: string,
     /** The one Bot the first message is addressed to with `@`, or null for every Bot in turn. */
     agentId: string | null = null,
+    /** The group's name, if the person gave it one. Blank leaves it named for its Bots. */
+    title?: string,
   ) =>
     startGroupWith({
       agentIds,
       text,
       create: async (ids) => {
-        const channel = await createGroup.mutateAsync(ids);
+        const channel = await createGroup.mutateAsync({
+          agentIds: ids,
+          title: title?.trim() || undefined,
+        });
         queryClient.setQueryData(channelKeys.detail(channel.id), channel);
         return channel;
       },

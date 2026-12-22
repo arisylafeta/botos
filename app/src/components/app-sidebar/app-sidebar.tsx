@@ -23,7 +23,7 @@ import type * as React from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { SupabotsMark } from "@/components/brand/supabots-mark";
-import { ChannelAvatar } from "@/components/channels/avatar";
+import { NewGroupDialog } from "@/components/channels/new-group-dialog";
 import { BrandName } from "@/components/edition/brand-name";
 import {
   GlassIconButton,
@@ -59,9 +59,14 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
-import { untitledLine } from "@/lib/channels/label";
+import {
+  chosenGroupName,
+  conversationTitle,
+  groupName,
+  lastMessagePreviewOf,
+} from "@/lib/channels/label";
 import {
   type ChannelSummary,
   channelListQueryOptions,
@@ -94,7 +99,12 @@ import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { AccountMenu, accountMenuClassName } from "./account-label";
-import { Channel } from "./channel";
+import {
+  Channel,
+  ROSTER_ROW_CLASS,
+  ROSTER_ROW_SELECTED_CLASS,
+} from "./channel";
+import { ChannelItemContent } from "./channel-item-content";
 import { ChannelPagination } from "./channel-pagination";
 import { useSignOut } from "./use-sign-out";
 
@@ -197,6 +207,69 @@ export function isUnread(
   return channel.id !== openChannelId && hasUnseenActivity(channel);
 }
 
+/** A conversation with one Bot that is not a task's own: a candidate for that Bot's one thread. */
+export function isDirectChannel(channel: ChannelSummary): boolean {
+  return channel.agentIds.length === 1 && channel.task !== true;
+}
+
+/** When a conversation was last used, or made: what "most recent" means in the roster. */
+function activityOf(channel: ChannelSummary): string {
+  return channel.lastMessageAt ?? channel.createdAt;
+}
+
+/**
+ * Each Bot's one conversation, by Bot id: the most recently used of its direct conversations.
+ *
+ * A Bot has a single thread, the way a contact does in a messaging app. Somebody who talked to a Bot
+ * before that may have several; the newest stands for the Bot and the others leave the roster (they
+ * stay reachable from search). ISO-8601 strings compare correctly as strings.
+ */
+export function canonicalDirectChannels(
+  channels: readonly ChannelSummary[],
+): Map<string, ChannelSummary> {
+  const byBot = new Map<string, ChannelSummary>();
+  for (const channel of channels) {
+    if (!isDirectChannel(channel)) continue;
+    const agentId = channel.agentIds[0];
+    const held = byBot.get(agentId);
+    if (!held || activityOf(channel) > activityOf(held)) {
+      byBot.set(agentId, channel);
+    }
+  }
+  return byBot;
+}
+
+/** One Bot in the roster, with its conversation once it has one. */
+export type BotRosterEntry = {
+  agentId: string;
+  name: string;
+  channel?: ChannelSummary;
+};
+
+/**
+ * Every Bot once: those with a conversation first, most recently used first, then the Bots nobody
+ * has talked to yet, in the order the Bot list gives them. A conversation whose Bot is no longer
+ * listed (deleted, unshared) keeps its row under the name it had.
+ */
+export function botRoster(
+  bots: readonly { id: string; name: string }[],
+  channels: readonly ChannelSummary[],
+): BotRosterEntry[] {
+  const canonical = canonicalDirectChannels(channels);
+  const names = new Map(bots.map((bot) => [bot.id, bot.name]));
+  const talked = [...canonical.values()]
+    .sort((a, b) => activityOf(b).localeCompare(activityOf(a)))
+    .map((channel) => ({
+      agentId: channel.agentIds[0],
+      name: names.get(channel.agentIds[0]) ?? channel.name,
+      channel,
+    }));
+  const untalked = bots
+    .filter((bot) => !canonical.has(bot.id))
+    .map((bot) => ({ agentId: bot.id, name: bot.name }));
+  return [...talked, ...untalked];
+}
+
 function ChannelSectionMenu({
   channelId,
   currentSectionId,
@@ -278,8 +351,11 @@ function ChannelRow({
   sections,
   currentSectionId,
   onAssignSection,
+  botName,
 }: {
   channel: ChannelSummary;
+  /** The Bot's name as the Bot list has it, which is fresher than the conversation's copy. */
+  botName?: string;
   animateOrder: boolean;
   emphasis: MessageListEmphasis;
   sections?: SidebarSection[];
@@ -287,6 +363,7 @@ function ChannelRow({
   onAssignSection?: (channelId: string, sectionId: string | null) => void;
 }) {
   const shouldReduceMotion = useReducedMotion();
+  const group = isGroupChannel(channel);
   // Whether this row is unread, as a boolean, for the same reason `Channel` computes `isOpen`
   // that way: navigating re-renders the rows whose answer changed, not the whole roster.
   const unread = useParams({
@@ -310,9 +387,10 @@ function ChannelRow({
         emphasis={emphasis}
         channelId={channel.id}
         participantIds={channel.agentIds}
-        name={channel.name}
-        summary={channel.summary ?? undefined}
-        untitled={untitledLine(channel)}
+        name={group ? groupName(channel) : (botName ?? channel.name)}
+        preview={lastMessagePreviewOf(channel)}
+        title={group ? groupName(channel) : conversationTitle(channel)}
+        {...(group ? { chosenName: chosenGroupName(channel) } : {})}
         lastMessageAt={
           channel.lastMessageAt
             ? relativeTimeShort(channel.lastMessageAt)
@@ -635,7 +713,7 @@ function SidebarFilterMenu({
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
           <DropdownMenuRadioItem closeOnClick value="direct">
-            Direct chats
+            Bots
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem closeOnClick value="groups">
             Groups
@@ -663,93 +741,38 @@ function SidebarFilterMenu({
   );
 }
 
-function BotCarousel({
-  bots,
-  isPending,
-  activeBotId,
-  onSelectBot,
-  onCreateBot,
+/**
+ * A Bot nobody has talked to yet. Same row as a conversation, so the roster reads as one list of
+ * Bots; opening it goes to the Bot's own chat, which opens (or makes) its one conversation.
+ */
+function BotStartRow({
+  agentId,
+  name,
+  active,
+  emphasis,
+  onOpen,
 }: {
-  bots: AgentProfile[];
-  isPending: boolean;
-  activeBotId: string | undefined;
-  onSelectBot: (bot: AgentProfile) => void;
-  onCreateBot: () => void;
+  agentId: string;
+  name: string;
+  active: boolean;
+  emphasis: MessageListEmphasis;
+  onOpen: () => void;
 }) {
-  const orderedBots = activeBotId
-    ? [
-        ...bots.filter((bot) => bot.id === activeBotId),
-        ...bots.filter((bot) => bot.id !== activeBotId),
-      ]
-    : bots;
-
   return (
-    <section
-      aria-label="Bots"
-      className="flex shrink-0 items-start gap-2.5 overflow-x-auto px-2.5 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    <Link
+      aria-current={active ? "page" : undefined}
+      className={cn(ROSTER_ROW_CLASS, active && ROSTER_ROW_SELECTED_CLASS)}
+      onClick={onOpen}
+      search={{ agent: agentId }}
+      to="/bot"
     >
-      {isPending ? (
-        // Each label's line box is the real name's (`text-[11px] leading-tight`), so the list
-        // under the carousel does not move when the Bots arrive.
-        <>
-          <div className="flex shrink-0 flex-col items-center gap-1.5">
-            <ShimmerBar h={44} round w={44} />
-            <span className="flex h-[14px] items-center">
-              <ShimmerBar h={10} round w={36} />
-            </span>
-          </div>
-          <div className="flex shrink-0 flex-col items-center gap-1.5">
-            <ShimmerBar h={44} round w={44} />
-            <span className="flex h-[14px] items-center">
-              <ShimmerBar h={10} round w={40} />
-            </span>
-          </div>
-        </>
-      ) : (
-        orderedBots.map((bot) => {
-          const isActive = activeBotId === bot.id;
-          return (
-            <button
-              aria-current={isActive ? "page" : undefined}
-              aria-label={`Chat with ${bot.name}`}
-              className="group/bot flex shrink-0 flex-col items-center gap-1.5 outline-none"
-              key={bot.id}
-              onClick={() => onSelectBot(bot)}
-              type="button"
-            >
-              <span className="liquid-press flex size-11 shrink-0 items-center justify-center rounded-full transition-transform duration-fast ease-out group-hover/bot:scale-[1.04] group-focus-visible/bot:ring-[3px] group-focus-visible/bot:ring-(--focus-ring)">
-                <ChannelAvatar participantIds={[bot.id]} size={44} />
-              </span>
-              <span
-                className={cn(
-                  "max-w-[54px] truncate text-center font-medium text-[10.5px] leading-[14px] transition-colors duration-fast ease-out",
-                  isActive
-                    ? "text-foreground"
-                    : "text-muted-foreground group-hover/bot:text-foreground",
-                )}
-              >
-                {bot.name}
-              </span>
-            </button>
-          );
-        })
-      )}
-      {!isPending && bots.length === 0 ? (
-        <button
-          aria-label="Create new Bot"
-          className="group/new flex shrink-0 flex-col items-center gap-1.5 outline-none"
-          onClick={onCreateBot}
-          type="button"
-        >
-          <span className="liquid-btn-glass liquid-press flex size-11 shrink-0 items-center justify-center rounded-full text-foreground/85 transition-colors group-hover/new:text-foreground group-focus-visible/new:ring-[3px] group-focus-visible/new:ring-(--focus-ring)">
-            <IconPlus className="size-5" stroke={1.75} />
-          </span>
-          <span className="max-w-[54px] truncate text-center font-medium text-[10.5px] text-muted-foreground leading-[14px] transition-colors duration-fast ease-out group-hover/new:text-foreground">
-            New
-          </span>
-        </button>
-      ) : null}
-    </section>
+      <ChannelItemContent
+        emphasis={emphasis}
+        name={name}
+        participantIds={[agentId]}
+        preview={null}
+      />
+    </Link>
   );
 }
 
@@ -811,7 +834,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const emphasis = useMessageListEmphasis();
   const signOut = useSignOut();
   const signOutOffered = useSignOutOffered();
-  // Where OpenBot lists no organizations, the menu has none at all.
+  // Where this deployment lists no organizations, the menu has none at all.
   const organizationChoices = useOrganizationChoices();
   const invitationsWaiting = useWaitingInvitationCount();
   const switchOrganization = useSwitchOrganization();
@@ -824,6 +847,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [creatingSection, setCreatingSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState("");
   const newSectionInputRef = useRef<HTMLInputElement>(null);
@@ -845,10 +869,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     filter,
     setFilter,
   } = useSidebarSections();
-  const activeChannelId = useParams({
-    strict: false,
-    select: (params) => (params as { channelId?: string }).channelId,
-  });
   const activeRouteInfo = useRouterState({
     select: (state) => {
       const searchObj = state.location.search as Record<string, unknown>;
@@ -883,7 +903,20 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     scrollRoot.current.scrollTop = rosterScroll.current;
     rosterScroll.current = null;
   }, [searching]);
-  const allChannels = pinnedFirst(channels.data ?? []);
+  const botList = agents.data ?? [];
+  /*
+   * ONE ROW PER BOT. Each Bot's newest direct conversation stands for it; older duplicates and a
+   * task's own conversation leave the roster (search still finds them). Groups are all kept.
+   */
+  const canonical = canonicalDirectChannels(channels.data ?? []);
+  const allChannels = pinnedFirst(
+    (channels.data ?? []).filter(
+      (channel) =>
+        channel.agentIds.length !== 1 ||
+        canonical.get(channel.agentIds[0])?.id === channel.id,
+    ),
+  );
+  const botNames = new Map(botList.map((bot) => [bot.id, bot.name]));
   const visibleChannels = allChannels.filter(
     (channel) => !isHidden(channel.id),
   );
@@ -911,22 +944,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       !pinnedIds.has(channel.id) && !channelToSectionId.has(channel.id),
   );
   const groupChannels = unsortedChannels.filter(isGroupChannel);
-  const chatChannels = unsortedChannels.filter(
-    (channel) => !isGroupChannel(channel),
+  const unsortedIds = new Set(unsortedChannels.map((channel) => channel.id));
+  // Every Bot once. One whose conversation is pinned, in a section or hidden is listed there instead.
+  // A conversation with no Bot left in it (all removed) still has a row, after the Bots.
+  const botlessChannels = unsortedChannels.filter(
+    (channel) => channel.agentIds.length === 0,
+  );
+  const botEntries = botRoster(botList, [...canonical.values()]).filter(
+    (entry) => !entry.channel || unsortedIds.has(entry.channel.id),
   );
   // Each section shows under "All sections" or its own filter, and nowhere else.
   const shows = (view: SidebarFilter) => filter === "all" || filter === view;
-
-  const botList = agents.data ?? [];
-  const activeChannel = activeChannelId
-    ? allChannels.find((channel) => channel.id === activeChannelId)
-    : undefined;
-  const activeBotId =
-    activeChannel && activeChannel.agentIds.length === 1
-      ? activeChannel.agentIds[0]
-      : activeRouteInfo.pathname === "/channel/new"
-        ? (activeRouteInfo.searchAgent ?? botList[0]?.id)
-        : undefined;
 
   const animateOrder = (channels.data?.length ?? 0) <= MAX_ANIMATED_ROWS;
   const navigation = useNavigationItems();
@@ -934,24 +962,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   // Opened with Cmd/Ctrl+K over the phone sidebar, the menu closes it before it navigates.
   useBeforeCommandNavigate(() => setOpenMobile(false));
 
-  const handleSelectBot = (bot: AgentProfile) => {
-    setOpenMobile(false);
-    const existing = allChannels.find(
-      (channel) =>
-        channel.agentIds.length === 1 && channel.agentIds[0] === bot.id,
-    );
-    if (existing) {
-      void navigate({
-        to: "/channel/$channelId",
-        params: { channelId: existing.id },
-      });
-      return;
-    }
-    void navigate({
-      to: "/channel/new",
-      search: { agent: bot.id },
-    });
-  };
+  const openingBotId =
+    activeRouteInfo.pathname === "/bot"
+      ? activeRouteInfo.searchAgent
+      : undefined;
 
   const openNewSectionInput = () => {
     // A filtered roster hides the "All" section the new name appears above.
@@ -1102,24 +1116,20 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           ) : null}
         </AnimatePresence>
       </SidebarHeader>
-      <BotCarousel
-        activeBotId={activeBotId}
-        bots={botList}
-        isPending={agents.isPending}
-        onCreateBot={() => setCreatingBot(true)}
-        onSelectBot={handleSelectBot}
-      />
       <NewBotSheet
         onClose={() => setCreatingBot(false)}
         onCreated={(agentId) => {
           setCreatingBot(false);
           setOpenMobile(false);
-          void navigate({
-            to: "/channel/new",
-            search: { agent: agentId },
-          });
+          // A new Bot's one conversation, opened (and made) by its own chat.
+          void navigate({ to: "/bot", search: { agent: agentId } });
         }}
         open={creatingBot}
+      />
+      <NewGroupDialog
+        onCreated={() => setOpenMobile(false)}
+        onOpenChange={setCreatingGroup}
+        open={creatingGroup}
       />
       <SidebarContent
         // The list dissolves into the navigation under it instead of being cut by it.
@@ -1144,7 +1154,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                  * and quotes it back (see SearchResults). Told "you don't have channels yet" while
                  * holding a typo, a person reads their conversations as gone.
                  */}
-                {channels.isPending ? (
+                {channels.isPending || agents.isPending ? (
                   /*
                    * The `All` section's header is drawn around the placeholder rows, so the rows
                    * that replace them land under a header that was already there, rather than the
@@ -1154,10 +1164,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SectionAccordion
                       onToggle={() => toggleSectionCollapsed("chats")}
                       open={chatsOpen}
-                      title="All"
+                      title="Bots"
                       trailing={allSectionTrailing}
                     >
-                      <ChannelRowSkeleton />
+                      <ChannelRowSkeleton label="Loading Bots" />
                     </SectionAccordion>
                   ) : (
                     <ChannelRowSkeleton />
@@ -1186,6 +1196,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             {pinnedChannels.map((channel) => (
                               <ChannelRow
                                 animateOrder={animateOrder}
+                                botName={botNames.get(channel.agentIds[0])}
                                 channel={channel}
                                 emphasis={emphasis}
                                 key={channel.id}
@@ -1228,6 +1239,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                               {rows.map((channel) => (
                                 <ChannelRow
                                   animateOrder={animateOrder}
+                                  botName={botNames.get(channel.agentIds[0])}
                                   channel={channel}
                                   currentSectionId={section.id}
                                   emphasis={emphasis}
@@ -1276,20 +1288,35 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     ) : null}
 
                     {shows("groups") &&
-                    (groupChannels.length > 0 || filter === "groups") ? (
+                    (groupChannels.length > 0 ||
+                      filter === "groups" ||
+                      botList.length >= 2) ? (
                       <SectionAccordion
                         onToggle={() => toggleSectionCollapsed("groups")}
                         open={groupsOpen}
                         title="Groups"
                         trailing={
-                          filter === "groups" ? (
-                            <SidebarFilterMenu
-                              filter={filter}
-                              onFilterChange={setFilter}
-                              onNewSection={openNewSectionInput}
-                              sections={sections}
-                            />
-                          ) : undefined
+                          <div className="flex items-center gap-1">
+                            {filter === "groups" ? (
+                              <SidebarFilterMenu
+                                filter={filter}
+                                onFilterChange={setFilter}
+                                onNewSection={openNewSectionInput}
+                                sections={sections}
+                              />
+                            ) : null}
+                            <Button
+                              aria-label="New group"
+                              className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
+                              onClick={() => setCreatingGroup(true)}
+                              size="icon-xs"
+                              title="New group"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <IconPlus className="size-3" stroke={2} />
+                            </Button>
+                          </div>
                         }
                       >
                         {groupChannels.length > 0 ? (
@@ -1297,6 +1324,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             {groupChannels.map((channel) => (
                               <ChannelRow
                                 animateOrder={animateOrder}
+                                botName={botNames.get(channel.agentIds[0])}
                                 channel={channel}
                                 currentSectionId={null}
                                 emphasis={emphasis}
@@ -1307,9 +1335,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             ))}
                           </AnimatePresence>
                         ) : (
-                          <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
-                            No group chats yet
-                          </p>
+                          <button
+                            className="mx-1 rounded-full px-1.5 py-1 text-left text-muted-foreground/70 text-xs transition-colors duration-fast ease-out hover:text-foreground"
+                            onClick={() => setCreatingGroup(true)}
+                            type="button"
+                          >
+                            No groups yet. Start one…
+                          </button>
                         )}
                       </SectionAccordion>
                     ) : null}
@@ -1318,22 +1350,49 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       <SectionAccordion
                         onToggle={() => toggleSectionCollapsed("chats")}
                         open={chatsOpen}
-                        title="All"
+                        title="Bots"
                         trailing={allSectionTrailing}
                       >
-                        {channels.data?.length === 0 ? (
+                        {botEntries.length === 0 &&
+                        botlessChannels.length === 0 ? (
                           <div className="px-2.5 py-2">
                             <p className="font-medium text-sm">
-                              No conversations yet
+                              {botList.length === 0
+                                ? "No Bots yet"
+                                : "All Bots are filed above"}
                             </p>
                             <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-                              Start a conversation with a Bot and it shows up
-                              here.
+                              {botList.length === 0
+                                ? "Create a Bot with + and it shows up here."
+                                : "Every Bot is pinned, in a section or hidden."}
                             </p>
                           </div>
                         ) : (
                           <AnimatePresence initial={false}>
-                            {chatChannels.map((channel) => (
+                            {botEntries.map((entry) =>
+                              entry.channel ? (
+                                <ChannelRow
+                                  animateOrder={animateOrder}
+                                  botName={entry.name}
+                                  channel={entry.channel}
+                                  currentSectionId={null}
+                                  emphasis={emphasis}
+                                  key={entry.channel.id}
+                                  onAssignSection={assignChannelToSection}
+                                  sections={sections}
+                                />
+                              ) : (
+                                <BotStartRow
+                                  active={openingBotId === entry.agentId}
+                                  agentId={entry.agentId}
+                                  emphasis={emphasis}
+                                  key={`bot:${entry.agentId}`}
+                                  name={entry.name}
+                                  onOpen={() => setOpenMobile(false)}
+                                />
+                              ),
+                            )}
+                            {botlessChannels.map((channel) => (
                               <ChannelRow
                                 animateOrder={animateOrder}
                                 channel={channel}
@@ -1359,6 +1418,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           {hiddenChannels.map((channel) => (
                             <ChannelRow
                               animateOrder={false}
+                              botName={botNames.get(channel.agentIds[0])}
                               channel={channel}
                               emphasis={emphasis}
                               key={channel.id}

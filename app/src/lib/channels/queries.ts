@@ -46,6 +46,11 @@ export type AgentChannel = {
    * Kept so an older event arriving late does not put back a list that has moved on.
    */
   workAt?: string;
+  /**
+   * The name a person chose for the conversation (a group's name), or null. Absent from a server
+   * that does not send it yet, which falls back to `summary`, then the Bots' names.
+   */
+  title?: string | null;
 };
 
 /**
@@ -90,6 +95,11 @@ export type ChannelSummary = AgentChannel & {
    */
   opening?: string | null;
   lastMessage: string | null;
+  /**
+   * The last message as one short plain line, for the roster's second line. Absent from a server
+   * that predates it, which falls back to `lastMessage`.
+   */
+  lastMessagePreview?: string | null;
   lastMessageAgentId: string | null;
   /** ISO-8601. Ordering falls back to this, so a channel just created sorts to the top. */
   createdAt: string;
