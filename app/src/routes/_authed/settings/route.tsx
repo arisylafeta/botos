@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authed/settings")({
 function RouteComponent() {
   return (
     // The same inset panel as the app's shell; see `_app.tsx`.
-    <SidebarShell className="h-svh overflow-hidden">
+    <SidebarShell className="h-dvh overflow-hidden">
       {/*
        * On a phone, the app's tab bar too: the same foot on every screen, its last item opening
        * this shell's sections. See `mobile-tab-bar.tsx`.

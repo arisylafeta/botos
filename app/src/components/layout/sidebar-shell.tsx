@@ -73,7 +73,7 @@ export function SidebarShell({
 
   return (
     <SidebarProvider
-      className={cn(SIDEBAR_GUTTER, className)}
+      className={cn("h-dvh overflow-hidden", SIDEBAR_GUTTER, className)}
       data-resizing={resizing ? "" : undefined}
       onOpenChange={setOpen}
       open={open}

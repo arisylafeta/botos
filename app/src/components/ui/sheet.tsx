@@ -36,7 +36,7 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
  * outranks the single-attribute edge rules above it whatever order Tailwind writes them in.
  */
 const INSET_CLASSES =
-  "data-[variant=inset]:rounded-float data-[side=right]:data-[variant=inset]:inset-y-2 data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:h-auto data-[side=left]:data-[variant=inset]:inset-y-2 data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:h-auto data-[side=top]:data-[variant=inset]:inset-x-2 data-[side=top]:data-[variant=inset]:top-2 data-[side=bottom]:data-[variant=inset]:inset-x-2 data-[side=bottom]:data-[variant=inset]:bottom-2";
+  "data-[variant=inset]:rounded-float data-[side=right]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=right]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:h-auto data-[side=left]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=left]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:h-auto data-[side=top]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=top]:data-[variant=inset]:inset-x-2 data-[side=bottom]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=bottom]:data-[variant=inset]:inset-x-2";
 
 /*
  * Both ways on the strong `--ease-out` curve (`ease-out` here): 260ms in, 190ms out. A sheet that

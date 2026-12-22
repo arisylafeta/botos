@@ -28,7 +28,7 @@ function RouteComponent() {
      * transcript's scroller size against the page, grow it, and grow again. Admin and settings
      * share the same split shell.
      */
-    <SidebarShell className="h-svh overflow-hidden">
+    <SidebarShell className="h-dvh overflow-hidden">
       <MobileTabBarShell>
         <AppSidebar />
         {/* `isolate` keeps the ambient backdrop (z -1) above the panel's own background. */}
