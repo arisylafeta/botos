@@ -6,12 +6,6 @@ import {
   type VisualViewportEnv,
 } from "@/lib/visual-viewport";
 
-/*
- * iOS shrinks only the visual viewport when its keyboard opens; `100dvh` stays full height. The sync
- * mirrors the visible height to `--app-vh` and flags `html[data-keyboard-open]` only while a
- * keyboard-sized gap exists, and clears both when it closes.
- */
-
 beforeAll(() => {
   GlobalRegistrator.register({ url: "http://localhost/" });
 });
@@ -19,10 +13,11 @@ afterAll(() => {
   GlobalRegistrator.unregister();
 });
 
-function fakeViewport(height: number) {
+function fakeViewport(height: number, offsetTop = 0) {
   const listeners = new Map<string, Set<() => void>>();
   return {
     height,
+    offsetTop,
     addEventListener(type: string, listener: () => void) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type)?.add(listener);
@@ -60,6 +55,7 @@ describe("syncVisualViewport", () => {
     const e = env(fakeViewport(844));
     syncVisualViewport(e);
     expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
@@ -69,24 +65,26 @@ describe("syncVisualViewport", () => {
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
-  it("tracks the visible height and flags the keyboard when it opens", () => {
-    const e = env(fakeViewport(503.6), 40);
+  it("tracks visible height and offsetTop without fighting iOS mid-animation", () => {
+    const e = env(fakeViewport(503.6, 42.4), 40);
     syncVisualViewport(e);
     expect(e.root.style.getPropertyValue("--app-vh")).toBe("504px");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("42px");
     expect(e.root.dataset.keyboardOpen).toBe("true");
-    // iOS nudged the locked shell up to reveal the field; it is put back.
-    expect(e.scrolls).toEqual([[0, 0]]);
+    expect(e.scrolls).toEqual([]);
   });
 
-  it("clears both when the keyboard closes", () => {
-    const viewport = fakeViewport(500);
-    const e = env(viewport);
+  it("clears both and resets leftover document scroll when the keyboard closes", () => {
+    const viewport = fakeViewport(500, 32);
+    const e = env(viewport, 32);
     syncVisualViewport(e);
     viewport.height = 844;
+    viewport.offsetTop = 0;
     syncVisualViewport(e);
     expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
-    expect(e.scrolls).toEqual([]);
+    expect(e.scrolls).toEqual([[0, 0]]);
   });
 });
 
@@ -98,22 +96,25 @@ describe("subscribeVisualViewport", () => {
     stop();
   });
 
-  it("follows resize events and cleans up on unsubscribe", () => {
-    const viewport = fakeViewport(844);
+  it("follows resize/scroll events and cleans up on unsubscribe", () => {
+    const viewport = fakeViewport(844, 0);
     const e = env(viewport);
     const stop = subscribeVisualViewport(e);
     expect(viewport.count("resize")).toBe(1);
     expect(viewport.count("scroll")).toBe(1);
 
     viewport.height = 480;
+    viewport.offsetTop = 24;
     viewport.fire("resize");
     expect(e.root.dataset.keyboardOpen).toBe("true");
     expect(e.root.style.getPropertyValue("--app-vh")).toBe("480px");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("24px");
 
     stop();
     expect(viewport.count("resize")).toBe(0);
     expect(viewport.count("scroll")).toBe(0);
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
     expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
   });
 });
