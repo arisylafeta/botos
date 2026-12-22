@@ -186,7 +186,7 @@
       html[data-boot-shell="done"] #boot-shell {
         display: none;
       }
-      /* The sidebar as AppSidebar lays it out: 48px header, 80px bot carousel, list, 61px footer. */
+      /* The sidebar as AppSidebar lays it out: 48px header, Bots then Groups with no rule between, 61px footer. */
       #boot-shell .bs-rail {
         display: none;
         flex: 0 0 var(--boot-sidebar-width, 340px);
@@ -212,7 +212,6 @@
         display: flex;
       }
       html[data-boot-rail="rail"] #boot-shell .bs-head,
-      html[data-boot-rail="rail"] #boot-shell .bs-bots,
       html[data-boot-rail="rail"] #boot-shell .bs-list,
       html[data-boot-rail="rail"] #boot-shell .bs-foot {
         display: none;
@@ -286,7 +285,6 @@
         color: var(--boot-fg);
       }
       #boot-shell .bs-head i,
-      #boot-shell .bs-bots i,
       #boot-shell .bs-row i,
       #boot-shell .bs-foot i {
         flex: none;
@@ -298,47 +296,34 @@
         width: 32px;
         height: 32px;
       }
-      #boot-shell .bs-bots {
-        display: flex;
-        align-items: flex-start;
-        gap: 10px;
-        height: 80px;
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--boot-line);
-      }
-      #boot-shell .bs-bot {
-        display: flex;
-        width: 54px;
-        flex-direction: column;
-        align-items: center;
-        gap: 6px;
-      }
-      #boot-shell .bs-bot i {
-        width: 44px;
-        height: 44px;
-      }
-      #boot-shell .bs-bot b {
-        display: block;
-        width: 36px;
-        height: 8px;
-        margin-top: 3px;
-        border-radius: 999px;
-        background: var(--boot-fill);
-      }
+      /* SidebarContent pt-1.5 + SidebarGroup px-2, sections gap-2 apart, rows gap-0.5 apart. */
       #boot-shell .bs-list {
         flex: 1;
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        padding: 8px 8px 0;
+        gap: 8px;
+        padding: 6px 8px 0;
         overflow: hidden;
       }
+      #boot-shell .bs-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      /* SectionAccordion's header: chevron + 11px title in a 24px line. */
       #boot-shell .bs-sec-wrap {
         display: flex;
         align-items: center;
-        height: 22px;
+        gap: 6px;
+        height: 24px;
         padding: 0 8px;
-        margin-bottom: 1px;
+      }
+      #boot-shell .bs-sec-wrap::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--boot-fill);
       }
       #boot-shell .bs-sec {
         width: 34px;
@@ -346,22 +331,23 @@
         border-radius: 999px;
         background: var(--boot-fill);
       }
+      /* ROSTER_ROW_CLASS + ChannelItemContent: 1px border, 8px/10px padding, 32px avatar, 18 + 1 + 16 lines. */
       #boot-shell .bs-row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        height: 44px;
-        padding: 0 8px;
+        gap: 12px;
+        height: 53px;
+        padding: 0 11px;
       }
       #boot-shell .bs-row i {
-        width: 28px;
-        height: 28px;
+        width: 32px;
+        height: 32px;
       }
       #boot-shell .bs-lines {
         display: flex;
         flex: 1;
         flex-direction: column;
-        gap: 5px;
+        gap: 8px;
       }
       #boot-shell .bs-lines b,
       #boot-shell .bs-lines s {
@@ -371,11 +357,11 @@
         text-decoration: none;
       }
       #boot-shell .bs-lines b {
-        height: 9px;
+        height: 11px;
         width: 58%;
       }
       #boot-shell .bs-lines s {
-        height: 10px;
+        height: 9px;
         width: 82%;
       }
       #boot-shell .bs-row:nth-of-type(2) .bs-lines b { width: 46%; }
@@ -654,16 +640,19 @@
     <div id="boot-shell" aria-hidden="true">
       <div class="bs-rail">
         <div class="bs-head"><span class="bs-brand"><img src="/favicon.svg" width="22" height="22" alt="" />Supabots</span><i></i><i></i></div>
-        <div class="bs-bots">
-          <div class="bs-bot"><i></i><b></b></div>
-          <div class="bs-bot"><i></i><b></b></div>
-        </div>
         <div class="bs-list">
-          <div class="bs-sec-wrap"><div class="bs-sec"></div></div>
-          <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
-          <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
-          <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
-          <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+          <div class="bs-group">
+            <div class="bs-sec-wrap"><div class="bs-sec"></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+          </div>
+          <div class="bs-group">
+            <div class="bs-sec-wrap"><div class="bs-sec"></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+            <div class="bs-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
+          </div>
         </div>
         <div class="bs-srail">
           <div class="bs-srail-head"><div class="bs-srow"><i></i><b></b></div></div>

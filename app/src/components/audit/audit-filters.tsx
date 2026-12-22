@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -332,9 +333,11 @@ function FilterOptions({
   );
   // Still on its way: three bars the size of the menu's items. Arrived with nothing: say so.
   const loading = vocabulary ? (
-    <DropdownMenuLabel className="font-normal text-muted-foreground">
-      Nothing to choose yet
-    </DropdownMenuLabel>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel className="font-normal text-muted-foreground">
+        Nothing to choose yet
+      </DropdownMenuLabel>
+    </DropdownMenuGroup>
   ) : (
     <Loading className="flex flex-col gap-3 px-2 py-2" label="Loading choices">
       <ShimmerBar h={10} w={128} />
