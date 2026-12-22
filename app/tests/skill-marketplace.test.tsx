@@ -160,10 +160,7 @@ describe("Skill Marketplace UI", () => {
     const view = renderSkillsPage();
     await view.findByRole("heading", { name: "Skills" });
 
-    // Switch to Marketplace tab
-    const marketplaceTab = view.getByRole("radio", { name: "Marketplace" });
-    fireEvent.click(marketplaceTab);
-
+    // Discover renders directly on /skills without any Marketplace tab click
     await view.findByText("Skill packs");
     expect(view.getByText("Supabase Stack")).toBeTruthy();
     expect(view.getByText("Supabase Postgres Best Practices")).toBeTruthy();
@@ -261,7 +258,6 @@ describe("Skill Marketplace UI", () => {
 
     const view = renderSkillsPage();
     await view.findByRole("heading", { name: "Skills" });
-    fireEvent.click(view.getByRole("radio", { name: "Marketplace" }));
     await view.findByText("Skill packs");
 
     const user = userEvent.setup({ document });
@@ -351,23 +347,27 @@ describe("Skill Marketplace UI", () => {
 
     const view = renderSkillsPage();
     await view.findByRole("heading", { name: "Skills" });
-    fireEvent.click(view.getByRole("radio", { name: "Marketplace" }));
     await view.findByText("Skill packs");
 
     const user = userEvent.setup({ document, delay: null });
 
-    // Open GitHub import panel
+    // Open GitHub import dialog
     fireEvent.click(
-      view.getByRole("button", { name: /Import from GitHub URL/i }),
+      view.getByRole("button", { name: /^Import from GitHub$/i }),
     );
+    const importDialog = await view.findByRole("dialog");
     expect(
-      view.getByText(/External GitHub skills are not maintained by Supabots/i),
+      within(importDialog).getByText(
+        /External GitHub skills are not maintained by Supabots/i,
+      ),
     ).toBeTruthy();
 
     // 1. Safe external GitHub skill shows "No known issues found" (NOT "Verified safe")
-    const input = view.getByLabelText("GitHub SKILL.md URL");
+    const input = within(importDialog).getByLabelText("GitHub SKILL.md URL");
     await user.type(input, "https://github.com/a/b/blob/main/safe/SKILL.md");
-    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
+    await user.click(
+      within(importDialog).getByRole("button", { name: "Fetch & preview" }),
+    );
     const safeDialog = await view.findByRole("dialog");
     expect(within(safeDialog).getByText("No known issues found")).toBeTruthy();
     expect(within(safeDialog).queryByText("Verified safe")).toBeNull();
@@ -379,13 +379,21 @@ describe("Skill Marketplace UI", () => {
     });
 
     // 2. Fetch a blocked skill -> Install button MUST stay disabled
-    const blockedInput = view.getByLabelText("GitHub SKILL.md URL");
+    fireEvent.click(
+      view.getByRole("button", { name: /^Import from GitHub$/i }),
+    );
+    const importDialog2 = await view.findByRole("dialog");
+    const blockedInput = within(importDialog2).getByLabelText(
+      "GitHub SKILL.md URL",
+    );
     await user.clear(blockedInput);
     await user.type(
       blockedInput,
       "https://github.com/a/b/blob/main/blocked/SKILL.md",
     );
-    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
+    await user.click(
+      within(importDialog2).getByRole("button", { name: "Fetch & preview" }),
+    );
 
     const blockedDialog = await view.findByRole("dialog");
     expect(within(blockedDialog).getByText(/Blocked \(1\)/i)).toBeTruthy();
@@ -403,13 +411,21 @@ describe("Skill Marketplace UI", () => {
     });
 
     // 3. Fetch a warned skill -> Install disabled until explicit checkbox checked
-    const urlInput = view.getByLabelText("GitHub SKILL.md URL");
+    fireEvent.click(
+      view.getByRole("button", { name: /^Import from GitHub$/i }),
+    );
+    const importDialog3 = await view.findByRole("dialog");
+    const urlInput = within(importDialog3).getByLabelText(
+      "GitHub SKILL.md URL",
+    );
     await user.clear(urlInput);
     await user.type(
       urlInput,
       "https://github.com/a/b/blob/main/warned/SKILL.md",
     );
-    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
+    await user.click(
+      within(importDialog3).getByRole("button", { name: "Fetch & preview" }),
+    );
 
     const warnedDialog = await view.findByRole("dialog");
     expect(within(warnedDialog).getByText(/Warnings \(1\)/i)).toBeTruthy();
