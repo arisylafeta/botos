@@ -130,7 +130,7 @@ export type CredentialStatusReader = {
 
 export type ModelCredentialSecretReader = {
   readModelSecret: (input: {
-    provider: "openai" | "anthropic";
+    provider: string;
     keyId: string;
   }) => Promise<{ encryptedValue: string } | null>;
 };
@@ -276,6 +276,24 @@ export async function resolveModelApiKey(input: {
       input.provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"
     ]?.trim();
   return environmentKey || null;
+}
+
+/**
+ * Resolves a live `model` credential from the encrypted Vault for any provider (`google`, `xai`,
+ * `openai`, `fal`, `custom`, `anthropic`), returning `null` if none is stored.
+ */
+export async function resolveVaultProviderApiKey(input: {
+  encryptionKey: string;
+  reader: ModelCredentialSecretReader;
+  provider: string;
+  keyId: string;
+}): Promise<string | null> {
+  const stored = await input.reader.readModelSecret({
+    provider: input.provider,
+    keyId: input.keyId,
+  });
+  if (!stored) return null;
+  return decryptSecret(input.encryptionKey, stored.encryptedValue);
 }
 
 export function createCredentialStore(

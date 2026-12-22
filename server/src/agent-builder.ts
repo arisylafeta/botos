@@ -160,6 +160,11 @@ export type HandoffForRun = (
   input: AgentRunInput,
 ) => Promise<GrantedTool[]>;
 
+export type TurnToolsForRun = (
+  botId: string,
+  input: AgentRunInput,
+) => Promise<GrantedTool[]>;
+
 export type HoldsTools = (input: AgentRunInput) => boolean;
 
 export type PickedModel = (input: AgentRunInput) => Promise<RunChoice | null>;
@@ -423,7 +428,11 @@ function buildPiTools(tools: readonly GrantedTool[]): PiRuntimeTool[] {
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
-    execute: (args, execution) => tool.execute(args, execution),
+    execute: (args, execution) =>
+      tool.execute(args, {
+        toolCallId: execution?.toolCallId,
+        signal: execution?.abortSignal,
+      }),
   }));
 }
 
@@ -556,6 +565,7 @@ export async function buildAgents(
   pickedModel?: PickedModel,
   _allBotNames?: ReadonlyMap<string, string>,
   _loadApps?: LoadAppsForBot,
+  turnTools?: TurnToolsForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -639,12 +649,14 @@ export async function buildAgents(
                     ...(runChoice.label ? { label: runChoice.label } : {}),
                   }
                 : model;
-              const handoffTools =
-                allowsTools && handoff
-                  ? await handoff(agent.id, input).catch(() => [])
-                  : [];
-              const turnTools = allowsTools
-                ? [...baseTools, ...handoffTools]
+              const [handoffTools, dynamicTurnTools] = allowsTools
+                ? await Promise.all([
+                    handoff ? handoff(agent.id, input).catch(() => []) : [],
+                    turnTools ? turnTools(agent.id, input).catch(() => []) : [],
+                  ])
+                : [[], []];
+              const resolvedTurnTools = allowsTools
+                ? [...baseTools, ...handoffTools, ...dynamicTurnTools]
                 : [];
               const timeZone = runTimeZone(input.context);
               const nextAgent = new PiAgUiAgent({
@@ -662,7 +674,7 @@ export async function buildAgents(
                   undefined,
                   initiator,
                 ),
-                tools: buildPiTools(turnTools),
+                tools: buildPiTools(resolvedTurnTools),
                 hooks: {
                   inline: (messages, threadId) =>
                     inlineMessageAttachments(
@@ -726,6 +738,7 @@ export async function resolveRuntimeAgents(
   holdsTools?: HoldsTools,
   pickedModel?: PickedModel,
   loadApps?: LoadAppsForBot,
+  turnTools?: TurnToolsForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -765,5 +778,6 @@ export async function resolveRuntimeAgents(
     pickedModel,
     new Map(all.map((agent) => [agent.id, agent.name])),
     loadApps,
+    turnTools,
   );
 }

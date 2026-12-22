@@ -804,6 +804,10 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Noting a declined request",
     done: "Noted a declined request",
   },
+  generate_image: {
+    running: "Generating an image",
+    done: "Generated an image",
+  },
 };
 
 /** One of OpenBot's own tools in words, or null for any other name. */

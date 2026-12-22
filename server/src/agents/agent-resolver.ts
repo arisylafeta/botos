@@ -18,6 +18,7 @@ import {
   resolveRuntimeAgents,
   type SignRun,
   type ToolSelection,
+  type TurnToolsForRun,
 } from "../agent-builder";
 import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
@@ -111,6 +112,11 @@ export type ActorAgentResolverDependencies = {
     actorId: string,
     initiator?: AuditInitiator,
   ) => RecordToolLimitRefusal;
+  /** Per-turn dynamic tools (e.g. `generate_image`) resolved with actor and thread scope. */
+  turnToolsForActor?: (
+    actorId: string,
+    initiator?: AuditInitiator,
+  ) => TurnToolsForRun;
 };
 
 /**
@@ -189,6 +195,7 @@ export function createActorAgentResolver(
         ? undefined
         : deps.pickedModelForActor?.(actor.id, context?.initiator),
       deps.loadAppsForActor?.(actor.id),
+      deps.turnToolsForActor?.(actor.id, context?.initiator),
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {
