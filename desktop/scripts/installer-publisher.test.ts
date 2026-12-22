@@ -66,18 +66,17 @@ const builds: Record<string, Config> = {
 };
 
 for (const [build, config] of Object.entries(builds)) {
-  test(`the ${build} build names CopilotKit as the publisher`, () => {
-    expect(publisherOf(config)).toBe("CopilotKit");
+  test(`the ${build} build names Supabots as the publisher`, () => {
+    expect(publisherOf(config)).toBe("Supabots");
   });
 
-  test(`the ${build} build's copyright reads OpenBot by CopilotKit`, () => {
-    expect(config.bundle.copyright).toBe("OpenBot by CopilotKit");
+  test(`the ${build} build's copyright reads Supabots`, () => {
+    expect(config.bundle.copyright).toBe("Supabots");
   });
 
   test(`the ${build} build keeps the identifier and the registry key an update reads`, () => {
     // Updates and app data are keyed on the identifier.
-    expect(config.identifier).toBe("ai.copilotkit.openbot.desktop");
-    // v0.3.3 kept its install folder under Software\copilotkit\OpenBot. Registry keys ignore case.
-    expect(publisherOf(config).toLowerCase()).toBe("copilotkit");
+    expect(config.identifier).toBe("si.supabots.desktop");
+    expect(publisherOf(config).toLowerCase()).toBe("supabots");
   });
 }

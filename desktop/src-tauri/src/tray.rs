@@ -17,30 +17,44 @@ mod tests {
     }
 
     #[test]
-    fn orb_corners_are_fully_transparent() {
+    fn icon_corners_match_uniform_background() {
         let image = icon();
-        for (x, y) in [(0, 0), (63, 0), (0, 63), (63, 63)] {
-            assert_eq!(image.rgba()[(y * 64 + x) * 4 + 3], 0);
+        let corner = |x: usize, y: usize| {
+            let o = (y * 64 + x) * 4;
+            &image.rgba()[o..o + 4]
+        };
+        let top_left = corner(0, 0);
+        for (x, y) in [(63, 0), (0, 63), (63, 63)] {
+            assert_eq!(corner(x, y), top_left);
         }
     }
 
     #[test]
     fn orb_interior_is_visible_and_has_varied_colors() {
         let image = icon();
+        let mut visible_colored = 0usize;
         let mut colors = BTreeSet::new();
-        for y in 24..40 {
-            for x in 24..40 {
+        for y in 8..56 {
+            for x in 8..56 {
                 let offset = (y * 64 + x) * 4;
                 let pixel = &image.rgba()[offset..offset + 4];
-                assert!(pixel[3] >= 128, "the orb interior must remain visible");
+                if pixel[3] < 128 {
+                    continue;
+                }
                 let channels = &pixel[..3];
-                assert!(
-                    channels.iter().max().unwrap() - channels.iter().min().unwrap() > 20,
-                    "the orb interior must retain its color"
-                );
-                colors.insert([pixel[0], pixel[1], pixel[2]]);
+                if channels.iter().max().unwrap() - channels.iter().min().unwrap() > 20 {
+                    visible_colored += 1;
+                    colors.insert([pixel[0], pixel[1], pixel[2]]);
+                }
             }
         }
-        assert!(colors.len() > 16, "the orb must not become a flat color");
+        assert!(
+            visible_colored > 400,
+            "the tray icon mark must contain visible colored pixels"
+        );
+        assert!(
+            colors.len() >= 2,
+            "the twin-blobs icon must retain both brand colors"
+        );
     }
 }

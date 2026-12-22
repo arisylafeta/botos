@@ -131,7 +131,7 @@ test("an OpenBot that needs a newer app, on a build that doesn't update itself, 
   const view = render(<Failure problem={LOCAL_APP_TOO_OLD} />);
   await waitFor(() =>
     expect(view.getByRole("alert").textContent).toContain(
-      "This version of OpenBot doesn't update itself. Install a released version of OpenBot to get updates.",
+      "This version of Supabots doesn't update itself. Install a released version of Supabots to get updates.",
     ),
   );
   expect(view.queryByRole("button", { name: "Update and restart" })).toBeNull();

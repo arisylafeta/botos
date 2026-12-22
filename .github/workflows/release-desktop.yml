@@ -1,0 +1,394 @@
+name: Release Desktop (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (defaults to desktop-v<package.json version>)"
+        required: false
+        type: string
+      remote_server_url:
+        description: "Default remote Supabots server URL baked into the desktop launcher"
+        required: false
+        default: "https://bots.arisylafeta.com"
+        type: string
+      publish_release:
+        description: "Create or update the GitHub Release and mark it Latest"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Resolve Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      pkg_version: ${{ steps.meta.outputs.pkg_version }}
+      remote_server_url: ${{ steps.meta.outputs.remote_server_url }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_REMOTE_SERVER_URL: ${{ inputs.remote_server_url }}
+          INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
+        run: |
+          set -euo pipefail
+          pkg_version="$(jq -r .version package.json)"
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+            publish="true"
+          else
+            tag="${INPUT_TAG:-desktop-v${pkg_version}}"
+            publish="${INPUT_PUBLISH_RELEASE:-true}"
+          fi
+          if [[ "$tag" =~ ^desktop-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            version="${BASH_REMATCH[1]}"
+          else
+            echo "::error::Release tag '$tag' must match desktop-vX.Y.Z (strict semver)."
+            exit 1
+          fi
+          remote_server_url="${INPUT_REMOTE_SERVER_URL:-https://bots.arisylafeta.com}"
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "pkg_version=$pkg_version"
+            echo "remote_server_url=$remote_server_url"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tag: $tag | Version: $version (package.json: $pkg_version) | Server: $remote_server_url | Publish: $publish"
+
+  build-macos-arm64:
+    name: Build Supabots Desktop (macOS Apple Silicon)
+    needs: meta
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Install root dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: bun install --frozen-lockfile
+
+      - name: Build Supabots macOS bundle (aarch64-apple-darwin)
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OPENBOT_RELEASE_REPOSITORY: arisylafeta/botos
+          OPENBOT_DISTRIBUTION_ID: si.supabots.desktop
+          BOTOS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+          PKG_VERSION: ${{ needs.meta.outputs.pkg_version }}
+          # Defaults to ad-hoc signing (`-`) so entitlements apply without an Apple Developer ID.
+          # Once Apple Developer ID secrets are configured on the repo, signing & notarization activate automatically.
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          OPT_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          OPT_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          OPT_APPLE_ID: ${{ secrets.APPLE_ID }}
+          OPT_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          OPT_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is required to sign Tauri updater artifacts."
+            exit 1
+          fi
+          if [ -n "${OPT_APPLE_CERTIFICATE:-}" ]; then
+            export APPLE_CERTIFICATE="$OPT_APPLE_CERTIFICATE"
+            export APPLE_CERTIFICATE_PASSWORD="${OPT_APPLE_CERTIFICATE_PASSWORD:-}"
+          fi
+          if [ -n "${OPT_APPLE_ID:-}" ] && [ -n "${OPT_APPLE_PASSWORD:-}" ] && [ -n "${OPT_APPLE_TEAM_ID:-}" ]; then
+            export APPLE_ID="$OPT_APPLE_ID"
+            export APPLE_PASSWORD="$OPT_APPLE_PASSWORD"
+            export APPLE_TEAM_ID="$OPT_APPLE_TEAM_ID"
+          fi
+          extra_config_args=()
+          if [ "$RELEASE_VERSION" != "$PKG_VERSION" ]; then
+            extra_config_args+=(--config "{\"version\":\"$RELEASE_VERSION\"}")
+          fi
+          bun run tauri build \
+            --target aarch64-apple-darwin \
+            --config src-tauri/tauri.macos-signing.conf.json \
+            ${extra_config_args[@]+"${extra_config_args[@]}"} \
+            -- --locked
+
+      - name: Stage normalized macOS artifacts
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          bundle_dir="desktop/src-tauri/target/aarch64-apple-darwin/release/bundle"
+          stage_dir="release-artifacts-macos"
+          rm -rf "$stage_dir"
+          mkdir -p "$stage_dir"
+
+          dmg_src="$(find "$bundle_dir/dmg" -maxdepth 1 -type f -name '*.dmg' | head -n 1)"
+          tar_src="$(find "$bundle_dir/macos" -maxdepth 1 -type f -name '*.app.tar.gz' | head -n 1)"
+          sig_src="$(find "$bundle_dir/macos" -maxdepth 1 -type f -name '*.app.tar.gz.sig' | head -n 1)"
+
+          for f in "$dmg_src" "$tar_src" "$sig_src"; do
+            if [ -z "$f" ] || [ ! -s "$f" ]; then
+              echo "::error::Missing expected macOS bundle artifact under $bundle_dir"
+              ls -laR "$bundle_dir" || true
+              exit 1
+            fi
+          done
+
+          cp "$dmg_src" "$stage_dir/Supabots_${VERSION}_aarch64.dmg"
+          cp "$tar_src" "$stage_dir/Supabots-darwin-aarch64.app.tar.gz"
+          cp "$sig_src" "$stage_dir/Supabots-darwin-aarch64.app.tar.gz.sig"
+          ls -la "$stage_dir"
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabots-macos-aarch64-${{ needs.meta.outputs.tag }}
+          path: release-artifacts-macos/
+          if-no-files-found: error
+
+  build-windows-x64:
+    name: Build Supabots Desktop (Windows x64)
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Install root dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: bun install --frozen-lockfile
+
+      - name: Build Supabots Windows bundle (x86_64-pc-windows-msvc)
+        working-directory: desktop
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          OPENBOT_RELEASE_REPOSITORY: arisylafeta/botos
+          OPENBOT_DISTRIBUTION_ID: si.supabots.desktop
+          BOTOS_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+          PKG_VERSION: ${{ needs.meta.outputs.pkg_version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Error "TAURI_SIGNING_PRIVATE_KEY secret is required to sign Tauri updater artifacts."
+            exit 1
+          }
+          $argsList = @(
+            "run", "tauri", "build",
+            "--target", "x86_64-pc-windows-msvc",
+            "--config", "src-tauri/tauri.windows-updater.conf.json"
+          )
+          if ($env:RELEASE_VERSION -ne $env:PKG_VERSION) {
+            $argsList += @("--config", "{`"version`":`"$($env:RELEASE_VERSION)`"}")
+          }
+          $argsList += @("--", "--locked")
+          & bun @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stage normalized Windows artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $bundleDir = "desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis"
+          $stageDir = "release-artifacts-windows"
+          if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+          New-Item -ItemType Directory -Path $stageDir | Out-Null
+
+          $exeSrc = Get-ChildItem -Path $bundleDir -Filter "*-setup.exe" | Select-Object -First 1
+          $sigSrc = Get-ChildItem -Path $bundleDir -Filter "*-setup.exe.sig" | Select-Object -First 1
+
+          if (-not $exeSrc -or -not $sigSrc) {
+            Write-Error "Missing expected Windows NSIS bundle artifacts under $bundleDir"
+            Get-ChildItem -Recurse $bundleDir | Format-Table Name, Length
+            exit 1
+          }
+
+          Copy-Item $exeSrc.FullName "$stageDir/Supabots_$($env:VERSION)_x64-setup.exe"
+          Copy-Item $sigSrc.FullName "$stageDir/Supabots_$($env:VERSION)_x64-setup.exe.sig"
+          Get-ChildItem $stageDir | Format-Table Name, Length
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabots-windows-x64-${{ needs.meta.outputs.tag }}
+          path: release-artifacts-windows/
+          if-no-files-found: error
+
+  publish-release:
+    name: Generate Unified latest.json & Publish GitHub Release
+    needs: [meta, build-macos-arm64, build-windows-x64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: supabots-macos-aarch64-${{ needs.meta.outputs.tag }}
+          path: release-artifacts
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: supabots-windows-x64-${{ needs.meta.outputs.tag }}
+          path: release-artifacts
+
+      - name: Generate unified latest.json (macOS + Windows)
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          stage_dir="release-artifacts"
+          mac_tar="Supabots-darwin-aarch64.app.tar.gz"
+          mac_sig="$(cat "$stage_dir/Supabots-darwin-aarch64.app.tar.gz.sig")"
+          win_exe="Supabots_${VERSION}_x64-setup.exe"
+          win_sig="$(cat "$stage_dir/Supabots_${VERSION}_x64-setup.exe.sig")"
+          pub_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+          jq -n \
+            --arg version "$VERSION" \
+            --arg notes "Supabots Desktop ${TAG}" \
+            --arg pub_date "$pub_date" \
+            --arg mac_sig "$mac_sig" \
+            --arg mac_url "https://github.com/arisylafeta/botos/releases/download/${TAG}/${mac_tar}" \
+            --arg win_sig "$win_sig" \
+            --arg win_url "https://github.com/arisylafeta/botos/releases/download/${TAG}/${win_exe}" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $pub_date,
+              platforms: {
+                "darwin-aarch64": {
+                  signature: $mac_sig,
+                  url: $mac_url
+                },
+                "windows-x86_64": {
+                  signature: $win_sig,
+                  url: $win_url
+                }
+              }
+            }' > "$stage_dir/latest.json"
+
+          ls -la "$stage_dir"
+          cat "$stage_dir/latest.json"
+
+      - name: Upload unified latest.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabots-latest-json-${{ needs.meta.outputs.tag }}
+          path: release-artifacts/latest.json
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: needs.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          REMOTE_SERVER_URL: ${{ needs.meta.outputs.remote_server_url }}
+        run: |
+          set -euo pipefail
+          stage_dir="release-artifacts"
+          notes_file="$(mktemp)"
+          cat > "$notes_file" <<EOF
+          ## Supabots Desktop ${TAG}
+
+          - **Platforms:** macOS Apple Silicon (\`aarch64-apple-darwin\`) & Windows x64 (\`x86_64-pc-windows-msvc\`)
+          - **Default server:** \`${REMOTE_SERVER_URL}\`
+          - **Auto-updates:** Signed with Tauri minisign and served from \`latest.json\` on GitHub Releases. Once installed, Supabots checks for updates automatically and installs verified updates in-place.
+
+          ### macOS Install (ad-hoc signed build)
+          1. Download and open \`Supabots_${VERSION}_aarch64.dmg\`, then drag **Supabots.app** into **Applications**.
+          2. Run this one-time command in Terminal to clear macOS Gatekeeper quarantine:
+             \`\`\`bash
+             xattr -cr /Applications/Supabots.app
+             \`\`\`
+          3. Launch **Supabots** from Applications.
+
+          ### Windows Install (unsigned NSIS installer)
+          1. Download and run \`Supabots_${VERSION}_x64-setup.exe\`.
+          2. If Windows SmartScreen prompts, click **More info -> Run anyway**.
+          EOF
+
+          assets=(
+            "$stage_dir/Supabots_${VERSION}_aarch64.dmg"
+            "$stage_dir/Supabots-darwin-aarch64.app.tar.gz"
+            "$stage_dir/Supabots-darwin-aarch64.app.tar.gz.sig"
+            "$stage_dir/Supabots_${VERSION}_x64-setup.exe"
+            "$stage_dir/Supabots_${VERSION}_x64-setup.exe.sig"
+            "$stage_dir/latest.json"
+          )
+
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "${assets[@]}" --clobber
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "Supabots Desktop ${TAG}" \
+              --notes-file "$notes_file" \
+              --latest
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" "${assets[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Supabots Desktop ${TAG}" \
+              --notes-file "$notes_file" \
+              --latest
+          fi

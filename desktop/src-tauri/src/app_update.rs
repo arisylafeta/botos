@@ -837,22 +837,26 @@ mod tests {
 
     #[test]
     fn a_download_from_the_mirror_that_fails_is_tried_from_githubs_feed_and_githubs_is_not() {
+        let url = |address: &str| reqwest::Url::parse(address).unwrap();
+        let mirror_and_github = vec![
+            url("https://downloads.example.com/latest/latest.json"),
+            url("https://github.com/arisylafeta/botos/releases/latest/download/latest.json"),
+        ];
+        assert_eq!(
+            feed_after(
+                &url("https://downloads.example.com/releases/v1.0.0/Supabots.app.tar.gz"),
+                &mirror_and_github
+            ),
+            Some(url(
+                "https://github.com/arisylafeta/botos/releases/latest/download/latest.json"
+            ))
+        );
         let signed: Value = serde_json::from_str(include_str!("../tauri.macos-signing.conf.json"))
             .expect("the signing overlay is JSON");
         let feeds = endpoints(Some(&signed["plugins"]["updater"])).unwrap();
-        let url = |address: &str| reqwest::Url::parse(address).unwrap();
-        assert_eq!(
-            feed_after(
-                &url("https://downloads.copilotkit.ai/releases/v1.0.0/OpenBot.app.tar.gz"),
-                &feeds
-            ),
-            Some(url(
-                "https://github.com/CopilotKit/OpenBot/releases/latest/download/latest.json"
-            ))
-        );
         for failed in [
-            "https://github.com/CopilotKit/OpenBot/releases/download/v1.0.0/OpenBot.app.tar.gz",
-            "https://example.com/OpenBot.app.tar.gz",
+            "https://github.com/arisylafeta/botos/releases/download/desktop-v1.1.0/Supabots-darwin-aarch64.app.tar.gz",
+            "https://example.com/Supabots.app.tar.gz",
         ] {
             assert_eq!(feed_after(&url(failed), &feeds), None, "{failed}");
         }
@@ -867,7 +871,7 @@ mod tests {
         let found = endpoints(Some(&signed["plugins"]["updater"])).unwrap();
         assert_eq!(
             found.first().map(reqwest::Url::as_str),
-            Some("https://downloads.copilotkit.ai/latest/latest.json")
+            Some("https://github.com/arisylafeta/botos/releases/latest/download/latest.json")
         );
         // Plain HTTP only where the updater would also take it.
         let local = serde_json::json!({ "endpoints": ["http://127.0.0.1:9/latest.json"] });
@@ -1175,7 +1179,7 @@ mod tests {
             assert_eq!(feed.current, v("0.3.2"));
             assert_eq!(
                 feed.endpoints.first().map(reqwest::Url::as_str),
-                Some("https://downloads.copilotkit.ai/latest/latest.json")
+                Some("https://github.com/arisylafeta/botos/releases/latest/download/latest.json")
             );
             assert_eq!(Some(feed.platform), platform());
         }

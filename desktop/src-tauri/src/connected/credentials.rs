@@ -10,7 +10,7 @@ use crate::problem::Problem;
 use std::sync::Arc;
 
 /// The service every entry is filed under: the app's identifier.
-pub const SERVICE: &str = "ai.copilotkit.openbot.desktop";
+pub const SERVICE: &str = "si.supabots.desktop";
 
 type MakeEntry = dyn Fn(&str) -> keyring_core::Result<keyring_core::Entry> + Send + Sync;
 
