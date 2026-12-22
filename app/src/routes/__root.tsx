@@ -152,6 +152,33 @@ function useThemePackBoot() {
   }, []);
 }
 
+function isStagingEnvironment(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.supabotsEnv === "staging"
+  );
+}
+
+function StagingEnvironmentBanner() {
+  if (!isStagingEnvironment()) return null;
+  return (
+    <div
+      aria-label="Staging environment"
+      className="pointer-events-none fixed inset-x-0 top-0 z-50 flex flex-col items-center"
+      role="status"
+    >
+      <div className="h-[3px] w-full bg-gradient-to-r from-amber-400 via-orange-500 to-amber-400" />
+      <div className="flex items-center gap-1.5 rounded-b-md border-amber-500/50 border-x border-b bg-amber-400 px-2.5 py-0.5 font-bold text-[10px] text-neutral-950 tracking-wider shadow-sm">
+        <span
+          aria-hidden="true"
+          className="inline-block size-1.5 rounded-full bg-orange-600"
+        />
+        <span>STAGING</span>
+      </div>
+    </div>
+  );
+}
+
 function RootComponent() {
   useThemePackBoot();
   useUnclaimedDropGuard();
@@ -160,6 +187,7 @@ function RootComponent() {
   useDesktopOpenRequests();
   return (
     <div className="min-h-dvh w-full antialiased">
+      <StagingEnvironmentBanner />
       <ThemeProvider>
         {/* `motion/react` follows the system's reduced-motion setting everywhere, once, here. */}
         <MotionConfig reducedMotion="user">

@@ -2480,17 +2480,42 @@ export function createApp(
    */
   if (config.appDistDir) {
     const root = config.appDistDir;
+    const isStaging = process.env.SUPABOTS_ENV?.trim().toLowerCase() === "staging";
     const appendFrameSrcSelf = (existing: string | null): string => {
       if (!existing?.trim()) return "frame-src 'self'";
       if (/\bframe-src\b/i.test(existing)) return existing;
       return `${existing.trim().replace(/;\s*$/, "")}; frame-src 'self'`;
     };
+    const serveIndexHtml = async () => {
+      const index = Bun.file(`${root}/index.html`);
+      if (!(await index.exists())) return null;
+      const headers = {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-cache, no-store, must-revalidate",
+        "content-security-policy": "frame-src 'self'",
+      };
+      if (!isStaging) {
+        return new Response(index, { headers });
+      }
+      const html = (await index.text())
+        .replace("<html", '<html data-supabots-env="staging"')
+        .replace(
+          'href="/favicon.svg"',
+          'href="/favicon-staging.svg"',
+        )
+        .replace("<title>Supabots</title>", "<title>[STAGING] Supabots</title>");
+      return new Response(html, { headers });
+    };
     // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys,
     // and lock the app shell's iframe targets to same-origin (`frame-src 'self'`) so sandboxed
     // artifact widgets cannot self-navigate to external origins.
     app.use("/*", async (context, next) => {
-      await next();
       const path = context.req.path;
+      if (isStaging && (path === "/" || path === "/index.html")) {
+        const res = await serveIndexHtml();
+        if (res) return res;
+      }
+      await next();
       if (path === "/" || path === "/index.html" || path === "/sw.js") {
         context.header("cache-control", "no-cache, no-store, must-revalidate");
       }
@@ -2523,15 +2548,8 @@ export function createApp(
         context.header("cache-control", "no-store");
         return context.notFound();
       }
-      const index = Bun.file(`${root}/index.html`);
-      if (!(await index.exists())) return context.notFound();
-      return new Response(index, {
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-cache, no-store, must-revalidate",
-          "content-security-policy": "frame-src 'self'",
-        },
-      });
+      const res = await serveIndexHtml();
+      return res ?? context.notFound();
     });
   }
 
