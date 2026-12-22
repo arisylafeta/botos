@@ -1,7 +1,7 @@
 /**
  * Which BotOS server the phone talks to, and whether an address a person typed is one it can use.
  *
- * A build may name its server (EXPO_PUBLIC_BOTOS_URL, else the older EXPO_PUBLIC_OPENBOT_URL or EXPO_PUBLIC_SERVER_URL);
+ * A build may name its server (EXPO_PUBLIC_SUPABOTS_URL, else the generic EXPO_PUBLIC_SERVER_URL);
  * a person may also type any self-hosted server's address on the Connect screen, which is kept on the phone and wins
  * over the build's. Nothing here goes through a cloud relay: the app talks to the address itself.
  *
@@ -91,16 +91,14 @@ export function normalizeServerUrl(
 
 /** The variables a build may name its server with, as Expo inlines them. */
 export type ServerUrlEnvironment = {
-  EXPO_PUBLIC_BOTOS_URL?: string;
-  EXPO_PUBLIC_OPENBOT_URL?: string;
+  EXPO_PUBLIC_SUPABOTS_URL?: string;
   EXPO_PUBLIC_SERVER_URL?: string;
 };
 
-/** The server the build names, if any: EXPO_PUBLIC_BOTOS_URL first, then the older names. Empty values don't count. */
+/** The server the build names, if any: EXPO_PUBLIC_SUPABOTS_URL first, then EXPO_PUBLIC_SERVER_URL. Empty values don't count. */
 export function configuredServerUrl(env: ServerUrlEnvironment): string | null {
   for (const value of [
-    env.EXPO_PUBLIC_BOTOS_URL,
-    env.EXPO_PUBLIC_OPENBOT_URL,
+    env.EXPO_PUBLIC_SUPABOTS_URL,
     env.EXPO_PUBLIC_SERVER_URL,
   ])
     if (value?.trim()) return value.trim();

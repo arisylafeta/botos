@@ -88,20 +88,19 @@ describe("isPrivateHost", () => {
 });
 
 describe("which server the app starts with", () => {
-  test("EXPO_PUBLIC_BOTOS_URL wins over the older names, which still work", () => {
+  test("EXPO_PUBLIC_SUPABOTS_URL wins over EXPO_PUBLIC_SERVER_URL, which still works", () => {
     expect(
       configuredServerUrl({
-        EXPO_PUBLIC_BOTOS_URL: "https://bots.example.com",
-        EXPO_PUBLIC_OPENBOT_URL: "https://old.example.com",
+        EXPO_PUBLIC_SUPABOTS_URL: "https://bots.example.com",
         EXPO_PUBLIC_SERVER_URL: "https://older.example.com",
       }),
     ).toBe("https://bots.example.com");
     expect(
       configuredServerUrl({
-        EXPO_PUBLIC_BOTOS_URL: " ",
-        EXPO_PUBLIC_OPENBOT_URL: "https://old.example.com",
+        EXPO_PUBLIC_SUPABOTS_URL: " ",
+        EXPO_PUBLIC_SERVER_URL: "https://older.example.com",
       }),
-    ).toBe("https://old.example.com");
+    ).toBe("https://older.example.com");
     expect(
       configuredServerUrl({
         EXPO_PUBLIC_SERVER_URL: "https://older.example.com",
@@ -111,7 +110,7 @@ describe("which server the app starts with", () => {
   });
 
   test("a server chosen on the phone wins over the build's; an unusable one is skipped", () => {
-    const env = { EXPO_PUBLIC_BOTOS_URL: "https://bots.example.com/" };
+    const env = { EXPO_PUBLIC_SUPABOTS_URL: "https://bots.example.com/" };
     expect(startingServerUrl("http://192.168.1.20:3200", env, release)).toBe(
       "http://192.168.1.20:3200",
     );

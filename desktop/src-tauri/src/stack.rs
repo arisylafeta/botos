@@ -13256,7 +13256,7 @@ fn main() {
         assert_eq!(host_token_in(empty), Ok(None));
         assert_eq!(host_token_in(br#"["PATH=/usr/bin"]"#), Ok(None));
         // A value that merely contains the name is not it.
-        let other = br#"["NOT_OPENBOT_DESKTOP_HOST_TOKEN=x"]"#;
+        let other = br#"["NOT_SUPABOTS_DESKTOP_HOST_TOKEN=x"]"#;
         assert_eq!(host_token_in(other), Ok(None));
         assert!(host_token_in(b"no such container").is_err());
     }
@@ -13273,7 +13273,7 @@ fn main() {
         let older = br#"["SUPABOTS_DESKTOP_HOST_TOKEN=host-abc","PATH=/usr/bin"]"#;
         assert_eq!(install_token_in(older), Ok(None));
         assert_eq!(
-            install_token_in(br#"["XOPENBOT_INSTALL_TOKEN=x"]"#),
+            install_token_in(br#"["XSUPABOTS_INSTALL_TOKEN=x"]"#),
             Ok(None)
         );
         assert!(install_token_in(b"no such container").is_err());

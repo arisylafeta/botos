@@ -73,7 +73,13 @@ fn file_settings(path: &Path) -> Result<BTreeMap<String, String>, Problem> {
         };
         let name = name.trim();
         if !BROKER_KEYS.contains(&name)
-            && !["SUPABOTS_BROKER_PROVIDER", "SUPABOTS_INSTALLATION_ID"].contains(&name)
+            && ![
+                "SUPABOTS_BROKER_PROVIDER",
+                "SUPABOTS_INSTALLATION_ID",
+                // guardrail:allow-legacy-installation-id-alias
+                "OPENBOT_INSTALLATION_ID",
+            ]
+            .contains(&name)
         {
             continue;
         }
@@ -366,14 +372,17 @@ fn installation_identity(root: &Path, configured: Option<&str>) -> Result<String
         prepared.and(cleanup).map_err(|_| identity_problem())?;
     }
     let settings = file_settings(&path)?;
+    let has_new_key = settings.contains_key("SUPABOTS_INSTALLATION_ID");
     let saved = settings
         .get("SUPABOTS_INSTALLATION_ID")
+        // guardrail:allow-legacy-installation-id-alias
+        .or_else(|| settings.get("OPENBOT_INSTALLATION_ID"))
         .ok_or_else(identity_problem)?;
     let canonical = canonical_uuid(saved)?;
     if configured.is_some_and(|value| value != canonical) {
         return Err(identity_problem());
     }
-    if *saved != canonical {
+    if !has_new_key || *saved != canonical {
         crate::env::write_private_file(
             &path,
             format!("SUPABOTS_INSTALLATION_ID={canonical}\n").as_bytes(),
@@ -516,7 +525,7 @@ mod tests {
         std::fs::write(
             root.join(".env"),
             format!(
-                "SUPABOTS_BROKER_PROVIDER=\"arcade\" # choice\nOPENBOT_INSTALLATION_ID='{id}'\n"
+                "SUPABOTS_BROKER_PROVIDER=\"arcade\" # choice\nSUPABOTS_INSTALLATION_ID='{id}'\n"
             ),
         )
         .unwrap();
@@ -530,7 +539,7 @@ mod tests {
         std::fs::write(
             root.join(".env"),
             format!(
-                "SUPABOTS_BROKER_PROVIDER=`composio`\nOPENBOT_INSTALLATION_ID='{id}' # identity\n"
+                "SUPABOTS_BROKER_PROVIDER=`composio`\nSUPABOTS_INSTALLATION_ID='{id}' # identity\n"
             ),
         )
         .unwrap();

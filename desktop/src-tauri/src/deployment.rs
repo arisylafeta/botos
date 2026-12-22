@@ -177,16 +177,16 @@ pub fn pin_from(images: &'static str, commit: &str) -> Result<Pin, String> {
 
 /// The release this build was pinned to, or `None` for an ordinary build.
 ///
-/// Only a build made with `OPENBOT_PINNED_DEPLOYMENT` set carries a pin; build.rs decides that and
+/// Only a build made with `SUPABOTS_PINNED_DEPLOYMENT` set carries a pin; build.rs decides that and
 /// the compiler removes the other branch, so an ordinary build has no manifest inside it.
 #[cfg(openbot_pinned)]
 pub fn pinned() -> Option<Pin> {
     Some(
         pin_from(
             include_str!(concat!(env!("OUT_DIR"), "/pinned-images.json")),
-            env!("OPENBOT_PINNED_COMMIT"),
+            env!("SUPABOTS_PINNED_COMMIT"),
         )
-        .expect("the manifest this build was pinned to is readable; rebuild with a valid OPENBOT_PINNED_DEPLOYMENT"),
+        .expect("the manifest this build was pinned to is readable; rebuild with a valid SUPABOTS_PINNED_DEPLOYMENT"),
     )
 }
 

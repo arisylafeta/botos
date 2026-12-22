@@ -937,6 +937,38 @@ describe("deployment configuration", () => {
     ).toBe("http://localhost:3001");
   });
 
+  test("fails closed when renamed legacy env vars are set without their SUPABOTS_* replacement", () => {
+    expect(() =>
+      loadConfig({
+        ...baseEnvironment,
+        BOTOS_ALLOWED_EMAILS: "alice@example.com",
+      }),
+    ).toThrow(/BOTOS_ALLOWED_EMAILS -> SUPABOTS_ALLOWED_EMAILS/);
+
+    expect(() =>
+      loadConfig({
+        ...withoutSignIn,
+        OPENBOT_SINGLE_USER: "true",
+      }),
+    ).toThrow(/OPENBOT_SINGLE_USER -> SUPABOTS_SINGLE_USER/);
+
+    expect(() =>
+      loadConfig({
+        ...baseEnvironment,
+        OPENBOT_PUBLIC_URL: "https://old.example.com",
+        BOTOS_PROVIDER: "anthropic",
+      }),
+    ).toThrow(
+      /OPENBOT_PUBLIC_URL -> SUPABOTS_PUBLIC_URL.*BOTOS_PROVIDER -> SUPABOTS_PROVIDER/,
+    );
+
+    const migrated = loadConfig({
+      ...baseEnvironment,
+      SUPABOTS_ALLOWED_EMAILS: "alice@example.com",
+    });
+    expect(migrated.auth?.allowedEmails).toEqual(["alice@example.com"]);
+  });
+
   /*
    * An unset variable declared in a compose file, or left as `PORT=` in a `.env`, arrives as an
    * empty string rather than as absent. `process.env.PORT ?? process.env.SERVER_PORT` saw the empty

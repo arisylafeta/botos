@@ -1742,9 +1742,54 @@ function serverPort(environment: Environment): number {
   return botosPort ?? port ?? serverPort ?? DEFAULT_PORT;
 }
 
+/**
+ * Critical renamed legacy env vars that must never be silently ignored on an unmigrated `.env`
+ * (for example, a legacy email allow-list failing open if a deployment hasn't moved to
+ * `SUPABOTS_ALLOWED_EMAILS`). Throws loudly at startup whenever a legacy name is set without its
+ * `SUPABOTS_*` replacement.
+ */
+// guardrail:allow-legacy-env-guard-start
+const LEGACY_ENV_RENAMES: ReadonlyArray<
+  readonly [legacy: string, replacement: string]
+> = [
+  ["BOTOS_ALLOWED_EMAILS", "SUPABOTS_ALLOWED_EMAILS"],
+  ["OPENBOT_SINGLE_USER", "SUPABOTS_SINGLE_USER"],
+  ["OPENBOT_DEV_NO_AUTH", "SUPABOTS_SINGLE_USER"],
+  ["OPENBOT_APP_URL", "SUPABOTS_APP_URL"],
+  ["OPENBOT_PUBLIC_URL", "SUPABOTS_PUBLIC_URL"],
+  ["BOTOS_PUBLIC_URL", "SUPABOTS_PUBLIC_URL"],
+  ["BOTOS_PROVIDER", "SUPABOTS_PROVIDER"],
+  ["BOTOS_MODEL", "SUPABOTS_MODEL"],
+  ["BOTOS_HTTP_PORT", "SUPABOTS_HTTP_PORT"],
+  ["BOTOS_VOICE_PROVIDER", "SUPABOTS_VOICE_PROVIDER"],
+  ["BOTOS_VOICE_MODEL", "SUPABOTS_VOICE_MODEL"],
+  ["BOTOS_VOICE_API_KEY", "SUPABOTS_VOICE_API_KEY"],
+  ["OPENBOT_SELF_HOST_BANNER", "SUPABOTS_SELF_HOST_BANNER"],
+  ["OPENBOT_PRODUCT_TELEMETRY", "SUPABOTS_PRODUCT_TELEMETRY"],
+];
+// guardrail:allow-legacy-env-guard-end
+
+function rejectLegacyEnvironmentVariables(environment: Environment): void {
+  const unmigrated: string[] = [];
+  for (const [legacy, replacement] of LEGACY_ENV_RENAMES) {
+    if (
+      optional(environment, legacy) !== undefined &&
+      optional(environment, replacement) === undefined
+    ) {
+      unmigrated.push(`${legacy} -> ${replacement}`);
+    }
+  }
+  if (unmigrated.length > 0) {
+    throw new Error(
+      `Unmigrated legacy environment variable(s) set without their SUPABOTS_* replacement: ${unmigrated.join(", ")}. Rename them in your .env before starting the server.`,
+    );
+  }
+}
+
 export function loadConfig(
   environment: Environment = process.env,
 ): DeploymentConfig {
+  rejectLegacyEnvironmentVariables(environment);
   const google = oauthClient(environment, "GOOGLE");
   const auth = authConfig(environment, google);
   const organizationAuthValue = optional(

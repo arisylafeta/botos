@@ -281,6 +281,11 @@ describe("BotOS architectural guardrails", () => {
       "agent-computer/src",
       "supervisor",
       "worker",
+      "scripts",
+      "infra",
+      "charts",
+      ".github",
+      "mobile/src",
     ];
     const rootComposeFiles = readdirSync(REPO_ROOT)
       .filter((name) => /^docker-compose.*\.ya?ml$/i.test(name))
@@ -290,6 +295,40 @@ describe("BotOS architectural guardrails", () => {
       join(REPO_ROOT, ".env.example"),
       join(REPO_ROOT, ".env.personal.example"),
     ].filter((file) => existsSync(file));
+
+    // Historical v1 launcher / compose fixtures preserved verbatim for upgrade compatibility tests.
+    const historicalFixtures = new Set([
+      "scripts/launcher-contracts/launcher-api-1.json",
+      "desktop/src-tauri/test-fixtures/compose/docker-compose-v1.0.2.yml",
+      "desktop/src-tauri/test-fixtures/compose/docker-compose-v1.0.3.yml",
+    ]);
+
+    const binaryExts = new Set([
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".gif",
+      ".ico",
+      ".icns",
+      ".webp",
+      ".woff",
+      ".woff2",
+      ".ttf",
+      ".otf",
+      ".zip",
+      ".gz",
+      ".tgz",
+      ".pdf",
+      ".bmp",
+      ".exe",
+      ".dll",
+      ".dylib",
+      ".so",
+      ".wasm",
+      ".mp3",
+      ".mp4",
+      ".wav",
+    ]);
 
     // Verified non-env-var code symbols: internal TS/Rust constants, error codes,
     // stdout protocol markers, keyring test names, and NSIS installer macros/defines.
@@ -327,7 +366,9 @@ describe("BotOS architectural guardrails", () => {
       "OPENBOT_WINDOW_CLASS",
       "OPENBOT_WORKING_EVENT_TYPES",
     ]);
-    const legacyEnvRe = /\b(?:VITE_)?(?:OPENBOT|BOTOS)_[A-Z0-9_]*\b/g;
+    // Match legacy env var names both at word boundaries and immediately after `\n` inside string literals.
+    const legacyEnvRe =
+      /(?:\b|(?<=\\n))(?:(?:EXPO_PUBLIC_|VITE_)?(?:OPENBOT|BOTOS)_[A-Z0-9_]*)\b/g;
 
     const files = [
       ...scanDirs.flatMap((dir) =>
@@ -338,12 +379,37 @@ describe("BotOS architectural guardrails", () => {
 
     const violations: string[] = [];
     for (const file of files) {
-      const buf = readFileSync(file);
-      if (buf.includes(0)) continue;
       const rel = relative(REPO_ROOT, file).replaceAll("\\", "/");
-      const lines = buf.toString("utf8").split(/\r?\n/);
+      if (historicalFixtures.has(rel)) continue;
+      if ([...binaryExts].some((ext) => rel.toLowerCase().endsWith(ext))) {
+        continue;
+      }
+      const lines = readFileSync(file, "utf8").split(/\r?\n/);
+      let inLegacyGuardBlock = false;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i] ?? "";
+        // Narrow exemption for B2's fail-closed legacy env guard table in server/src/config.ts
+        if (rel === "server/src/config.ts") {
+          if (line.includes("guardrail:allow-legacy-env-guard-start")) {
+            inLegacyGuardBlock = true;
+            continue;
+          }
+          if (line.includes("guardrail:allow-legacy-env-guard-end")) {
+            inLegacyGuardBlock = false;
+            continue;
+          }
+          if (inLegacyGuardBlock) continue;
+        }
+        // Narrow exemption for M3's backwards-compatible OPENBOT_INSTALLATION_ID read alias
+        if (
+          rel === "desktop/src-tauri/src/composio.rs" &&
+          (lines[i - 1]?.includes(
+            "guardrail:allow-legacy-installation-id-alias",
+          ) ??
+            false)
+        ) {
+          continue;
+        }
         for (const match of line.matchAll(legacyEnvRe)) {
           const token = match[0];
           if (!nonEnvSymbols.has(token)) {

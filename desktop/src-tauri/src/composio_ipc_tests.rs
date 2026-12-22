@@ -221,7 +221,7 @@ fn main() {
         }
         let root = crate::test_support::temp_root(label);
         std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join(".env"), "COMPOSIO_API_KEY=\nOPENBOT_ORIGIN=http://127.0.0.1:3010\n")
+        std::fs::write(root.join(".env"), "COMPOSIO_API_KEY=\nSUPABOTS_ORIGIN=http://127.0.0.1:3010\n")
             .unwrap();
         local_eval_state::begin(
             &root,
@@ -425,7 +425,7 @@ fn main() {
         let cli = FakeCli::pinned("composio-supplied-cli", &ops, true);
 
         let root = signed_in_installation("composio-supplied");
-        let env = "COMPOSIO_API_KEY=synthetic-person-key\nOPENBOT_ORIGIN=http://127.0.0.1:3010\n";
+        let env = "COMPOSIO_API_KEY=synthetic-person-key\nSUPABOTS_ORIGIN=http://127.0.0.1:3010\n";
         std::fs::write(root.join(".env"), env).unwrap();
         let secrets = start_environment(&root);
         assert_eq!(

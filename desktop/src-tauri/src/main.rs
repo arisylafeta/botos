@@ -16082,7 +16082,7 @@ mod tests {
     fn a_hosted_installation_is_not_offered_as_a_launch_and_is_left_in_place() {
         let root = temp_root("openbot-already-configured-hosted");
         std::fs::create_dir_all(&root).unwrap();
-        let env = "INTELLIGENCE_API_KEY=synthetic-hosted-key\nINTELLIGENCE_API_URL=https://api.intelligence.copilotkit.ai\nINTELLIGENCE_GATEWAY_WS_URL=wss://realtime.intelligence.copilotkit.ai\nOPENBOT_ORGANIZATION_AUTH_URL=https://openbot.company.example\nOPENAI_API_KEY=synthetic-openai\n";
+        let env = "INTELLIGENCE_API_KEY=synthetic-hosted-key\nINTELLIGENCE_API_URL=https://api.intelligence.copilotkit.ai\nINTELLIGENCE_GATEWAY_WS_URL=wss://realtime.intelligence.copilotkit.ai\nSUPABOTS_ORGANIZATION_AUTH_URL=https://openbot.company.example\nOPENAI_API_KEY=synthetic-openai\n";
         std::fs::write(root.join(".env"), env).unwrap();
         std::fs::write(root.join(preparation::FILE), "{}").unwrap();
         preparation::record_launch(&root, None).unwrap();
