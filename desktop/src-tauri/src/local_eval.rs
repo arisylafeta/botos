@@ -7040,7 +7040,7 @@ mod tests {
             &format!("0\n{}", connected("completed", json!([]), Value::Null)),
         );
         let home = fixture.root.join("home");
-        let installation = home.join("Supabots");
+        let installation = home.join("OpenBot");
         std::fs::create_dir_all(&installation).unwrap();
         connect(
             &fixture.cli(),
@@ -7097,7 +7097,7 @@ mod tests {
             &format!("0\n{}", connected("completed", json!([]), Value::Null)),
         );
         let home = fixture.root.join("home");
-        let installation = home.join("Supabots");
+        let installation = home.join("OpenBot");
         std::fs::create_dir_all(&installation).unwrap();
         git_in(&git, &home, &["init", "-q"]);
         std::fs::write(home.join(".gitignore"), "*\n!.gitignore\n").unwrap();

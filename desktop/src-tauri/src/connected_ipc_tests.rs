@@ -374,7 +374,7 @@ mod connected_ipc {
         std::fs::create_dir_all(&base).unwrap();
         let record = base.join("commands.log");
         std::env::set_var("OPENBOT_TEST_ENGINE_RECORD", &record);
-        let root = base.join("Supabots");
+        let root = base.join("OpenBot");
         let asked_the_engine = || record.exists();
 
         // On this computer, as before: the same status question asks the engine.

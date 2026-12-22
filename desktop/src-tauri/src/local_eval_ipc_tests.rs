@@ -457,7 +457,7 @@ process.stdout.write(JSON.stringify({{ token, keys: JSON.stringify({{ [kid]: key
         std::fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
         let home = root.join("home");
-        let installation = home.join("Supabots");
+        let installation = home.join("OpenBot");
         std::fs::create_dir_all(installation.join(".copilotkit")).unwrap();
         std::fs::write(installation.join(".env"), "SERVER_PORT=3001\n").unwrap();
 

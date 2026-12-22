@@ -195,8 +195,8 @@ mod tests {
     #[test]
     fn a_canonical_folder_comes_back_plain_and_still_the_same_folder() {
         let root = crate::test_support::temp_root("plain-path");
-        std::fs::create_dir_all(root.join("Supabots")).unwrap();
-        let canonical = std::fs::canonicalize(root.join("Supabots")).unwrap();
+        std::fs::create_dir_all(root.join("OpenBot")).unwrap();
+        let canonical = std::fs::canonicalize(root.join("OpenBot")).unwrap();
         let shown = plain(canonical.clone());
         assert!(
             !shown.to_string_lossy().starts_with(r"\\?\"),

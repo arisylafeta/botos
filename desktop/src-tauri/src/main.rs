@@ -8823,8 +8823,8 @@ mod app_page_tests {
         // The installation it last opened is read from its own folder, never the installed one's.
         let config = app.path().app_config_dir().unwrap();
         let installed = config.with_file_name(APP_IDENTIFIER);
-        let first = home.join("Supabots");
-        let second = home.join("second").join("Supabots");
+        let first = home.join("OpenBot");
+        let second = home.join("second").join("OpenBot");
         std::fs::create_dir_all(&first).unwrap();
         std::fs::create_dir_all(&second).unwrap();
         // Where Windows keeps them is not under HOME: the installed app's record there is a real one.
@@ -8929,7 +8929,7 @@ mod app_page_tests {
             .expect("engine commands get a PATH");
         assert_eq!(
             std::env::split_paths(path).next(),
-            Some(home.join("Supabots").join("openbot-engine").join("bin"))
+            Some(home.join("OpenBot").join("openbot-engine").join("bin"))
         );
         let data = headless_local_data_dir().expect("a local data folder");
         assert_eq!(
@@ -21239,7 +21239,7 @@ fn main() {
     #[test]
     fn a_stack_recorded_for_another_folder_is_never_recorded_as_openbots() {
         let home = temp_root("openbot-local-eval-setup-foreign");
-        let root = home.join("Supabots");
+        let root = home.join("OpenBot");
         std::fs::create_dir_all(&root).unwrap();
         let foreign = local_eval_completed_for("local-abc123", &[&home]);
         set_up_local_eval_at(&root, |_| Ok((foreign.clone(), LOCAL_EVAL_PIN.to_owned()))).unwrap();
@@ -21671,7 +21671,7 @@ fn main() {
     #[test]
     fn details_name_the_installation_folder_without_the_windows_extended_length_prefix() {
         let config = temp_root("openbot-details-installed-in");
-        let root = config.join("Supabots");
+        let root = config.join("OpenBot");
         std::fs::create_dir_all(&root).unwrap();
         preparation::save_selected_root(&config, &root).unwrap();
         let shown = |config: &Path| {
@@ -24460,7 +24460,7 @@ fn escaped(path: &Path) -> String {
             format!("{HOME_STACK}\t{}\t52796", home.display()),
         )
         .unwrap();
-        let root = home.join("Supabots");
+        let root = home.join("OpenBot");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(
             root.join(".env"),

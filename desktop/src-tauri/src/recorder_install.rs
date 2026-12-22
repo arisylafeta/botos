@@ -283,7 +283,7 @@ pub fn data_directory(os: Os, browser: Browser, dirs: UserDirs) -> PathBuf {
 pub fn host_manifest_location(os: Os, browser: Browser, dirs: UserDirs) -> PathBuf {
     match os {
         Os::Windows => windows_local_app_data(dirs)
-            .join("Supabots")
+            .join("OpenBot")
             .join("recorder")
             .join(manifest_file_name()),
         Os::Mac | Os::Linux => data_directory(os, browser, dirs)
@@ -531,11 +531,11 @@ mod tests {
             Os::Mac => home
                 .join("Library")
                 .join("Application Support")
-                .join("Supabots"),
+                .join("OpenBot"),
             Os::Windows => var("LOCALAPPDATA")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join("AppData").join("Local"))
-                .join("Supabots"),
+                .join("OpenBot"),
             Os::Linux => var("XDG_DATA_HOME")
                 .map(PathBuf::from)
                 .filter(|path| path.to_string_lossy().starts_with('/'))
@@ -750,7 +750,7 @@ mod tests {
         expect(Os::Linux, Browser::Edge, plain, &linux("microsoft-edge"));
         expect(Os::Linux, Browser::Chromium, plain, &linux("chromium"));
         let windows = PathBuf::from("/c/Local")
-            .join("Supabots")
+            .join("OpenBot")
             .join("recorder")
             .join(file);
         let with_local = UserDirs {
@@ -860,7 +860,7 @@ mod tests {
             home()
                 .join("AppData")
                 .join("Local")
-                .join("Supabots")
+                .join("OpenBot")
                 .join("recorder")
                 .join("ai.copilotkit.openbot.recorder.json")
         );
@@ -869,7 +869,7 @@ mod tests {
     #[test]
     fn registry_commands_set_the_default_value_under_each_browsers_key() {
         let path = Path::new(
-            "C:\\Users\\a\\AppData\\Local\\Supabots\\recorder\\ai.copilotkit.openbot.recorder.json",
+            "C:\\Users\\a\\AppData\\Local\\OpenBot\\recorder\\ai.copilotkit.openbot.recorder.json",
         );
         let argv = |key: &str| {
             vec![vec![
@@ -1147,7 +1147,7 @@ mod tests {
         let exe = Path::new("C:\\Program Files\\Supabots\\openbot-desktop.exe");
         let written = install(exe, dirs, Os::Windows, &mut writer).unwrap();
         let manifest = local
-            .join("Supabots")
+            .join("OpenBot")
             .join("recorder")
             .join("ai.copilotkit.openbot.recorder.json");
         assert_eq!(written, vec![manifest.clone()]);

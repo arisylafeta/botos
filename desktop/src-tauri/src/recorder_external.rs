@@ -124,7 +124,7 @@ pub fn record_location(os: Os, dirs: UserDirs) -> PathBuf {
             .local_app_data
             .map(Path::to_path_buf)
             .unwrap_or_else(|| dirs.home.join("AppData").join("Local"))
-            .join("Supabots")
+            .join("OpenBot")
             .join("recorder")
             .join(RECORD_FILE),
         Os::Mac | Os::Linux => {
@@ -626,7 +626,7 @@ mod tests {
         assert_eq!(
             record_location(Os::Windows, dirs),
             local
-                .join("Supabots")
+                .join("OpenBot")
                 .join("recorder")
                 .join("recorder-store-extensions.json")
         );

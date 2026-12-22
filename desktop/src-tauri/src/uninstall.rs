@@ -668,7 +668,7 @@ mod tests {
 
     fn installation(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let home = crate::test_support::temp_root(name);
-        let root = home.join("Supabots");
+        let root = home.join("OpenBot");
         for entry in LEFT_ON_BOX_I {
             let path = root.join(entry);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

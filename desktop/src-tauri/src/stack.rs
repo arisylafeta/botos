@@ -4821,7 +4821,7 @@ pub fn deployment_problem(root: &Path) -> Option<String> {
 
 /// Where the shell keeps the deployment it manages.
 pub fn default_root() -> PathBuf {
-    dirs_home().join("Supabots")
+    dirs_home().join("OpenBot")
 }
 
 /// The deployment directory somebody typed, as a path.
@@ -12830,7 +12830,7 @@ fn main() {
     /// A folder named the way the default one is, so its legacy (folder-derived) project is
     /// `openbot`: the name a developer's source checkout called `openbot` also runs as.
     fn project_choice_root(path: &PathFixture, label: &str) -> (PathBuf, PathBuf) {
-        let root = path.bin.join(label).join("Supabots");
+        let root = path.bin.join(label).join("OpenBot");
         std::fs::create_dir_all(&root).unwrap();
         let record = path.bin.join(format!("{label}.log"));
         std::fs::write(&record, "").unwrap();
@@ -13013,7 +13013,7 @@ fn main() {
         // Made by an earlier app: a stamp, and no project record.
         crate::deployment::record(&root, "v0.2.0", false).unwrap();
         // Compose labels the folder as given, which need not be its canonical spelling.
-        let spelled = root.join("..").join("Supabots");
+        let spelled = root.join("..").join("OpenBot");
         std::fs::write(
             root.join(".fixture-containers"),
             compose_container_row("c1", "postgres", "openbot", &spelled),
