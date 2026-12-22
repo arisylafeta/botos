@@ -6,10 +6,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA1N0I1QzdFNTIwQTRDRDUKUldUVlRBcFNmbHg3QlRWN2RGVmtRdnlnTFhDU1Y4TkpMTlpvNm1ZdWkxWFZpSTNFUUtzQkZFS2EK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFERTJBOEQ2Qjg0RUZGOTIKUldTUy8wNjQxcWppcmYvMG5vZVdsSHUyaFl1alh4Mm1xWGJpUlFNL2pBZGNRNXhHZTk3MDgvQkcK",
       "endpoints": [
-        "https://downloads.copilotkit.ai/latest/latest.json",
-        "https://github.com/CopilotKit/OpenBot/releases/latest/download/latest.json"
+        "https://github.com/arisylafeta/botos/releases/latest/download/latest.json"
       ]
     }
   }
