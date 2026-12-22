@@ -51,7 +51,7 @@ COPY --from=bun-toolchain /usr/local/bin/bun /usr/local/bin/bun
 # was 340 MB unpacked and about 106 MB of every download. The bunx package cache goes too: Bun
 # writes it under both BUN_INSTALL and the home directory, 35 MB the image never reads.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip xz-utils \
+      ca-certificates curl git jq openssh-client python3 python3-venv ripgrep unzip xz-utils \
   && ln -s bun /usr/local/bin/bunx \
   && bunx --bun "playwright@${PLAYWRIGHT_VERSION}" install --with-deps --no-shell chromium \
   && rm -rf /root/.cache /root/.bun /usr/local/install/cache /tmp/* /var/lib/apt/lists/*
