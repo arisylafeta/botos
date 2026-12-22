@@ -39,6 +39,8 @@ export type HandoffWork = {
   fromName?: string;
   /** The addressed Bot's display name, for the same reason. */
   toName?: string;
+  /** Optional attachment IDs from the source conversation to copy into the target channel. */
+  attachments?: string[];
   /**
    * Where the answer belongs, when it is not the addressed Bot's own conversation.
    *
@@ -737,5 +739,12 @@ function summarise(work: HandoffWork): string | null {
    * appears as something the person typed and then had read back to them.
    */
   if (work.answerIn) return null;
-  return `${work.fromName ?? work.fromBotId} asked ${work.toName ?? work.toBotId} for this on your behalf: ${work.task}`;
+  const lines = [work.task.trim()];
+  if (work.constraints?.trim()) {
+    lines.push(`Constraints: ${work.constraints.trim()}`);
+  }
+  if (work.expecting?.trim()) {
+    lines.push(`Expecting: ${work.expecting.trim()}`);
+  }
+  return lines.join("\n");
 }

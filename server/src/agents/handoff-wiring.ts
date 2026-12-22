@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { BaseEvent, RunAgentInput } from "@ag-ui/client";
+import {
+  answerMessageId,
+  handoffInputMessageId,
+} from "@openbot/shared/handoff-markers";
 import { workOwner } from "@openbot/shared/work-owner";
 import { eq, inArray } from "drizzle-orm";
 import { Observable } from "rxjs";
 import { type AuditStore, handoffInitiator } from "../audit";
+import { cloneAttachmentsToChannel } from "../channels/attachments";
 import type { GroupConversations } from "../channels/group";
 import type { ChannelStore } from "../channels/routes";
 import type { ThreadIdentity } from "../channels/thread-identity";
@@ -13,6 +18,7 @@ import { runChannelTurn } from "../chat/runner";
 import { type ChatStore, RunAlreadyActiveError } from "../chat/store";
 import type { StreamBus } from "../chat/stream-bus";
 import type {
+  ChannelMessageFilePart,
   ChannelMessagePart,
   ChannelMessageRole,
   RunContext,
@@ -250,9 +256,60 @@ export async function startHandoffDelivery(deps: {
        */
       mintThreadId: () => threadIdentity.mint(),
       /*
-       * The roster, told that a relayed answer landed. The delivery knows only the thread it ran
-       * in; this resolves which channel shows that thread — a scratch thread maps to nothing and
-       * announces nowhere, which is the point of a scratch thread.
+       * Resolve Bot B's real direct channel with `actorId` via the advisory-locked
+       * `channelStore.direct(actor, work.toBotId)` so both Bot A's and Bot B's real chats
+       * record the exchange in `channel_messages` (instead of an unmapped scratch thread).
+       */
+      resolveTargetThread: async (work) => {
+        const actor = await actorFor(work.actorId);
+        const channel = await channelStore.direct(actor, work.toBotId);
+        return { threadId: channel.threadId, channelId: channel.id };
+      },
+      /*
+       * Copy-on-handoff attachments, idempotent on `inputMessageId`: if a prior attempt already
+       * persisted `bot-handoff:<fromBotId>:<runId>` in Bot B's thread, reuse its existing file
+       * parts instead of re-cloning rows.
+       */
+      prepareInputAttachments: async ({
+        work,
+        targetThreadId,
+        targetChannelId,
+        inputMessageId,
+      }) => {
+        const existingMessages = await chatStore.listMessages(targetThreadId);
+        const existingInput = existingMessages.find(
+          (msg) => msg.id === inputMessageId,
+        );
+        if (existingInput) {
+          return existingInput.parts
+            .filter(
+              (part): part is ChannelMessageFilePart => part.type === "file",
+            )
+            .map((part) => {
+              const id = part.url.replace(/^\/api\/attachments\//, "");
+              return {
+                id,
+                sourceId: id,
+                name: part.filename ?? "Attachment",
+                mimeType: part.mediaType,
+                sizeBytes: 0,
+                url: part.url,
+              };
+            });
+        }
+        return await cloneAttachmentsToChannel(
+          database,
+          {
+            actorId: work.actorId,
+            sourceThreadId: work.threadId,
+            targetChannelId,
+          },
+          work.attachments ?? [],
+        );
+      },
+      /*
+       * The roster, told that a forward hop or relayed answer landed. Mapped direct channels emit
+       * clean channel activity; only unmapped group bot threads fall into `announceHandoff`.
        */
       announce: async (input) => {
         const [mapped] = await database
@@ -275,7 +332,7 @@ export async function startHandoffDelivery(deps: {
         if (!actor) return;
         await channelStore.recordActivity(actor, mapped.channelId, {
           text: input.text,
-          agentId: input.agentId,
+          agentId: input.answeredBy ?? input.agentId,
           at: new Date(),
         });
       },
@@ -324,7 +381,18 @@ export async function startHandoffDelivery(deps: {
           return new Observable<BaseEvent>((subscriber) => {
             const abortController = new AbortController();
             void (async () => {
-              const priorRecords = await chatStore.listMessages(threadId);
+              const inputMsgId =
+                work && !work.answerIn
+                  ? handoffInputMessageId(work.fromBotId, work.runId)
+                  : undefined;
+              const isSpokenRelay = Boolean(
+                work?.answerIn &&
+                  typeof work.answer === "string" &&
+                  work.answer.trim(),
+              );
+              let priorRecords = await chatStore.listMessages(threadId);
+              const existingIds = new Set(priorRecords.map((msg) => msg.id));
+              let appendedAny = false;
               if (persistedInputMessages?.length) {
                 for (const raw of persistedInputMessages) {
                   if (!raw || typeof raw !== "object") continue;
@@ -332,6 +400,7 @@ export async function startHandoffDelivery(deps: {
                     id?: unknown;
                     role?: unknown;
                     content?: unknown;
+                    files?: unknown;
                   };
                   const role = msg.role;
                   if (
@@ -341,30 +410,82 @@ export async function startHandoffDelivery(deps: {
                   ) {
                     continue;
                   }
-                  const parts: ChannelMessagePart[] = [
-                    {
+                  const msgId =
+                    typeof msg.id === "string" ? msg.id : randomUUID();
+                  // Idempotent retry safety: skip if this deterministic input bubble already exists.
+                  if (existingIds.has(msgId)) continue;
+                  const parts: ChannelMessagePart[] = [];
+                  if (Array.isArray(msg.files)) {
+                    for (const rawFile of msg.files) {
+                      if (!rawFile || typeof rawFile !== "object") continue;
+                      const file = rawFile as {
+                        type?: unknown;
+                        mediaType?: unknown;
+                        url?: unknown;
+                        filename?: unknown;
+                      };
+                      if (
+                        file.type === "file" &&
+                        typeof file.url === "string" &&
+                        typeof file.mediaType === "string"
+                      ) {
+                        parts.push({
+                          type: "file",
+                          mediaType: file.mediaType,
+                          url: file.url,
+                          ...(typeof file.filename === "string"
+                            ? { filename: file.filename }
+                            : {}),
+                        });
+                      }
+                    }
+                  }
+                  const text =
+                    typeof msg.content === "string" ? msg.content : "";
+                  if (text.length > 0 || parts.length === 0) {
+                    parts.push({
                       type: "text",
-                      text: typeof msg.content === "string" ? msg.content : "",
+                      text,
                       state: "done",
-                    },
-                  ];
+                    });
+                  }
                   await chatStore.appendMessage({
-                    id: typeof msg.id === "string" ? msg.id : randomUUID(),
+                    id: msgId,
                     threadId,
                     runId,
                     role: role as ChannelMessageRole,
                     parts,
+                    ifNotExists: true,
                   });
+                  existingIds.add(msgId);
+                  appendedAny = true;
                 }
               }
+              if (appendedAny) {
+                priorRecords = await chatStore.listMessages(threadId);
+              }
+              // Keep Bot B's prior conversation history, but exclude the newly persisted
+              // `bot-handoff:<fromBotId>:<runId>` record so the current handoff prompt is not
+              // double-injected alongside `handoff-delivery.ts`'s full attributed envelope.
+              const historyForTurn = inputMsgId
+                ? priorRecords.filter((msg) => msg.id !== inputMsgId)
+                : priorRecords;
 
               const result = await runChannelTurn(
                 ctx,
                 {
                   runId,
                   workerId: chatWorkerId,
-                  messages: priorRecords,
+                  messages: historyForTurn,
                   abortController,
+                  ...(isSpokenRelay && work
+                    ? {
+                        assistantMessageId: answerMessageId(
+                          work.fromBotId,
+                          runId,
+                        ),
+                      }
+                    : {}),
                 },
                 {
                   store: chatStore,

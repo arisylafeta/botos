@@ -85,6 +85,8 @@ export type AppendMessageInput = {
   runId: string | null;
   role: ChannelMessageRole;
   parts: ChannelMessagePart[];
+  /** When true, insert with `ON CONFLICT DO NOTHING` and return the existing row on conflict. */
+  ifNotExists?: boolean;
 };
 
 export type SubmitToolOutputInput = {
@@ -293,6 +295,31 @@ export function createChatStore(database: Database): ChatStore {
     },
 
     async appendMessage(input) {
+      if (input.ifNotExists) {
+        const [inserted] = await database
+          .insert(channelMessages)
+          .values({
+            id: input.id,
+            threadId: input.threadId,
+            runId: input.runId,
+            role: input.role,
+            parts: input.parts,
+          })
+          .onConflictDoNothing()
+          .returning();
+        if (inserted) return mapMessageRow(inserted);
+        const [existing] = await database
+          .select()
+          .from(channelMessages)
+          .where(eq(channelMessages.id, input.id))
+          .limit(1);
+        if (!existing) {
+          throw new Error(
+            `Failed to insert or reload channel_messages row ${input.id}.`,
+          );
+        }
+        return mapMessageRow(existing);
+      }
       const [inserted] = await database
         .insert(channelMessages)
         .values({

@@ -710,7 +710,7 @@ describe("what a notice shows", () => {
     await sweeper.sweep();
 
     expect(shownTexts[0]).toBe(
-      "Assistant asked Researcher for this on your behalf: find the outage window",
+      "find the outage window\nExpecting: a date range",
     );
   });
 });

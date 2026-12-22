@@ -474,6 +474,45 @@ function socketUrl() {
   return buildSocketUrl(apiSocketPath("/conversation-events"));
 }
 
+export type ChannelWakeupEvent = {
+  channelId: string;
+  busy?: boolean;
+  lastMessageAt?: string | null;
+};
+
+type WakeupListener = (event: ChannelWakeupEvent) => void;
+const wakeupListeners = new Map<string, Set<WakeupListener>>();
+
+/**
+ * Subscribe an active conversation view (`useChannelChat`) to live `CHANNEL_ACTIVITY_TOPIC`
+ * notifications for a specific `channelId`.
+ */
+export function subscribeChannelActivity(
+  channelId: string,
+  listener: WakeupListener,
+): () => void {
+  let listeners = wakeupListeners.get(channelId);
+  if (!listeners) {
+    listeners = new Set();
+    wakeupListeners.set(channelId, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    const current = wakeupListeners.get(channelId);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) wakeupListeners.delete(channelId);
+  };
+}
+
+export function emitChannelActivity(event: ChannelWakeupEvent): void {
+  const listeners = wakeupListeners.get(event.channelId);
+  if (!listeners) return;
+  for (const listener of listeners) {
+    listener(event);
+  }
+}
+
 export function useChannelEvents() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -510,6 +549,15 @@ export function useChannelEvents() {
         }
 
         const activity = parsed;
+        if (activity.busy !== undefined || activity.lastMessageAt !== null) {
+          emitChannelActivity({
+            channelId: activity.channelId,
+            ...(activity.busy !== undefined ? { busy: activity.busy } : {}),
+            ...(activity.lastMessageAt !== undefined
+              ? { lastMessageAt: activity.lastMessageAt }
+              : {}),
+          });
+        }
         // A group conversation's shared transcript moves with the same events; refetch it if open.
         void queryClient.invalidateQueries({
           queryKey: ["groups", activity.channelId],

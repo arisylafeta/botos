@@ -64,6 +64,13 @@ const parameters = z.object({
     .describe(
       "What a good answer looks like coming back: a list, a number, a recommendation with reasons",
     ),
+  attachments: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe(
+      "Optional attachment IDs (from /api/attachments/<id>) in this conversation to share with the target Bot.",
+    ),
 });
 
 /**
@@ -231,6 +238,9 @@ export function handoffTool(options: {
             ? { expecting: parsed.data.expecting }
             : {}),
         },
+        ...(parsed.data.attachments && parsed.data.attachments.length > 0
+          ? { attachments: parsed.data.attachments }
+          : {}),
       });
 
       /*

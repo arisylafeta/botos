@@ -1,4 +1,5 @@
 import {
+  attachmentUrl,
   classifyAttachment,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MAX_FILE_BYTES,
@@ -528,6 +529,228 @@ export async function markChannelAttachmentsSent(
     `Your message wasn't sent because ${unrecorded.length === 1 ? "an attachment on it" : "attachments on it"} couldn't be saved (${named}). ` +
       "Attach the files again and resend.",
   );
+}
+
+/** Maximum number of attachments one `message_bot` handoff may carry. */
+export const MAX_HANDOFF_ATTACHMENTS = 5;
+
+export type ClonedAttachment = {
+  id: string;
+  sourceId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+};
+
+/**
+ * Synchronously validates attachment IDs requested by `message_bot`:
+ * - UUID-shaped, deduplicated, at most {@link MAX_HANDOFF_ATTACHMENTS}
+ * - Belong to a live channel the actor is a member of
+ * - Match the source thread's / channel's scope when mapped
+ * - Already sent (`attachedAt IS NOT NULL`)
+ *
+ * Returns a plain-English refusal if any ID fails validation so `message_bot` never falsely
+ * reports `HANDED_OVER` for foreign, missing, or unstaged IDs.
+ */
+export async function validateAttachmentsForHandoff(
+  database: Database,
+  scope: { actorId: string; threadId?: string; channelId?: string },
+  ids: readonly string[],
+): Promise<{ ok: true; ids: string[] } | { ok: false; refusal: string }> {
+  const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  if (uniqueIds.length === 0) return { ok: true, ids: [] };
+  if (uniqueIds.length > MAX_HANDOFF_ATTACHMENTS) {
+    return {
+      ok: false,
+      refusal: `Nothing was sent: you can share at most ${MAX_HANDOFF_ATTACHMENTS} attachments in one handoff.`,
+    };
+  }
+  const malformed = uniqueIds.filter((id) => !isUuidShaped(id));
+  if (malformed.length > 0) {
+    return {
+      ok: false,
+      refusal: `Nothing was sent: invalid attachment id (${malformed.map((id) => `"${id}"`).join(", ")}).`,
+    };
+  }
+
+  const channelScope = scope.channelId
+    ? eq(attachments.channelId, scope.channelId)
+    : scope.threadId
+      ? inTheTurnsChannel(database, scope.threadId)
+      : undefined;
+
+  const found = await database
+    .select({ id: attachments.id })
+    .from(attachments)
+    .innerJoin(
+      channels,
+      and(eq(channels.id, attachments.channelId), isNull(channels.deletedAt)),
+    )
+    .innerJoin(
+      channelMemberships,
+      and(
+        eq(channelMemberships.channelId, attachments.channelId),
+        eq(channelMemberships.userId, scope.actorId),
+      ),
+    )
+    .where(
+      and(
+        inArray(attachments.id, uniqueIds),
+        ...(channelScope ? [channelScope] : []),
+        isNotNull(attachments.attachedAt),
+      ),
+    );
+
+  const validSet = new Set(found.map((row) => row.id));
+  const missing = uniqueIds.filter((id) => !validSet.has(id));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      refusal: `Nothing was sent: ${missing.length === 1 ? "an attachment isn't" : "attachments aren't"} available to share from this conversation (${missing.map((id) => `"${id}"`).join(", ")}).`,
+    };
+  }
+  return { ok: true, ids: uniqueIds };
+}
+
+/**
+ * Copy-on-handoff: transactionally re-validates every requested attachment ID (actor membership,
+ * live source channel, source thread/channel scope, and `attachedAt IS NOT NULL`), verifies actor
+ * membership on the live target channel, and copies each row's `bytea` payload into a brand-new
+ * `attachments` row owned by `targetChannelId` (`uploadedBy = actorId`, `attachedAt = now()`).
+ *
+ * Fails closed: if any single ID is invalid, missing, unstaged, or inaccessible, the transaction
+ * rolls back and no partial clones are left behind.
+ */
+export async function cloneAttachmentsToChannel(
+  database: Database,
+  scope: {
+    actorId: string;
+    sourceThreadId?: string;
+    sourceChannelId?: string;
+    targetChannelId: string;
+  },
+  ids: readonly string[],
+): Promise<ClonedAttachment[]> {
+  const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  if (uniqueIds.length === 0) return [];
+  if (uniqueIds.length > MAX_HANDOFF_ATTACHMENTS) {
+    throw new Error(
+      `Cannot hand off more than ${MAX_HANDOFF_ATTACHMENTS} attachments.`,
+    );
+  }
+  const malformed = uniqueIds.filter((id) => !isUuidShaped(id));
+  if (malformed.length > 0) {
+    throw new Error(
+      `Invalid attachment id(s) for handoff: ${malformed.join(", ")}.`,
+    );
+  }
+
+  return await database.transaction(async (transaction) => {
+    const [targetMembership] = await transaction
+      .select({ channelId: channelMemberships.channelId })
+      .from(channelMemberships)
+      .innerJoin(
+        channels,
+        and(
+          eq(channels.id, channelMemberships.channelId),
+          isNull(channels.deletedAt),
+        ),
+      )
+      .where(
+        and(
+          eq(channelMemberships.channelId, scope.targetChannelId),
+          eq(channelMemberships.userId, scope.actorId),
+        ),
+      )
+      .limit(1);
+    if (!targetMembership) {
+      throw new Error(
+        `Actor ${scope.actorId} is not a member of live target channel ${scope.targetChannelId}.`,
+      );
+    }
+
+    const channelScope = scope.sourceChannelId
+      ? eq(attachments.channelId, scope.sourceChannelId)
+      : scope.sourceThreadId
+        ? inTheTurnsChannel(
+            transaction as unknown as Database,
+            scope.sourceThreadId,
+          )
+        : undefined;
+
+    const sourceRows = await transaction
+      .select({
+        id: attachments.id,
+        name: attachments.name,
+        mimeType: attachments.mimeType,
+        sizeBytes: attachments.sizeBytes,
+        bytes: attachments.bytes,
+      })
+      .from(attachments)
+      .innerJoin(
+        channels,
+        and(eq(channels.id, attachments.channelId), isNull(channels.deletedAt)),
+      )
+      .innerJoin(
+        channelMemberships,
+        and(
+          eq(channelMemberships.channelId, attachments.channelId),
+          eq(channelMemberships.userId, scope.actorId),
+        ),
+      )
+      .where(
+        and(
+          inArray(attachments.id, uniqueIds),
+          ...(channelScope ? [channelScope] : []),
+          isNotNull(attachments.attachedAt),
+        ),
+      );
+
+    const byId = new Map(sourceRows.map((row) => [row.id, row]));
+    const missing = uniqueIds.filter((id) => !byId.has(id));
+    if (missing.length > 0) {
+      throw new Error(
+        `Attachment(s) not available to copy on handoff: ${missing.join(", ")}.`,
+      );
+    }
+
+    const now = new Date();
+    const cloned: ClonedAttachment[] = [];
+    for (const sourceId of uniqueIds) {
+      const source = byId.get(sourceId);
+      if (!source) continue;
+      const [inserted] = await transaction
+        .insert(attachments)
+        .values({
+          channelId: scope.targetChannelId,
+          uploadedBy: scope.actorId,
+          name: source.name,
+          mimeType: source.mimeType,
+          sizeBytes: source.sizeBytes,
+          bytes: source.bytes,
+          attachedAt: now,
+        })
+        .returning({
+          id: attachments.id,
+          name: attachments.name,
+          mimeType: attachments.mimeType,
+          sizeBytes: attachments.sizeBytes,
+        });
+      if (!inserted) {
+        throw new Error(`Failed to clone attachment ${sourceId}.`);
+      }
+      cloned.push({
+        id: inserted.id,
+        sourceId,
+        name: inserted.name,
+        mimeType: inserted.mimeType,
+        sizeBytes: inserted.sizeBytes,
+        url: attachmentUrl(inserted.id),
+      });
+    }
+    return cloned;
+  });
 }
 
 /** The columns `POST /:channelId/attachments` hands back on success. */

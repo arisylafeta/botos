@@ -1,11 +1,15 @@
+import { HANDED_OVER } from "@openbot/shared/handoff-markers";
 import { readToolName } from "@openbot/shared/tool-name";
 import {
+  IconAlertCircle,
+  IconArrowForwardUp,
   IconCheck,
   IconKey,
   IconLock,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { ToolLine } from "@/components/channels/tool-line";
 import {
@@ -58,10 +62,19 @@ export type ToolPartLike = {
   errorText?: string;
 };
 
+export type ToolBotInfo = {
+  id: string;
+  name: string;
+  avatarSeed: string;
+  href?: string;
+};
+
 export type ToolPartRendererProps = {
   part: ToolPartLike;
   runId?: string | null;
   computerId?: string;
+  /** Optional lookup so `message_bot` rows can show the target Bot's avatar, name, and link. */
+  botOf?: (botIdOrName: string) => ToolBotInfo | undefined;
   onSubmitToolOutput?: (
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
@@ -137,6 +150,7 @@ const INLINE_TOOLS = new Set([
   "generateSandboxedUi",
   "computer_run_command",
   "computer_send_file",
+  "message_bot",
 ]);
 
 /**
@@ -450,6 +464,7 @@ export function ToolPartRenderer({
   part,
   runId,
   computerId,
+  botOf,
   onSubmitToolOutput,
 }: ToolPartRendererProps) {
   const toolName = toolNameOf(part);
@@ -627,6 +642,95 @@ export function ToolPartRenderer({
   if (toolName === "computer_send_file") {
     const sent = sentFileOf(part.output);
     if (sent) return <SentFileCard file={sent} />;
+  }
+
+  // Bot-to-bot handoff -> compact inline status row/pill with link to the target Bot's chat.
+  if (toolName === "message_bot") {
+    const targetRaw = asString(input.bot).trim() || "another Bot";
+    const resolved = botOf?.(targetRaw);
+    const targetName = resolved?.name ?? targetRaw;
+    const outputText = typeof part.output === "string" ? part.output : "";
+    const accepted =
+      part.state === "output-available" && outputText.startsWith(HANDED_OVER);
+    const refusedHandoff =
+      part.state === "output-error" ||
+      part.state === "output-denied" ||
+      (part.state === "output-available" && outputText.length > 0 && !accepted);
+    const statusLabel = running
+      ? `Handing off to ${targetName}…`
+      : accepted
+        ? `Handed to ${targetName}`
+        : refusedHandoff
+          ? `Couldn't hand off to ${targetName}`
+          : `Asked ${targetName}`;
+    const refusalDetail =
+      part.state === "output-error"
+        ? (part.errorText ?? "The handoff could not be sent.")
+        : part.state === "output-denied"
+          ? "The handoff was denied."
+          : refusedHandoff
+            ? outputText
+            : "";
+    const targetLabel = resolved?.href ? (
+      <a
+        className="underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground/60"
+        href={resolved.href}
+      >
+        {statusLabel}
+      </a>
+    ) : (
+      <span>{statusLabel}</span>
+    );
+
+    return (
+      <div
+        className="my-1.5 flex flex-col items-start gap-1"
+        data-handoff-status={
+          running
+            ? "running"
+            : accepted
+              ? "accepted"
+              : refusedHandoff
+                ? "refused"
+                : "pending"
+        }
+        data-slot="handoff-pill"
+      >
+        <div
+          className={`inline-flex max-w-full items-center gap-2 rounded-full border px-2.5 py-1 text-xs leading-4 ${
+            refusedHandoff
+              ? "border-destructive/40 bg-destructive/5 text-destructive"
+              : "border-hairline bg-muted/40 text-muted-foreground"
+          }`}
+        >
+          {resolved ? (
+            <AbstractAvatar
+              name={targetName}
+              seed={resolved.avatarSeed}
+              size={16}
+            />
+          ) : refusedHandoff ? (
+            <IconAlertCircle aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <IconArrowForwardUp aria-hidden className="size-3.5 shrink-0" />
+          )}
+          <span
+            className={`truncate font-medium ${running ? "tool-line-running" : ""}`}
+          >
+            {targetLabel}
+          </span>
+          {accepted ? (
+            <IconCheck
+              aria-hidden
+              className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+          ) : null}
+        </div>
+        {refusalDetail ? (
+          <p className="pl-2 text-muted-foreground text-xs">{refusalDetail}</p>
+        ) : null}
+      </div>
+    );
   }
 
   // Standard server-side computer tools & generic tools -> clean ToolLine disclosure.

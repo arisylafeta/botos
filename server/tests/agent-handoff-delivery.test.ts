@@ -345,7 +345,7 @@ describe("the conversation that crosses a hop", () => {
 
     const messages = requests[0]?.input.messages as Message[];
     expect(messages.map((message) => message.id)).toEqual([
-      "handoff-platform-run",
+      "bot-handoff:assistant:run-1",
     ]);
     const ask = theAsk(messages);
     expect(ask).toContain("The person: ask the researcher");
@@ -551,7 +551,7 @@ describe("what a hop leaves in the transcript", () => {
 
     expect(requests[0]?.persistedInputMessages).toEqual([
       {
-        id: "handoff-platform-run",
+        id: "bot-handoff:assistant:run-1",
         role: "user",
         content: "Assistant asked Researcher for this on your behalf: find it",
       },
@@ -586,7 +586,7 @@ describe("what the addressed Bot is actually given", () => {
 
     const given = (agent as unknown as { messages: Message[] }).messages;
     expect(given.map((message) => message.id)).toEqual([
-      "handoff-platform-run",
+      "bot-handoff:assistant:run-1",
     ]);
     expect(given[0]).toMatchObject({ role: "user" });
     const ask = theAsk(given);
@@ -868,7 +868,7 @@ describe("a conversation that is not all plain strings", () => {
 
     const messages = requests[0]?.input.messages as Message[];
     expect(messages.map((message) => message.id)).toEqual([
-      "handoff-platform-run",
+      "bot-handoff:assistant:run-1",
     ]);
     // The text is quoted and the picture travels with it, after the line it belongs to.
     const parts = (messages[0] as { content: unknown[] }).content;
@@ -916,7 +916,7 @@ describe("a conversation that is not all plain strings", () => {
 
     const messages = requests[0]?.input.messages as Message[];
     expect(messages.map((message) => message.id)).toEqual([
-      "handoff-platform-run",
+      "bot-handoff:assistant:run-1",
     ]);
     const ask = theAsk(messages);
     expect(ask).toContain("The person: what does it say?");

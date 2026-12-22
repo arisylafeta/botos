@@ -56,6 +56,11 @@ export type RunChannelTurnInput = {
   workerId: string;
   messages: ChannelMessageRecord[];
   abortController?: AbortController;
+  /**
+   * Explicit id for the persisted assistant message (e.g. `answerMessageId(fromBotId, runId)`
+   * for trusted server-side `SpokenAnswer` relays). Defaults to `deps.generateId()`.
+   */
+  assistantMessageId?: string;
 };
 
 export type RunChannelTurnResult = {
@@ -300,7 +305,7 @@ export async function runChannelTurn(
   const controller = input.abortController ?? new AbortController();
   const { signal } = controller;
   const generateId = deps.generateId ?? randomUUID;
-  const assistantMessageId = generateId();
+  const assistantMessageId = input.assistantMessageId ?? generateId();
   const accumulator = createMessagePartAccumulator();
 
   if (

@@ -17,7 +17,12 @@ import {
   EventType,
   type RunAgentInput,
 } from "@ag-ui/client";
-import { answeredBy, answerMessageId } from "@openbot/shared/handoff-markers";
+import {
+  answeredBy,
+  answerMessageId,
+  handoffInputMessageId,
+} from "@openbot/shared/handoff-markers";
+import { attachmentUrl } from "@openbot/shared/attachments";
 import { THREAD_LOCK_TTL_SECONDS } from "@openbot/toolkit/turn-types";
 import { keepLease } from "@openbot/toolkit/lease";
 import type { ThreadLock, TurnAdmission } from "@openbot/toolkit/ports";
@@ -44,6 +49,15 @@ export class ThreadBusyError extends Error {
     this.name = "ThreadBusyError";
   }
 }
+
+export type ClonedHandoffFile = {
+  id: string;
+  sourceId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+};
 
 export type ThreadRunner = {
   run: (request: {
@@ -141,6 +155,25 @@ export function createHandoffDelivery(options: {
    */
   mintThreadId: () => string;
   /**
+   * Resolve the target thread (and optional channel id) for a forward hop.
+   * When provided, forward hops execute in Bot B's real direct channel (`channelStore.direct`)
+   * instead of an unmapped scratch thread so the exchange appears in Bot B's chat history.
+   */
+  resolveTargetThread?: (
+    work: HandoffWork,
+  ) => Promise<{ threadId: string; channelId?: string }>;
+  /**
+   * Prepare cloned attachment file parts for a forward hop on a real target channel.
+   * Called ONLY after the exclusive thread lock is held. Implementations should check whether
+   * `inputMessageId` is already persisted before cloning so transient retries never re-clone.
+   */
+  prepareInputAttachments?: (input: {
+    work: HandoffWork;
+    targetThreadId: string;
+    targetChannelId: string;
+    inputMessageId: string;
+  }) => Promise<readonly ClonedHandoffFile[]>;
+  /**
    * Tell the roster a conversation moved, when a turn put words in it.
    *
    * A HOP HAS NOBODY WATCHING. A conversation's place in the list and the line under its name are
@@ -215,6 +248,8 @@ export function createHandoffDelivery(options: {
     runner,
     lock,
     mintThreadId,
+    resolveTargetThread,
+    prepareInputAttachments,
     announce,
     setBusy,
     newRunId,
@@ -333,23 +368,34 @@ export function createHandoffDelivery(options: {
        * runs in a scratch thread of the addressed Bot's own, because a thread has exactly one
        * agent; what it says there comes back to the person through the relay, not the thread.
        */
-      const where: { threadId: string } = work.answerIn
+      const where: { threadId: string; channelId?: string } = work.answerIn
         ? { threadId: work.answerIn }
-        : { threadId: mintThreadId() };
+        : resolveTargetThread
+          ? await resolveTargetThread(work)
+          : { threadId: mintThreadId() };
 
       /*
-       * A forward hop lights the asking channel while it runs, because its own run is in a scratch
-       * thread nobody sees. A backwards hop — a relay or a notice — runs in the asking thread
-       * itself, so the runtime's own thread lock already lights it through `onRunBusy`, and
-       * signalling here too would double up. So this covers only the leg the lock cannot: the
-       * addressed Bot thinking, off-screen, on behalf of a channel the person is watching.
+       * A forward hop lights the asking channel while it runs, and — when running in Bot B's real
+       * direct channel — also lights the target channel so open tabs wake up live via SSE.
        */
       const lightsAskingChannel = !work.answerIn;
+      const lightsTargetChannel =
+        !work.answerIn &&
+        Boolean(where.channelId) &&
+        where.threadId !== work.threadId;
       if (lightsAskingChannel) {
         await setBusy?.({ threadId: work.threadId, busy: true }).catch(
           () => {},
         );
       }
+      if (lightsTargetChannel) {
+        await setBusy?.({ threadId: where.threadId, busy: true }).catch(
+          () => {},
+        );
+      }
+      const inputMessageId = work.answerIn
+        ? undefined
+        : handoffInputMessageId(work.fromBotId, work.runId);
       try {
         /*
          * The conversation that ASKED, not the one it is answering in. The addressed Bot is joining
@@ -366,6 +412,10 @@ export function createHandoffDelivery(options: {
           ? []
           : conversationOnly(
               await history({ threadId: work.threadId, actorId: work.actorId }),
+            ).filter(
+              (turn) =>
+                !inputMessageId ||
+                String((turn as { id?: unknown }).id) !== inputMessageId,
             );
         /*
          * Whose answer each handed-over answer in it is, for a forward hop, which quotes the
@@ -432,6 +482,27 @@ export function createHandoffDelivery(options: {
         }
 
         const runId = held.runId;
+        const resolvedInputMessageId = inputMessageId ?? `handoff-${runId}`;
+
+        // Prepare cloned attachments ONLY while holding the exclusive thread lock so concurrent
+        // retries cannot double-clone; retries reuse existing file parts on `inputMessageId`.
+        const clonedFiles: readonly ClonedHandoffFile[] =
+          !work.answerIn &&
+          where.channelId &&
+          inputMessageId &&
+          prepareInputAttachments &&
+          work.attachments &&
+          work.attachments.length > 0
+            ? await prepareInputAttachments({
+                work,
+                targetThreadId: where.threadId,
+                targetChannelId: where.channelId,
+                inputMessageId,
+              })
+            : [];
+        const clonedBySourceId = new Map(
+          clonedFiles.map((file) => [file.sourceId, file]),
+        );
 
         /*
          * THE CONVERSATION GOES ON THE AGENT, NOT IN THE RUN.
@@ -466,9 +537,13 @@ export function createHandoffDelivery(options: {
                  * Knowledge remembers saying.
                  */
                 {
-                  id: `handoff-${runId}`,
+                  id: resolvedInputMessageId,
                   role: "user",
-                  content: inConversation(prior, work, message, names),
+                  content: inConversation(prior, work, message, names, {
+                    stripForeignAttachments: Boolean(where.channelId),
+                    clonedBySourceId,
+                    clonedFiles,
+                  }),
                 },
               ];
         agent.threadId = where.threadId;
@@ -531,7 +606,23 @@ export function createHandoffDelivery(options: {
                * person typed. What belongs in a transcript is the one line saying why this Bot spoke.
                */
               persistedInputMessages: shown
-                ? [{ id: `handoff-${runId}`, role: "user", content: shown }]
+                ? [
+                    {
+                      id: resolvedInputMessageId,
+                      role: "user",
+                      content: shown,
+                      ...(clonedFiles.length > 0
+                        ? {
+                            files: clonedFiles.map((file) => ({
+                              type: "file" as const,
+                              mediaType: file.mimeType,
+                              url: file.url,
+                              filename: file.name,
+                            })),
+                          }
+                        : {}),
+                    },
+                  ]
                 : [],
               /*
                * NOTHING IS PASSED FOR THE CONNECTION, and that is load-bearing.
@@ -623,6 +714,11 @@ export function createHandoffDelivery(options: {
             .catch(() => {});
         }
       } finally {
+        if (lightsTargetChannel) {
+          await setBusy?.({ threadId: where.threadId, busy: false }).catch(
+            () => {},
+          );
+        }
         if (lightsAskingChannel) {
           await setBusy?.({ threadId: work.threadId, busy: false }).catch(
             () => {},
@@ -677,14 +773,46 @@ function conversationOnly(messages: readonly unknown[]): readonly unknown[] {
  * was, after the line it belongs to, so the Bot still sees what the person showed. Plain text when
  * there is nothing but text, which is every conversation without an attachment.
  */
+function attachmentIdFromUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const prefix = attachmentUrl("");
+  if (!url.startsWith(prefix)) return null;
+  const id = url.slice(prefix.length);
+  return id.length > 0 ? id : null;
+}
+
 function inConversation(
   prior: readonly unknown[],
   work: HandoffWork,
   message: string,
   /** Display names by Bot id, for another Bot's answer in the conversation. */
   names: ReadonlyMap<string, string> = new Map(),
+  attachments?: {
+    stripForeignAttachments?: boolean;
+    clonedBySourceId?: ReadonlyMap<string, ClonedHandoffFile>;
+    clonedFiles?: readonly ClonedHandoffFile[];
+  },
 ): string | unknown[] {
-  if (prior.length === 0) return message;
+  const clonedBySourceId = attachments?.clonedBySourceId ?? new Map();
+  const clonedFiles = attachments?.clonedFiles ?? [];
+  const stripForeign = Boolean(attachments?.stripForeignAttachments);
+  const includedClonedIds = new Set<string>();
+  const toClonedContentPart = (file: ClonedHandoffFile) => ({
+    type: file.mimeType.toLowerCase().startsWith("image/")
+      ? "image"
+      : "document",
+    source: {
+      type: "url",
+      value: file.url,
+      mimeType: file.mimeType,
+    },
+    metadata: {
+      attachmentId: file.id,
+      filename: file.name,
+    },
+  });
+
+  if (prior.length === 0 && clonedFiles.length === 0) return message;
   const asker = work.fromName ?? work.fromBotId;
   const self = work.toName ?? work.toBotId;
   /*
@@ -702,12 +830,13 @@ function inConversation(
       ? `${name}, another Bot, answering ${asker}`
       : `Another Bot, answering ${asker}`;
   };
-  const parts: unknown[] = [
-    {
+  const parts: unknown[] = [];
+  if (prior.length > 0) {
+    parts.push({
       type: "text",
       text: `The conversation so far, between the person and ${asker}, for context. The person was talking to ${asker}, not to you: where it asks for ${self}, that is the request below, and you are the one answering it.`,
-    },
-  ];
+    });
+  }
   for (const turn of prior) {
     const { id, role, content } = turn as {
       id?: unknown;
@@ -721,15 +850,49 @@ function inConversation(
     if (Array.isArray(content)) {
       for (const part of content) {
         if (
-          typeof part === "object" &&
-          part !== null &&
-          (part as { type?: unknown }).type !== "text"
-        )
-          parts.push(part);
+          typeof part !== "object" ||
+          part === null ||
+          (part as { type?: unknown }).type === "text"
+        ) {
+          continue;
+        }
+        const rawSource = (
+          part as { source?: { type?: unknown; value?: unknown } }
+        ).source;
+        const sourceUrl =
+          rawSource?.type === "url"
+            ? rawSource.value
+            : (part as { url?: unknown }).url;
+        const localId = attachmentIdFromUrl(sourceUrl);
+        if (localId && stripForeign) {
+          const cloned = clonedBySourceId.get(localId);
+          if (cloned) {
+            includedClonedIds.add(cloned.id);
+            parts.push(toClonedContentPart(cloned));
+          } else {
+            const filename = (part as { metadata?: { filename?: unknown } })
+              .metadata?.filename;
+            const label =
+              typeof filename === "string" && filename.trim()
+                ? `"${filename.trim()}"`
+                : "file";
+            parts.push({
+              type: "text",
+              text: `[attachment ${label} from the asking conversation was not forwarded]`,
+            });
+          }
+          continue;
+        }
+        parts.push(part);
       }
     }
   }
   parts.push({ type: "text", text: message });
+  for (const file of clonedFiles) {
+    if (!includedClonedIds.has(file.id)) {
+      parts.push(toClonedContentPart(file));
+    }
+  }
   return parts.every((part) => (part as { type?: unknown }).type === "text")
     ? parts.map((part) => (part as { text: string }).text).join("\n\n")
     : parts;
