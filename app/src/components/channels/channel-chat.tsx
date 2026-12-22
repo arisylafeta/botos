@@ -310,7 +310,10 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
                 }
               />
               <Composer
-                autoFocus
+                autoFocus={
+                  typeof window !== "undefined" &&
+                  window.matchMedia("(pointer: fine)").matches
+                }
                 channelId={channel.id}
                 className="relative w-full"
                 compact

@@ -311,7 +311,9 @@ export function MessageList({
     hasLiveVoice,
   ]);
 
-  const showEmptyIntro = !loading && messages.length === 0 && !liveVoiceTurns;
+  // Keep the Bot's intro mounted above the transcript (matching `start.$startId.tsx` and
+  // `ConversationView`) so the first message never jolts upward when `messages.length` goes 0 → 1.
+  const showIntro = !loading && !liveVoiceTurns;
 
   return (
     <div
@@ -321,7 +323,7 @@ export function MessageList({
     >
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-12">
         {notice}
-        {showEmptyIntro && intro ? <div className="pt-8">{intro}</div> : null}
+        {showIntro && intro ? <div className="pt-8">{intro}</div> : null}
 
         {loading && messages.length === 0 ? (
           <div className="flex flex-col gap-4 py-8">
