@@ -35,6 +35,13 @@ import { ArtifactKindIcon } from "./artifact-chat-card";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
 import type { SendToChannelFn } from "./widget-bridge";
 
+/** Shared detail-pane sizing constants for the Computer view and unified Artifact Pane. */
+export const SCREEN_PANEL_WIDTH = 360;
+export const ARTIFACT_PANEL_DEFAULT_WIDTH = 520;
+export const ARTIFACT_PANEL_MIN_WIDTH = 380;
+export const ARTIFACT_PANEL_MAX_WIDTH = 820;
+export const ARTIFACT_PANEL_WIDTH_STORAGE_KEY = "supabots.artifactPane.width";
+
 export type ArtifactPaneActiveTab =
   | { kind: "computer" }
   | { kind: "artifact"; artifactId: string };
@@ -238,9 +245,11 @@ export function ArtifactPane({
       return updateArtifactMetadata(activeArtifactId, { visibility: next });
     },
     onSuccess: (updated) => {
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: artifactKeys.detail(updated.id),
       });
@@ -272,9 +281,11 @@ export function ArtifactPane({
       const remaining = pinnedArtifacts.filter(
         (item) => item.id !== activeArtifactId,
       );
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
       const fallback = remaining[0];
       if (fallback) {
         onSelectArtifact(fallback.id);
@@ -299,9 +310,11 @@ export function ArtifactPane({
       return pinArtifact(activeArtifactId, channelId, pinnedArtifacts.length);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
       toast.add({ title: "Pinned to channel", type: "success" });
     },
     onError: (err) => {
@@ -323,9 +336,11 @@ export function ArtifactPane({
           ? prev
           : { artifactId: activeArtifactId, version: nextVersion },
       );
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
       void queryClient.invalidateQueries({
         queryKey: artifactKeys.detail(activeArtifactId),
       });
@@ -335,9 +350,11 @@ export function ArtifactPane({
 
   const handleMetadataUpdated = useCallback(
     (_meta: ArtifactSyncMetadata) => {
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
       if (activeArtifactId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.detail(activeArtifactId),
@@ -348,9 +365,11 @@ export function ArtifactPane({
   );
 
   const handleDeleted = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: artifactKeys.channelPins(channelId),
-    });
+    if (channelId) {
+      void queryClient.invalidateQueries({
+        queryKey: artifactKeys.channelPins(channelId),
+      });
+    }
     if (agentId) {
       onSelectComputer();
     } else {
@@ -519,23 +538,25 @@ export function ArtifactPane({
                 onClick={handleRefresh}
                 size="sm"
               />
-              {isPinned ? (
-                <GlassIconButton
-                  aria-label="Unpin tab"
-                  disabled={unpinMutation.isPending}
-                  icon={<IconPinnedOff className="size-3.5" stroke={1.75} />}
-                  onClick={() => unpinMutation.mutate()}
-                  size="sm"
-                />
-              ) : (
-                <GlassIconButton
-                  aria-label="Pin tab to channel"
-                  disabled={pinMutation.isPending}
-                  icon={<IconPin className="size-3.5" stroke={1.75} />}
-                  onClick={() => pinMutation.mutate()}
-                  size="sm"
-                />
-              )}
+              {channelId ? (
+                isPinned ? (
+                  <GlassIconButton
+                    aria-label="Unpin tab"
+                    disabled={unpinMutation.isPending}
+                    icon={<IconPinnedOff className="size-3.5" stroke={1.75} />}
+                    onClick={() => unpinMutation.mutate()}
+                    size="sm"
+                  />
+                ) : (
+                  <GlassIconButton
+                    aria-label="Pin tab to channel"
+                    disabled={pinMutation.isPending}
+                    icon={<IconPin className="size-3.5" stroke={1.75} />}
+                    onClick={() => pinMutation.mutate()}
+                    size="sm"
+                  />
+                )
+              ) : null}
             </div>
           </div>
 
@@ -556,7 +577,7 @@ export function ArtifactPane({
           ) : snapshot && snapshot.kind === "widget" ? (
             <ArtifactWidgetFrame
               artifactId={snapshot.id}
-              channelId={channelId}
+              channelId={channelId || undefined}
               key={snapshot.id}
               onDeleted={handleDeleted}
               onMetadataUpdated={handleMetadataUpdated}

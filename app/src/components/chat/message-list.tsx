@@ -62,7 +62,10 @@ type ChatPart = BotChatMessage["parts"][number];
 type ToolPart = ToolPartLike & ChatPart;
 
 function isToolPart(part: ChatPart): part is ToolPart {
-  return part.type.startsWith("tool-") && "toolCallId" in part;
+  return (
+    (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
+    "toolCallId" in part
+  );
 }
 
 /** Parts that draw nothing (step boundaries, empty text, data parts) never split a run of tools. */
