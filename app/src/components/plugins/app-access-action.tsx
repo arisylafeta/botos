@@ -23,6 +23,7 @@ import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import { markAppConnectPending } from "@/lib/plugins/app-connect-handoff";
 import { queryClient } from "@/query-client";
 
 /**
@@ -146,9 +147,15 @@ function disabledSentence(
 export function AppAccessAction({
   agentId,
   access,
+  fromChat = false,
+  onRequestSuccess,
 }: {
   agentId: string;
   access: AppAccess;
+  /** When launched from an in-chat card, mark the server pending so the return tab notifies chat. */
+  fromChat?: boolean;
+  /** Called immediately after a non-admin access request succeeds. */
+  onRequestSuccess?: () => void;
 }) {
   /*
    * WHO IS LOOKING decides only which button is drawn, never what is allowed: the server answers
@@ -165,12 +172,20 @@ export function AppAccessAction({
    */
   const tab = useConnectInNewTab();
   /*
-   * OpenBot's step before a sign-in, in OpenBot Desktop's window. Drawn whichever button is: the
+   * The step before a sign-in in Desktop's window. Drawn whichever button is: the
    * one that pressed Connect can be swapped for another while the step is on screen.
    */
   return (
     <>
-      {appAccessButton({ access, agentId, personal, role: me?.role, tab })}
+      {appAccessButton({
+        access,
+        agentId,
+        personal,
+        role: me?.role,
+        tab,
+        fromChat,
+        onRequestSuccess,
+      })}
       {tab.consentStep}
     </>
   );
@@ -183,12 +198,16 @@ function appAccessButton({
   personal,
   role,
   tab,
+  fromChat,
+  onRequestSuccess,
 }: {
   access: AppAccess;
   agentId: string;
   personal: boolean;
   role: string | null | undefined;
   tab: ConnectInNewTab;
+  fromChat: boolean;
+  onRequestSuccess?: () => void;
 }) {
   if (access.state === "ready" || access.state === "shared_not_approved")
     return null;
@@ -199,18 +218,36 @@ function appAccessButton({
         (access.unavailable === null || access.unavailable === "absent")))
   )
     return (
-      <PersonalConnectAction access={access} agentId={agentId} tab={tab} />
+      <PersonalConnectAction
+        access={access}
+        agentId={agentId}
+        fromChat={fromChat}
+        tab={tab}
+      />
     );
   if (access.state === "reconnect" && access.accountHolder === "owner")
     return null;
   if (access.state === "not_connected" || access.state === "reconnect")
-    return <ConnectAction access={access} tab={tab} />;
+    return <ConnectAction access={access} fromChat={fromChat} tab={tab} />;
   // Theirs to give, admin or not: an owner's grant keeps every call on the asker's own account.
   if (access.state === "owner_grantable")
-    return <OwnerGiveAction access={access} agentId={agentId} tab={tab} />;
+    return (
+      <OwnerGiveAction
+        access={access}
+        agentId={agentId}
+        fromChat={fromChat}
+        tab={tab}
+      />
+    );
   if (isOrganizationAdmin(role))
     return <AdminAction agentId={agentId} access={access} />;
-  return <RequestAction agentId={agentId} access={access} />;
+  return (
+    <RequestAction
+      access={access}
+      agentId={agentId}
+      onRequestSuccess={onRequestSuccess}
+    />
+  );
 }
 
 /**
@@ -336,10 +373,12 @@ function AdminAction({
 function OwnerGiveAction({
   agentId,
   access,
+  fromChat,
   tab,
 }: {
   agentId: string;
   access: AppAccess;
+  fromChat: boolean;
   tab: ConnectInNewTab;
 }) {
   const bot = useQuery(agentQueryOptions(agentId)).data?.name ?? "this Bot";
@@ -423,6 +462,7 @@ function OwnerGiveAction({
           give.reset();
           if (access.needsConnect) {
             pending.current = true;
+            if (fromChat) markAppConnectPending(access.key);
             stopWaiting();
             tab.open(access.key);
             return;
@@ -455,10 +495,12 @@ function OwnerGiveAction({
 function PersonalConnectAction({
   agentId,
   access,
+  fromChat,
   tab,
 }: {
   agentId: string;
   access: AppAccess;
+  fromChat: boolean;
   tab: ConnectInNewTab;
 }) {
   const approve = useMutation(approveBotAppMutationOptions(queryClient));
@@ -493,6 +535,7 @@ function PersonalConnectAction({
       now.state === "not_connected" &&
       (now.connect === "oauth" || now.connect === "consent")
     ) {
+      if (fromChat) markAppConnectPending(now.key);
       tab.stopWaiting();
       tab.open(now.key);
       return;
@@ -548,6 +591,7 @@ function PersonalConnectAction({
         onClick={() => {
           approve.reset();
           if (signsIn) {
+            if (fromChat) markAppConnectPending(access.key);
             tab.stopWaiting();
             tab.open(access.key, turnOn);
             return;
@@ -574,9 +618,11 @@ function PersonalConnectAction({
 /** The person's own account: connect it, or reconnect it. */
 function ConnectAction({
   access,
+  fromChat,
   tab,
 }: {
   access: AppAccess;
+  fromChat: boolean;
   tab: ConnectInNewTab;
 }) {
   const label = access.state === "reconnect" ? "Reconnect" : "Connect";
@@ -659,6 +705,7 @@ function ConnectAction({
         }
         disabled={tab.pending}
         onClick={() => {
+          if (fromChat) markAppConnectPending(access.key);
           stopWaiting();
           tab.open(access.key);
         }}
@@ -679,9 +726,11 @@ function ConnectAction({
 function RequestAction({
   agentId,
   access,
+  onRequestSuccess,
 }: {
   agentId: string;
   access: AppAccess;
+  onRequestSuccess?: () => void;
 }) {
   const request = useMutation(requestAppAccessMutationOptions(queryClient));
   const cancel = useMutation(
@@ -761,7 +810,13 @@ function RequestAction({
           onClick={() => {
             cancel.reset();
             pressed.current = true;
-            request.mutate({ agentId, app: access.key }, refocus);
+            request.mutate(
+              { agentId, app: access.key },
+              {
+                ...refocus,
+                onSuccess: () => onRequestSuccess?.(),
+              },
+            );
           }}
           ref={control}
           size="sm"

@@ -37,6 +37,11 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import {
+  broadcastAppConnected,
+  clearAppConnectPending,
+  hasAppConnectPending,
+} from "@/lib/plugins/app-connect-handoff";
 import { useConnectionEnding } from "@/lib/plugins/connection-ending";
 import {
   brokeredConsentFor,
@@ -303,6 +308,8 @@ export type BrokeredAccount = {
   continueHandoff: () => void;
   /** Drop the sign-in the step is holding, and open nothing. */
   cancelHandoff: () => void;
+  /** True when this connection completed a sign-in launched from chat and notified it. */
+  returnedToChat?: boolean;
 };
 
 export function useBrokeredAccount(input: {
@@ -703,10 +710,37 @@ export function useBrokeredAccount(input: {
     onSuccess: forgetAnswers,
   });
 
+  const [returnedToChat, setReturnedToChat] = useState(false);
+  const notifiedChatRef = useRef(false);
+  useEffect(() => {
+    if (serverId) {
+      notifiedChatRef.current = false;
+      setReturnedToChat(false);
+    }
+  }, [serverId]);
+
   const answered =
     recheck.data && recheck.data.probe !== null
       ? recheck.data
       : submission.data;
+
+  const isConfirmedConnected =
+    confirmation.data?.connected === true || submission.isSuccess;
+
+  useEffect(() => {
+    if (!isConfirmedConnected || notifiedChatRef.current) return;
+    notifiedChatRef.current = true;
+    broadcastAppConnected(serverId);
+    if (hasAppConnectPending(serverId)) {
+      clearAppConnectPending(serverId);
+      setReturnedToChat(true);
+      try {
+        window.close();
+      } catch {
+        // Browser may block closing tabs not opened by script; fallback banner is shown.
+      }
+    }
+  }, [isConfirmedConnected, serverId]);
 
   return {
     /*
@@ -842,6 +876,7 @@ export function useBrokeredAccount(input: {
       window.location.href = handoff.url;
     },
     cancelHandoff: () => setHandoff(null),
+    returnedToChat,
   };
 }
 
@@ -1393,6 +1428,11 @@ export function BrokeredAccountRow({
           {notice ? (
             <ItemDescription className={sentenceClass}>
               {notice}
+            </ItemDescription>
+          ) : null}
+          {account.returnedToChat ? (
+            <ItemDescription className={sentenceClass} role="status">
+              Connected — you can close this tab
             </ItemDescription>
           ) : null}
         </ItemContent>

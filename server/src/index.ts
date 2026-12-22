@@ -144,6 +144,7 @@ import { createChannelTitler } from "./channels/titler";
 import { createChatTurnRunner } from "./chat/headless-turn";
 import {
   CHAT_PAUSE_TOOL_DEFS,
+  REQUEST_APP_CONNECT_TOOL,
   toAgUiMessages,
   toThreadMessages,
 } from "./chat/pause-tools";
@@ -287,8 +288,10 @@ import { assertActivatable, providerDecision } from "./plugins/broker";
 import { useRoutineTools } from "./plugins/builtin-routines";
 import { useComposioClient } from "./plugins/composio";
 import { createComposioClient } from "./plugins/composio-adapter";
+import { createDiscoverAppsTool } from "./plugins/discover-apps-tool";
 import { backfillBrokeredLogos } from "./plugins/logos";
 import { redirectUriFor } from "./plugins/oauth";
+import { ownerAppsAllowed } from "./plugins/owner-grants";
 import {
   ensureAlwaysOnApp,
   ensurePersonalLearning,
@@ -2427,7 +2430,17 @@ const actorAgentResolver = createActorAgentResolver({
     : {}),
   recordToolLimitRefusalForActor: toolLimitRecorder(bootAuditStore),
   turnToolsForActor: (actorId) => async (botId, input) => {
-    const tools = [createBrowseSkillMarketplaceTool()];
+    const tools = [
+      createBrowseSkillMarketplaceTool(),
+      createDiscoverAppsTool({
+        store: pluginStore,
+        botId,
+        actorId,
+        composioConfigured: Boolean(composio),
+        ...(composio ? { directory: () => composio.broker.listApps() } : {}),
+        sharedAudience: sharedUseStore.admitsPerson,
+      }),
+    ];
     const [mediaSettings, botRows] = await Promise.all([
       mediaSettingsStore.read().catch(() => null),
       database
@@ -3657,6 +3670,18 @@ const app = createApp(
         store: chatStore,
         streamBus: chatStreamBus,
         workerId: chatWorkerId,
+        inspectApp: async ({ userId, agentId, app }) =>
+          pluginStore.inspectApp({
+            app,
+            agentId,
+            userId,
+            composioConfigured: Boolean(composio),
+            ...(composio
+              ? { directory: () => composio.broker.listApps() }
+              : {}),
+            sharedAudience: sharedUseStore.admitsPerson,
+            ownerGrantsAllowed: await ownerAppsAllowed(userId),
+          }),
         markAttachmentsSent: ({ actorId, threadId, ids }) =>
           markAttachmentsSent(database, { actorId, threadId }, ids),
         runner: {
@@ -3735,12 +3760,19 @@ const app = createApp(
                 new HeadlessToolsMiddleware(serverHeadlessTools, ctx.initiator),
               );
             }
-            const pauseTools =
+            const isDirectChat =
+              ctx.kind === "chat" || ctx.kind === "approval_resume";
+            const basePauseTools =
               computerTools.length > 0
                 ? [...CHAT_PAUSE_TOOL_DEFS]
                 : CHAT_PAUSE_TOOL_DEFS.filter(
                     (tool) => !tool.name.startsWith("computer_"),
                   );
+            const pauseTools = isDirectChat
+              ? basePauseTools
+              : basePauseTools.filter(
+                  (tool) => tool.name !== REQUEST_APP_CONNECT_TOOL,
+                );
             const seenToolNames = new Set<string>();
             const tools = [
               ...serverHeadlessTools

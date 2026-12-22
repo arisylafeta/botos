@@ -1,3 +1,9 @@
+import {
+  type ConnectPrompt,
+  REQUEST_APP_CONNECT_TOOL,
+  readConnectPrompt,
+  SHOW_APP_ACCESS_TOOL,
+} from "@openbot/shared/connect-prompt";
 import { HANDED_OVER } from "@openbot/shared/handoff-markers";
 import { readToolName } from "@openbot/shared/tool-name";
 import {
@@ -18,6 +24,7 @@ import {
   ArtifactCreateCard,
   ArtifactEditCard,
 } from "@/components/artifacts/artifact-chat-card";
+import { AppAccessCard } from "@/components/channels/app-access-card";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { ToolLine } from "@/components/channels/tool-line";
 import {
@@ -51,6 +58,7 @@ import type {
   SubmitToolOutputResult,
 } from "@/lib/chat/types";
 import { sentFileOf } from "@/lib/computers/sent-file";
+import { AppConnectPauseCard } from "./app-connect-pause-card";
 import { GeneratedImageCard } from "./generated-image-card";
 import { SandboxedHtmlFrame } from "./sandboxed-html-frame";
 import { VaultSecretCard } from "./vault-secret-card";
@@ -80,8 +88,11 @@ export type ToolBotInfo = {
 
 export type ToolPartRendererProps = {
   part: ToolPartLike;
+  agentId?: string;
   runId?: string | null;
   computerId?: string;
+  /** True only when this part is still the latest item in the thread. */
+  isLatest?: boolean;
   /** Optional lookup so `message_bot` rows can show the target Bot's avatar, name, and link. */
   botOf?: (botIdOrName: string) => ToolBotInfo | undefined;
   onSubmitToolOutput?: (
@@ -136,12 +147,19 @@ function toolNameOf(part: Pick<ToolPartLike, "type">): string {
     : part.type;
 }
 
+function connectPromptOf(output: unknown): ConnectPrompt | null {
+  if (typeof output !== "string") return null;
+  const trimmed = output.replace(/^Refused\.\s*/i, "");
+  return readConnectPrompt(trimmed);
+}
+
 const DECISION_TOOLS = new Set(["askApproval", "askChoice", "askForm"]);
 const HUMAN_WAIT_TOOLS = new Set([
   "computer_request_secret",
   "computer_request_help",
   "computer_request_sign_in",
   "vault_request_secret",
+  REQUEST_APP_CONNECT_TOOL,
 ]);
 const GALLERY_TOOLS = new Set([
   "showTable",
@@ -178,8 +196,12 @@ export function isFoldableToolPart(part: ToolPartLike): boolean {
     DECISION_TOOLS.has(name) ||
     HUMAN_WAIT_TOOLS.has(name) ||
     GALLERY_TOOLS.has(name) ||
-    INLINE_TOOLS.has(name)
+    INLINE_TOOLS.has(name) ||
+    name === SHOW_APP_ACCESS_TOOL
   ) {
+    return false;
+  }
+  if (connectPromptOf(part.output) !== null) {
     return false;
   }
   return refusalReason(part.output) === null;
@@ -518,8 +540,10 @@ function iconForTool(toolName: string) {
  */
 export function ToolPartRenderer({
   part,
+  agentId,
   runId,
   computerId,
+  isLatest,
   botOf,
   onSubmitToolOutput,
   onOpenArtifact,
@@ -577,6 +601,36 @@ export function ToolPartRenderer({
         onSubmitToolOutput={onSubmitToolOutput}
         part={part}
         runId={runId}
+      />
+    );
+  }
+  if (toolName === REQUEST_APP_CONNECT_TOOL) {
+    return (
+      <AppConnectPauseCard
+        agentId={agentId ?? computerId}
+        isLatest={isLatest}
+        onSubmitToolOutput={onSubmitToolOutput}
+        part={part}
+        runId={runId}
+      />
+    );
+  }
+
+  // Un-folded app access card for `show_app_access` and `[connect-app]` refusal outputs.
+  const connectPrompt = connectPromptOf(part.output);
+  if (connectPrompt) {
+    const resolvedAgentId = connectPrompt.agentId ?? agentId ?? computerId;
+    return (
+      <AppAccessCard
+        place={{
+          toolCallId: part.toolCallId,
+          latest: Boolean(isLatest),
+        }}
+        prompt={
+          resolvedAgentId
+            ? { ...connectPrompt, agentId: resolvedAgentId }
+            : connectPrompt
+        }
       />
     );
   }

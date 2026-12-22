@@ -1,5 +1,9 @@
 import { OFFER_CHECK_IN_TOOL } from "./check-in-offer";
-import { SHOW_APP_ACCESS_TOOL } from "./connect-prompt";
+import {
+  DISCOVER_APPS_TOOL,
+  REQUEST_APP_CONNECT_TOOL,
+  SHOW_APP_ACCESS_TOOL,
+} from "./connect-prompt";
 import {
   DELEGATE_TOOL,
   FOLLOW_UP_TOOL,
@@ -550,6 +554,15 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Checking app access",
     done: "Checked app access",
     answersTheModel: true,
+  },
+  [DISCOVER_APPS_TOOL]: {
+    running: "Searching available apps",
+    done: "Searched available apps",
+    answersTheModel: true,
+  },
+  [REQUEST_APP_CONNECT_TOOL]: {
+    running: "Waiting for app connection",
+    done: "Connected app",
   },
   [SEARCH_TOOLS]: {
     running: "Looking for a tool",

@@ -58,6 +58,11 @@ import { useDropBrokerReturn } from "@/lib/connections/broker-return";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import {
+  broadcastAppConnected,
+  clearAppConnectPending,
+  hasAppConnectPending,
+} from "@/lib/plugins/app-connect-handoff";
 import { useConnectionEnding } from "@/lib/plugins/connection-ending";
 import { connectAccountMutationOptions } from "@/lib/plugins/mutations";
 import {
@@ -359,6 +364,21 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
      */
     checkable: connection?.checkable ?? false,
   });
+
+  // Notify chat tab when a non-brokered OAuth connection (e.g. Notion/Drive) finishes returning here.
+  useEffect(() => {
+    if (brokered || connection === undefined) return;
+    broadcastAppConnected(key);
+    if (hasAppConnectPending(key)) {
+      clearAppConnectPending(key);
+      setNotice("Connected — you can close this tab");
+      try {
+        window.close();
+      } catch {
+        // Fallback notice is shown when browser blocks closing the tab.
+      }
+    }
+  }, [brokered, connection, key]);
 
   /*
    * BOTH READS ARE WAITED FOR, BECAUSE EVERY FACT THE BROKERED ROW BELOW DRAWS COMES FROM THE SECOND
