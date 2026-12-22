@@ -13,7 +13,9 @@ export type BotAvatarDesign = {
     | "goutte"
     | "capsule"
     | "star"
-    | "clover";
+    | "clover"
+    | "x-mark"
+    | "candle";
   color:
     | "cream"
     | "mint"
@@ -22,10 +24,24 @@ export type BotAvatarDesign = {
     | "sky"
     | "butter"
     | "coral"
-    | "ink";
+    | "ink"
+    | "bull"
+    | "bear"
+    | "cobalt"
+    | "amber"
+    | "magenta"
+    | "violet"
+    | "teal"
+    | "slate";
   /** Two finishes only: soft-lit `3D` clay and solid `Flat`. */
   finish: "matte-3d" | "flat";
-  eyewear: "none" | "shades" | "round-glasses" | "square-glasses" | "visor";
+  eyewear:
+    | "none"
+    | "shades"
+    | "round-glasses"
+    | "square-glasses"
+    | "visor"
+    | "dollar-glasses";
   topper:
     | "none"
     | "beanie"
@@ -60,6 +76,8 @@ const VALID_SHAPES = new Set<BotAvatarDesign["shape"]>([
   "capsule",
   "star",
   "clover",
+  "x-mark",
+  "candle",
 ]);
 
 const VALID_COLORS = new Set<BotAvatarDesign["color"]>([
@@ -71,6 +89,14 @@ const VALID_COLORS = new Set<BotAvatarDesign["color"]>([
   "butter",
   "coral",
   "ink",
+  "bull",
+  "bear",
+  "cobalt",
+  "amber",
+  "magenta",
+  "violet",
+  "teal",
+  "slate",
 ]);
 
 const VALID_EYEWEAR = new Set<BotAvatarDesign["eyewear"]>([
@@ -79,6 +105,7 @@ const VALID_EYEWEAR = new Set<BotAvatarDesign["eyewear"]>([
   "round-glasses",
   "square-glasses",
   "visor",
+  "dollar-glasses",
 ]);
 
 const VALID_TOPPERS = new Set<BotAvatarDesign["topper"]>([

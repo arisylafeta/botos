@@ -107,7 +107,7 @@ COPY toolkit toolkit
 COPY server server
 COPY examples examples
 COPY packages/avatars packages/avatars
-RUN bun run --filter botos-avatars build && bun run --cwd app build
+RUN bun run --filter supabots-avatars build && bun run --cwd app build
 
 
 FROM base AS runtime

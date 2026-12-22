@@ -186,7 +186,7 @@ export async function startE2EEnvironment(): Promise<E2EEnvironment> {
 
   if (!existsSync(join(APP_DIST_DIR, "index.html"))) {
     throw new Error(
-      `Built frontend bundle missing at ${APP_DIST_DIR}/index.html. Run: bun run --filter botos-avatars build && bun run --filter app build`,
+      `Built frontend bundle missing at ${APP_DIST_DIR}/index.html. Run: bun run --filter supabots-avatars build && bun run --filter app build`,
     );
   }
 

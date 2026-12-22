@@ -88,7 +88,7 @@ describe("BotOS 5B shapes & analytical radial profiles", () => {
     expect(peak).toBeGreaterThan(valley + 0.06);
   });
 
-  test("all 12 selectable shapes exist, with distinct geometry", () => {
+  test("all 14 selectable shapes exist, with distinct geometry", () => {
     const ids: ShapeId[] = [
       "squircle",
       "dome",
@@ -102,6 +102,8 @@ describe("BotOS 5B shapes & analytical radial profiles", () => {
       "capsule",
       "star",
       "clover",
+      "x-mark",
+      "candle",
     ];
     expect(SHAPES.map((s) => s.id)).toEqual(ids);
     for (let i = 0; i < SHAPES.length; i++) {
@@ -111,6 +113,26 @@ describe("BotOS 5B shapes & analytical radial profiles", () => {
         );
       }
     }
+  });
+
+  test("x-mark has bold diagonal arms and deep cardinal notches", () => {
+    const xMark = SHAPE_BY_ID.get("x-mark")!;
+    const arm = radiusAtAngle(xMark.radii, Math.PI / 4);
+    const notch = radiusAtAngle(xMark.radii, 0);
+    expect(arm).toBeCloseTo(1.02, 2);
+    expect(arm).toBeGreaterThan(notch + 0.35);
+    expect(notch).toBeGreaterThan(0.45);
+  });
+
+  test("candle has slender vertical wicks taller than its rectangular body", () => {
+    const candle = SHAPE_BY_ID.get("candle")!;
+    const topWick = radiusAtAngle(candle.radii, -Math.PI / 2);
+    const bottomWick = radiusAtAngle(candle.radii, Math.PI / 2);
+    const sideBody = radiusAtAngle(candle.radii, 0);
+    expect(topWick).toBeCloseTo(1.02, 2);
+    expect(bottomWick).toBeCloseTo(1.02, 2);
+    expect(topWick).toBeGreaterThan(sideBody + 0.35);
+    expect(sideBody).toBeGreaterThan(0.5);
   });
 
   test("star is a plush 4-point sparkle: lobes on the axes, shallow round valleys", () => {

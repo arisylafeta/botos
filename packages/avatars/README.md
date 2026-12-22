@@ -1,4 +1,4 @@
-# `botos-avatars`
+# `supabots-avatars`
 
 Zero-dependency animated SVG bot avatars for React, forked from [`ShunquanWang/bloub-react`](https://github.com/ShunquanWang/bloub-react) (based on [`jeremy-prt/bloub`](https://github.com/jeremy-prt/bloub)) and adapted for BotOS.
 
@@ -12,7 +12,7 @@ Zero-dependency animated SVG bot avatars for React, forked from [`ShunquanWang/b
 ## Usage
 
 ```tsx
-import { BotAvatar, avatarFromSeed } from 'botos-avatars';
+import { BotAvatar, avatarFromSeed } from 'supabots-avatars';
 
 export function AgentBadge({ botId }: { botId: string }) {
   const style = avatarFromSeed(botId);

@@ -11,7 +11,8 @@ export type EyewearId =
   | "shades"
   | "round-glasses"
   | "square-glasses"
-  | "visor";
+  | "visor"
+  | "dollar-glasses";
 
 export const EYEWEAR_OPTIONS: readonly EyewearId[] = [
   "none",
@@ -19,6 +20,7 @@ export const EYEWEAR_OPTIONS: readonly EyewearId[] = [
   "round-glasses",
   "square-glasses",
   "visor",
+  "dollar-glasses",
 ] as const;
 
 export const DEFAULT_EYEWEAR: EyewearId = "none";
@@ -111,14 +113,45 @@ function yawLean(frame: BotFrame): number {
 
 /* -------------------------------------------------------------- eyewear */
 
-const FRAME_INK = "#1b1c22";
-const FRAME_INK_DEEP = "#0e0f13";
-const LENS_DARK = "#16171d";
+const FRAME_INK = "#161822";
+const FRAME_INK_DEEP = "#0b0c12";
+const LENS_DARK = "#171a26";
+const LENS_DARK_BOUNCE = "#272d44";
 const GLINT = "#ffffff";
+const SILVER_ACCENT = "#cbd5e1";
+
+/**
+ * Periodic specular sheen sweep position in `[-1, 1]` driven by `time` (seconds).
+ * At `time === 0` (thumbnails / `frozenAt={0}`), parks at `-0.22` for an iconic diagonal glint.
+ * During live playback, glides across the lenses smoothly every 3.4s.
+ */
+function glintSweep(time: number): { pos: number; alpha: number } {
+  if (time === 0) return { pos: -0.22, alpha: 0.34 };
+  const period = 3.4;
+  const phase = (((time % period) + period) % period) / period;
+  if (phase < 0.28) {
+    const u = phase / 0.28;
+    const ease = u * u * (3 - 2 * u);
+    const bell = Math.sin(u * Math.PI);
+    return { pos: -0.82 + ease * 1.64, alpha: 0.16 + 0.36 * bell };
+  }
+  return { pos: -0.24, alpha: 0.14 };
+}
+
+interface EyewearCtx {
+  dist: number;
+  half: number;
+  detail: boolean;
+  /** Signed yaw lean in `[-1, 1]` for 3D foreshortening of lenses & temples. */
+  lean: number;
+  /** Deterministic elapsed time in seconds for animated glints & scanners. */
+  time: number;
+}
 
 /**
  * Render gaze-tracked eyewear anchored directly to the live projected eye pair
- * (`frame.eyes[0]` & `frame.eyes[1]`) so frames tilt, scale, and track gaze at 60fps.
+ * (`frame.eyes[0]` & `frame.eyes[1]`) so frames tilt, scale, foreshorten with yaw,
+ * and animate specular glints at 60fps.
  *
  * Pure layered vector SVG: zero `<filter>`, `<mask>` or gradient ids, so any number
  * of avatars can share a page.
@@ -142,6 +175,11 @@ export function renderEyewear(props: EyewearProps): ReactNode {
   const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
   const half = dist / 2;
   const detail = size >= 24;
+  const lean = yawLean(frame);
+  const time = frame.time ?? 0;
+  // Subtle micro-bob during live playback; zero at t = 0 so thumbnails stay locked.
+  const bobY = time === 0 ? 0 : Math.sin(time * 2.4) * 0.55;
+  const ctx: EyewearCtx = { dist, half, detail, lean, time };
 
   const group = (...children: ReactNode[]) =>
     el(
@@ -149,336 +187,639 @@ export function renderEyewear(props: EyewearProps): ReactNode {
       {
         "data-layer": "eyewear",
         "data-eyewear": effective,
-        transform: `translate(${r2(mx)} ${r2(my)}) rotate(${r2(angleDeg)})`,
+        transform: `translate(${r2(mx)} ${r2(my + bobY)}) rotate(${r2(angleDeg)})`,
         opacity,
       },
       ...children,
     );
 
-  if (effective === "shades") return group(...shades(dist, half, detail));
-  if (effective === "round-glasses")
-    return group(...roundGlasses(dist, half, detail));
-  if (effective === "square-glasses")
-    return group(...squareGlasses(dist, half, detail));
-  return group(...visor(dist, half, detail));
+  if (effective === "shades") return group(...shades(ctx));
+  if (effective === "round-glasses") return group(...roundGlasses(ctx));
+  if (effective === "square-glasses") return group(...squareGlasses(ctx));
+  if (effective === "dollar-glasses") return group(...dollarGlasses(ctx));
+  return group(...visor(ctx));
 }
 
-/** Wayfarer lens outline around `cx`; `side` points to the temple (+1 right lens). */
+/** Sculpted modern Wayfarer lens outline around `cx`; `side` points to the temple (+1 right). */
 function wayfarerLens(cx: number, side: 1 | -1, hw: number, hh: number) {
   const X = (k: number) => r2(cx + side * hw * k);
   const Y = (k: number) => r2(hh * k);
   return [
-    `M ${X(-0.94)} ${Y(-1)}`,
-    `L ${X(0.9)} ${Y(-1.08)}`,
-    `Q ${X(1.1)} ${Y(-1.06)} ${X(1.02)} ${Y(-0.6)}`,
-    `Q ${X(0.96)} ${Y(0.5)} ${X(0.62)} ${Y(0.9)}`,
-    `Q ${X(0.2)} ${Y(1.14)} ${X(-0.46)} ${Y(0.92)}`,
-    `Q ${X(-0.9)} ${Y(0.74)} ${X(-0.98)} ${Y(0.1)}`,
-    `Q ${X(-1.04)} ${Y(-0.7)} ${X(-0.94)} ${Y(-1)}`,
+    `M ${X(-0.92)} ${Y(-0.96)}`,
+    `L ${X(0.96)} ${Y(-1.06)}`,
+    `Q ${X(1.12)} ${Y(-1.02)} ${X(1.04)} ${Y(-0.48)}`,
+    `C ${X(0.98)} ${Y(0.38)} ${X(0.76)} ${Y(0.92)} ${X(0.28)} ${Y(1.04)}`,
+    `Q ${X(-0.24)} ${Y(1.12)} ${X(-0.68)} ${Y(0.84)}`,
+    `C ${X(-0.98)} ${Y(0.62)} ${X(-1.04)} ${Y(-0.18)} ${X(-0.98)} ${Y(-0.68)}`,
+    `Q ${X(-0.96)} ${Y(-0.92)} ${X(-0.92)} ${Y(-0.96)}`,
     "Z",
   ].join(" ");
 }
 
-function shades(dist: number, half: number, detail: boolean): ReactNode[] {
-  const lw = clamp(dist * 0.8, 16, 48);
-  const hw = lw / 2;
-  const hh = lw * 0.33;
-  const rim = clamp(dist * 0.07, 2.2, 4);
-  const browY = -hh * 0.84;
-  const templeEnd = half + hw + clamp(dist * 0.16, 4, 11);
-  const sheen = (cx: number) =>
-    `M ${r2(cx - hw * 0.5)} ${r2(hh * 0.5)} L ${r2(cx + hw * 0.02)} ${r2(-hh * 0.62)}`;
-  const sheenThin = (cx: number) =>
-    `M ${r2(cx + hw * 0.1)} ${r2(hh * 0.56)} L ${r2(cx + hw * 0.36)} ${r2(hh * 0.02)}`;
+function shades({ dist, half, detail, lean, time }: EyewearCtx): ReactNode[] {
+  const lw = clamp(dist * 0.84, 17, 50);
+  const hwBase = lw / 2;
+  const hh = lw * 0.36;
+  const rim = clamp(dist * 0.075, 2.2, 4.2);
+  const browY = -hh * 0.82;
+  const leftScale = 1 - lean * 0.1;
+  const rightScale = 1 + lean * 0.1;
+  const hwL = hwBase * leftScale;
+  const hwR = hwBase * rightScale;
+  const cxL = -half + lean * 1.4;
+  const cxR = half + lean * 1.4;
+  const templeLen = clamp(dist * 0.18, 4.5, 12);
+  const templeL = templeLen * clamp(1 + lean * 0.7, 0.25, 1.5);
+  const templeR = templeLen * clamp(1 - lean * 0.7, 0.25, 1.5);
+  const { pos, alpha } = glintSweep(time);
+
+  const sheen = (cx: number, hw: number) => {
+    const sx = cx + pos * hw * 0.52;
+    return `M ${r2(sx - hw * 0.24)} ${r2(hh * 0.54)} L ${r2(sx + hw * 0.22)} ${r2(-hh * 0.56)}`;
+  };
+  const sheenThin = (cx: number, hw: number) => {
+    const sx = cx + pos * hw * 0.52 + hw * 0.26;
+    return `M ${r2(sx - hw * 0.1)} ${r2(hh * 0.44)} L ${r2(sx + hw * 0.14)} ${r2(-hh * 0.34)}`;
+  };
+  const lowerBounce = (cx: number, side: 1 | -1, hw: number) =>
+    `M ${r2(cx - side * hw * 0.62)} ${r2(hh * 0.38)} Q ${r2(cx)} ${r2(hh * 0.74)} ${r2(cx + side * hw * 0.56)} ${r2(hh * 0.32)}`;
+
   return [
-    // temples
+    // foreshortened temple arms
     el("path", {
-      d: `M ${r2(-half - hw * 0.9)} ${r2(browY)} L ${r2(-templeEnd)} ${r2(browY + 1.5)} M ${r2(half + hw * 0.9)} ${r2(browY)} L ${r2(templeEnd)} ${r2(browY + 1.5)}`,
+      d: `M ${r2(cxL - hwL * 0.92)} ${r2(browY)} L ${r2(cxL - hwL * 0.92 - templeL)} ${r2(browY + 1.8)} M ${r2(cxR + hwR * 0.92)} ${r2(browY)} L ${r2(cxR + hwR * 0.92 + templeR)} ${r2(browY + 1.8)}`,
       fill: "none",
       stroke: FRAME_INK,
       strokeWidth: r2(rim * 1.25),
       strokeLinecap: "round",
     }),
-    // bridge
+    // sculpted keyhole bridge
     el("path", {
-      d: `M ${r2(-half + hw * 0.8)} ${r2(browY)} Q 0 ${r2(browY - hh * 0.3)} ${r2(half - hw * 0.8)} ${r2(browY)}`,
+      d: `M ${r2(cxL + hwL * 0.76)} ${r2(browY)} Q ${r2(lean * 1.6)} ${r2(browY - hh * 0.34)} ${r2(cxR - hwR * 0.76)} ${r2(browY)}`,
       fill: "none",
       stroke: FRAME_INK,
-      strokeWidth: r2(rim * 1.5),
+      strokeWidth: r2(rim * 1.55),
       strokeLinecap: "round",
     }),
-    // frames (outer) then lenses inset by the rim
+    // outer acetate frames
     el("path", {
       "data-part": "frame",
-      d: `${wayfarerLens(-half, -1, hw, hh)} ${wayfarerLens(half, 1, hw, hh)}`,
+      d: `${wayfarerLens(cxL, -1, hwL, hh)} ${wayfarerLens(cxR, 1, hwR, hh)}`,
       fill: FRAME_INK,
     }),
+    // recessed obsidian lenses
     el("path", {
       "data-part": "lens",
-      d: `${wayfarerLens(-half, -1, hw - rim, hh - rim)} ${wayfarerLens(half, 1, hw - rim, hh - rim)}`,
+      d: `${wayfarerLens(cxL, -1, hwL - rim, hh - rim * 0.95)} ${wayfarerLens(cxR, 1, hwR - rim, hh - rim * 0.95)}`,
       fill: LENS_DARK,
       stroke: FRAME_INK_DEEP,
-      strokeWidth: 0.8,
+      strokeWidth: 0.9,
     }),
+    // subtle lower sky-bounce arc inside lenses
     detail
       ? el("path", {
-          "data-part": "rim-highlight",
-          d: `M ${r2(-half - hw * 0.7)} ${r2(-hh * 1.0 + rim * 0.45)} L ${r2(-half + hw * 0.6)} ${r2(-hh * 0.96 + rim * 0.45)} M ${r2(half - hw * 0.6)} ${r2(-hh * 0.96 + rim * 0.45)} L ${r2(half + hw * 0.7)} ${r2(-hh * 1.0 + rim * 0.45)}`,
+          d: `${lowerBounce(cxL, -1, hwL - rim)} ${lowerBounce(cxR, 1, hwR - rim)}`,
           fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(rim * 0.36),
-          strokeLinecap: "round",
-          opacity: 0.26,
-        })
-      : null,
-    detail
-      ? el("path", {
-          "data-part": "lens-highlight",
-          d: `${sheen(-half)} ${sheen(half)}`,
-          fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(clamp(lw * 0.13, 2.2, 4.6)),
-          strokeLinecap: "round",
-          opacity: 0.22,
-        })
-      : null,
-    detail
-      ? el("path", {
-          d: `${sheenThin(-half)} ${sheenThin(half)}`,
-          fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(clamp(lw * 0.05, 1, 2)),
-          strokeLinecap: "round",
-          opacity: 0.16,
-        })
-      : null,
-  ];
-}
-
-const TORTOISE = "#5b3a24";
-const TORTOISE_LIGHT = "#c58c55";
-
-function roundGlasses(
-  dist: number,
-  half: number,
-  detail: boolean,
-): ReactNode[] {
-  const lr = clamp(dist * 0.4, 9, 24);
-  const sw = clamp(dist * 0.06, 2.2, 3.8);
-  const bridgeHalf = Math.max(1.5, half - lr);
-  const templeEnd = half + lr + clamp(dist * 0.14, 4, 10);
-  const ring = (cx: number) =>
-    el("circle", {
-      cx: r2(cx),
-      cy: 0,
-      r: r2(lr),
-      fill: "#ffffff",
-      fillOpacity: 0.14,
-      stroke: TORTOISE,
-      strokeWidth: r2(sw),
-    });
-  // Warm upper-left catch light along each rim: reads as polished tortoise.
-  const rimLight = (cx: number) =>
-    `M ${r2(cx - lr * 0.94)} ${r2(-lr * 0.34)} A ${r2(lr)} ${r2(lr)} 0 0 1 ${r2(cx - lr * 0.2)} ${r2(-lr * 0.98)}`;
-  const glint = (cx: number) =>
-    `M ${r2(cx - lr * 0.56)} ${r2(-lr * 0.2)} A ${r2(lr * 0.6)} ${r2(lr * 0.6)} 0 0 1 ${r2(cx - lr * 0.16)} ${r2(-lr * 0.56)}`;
-  return [
-    el("path", {
-      d: `M ${r2(-half - lr)} ${r2(-lr * 0.18)} L ${r2(-templeEnd)} ${r2(-lr * 0.08)} M ${r2(half + lr)} ${r2(-lr * 0.18)} L ${r2(templeEnd)} ${r2(-lr * 0.08)}`,
-      fill: "none",
-      stroke: TORTOISE,
-      strokeWidth: r2(sw),
-      strokeLinecap: "round",
-    }),
-    // keyhole bridge
-    el("path", {
-      d: `M ${r2(-bridgeHalf - 0.6)} ${r2(-lr * 0.16)} Q 0 ${r2(-lr * 0.5)} ${r2(bridgeHalf + 0.6)} ${r2(-lr * 0.16)}`,
-      fill: "none",
-      stroke: TORTOISE,
-      strokeWidth: r2(sw),
-      strokeLinecap: "round",
-    }),
-    ring(-half),
-    ring(half),
-    detail
-      ? el("path", {
-          "data-part": "rim-highlight",
-          d: `${rimLight(-half)} ${rimLight(half)}`,
-          fill: "none",
-          stroke: TORTOISE_LIGHT,
-          strokeWidth: r2(sw * 0.45),
-          strokeLinecap: "round",
-          opacity: 0.9,
-        })
-      : null,
-    detail
-      ? el("path", {
-          "data-part": "lens-highlight",
-          d: `${glint(-half)} ${glint(half)}`,
-          fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(Math.max(1.4, sw * 0.5)),
+          stroke: LENS_DARK_BOUNCE,
+          strokeWidth: r2(clamp(hh * 0.24, 1.6, 3.8)),
           strokeLinecap: "round",
           opacity: 0.55,
         })
       : null,
+    // crisp upper browline catchlight
     detail
       ? el("path", {
-          d: `M ${r2(-half + lr * 0.42)} ${r2(lr * 0.42)} h 0.01 M ${r2(half + lr * 0.42)} ${r2(lr * 0.42)} h 0.01`,
+          "data-part": "rim-highlight",
+          d: `M ${r2(cxL - hwL * 0.78)} ${r2(-hh * 0.96 + rim * 0.4)} L ${r2(cxL + hwL * 0.68)} ${r2(-hh * 0.9 + rim * 0.4)} M ${r2(cxR - hwR * 0.68)} ${r2(-hh * 0.9 + rim * 0.4)} L ${r2(cxR + hwR * 0.78)} ${r2(-hh * 0.96 + rim * 0.4)}`,
+          fill: "none",
           stroke: GLINT,
-          strokeWidth: r2(Math.max(1.6, sw * 0.6)),
+          strokeWidth: r2(rim * 0.34),
           strokeLinecap: "round",
-          opacity: 0.45,
+          opacity: 0.32,
+        })
+      : null,
+    // metallic corner hinge rivets
+    detail
+      ? el(
+          "g",
+          { fill: SILVER_ACCENT, opacity: 0.85 },
+          el("circle", {
+            cx: r2(cxL - hwL * 0.86),
+            cy: r2(browY + rim * 0.25),
+            r: r2(clamp(rim * 0.32, 0.8, 1.4)),
+          }),
+          el("circle", {
+            cx: r2(cxR + hwR * 0.86),
+            cy: r2(browY + rim * 0.25),
+            r: r2(clamp(rim * 0.32, 0.8, 1.4)),
+          }),
+        )
+      : null,
+    // animated sweeping diagonal reflection
+    detail
+      ? el("path", {
+          "data-part": "lens-highlight",
+          d: `${sheen(cxL, hwL - rim)} ${sheen(cxR, hwR - rim)}`,
+          fill: "none",
+          stroke: GLINT,
+          strokeWidth: r2(clamp(lw * 0.14, 2.2, 4.8)),
+          strokeLinecap: "round",
+          opacity: r2(alpha),
+        })
+      : null,
+    detail
+      ? el("path", {
+          d: `${sheenThin(cxL, hwL - rim)} ${sheenThin(cxR, hwR - rim)}`,
+          fill: "none",
+          stroke: GLINT,
+          strokeWidth: r2(clamp(lw * 0.055, 1.1, 2.1)),
+          strokeLinecap: "round",
+          opacity: r2(alpha * 0.65),
         })
       : null,
   ];
 }
 
-function squareGlasses(
-  dist: number,
-  half: number,
-  detail: boolean,
-): ReactNode[] {
-  const w = clamp(dist * 0.84, 17, 50);
-  const h = w * 0.74;
-  const rx = h * 0.3;
-  const sw = clamp(dist * 0.065, 2.2, 4);
-  const inner = Math.max(1.5, half - w / 2);
-  const templeEnd = half + w / 2 + clamp(dist * 0.14, 4, 10);
-  const browY = -h * 0.38;
-  const lens = (cx: number) =>
+const TORTOISE = "#4a2c18";
+const TORTOISE_AMBER = "#d18f4b";
+const GOLD_HARDWARE = "#eab308";
+
+function roundGlasses({
+  dist,
+  half,
+  detail,
+  lean,
+  time,
+}: EyewearCtx): ReactNode[] {
+  const lr = clamp(dist * 0.42, 9.5, 25);
+  const sw = clamp(dist * 0.065, 2.2, 3.9);
+  const cxL = -half + lean * 1.3;
+  const cxR = half + lean * 1.3;
+  const rxL = lr * (1 - lean * 0.1);
+  const rxR = lr * (1 + lean * 0.1);
+  const bridgeLeft = cxL + rxL * 0.94;
+  const bridgeRight = cxR - rxR * 0.94;
+  const templeLen = clamp(dist * 0.16, 4, 11);
+  const templeL = templeLen * clamp(1 + lean * 0.7, 0.25, 1.45);
+  const templeR = templeLen * clamp(1 - lean * 0.7, 0.25, 1.45);
+  // Gentle glint angle oscillation driven by live time + gaze
+  const glintShift =
+    (time === 0 ? 0 : Math.sin(time * 1.8) * 0.16) + lean * 0.14;
+
+  const lens = (cx: number, rx: number) =>
+    el("ellipse", {
+      cx: r2(cx),
+      cy: 0,
+      rx: r2(rx),
+      ry: r2(lr),
+      fill: "#dbeafe",
+      fillOpacity: 0.14,
+      stroke: TORTOISE,
+      strokeWidth: r2(sw),
+    });
+  const rimLight = (cx: number, rx: number) =>
+    `M ${r2(cx - rx * 0.92)} ${r2(-lr * 0.34)} A ${r2(rx)} ${r2(lr)} 0 0 1 ${r2(cx - rx * 0.14)} ${r2(-lr * 0.96)}`;
+  const glint = (cx: number, rx: number) => {
+    const ox = glintShift * rx * 0.28;
+    return `M ${r2(cx - rx * 0.56 + ox)} ${r2(-lr * 0.14)} A ${r2(rx * 0.58)} ${r2(lr * 0.58)} 0 0 1 ${r2(cx - rx * 0.12 + ox)} ${r2(-lr * 0.56)}`;
+  };
+  return [
+    // foreshortened temple arms
+    el("path", {
+      d: `M ${r2(cxL - rxL)} ${r2(-lr * 0.16)} L ${r2(cxL - rxL - templeL)} ${r2(-lr * 0.04)} M ${r2(cxR + rxR)} ${r2(-lr * 0.16)} L ${r2(cxR + rxR + templeR)} ${r2(-lr * 0.04)}`,
+      fill: "none",
+      stroke: TORTOISE,
+      strokeWidth: r2(sw),
+      strokeLinecap: "round",
+    }),
+    // gold arched nose bridge
+    el("path", {
+      d: `M ${r2(bridgeLeft)} ${r2(-lr * 0.12)} Q ${r2((bridgeLeft + bridgeRight) / 2)} ${r2(-lr * 0.46)} ${r2(bridgeRight)} ${r2(-lr * 0.12)}`,
+      fill: "none",
+      stroke: GOLD_HARDWARE,
+      strokeWidth: r2(Math.max(1.5, sw * 0.72)),
+      strokeLinecap: "round",
+    }),
+    lens(cxL, rxL),
+    lens(cxR, rxR),
+    // warm tortoise amber catchlight along upper rim
+    detail
+      ? el("path", {
+          "data-part": "rim-highlight",
+          d: `${rimLight(cxL, rxL)} ${rimLight(cxR, rxR)}`,
+          fill: "none",
+          stroke: TORTOISE_AMBER,
+          strokeWidth: r2(sw * 0.46),
+          strokeLinecap: "round",
+          opacity: 0.92,
+        })
+      : null,
+    // gold temple hinge studs
+    detail
+      ? el(
+          "g",
+          { fill: GOLD_HARDWARE },
+          el("circle", {
+            cx: r2(cxL - rxL),
+            cy: r2(-lr * 0.16),
+            r: r2(clamp(sw * 0.42, 1, 1.7)),
+          }),
+          el("circle", {
+            cx: r2(cxR + rxR),
+            cy: r2(-lr * 0.16),
+            r: r2(clamp(sw * 0.42, 1, 1.7)),
+          }),
+        )
+      : null,
+    // animated crescent lens glint
+    detail
+      ? el("path", {
+          "data-part": "lens-highlight",
+          d: `${glint(cxL, rxL)} ${glint(cxR, rxR)}`,
+          fill: "none",
+          stroke: GLINT,
+          strokeWidth: r2(Math.max(1.5, sw * 0.52)),
+          strokeLinecap: "round",
+          opacity: 0.62,
+        })
+      : null,
+    detail
+      ? el("path", {
+          d: `M ${r2(cxL + rxL * 0.38)} ${r2(lr * 0.42)} h 0.01 M ${r2(cxR + rxR * 0.38)} ${r2(lr * 0.42)} h 0.01`,
+          stroke: GLINT,
+          strokeWidth: r2(Math.max(1.7, sw * 0.58)),
+          strokeLinecap: "round",
+          opacity: 0.52,
+        })
+      : null,
+  ];
+}
+
+const BROWLINE_WIRE = "#94a3b8";
+
+function squareGlasses({
+  dist,
+  half,
+  detail,
+  lean,
+  time,
+}: EyewearCtx): ReactNode[] {
+  const wBase = clamp(dist * 0.86, 17, 50);
+  const h = wBase * 0.72;
+  const rx = h * 0.28;
+  const sw = clamp(dist * 0.062, 2.1, 3.8);
+  const wL = wBase * (1 - lean * 0.1);
+  const wR = wBase * (1 + lean * 0.1);
+  const cxL = -half + lean * 1.3;
+  const cxR = half + lean * 1.3;
+  const bridgeLeft = cxL + wL / 2 - 0.5;
+  const bridgeRight = cxR - wR / 2 + 0.5;
+  const browY = -h * 0.42;
+  const templeLen = clamp(dist * 0.16, 4, 11);
+  const templeL = templeLen * clamp(1 + lean * 0.7, 0.25, 1.45);
+  const templeR = templeLen * clamp(1 - lean * 0.7, 0.25, 1.45);
+  const { pos, alpha } = glintSweep(time === 0 ? 0 : time + 0.7);
+
+  // Two-tone browline: sleek metallic lower rim + bold charcoal upper brow bar
+  const lens = (cx: number, w: number) =>
     el("rect", {
       x: r2(cx - w / 2),
       y: r2(-h / 2),
       width: r2(w),
       height: r2(h),
       rx: r2(rx),
-      fill: "#ffffff",
-      fillOpacity: 0.13,
-      stroke: FRAME_INK,
-      strokeWidth: r2(sw),
+      fill: "#e0f2fe",
+      fillOpacity: 0.16,
+      stroke: BROWLINE_WIRE,
+      strokeWidth: r2(sw * 0.85),
     });
-  // Thicker brow along the top of each lens: the modern "browline" accent.
-  const brow = (cx: number) =>
-    `M ${r2(cx - w / 2 + rx * 0.5)} ${r2(-h / 2)} L ${r2(cx + w / 2 - rx * 0.5)} ${r2(-h / 2)}`;
-  const glint = (cx: number) =>
-    `M ${r2(cx - w * 0.3)} ${r2(h * 0.06)} L ${r2(cx - w * 0.12)} ${r2(-h * 0.22)}`;
+  const browBar = (cx: number, w: number) =>
+    `M ${r2(cx - w / 2 + rx * 0.2)} ${r2(-h / 2 + sw * 0.1)} Q ${r2(cx)} ${r2(-h / 2 - sw * 0.35)} ${r2(cx + w / 2 - rx * 0.2)} ${r2(-h / 2 + sw * 0.1)}`;
+  const glint = (cx: number, w: number) => {
+    const sx = cx + pos * w * 0.24;
+    return `M ${r2(sx - w * 0.16)} ${r2(h * 0.22)} L ${r2(sx + w * 0.08)} ${r2(-h * 0.24)}`;
+  };
   return [
+    // temples
     el("path", {
-      d: `M ${r2(-half - w / 2)} ${r2(browY)} L ${r2(-templeEnd)} ${r2(browY + 1.2)} M ${r2(half + w / 2)} ${r2(browY)} L ${r2(templeEnd)} ${r2(browY + 1.2)}`,
+      d: `M ${r2(cxL - wL / 2)} ${r2(browY)} L ${r2(cxL - wL / 2 - templeL)} ${r2(browY + 1.4)} M ${r2(cxR + wR / 2)} ${r2(browY)} L ${r2(cxR + wR / 2 + templeR)} ${r2(browY + 1.4)}`,
       fill: "none",
       stroke: FRAME_INK,
-      strokeWidth: r2(sw),
+      strokeWidth: r2(sw * 1.1),
       strokeLinecap: "round",
     }),
+    // metallic bridge
     el("path", {
-      d: `M ${r2(-inner - 0.6)} ${r2(browY)} Q 0 ${r2(browY - h * 0.12)} ${r2(inner + 0.6)} ${r2(browY)}`,
+      d: `M ${r2(bridgeLeft)} ${r2(browY + h * 0.08)} Q ${r2((bridgeLeft + bridgeRight) / 2)} ${r2(browY - h * 0.1)} ${r2(bridgeRight)} ${r2(browY + h * 0.08)}`,
       fill: "none",
-      stroke: FRAME_INK,
-      strokeWidth: r2(sw),
+      stroke: BROWLINE_WIRE,
+      strokeWidth: r2(sw * 0.85),
       strokeLinecap: "round",
     }),
-    lens(-half),
-    lens(half),
+    lens(cxL, wL),
+    lens(cxR, wR),
+    // bold dark browline cap on each lens
     el("path", {
-      d: `${brow(-half)} ${brow(half)}`,
+      "data-part": "frame",
+      d: `${browBar(cxL, wL)} ${browBar(cxR, wR)}`,
       fill: "none",
       stroke: FRAME_INK,
-      strokeWidth: r2(sw * 1.7),
+      strokeWidth: r2(sw * 1.75),
       strokeLinecap: "round",
     }),
     detail
       ? el("path", {
           "data-part": "rim-highlight",
-          d: `${brow(-half)} ${brow(half)}`,
+          d: `${browBar(cxL, wL)} ${browBar(cxR, wR)}`,
           fill: "none",
           stroke: GLINT,
-          strokeWidth: r2(sw * 0.4),
+          strokeWidth: r2(sw * 0.36),
           strokeLinecap: "round",
-          opacity: 0.22,
-          transform: `translate(0 ${r2(-sw * 0.35)})`,
+          opacity: 0.28,
+          transform: `translate(0 ${r2(-sw * 0.38)})`,
         })
       : null,
+    // animated diagonal glass sheen
     detail
       ? el("path", {
           "data-part": "lens-highlight",
-          d: `${glint(-half)} ${glint(half)}`,
+          d: `${glint(cxL, wL)} ${glint(cxR, wR)}`,
           fill: "none",
           stroke: GLINT,
-          strokeWidth: r2(Math.max(1.5, sw * 0.55)),
+          strokeWidth: r2(Math.max(1.6, sw * 0.62)),
           strokeLinecap: "round",
-          opacity: 0.5,
+          opacity: r2(alpha + 0.2),
         })
       : null,
   ];
 }
 
-const VISOR_SHELL = "#1c1e27";
-const VISOR_LENS = "#2c4a7e";
-const VISOR_LENS_LOW = "#5a86c8";
+const VISOR_SHELL = "#13151e";
+const VISOR_CLASP = "#64748b";
+const VISOR_LENS = "#172554";
+const VISOR_LENS_LOW = "#3b82f6";
+const VISOR_SCAN = "#38bdf8";
+const VISOR_SCAN_CORE = "#e0f2fe";
 
-/** Wraparound visor outline, centred, `W` = half span, `H` = height. */
+/** Wraparound cyber shield visor outline, centred, `W` = half span, `H` = height. */
 function visorPath(W: number, H: number): string {
   const n = (v: number) => r2(v);
   return [
     `M ${n(-W)} ${n(-H * 0.52)}`,
     `Q 0 ${n(-H * 0.86)} ${n(W)} ${n(-H * 0.52)}`,
-    `C ${n(W + H * 0.36)} ${n(-H * 0.46)} ${n(W + H * 0.3)} ${n(H * 0.42)} ${n(W - H * 0.12)} ${n(H * 0.5)}`,
+    `C ${n(W + H * 0.36)} ${n(-H * 0.44)} ${n(W + H * 0.3)} ${n(H * 0.44)} ${n(W - H * 0.1)} ${n(H * 0.5)}`,
     `L ${n(W * 0.24)} ${n(H * 0.56)}`,
     `Q 0 ${n(H * 0.22)} ${n(-W * 0.24)} ${n(H * 0.56)}`,
-    `L ${n(-W + H * 0.12)} ${n(H * 0.5)}`,
-    `C ${n(-W - H * 0.3)} ${n(H * 0.42)} ${n(-W - H * 0.36)} ${n(-H * 0.46)} ${n(-W)} ${n(-H * 0.52)}`,
+    `L ${n(-W + H * 0.1)} ${n(H * 0.5)}`,
+    `C ${n(-W - H * 0.3)} ${n(H * 0.44)} ${n(-W - H * 0.36)} ${n(-H * 0.44)} ${n(-W)} ${n(-H * 0.52)}`,
     "Z",
   ].join(" ");
 }
 
-function visor(dist: number, half: number, detail: boolean): ReactNode[] {
-  const H = clamp(dist * 0.66, 14, 36);
-  const W = half + clamp(dist * 0.36, 8, 20);
-  const rim = clamp(dist * 0.06, 2, 3.6);
-  const strap = W + H * 0.3;
+function visor({ dist, half, detail, lean, time }: EyewearCtx): ReactNode[] {
+  const H = clamp(dist * 0.68, 14, 38);
+  const W = half + clamp(dist * 0.38, 8.5, 22);
+  const rim = clamp(dist * 0.062, 2, 3.6);
+  const strap = W + H * 0.28;
+  // Smooth back-and-forth cyber scanner sweep across the shield
+  const scanNorm = time === 0 ? -0.25 : Math.sin(time * 2.1) * 0.72;
+  const scanX = scanNorm * (W - rim * 2.5);
+  const shiftX = lean * 1.8;
+
   return [
+    // metallic side-mount clasps
     el("path", {
-      d: `M ${r2(-strap)} ${r2(-H * 0.1)} L ${r2(-strap - 5)} ${r2(-H * 0.06)} M ${r2(strap)} ${r2(-H * 0.1)} L ${r2(strap + 5)} ${r2(-H * 0.06)}`,
+      d: `M ${r2(-strap + shiftX)} ${r2(-H * 0.08)} L ${r2(-strap - 6 + shiftX)} ${r2(-H * 0.04)} M ${r2(strap + shiftX)} ${r2(-H * 0.08)} L ${r2(strap + 6 + shiftX)} ${r2(-H * 0.04)}`,
       fill: "none",
-      stroke: VISOR_SHELL,
-      strokeWidth: r2(rim * 1.6),
+      stroke: VISOR_CLASP,
+      strokeWidth: r2(rim * 1.7),
       strokeLinecap: "round",
     }),
-    el("path", { "data-part": "frame", d: visorPath(W, H), fill: VISOR_SHELL }),
+    el(
+      "g",
+      { transform: `translate(${r2(shiftX)} 0)` },
+      el("path", {
+        "data-part": "frame",
+        d: visorPath(W, H),
+        fill: VISOR_SHELL,
+      }),
+      el("path", {
+        "data-part": "lens",
+        d: visorPath(W - rim, H - rim * 2),
+        fill: VISOR_LENS,
+        fillOpacity: 0.92,
+      }),
+      // lower horizon reflection band
+      el("path", {
+        d: visorPath(W - rim * 2, H * 0.48),
+        transform: `translate(0 ${r2(H * 0.2)})`,
+        fill: VISOR_LENS_LOW,
+        opacity: 0.34,
+      }),
+      // animated neon-cyan scanner beam gliding horizontally across the visor
+      el("path", {
+        "data-part": "visor-scan",
+        d: `M ${r2(scanX - H * 0.16)} ${r2(H * 0.28)} L ${r2(scanX + H * 0.22)} ${r2(-H * 0.32)}`,
+        fill: "none",
+        stroke: VISOR_SCAN,
+        strokeWidth: r2(clamp(H * 0.22, 2.4, 6)),
+        strokeLinecap: "round",
+        opacity: 0.65,
+      }),
+      detail
+        ? el("path", {
+            d: `M ${r2(scanX - H * 0.1)} ${r2(H * 0.22)} L ${r2(scanX + H * 0.18)} ${r2(-H * 0.26)}`,
+            fill: "none",
+            stroke: VISOR_SCAN_CORE,
+            strokeWidth: r2(clamp(H * 0.08, 1.1, 2.2)),
+            strokeLinecap: "round",
+            opacity: 0.92,
+          })
+        : null,
+      // crisp top curved specular highlight
+      detail
+        ? el("path", {
+            "data-part": "lens-highlight",
+            d: `M ${r2(-W * 0.72)} ${r2(-H * 0.28)} Q 0 ${r2(-H * 0.54)} ${r2(W * 0.52)} ${r2(-H * 0.3)}`,
+            fill: "none",
+            stroke: GLINT,
+            strokeWidth: r2(clamp(H * 0.11, 1.6, 3.4)),
+            strokeLinecap: "round",
+            opacity: 0.55,
+          })
+        : null,
+    ),
+  ];
+}
+
+const DOLLAR_GOLD_DARK = "#a16207";
+const DOLLAR_GOLD = "#facc15";
+const DOLLAR_GOLD_BRIGHT = "#fef08a";
+const DOLLAR_EMERALD = "#064e3b";
+const DOLLAR_EMERALD_GLOW = "#10b981";
+
+/** Crisp bold flat-vector `$` glyph centered at `(cx, 0)` with half-width `sx` and half-height `sy`. */
+function dollarGlyph(cx: number, sx: number, sy: number): ReactNode[] {
+  const sw = r2(clamp(sy * 0.32, 1.8, 4.2));
+  const barW = r2(clamp(sy * 0.2, 1.2, 2.6));
+  const sPath = [
+    `M ${r2(cx + sx * 0.56)} ${r2(-sy * 0.52)}`,
+    `C ${r2(cx + sx * 0.45)} ${r2(-sy * 0.88)} ${r2(cx - sx * 0.58)} ${r2(-sy * 0.88)} ${r2(cx - sx * 0.56)} ${r2(-sy * 0.36)}`,
+    `C ${r2(cx - sx * 0.54)} ${r2(0.06 * sy)} ${r2(cx + sx * 0.58)} ${r2(-0.04 * sy)} ${r2(cx + sx * 0.56)} ${r2(sy * 0.38)}`,
+    `C ${r2(cx + sx * 0.54)} ${r2(sy * 0.88)} ${r2(cx - sx * 0.52)} ${r2(sy * 0.88)} ${r2(cx - sx * 0.6)} ${r2(sy * 0.48)}`,
+  ].join(" ");
+  return [
+    // vertical stem extending past top & bottom of the S
     el("path", {
-      "data-part": "lens",
-      d: visorPath(W - rim, H - rim * 2),
-      fill: VISOR_LENS,
-      fillOpacity: 0.86,
+      d: `M ${r2(cx)} ${r2(-sy * 1.02)} L ${r2(cx)} ${r2(sy * 1.02)}`,
+      fill: "none",
+      stroke: DOLLAR_GOLD_BRIGHT,
+      strokeWidth: barW,
+      strokeLinecap: "round",
     }),
-    // lower half of the lens catches more sky: a stepped tint instead of a gradient id
+    // bold S stroke
     el("path", {
-      d: visorPath(W - rim * 2, H * 0.5),
-      transform: `translate(0 ${r2(H * 0.2)})`,
-      fill: VISOR_LENS_LOW,
-      opacity: 0.38,
+      "data-part": "dollar-sign",
+      d: sPath,
+      fill: "none",
+      stroke: DOLLAR_GOLD,
+      strokeWidth: sw,
+      strokeLinecap: "round",
     }),
+  ];
+}
+
+/** 4-point flat-vector twinkle star centered at `(x, y)` with radius `r`. */
+function sparkleStar(x: number, y: number, r: number, opacity: number) {
+  if (r <= 0.4 || opacity <= 0.05) return null;
+  const k = r * 0.28;
+  return el("path", {
+    d: `M ${r2(x)} ${r2(y - r)} Q ${r2(x + k)} ${r2(y - k)} ${r2(x + r)} ${r2(y)} Q ${r2(x + k)} ${r2(y + k)} ${r2(x)} ${r2(y + r)} Q ${r2(x - k)} ${r2(y + k)} ${r2(x - r)} ${r2(y)} Q ${r2(x - k)} ${r2(y - k)} ${r2(x)} ${r2(y - r)} Z`,
+    fill: DOLLAR_GOLD_BRIGHT,
+    opacity: r2(opacity),
+  });
+}
+
+function dollarGlasses({
+  dist,
+  half,
+  detail,
+  lean,
+  time,
+}: EyewearCtx): ReactNode[] {
+  const rxBase = clamp(dist * 0.45, 10, 26);
+  const ry = rxBase * 0.88;
+  const sw = clamp(dist * 0.075, 2.4, 4.4);
+  const cxL = -half + lean * 1.4;
+  const cxR = half + lean * 1.4;
+  const rxL = rxBase * (1 - lean * 0.1);
+  const rxR = rxBase * (1 + lean * 0.1);
+  const bridgeLeft = cxL + rxL * 0.88;
+  const bridgeRight = cxR - rxR * 0.88;
+  const templeLen = clamp(dist * 0.17, 4.5, 11);
+  const templeL = templeLen * clamp(1 + lean * 0.7, 0.25, 1.45);
+  const templeR = templeLen * clamp(1 - lean * 0.7, 0.25, 1.45);
+
+  const { pos, alpha } = glintSweep(time);
+  // Subtle gleaming pulse on the `$` signs & corner star twinkles
+  const pulse = time === 0 ? 1 : 0.92 + 0.08 * Math.sin(time * 4.2);
+  const twinkleL =
+    time === 0 ? 0.85 : Math.max(0, Math.sin(time * 3.1 + 0.4)) ** 2;
+  const twinkleR =
+    time === 0 ? 0.45 : Math.max(0, Math.sin(time * 3.1 + 2.3)) ** 2;
+
+  const frameRing = (cx: number, rx: number) => [
+    // outer gold bevel shadow
+    el("ellipse", {
+      cx: r2(cx),
+      cy: r2(sw * 0.18),
+      rx: r2(rx + sw * 0.12),
+      ry: r2(ry + sw * 0.12),
+      fill: DOLLAR_GOLD_DARK,
+    }),
+    // main gold frame + deep emerald lens
+    el("ellipse", {
+      "data-part": "frame",
+      cx: r2(cx),
+      cy: 0,
+      rx: r2(rx),
+      ry: r2(ry),
+      fill: DOLLAR_EMERALD,
+      stroke: DOLLAR_GOLD,
+      strokeWidth: r2(sw),
+    }),
+    // inner emerald sheen arc
+    detail
+      ? el("path", {
+          d: `M ${r2(cx - rx * 0.6)} ${r2(ry * 0.34)} Q ${r2(cx)} ${r2(ry * 0.7)} ${r2(cx + rx * 0.6)} ${r2(ry * 0.34)}`,
+          fill: "none",
+          stroke: DOLLAR_EMERALD_GLOW,
+          strokeWidth: r2(clamp(sw * 0.55, 1.2, 2.4)),
+          strokeLinecap: "round",
+          opacity: 0.35,
+        })
+      : null,
+  ];
+
+  const glint = (cx: number, rx: number) => {
+    const sx = cx + pos * rx * 0.44;
+    return `M ${r2(sx - rx * 0.22)} ${r2(ry * 0.52)} L ${r2(sx + rx * 0.22)} ${r2(-ry * 0.52)}`;
+  };
+
+  return [
+    // gold temple arms
+    el("path", {
+      d: `M ${r2(cxL - rxL)} ${r2(-ry * 0.22)} L ${r2(cxL - rxL - templeL)} ${r2(-ry * 0.08)} M ${r2(cxR + rxR)} ${r2(-ry * 0.22)} L ${r2(cxR + rxR + templeR)} ${r2(-ry * 0.08)}`,
+      fill: "none",
+      stroke: DOLLAR_GOLD,
+      strokeWidth: r2(sw * 1.15),
+      strokeLinecap: "round",
+    }),
+    // double gold aviator bridge
+    el("path", {
+      d: `M ${r2(bridgeLeft)} ${r2(-ry * 0.36)} L ${r2(bridgeRight)} ${r2(-ry * 0.36)} M ${r2(bridgeLeft)} ${r2(-ry * 0.06)} Q ${r2((bridgeLeft + bridgeRight) / 2)} ${r2(-ry * 0.24)} ${r2(bridgeRight)} ${r2(-ry * 0.06)}`,
+      fill: "none",
+      stroke: DOLLAR_GOLD,
+      strokeWidth: r2(Math.max(1.5, sw * 0.7)),
+      strokeLinecap: "round",
+    }),
+    ...frameRing(cxL, rxL),
+    ...frameRing(cxR, rxR),
+    // bold animated `$` glyphs inside each lens
+    el(
+      "g",
+      { opacity: r2(pulse) },
+      ...dollarGlyph(cxL, rxL * 0.6, ry * 0.68),
+      ...dollarGlyph(cxR, rxR * 0.6, ry * 0.68),
+    ),
+    // animated diagonal golden sheen
     detail
       ? el("path", {
           "data-part": "lens-highlight",
-          d: `M ${r2(-W * 0.72)} ${r2(-H * 0.26)} Q 0 ${r2(-H * 0.5)} ${r2(W * 0.5)} ${r2(-H * 0.28)}`,
+          d: `${glint(cxL, rxL)} ${glint(cxR, rxR)}`,
           fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(clamp(H * 0.13, 1.8, 4)),
+          stroke: DOLLAR_GOLD_BRIGHT,
+          strokeWidth: r2(clamp(rxBase * 0.16, 1.8, 3.8)),
           strokeLinecap: "round",
-          opacity: 0.6,
+          opacity: r2(alpha * 0.85),
         })
       : null,
+    // animated corner star twinkles on the gold rims
     detail
-      ? el("path", {
-          d: `M ${r2(W * 0.6)} ${r2(-H * 0.27)} L ${r2(W * 0.72)} ${r2(-H * 0.24)}`,
-          fill: "none",
-          stroke: GLINT,
-          strokeWidth: r2(clamp(H * 0.1, 1.4, 3)),
-          strokeLinecap: "round",
-          opacity: 0.5,
-        })
+      ? sparkleStar(
+          cxL - rxL * 0.78,
+          -ry * 0.68,
+          clamp(rxBase * 0.28, 3, 6.5) * (0.45 + 0.55 * twinkleL),
+          twinkleL,
+        )
+      : null,
+    detail
+      ? sparkleStar(
+          cxR + rxR * 0.78,
+          -ry * 0.68,
+          clamp(rxBase * 0.28, 3, 6.5) * (0.45 + 0.55 * twinkleR),
+          twinkleR,
+        )
       : null,
   ];
 }
