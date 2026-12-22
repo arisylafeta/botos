@@ -134,7 +134,23 @@ describe("AiModelsSettings", () => {
     expect(view.getByText("Connected via Env")).toBeTruthy();
     expect(view.getAllByText("Not connected").length).toBeGreaterThanOrEqual(1);
 
-    // Capability pills are visible.
+    // One row per provider: capabilities are one quiet dot-separated line, no pills or essay.
+    const anthropic = view.container.querySelector(
+      '[data-provider-card="anthropic"]',
+    ) as HTMLElement;
+    expect(anthropic.querySelectorAll("button")).toHaveLength(1);
+    expect(anthropic.textContent).not.toContain(
+      PROVIDER_REGISTRY.anthropic.description,
+    );
+    expect(
+      view.getByRole("button", { name: "Update key for Google Gemini" }),
+    ).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "Add Vault key for OpenAI" }),
+    ).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "Connect Anthropic" }),
+    ).toBeTruthy();
     expect(view.getAllByText("Chat").length).toBeGreaterThanOrEqual(2);
     expect(view.getAllByText("Voice").length).toBeGreaterThanOrEqual(2);
     expect(view.getAllByText("Image").length).toBeGreaterThanOrEqual(2);
@@ -192,7 +208,7 @@ describe("AiModelsSettings", () => {
     });
   });
 
-  it("renders Voice tab with OpenAI gpt-live-1.2, inline Add key shortcut when disconnected, and Bot Profile note", () => {
+  it("renders Voice tab with OpenAI gpt-live-1.2, inline Add key shortcut when disconnected, and Bot Profile note", async () => {
     const settings = buildSettings({ vaultProviders: [], envProviders: [] });
     const view = renderWithQuery(
       <AiModelsSettings initialTab="voice" settings={settings} />,
@@ -200,8 +216,15 @@ describe("AiModelsSettings", () => {
 
     expect(view.getByText("OpenAI")).toBeTruthy();
     expect(view.getByText("gpt-live-1.2")).toBeTruthy();
+    // The override note lives behind the label's `?`, not as a paragraph.
     expect(
-      view.getByText(
+      view.queryByText(
+        "Individual Bots can override their voice in Bot Profile.",
+      ),
+    ).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "About Default voice" }));
+    expect(
+      await view.findByText(
         "Individual Bots can override their voice in Bot Profile.",
       ),
     ).toBeTruthy();

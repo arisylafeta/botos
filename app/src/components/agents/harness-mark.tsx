@@ -52,7 +52,11 @@ export function HarnessMark({
         className,
       )}
       data-mark={name}
+      decoding="async"
+      // Intrinsic size up front, so the row never reflows while the mark decodes.
+      height={20}
       src={uri}
+      width={20}
     />
   );
 }

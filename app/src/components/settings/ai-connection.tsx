@@ -102,8 +102,19 @@ export function AiModelSection() {
   });
 
   if (media.isPending || connection.isPending || support.isPending) {
+    // The loaded section's own frame (title, tabs, a provider list), so nothing jumps when it lands.
     return (
-      <GroupedListSkeleton label="Loading AI & Models" media="icon" rows={2} />
+      <PageSection title="AI & Models">
+        {/* `mt-3` and six rows: the loaded tabs' offset under the title, and the six providers. */}
+        <GroupedListSkeleton
+          className="mt-3"
+          label="Loading AI & Models"
+          media="icon"
+          rows={6}
+          trailing="pill"
+          withTabs="sm"
+        />
+      </PageSection>
     );
   }
 
