@@ -58,6 +58,11 @@ import { useDropBrokerReturn } from "@/lib/connections/broker-return";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import {
+  broadcastAppConnected,
+  clearAppConnectPending,
+  hasAppConnectPending,
+} from "@/lib/plugins/app-connect-handoff";
 import { useConnectionEnding } from "@/lib/plugins/connection-ending";
 import { connectAccountMutationOptions } from "@/lib/plugins/mutations";
 import {
@@ -90,6 +95,13 @@ export function brokeredFor(server: PluginServer | undefined): boolean {
     fromDirectory(server) &&
     server.accountMode !== "shared"
   );
+}
+
+export function shouldCompleteOAuthChatHandoff(
+  brokered: boolean,
+  connection: { revoked?: boolean } | undefined,
+): boolean {
+  return !brokered && Boolean(connection) && !connection?.revoked;
 }
 
 /** The longest action name this page will repeat back. Real ones are far shorter. */
@@ -359,6 +371,21 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
      */
     checkable: connection?.checkable ?? false,
   });
+
+  // Notify chat tab when a non-brokered OAuth connection (e.g. Notion/Drive) finishes returning here.
+  useEffect(() => {
+    if (!shouldCompleteOAuthChatHandoff(brokered, connection)) return;
+    broadcastAppConnected(key);
+    if (hasAppConnectPending(key)) {
+      clearAppConnectPending(key);
+      setNotice("Connected — you can close this tab");
+      try {
+        window.close();
+      } catch {
+        // Fallback notice is shown when browser blocks closing the tab.
+      }
+    }
+  }, [brokered, connection, key]);
 
   /*
    * BOTH READS ARE WAITED FOR, BECAUSE EVERY FACT THE BROKERED ROW BELOW DRAWS COMES FROM THE SECOND

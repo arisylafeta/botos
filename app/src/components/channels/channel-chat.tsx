@@ -360,6 +360,7 @@ export function ChannelChat({
 
         <MessageList
           activeRunId={chat.activeRun?.id}
+          agentId={runtimeAgentId}
           botName={botName}
           botOf={findPeerBot}
           botSeed={botSeed}

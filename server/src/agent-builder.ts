@@ -8,6 +8,7 @@
  */
 import { type AbstractAgent, EventType, HttpAgent } from "@ag-ui/client";
 import {
+  appConnectionsGuidance,
   type ComputerGuidance,
   frameworkGuidance,
   modelGuidance,
@@ -18,9 +19,14 @@ import {
   workingGuidance,
 } from "@openbot/shared/bot-prompt";
 import {
+  DISCOVER_APPS_TOOL,
+  REQUEST_APP_CONNECT_TOOL,
+} from "@openbot/shared/connect-prompt";
+import {
   defaultModelFor,
   requiresResponsesApi,
 } from "@openbot/shared/model-providers";
+import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
@@ -36,6 +42,12 @@ import {
   sayingProviderRefusals,
 } from "./agents/provider-refusal";
 import { isUnattended, runModeOf } from "./agents/run-mode";
+import {
+  OPENBOT_TOOL_LIMIT,
+  toolLimitFor,
+  toolLimitRefusal,
+} from "./agents/tool-limit";
+import { fitToolLimit } from "./agents/tool-search";
 import { sayingWhenUnreachable } from "./agents/unreachable";
 import type { AuditInitiator } from "./audit";
 import {
@@ -46,6 +58,7 @@ import {
 } from "./channels/attachment-parts";
 import type { AgentFetch, StallGuard } from "./channels/stall-guard";
 import { observeModelConnection } from "./desktop-connection-failure";
+import { currentEdition } from "./edition";
 import type { AcquireLearnedSkills } from "./learning/runtime";
 import {
   type LoadPersonalMemory,
@@ -53,6 +66,11 @@ import {
 } from "./memory/tools";
 import type { RunChoice } from "./model-catalogue";
 import type { SelectableSkill, Selection } from "./plugins/selection";
+import {
+  type BotApp,
+  grantedToolGuidance,
+  holdsWebSearch,
+} from "./plugins/tools";
 import { PiAgUiAgent, type PiRuntimeTool } from "./runtime/pi-agent";
 import { inlineToolImages } from "./tool-images";
 
@@ -391,6 +409,141 @@ function refusingProvider(model: RuntimeModel): RefusingProvider {
   };
 }
 
+/**
+ * Extracts ranking text for `fitToolLimit` from the last user message plus any recent
+ * `request_app_connect` `{ app, reason }` calls or results so newly connected app tools
+ * always survive the model tool cap.
+ */
+export function extractToolBudgetQuery(
+  messages: readonly AgentMessage[],
+): string {
+  const parts: string[] = [];
+
+  // Last user message text.
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    if (msg?.role !== "user") continue;
+    if (typeof msg.content === "string" && msg.content.trim()) {
+      parts.push(msg.content.trim());
+    } else if (Array.isArray(msg.content)) {
+      const text = msg.content
+        .map((chunk) =>
+          chunk &&
+          typeof chunk === "object" &&
+          "type" in chunk &&
+          chunk.type === "text" &&
+          "text" in chunk &&
+          typeof chunk.text === "string"
+            ? chunk.text.trim()
+            : "",
+        )
+        .filter(Boolean)
+        .join(" ");
+      if (text) parts.push(text);
+    }
+    break;
+  }
+
+  // Recent `request_app_connect` tool calls & connected results (newest tail window).
+  const tailStart = Math.max(0, messages.length - 8);
+  const expandAppToken = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const stripped = trimmed.replace(/^(?:composio|arcade)-/i, "");
+    return stripped && stripped !== trimmed
+      ? `${trimmed} ${stripped}`
+      : trimmed;
+  };
+
+  for (let i = tailStart; i < messages.length; i += 1) {
+    const msg = messages[i];
+    if (!msg) continue;
+    if (msg.role === "assistant" && "toolCalls" in msg && msg.toolCalls) {
+      for (const call of msg.toolCalls) {
+        if (call.function?.name !== REQUEST_APP_CONNECT_TOOL) continue;
+        try {
+          const parsed = JSON.parse(call.function.arguments || "{}") as {
+            app?: unknown;
+            reason?: unknown;
+          };
+          if (typeof parsed.app === "string" && parsed.app.trim()) {
+            parts.push(expandAppToken(parsed.app));
+          }
+          if (typeof parsed.reason === "string" && parsed.reason.trim()) {
+            parts.push(parsed.reason.trim());
+          }
+        } catch {
+          // Ignore malformed arguments.
+        }
+      }
+    } else if (msg.role === "tool" && typeof msg.content === "string") {
+      try {
+        const parsed = JSON.parse(msg.content) as {
+          status?: unknown;
+          app?: unknown;
+          serverId?: unknown;
+        };
+        if (parsed.status === "connected") {
+          if (typeof parsed.app === "string" && parsed.app.trim()) {
+            parts.push(expandAppToken(parsed.app));
+          }
+          if (typeof parsed.serverId === "string" && parsed.serverId.trim()) {
+            parts.push(expandAppToken(parsed.serverId));
+          }
+        }
+      } catch {
+        // Not JSON; ignore.
+      }
+    }
+  }
+
+  return parts.filter(Boolean).join(" ");
+}
+
+/**
+ * Applies `fitToolLimit` against the effective per-request tool cap after subtracting
+ * pause, computer, gallery, and artifact tools carried in `input.tools`.
+ */
+export function fitTurnTools(input: {
+  tools: readonly GrantedTool[];
+  inputTools?: readonly { name: string }[];
+  messages?: readonly AgentMessage[];
+  limit?: number;
+  pinned?: ReadonlySet<string>;
+}): {
+  kept: GrantedTool[];
+  later: ReadonlySet<string>;
+  totalToolCount: number;
+  limit: number;
+} {
+  const limit = Math.max(0, input.limit ?? MODEL_TOOL_LIMIT);
+  const serverNames = new Set(input.tools.map((tool) => tool.name));
+  const extraInputTools = new Set(
+    (input.inputTools ?? [])
+      .map((tool) => tool.name)
+      .filter((name) => !serverNames.has(name)),
+  );
+  const serverBudget = Math.max(0, limit - extraInputTools.size);
+  const text = extractToolBudgetQuery(input.messages ?? []);
+  const kept = fitToolLimit(input.tools, {
+    limit: serverBudget,
+    text,
+    pinned: input.pinned,
+  });
+  const keptNames = new Set(kept.map((tool) => tool.name));
+  const later = new Set(
+    input.tools
+      .filter((tool) => !keptNames.has(tool.name))
+      .map((tool) => tool.name),
+  );
+  return {
+    kept,
+    later,
+    totalToolCount: kept.length + extraInputTools.size,
+    limit,
+  };
+}
+
 function buildSystemPrompt(
   agent: RegisteredBuiltInAgent,
   runModel: RuntimeModel,
@@ -399,7 +552,15 @@ function buildSystemPrompt(
   timeZone?: string,
   _pickedSkill?: string,
   initiator?: AuditInitiator,
+  options?: {
+    hasSearch?: boolean;
+    toolGuidance?: string;
+    canRequestAppConnect?: boolean;
+    hasDiscover?: boolean;
+  },
 ): string {
+  const personal = currentEdition() === "personal";
+  const canRequestAppConnect = options?.canRequestAppConnect === true;
   const sections: string[] = [
     identityGuidance(agent.name, agent.title, agent.framework),
     agent.systemPrompt,
@@ -411,7 +572,27 @@ function buildSystemPrompt(
     }),
   ];
   if (computerGuidance) {
-    sections.push(computerGuidance({ search: true }));
+    sections.push(
+      computerGuidance({
+        search: options?.hasSearch ?? true,
+        personal,
+        canRequestAppConnect,
+      }),
+    );
+  }
+  if (options?.toolGuidance?.trim()) {
+    sections.push(...promptSection("apps", options.toolGuidance));
+  }
+  if (canRequestAppConnect) {
+    sections.push(
+      ...promptSection(
+        "app_connections",
+        appConnectionsGuidance({
+          personal,
+          hasDiscover: options?.hasDiscover !== false,
+        }),
+      ),
+    );
   }
   if (standingInstructions?.trim()) {
     sections.push(standingInstructions.trim());
@@ -550,7 +731,7 @@ export async function buildAgents(
   loadTools?: LoadToolsForBot,
   _signRun?: SignRun,
   computerGuidance?: ComputerGuidance,
-  _loadVendors?: () => Promise<readonly string[]>,
+  loadVendors?: () => Promise<readonly string[]>,
   _selection?: ToolSelection,
   agentFetch?: AgentFetch,
   handoff?: HandoffForRun,
@@ -560,11 +741,11 @@ export async function buildAgents(
   markAttachmentsSent?: MarkAttachmentsSent,
   _acquireLearnedSkills?: AcquireLearnedSkills,
   loadPersonalMemory?: LoadPersonalMemory,
-  _recordToolLimitRefusal?: RecordToolLimitRefusal,
+  recordToolLimitRefusal?: RecordToolLimitRefusal,
   holdsTools?: HoldsTools,
   pickedModel?: PickedModel,
   _allBotNames?: ReadonlyMap<string, string>,
-  _loadApps?: LoadAppsForBot,
+  loadApps?: LoadAppsForBot,
   turnTools?: TurnToolsForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
@@ -649,16 +830,54 @@ export async function buildAgents(
                     ...(runChoice.label ? { label: runChoice.label } : {}),
                   }
                 : model;
-              const [handoffTools, dynamicTurnTools] = allowsTools
-                ? await Promise.all([
-                    handoff ? handoff(agent.id, input).catch(() => []) : [],
-                    turnTools ? turnTools(agent.id, input).catch(() => []) : [],
-                  ])
-                : [[], []];
+              const [handoffTools, dynamicTurnTools, vendors, apps] =
+                await Promise.all([
+                  allowsTools && handoff
+                    ? handoff(agent.id, input).catch(() => [])
+                    : [],
+                  allowsTools && turnTools
+                    ? turnTools(agent.id, input).catch(() => [])
+                    : [],
+                  loadVendors ? loadVendors().catch(() => []) : [],
+                  loadApps
+                    ? (loadApps(agent.id).catch(() => undefined) as Promise<
+                        readonly BotApp[] | undefined
+                      >)
+                    : undefined,
+                ]);
               const resolvedTurnTools = allowsTools
                 ? [...baseTools, ...handoffTools, ...dynamicTurnTools]
                 : [];
+              const canRequestAppConnect = (input.tools ?? []).some(
+                (tool) => tool.name === REQUEST_APP_CONNECT_TOOL,
+              );
+              const hasDiscover = resolvedTurnTools.some(
+                (tool) => tool.name === DISCOVER_APPS_TOOL,
+              );
+              const modelLimit = toolLimitFor(effectiveModel);
+              const effectiveLimit = modelLimit?.limit ?? MODEL_TOOL_LIMIT;
+              const { kept: fittedTools, later } = fitTurnTools({
+                tools: resolvedTurnTools,
+                inputTools: input.tools,
+                messages: input.messages,
+                limit: effectiveLimit,
+              });
+              const toolGuidance = grantedToolGuidance(
+                resolvedTurnTools,
+                vendors,
+                new Set(),
+                apps,
+                later,
+                { canRequestAppConnect },
+              );
+              const hasSearch =
+                holdsWebSearch(fittedTools) ||
+                fittedTools.some((tool) => tool.name === "web_search");
               const timeZone = runTimeZone(input.context);
+              const limitForRefusal = modelLimit ?? {
+                provider: OPENBOT_TOOL_LIMIT,
+                limit: effectiveLimit,
+              };
               const nextAgent = new PiAgUiAgent({
                 agentId: agent.id,
                 provider: effectiveModel.provider,
@@ -673,9 +892,31 @@ export async function buildAgents(
                   timeZone,
                   undefined,
                   initiator,
+                  {
+                    hasSearch,
+                    toolGuidance,
+                    canRequestAppConnect,
+                    hasDiscover,
+                  },
                 ),
-                tools: buildPiTools(resolvedTurnTools),
+                tools: buildPiTools(fittedTools),
                 hooks: {
+                  admitTools: (toolNames) => {
+                    if (toolNames.length <= limitForRefusal.limit)
+                      return undefined;
+                    if (recordToolLimitRefusal) {
+                      void recordToolLimitRefusal(agent.id, {
+                        tools: toolNames.length,
+                        limit: limitForRefusal.limit,
+                        provider: limitForRefusal.provider,
+                      }).catch(() => {});
+                    }
+                    return toolLimitRefusal(
+                      agent.name,
+                      toolNames.length,
+                      limitForRefusal,
+                    );
+                  },
                   inline: (messages, threadId) =>
                     inlineMessageAttachments(
                       messages,

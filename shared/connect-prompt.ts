@@ -84,6 +84,12 @@ export type ConnectPrompt = {
  */
 export const SHOW_APP_ACCESS_TOOL = "show_app_access";
 
+/** Read-only server tool for discovering enabled, catalogue, and directory apps. */
+export const DISCOVER_APPS_TOOL = "discover_apps";
+
+/** Direct-chat pause tool that shows an in-chat app connection card and waits for completion. */
+export const REQUEST_APP_CONNECT_TOOL = "request_app_connect";
+
 /**
  * The refusal text a `PluginRefusedError` carries for an app the asker has not connected.
  *

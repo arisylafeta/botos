@@ -1,5 +1,8 @@
 import type { ContentPart, Message, Tool } from "@ag-ui/client";
 import { attachmentUrl, mediaTypeOf } from "@openbot/shared/attachments";
+import { REQUEST_APP_CONNECT_TOOL } from "@openbot/shared/connect-prompt";
+import type { AppAccess, Unavailable } from "../plugins/app-access";
+import type { AppInspection } from "../plugins/plugin-store/app-access";
 import type {
   ChannelMessageFilePart,
   ChannelMessagePart,
@@ -207,7 +210,161 @@ export const CHAT_PAUSE_TOOL_DEFS: readonly Tool[] = [
       required: ["keyName"],
     },
   },
+  {
+    name: "request_app_connect",
+    description:
+      "Show an in-chat card asking the person to connect, turn on, grant, or request access to a work app and pause the conversation until they finish, request access, or cancel. Call this tool ALONE (never batched with other tool calls in the same step, at most once per turn) and only in direct chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        app: {
+          type: "string",
+          description:
+            'The app id, slug, or display name (e.g. "composio-github", "github", "Notion", "Gmail").',
+        },
+        reason: {
+          type: "string",
+          description:
+            "Short plain-language reason why this app is needed right now.",
+        },
+      },
+      required: ["app", "reason"],
+    },
+  },
 ];
+
+export { REQUEST_APP_CONNECT_TOOL };
+
+export type RequestAppConnectOutput =
+  | { status: "connected"; app: string; serverId: string }
+  | { status: "requested"; app: string }
+  | { status: "cancelled"; app: string }
+  | { status: "unknown_app"; app: string }
+  | { status: "unavailable"; app: string; reason: string };
+
+export type InspectAppForConnect = (input: {
+  userId: string;
+  agentId: string;
+  app: string;
+}) => Promise<AppInspection | null>;
+
+function unavailableReasonMessage(
+  access: Pick<AppAccess, "state" | "unavailable" | "displayName">,
+): string {
+  const unavailableMessages: Record<Unavailable, string> = {
+    absent: `${access.displayName} is not turned on yet.`,
+    composio_unconfigured: "App directory broker is not configured.",
+    scheme_unreadable: `${access.displayName} uses an unsupported authentication scheme.`,
+    oauth_client_missing: `${access.displayName} does not have an OAuth client configured yet.`,
+    token_missing: `${access.displayName} does not have a deployment token configured yet.`,
+  };
+  if (access.unavailable) {
+    return unavailableMessages[access.unavailable];
+  }
+  switch (access.state) {
+    case "not_connected":
+      return `${access.displayName} is not connected yet.`;
+    case "reconnect":
+      return `${access.displayName} needs to be reconnected.`;
+    case "not_granted":
+    case "owner_grantable":
+      return `${access.displayName} has not been granted to this Bot yet.`;
+    case "shared_not_connected":
+      return `${access.displayName}'s shared account is not connected yet.`;
+    case "shared_not_approved":
+      return `${access.displayName}'s shared account is not approved for this Bot yet.`;
+    case "disabled":
+      return `${access.displayName} is currently disabled.`;
+    case "ready":
+      return `${access.displayName} is ready.`;
+  }
+}
+
+/**
+ * Server-authoritative verification for `request_app_connect` tool outputs.
+ * Never trusts client-supplied `{ connected: true }` or `{ status: "connected" }`:
+ * always recomputes app readiness via `inspectApp(actorUserId, agentId, app)` and writes
+ * one of the 5 explicit terminal outputs so a run can never stall in `waiting_input`.
+ */
+export async function verifyRequestAppConnectOutput(input: {
+  rawOutput: unknown;
+  toolInput?: unknown;
+  actorUserId: string;
+  agentId: string;
+  inspectApp?: InspectAppForConnect;
+}): Promise<RequestAppConnectOutput> {
+  const inputRecord = isPlainRecord(input.toolInput)
+    ? input.toolInput
+    : undefined;
+  const outputRecord = isPlainRecord(input.rawOutput)
+    ? input.rawOutput
+    : undefined;
+
+  const app =
+    typeof inputRecord?.app === "string" && inputRecord.app.trim()
+      ? inputRecord.app.trim()
+      : typeof outputRecord?.app === "string" && outputRecord.app.trim()
+        ? outputRecord.app.trim()
+        : "";
+
+  const intent =
+    typeof outputRecord?.intent === "string"
+      ? outputRecord.intent.trim().toLowerCase()
+      : undefined;
+
+  if (intent === "cancelled" || outputRecord?.cancelled === true) {
+    return { status: "cancelled", app };
+  }
+
+  if (!app) {
+    return { status: "unknown_app", app: "" };
+  }
+
+  if (!input.inspectApp) {
+    return {
+      status: "unavailable",
+      app,
+      reason: "App status verification is unavailable on this deployment.",
+    };
+  }
+
+  let inspected: AppInspection | null;
+  try {
+    inspected = await input.inspectApp({
+      userId: input.actorUserId,
+      agentId: input.agentId,
+      app,
+    });
+  } catch {
+    return {
+      status: "unavailable",
+      app,
+      reason: "Could not verify app status right now.",
+    };
+  }
+
+  if (!inspected) {
+    return { status: "unknown_app", app };
+  }
+
+  if (inspected.access.state === "ready") {
+    return {
+      status: "connected",
+      app,
+      serverId: inspected.access.key,
+    };
+  }
+
+  if (intent === "requested" && inspected.access.request !== null) {
+    return { status: "requested", app };
+  }
+
+  return {
+    status: "unavailable",
+    app,
+    reason: unavailableReasonMessage(inspected.access),
+  };
+}
 
 export const VAULT_REQUEST_SECRET_TOOL = "vault_request_secret";
 export const VAULT_SECRET_SAVED_NOTE =

@@ -4,8 +4,11 @@ import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
 import {
   attachmentIdsFromParts,
+  type InspectAppForConnect,
+  REQUEST_APP_CONNECT_TOOL,
   sanitizeVaultSecretToolOutput,
   VAULT_REQUEST_SECRET_TOOL,
+  verifyRequestAppConnectOutput,
 } from "./pause-tools";
 import {
   type ChatRunnerDeps,
@@ -52,6 +55,8 @@ export type ChatRouteDeps = {
     threadId: string;
     ids: readonly string[];
   }) => Promise<void>;
+  /** Optional authoritative app-access inspector used to verify `request_app_connect` outputs server-side. */
+  inspectApp?: InspectAppForConnect;
   /** Optional hook to launch background turn execution (injectable for tests). */
   launchTurn?: (
     ctx: RunContext,
@@ -366,6 +371,17 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           );
         }
         sanitizedOutput = sanitized;
+      } else if (
+        targetPart &&
+        targetPart.type.slice("tool-".length) === REQUEST_APP_CONNECT_TOOL
+      ) {
+        sanitizedOutput = await verifyRequestAppConnectOutput({
+          rawOutput: body.toolOutput.output,
+          toolInput: targetPart.input,
+          actorUserId: context.var.actor.id,
+          agentId,
+          inspectApp: deps.inspectApp,
+        });
       }
 
       try {

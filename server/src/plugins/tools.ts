@@ -1,6 +1,8 @@
 import { DESTRUCTIVE_TOOL_NOTE } from "@openbot/shared/bot-prompt";
 import {
   addressedTo,
+  DISCOVER_APPS_TOOL,
+  REQUEST_APP_CONNECT_TOOL,
   SHOW_APP_ACCESS_TOOL,
 } from "@openbot/shared/connect-prompt";
 import { RESEARCH_TOOLS, type ResearchRole } from "@openbot/shared/research";
@@ -131,19 +133,29 @@ export function grantedToolGuidance(
    * search and that an administrator could grant it.
    */
   later: ReadonlySet<string> = new Set(),
+  options?: { canRequestAppConnect?: boolean },
 ): string {
   /*
-   * THE CARD TOOL IS NOT A SYSTEM. It is offered to every Bot so a missing app can be put in front of
-   * the person with the step that fixes it, and it reaches nothing — listed beside the vendors it
-   * would read as one more system this Bot "can reach directly, as the person asking". It is named
-   * below instead, at exactly the sentences that used to end on "an administrator can grant it".
+   * THE CARD AND DISCOVERY TOOLS ARE NOT SYSTEMS. They are offered so a missing app can be found or
+   * put in front of the person with the step that fixes it, and reach nothing — listed beside the
+   * vendors they would read as one more system this Bot "can reach directly, as the person asking".
    */
+  const canRequestConnect =
+    options?.canRequestAppConnect === true ||
+    tools.some((tool) => tool.name === REQUEST_APP_CONNECT_TOOL);
+  const hasDiscover = tools.some((tool) => tool.name === DISCOVER_APPS_TOOL);
   const showsCards = tools.some((tool) => tool.name === SHOW_APP_ACCESS_TOOL);
-  const reaching = tools.filter((tool) => tool.name !== SHOW_APP_ACCESS_TOOL);
+  const reaching = tools.filter(
+    (tool) =>
+      tool.name !== SHOW_APP_ACCESS_TOOL &&
+      tool.name !== DISCOVER_APPS_TOOL &&
+      tool.name !== REQUEST_APP_CONNECT_TOOL,
+  );
   if (
     reaching.length === 0 &&
     connectedButNotHeld.length === 0 &&
     !showsCards &&
+    !canRequestConnect &&
     apps === undefined
   )
     return "";
@@ -199,7 +211,7 @@ export function grantedToolGuidance(
   );
 
   return [
-    ...appsGuidance(apps, waiting.size > 0, showsCards),
+    ...appsGuidance(apps, waiting.size > 0, showsCards, canRequestConnect),
     ...(apps !== undefined && callable.length > 0 ? [""] : []),
     ...(callable.length > 0
       ? [
@@ -268,16 +280,20 @@ export function grantedToolGuidance(
       ? [
           ...(callable.length > 0 ? [""] : []),
           `This deployment also connects to: ${missing.map(named).join(", ")}. You hold none of their tools.`,
-          ...(showsCards
+          ...(canRequestConnect
             ? [
-                `If a question needs one of them, call ${SHOW_APP_ACCESS_TOOL} with its name: that puts a card in`,
-                "front of the person saying you have not been granted it, with a button to ask an administrator",
-                "for it. Then say so in a sentence; the card already carries the rest.",
+                `If a question needs one of them, call ${REQUEST_APP_CONNECT_TOOL} alone (at most once per turn) with its name and a short reason so the person can grant or request it right here.`,
               ]
-            : [
-                "If a question needs one of them, say plainly that you have not been granted it and that an",
-                "administrator can grant it on that connector.",
-              ]),
+            : showsCards
+              ? [
+                  `If a question needs one of them, call ${SHOW_APP_ACCESS_TOOL} with its name: that puts a card in`,
+                  "front of the person saying you have not been granted it, with a button to ask an administrator",
+                  "for it. Then say so in a sentence; the card already carries the rest.",
+                ]
+              : [
+                  "If a question needs one of them, say plainly that you have not been granted it and that an",
+                  "administrator can grant it on that connector.",
+                ]),
           "Do not browse to its website: that is not the same thing, your browser is signed in as nobody,",
           "and it will meet a sign-in wall that the connector exists to avoid. Do not ask the person to",
           "sign in there either.",
@@ -289,20 +305,30 @@ export function grantedToolGuidance(
      * had no word for Gmail anywhere in its instructions and either browsed or said it could not.
      * The card says whether it can be switched on and lets the person ask for it.
      */
-    ...(showsCards
+    ...(canRequestConnect
       ? [
           ...(callable.length > 0 ||
           (missing.length > 0 && !personal) ||
           apps?.length
             ? [""]
             : []),
-          `If the person needs a work app that is not named here at all${notNamedExamples(apps)}, call`,
-          `${SHOW_APP_ACCESS_TOOL} with its name before saying you cannot reach it: the card tells them whether it`,
-          personal
-            ? "is connected and offers the step that connects it. Do not browse to its website instead."
-            : "can be switched on and lets them ask an administrator. Do not browse to its website instead.",
+          `If the person needs a work app that is not named here at all${notNamedExamples(apps)}, ${hasDiscover ? `call ${DISCOVER_APPS_TOOL} to find its exact id and then ` : ""}call`,
+          `${REQUEST_APP_CONNECT_TOOL} alone (at most once per turn) with its name and a short reason before saying you cannot reach it. Do not browse to its website instead.`,
         ]
-      : []),
+      : showsCards
+        ? [
+            ...(callable.length > 0 ||
+            (missing.length > 0 && !personal) ||
+            apps?.length
+              ? [""]
+              : []),
+            `If the person needs a work app that is not named here at all${notNamedExamples(apps)}, call`,
+            `${SHOW_APP_ACCESS_TOOL} with its name before saying you cannot reach it: the card tells them whether it`,
+            personal
+              ? "is connected and offers the step that connects it. Do not browse to its website instead."
+              : "can be switched on and lets them ask an administrator. Do not browse to its website instead.",
+          ]
+        : []),
   ].join("\n");
 }
 
@@ -364,6 +390,7 @@ function appsGuidance(
   apps: readonly BotApp[] | undefined,
   searching: boolean,
   showsCards: boolean,
+  canRequestConnect = false,
 ): string[] {
   if (apps === undefined) return [];
   if (apps.length === 0)
@@ -385,12 +412,16 @@ function appsGuidance(
     `When a request involves one of them, use its tools${searching ? `, finding them with ${SEARCH_TOOLS} when they are not in front of you` : ""}.`,
     "Never tell the person you have no access to an app named here as connected or ready, and do not",
     "offer to check it: check it.",
-    ...(unconnected && showsCards
+    ...(unconnected && canRequestConnect
       ? [
-          `For one that needs connecting or reconnecting, call ${SHOW_APP_ACCESS_TOOL} with its name: the card`,
-          "in front of the person offers Connect.",
+          `For one that needs connecting or reconnecting, call ${REQUEST_APP_CONNECT_TOOL} alone (at most once per turn) with its name and a short reason so the person can connect it right here.`,
         ]
-      : []),
+      : unconnected && showsCards
+        ? [
+            `For one that needs connecting or reconnecting, call ${SHOW_APP_ACCESS_TOOL} with its name: the card`,
+            "in front of the person offers Connect.",
+          ]
+        : []),
   ];
 }
 

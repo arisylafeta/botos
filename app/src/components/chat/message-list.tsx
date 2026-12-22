@@ -40,6 +40,7 @@ export type MessageListProps = {
   isStreaming: boolean;
   loading?: boolean;
   activeRunId?: string | null;
+  agentId?: string;
   /** The Bot's name and seed. The working bar that uses them lives over the composer. */
   botName: string;
   botSeed: string;
@@ -235,6 +236,8 @@ function ReasoningPart({
 function AssistantParts({
   message,
   live,
+  isLastMessage,
+  agentId,
   runId,
   computerId,
   botOf,
@@ -244,16 +247,26 @@ function AssistantParts({
   message: BotChatMessage;
   /** This is the reply being streamed right now. */
   live: boolean;
+  /** True when this assistant message is the final message in the thread. */
+  isLastMessage: boolean;
+  agentId?: string;
   runId?: string | null;
   computerId?: string;
   botOf?: MessageListProps["botOf"];
   onSubmitToolOutput?: MessageListProps["onSubmitToolOutput"];
   onOpenArtifact?: MessageListProps["onOpenArtifact"];
 }) {
-  const renderTool = (part: ToolPart) => (
+  const lastDrawnPartIdx = message.parts.findLastIndex(drawsSomething);
+  const renderTool = (part: ToolPart, partIdx?: number) => (
     <ToolPartRenderer
+      agentId={agentId ?? computerId}
       botOf={botOf}
       computerId={computerId}
+      isLatest={
+        isLastMessage &&
+        !live &&
+        (partIdx === undefined || partIdx === lastDrawnPartIdx)
+      }
       key={part.toolCallId}
       onOpenArtifact={onOpenArtifact}
       onSubmitToolOutput={onSubmitToolOutput}
@@ -309,7 +322,7 @@ function AssistantParts({
         />
       );
     }
-    if (isToolPart(part)) return renderTool(part);
+    if (isToolPart(part)) return renderTool(part, partIdx);
     return null;
   };
   const segments = segmentParts(message.parts);
@@ -344,6 +357,7 @@ export function MessageList({
   isStreaming,
   loading = false,
   activeRunId,
+  agentId,
   computerId,
   botOf,
   intro,
@@ -556,8 +570,10 @@ export function MessageList({
                   </div>
                 ) : null}
                 <AssistantParts
+                  agentId={agentId}
                   botOf={botOf}
                   computerId={computerId}
+                  isLastMessage={isLast}
                   live={isStreaming && isLast}
                   message={message}
                   onOpenArtifact={onOpenArtifact}

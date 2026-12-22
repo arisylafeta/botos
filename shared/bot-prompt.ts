@@ -9,7 +9,11 @@
  * and then said it could not, never calling `computer_request_help` to have a person sign in.
  */
 import { notRun } from "./approval-outcomes";
-import { SHOW_APP_ACCESS_TOOL } from "./connect-prompt";
+import {
+  DISCOVER_APPS_TOOL,
+  REQUEST_APP_CONNECT_TOOL,
+  SHOW_APP_ACCESS_TOOL,
+} from "./connect-prompt";
 import { DELEGATE_TOOL, DELEGATING_GUIDANCE } from "./orchestration";
 import { RESEARCH_APP_NAMES } from "./research";
 import { SUBAGENT_TOOL } from "./subagent";
@@ -76,6 +80,21 @@ const WITHOUT_SEARCH_PERSONAL_LINES = [
   ...WITHOUT_SEARCH_LINES.slice(0, 6),
   `If you hold ${SHOW_APP_ACCESS_TOOL}, call it once in the conversation with the name of one search`,
   `app (${RESEARCH_APP_NAMES.join(", ")}): the card offers the step that turns it on.`,
+  ...WITHOUT_SEARCH_LINES.slice(-2),
+];
+
+/** Direct-chat variant when `request_app_connect` is available to pause and connect an app inline. */
+const WITHOUT_SEARCH_DIRECT_LINES = [
+  ...WITHOUT_SEARCH_LINES.slice(0, 6),
+  `Use ${DISCOVER_APPS_TOOL} and then call ${REQUEST_APP_CONNECT_TOOL} alone (at most once per turn) with one search`,
+  `app (${RESEARCH_APP_NAMES.join(", ")}) so the person can connect it or ask an administrator right here.`,
+  ...WITHOUT_SEARCH_LINES.slice(-2),
+];
+
+const WITHOUT_SEARCH_DIRECT_PERSONAL_LINES = [
+  ...WITHOUT_SEARCH_LINES.slice(0, 6),
+  `Use ${DISCOVER_APPS_TOOL} and then call ${REQUEST_APP_CONNECT_TOOL} alone (at most once per turn) with one search`,
+  `app (${RESEARCH_APP_NAMES.join(", ")}) so the person can turn it on and connect it right here.`,
   ...WITHOUT_SEARCH_LINES.slice(-2),
 ];
 
@@ -168,6 +187,8 @@ export type ComputerHolding = {
   search: boolean;
   /** The personal edition, which has no administrator to send anybody to. */
   personal?: boolean;
+  /** Whether direct-chat `request_app_connect` pause flow is available on this turn. */
+  canRequestAppConnect?: boolean;
   /**
    * What the computer has installed to run code with, as the deployment that built its image says
    * ("Node.js, Bun, curl and unzip"). Absent says nothing, for a computer nobody here built.
@@ -206,9 +227,13 @@ export function computerGuidance(holding: ComputerHolding): string {
     "",
     ...(holding.search
       ? WITH_SEARCH_LINES
-      : holding.personal
-        ? WITHOUT_SEARCH_PERSONAL_LINES
-        : WITHOUT_SEARCH_LINES),
+      : holding.canRequestAppConnect
+        ? holding.personal
+          ? WITHOUT_SEARCH_DIRECT_PERSONAL_LINES
+          : WITHOUT_SEARCH_DIRECT_LINES
+        : holding.personal
+          ? WITHOUT_SEARCH_PERSONAL_LINES
+          : WITHOUT_SEARCH_LINES),
     "",
     ...ACTING_LINES,
     ...(holding.installed ? ["", ...installedLines(holding.installed)] : []),
@@ -834,6 +859,26 @@ export function delegatingGuidance(
       ? DELEGATING_GUIDANCE
       : null,
   );
+}
+
+/**
+ * Unchangeable top-level guidance for just-in-time app discovery and in-chat connection cards.
+ * Injected only on direct chat turns where `request_app_connect` is offered.
+ */
+export function appConnectionsGuidance(options?: {
+  personal?: boolean;
+  hasDiscover?: boolean;
+}): string {
+  const discover = options?.hasDiscover !== false;
+  const lines = [
+    discover
+      ? `When a request needs a work app that is not ready yet (not connected, needs reconnecting, not granted, or not turned on), first call ${DISCOVER_APPS_TOOL} to find the app's exact id and status, then call ${REQUEST_APP_CONNECT_TOOL} with the app and a short plain-language reason.`
+      : `When a request needs a work app that is not ready yet (not connected, needs reconnecting, not granted, or not turned on), call ${REQUEST_APP_CONNECT_TOOL} with the app and a short plain-language reason.`,
+    `Call ${REQUEST_APP_CONNECT_TOOL} alone — never batch it with other tool calls in the same step, and call it at most once per turn. It pauses the conversation with an inline card so the person can connect${options?.personal ? " or turn on" : ", grant, or request"} the app right here without leaving chat.`,
+    "Do not tell the person to go to Settings, do not browse to the app's website or ask them to sign in through the browser, and never ask for passwords or API keys in plain chat.",
+    `When the turn resumes with status "connected", use the app's newly available tools right away to finish what was asked. When it resumes with "requested", "cancelled", "unknown_app", or "unavailable", acknowledge that briefly and continue with what you can do.`,
+  ];
+  return asParagraphs(lines);
 }
 
 /**

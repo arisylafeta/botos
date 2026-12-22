@@ -1,12 +1,12 @@
 import {
   AbstractAgent,
   type AgentConfig,
+  type Message as AgUiMessage,
+  type Tool as AgUiTool,
   type BaseEvent,
   type ContentPart,
   EventType,
-  type Message as AgUiMessage,
   type RunAgentInput,
-  type Tool as AgUiTool,
 } from "@ag-ui/client";
 import {
   Agent,
@@ -19,17 +19,17 @@ import {
 } from "@mariozechner/pi-agent-core";
 import {
   type Api,
-  type AssistantMessage as PiAssistantMessage,
   type ImageContent,
   type Model,
   type OAuthCredentials,
-  type TextContent,
+  type AssistantMessage as PiAssistantMessage,
   type ToolCall as PiToolCall,
   type ToolResultMessage as PiToolResultMessage,
+  type UserMessage as PiUserMessage,
+  type TextContent,
   type TSchema,
   Type,
   type Usage,
-  type UserMessage as PiUserMessage,
 } from "@mariozechner/pi-ai";
 import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
 import { Observable, of } from "rxjs";
@@ -71,6 +71,11 @@ export interface PiAgUiAgentHooks {
   attribute?: (messages: AgUiMessage[]) => AgUiMessage[];
   /** Optional stream observer (e.g. connection failure / provider refusal wrappers). */
   observe?: (run: Observable<BaseEvent>) => Observable<BaseEvent>;
+  /** Optional pre-flight tool budgeting transform applied before `admitTools` and Pi execution. */
+  fitTools?: (
+    serverTools: readonly PiRuntimeTool[],
+    input: RunAgentInput,
+  ) => readonly PiRuntimeTool[];
   /** Optional pre-flight tool admission check; returning a string refuses the run with RUN_ERROR. */
   admitTools?: (toolNames: readonly string[]) => string | undefined;
   /** Tool names held behind tool search (excluded from pre-flight admission count). */
@@ -462,7 +467,10 @@ export class PiAgUiAgent extends AbstractAgent {
 
   override run(input: RunAgentInput): Observable<BaseEvent> {
     const hooks = this.options.hooks;
-    const serverTools = this.options.tools ?? [];
+    const rawServerTools = this.options.tools ?? [];
+    const serverTools = hooks?.fitTools
+      ? hooks.fitTools(rawServerTools, input)
+      : rawServerTools;
 
     if (hooks?.admitTools) {
       const waiting = hooks.waiting ?? new Set<string>();
