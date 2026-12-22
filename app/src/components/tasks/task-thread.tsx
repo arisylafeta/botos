@@ -17,6 +17,7 @@ import {
 } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useContext, useState } from "react";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { Button } from "@/components/ui/button";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { elapsed, useNow } from "@/lib/elapsed";
@@ -418,7 +419,7 @@ function TaskFrame({
     <div className="my-2 w-full max-w-md space-y-1.5" data-slot="task">
       <section
         aria-label={`Task: ${title}`}
-        className="w-full rounded-xl border border-border bg-card p-3 dark:border-transparent"
+        className={cn(SURFACE_CARD_CLASSES.default, "w-full p-3")}
         data-slot="task-card"
         data-state={state}
         data-waiting={waiting}
@@ -653,7 +654,10 @@ export function ThreadLinks({ threads }: { threads: LinkedThread[] }) {
   return (
     <ul
       aria-label="Task threads"
-      className="my-2 w-full max-w-md divide-y divide-border overflow-hidden rounded-xl border border-border bg-card dark:border-transparent"
+      className={cn(
+        SURFACE_CARD_CLASSES.default,
+        "my-2 w-full max-w-md divide-y divide-foreground/[0.08] overflow-hidden",
+      )}
     >
       {threads.map((thread) => (
         <ThreadLink key={thread.taskId} thread={thread} />
@@ -668,7 +672,7 @@ function ThreadLink({ thread }: { thread: LinkedThread }) {
   return (
     <li data-state={state}>
       <Link
-        className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted"
+        className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]"
         params={{ channelId: thread.channelId }}
         to="/channel/$channelId"
       >

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { untitledLine } from "@/lib/channels/label";
 import type { ChannelSummary } from "@/lib/channels/queries";
+import { cn } from "@/lib/utils";
 
 /**
  * WHAT A BOT IS DOING RIGHT NOW, said on the home page: a note at the foot of the page while a turn runs in one of the
@@ -13,15 +14,27 @@ import type { ChannelSummary } from "@/lib/channels/queries";
  * only while something works, so an idle home is the greeting and the composer and nothing else.
  */
 export function WorkingNow({
+  aboveTabBar = false,
   channels,
 }: {
+  /**
+   * The phone's floating tab bar is on screen. It is 52px tall, 12px above the safe area, so the
+   * note rises to sit 12px over its top edge instead of landing on it.
+   */
+  aboveTabBar?: boolean;
   channels: ChannelSummary[] | undefined;
 }) {
   const working = channels?.find((channel) => channel.busy);
   if (!working) return null;
   const title = working.summary || untitledLine(working) || "New conversation";
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 bottom-6 z-20 flex justify-center px-4",
+        aboveTabBar &&
+          "max-md:bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)]",
+      )}
+    >
       <Link
         className="liquid-float liquid-press liquid-enter pointer-events-auto flex max-w-xl min-w-0 items-center gap-3 rounded-full py-2 pr-2 pl-2.5 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         params={{ channelId: working.id }}

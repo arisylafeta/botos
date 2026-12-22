@@ -150,7 +150,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
           <span className="grid min-w-0 *:break-words">
             <span>{person}</span>
             {organization ? (
-              <span className="text-background/70">{organization}</span>
+              <span className="text-popover-foreground/75">{organization}</span>
             ) : null}
           </span>
         </TooltipContent>

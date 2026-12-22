@@ -6,7 +6,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment } from "react";
 import {
   PageEmpty,
   PageRows,
@@ -14,6 +14,7 @@ import {
 } from "@/components/layout/page-shell";
 import { GlassSwitch } from "@/components/liquid";
 import { GroupedListSkeleton } from "@/components/skeletons";
+import { InlineNotice } from "@/components/states";
 import {
   Item,
   ItemActions,
@@ -51,46 +52,18 @@ import {
 } from "./rules";
 
 /**
- * A long section description cut to three lines behind "Read more", so the first control is not
- * pushed below the fold on a phone. The whole text stays in the page for a screen reader.
- */
-function ReadMore({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <>
-      <span className={open ? "block" : "line-clamp-3"} id={id}>
-        {children}
-      </span>
-      <button
-        aria-controls={id}
-        aria-expanded={open}
-        className="mt-1 rounded-xs font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-        onClick={() => setOpen((prior) => !prior)}
-        type="button"
-      >
-        {open ? "Show less" : "Read more"}
-      </button>
-    </>
-  );
-}
-
-/**
  * What always asks, whatever the settings say (server/src/approvals/policy.ts), in the same words as
  * onboarding's Welcome (ask-first-copy.ts). A Bot's own workspace is left out of what always asks on
- * purpose: deleting a file there is an ordinary change, as the last sentence says. Drawn while the
- * settings load too, so the rows land under it without the section moving.
+ * purpose: deleting a file there is an ordinary change, as the last sentence says. Behind the
+ * section's `?`, so the first switch sits right under the heading on a phone.
  */
-function BeforeABotActsDescription() {
-  return (
-    <ReadMore>
-      {ALWAYS_ASKS} They also ask before every edit or command in a folder on
-      your own computer. {HANDED_TO_YOU} Bots can create, edit, and delete files
-      in their own workspace without asking, unless your settings or rules say
-      so.
-    </ReadMore>
-  );
-}
+const BEFORE_A_BOT_ACTS_INFO = (
+  <>
+    {ALWAYS_ASKS} They also ask before every edit or command in a folder on your
+    own computer. {HANDED_TO_YOU} Bots can create, edit, and delete files in
+    their own workspace without asking, unless your settings or rules say so.
+  </>
+);
 
 const BEFORE_A_BOT_ACTS = "Before a Bot acts";
 
@@ -119,10 +92,7 @@ export function ApprovalSettings() {
     inbox.error ?? preferences.error ?? changeRule.error ?? revoke.error;
   if (inbox.isPending && !error) {
     return (
-      <PageSection
-        description={<BeforeABotActsDescription />}
-        title={BEFORE_A_BOT_ACTS}
-      >
+      <PageSection info={BEFORE_A_BOT_ACTS_INFO} title={BEFORE_A_BOT_ACTS}>
         <GroupedListSkeleton
           label="Loading your approval settings"
           rows={3}
@@ -154,9 +124,7 @@ export function ApprovalSettings() {
   return (
     <>
       {error ? (
-        <p className="mt-6 text-destructive text-sm" role="alert">
-          {error.message}
-        </p>
+        <InlineNotice className="mt-6">{error.message}</InlineNotice>
       ) : null}
       {isOrganizationAdmin(me?.role) && !personal ? (
         <p className="mt-6 text-muted-foreground text-sm">
@@ -170,10 +138,7 @@ export function ApprovalSettings() {
           .
         </p>
       ) : null}
-      <PageSection
-        description={<BeforeABotActsDescription />}
-        title={BEFORE_A_BOT_ACTS}
-      >
+      <PageSection info={BEFORE_A_BOT_ACTS_INFO} title={BEFORE_A_BOT_ACTS}>
         <PageRows>
           <Item size="sm">
             <ItemMedia variant="icon">
@@ -208,9 +173,8 @@ export function ApprovalSettings() {
                     id="auto-review-description"
                   >
                     {enforced ? "An admin requires this. " : ""}
-                    Before a Bot does something that could affect your accounts
-                    or share information, Supabots checks it against your
-                    request and your rules. If it can't tell, it asks you.
+                    Supabots checks risky actions against your request and
+                    rules, and asks you when unsure.
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
@@ -240,8 +204,7 @@ export function ApprovalSettings() {
                       inbox.data.preferences.hostCommands
                       ? `An admin limits this to "${HOST_LABELS[inbox.data.hostCommands]}". `
                       : ""}
-                    The Supabots desktop app still shows you each command before
-                    it runs.
+                    The desktop app shows each command before it runs.
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions className={SELECT_ACTIONS}>
@@ -332,7 +295,7 @@ export function ApprovalSettings() {
       </PageSection>
       {agents.data !== undefined && otherBots.length > 0 ? (
         <PageSection
-          description="These don't match a Bot you can open. They still apply to any Bot they match. Remove the ones you don't want."
+          description="These match no Bot you can open, but still apply."
           title="Rules for other Bots"
         >
           <PageRows>

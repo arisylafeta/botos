@@ -1404,7 +1404,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   />
                 ) : null}
                 {navigation
-                  .filter((item) => item.section === "account")
+                  /*
+                   * Settings has its own circular button beside this row in the footer, so the
+                   * menu does not offer it a second time.
+                   */
+                  .filter(
+                    (item) =>
+                      item.section === "account" && item.id !== "settings",
+                  )
                   .map((item) => (
                     <DropdownMenuItem
                       className={userMenuItemClassName}

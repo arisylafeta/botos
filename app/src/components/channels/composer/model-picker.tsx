@@ -62,7 +62,7 @@ const PILL =
 const PILL_HIT =
   "relative max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-['']";
 const PILL_INTERACTIVE =
-  "cursor-default hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground disabled:pointer-events-none disabled:opacity-50";
+  "liquid-press cursor-pointer hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground disabled:pointer-events-none disabled:opacity-50";
 
 /**
  * The word beside OpenBot's own model: quiet text at the row's end, in one style on every row, so

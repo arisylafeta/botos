@@ -1,30 +1,12 @@
-import {
-  IconBook,
-  IconBrain,
-  IconChevronRight,
-  IconPlus,
-} from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { BotRoster } from "@/components/bots/bot-roster";
-import { BotRows } from "@/components/bots/liquid";
-import { PageSection, PageShell } from "@/components/layout/page-shell";
+import { PageShell } from "@/components/layout/page-shell";
 import { PrimaryButton } from "@/components/liquid";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
-import {
-  deploymentCapabilitiesQueryOptions,
-  useOffersMemory,
-} from "@/lib/deployment/queries";
+import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 
 /** Just longer than the sheet's 200ms exit, so it has finished sliding away before the page changes. */
 const SHEET_CLOSE_MS = 240;
@@ -64,7 +46,6 @@ function BotsPage() {
       title="Bots"
     >
       <BotRoster />
-      <WhatYourBotsLearn />
       <NewBotSheet
         onClose={() => void navigate({ search: {} })}
         onCreated={(agentId) => {
@@ -87,53 +68,5 @@ function BotsPage() {
         open={creating === true}
       />
     </PageShell>
-  );
-}
-
-/**
- * Learns, the pair of Memory and Skills, beneath the Bots themselves: what every Bot knows about you
- * and how to do things. Both have their own page in the main menu. No Memory row where OpenBot doesn't
- * offer memory (see `offersMemory`).
- */
-function WhatYourBotsLearn() {
-  const memory = useOffersMemory();
-  return (
-    <PageSection title="What your Bots learn">
-      <BotRows>
-        {memory ? (
-          <>
-            <Item render={<Link to="/memory" />} size="sm">
-              <ItemMedia variant="icon">
-                <IconBrain />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Memory</ItemTitle>
-                <ItemDescription>
-                  Your Bots remember facts about you and your work here.
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </ItemActions>
-            </Item>
-            <Separator />
-          </>
-        ) : null}
-        <Item render={<Link to="/skills" />} size="sm">
-          <ItemMedia variant="icon">
-            <IconBook />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>Skills</ItemTitle>
-            <ItemDescription>
-              Step-by-step instructions you wrote, taught or your Bots learned.
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-          </ItemActions>
-        </Item>
-      </BotRows>
-    </PageSection>
   );
 }

@@ -320,6 +320,7 @@ export function SkillsSettingsPage({
        */}
       {hasWorkspace && shows("workspace") ? (
         <PageSection
+          descriptionAsTooltip
           description="An admin writes these for everyone and picks which Bots use them."
           title="Workspace skills"
         >
@@ -386,7 +387,9 @@ export function SkillsSettingsPage({
       <PageShell
         action={newSkill}
         className="@container"
-        description="Skills are how your Bots do a task your way. Write one, teach a Bot by showing it, or review what Supabots proposes."
+        description="How your Bots do a task your way."
+        info="Write a skill, teach a Bot by showing it, or review what Supabots proposes."
+        width="wide"
         title="Skills"
       >
         {showViews ? (

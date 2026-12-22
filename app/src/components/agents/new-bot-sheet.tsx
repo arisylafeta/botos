@@ -866,7 +866,7 @@ function CreatedView({
         <motion.span
           animate={{ opacity: 1, scale: 1 }}
           className="absolute -right-0.5 -bottom-0.5 flex size-7 items-center justify-center rounded-full bg-success text-background ring-3 ring-popover"
-          initial={{ opacity: 0, scale: 0 }}
+          initial={{ opacity: 0, scale: 0.94 }}
           transition={{
             delay: 0.45,
             type: "spring",

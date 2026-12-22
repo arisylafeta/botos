@@ -243,18 +243,17 @@ test.each([
   },
 );
 
-test("Settings in the account menu closes the sheet and opens Settings", async () => {
+test("Settings beside the account row closes the sheet and opens Settings", async () => {
   const app = renderNarrowApp();
   const sheet = await app.openSheet();
+  // Its own button in the footer, so the account menu does not offer it twice.
   await app.user.click(
     within(sheet).getByRole("button", { name: /Dana Fresh/ }),
   );
-  // The menu opens over the sheet; opening it leaves the sheet where it is.
   const menu = await app.view.findByRole("menu");
-  expect(app.view.getByRole("dialog", { name: "Sidebar" })).toBeTruthy();
-  await app.user.click(
-    within(menu).getByRole("menuitem", { name: "Settings" }),
-  );
+  expect(within(menu).queryByRole("menuitem", { name: "Settings" })).toBeNull();
+  await app.user.keyboard("{Escape}");
+  await app.user.click(within(sheet).getByRole("link", { name: "Settings" }));
   await app.sheetCloses();
   expect(app.router.state.location.pathname).toBe("/settings");
 });

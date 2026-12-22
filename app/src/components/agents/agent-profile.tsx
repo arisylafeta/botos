@@ -333,7 +333,28 @@ function InstructionsCard({ profile }: { profile: Bot }) {
               size="sm"
               type="submit"
             >
-              {update.isPending ? "Saving…" : "Save"}
+              {/*
+               * Both words in one cell, the idle one hidden while saving and the other way round,
+               * so the pill is as wide as "Saving…" throughout and Cancel beside it never moves.
+               */}
+              <span className="grid">
+                <span
+                  className={cn(
+                    "col-start-1 row-start-1",
+                    update.isPending && "invisible",
+                  )}
+                >
+                  Save
+                </span>
+                <span
+                  className={cn(
+                    "col-start-1 row-start-1",
+                    !update.isPending && "invisible",
+                  )}
+                >
+                  Saving…
+                </span>
+              </span>
             </PrimaryButton>
           </div>
         </form>

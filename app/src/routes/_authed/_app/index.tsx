@@ -414,7 +414,7 @@ function RouteComponent() {
         </div>
       </div>
       {/* A Bot already working somewhere, and the way to it. Nothing while every Bot is idle. */}
-      <WorkingNow channels={channels.data} />
+      <WorkingNow aboveTabBar={tabBar} channels={channels.data} />
     </>
   );
 }

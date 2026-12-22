@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { SurfaceCard } from "@/components/layout/page-parts";
 import { Button } from "@/components/ui/button";
 import {
   issueBotAgentCallbackTokenMutationOptions,
@@ -34,11 +35,11 @@ export function AgentCallbackToken({ agent }: { agent: AgentRecord }) {
           : "This agent has no key yet. It can answer but can't use apps. Generate a key and add it to your agent's configuration."}
       </p>
       {token ? (
-        <div className="grid gap-2 rounded-lg border border-border bg-card p-3">
+        <SurfaceCard className="grid gap-2 p-3">
           <p className="font-medium text-sm">
             Copy this key now. You won't see it again.
           </p>
-          <code className="block break-all rounded bg-foreground/5 p-2 font-mono text-xs">
+          <code className="block break-all rounded-[8px] bg-foreground/5 p-2 font-mono text-xs">
             {token}
           </code>
           <p className="text-muted-foreground text-xs">
@@ -47,7 +48,7 @@ export function AgentCallbackToken({ agent }: { agent: AgentRecord }) {
           <Button onClick={() => setToken(null)} size="sm" variant="outline">
             Done
           </Button>
-        </div>
+        </SurfaceCard>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button

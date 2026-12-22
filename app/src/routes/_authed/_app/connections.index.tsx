@@ -491,6 +491,7 @@ function RouteComponent() {
           : "Connect your accounts so Bots can use apps on your behalf."
       }
       title="Connections"
+      width="wide"
     >
       {/*
        * For `?connected=` only the failure is worth saying: a success is told by the row it came

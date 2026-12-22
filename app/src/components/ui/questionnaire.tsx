@@ -1,6 +1,7 @@
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire";
 import { IconCheck } from "@tabler/icons-react";
 import type * as React from "react";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { type Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -103,7 +104,16 @@ function QuestionnaireChoice({
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
       className={cn(
-        "group/questionnaire-choice relative flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-input bg-transparent px-3 py-2.5 text-start text-sm transition-colors outline-none select-none hover:bg-muted/50 has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-3 has-[>input:focus-visible]:ring-ring/50 data-invalid:border-destructive dark:bg-input/20 data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted",
+        /*
+         * The canonical picker option (`SURFACE_CARD_CLASSES.option`): a filled inset with no border.
+         * Focus lands on the hidden input inside, so the shared ring is drawn from `:has()`, and a
+         * checked choice takes the same selection fill and inset accent ring as `aria-pressed`.
+         */
+        SURFACE_CARD_CLASSES.option,
+        "group/questionnaire-choice relative min-h-11 cursor-pointer items-start gap-2.5 px-3 py-2.5 text-start text-sm select-none",
+        "has-[>input:focus-visible]:ring-[3px] has-[>input:focus-visible]:ring-(--focus-ring)",
+        "data-invalid:ring-[1.5px] data-invalid:ring-destructive/60 data-invalid:ring-inset",
+        "data-checked:bg-sidebar-accent data-checked:ring-[1.5px] data-checked:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] data-checked:ring-inset data-checked:hover:bg-sidebar-accent dark:data-checked:bg-sidebar-accent dark:data-checked:hover:bg-sidebar-accent",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className,
       )}
@@ -166,8 +176,8 @@ function QuestionnaireInput({
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          "h-8 min-h-11 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-[color,box-shadow,background-color] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 sm:min-h-0 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-          "selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground",
+          // The same field as `ui/input`: a liquid rim and a soft lift on focus, not a hard blue ring.
+          "liquid-field h-11 w-full min-w-0 border border-foreground/[0.09] bg-card/65 px-3 py-1 text-base shadow-[inset_0_1px_0_rgb(255_255_255/0.65),0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-md transition-[background-color,border-color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:bg-card/85 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive/60 md:h-9 md:text-sm dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_3px_rgb(0_0_0/0.2)] dark:focus-visible:bg-white/[0.09]",
           className,
         )}
         {...props}
