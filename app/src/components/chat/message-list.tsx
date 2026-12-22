@@ -1,6 +1,6 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
 import { IconChevronRight } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
@@ -18,6 +18,7 @@ import {
   replyRemarkPlugins,
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
+import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
 import {
   describeToolActivity,
   isFoldableToolPart,
@@ -278,6 +279,10 @@ export function MessageList({
 }: MessageListProps) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
+  const pinToBottom = useCallback(() => {
+    stickToBottomRef.current = true;
+  }, []);
+  useScrollToBottomOnKeyboard(scrollerRef, pinToBottom);
 
   const handleScroll = () => {
     const el = scrollerRef.current;

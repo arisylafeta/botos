@@ -35,6 +35,7 @@ import {
 } from "@/lib/markdown";
 import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
+import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
 import { ChannelAvatar } from "./avatar";
 import { BOT_PROSE, MINE_BUBBLE, THEIRS_BUBBLE } from "./bubble-styles";
 import { Composer, toAgentOptions } from "./composer";
@@ -116,6 +117,10 @@ export function GroupChat({ channelId }: { channelId: string }) {
    */
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const atBottom = useRef(true);
+  const pinToBottom = useCallback(() => {
+    atBottom.current = true;
+  }, []);
+  useScrollToBottomOnKeyboard(viewportRef, pinToBottom);
   // Once per mount, which is once per channel: the route keys `GroupChat` on its channel id.
   const landed = useRef(false);
   const newest = messages.at(-1);
