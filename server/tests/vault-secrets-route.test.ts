@@ -5,7 +5,7 @@ import { testEnvironment } from "./support/environment";
 
 const config = loadConfig(testEnvironment());
 
-function makeApp(roles: string[] | null) {
+function makeApp(roles: ("admin" | "member")[] | null) {
   const created: unknown[] = [];
   const app = createApp(
     config,
