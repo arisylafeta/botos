@@ -306,6 +306,7 @@ import {
   createSharedUseStore,
 } from "./plugins/shared-use-store";
 import { ensureSingleUserIdentity } from "./plugins/single-user-identity";
+import { createBrowseSkillMarketplaceTool } from "./plugins/skill-marketplace-tool";
 import { createPluginStore } from "./plugins/store";
 import {
   connectedSystems,
@@ -2418,6 +2419,7 @@ const actorAgentResolver = createActorAgentResolver({
     : {}),
   recordToolLimitRefusalForActor: toolLimitRecorder(bootAuditStore),
   turnToolsForActor: (actorId) => async (botId, input) => {
+    const tools = [createBrowseSkillMarketplaceTool()];
     const [mediaSettings, botRows] = await Promise.all([
       mediaSettingsStore.read().catch(() => null),
       database
@@ -2441,18 +2443,20 @@ const actorAgentResolver = createActorAgentResolver({
       env: process.env,
       lookupSecret: lookupImageProviderSecret,
     }).catch(() => null);
-    if (!resolved) return [];
-    return [
-      createGenerateImageToolForTurn({
-        db: database,
-        actorId,
-        threadId: input.threadId,
-        provider: resolved.provider,
-        maxImagesPerTurn: resolved.maxImagesPerTurn,
-        defaultAspectRatio: resolved.defaultAspectRatio,
-        defaultResolution: resolved.defaultResolution,
-      }),
-    ];
+    if (resolved) {
+      tools.push(
+        createGenerateImageToolForTurn({
+          db: database,
+          actorId,
+          threadId: input.threadId,
+          provider: resolved.provider,
+          maxImagesPerTurn: resolved.maxImagesPerTurn,
+          defaultAspectRatio: resolved.defaultAspectRatio,
+          defaultResolution: resolved.defaultResolution,
+        }),
+      );
+    }
+    return tools;
   },
 });
 

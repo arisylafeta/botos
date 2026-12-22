@@ -145,6 +145,7 @@ import { createAppGrantDraftRoutes } from "./plugins/grant-translate";
 import { createPluginRoutes } from "./plugins/routes";
 import { createSharedUseRoutes } from "./plugins/shared-use-routes";
 import type { SharedUseStore } from "./plugins/shared-use-store";
+import { createSkillMarketplaceRoutes } from "./plugins/skill-marketplace-routes";
 import {
   isDeploymentFault,
   PluginRefusedError,
@@ -2167,6 +2168,13 @@ export function createApp(
           : {}),
         ...(auditStore ? { auditStore } : {}),
         ...(auditReader ? { auditReader } : {}),
+      }),
+    );
+    app.route(
+      "/",
+      createSkillMarketplaceRoutes({
+        store: pluginStore,
+        requireUser,
       }),
     );
     app.route(

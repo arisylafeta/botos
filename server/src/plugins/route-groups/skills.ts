@@ -1,5 +1,13 @@
+import { scanSkillContent } from "@openbot/shared/skill-scanner";
+import { bodyLimit } from "hono/body-limit";
 import { currentEdition } from "../../edition";
-import { PluginRefusedError } from "../store";
+import {
+  MAX_GITHUB_SKILL_BYTES,
+  MAX_SKILL_JSON_BODY_BYTES,
+  MAX_SKILL_SUMMARY_CHARS,
+  MAX_SKILL_TITLE_CHARS,
+} from "../skill-marketplace-routes";
+import { PluginRefusedError, SkillOwnershipConflictError } from "../store";
 import type { PluginRouteContext } from "./context";
 
 /** Writing and deleting skills. */
@@ -21,119 +29,182 @@ export function mountSkillRoutes({
    * A person's skill is their own. `global` writes one for the whole deployment, which an
    * administrator may do and nobody else.
    */
-  routes.post("/skills", requireUser, async (context) => {
-    const body = (await context.req.json().catch(() => null)) as {
-      slug?: unknown;
-      title?: unknown;
-      summary?: unknown;
-      instructions?: unknown;
-      global?: boolean;
-      tools?: unknown;
-    } | null;
-    /*
-     * The body is JSON, so the annotations are wishes: `{"slug":123}` passes a truthiness
-     * check and `RegExp.test` then coerces it to `"123"`, and `{"summary":{}}` reaches the
-     * store where the insert throws a 500. A slug, a title and instructions are non-empty
-     * strings here, and a summary is absent or a string. Anything else is a 400 before
-     * any refusal check, store write, or audit row.
-     */
-    if (
-      typeof body?.slug !== "string" ||
-      typeof body?.title !== "string" ||
-      !body.title.trim() ||
-      typeof body?.instructions !== "string" ||
-      !body.instructions.trim()
-    ) {
-      return context.json(
-        { error: "A slug, a title and instructions are required." },
-        400,
-      );
-    }
-    if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(body.slug)) {
-      return context.json(
-        { error: "A slug is lower-case letters, numbers and hyphens." },
-        400,
-      );
-    }
-    if (body.summary !== undefined && typeof body.summary !== "string") {
-      return context.json(
-        { error: "A summary is text when it is present." },
-        400,
-      );
-    }
-
-    const actor = skillActor(context);
-    if (body.global && !actor.isAdmin) {
-      return context.json(
-        { error: "Only an admin can write a skill for everyone." },
-        403,
-      );
-    }
-
-    // Editing an existing slug, which is what a repeated save is, needs the right to edit that
-    // skill. Without this, saving over somebody else's name would silently take it.
-    const refusal = await skillRefusal(context, body.slug);
-    if (refusal) return context.json({ error: refusal }, 403);
-
-    /*
-     * Absent leaves the declarations alone, so a caller that predates this field does not silently
-     * clear one. An array, including an empty one, says what the skill needs now.
-     *
-     * Every entry must be a non-empty string: silently dropping mistyped entries would turn a
-     * client bug into a skill that declares nothing and answers success. `global` must be a
-     * boolean when present, so the string `"yes"` cannot create a deployment-wide skill.
-     */
-    if (body.global !== undefined && typeof body.global !== "boolean") {
-      return context.json(
-        { error: "Global must be true or false when it is present." },
-        400,
-      );
-    }
-    if (body.tools !== undefined) {
+  routes.post(
+    "/skills",
+    requireUser,
+    bodyLimit({
+      maxSize: MAX_SKILL_JSON_BODY_BYTES,
+      onError: (context) =>
+        context.json(
+          { error: "Request body exceeds the maximum allowed size." },
+          413,
+        ),
+    }),
+    async (context) => {
+      const body = (await context.req.json().catch(() => null)) as {
+        slug?: unknown;
+        title?: unknown;
+        summary?: unknown;
+        instructions?: unknown;
+        global?: boolean;
+        tools?: unknown;
+      } | null;
+      /*
+       * The body is JSON, so the annotations are wishes: `{"slug":123}` passes a truthiness
+       * check and `RegExp.test` then coerces it to `"123"`, and `{"summary":{}}` reaches the
+       * store where the insert throws a 500. A slug, a title and instructions are non-empty
+       * strings here, and a summary is absent or a string. Anything else is a 400 before
+       * any refusal check, store write, or audit row.
+       */
       if (
-        !Array.isArray(body.tools) ||
-        body.tools.some((ref) => typeof ref !== "string" || !ref.trim())
+        typeof body?.slug !== "string" ||
+        typeof body?.title !== "string" ||
+        !body.title.trim() ||
+        typeof body?.instructions !== "string" ||
+        !body.instructions.trim()
       ) {
         return context.json(
-          { error: "Tools are a list of serverId/toolName references." },
+          { error: "A slug, a title and instructions are required." },
           400,
         );
       }
-    }
-    const tools = Array.isArray(body.tools)
-      ? (body.tools as string[]).map((ref) => ref.trim())
-      : undefined;
-
-    /*
-     * FOR EVERYBODY ONLY WHERE THERE IS SOMEBODY ELSE. The personal edition has one person, and its
-     * Settings > Skills is the page Admin > Skills is, so it saves with `global` too. Stored as
-     * nobody's, the skill was missing from everything that lists the person's own, such as a Bot's
-     * "Your skills". There it is the person's. Existing rows are given to them at startup
-     * (`ensurePersonalSkillsOwned`).
-     */
-    const forEverybody =
-      body.global === true && currentEdition() !== "personal";
-
-    try {
-      await store.installSkill({
-        slug: body.slug,
-        title: body.title.trim(),
-        summary: body.summary ?? "",
-        instructions: body.instructions.trim(),
-        ownerUserId: forEverybody ? null : actor.id,
-        ...(tools === undefined ? {} : { tools }),
-        by: actorEmail(context),
-      });
-    } catch (error) {
-      // A ref naming no tool this deployment has seen. Answered rather than thrown, because it is
-      // something the person writing the skill can fix and the message says what to fix.
-      if (error instanceof PluginRefusedError) {
-        return context.json({ error: error.message }, 400);
+      if (!/^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/.test(body.slug)) {
+        return context.json(
+          { error: "A slug is lower-case letters, numbers and hyphens." },
+          400,
+        );
       }
-      throw error;
-    }
-    return context.json({ skills: await store.listSkills(actor) });
-  });
+      if (body.summary !== undefined && typeof body.summary !== "string") {
+        return context.json(
+          { error: "A summary is text when it is present." },
+          400,
+        );
+      }
+
+      const actor = skillActor(context);
+      if (body.global && !actor.isAdmin) {
+        return context.json(
+          { error: "Only an admin can write a skill for everyone." },
+          403,
+        );
+      }
+
+      // Editing an existing slug, which is what a repeated save is, needs the right to edit that
+      // skill. Without this, saving over somebody else's name would silently take it.
+      const refusal = await skillRefusal(context, body.slug);
+      if (refusal) return context.json({ error: refusal }, 403);
+
+      /*
+       * Absent leaves the declarations alone, so a caller that predates this field does not silently
+       * clear one. An array, including an empty one, says what the skill needs now.
+       *
+       * Every entry must be a non-empty string: silently dropping mistyped entries would turn a
+       * client bug into a skill that declares nothing and answers success. `global` must be a
+       * boolean when present, so the string `"yes"` cannot create a deployment-wide skill.
+       */
+      if (body.global !== undefined && typeof body.global !== "boolean") {
+        return context.json(
+          { error: "Global must be true or false when it is present." },
+          400,
+        );
+      }
+      if (body.tools !== undefined) {
+        if (
+          !Array.isArray(body.tools) ||
+          body.tools.some((ref) => typeof ref !== "string" || !ref.trim())
+        ) {
+          return context.json(
+            { error: "Tools are a list of serverId/toolName references." },
+            400,
+          );
+        }
+      }
+      const tools = Array.isArray(body.tools)
+        ? (body.tools as string[]).map((ref) => ref.trim())
+        : undefined;
+
+      /*
+       * FOR EVERYBODY ONLY WHERE THERE IS SOMEBODY ELSE. The personal edition has one person, and its
+       * Settings > Skills is the page Admin > Skills is, so it saves with `global` too. Stored as
+       * nobody's, the skill was missing from everything that lists the person's own, such as a Bot's
+       * "Your skills". There it is the person's. Existing rows are given to them at startup
+       * (`ensurePersonalSkillsOwned`).
+       */
+      const forEverybody =
+        body.global === true && currentEdition() !== "personal";
+
+      const trimmedTitle = body.title.trim();
+      const trimmedSummary = (body.summary ?? "").trim();
+      const trimmedInstructions = body.instructions.trim();
+
+      if (trimmedTitle.length > MAX_SKILL_TITLE_CHARS) {
+        return context.json(
+          {
+            error: `A title must be at most ${MAX_SKILL_TITLE_CHARS} characters.`,
+          },
+          400,
+        );
+      }
+      if (trimmedSummary.length > MAX_SKILL_SUMMARY_CHARS) {
+        return context.json(
+          {
+            error: `A summary must be at most ${MAX_SKILL_SUMMARY_CHARS} characters.`,
+          },
+          400,
+        );
+      }
+      if (
+        new TextEncoder().encode(trimmedInstructions).byteLength >
+        MAX_GITHUB_SKILL_BYTES
+      ) {
+        return context.json(
+          { error: "Skill instructions exceed the 64 KiB limit." },
+          413,
+        );
+      }
+
+      const scan = scanSkillContent(
+        `${trimmedTitle}\n${trimmedSummary}\n${trimmedInstructions}`,
+      );
+      if (scan.status === "blocked") {
+        const reasons = scan.findings
+          .filter((finding) => finding.severity === "block")
+          .map((finding) => finding.message)
+          .join(" ");
+        return context.json(
+          {
+            error: `Skill blocked by security scanner. ${reasons}`.trim(),
+            scan,
+          },
+          400,
+        );
+      }
+
+      try {
+        await store.installSkill({
+          slug: body.slug,
+          title: trimmedTitle,
+          summary: body.summary ?? "",
+          instructions: trimmedInstructions,
+          ownerUserId: forEverybody ? null : actor.id,
+          allowAnyOwner: actor.isAdmin,
+          ...(tools === undefined ? {} : { tools }),
+          by: actorEmail(context),
+        });
+      } catch (error) {
+        if (error instanceof SkillOwnershipConflictError) {
+          return context.json({ error: error.message }, 403);
+        }
+        // A ref naming no tool this deployment has seen. Answered rather than thrown, because it is
+        // something the person writing the skill can fix and the message says what to fix.
+        if (error instanceof PluginRefusedError) {
+          return context.json({ error: error.message }, 400);
+        }
+        throw error;
+      }
+      return context.json({ skills: await store.listSkills(actor) });
+    },
+  );
 
   routes.delete("/skills/:slug", requireUser, async (context) => {
     const slug = context.req.param("slug");

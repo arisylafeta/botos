@@ -41,6 +41,7 @@ export {
   PluginInvariantError,
   PluginRefusedError,
   refFromToolName,
+  SkillOwnershipConflictError,
   TokenRefusedError,
   toolNameFor,
   unlistedAdvertisedTools,

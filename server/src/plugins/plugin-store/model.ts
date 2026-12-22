@@ -485,6 +485,14 @@ export class PluginRefusedError extends Error {
   }
 }
 
+/** Atomic owner-guard failure when a concurrent write tried to replace another owner's skill. */
+export class SkillOwnershipConflictError extends PluginRefusedError {
+  constructor(slug: string) {
+    super(`${slug} belongs to somebody else and cannot be overwritten.`, null);
+    this.name = "SkillOwnershipConflictError";
+  }
+}
+
 export class CatalogueEntryUnknownError extends Error {
   constructor(key: string) {
     super(`${key} is not a server this deployment will connect to.`);

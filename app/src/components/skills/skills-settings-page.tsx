@@ -55,9 +55,10 @@ import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { EditSkill } from "./edit-skill";
 import { NewSkill } from "./new-skill";
+import { SkillMarketplace } from "./skill-marketplace";
 
 /** The page's sections, as views of it: everything, or one part on its own. */
-type SkillsView = "all" | "yours" | "workspace" | "proposed";
+type SkillsView = "all" | "yours" | "marketplace" | "workspace" | "proposed";
 
 /**
  * Skills: the one page, for every Bot, that answers "what does it know how to do?", in the main
@@ -277,6 +278,7 @@ export function SkillsSettingsPage({
   const views: { value: SkillsView; label: string }[] = [
     { value: "all", label: "All" },
     { value: "yours", label: "Yours" },
+    { value: "marketplace", label: "Marketplace" },
     ...(hasWorkspace
       ? [{ value: "workspace" as const, label: "Workspace" }]
       : []),
@@ -286,91 +288,94 @@ export function SkillsSettingsPage({
   // A view that went away (the last workspace skill was removed) falls back to everything.
   const shownView =
     showViews && views.some((each) => each.value === view) ? view : "all";
-  const shows = (section: Exclude<SkillsView, "all">) =>
+  const shows = (section: Exclude<SkillsView, "all" | "marketplace">) =>
     shownView === "all" || shownView === section;
 
-  const sections = (
-    <>
-      {error ? <InlineNotice>{error}</InlineNotice> : null}
-      {loaded && !writtenKnown ? (
-        <InlineNotice
-          className={error ? "mt-3" : undefined}
-          onRetry={() => {
-            void skillList.refetch();
-            void me.refetch();
-          }}
-          retrying={skillList.isFetching || me.isFetching}
-        >
-          Couldn't load the skills you wrote. Try again in a moment.
-        </InlineNotice>
-      ) : null}
+  const sections =
+    shownView === "marketplace" ? (
+      <SkillMarketplace />
+    ) : (
+      <>
+        {error ? <InlineNotice>{error}</InlineNotice> : null}
+        {loaded && !writtenKnown ? (
+          <InlineNotice
+            className={error ? "mt-3" : undefined}
+            onRetry={() => {
+              void skillList.refetch();
+              void me.refetch();
+            }}
+            retrying={skillList.isFetching || me.isFetching}
+          >
+            Couldn't load the skills you wrote. Try again in a moment.
+          </InlineNotice>
+        ) : null}
 
-      {nothingYet && !(loaded && !writtenKnown) ? (
-        <PageSection title="Your skills">
-          <LoadingRows label="Loading your skills" rows={2} />
-        </PageSection>
-      ) : null}
-      {shows("yours") ? (
-        <LearningSharing written={written} writtenKnown={writtenKnown} />
-      ) : null}
+        {nothingYet && !(loaded && !writtenKnown) ? (
+          <PageSection title="Your skills">
+            <LoadingRows label="Loading your skills" rows={2} />
+          </PageSection>
+        ) : null}
+        {shows("yours") ? (
+          <LearningSharing written={written} writtenKnown={writtenKnown} />
+        ) : null}
 
-      {/*
-       * No menu on these rows: a workspace skill is the admin's, and the person reading this can't
-       * edit it, delete it or choose which Bots carry it. Hidden when there are none.
-       */}
-      {hasWorkspace && shows("workspace") ? (
-        <PageSection
-          descriptionAsTooltip
-          description="An admin writes these for everyone and picks which Bots use them."
-          title="Workspace skills"
-        >
-          <PageRows>
-            {everyBot.map((skill, index) => (
-              <StaggerItem index={index} key={skill.id}>
-                <Item size="sm">
-                  <ItemMedia variant="icon">
-                    <IconBook />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{skill.title}</ItemTitle>
-                    {skill.summary ? (
-                      <ItemDescription>{skill.summary}</ItemDescription>
-                    ) : null}
-                  </ItemContent>
-                </Item>
-                {index !== everyBot.length - 1 && <Separator />}
-              </StaggerItem>
-            ))}
-          </PageRows>
-        </PageSection>
-      ) : null}
+        {/*
+         * No menu on these rows: a workspace skill is the admin's, and the person reading this can't
+         * edit it, delete it or choose which Bots carry it. Hidden when there are none.
+         */}
+        {hasWorkspace && shows("workspace") ? (
+          <PageSection
+            descriptionAsTooltip
+            description="An admin writes these for everyone and picks which Bots use them."
+            title="Workspace skills"
+          >
+            <PageRows>
+              {everyBot.map((skill, index) => (
+                <StaggerItem index={index} key={skill.id}>
+                  <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <IconBook />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{skill.title}</ItemTitle>
+                      {skill.summary ? (
+                        <ItemDescription>{skill.summary}</ItemDescription>
+                      ) : null}
+                    </ItemContent>
+                  </Item>
+                  {index !== everyBot.length - 1 && <Separator />}
+                </StaggerItem>
+              ))}
+            </PageRows>
+          </PageSection>
+        ) : null}
 
-      {shows("proposed") ? <LearningReview /> : null}
+        {shows("proposed") ? <LearningReview /> : null}
 
-      {/* Only where Supabots can run a browser for this person. */}
-      {browser.data?.available && shows("yours") ? (
-        <PageSection title={TEACH_A_BOT}>
-          <PageRows>
-            <Item render={<Link to="/browser" />} size="sm">
-              <ItemMedia variant="icon">
-                <IconChalkboardTeacher />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Record a task</ItemTitle>
-                <ItemDescription>
-                  Show a Bot a task once in your browser, and Supabots turns the
-                  steps into a skill.
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </ItemActions>
-            </Item>
-          </PageRows>
-        </PageSection>
-      ) : null}
-    </>
-  );
+        {/* Only where Supabots can run a browser for this person. */}
+        {browser.data?.available && shows("yours") ? (
+          <PageSection title={TEACH_A_BOT}>
+            <PageRows>
+              <Item render={<Link to="/browser" />} size="sm">
+                <ItemMedia variant="icon">
+                  <IconChalkboardTeacher />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>Record a task</ItemTitle>
+                  <ItemDescription>
+                    Show a Bot a task once in your browser, and Supabots turns
+                    the steps into a skill.
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </ItemActions>
+              </Item>
+            </PageRows>
+          </PageSection>
+        ) : null}
+      </>
+    );
 
   return (
     <DetailPanel

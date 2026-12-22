@@ -35,7 +35,11 @@ type Store = {
     by: string,
   ): Promise<void>;
   listForAgent(agentId: string): Promise<unknown>;
-  installSkill(input: { slug: string; by: string }): Promise<void>;
+  installSkill(input: {
+    slug: string;
+    by: string;
+    autoGrant?: boolean;
+  }): Promise<void>;
 };
 
 export type PersonalDefaultsDeps = {
@@ -443,7 +447,9 @@ export function withPersonalDefaults<S extends Store>(
     input: Parameters<S["installSkill"]>[0],
   ) {
     const fresh =
-      currentEdition() === "personal" && !(await deps.skillExists(input.slug));
+      input.autoGrant !== false &&
+      currentEdition() === "personal" &&
+      !(await deps.skillExists(input.slug));
     await install.call(this, input);
     if (fresh)
       for (const bot of await deps.bots())
