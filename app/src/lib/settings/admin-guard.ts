@@ -21,15 +21,19 @@ export async function requireWorkspaceAdmin(queryClient: QueryClient) {
 
 /**
  * Allows the personal edition's owner or a team edition admin; redirects
- * regular team members back to `/settings`.
+ * regular team members back to `to` (defaults to `/settings`).
  */
-export async function requirePersonalOrAdmin(queryClient: QueryClient) {
+export async function requirePersonalOrAdmin(
+  queryClient: QueryClient | undefined,
+  to: "/settings" | "/connections" = "/settings",
+) {
+  if (!queryClient) return;
   const capabilities = await queryClient
     .ensureQueryData(deploymentCapabilitiesQueryOptions())
     .catch(() => undefined);
   if (capabilities?.edition === "personal") return;
   const user = await queryClient.ensureQueryData(currentUserQueryOptions());
   if (!isOrganizationAdmin(user?.role)) {
-    throw redirect({ to: "/settings" });
+    throw redirect({ to });
   }
 }

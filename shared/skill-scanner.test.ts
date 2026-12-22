@@ -231,9 +231,13 @@ description: >
 });
 
 describe("Supabots curated Skill Marketplace catalog", () => {
-  test("every shipped skill passes scanSkillContent with 0 blocks and 0 warnings", () => {
-    expect(SKILL_MARKETPLACE_SKILLS.length).toBeGreaterThanOrEqual(12);
-    expect(SKILL_MARKETPLACE_PACKS.length).toBeGreaterThanOrEqual(4);
+  const OFFICIAL_GITHUB_URL_RE =
+    /^https:\/\/github\.com\/(supabase\/agent-skills|anthropics\/skills|vercel-labs\/agent-skills)\/tree\/main\/skills\/[a-z0-9-]+$/;
+  const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+
+  test("every shipped skill passes scanSkillContent with 0 blocks and 0 warnings and has verified official metadata", () => {
+    expect(SKILL_MARKETPLACE_SKILLS.length).toBe(16);
+    expect(SKILL_MARKETPLACE_PACKS.length).toBeGreaterThanOrEqual(3);
 
     const slugs = new Set<string>();
     const packIds = new Set(SKILL_MARKETPLACE_PACKS.map((p) => p.id));
@@ -245,7 +249,15 @@ describe("Supabots curated Skill Marketplace catalog", () => {
 
       expect(packIds.has(skill.packId)).toBe(true);
       expect(categories.has(skill.category)).toBe(true);
-      expect(skill.githubUrl.startsWith("https://github.com/")).toBe(true);
+      expect(
+        OFFICIAL_GITHUB_URL_RE.test(skill.githubUrl),
+        `Skill ${skill.slug} has non-official githubUrl: ${skill.githubUrl}`,
+      ).toBe(true);
+      expect(
+        HEX_COLOR_RE.test(skill.accentColor),
+        `Skill ${skill.slug} has invalid accentColor: ${skill.accentColor}`,
+      ).toBe(true);
+      expect(skill.icon.trim().length).toBeGreaterThan(0);
       expect(skill.instructions.trim().length).toBeGreaterThan(100);
 
       const scan = scanSkillContent(
@@ -257,6 +269,11 @@ describe("Supabots curated Skill Marketplace catalog", () => {
 
     for (const pack of SKILL_MARKETPLACE_PACKS) {
       expect(pack.skillSlugs.length).toBeGreaterThan(0);
+      expect(
+        HEX_COLOR_RE.test(pack.accentColor),
+        `Pack ${pack.id} has invalid accentColor: ${pack.accentColor}`,
+      ).toBe(true);
+      expect(pack.icon.trim().length).toBeGreaterThan(0);
       for (const slug of pack.skillSlugs) {
         expect(
           slugs.has(slug),
@@ -267,16 +284,16 @@ describe("Supabots curated Skill Marketplace catalog", () => {
   });
 
   test("searchSkillMarketplace filters cleanly by keyword and category", () => {
-    const byQuery = searchSkillMarketplace({ query: "pre-mortem" });
-    expect(byQuery.skills.map((s) => s.slug)).toEqual(["decision-pre-mortem"]);
-    expect(byQuery.packs.map((p) => p.id)).toEqual(["daily-coach"]);
+    const byQuery = searchSkillMarketplace({ query: "indexing" });
+    expect(byQuery.skills.map((s) => s.slug)).toEqual([
+      "supabase-postgres-best-practices",
+    ]);
+    expect(byQuery.packs.map((p) => p.id)).toEqual(["supabase-stack"]);
 
     const byCategory = searchSkillMarketplace({
-      category: "Engineering & Shipping",
+      category: "Vercel",
     });
-    expect(byCategory.skills.length).toBe(3);
-    expect(
-      byCategory.skills.every((s) => s.category === "Engineering & Shipping"),
-    ).toBe(true);
+    expect(byCategory.skills.length).toBe(5);
+    expect(byCategory.skills.every((s) => s.category === "Vercel")).toBe(true);
   });
 });

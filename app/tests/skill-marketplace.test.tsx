@@ -136,7 +136,7 @@ describe("Skill Marketplace UI", () => {
           skills: SKILL_MARKETPLACE_SKILLS,
           packs: SKILL_MARKETPLACE_PACKS,
           categories: SKILL_MARKETPLACE_CATEGORIES,
-          installedSlugs: ["morning-priority-brief"],
+          installedSlugs: ["supabase-postgres-best-practices"],
         });
       }
       if (url.endsWith("/api/skills/marketplace/install")) {
@@ -165,26 +165,24 @@ describe("Skill Marketplace UI", () => {
     fireEvent.click(marketplaceTab);
 
     await view.findByText("Skill packs");
-    expect(view.getByText("Creative & Ad Studio")).toBeTruthy();
-    expect(view.getByText("Ad Hook & Angle Matrix")).toBeTruthy();
+    expect(view.getByText("Supabase Stack")).toBeTruthy();
+    expect(view.getByText("Supabase Postgres Best Practices")).toBeTruthy();
 
     // Filter by category
-    fireEvent.click(
-      view.getByRole("button", { name: "Engineering & Shipping" }),
-    );
-    expect(view.getByText("PR & Diff Risk Reviewer")).toBeTruthy();
-    expect(view.queryByText("Ad Hook & Angle Matrix")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Vercel" }));
+    expect(view.getByText("React & Next.js Best Practices")).toBeTruthy();
+    expect(view.queryByText("Supabase Postgres Best Practices")).toBeNull();
 
     // Search filter
     const user = userEvent.setup({ document });
     const search = view.getByLabelText("Search marketplace skills");
-    await user.type(search, "root-cause");
-    expect(view.getByText("Bug Root-Cause Investigator")).toBeTruthy();
-    expect(view.queryByText("PR & Diff Risk Reviewer")).toBeNull();
+    await user.type(search, "react");
+    expect(view.getByText("React & Next.js Best Practices")).toBeTruthy();
+    expect(view.queryByText("Deploy to Vercel")).toBeNull();
 
     // Open Install & Preview dialog
     const row = view.container.querySelector(
-      '[data-skill-row="bug-root-cause-loop"]',
+      '[data-skill-row="react-best-practices"]',
     ) as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Install" }));
 
@@ -217,7 +215,7 @@ describe("Skill Marketplace UI", () => {
       expect(installRequests.length).toBe(1);
     });
     expect(installRequests[0]).toMatchObject({
-      slug: "bug-root-cause-loop",
+      slug: "react-best-practices",
       botIds: ["bot-alpha", "bot-beta"],
     });
   });
@@ -240,7 +238,7 @@ describe("Skill Marketplace UI", () => {
           skills: SKILL_MARKETPLACE_SKILLS,
           packs: SKILL_MARKETPLACE_PACKS,
           categories: SKILL_MARKETPLACE_CATEGORIES,
-          installedSlugs: ["morning-priority-brief"],
+          installedSlugs: ["supabase-postgres-best-practices"],
         });
       }
       if (url.endsWith("/api/skills/marketplace/install")) {
@@ -268,7 +266,7 @@ describe("Skill Marketplace UI", () => {
 
     const user = userEvent.setup({ document });
     const installedRow = view.container.querySelector(
-      '[data-skill-row="morning-priority-brief"]',
+      '[data-skill-row="supabase-postgres-best-practices"]',
     ) as HTMLElement;
     await user.click(
       within(installedRow).getByRole("button", { name: "Reinstall" }),
@@ -289,7 +287,7 @@ describe("Skill Marketplace UI", () => {
       expect(installRequests.length).toBe(1);
     });
     expect(installRequests[0]).toMatchObject({
-      slug: "morning-priority-brief",
+      slug: "supabase-postgres-best-practices",
       overwrite: true,
     });
   });
