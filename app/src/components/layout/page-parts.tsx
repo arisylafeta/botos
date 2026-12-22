@@ -62,19 +62,11 @@ export function PageColumn({
    * so scrolling re-renders this twice per trip, not once per frame.
    */
   const [scrolled, setScrolled] = React.useState(false);
-  /*
-   * A bar with controls sits above the heading, so the heading is gone a little later than on a
-   * page whose heading starts at the top.
-   */
-  const threshold = bar ? 56 : 48;
-  const onScroll = React.useCallback(
-    (event: React.UIEvent<HTMLDivElement>) => {
-      const past = event.currentTarget.scrollTop > threshold;
-      setScrolled((was) => (was === past ? was : past));
-    },
-    [threshold],
-  );
   const hasBarContent = bar && barContent != null;
+  const onScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const past = event.currentTarget.scrollTop > 56;
+    setScrolled((was) => (was === past ? was : past));
+  }, []);
 
   return (
     <>
@@ -93,7 +85,7 @@ export function PageColumn({
       <div
         className="min-h-0 flex-1 overflow-y-auto"
         data-slot="page-scroller"
-        onScroll={onScroll}
+        onScroll={hasBarContent ? onScroll : undefined}
       >
         {hasBarContent ? (
           /*
@@ -119,35 +111,6 @@ export function PageColumn({
                 {barTitle}
               </span>
             ) : null}
-          </div>
-        ) : barTitle ? (
-          /*
-           * No controls to hold (a desktop window with the sidebar open): the same bar, but it takes
-           * no room until it is needed. A zero-height sticky anchor holds it, so the heading keeps
-           * its place at the top; past the threshold it fades in over the content as a frosted
-           * title bar. Clear and click-through until then, so nothing under it is blocked.
-           */
-          <div className="sticky top-0 z-10 h-0" data-slot="page-bar-anchor">
-            <div
-              aria-hidden="true"
-              className={cn(
-                "absolute inset-x-0 top-0 flex h-12 items-center px-5 transition-opacity duration-200 ease-out motion-reduce:transition-none md:h-14 md:px-8",
-                scrolled
-                  ? "liquid-bar opacity-100"
-                  : "pointer-events-none opacity-0",
-              )}
-              data-scrolled={scrolled ? "" : undefined}
-              data-slot="page-bar"
-            >
-              <span
-                className={cn(
-                  "mx-auto w-full min-w-0 truncate font-semibold text-sm",
-                  COLUMN_WIDTH[width],
-                )}
-              >
-                {barTitle}
-              </span>
-            </div>
           </div>
         ) : null}
         <div

@@ -916,7 +916,9 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
    * the float does not blur it a second time: it is a denser sheet with the same edge.
    */
   .liquid-float-solid {
-    background: color-mix(in oklch, var(--popover) 84%, transparent);
+    background: color-mix(in oklch, var(--popover) 96%, transparent);
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--glass-highlight), var(--glass-shadow-3);
     color: var(--popover-foreground);

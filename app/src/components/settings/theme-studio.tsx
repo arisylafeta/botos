@@ -188,11 +188,6 @@ export function ThemePackPicker() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Theme pack</ItemTitle>
-          <ItemDescription className="line-clamp-none">
-            {active
-              ? `${active.description} Overrides the skin while active.`
-              : "Colors for light and dark mode, plus a backdrop behind your chats."}
-          </ItemDescription>
         </ItemContent>
         {/* Two pills: on a phone they take their own line and may wrap, never clip. */}
         <ItemActions className="flex-wrap max-sm:basis-full max-sm:pl-11">
