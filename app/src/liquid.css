@@ -969,14 +969,17 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     transform: scale(0.97);
   }
 
-  /* A page arriving in the panel: a short fade and a 4px rise. No exit, so routes swap at once. */
+  /*
+   * A page arriving in the panel: a short fade, nothing else. No rise: the boot shell dissolves over
+   * the same geometry, and a 4px travel read as the whole page jumping up as it went. No exit, so
+   * routes swap at once.
+   */
   .liquid-enter {
-    animation: liquid-enter var(--dur-base) var(--ease-out) both;
+    animation: liquid-enter var(--dur-fast) ease-out both;
   }
   @keyframes liquid-enter {
     from {
       opacity: 0;
-      transform: translateY(4px);
     }
   }
 

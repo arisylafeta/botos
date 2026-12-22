@@ -1,6 +1,5 @@
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useId, useRef } from "react";
-import { snappy } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedTabOption<T extends string> {
@@ -18,7 +17,21 @@ export interface SegmentedTabsProps<T extends string> {
   "aria-label": string;
   size?: "sm" | "md" | "lg";
   className?: string;
+  /**
+   * Share the track evenly: every segment takes an equal slice and tighter side padding, so a
+   * full-width bar on a phone (`Providers | Chat | Voice | Image`) never squeezes its last label
+   * against the edge. Implied by a `w-full` / `max-sm:w-full` in `className`, at the widths it covers.
+   */
+  fullWidth?: boolean;
 }
+
+/** An Apple segmented control's glide: fast, settles without overshooting the segment. */
+const PILL_SPRING = {
+  type: "spring",
+  stiffness: 500,
+  damping: 36,
+  mass: 0.72,
+} as const;
 
 const SIZES = {
   sm: "h-7 gap-1.5 px-3 text-[12.5px] [&_svg:not([class*='size-'])]:size-3.5",
@@ -38,12 +51,23 @@ export function SegmentedTabs<T extends string>({
   "aria-label": ariaLabel,
   size = "sm",
   className,
+  fullWidth,
 }: SegmentedTabsProps<T>) {
   const groupId = useId();
   const reduceMotion = useReducedMotion();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const focusableIndex = selectedIndex === -1 ? 0 : selectedIndex;
+  /*
+   * Equal segments wherever the track is full width: always with `fullWidth`, else only below
+   * `sm` when the caller asked for `max-sm:w-full`.
+   */
+  const evenly =
+    fullWidth || /(^|\s)w-full(\s|$)/.test(className ?? "")
+      ? "flex-1 basis-0 px-2"
+      : /(^|\s)max-sm:w-full(\s|$)/.test(className ?? "")
+        ? "max-sm:flex-1 max-sm:basis-0 max-sm:px-2"
+        : null;
 
   const select = (index: number) => {
     const option = options[index];
@@ -93,6 +117,7 @@ export function SegmentedTabs<T extends string>({
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground",
               SIZES[size],
+              evenly,
             )}
             data-state={active ? "active" : "inactive"}
             key={option.value}
@@ -110,7 +135,7 @@ export function SegmentedTabs<T extends string>({
                 aria-hidden
                 className="-z-10 absolute inset-0 rounded-full bg-background/95 shadow-[0_1px_3px_rgb(0_0_0/0.10),inset_0_1px_0_rgb(255_255_255/0.8)] dark:bg-white/[0.14] dark:shadow-[0_1px_3px_rgb(0_0_0/0.30),inset_0_1px_0_rgb(255_255_255/0.16)]"
                 layoutId={`${groupId}-pill`}
-                transition={reduceMotion ? { duration: 0 } : snappy}
+                transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
               />
             ) : null}
             {option.icon}

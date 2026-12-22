@@ -95,7 +95,8 @@ export function PageColumn({
            */
           <div
             className={cn(
-              "sticky top-0 z-10 flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14",
+              // The bar starts under the status bar in a standalone PWA, so its 48px are its own.
+              "sticky top-0 z-10 flex h-[calc(env(safe-area-inset-top)+3rem)] w-full shrink-0 items-center gap-1 px-3 pt-[env(safe-area-inset-top)] md:h-14 md:pt-0",
               scrolled && "liquid-bar",
             )}
             data-scrolled={scrolled ? "" : undefined}
@@ -124,13 +125,20 @@ export function PageColumn({
              * under them. These outrank the child's own `mt-*`, which is the point: a first section
              * or notice keeps its usual margin everywhere else and loses it only here.
              */
-            "liquid-enter mx-auto flex w-full flex-col px-5 pb-20 md:px-8 md:pb-16",
+            /*
+             * The foot clears the floating tab bar on a phone (52px capsule, 12px under it, the
+             * home indicator) with room to spare, so the last card scrolls fully past it.
+             */
+            "liquid-enter mx-auto flex w-full flex-col px-5 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] md:px-8 md:pb-16",
             "[&>header+*]:mt-7 [&>header+nav]:mt-6 [&>header+nav+*]:mt-7",
             /*
              * Under a bar the heading sits just below it; without one it keeps enough room above
-             * that it lands about where a subpage's heading does, rather than hard against the top.
+             * that it lands about where a subpage's heading does, rather than hard against the top,
+             * and never under the status bar or Dynamic Island in a standalone PWA.
              */
-            bar ? "pt-3 md:pt-4" : "pt-7 md:pt-10",
+            bar
+              ? "pt-3 md:pt-4"
+              : "pt-[calc(env(safe-area-inset-top)+1.5rem)] md:pt-10",
             COLUMN_WIDTH[width],
             className,
           )}

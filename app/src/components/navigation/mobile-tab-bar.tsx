@@ -1,9 +1,14 @@
 import { IconMenu2, IconMessageCirclePlus } from "@tabler/icons-react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { type ComponentType, createContext, useContext } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+} from "react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useNavigationItems } from "@/lib/navigation";
-import { cn } from "@/lib/utils";
 
 /**
  * Where a thumb goes on a phone: one capsule floating over the foot of the page, holding the
@@ -39,8 +44,23 @@ type Tab = {
   exact?: boolean;
 };
 
+/*
+ * `isolate` so the sliding capsule (`-z-10`) sits behind the icon but inside the item. No background
+ * on the item itself: the selection is the capsule, which glides; a pressed item only gives a
+ * little, which `scale` does on the compositor.
+ */
 const ITEM =
-  "inline-flex h-11 min-w-11 shrink-0 touch-manipulation select-none items-center justify-center gap-1.5 rounded-full px-2.5 text-muted-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[background-color,color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:bg-surface-pressed active:duration-instant motion-reduce:scale-100!";
+  "relative isolate inline-flex h-11 min-w-11 shrink-0 touch-manipulation select-none items-center justify-center rounded-full px-2.5 text-muted-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100! data-[active]:text-foreground";
+
+/** The capsule's glide: quick, no overshoot past the item it lands on. */
+const PILL_SPRING = {
+  type: "spring",
+  stiffness: 480,
+  damping: 34,
+  mass: 0.75,
+} as const;
+
+const INSTANT = { duration: 0 } as const;
 
 /**
  * Whether the tab bar is on screen. False outside a shell that draws it. The app, Admin and
@@ -78,15 +98,16 @@ export function MobileTabBar() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const navigation = useNavigationItems();
   const visible = useMobileTabBarVisible();
+  const reduceMotion = useReducedMotion();
 
   if (!visible) return null;
 
-  // What the last item opens: the conversations and the menu in the app, a section list elsewhere.
-  const label = pathname.startsWith("/admin")
-    ? "Admin sections"
+  // What the menu opens: the conversations and the menu in the app, a section list elsewhere.
+  const section = pathname.startsWith("/admin")
+    ? { short: "Admin", label: "Admin sections" }
     : pathname.startsWith("/settings")
-      ? "Settings sections"
-      : "Conversations and menu";
+      ? { short: "Settings", label: "Settings sections" }
+      : { short: "Menu", label: "Conversations and menu" };
 
   const tabs: Tab[] = [
     {
@@ -105,59 +126,128 @@ export function MobileTabBar() {
   ];
 
   /*
-   * One tab is always the place you are in. A page none of the first four covers (Skills, Memory,
-   * Admin, Settings, a Bot's own pages under them) lives behind the last item, so that one is.
+   * One item is always the place you are in. A page none of the four covers (Skills, Memory, Admin,
+   * Settings, a Bot's own pages under them) lives behind the menu, so that one is.
    */
   const current = tabs.find((tab) =>
     tab.exact
       ? pathname === tab.to
       : pathname === tab.to || pathname.startsWith(`${tab.to}/`),
   );
+  const pillTransition = reduceMotion ? INSTANT : PILL_SPRING;
 
   return (
+    /*
+     * The nav is the scrim: a fade from the page's own background up to nothing, so a card scrolling
+     * under the capsule dissolves into it instead of colliding with its edge. It never takes a tap;
+     * only the capsule does.
+     */
     <nav
       aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/95 via-background/55 to-transparent px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
       data-slot="mobile-tab-bar"
     >
       <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
+        {/*
+         * The menu leads, on the side its sheet slides in from, so the thumb and the sheet move the
+         * same way. It says where you are when the place is behind it ("Settings", "Admin").
+         */}
+        <button
+          aria-current={current ? undefined : "page"}
+          aria-expanded={openMobile}
+          // The name starts with the word on screen, when there is one.
+          aria-label={
+            current ? section.label : `${section.short}: ${section.label}`
+          }
+          className={ITEM}
+          data-active={current ? undefined : ""}
+          data-slot="mobile-tab-bar-menu"
+          onClick={() => setOpenMobile(true)}
+          type="button"
+        >
+          <TabFace
+            active={!current}
+            icon={<IconMenu2 className="size-5 shrink-0" stroke={1.75} />}
+            label={section.short}
+            reduceMotion={reduceMotion}
+            transition={pillTransition}
+          />
+        </button>
+        <span
+          aria-hidden="true"
+          className="mx-0.5 h-5 w-px shrink-0 bg-foreground/[0.08] dark:bg-white/[0.10]"
+        />
         {tabs.map((tab) => {
           const active = tab === current;
           return (
             <Link
               aria-current={active ? "page" : undefined}
               aria-label={tab.label}
-              className={cn(
-                ITEM,
-                active && "bg-surface-selected px-3.5 text-foreground",
-              )}
+              className={ITEM}
+              data-active={active ? "" : undefined}
               key={tab.key}
               to={tab.to}
             >
-              <tab.icon className="size-5" stroke={1.75} />
-              {/* The place you are in says its name; the others stay icons, so five fit a phone. */}
-              {active ? (
-                <span className="font-medium text-sm">{tab.label}</span>
-              ) : null}
+              <TabFace
+                active={active}
+                icon={<tab.icon className="size-5 shrink-0" stroke={1.75} />}
+                label={tab.label}
+                reduceMotion={reduceMotion}
+                transition={pillTransition}
+              />
             </Link>
           );
         })}
-        <button
-          aria-current={current ? undefined : "page"}
-          aria-expanded={openMobile}
-          // The name starts with the word on screen, when there is one.
-          aria-label={current ? label : `More: ${label}`}
-          className={cn(
-            ITEM,
-            !current && "bg-surface-selected px-3.5 text-foreground",
-          )}
-          onClick={() => setOpenMobile(true)}
-          type="button"
-        >
-          <IconMenu2 className="size-5" stroke={1.75} />
-          {current ? null : <span className="font-medium text-sm">More</span>}
-        </button>
       </div>
     </nav>
+  );
+}
+
+/**
+ * An item's inside: the capsule when it is the current place, the icon, and its name sliding open
+ * beside it. One `layoutId` across every item, so moving between places glides the one capsule from
+ * the old item to the new rather than fading one out and another in.
+ */
+function TabFace({
+  active,
+  icon,
+  label,
+  reduceMotion,
+  transition,
+}: {
+  active: boolean;
+  icon: ReactNode;
+  label: string;
+  reduceMotion: boolean | null;
+  transition: typeof PILL_SPRING | typeof INSTANT;
+}) {
+  return (
+    <>
+      {active ? (
+        <motion.span
+          aria-hidden="true"
+          className="-z-10 absolute inset-0 rounded-full bg-surface-selected"
+          layoutId="mobile-tab-bar-pill"
+          transition={transition}
+        />
+      ) : null}
+      {icon}
+      {/* The place you are in says its name; the others stay icons, so all of them fit a phone. */}
+      <AnimatePresence initial={false}>
+        {active ? (
+          <motion.span
+            animate={{ opacity: 1, width: "auto" }}
+            className="overflow-hidden whitespace-nowrap font-medium text-sm"
+            exit={{ opacity: 0, width: 0 }}
+            initial={reduceMotion ? false : { opacity: 0, width: 0 }}
+            key="label"
+            transition={transition}
+          >
+            {/* The gap lives inside, so a closed label leaves no space after the icon. */}
+            <span className="block pr-1 pl-1.5">{label}</span>
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
+    </>
   );
 }

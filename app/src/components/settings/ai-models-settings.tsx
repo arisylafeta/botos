@@ -33,7 +33,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import {
-  Pill,
+  InfoTip,
   PrimaryButton,
   type SegmentedTabOption,
   SegmentedTabs,
@@ -81,22 +81,42 @@ const AI_MODELS_TABS: readonly SegmentedTabOption<AiModelsTab>[] = [
   {
     value: "providers",
     label: "Providers",
-    icon: <IconPlugConnected aria-hidden="true" stroke={1.75} />,
+    icon: (
+      <IconPlugConnected
+        aria-hidden="true"
+        className="max-sm:hidden"
+        stroke={1.75}
+      />
+    ),
   },
   {
     value: "chat",
     label: "Chat",
-    icon: <IconMessageCircle aria-hidden="true" stroke={1.75} />,
+    icon: (
+      <IconMessageCircle
+        aria-hidden="true"
+        className="max-sm:hidden"
+        stroke={1.75}
+      />
+    ),
   },
   {
     value: "voice",
     label: "Voice",
-    icon: <IconMicrophone aria-hidden="true" stroke={1.75} />,
+    icon: (
+      <IconMicrophone
+        aria-hidden="true"
+        className="max-sm:hidden"
+        stroke={1.75}
+      />
+    ),
   },
   {
     value: "image",
     label: "Image",
-    icon: <IconPhoto aria-hidden="true" stroke={1.75} />,
+    icon: (
+      <IconPhoto aria-hidden="true" className="max-sm:hidden" stroke={1.75} />
+    ),
   },
 ];
 
@@ -127,31 +147,64 @@ function statusLabel(provider: MediaProviderStatus): string {
   return "Not connected";
 }
 
-function ConnectionStatusBadge({
-  provider,
-}: {
-  provider: MediaProviderStatus;
-}) {
+/**
+ * A provider's connection, said with a 6px dot beside its name rather than a pill of its own: green
+ * for a key in the Vault, the accent for one from the server's environment, nothing at all when
+ * there is none (the row's Connect button already says so). The words stay for screen readers and
+ * as the dot's tooltip.
+ */
+function StatusDot({ provider }: { provider: MediaProviderStatus }) {
   const label = statusLabel(provider);
-  const dotClass =
-    provider.source === "vault" ||
-    (provider.connected && provider.source === "none")
-      ? "bg-emerald-500"
-      : provider.source === "env"
-        ? "bg-ring"
-        : "bg-muted-foreground/45";
-  const pillClass = provider.connected
-    ? "text-foreground"
-    : "text-muted-foreground";
-
+  const dotClass = !provider.connected
+    ? null
+    : provider.source === "env"
+      ? "bg-ring"
+      : "bg-emerald-500";
   return (
-    <Pill className={cn("gap-1.5 font-medium text-[11.5px]", pillClass)}>
-      <span
-        aria-hidden="true"
-        className={cn("size-1.5 shrink-0 rounded-full", dotClass)}
-      />
-      <span>{label}</span>
-    </Pill>
+    <>
+      {dotClass ? (
+        <span
+          aria-hidden="true"
+          className={cn("size-1.5 shrink-0 rounded-full", dotClass)}
+          title={label}
+        />
+      ) : null}
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
+/** The Vault key action's words, by where the provider's key lives now. */
+function keyActionLabel(provider: MediaProviderStatus): string {
+  if (provider.source === "vault") return "Update key";
+  if (provider.source === "env") return "Add Vault key";
+  return "Connect";
+}
+
+/** A row's label with an optional `?` beside it, for the caveat that used to be a paragraph. */
+function RowLabel({
+  children,
+  htmlFor,
+  tip,
+}: {
+  children: ReactNode;
+  htmlFor?: string;
+  tip?: ReactNode;
+}) {
+  const className = "font-medium text-[13.5px] text-foreground";
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {htmlFor ? (
+        <label className={className} htmlFor={htmlFor}>
+          {children}
+        </label>
+      ) : (
+        <span className={className}>{children}</span>
+      )}
+      {tip ? (
+        <InfoTip label={`About ${String(children)}`}>{tip}</InfoTip>
+      ) : null}
+    </div>
   );
 }
 
@@ -190,49 +243,57 @@ export function AiModelsSettings({
   return (
     <PageSection
       description="Connect AI providers once in your encrypted Vault, then choose defaults for Chat, Voice, and Image."
+      descriptionAsTooltip
       title="AI & Models"
     >
-      <div className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedTabs
-            aria-label="AI & Models sections"
-            className="max-sm:w-full"
-            onValueChange={setTab}
-            options={AI_MODELS_TABS}
-            size="sm"
-            value={tab}
-          />
+      <div className="mt-3 flex flex-col gap-3">
+        <SegmentedTabs
+          aria-label="AI & Models sections"
+          className="max-sm:w-full"
+          onValueChange={setTab}
+          options={AI_MODELS_TABS}
+          size="sm"
+          value={tab}
+        />
+
+        {/*
+         * Keyed by tab so each panel arrives with a 140ms fade: opacity only, so nothing under the
+         * tabs moves while it settles.
+         */}
+        <div
+          className="flex flex-col gap-3 [animation:liquid-fade-in_var(--dur-fast)_ease-out_both] motion-reduce:animate-none"
+          key={tab}
+        >
+          {tab === "providers" ? (
+            <ProvidersTab
+              canEdit={settings.canEdit}
+              onConnect={openKeyDialog}
+              providers={settings.providers}
+            />
+          ) : null}
+
+          {tab === "chat" ? (
+            <ChatTab chatContent={chatContent} providers={settings.providers} />
+          ) : null}
+
+          {tab === "voice" ? (
+            <VoiceTab
+              canEdit={settings.canEdit}
+              onAddKey={openKeyDialog}
+              providersById={providersById}
+              voice={settings.voice}
+            />
+          ) : null}
+
+          {tab === "image" ? (
+            <ImageTab
+              canEdit={settings.canEdit}
+              image={settings.image}
+              onAddKey={openKeyDialog}
+              providersById={providersById}
+            />
+          ) : null}
         </div>
-
-        {tab === "providers" ? (
-          <ProvidersTab
-            canEdit={settings.canEdit}
-            onConnect={openKeyDialog}
-            providers={settings.providers}
-          />
-        ) : null}
-
-        {tab === "chat" ? (
-          <ChatTab chatContent={chatContent} providers={settings.providers} />
-        ) : null}
-
-        {tab === "voice" ? (
-          <VoiceTab
-            canEdit={settings.canEdit}
-            onAddKey={openKeyDialog}
-            providersById={providersById}
-            voice={settings.voice}
-          />
-        ) : null}
-
-        {tab === "image" ? (
-          <ImageTab
-            canEdit={settings.canEdit}
-            image={settings.image}
-            onAddKey={openKeyDialog}
-            providersById={providersById}
-          />
-        ) : null}
       </div>
 
       <Dialog
@@ -267,8 +328,9 @@ function ProvidersTab({
       {providers.map((provider, index) => (
         <Fragment key={provider.id}>
           {index > 0 ? <Separator /> : null}
+          {/* One row at every width: mark, name and what it does, one action. */}
           <div
-            className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap"
+            className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5"
             data-provider-card={provider.id}
           >
             <ProviderLogo
@@ -277,49 +339,38 @@ function ProvidersTab({
             />
 
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-[14px] text-foreground leading-snug">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
                   {provider.displayName}
                 </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  {provider.capabilities.map((cap) => (
-                    <span
-                      className="inline-flex h-5 items-center rounded-full bg-foreground/[0.05] px-2 font-medium text-[11px] text-muted-foreground dark:bg-white/[0.07]"
-                      key={cap}
-                    >
-                      {CAPABILITY_LABELS[cap]}
-                    </span>
-                  ))}
-                </div>
+                <StatusDot provider={provider} />
               </div>
-              <p className="mt-0.5 text-[12.5px] text-muted-foreground leading-relaxed">
-                {provider.description}
+              <p className="truncate text-[12px] text-muted-foreground leading-4">
+                {provider.capabilities.map((cap, i) => (
+                  <Fragment key={cap}>
+                    {i > 0 ? <span aria-hidden="true"> · </span> : null}
+                    <span>{CAPABILITY_LABELS[cap]}</span>
+                  </Fragment>
+                ))}
               </p>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-between max-sm:pl-12">
-              <ConnectionStatusBadge provider={provider} />
-              {canEdit ? (
-                <Button
-                  className="rounded-full"
-                  onClick={() => onConnect(provider.id)}
-                  size="xs"
-                  type="button"
-                  variant={provider.connected ? "outline" : "default"}
-                >
-                  <IconKey
-                    aria-hidden="true"
-                    className="size-3.5"
-                    stroke={1.75}
-                  />
-                  {provider.source === "vault"
-                    ? "Update key"
-                    : provider.source === "env"
-                      ? "Add Vault key"
-                      : "Connect"}
-                </Button>
-              ) : null}
-            </div>
+            {canEdit ? (
+              <Button
+                aria-label={
+                  provider.connected
+                    ? `${keyActionLabel(provider)} for ${provider.displayName}`
+                    : `Connect ${provider.displayName}`
+                }
+                className="shrink-0 rounded-full"
+                onClick={() => onConnect(provider.id)}
+                size="xs"
+                type="button"
+                variant={provider.connected ? "outline" : "default"}
+              >
+                {keyActionLabel(provider)}
+              </Button>
+            ) : null}
           </div>
         </Fragment>
       ))}
@@ -403,64 +454,44 @@ function VoiceTab({
   return (
     <div className="flex flex-col gap-3">
       <PageRows>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <ProviderLogo
-              name={voiceProvider?.displayName ?? "OpenAI"}
-              providerId={voiceProvider?.id ?? "openai"}
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-[14px] text-foreground">
-                  {voiceProvider?.displayName ?? "OpenAI"}
-                </span>
-                <code className="rounded-full bg-foreground/[0.05] px-2 py-0.5 font-mono text-[11px] text-muted-foreground dark:bg-white/[0.07]">
-                  {voice.model}
-                </code>
-              </div>
-              <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                Real-time bidirectional voice calls for your Bots.
-              </p>
+        <div className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
+          <ProviderLogo
+            name={voiceProvider?.displayName ?? "OpenAI"}
+            providerId={voiceProvider?.id ?? "openai"}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
+                {voiceProvider?.displayName ?? "OpenAI"}
+              </span>
+              {voiceProvider ? <StatusDot provider={voiceProvider} /> : null}
             </div>
+            <code className="block truncate font-mono text-[11.5px] text-muted-foreground leading-4">
+              {voice.model}
+            </code>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {voiceProvider ? (
-              <ConnectionStatusBadge provider={voiceProvider} />
-            ) : null}
-            {!isConnected && canEdit ? (
-              <Button
-                className="rounded-full"
-                onClick={() => onAddKey("openai")}
-                size="xs"
-                type="button"
-              >
-                <IconKey
-                  aria-hidden="true"
-                  className="size-3.5"
-                  stroke={1.75}
-                />
-                Add key
-              </Button>
-            ) : null}
-          </div>
+          {!isConnected && canEdit ? (
+            <Button
+              className="shrink-0 rounded-full"
+              onClick={() => onAddKey("openai")}
+              size="xs"
+              type="button"
+            >
+              Add key
+            </Button>
+          ) : null}
         </div>
 
         <Separator />
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <label
-              className="block font-medium text-[13.5px] text-foreground"
-              htmlFor="media-voice-default"
-            >
-              Default voice
-            </label>
-            <p className="text-[12px] text-muted-foreground">
-              Individual Bots can override their voice in Bot Profile.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
+        <div className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2.5">
+          <RowLabel
+            htmlFor="media-voice-default"
+            tip="Individual Bots can override their voice in Bot Profile."
+          >
+            Default voice
+          </RowLabel>
+          <div className="flex shrink-0 items-center gap-2">
             {savedNotice ? (
               <span className="inline-flex items-center gap-1 text-[12px] text-emerald-600 dark:text-emerald-400">
                 <IconCheck aria-hidden="true" className="size-3.5" />
@@ -475,7 +506,7 @@ function VoiceTab({
               value={voice.voice}
             >
               <SelectTrigger
-                className="min-w-[140px] pr-2.5"
+                className="min-w-[120px] pr-2.5"
                 id="media-voice-default"
                 size="sm"
                 variant="pill"
@@ -674,25 +705,20 @@ function ImageTab({
 
       <PageRows>
         {/* Image Provider */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <label
-              className="block font-medium text-[13.5px] text-foreground"
-              htmlFor="media-image-provider"
-            >
-              Image provider
-            </label>
-            <p className="text-[12px] text-muted-foreground">
-              Choose a default provider or auto-detect from connected keys.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
+          <RowLabel
+            htmlFor="media-image-provider"
+            tip="Auto-detect uses the first provider with a connected key."
+          >
+            Image provider
+          </RowLabel>
           <Select
             disabled={!canEdit || update.isPending}
             onValueChange={handleProviderChange}
             value={provider ?? AUTO_PROVIDER}
           >
             <SelectTrigger
-              className="min-w-[190px] pr-2.5"
+              className="min-w-0 pr-2.5 sm:min-w-[180px]"
               id="media-image-provider"
               size="sm"
               variant="pill"
@@ -710,7 +736,7 @@ function ImageTab({
                     </span>
                   </>
                 ) : (
-                  <span>Auto-detect connected</span>
+                  <span>Auto-detect</span>
                 )}
               </SelectValue>
             </SelectTrigger>
@@ -721,7 +747,7 @@ function ImageTab({
             >
               <SelectGroup>
                 <SelectItem value={AUTO_PROVIDER}>
-                  <span>Auto-detect connected</span>
+                  <span>Auto-detect</span>
                 </SelectItem>
                 {IMAGE_PROVIDER_IDS.map((id) => {
                   const status = providersById.get(id);
@@ -748,29 +774,28 @@ function ImageTab({
         <Separator />
 
         {/* Image Model */}
-        <div className="flex flex-col gap-2.5 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <label
-                className="block font-medium text-[13.5px] text-foreground"
-                htmlFor="media-image-model"
-              >
-                Default model
-              </label>
-              <p className="text-[12px] text-muted-foreground">
-                Provider default:{" "}
-                <code className="font-mono text-[11.5px]">
-                  {PROVIDER_REGISTRY[effectiveProviderId].defaultModels.image}
-                </code>
-              </p>
-            </div>
+        <div className="flex flex-col gap-2.5 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <RowLabel
+              htmlFor="media-image-model"
+              tip={
+                <>
+                  Provider default:{" "}
+                  <code className="font-mono text-[11.5px]">
+                    {PROVIDER_REGISTRY[effectiveProviderId].defaultModels.image}
+                  </code>
+                </>
+              }
+            >
+              Default model
+            </RowLabel>
             <Select
               disabled={!canEdit || update.isPending}
               onValueChange={handleModelSelectChange}
               value={modelSelectValue}
             >
               <SelectTrigger
-                className="min-w-[200px] max-w-[260px] pr-2.5"
+                className="min-w-0 max-w-[170px] pr-2.5 sm:min-w-[200px] sm:max-w-[260px]"
                 id="media-image-model"
                 size="sm"
                 variant="pill"
@@ -835,7 +860,7 @@ function ImageTab({
         {provider === "custom" ? (
           <>
             <Separator />
-            <div className="px-4 py-3">
+            <div className="px-3.5 py-2.5">
               <Field>
                 <FieldLabel htmlFor="media-image-base-url">
                   Custom endpoint base URL
@@ -854,8 +879,7 @@ function ImageTab({
                   value={customBaseUrl}
                 />
                 <FieldDescription>
-                  OpenAI-compatible endpoint URL (OpenRouter, Together,
-                  Fireworks, LiteLLM, or a local Flux/ComfyUI proxy).
+                  Any OpenAI-compatible endpoint.
                 </FieldDescription>
               </Field>
             </div>
@@ -865,15 +889,10 @@ function ImageTab({
         <Separator />
 
         {/* Default Aspect Ratio */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <span className="block font-medium text-[13.5px] text-foreground">
-              Default aspect ratio
-            </span>
-            <p className="text-[12px] text-muted-foreground">
-              Bots can still override per image when a prompt calls for it.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
+          <RowLabel tip="Bots can override per image.">
+            Default aspect ratio
+          </RowLabel>
           <SegmentedTabs
             aria-label="Default aspect ratio"
             onValueChange={(next) => {
@@ -890,16 +909,10 @@ function ImageTab({
         <Separator />
 
         {/* Default Resolution */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <span className="block font-medium text-[13.5px] text-foreground">
-              Default resolution
-            </span>
-            <p className="text-[12px] text-muted-foreground">
-              1K is fastest; 2K uses higher quality when supported by the
-              provider.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
+          <RowLabel tip="1K is fastest; 2K uses higher quality when supported.">
+            Default resolution
+          </RowLabel>
           <SegmentedTabs
             aria-label="Default resolution"
             onValueChange={(next) => {
@@ -916,16 +929,13 @@ function ImageTab({
         <Separator />
 
         {/* Hard Per-Turn Safety Cap */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <span className="block font-medium text-[13.5px] text-foreground">
-              Max images per turn
-            </span>
-            <p className="text-[12px] text-muted-foreground">
-              Hard safety cap enforced synchronously per Bot turn (1–8).
-            </p>
-          </div>
-          <div className="inline-flex items-center gap-2">
+        <div className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2.5">
+          <RowLabel
+            tip={`A hard cap on images per Bot turn (${MIN_MAX_IMAGES_PER_TURN}–${MAX_MAX_IMAGES_PER_TURN}).`}
+          >
+            Max images per turn
+          </RowLabel>
+          <div className="inline-flex shrink-0 items-center gap-2">
             <Button
               aria-label="Decrease max images per turn"
               className="size-8 rounded-full p-0"

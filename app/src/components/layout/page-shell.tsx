@@ -111,7 +111,7 @@ export function PageShell({
     </>
   ) : null;
   const barRow = bar ? (
-    <div className="flex h-12 w-full shrink-0 items-center gap-1 px-3 md:h-14">
+    <div className="flex h-[calc(env(safe-area-inset-top)+3rem)] w-full shrink-0 items-center gap-1 px-3 pt-[env(safe-area-inset-top)] md:h-14 md:pt-0">
       {barContent}
     </div>
   ) : null;
@@ -128,7 +128,9 @@ export function PageShell({
           className={cn(
             // 16px, the gutter the full-width content under it keeps, so the title lines up with it.
             "shrink-0 px-4",
-            bar ? "pt-3 md:pt-4" : "pt-7 md:pt-10",
+            bar
+              ? "pt-3 md:pt-4"
+              : "pt-[calc(env(safe-area-inset-top)+1.5rem)] md:pt-10",
           )}
         >
           {header}

@@ -101,7 +101,8 @@
                 path.startsWith("/bot/") ||
                 path.startsWith("/channel/") ||
                 path.startsWith("/group/") ||
-                path.startsWith("/start/")
+                path.startsWith("/start/") ||
+                path.startsWith("/s/")
               ? "channel"
               : "workspace";
         // Settings and Admin draw their own 256px rail (SettingsSidebar / AdminSidebar), not AppSidebar.
@@ -425,7 +426,8 @@
         width: 100%;
         max-width: 640px;
         margin: 0 auto;
-        padding: 60px 20px 24px;
+        /* PageColumn on a phone: no bar (the tab bar holds the menu), 24px under the status bar. */
+        padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px 24px;
         flex-direction: column;
       }
       html[data-boot-route="workspace"] #boot-shell .bs-page {
@@ -457,13 +459,6 @@
         border-radius: 999px;
         background: var(--boot-fill);
         text-decoration: none;
-      }
-      #boot-shell .bs-page-sub {
-        width: 64%;
-        height: 13px;
-        margin-top: 10px;
-        border-radius: 999px;
-        background: var(--boot-fill);
       }
       #boot-shell .bs-page-sec {
         width: 112px;
@@ -593,12 +588,17 @@
         position: absolute;
         left: 50%;
         bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-        width: 274px;
+        /* MobileTabBar's capsule: menu, hairline, four 44px items and the current one's name. */
+        width: 288px;
         height: 52px;
         transform: translateX(-50%);
         border-radius: 999px;
         border: 1px solid var(--boot-line);
         background: var(--boot-fill);
+      }
+      /* Conversations: the composer owns the foot, so MobileTabBar stands down there. */
+      html[data-boot-route="channel"] #boot-shell .bs-tabs {
+        display: none;
       }
       @media (min-width: 768px) {
         #boot-shell .bs-rail {
@@ -679,7 +679,6 @@
       <div class="bs-main">
         <div class="bs-page">
           <div class="bs-page-head"><b></b><s></s></div>
-          <div class="bs-page-sub"></div>
           <div class="bs-page-sec"></div>
           <div class="bs-page-card">
             <div class="bs-page-row"><i></i><div class="bs-lines"><b></b><s></s></div></div>
