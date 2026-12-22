@@ -15,7 +15,7 @@ import {
   IconShieldOff,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { AppIcon } from "@/components/connections/app-icon";
 import { LoadingRows } from "@/components/layout/loading-rows";
@@ -145,31 +145,10 @@ export function SkillMarketplace() {
   const [overwriteConflict, setOverwriteConflict] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installingPack, setInstallingPack] = useState(false);
+  const githubFetchSeqRef = useRef(0);
 
   const fetchGitHub = useMutation({
     ...fetchGitHubSkillMutationOptions(),
-    onError: (error: Error) => {
-      setGithubError(error.message);
-    },
-    onSuccess: (data) => {
-      setGithubError(null);
-      setGithubDialogOpen(false);
-      setInstallError(null);
-      setSelectedBotIds([]);
-      setAcknowledgeWarnings(false);
-      setConfirmOverwrite(false);
-      setOverwriteConflict(false);
-      setPreview({
-        kind: "skill",
-        source: "github",
-        slug: data.slug,
-        title: data.title,
-        summary: data.summary,
-        instructions: data.instructions,
-        githubUrl: data.githubUrl,
-        scan: data.scan,
-      });
-    },
   });
 
   const installSkill = useMutation({
@@ -340,6 +319,8 @@ export function SkillMarketplace() {
           summary: skill.summary,
           instructions: skill.instructions,
           botIds: selectedBotIds,
+          acknowledgeWarnings:
+            preview.scan.status === "warning" ? acknowledgeWarnings : undefined,
           overwrite:
             installedSet.has(skill.slug) || confirmOverwrite ? true : undefined,
         });
@@ -610,7 +591,11 @@ export function SkillMarketplace() {
       <Dialog
         onOpenChange={(open) => {
           setGithubDialogOpen(open);
-          if (!open) setGithubError(null);
+          if (!open) {
+            githubFetchSeqRef.current += 1;
+            fetchGitHub.reset();
+            setGithubError(null);
+          }
         }}
         open={githubDialogOpen}
       >
@@ -628,7 +613,33 @@ export function SkillMarketplace() {
               event.preventDefault();
               if (!githubUrl.trim()) return;
               setGithubError(null);
-              fetchGitHub.mutate(githubUrl.trim());
+              const seq = ++githubFetchSeqRef.current;
+              fetchGitHub.mutate(githubUrl.trim(), {
+                onError: (error: Error) => {
+                  if (githubFetchSeqRef.current !== seq) return;
+                  setGithubError(error.message);
+                },
+                onSuccess: (data) => {
+                  if (githubFetchSeqRef.current !== seq) return;
+                  setGithubError(null);
+                  setGithubDialogOpen(false);
+                  setInstallError(null);
+                  setSelectedBotIds([]);
+                  setAcknowledgeWarnings(false);
+                  setConfirmOverwrite(false);
+                  setOverwriteConflict(false);
+                  setPreview({
+                    kind: "skill",
+                    source: "github",
+                    slug: data.slug,
+                    title: data.title,
+                    summary: data.summary,
+                    instructions: data.instructions,
+                    githubUrl: data.githubUrl,
+                    scan: data.scan,
+                  });
+                },
+              });
             }}
           >
             <DialogBody>

@@ -463,19 +463,24 @@ function RouteComponent() {
   }, [offered]);
   const activeDirectoryCategory =
     directoryCategory === "popular" ||
+    directoryCategory === "all" ||
     directoryCategories.includes(directoryCategory)
       ? directoryCategory
       : "popular";
   const browseEntries =
     activeDirectoryCategory === "popular"
-      ? popular
-      : offered
-          .filter((entry) =>
-            (entry.categories ?? []).some(
-              (c) => c.trim() === activeDirectoryCategory,
-            ),
-          )
-          .slice(0, DIRECTORY_HITS);
+      ? popular.length > 0
+        ? popular
+        : offered.slice(0, DIRECTORY_HITS)
+      : activeDirectoryCategory === "all"
+        ? offered.slice(0, DIRECTORY_HITS)
+        : offered
+            .filter((entry) =>
+              (entry.categories ?? []).some(
+                (c) => c.trim() === activeDirectoryCategory,
+              ),
+            )
+            .slice(0, DIRECTORY_HITS);
   const directoryLink = paths.brokerDirectory(provider);
   const directoryCount = directory.data?.length ?? 0;
 
@@ -761,7 +766,7 @@ function RouteComponent() {
               aria-label="Filter apps by category"
               className="m-0 mb-3 flex flex-wrap items-center gap-1.5 border-0 p-0"
             >
-              {["popular", ...directoryCategories].map((cat) => {
+              {["popular", "all", ...directoryCategories].map((cat) => {
                 const active = activeDirectoryCategory === cat;
                 return (
                   <button
@@ -776,7 +781,11 @@ function RouteComponent() {
                     onClick={() => setDirectoryCategory(cat)}
                     type="button"
                   >
-                    {cat === "popular" ? "Popular" : cat}
+                    {cat === "popular"
+                      ? "Popular"
+                      : cat === "all"
+                        ? "All"
+                        : cat}
                   </button>
                 );
               })}

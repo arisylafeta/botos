@@ -138,9 +138,29 @@ test("New skill opens the side panel in team edition and /skills/new in personal
   expect(personalLink.getAttribute("href")).toBe("/skills/new");
 });
 
-test("Capabilities and Learning routes still redirect to Skills and Memory", () => {
-  expect(CapabilitiesRoute).toBeDefined();
-  expect(CapabilitiesMemoryRoute).toBeDefined();
-  expect(CapabilitiesSkillsRoute).toBeDefined();
-  expect(LearningRoute).toBeDefined();
+function redirectOf(
+  route: { options: { beforeLoad?: unknown } },
+  input: unknown = {},
+) {
+  try {
+    (route.options.beforeLoad as (input: unknown) => void)(input);
+  } catch (thrown) {
+    return (thrown as { options?: { to?: string; search?: unknown } }).options;
+  }
+  return undefined;
+}
+
+test("Capabilities and Learning open Skills and Memory", () => {
+  expect(redirectOf(CapabilitiesRoute as never)?.to).toBe("/skills");
+  expect(redirectOf(LearningRoute as never)?.to).toBe("/skills");
+  expect(redirectOf(CapabilitiesMemoryRoute as never)?.to).toBe("/memory");
+  // The side panel's state travels with the old address.
+  expect(
+    redirectOf(CapabilitiesSkillsRoute as never, {
+      search: { edit: "weekly-report" },
+    }),
+  ).toMatchObject({
+    to: "/skills",
+    search: { edit: "weekly-report" },
+  });
 });
