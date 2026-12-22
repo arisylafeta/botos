@@ -48,3 +48,35 @@ export function answeredBy(messageId: string): string | null {
   const botId = cut > 0 ? rest.slice(0, cut) : "";
   return botId === "" ? null : botId;
 }
+
+/**
+ * What the message id of one Bot's incoming handoff request starts with, when it lands in the
+ * target Bot's direct conversation.
+ *
+ * Mirrors {@link ANSWER_ID_PREFIX}: the deterministic `bot-handoff:<fromBotId>:<runId>` id lets
+ * both Postgres idempotency checks on retry and the transcript UI distinguish an attributed
+ * handoff input bubble from a message the person typed.
+ */
+export const HANDOFF_INPUT_PREFIX = "bot-handoff:";
+
+/** The deterministic id an incoming handoff from `fromBotId` carries, unique per asking run. */
+export function handoffInputMessageId(
+  fromBotId: string,
+  runId: string,
+): string {
+  return `${HANDOFF_INPUT_PREFIX}${fromBotId}:${runId}`;
+}
+
+/**
+ * The Bot that sent this incoming handoff message, or null for every other message.
+ *
+ * Split on the LAST colon: the run id after it is a UUID (or caller run id without colons),
+ * while a Bot id is whatever the deployment named it.
+ */
+export function handedOffBy(messageId: string): string | null {
+  if (!messageId.startsWith(HANDOFF_INPUT_PREFIX)) return null;
+  const rest = messageId.slice(HANDOFF_INPUT_PREFIX.length);
+  const cut = rest.lastIndexOf(":");
+  const botId = cut > 0 ? rest.slice(0, cut) : "";
+  return botId === "" ? null : botId;
+}

@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { ConversationAllowances } from "@/components/approvals/conversation-allowances";
 import { BotWorkingStripSlot } from "@/components/channels/bot-working-strip";
@@ -19,7 +24,11 @@ import {
   recordChannelActivityMutationOptions,
   setChannelBusy,
 } from "@/lib/channels/mutations";
-import type { AgentChannel } from "@/lib/channels/queries";
+import {
+  type AgentChannel,
+  type ChannelPage,
+  channelKeys,
+} from "@/lib/channels/queries";
 import {
   type ChatFile,
   chatFilesOf,
@@ -79,6 +88,7 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
 
   const chat = useChannelChat({
     threadId: channel.threadId,
+    channelId: channel.id,
     getTurnOptions: () => {
       const pick = runModelRef.current.value;
       const resolved = pick
@@ -190,6 +200,34 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
     chat.messages.length === 0 &&
     !chat.isStreaming;
 
+  const findPeerBot = useCallback(
+    (botIdOrName: string) => {
+      const needle = botIdOrName.trim().toLowerCase();
+      const profile = agentProfiles?.find(
+        (candidate) =>
+          candidate.id.toLowerCase() === needle ||
+          candidate.name.toLowerCase() === needle,
+      );
+      if (!profile) return undefined;
+      const listCache = queryClient.getQueryData<InfiniteData<ChannelPage>>(
+        channelKeys.list(),
+      );
+      const directChannel = listCache?.pages
+        .flatMap((page) => page.channels)
+        .find(
+          (entry) =>
+            entry.agentIds.length === 1 && entry.agentIds[0] === profile.id,
+        );
+      return {
+        id: profile.id,
+        name: profile.name,
+        avatarSeed: profile.avatarSeed,
+        ...(directChannel ? { href: `/channel/${directChannel.id}` } : {}),
+      };
+    },
+    [agentProfiles, queryClient],
+  );
+
   return (
     <ConversationProvider ask={askFromComponent} threadId={channel.threadId}>
       <div
@@ -206,6 +244,7 @@ export function ChannelChat({ channel, runtimeAgentId }: ChannelChatProps) {
         <MessageList
           activeRunId={chat.activeRun?.id}
           botName={botName}
+          botOf={findPeerBot}
           botSeed={botSeed}
           computerId={runtimeAgentId}
           error={chat.error}

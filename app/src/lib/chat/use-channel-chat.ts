@@ -1,5 +1,6 @@
 import { useChat } from "@ai-sdk/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { subscribeChannelActivity } from "@/lib/channels/use-channel-events";
 import type { Attachment } from "./attachment-types";
 import {
   createBotChatTransport,
@@ -47,14 +48,20 @@ export function chatFilesOf(
 
 export type UseChannelChatOptions = {
   threadId: string;
+  /** Optional channel id used to subscribe to live `CHANNEL_ACTIVITY_TOPIC` wakeups. */
+  channelId?: string;
   getTurnOptions?: () => { modelOverride?: string; effort?: string };
   onFinish?: (lastAssistantText?: string) => void;
 };
+
+/** Coalesce rapid `CHANNEL_ACTIVITY_TOPIC` bursts so idle tabs don't thrash `refetchMessages()`. */
+const WAKEUP_COALESCE_MS = 120;
 
 /**
  * Single hook powering `ChannelChat` over `/api/chat/:threadId*`:
  * - Loads persisted `channel_messages` + `activeRun` on mount / thread switch
  * - Resumes mid-flight runs automatically via `resumeStream()` when `activeRun.status === "running"`
+ * - Wakes up idle tabs on `CHANNEL_ACTIVITY_TOPIC` (handoffs/relays) without thrashing active streams
  * - Sends user messages through AI SDK `useChat` + `DefaultChatTransport` (`tryClient`)
  * - Submits reload-safe human-wait / decision outputs (`askApproval`, `askChoice`, `askForm`,
  *   `computer_request_*`) via one-shot Postgres CAS and resumes streaming
@@ -62,6 +69,7 @@ export type UseChannelChatOptions = {
  */
 export function useChannelChat({
   threadId,
+  channelId,
   getTurnOptions,
   onFinish,
 }: UseChannelChatOptions) {
@@ -254,6 +262,42 @@ export function useChannelChat({
     chat.status === "submitted" ||
     chat.status === "streaming" ||
     activeRun?.status === "running";
+
+  const isStreamingRef = useRef(isStreaming);
+  isStreamingRef.current = isStreaming;
+
+  useEffect(() => {
+    if (!channelId) return;
+    let wakeupTimer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+
+    const unsubscribe = subscribeChannelActivity(channelId, () => {
+      // Never thrash an active stream with refetches or duplicate resumeStream calls.
+      if (isStreamingRef.current) return;
+      if (wakeupTimer !== undefined) return;
+      wakeupTimer = setTimeout(() => {
+        wakeupTimer = undefined;
+        if (disposed || isStreamingRef.current) return;
+        void (async () => {
+          const active = await refetchRef.current();
+          if (
+            disposed ||
+            isStreamingRef.current ||
+            active?.status !== "running"
+          ) {
+            return;
+          }
+          void resumeStream();
+        })();
+      }, WAKEUP_COALESCE_MS);
+    });
+
+    return () => {
+      disposed = true;
+      if (wakeupTimer !== undefined) clearTimeout(wakeupTimer);
+      unsubscribe();
+    };
+  }, [channelId, resumeStream]);
 
   const errorMessage = actionError ?? loadError ?? chat.error?.message ?? null;
 

@@ -140,6 +140,8 @@ export type HandoffDesk = {
     /** The Bot being addressed, as the model named it. */
     target: string;
     envelope: HandoffEnvelope;
+    /** Optional attachment IDs from the source conversation to copy on handoff. */
+    attachments?: string[];
   }) => Promise<HandoffOutcome>;
   /**
    * What the tool answers when the Bot it names is the one asking, or null for any other Bot.
@@ -191,6 +193,15 @@ export function createHandoffDesk(options: {
   auditStore: AuditStore;
   caps: HandoffCaps;
   /**
+   * Synchronously validates attachment IDs requested on `message_bot` (actor membership, source
+   * channel scope, and `attachedAt IS NOT NULL`) so invalid/foreign IDs fail immediately rather
+   * than returning `HANDED_OVER`.
+   */
+  validateAttachments?: (
+    scope: { actorId: string; threadId: string },
+    ids: readonly string[],
+  ) => Promise<{ ok: true; ids: string[] } | { ok: false; refusal: string }>;
+  /**
    * A hop was queued from this thread. Lets the conversation that asked say what it is waiting on
    * before the hop is picked up, which on a busy replica can be minutes. Not awaited: the Bot that
    * asked is mid-turn, and a conversation told late is worth less than a tool call kept waiting.
@@ -205,6 +216,7 @@ export function createHandoffDesk(options: {
     addressable,
     auditStore,
     caps,
+    validateAttachments,
     onOffered,
   } = options;
 
@@ -289,7 +301,7 @@ export function createHandoffDesk(options: {
         return null;
       }
     },
-    async send({ from, target, envelope }) {
+    async send({ from, target, envelope, attachments: requestedAttachments }) {
       const task = envelope.task?.trim() ?? "";
       if (!task) {
         return refuse(
@@ -427,6 +439,31 @@ export function createHandoffDesk(options: {
       }
 
       /*
+       * Validate requested attachments synchronously before queuing so foreign, unstaged, or
+       * missing attachment IDs fail immediately instead of falsely returning `HANDED_OVER`.
+       * `cloneAttachmentsToChannel` re-validates transactionally at delivery time (defense in depth).
+       */
+      let validatedAttachments: string[] = [];
+      if (requestedAttachments && requestedAttachments.length > 0) {
+        if (!validateAttachments) {
+          return refuse(
+            from,
+            target,
+            "attachments_unsupported",
+            "Nothing was sent: attachment handoffs are not configured on this deployment.",
+          );
+        }
+        const checked = await validateAttachments(
+          { actorId: from.actorId, threadId: from.threadId },
+          requestedAttachments,
+        );
+        if (!checked.ok) {
+          return refuse(from, target, "invalid_attachment", checked.refusal);
+        }
+        validatedAttachments = checked.ids;
+      }
+
+      /*
        * The key is what stops this happening twice.
        *
        * `offer` is idempotent on it, and that is the only thing between a retried delivery and a
@@ -448,12 +485,22 @@ export function createHandoffDesk(options: {
         .slice(0, 32)}:`;
       const key = `${runPrefix}${createHash("sha256")
         .update(
-          JSON.stringify([
-            found.id,
-            task,
-            envelope.constraints ?? "",
-            envelope.expecting ?? "",
-          ]),
+          JSON.stringify(
+            validatedAttachments.length > 0
+              ? [
+                  found.id,
+                  task,
+                  envelope.constraints ?? "",
+                  envelope.expecting ?? "",
+                  validatedAttachments,
+                ]
+              : [
+                  found.id,
+                  task,
+                  envelope.constraints ?? "",
+                  envelope.expecting ?? "",
+                ],
+          ),
         )
         .digest("hex")
         .slice(0, 32)}`;
@@ -499,6 +546,9 @@ export function createHandoffDesk(options: {
             ? { constraints: envelope.constraints }
             : {}),
           ...(envelope.expecting ? { expecting: envelope.expecting } : {}),
+          ...(validatedAttachments.length > 0
+            ? { attachments: validatedAttachments }
+            : {}),
         },
       });
 

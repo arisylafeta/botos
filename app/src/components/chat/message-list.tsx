@@ -1,5 +1,7 @@
+import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
 import { IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -20,6 +22,7 @@ import {
   describeToolActivity,
   isFoldableToolPart,
   summarizeToolRun,
+  type ToolBotInfo,
   type ToolPartLike,
   ToolPartRenderer,
 } from "./tool-part-renderer";
@@ -33,6 +36,8 @@ export type MessageListProps = {
   botName: string;
   botSeed: string;
   computerId?: string;
+  /** Optional lookup for peer Bots (name, avatar seed, and direct conversation link). */
+  botOf?: (botIdOrName: string) => ToolBotInfo | undefined;
   intro?: ReactNode;
   notice?: ReactNode;
   liveVoiceTurns?: ReactNode;
@@ -158,6 +163,7 @@ function AssistantParts({
   live,
   runId,
   computerId,
+  botOf,
   onSubmitToolOutput,
 }: {
   message: BotChatMessage;
@@ -165,10 +171,12 @@ function AssistantParts({
   live: boolean;
   runId?: string | null;
   computerId?: string;
+  botOf?: MessageListProps["botOf"];
   onSubmitToolOutput?: MessageListProps["onSubmitToolOutput"];
 }) {
   const renderTool = (part: ToolPart) => (
     <ToolPartRenderer
+      botOf={botOf}
       computerId={computerId}
       key={part.toolCallId}
       onSubmitToolOutput={onSubmitToolOutput}
@@ -260,6 +268,7 @@ export function MessageList({
   loading = false,
   activeRunId,
   computerId,
+  botOf,
   intro,
   notice,
   liveVoiceTurns,
@@ -328,6 +337,68 @@ export function MessageList({
           if (message.role === "user") {
             const textParts = message.parts.filter((p) => p.type === "text");
             const fileParts = message.parts.filter((p) => p.type === "file");
+            const senderBotId = handedOffBy(message.id);
+            if (senderBotId) {
+              const sender = botOf?.(senderBotId);
+              const senderName = sender?.name ?? senderBotId;
+              const senderSeed = sender?.avatarSeed ?? senderBotId;
+              return (
+                <MessageRow
+                  align="start"
+                  data-handoff-from={senderBotId}
+                  key={message.id}
+                >
+                  <MessageContent className="flex max-w-[min(100%,40rem)] flex-col items-start gap-2">
+                    <div className="w-full rounded-card border border-hairline bg-muted/35 px-3.5 py-2.5">
+                      <div
+                        className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
+                        data-slot="message-header"
+                      >
+                        <AbstractAvatar
+                          name={senderName}
+                          seed={senderSeed}
+                          size={18}
+                        />
+                        {sender?.href ? (
+                          <a
+                            className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-background"
+                            href={sender.href}
+                          >
+                            From {senderName}
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground">
+                            From {senderName}
+                          </span>
+                        )}
+                      </div>
+                      {textParts.length > 0 ? (
+                        <div className="whitespace-pre-wrap text-foreground text-sm leading-relaxed">
+                          {textParts.map((part) => part.text).join("\n")}
+                        </div>
+                      ) : null}
+                      {fileParts.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {fileParts.map((file) => (
+                            <SentFileCard
+                              compact
+                              file={{
+                                attachmentId: `${message.id}-${file.url}`,
+                                name: file.filename ?? "Attachment",
+                                url: file.url,
+                                mimeType: file.mediaType,
+                                sizeBytes: 0,
+                              }}
+                              key={`${message.id}-${file.url}`}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </MessageContent>
+                </MessageRow>
+              );
+            }
             return (
               <MessageRow align="end" key={message.id}>
                 <MessageContent className="flex flex-col items-end gap-2">
@@ -364,10 +435,44 @@ export function MessageList({
 
           if (message.role === "system") return null;
 
+          const answererBotId = answeredBy(message.id);
+          const answerer = answererBotId ? botOf?.(answererBotId) : undefined;
+          const answererName = answerer?.name ?? answererBotId ?? "";
+          const answererSeed = answerer?.avatarSeed ?? answererBotId ?? "";
+
           return (
-            <MessageRow align="start" key={message.id}>
+            <MessageRow
+              align="start"
+              {...(answererBotId ? { "data-speaker": answererBotId } : {})}
+              key={message.id}
+            >
               <MessageContent className="w-full min-w-0">
+                {answererBotId ? (
+                  <div
+                    className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
+                    data-slot="message-header"
+                  >
+                    <AbstractAvatar
+                      name={answererName}
+                      seed={answererSeed}
+                      size={20}
+                    />
+                    {answerer?.href ? (
+                      <a
+                        className="font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground/60"
+                        href={answerer.href}
+                      >
+                        Answered by {answererName}
+                      </a>
+                    ) : (
+                      <span className="font-medium text-foreground">
+                        Answered by {answererName}
+                      </span>
+                    )}
+                  </div>
+                ) : null}
                 <AssistantParts
+                  botOf={botOf}
                   computerId={computerId}
                   live={isStreaming && isLast}
                   message={message}

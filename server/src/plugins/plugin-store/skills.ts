@@ -336,7 +336,35 @@ export function skillMethods(context: StoreContext) {
         .where(
           and(eq(pluginGrants.kind, "bot"), eq(pluginGrants.agentId, agentId)),
         );
-      return rows.map((row) => row.ref);
+      const reachable = new Set(rows.map((row) => row.ref));
+      // Team mode: allow implicit reachability between non-deleted bots owned by the same user.
+      // Deployment/org-shared bots (`ownerUserId === null`) and cross-owner bots still require
+      // explicit `plugin_grants`, and org-level handoff caps / kill-switches continue to gate runs.
+      const [source] = await database
+        .select({ ownerUserId: agentProfiles.ownerUserId })
+        .from(agentProfiles)
+        .where(
+          and(
+            eq(agentProfiles.agentId, agentId),
+            isNull(agentProfiles.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (source?.ownerUserId !== null && source?.ownerUserId !== undefined) {
+        const sameOwnerRows = await database
+          .select({ id: agents.id })
+          .from(agents)
+          .innerJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+          .where(
+            and(
+              ne(agents.id, agentId),
+              eq(agentProfiles.ownerUserId, source.ownerUserId),
+              isNull(agentProfiles.deletedAt),
+            ),
+          );
+        for (const row of sameOwnerRows) reachable.add(row.id);
+      }
+      return [...reachable];
     },
   };
 }

@@ -109,6 +109,7 @@ import {
   loadAttachmentForTurn,
   markAttachmentsSent,
   markChannelAttachmentsSent,
+  validateAttachmentsForHandoff,
 } from "./channels/attachments";
 import {
   createChannelEventHub,
@@ -1481,6 +1482,8 @@ const handoffDesk = createHandoffDesk({
     actorFor(userId).catch(() => null),
   auditStore: bootAuditStore,
   caps: config.handoff,
+  validateAttachments: (scope, ids) =>
+    validateAttachmentsForHandoff(database, scope, ids),
   // The asking conversation, told it is now waiting on the Bot it asked. See `onOffered`.
   onOffered: (threadId) => channelStore.signalWork(threadId),
 });
