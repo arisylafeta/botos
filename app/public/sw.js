@@ -40,20 +40,36 @@ self.addEventListener("push", (event) => {
       ? payload.url
       : "/";
 
+  const isTest = tag === "supabots-test";
+
   event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(title, {
-        body,
-        icon,
-        badge,
-        tag,
-        renotify: true,
-        data: { url },
-      }),
-      typeof self.navigator?.setAppBadge === "function"
-        ? self.navigator.setAppBadge().catch(() => {})
-        : Promise.resolve(),
-    ]),
+    (async () => {
+      // Suppress push banners while the user is actively looking at Supabots (except explicit test pushes).
+      if (!isTest) {
+        const windows = await self.clients.matchAll({
+          type: "window",
+          includeUncontrolled: true,
+        });
+        const appInFocus = windows.some(
+          (client) => client.visibilityState === "visible" && client.focused,
+        );
+        if (appInFocus) return;
+      }
+
+      await Promise.all([
+        self.registration.showNotification(title, {
+          body,
+          icon,
+          badge,
+          tag,
+          renotify: true,
+          data: { url },
+        }),
+        typeof self.navigator?.setAppBadge === "function"
+          ? self.navigator.setAppBadge().catch(() => {})
+          : Promise.resolve(),
+      ]);
+    })(),
   );
 });
 
