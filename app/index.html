@@ -44,34 +44,40 @@
         skin = window.localStorage.getItem("openbot-skin");
         if (skin && skin !== "openbot") document.documentElement.dataset.skin = skin;
       } catch {}
-      try {
-        // The skin's own canvas and rail colors, cached by src/lib/boot-colors.ts the last time the
-        // app's CSS was up. Skin stylesheets arrive with the async app CSS, so without this a skin's
-        // shell paints the neutral fallback first. Only a cache made for this exact light/dark and
-        // skin is used: a dark cache never paints a light shell, nor one skin's colors another's.
-        const cached = JSON.parse(window.localStorage.getItem("supabots.boot-colors.v1") || "null");
-        if (
-          cached &&
-          cached.dark === dark &&
-          cached.skin === (skin || "openbot") &&
-          typeof cached.bg === "string" &&
-          typeof cached.rail === "string" &&
-          cached.bg &&
-          cached.rail
-        ) {
-          document.documentElement.style.setProperty("--boot-canvas", cached.bg);
-          document.documentElement.style.setProperty("--boot-rail", cached.rail);
-        }
-      } catch {}
+      let hasThemePack = false;
       try {
         // The active theme pack's compiled tokens (lib/themes/store.ts), so a reload never flashes
         // the default palette. The app moves this element after its own stylesheets on boot.
         const packCss = window.localStorage.getItem("botos.theme-pack.boot-css.v1");
         if (packCss) {
+          hasThemePack = true;
           const style = document.createElement("style");
           style.id = "botos-theme-pack-style";
           style.textContent = packCss;
           document.head.appendChild(style);
+        }
+      } catch {}
+      try {
+        // The skin's own canvas and rail colors, cached by src/lib/boot-colors.ts the last time the
+        // app's CSS was up. Skin stylesheets arrive with the async app CSS, so without this a skin's
+        // shell paints the neutral fallback first. Skipped when a Theme Pack is active because
+        // #botos-theme-pack-style already defines --background and --sidebar synchronously.
+        if (!hasThemePack) {
+          const cached = JSON.parse(
+            window.localStorage.getItem("supabots.boot-colors.v1") || "null",
+          );
+          if (
+            cached &&
+            cached.dark === dark &&
+            cached.skin === (skin || "openbot") &&
+            typeof cached.bg === "string" &&
+            typeof cached.rail === "string" &&
+            cached.bg &&
+            cached.rail
+          ) {
+            document.documentElement.style.setProperty("--boot-canvas", cached.bg);
+            document.documentElement.style.setProperty("--boot-rail", cached.rail);
+          }
         }
       } catch {}
       /*
