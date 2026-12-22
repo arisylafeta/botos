@@ -77,7 +77,7 @@ export function SidebarShell({
   return (
     <SidebarProvider
       className={cn(
-        "h-[var(--app-vh,100dvh)] overflow-hidden",
+        "h-[var(--app-vh,100dvh)] overflow-hidden max-md:fixed max-md:inset-x-0 max-md:top-[var(--app-vv-top,0px)]",
         SIDEBAR_GUTTER,
         className,
       )}

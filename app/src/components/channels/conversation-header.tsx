@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  */
 const HEADER_PILL_HEIGHT = "h-8 max-h-8 min-h-8";
 const HEADER_PILL_CONTENT =
-  "flex h-full min-w-0 items-center gap-2 overflow-visible [&>*:first-child]:max-h-8 [&>*:first-child]:overflow-visible";
+  "flex h-full min-w-0 items-center gap-1.5 overflow-visible [&>*:first-child]:max-h-8 [&>*:first-child]:overflow-visible";
 
 /**
  * The quiet row at the top of every conversation: who it is with on the left, its few controls on
@@ -48,7 +48,7 @@ export function ConversationHeader({
   return (
     <header
       className={cn(
-        "relative z-10 grid min-h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 md:grid-cols-[1fr_auto_1fr] md:px-4",
+        "relative z-10 grid min-h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:grid-cols-[1fr_auto_1fr] md:px-4 md:py-2",
         className,
       )}
       data-slot="conversation-header"
@@ -65,7 +65,7 @@ export function ConversationHeader({
             aria-pressed={pillPressed}
             className={cn(
               HEADER_PILL_HEIGHT,
-              "max-w-full overflow-visible pl-1! pr-3! font-medium text-sm",
+              "w-fit max-w-[min(100%,13.5rem)] justify-self-center overflow-visible pl-1! pr-2.5! font-medium text-[13px] md:max-w-[17rem]",
               onPillClick ? "group/pill" : "cursor-default",
             )}
             onClick={onPillClick}
@@ -107,7 +107,7 @@ export function ConversationHeader({
           <div
             className={cn(
               HEADER_PILL_HEIGHT,
-              "chat-glass flex min-w-0 max-w-full items-center justify-center overflow-visible rounded-full pl-1 pr-3 backdrop-blur-md",
+              "chat-glass flex w-fit min-w-0 max-w-[min(100%,13.5rem)] items-center justify-center justify-self-center overflow-visible rounded-full pl-1 pr-2.5 text-[13px] backdrop-blur-md md:max-w-[17rem]",
             )}
           >
             <span className={HEADER_PILL_CONTENT}>{children}</span>
