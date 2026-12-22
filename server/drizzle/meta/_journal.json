@@ -652,6 +652,13 @@
       "when": 1797814634739,
       "tag": "0092_chat_runs_and_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797945021041,
+      "tag": "0093_web_push_subscriptions",
+      "breakpoints": true
     }
   ]
 }

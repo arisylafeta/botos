@@ -4,6 +4,8 @@ import { desktopShell } from "@/lib/desktop/shell";
 export type Notice = {
   title: string;
   body: string;
+  /** Optional PNG icon URL (e.g. `/api/bots/:botId/avatar.png`). */
+  icon?: string;
   /** Two tabs raising the same notice show it once. */
   tag: string;
   /** An OpenBot path: `/channel/c-1`, `/bots/expenses`. */
@@ -54,6 +56,8 @@ export function showNotice(notice: Notice): void {
 function browserNotice(notice: Notice) {
   const options: NotificationOptions & { extra: { path: string } } = {
     body: notice.body,
+    badge: "/icon-192.png",
+    ...(notice.icon ? { icon: notice.icon } : {}),
     tag: notice.tag,
     extra: { path: notice.path },
   };

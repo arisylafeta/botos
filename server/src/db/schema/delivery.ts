@@ -79,6 +79,23 @@ export const pushDevices = pgTable(
   },
   (t) => [index("push_devices_owner_idx").on(t.ownerUserId)],
 );
+export const webPushSubscriptions = pgTable(
+  "web_push_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: at(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    lastError: text("last_error"),
+  },
+  (t) => [index("web_push_subscriptions_user_id_idx").on(t.userId)],
+);
 export const deliveryInbox = pgTable(
   "delivery_inbox",
   {

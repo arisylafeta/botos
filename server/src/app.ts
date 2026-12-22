@@ -12,6 +12,7 @@ import {
   createEnterpriseAdminRoutes,
   createProactiveAdminRoutes,
 } from "./admin/routes";
+import { createBotAvatarRoutes } from "./agents/avatar-png";
 import {
   authoriseAgentCall,
   parseAgentToolCallInput,
@@ -101,6 +102,7 @@ import {
   createDeliveryRoutes,
   createDeliveryWebhookRoutes,
 } from "./delivery/routes";
+import { createWebPushRoutes, type WebPushService } from "./delivery/web-push";
 import { mountDesktopConnectionFailure } from "./desktop-connection-failure";
 import { createTranscriptionProvider } from "./dictation/provider";
 import { createDictationRoutes } from "./dictation/routes";
@@ -576,6 +578,21 @@ export function createApp(
      * Workspace-level AI & Media settings (`/api/media/settings`). Absent leaves routes unmounted.
      */
     mediaSettings?: MediaSettingsStore;
+    /**
+     * Signed PNG bloub avatar endpoint (`/api/bots/:botId/avatar.png`).
+     */
+    botAvatar?: {
+      resolveAvatarSeed: (botId: string) => Promise<string | null>;
+    };
+    /**
+     * PWA Web Push config, subscription management, and test push (`/api/push/*`).
+     */
+    webPush?: {
+      service: WebPushService;
+      findFirstBot?: (
+        actor: AppVariables["actor"],
+      ) => Promise<{ id: string; name: string } | null>;
+    };
   },
   /**
    * Whether to offer help self-hosting, which also hides it from a deployment that pays for
@@ -1962,6 +1979,26 @@ export function createApp(
         requireUser,
       ),
     );
+  if (coworker?.botAvatar) {
+    app.route(
+      "/api/bots",
+      createBotAvatarRoutes({
+        secret: config.auth?.secret ?? config.keyEncryptionKey,
+        requireUser,
+        resolveAvatarSeed: coworker.botAvatar.resolveAvatarSeed,
+      }),
+    );
+  }
+  if (coworker?.webPush) {
+    app.route(
+      "/api/push",
+      createWebPushRoutes({
+        service: coworker.webPush.service,
+        requireUser,
+        findFirstBot: coworker.webPush.findFirstBot,
+      }),
+    );
+  }
   if (coworker?.lifecycle)
     app.route(
       "/api/bots",

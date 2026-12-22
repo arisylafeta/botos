@@ -520,4 +520,20 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting GET/PATCH /api/v2/organizations/{organizationId}/media-settings into api/openapi.yaml and switching app/src/lib/media/settings.ts to the generated client",
   },
+  {
+    file: "app/src/lib/notifications/push.ts",
+    what: /^\/api\/push\/(config|subscriptions|test)$/,
+    rule: "temporary",
+    why: "PWA Web Push VAPID config, subscription upsert/delete, and test send before graduating to api/openapi.yaml",
+    until:
+      "promoting /api/push/* into api/openapi.yaml and switching app/src/lib/notifications/push.ts to the generated client",
+  },
+  {
+    file: "app/src/lib/notifications/reply-notice.ts",
+    what: "/api/bots/{}/avatar.png",
+    rule: "temporary",
+    why: "per-Bot PNG avatar URL passed to Notification options for in-tab browser notices",
+    until:
+      "promoting GET /api/bots/{botId}/avatar.png into api/openapi.yaml and using the generated URL helper",
+  },
 ];

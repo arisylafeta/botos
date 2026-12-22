@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageShell } from "@/components/layout/page-shell";
 import { NativeDevices, RecentDeliveries } from "@/components/settings/devices";
 import { UpdateRoutingSection } from "@/components/settings/update-routing";
+import { WebPushSection } from "@/components/settings/web-push";
 
 export const Route = createFileRoute("/_authed/settings/notifications")({
   component: NotificationsPage,
@@ -17,6 +18,7 @@ function NotificationsPage() {
       description="Choose where you receive updates when you’re away. Set each Bot’s update frequency on its page."
       title="Notifications"
     >
+      <WebPushSection />
       <UpdateRoutingSection />
       <NativeDevices />
       <RecentDeliveries />

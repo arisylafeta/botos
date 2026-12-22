@@ -49,6 +49,16 @@ export type ChatRunnerDeps = {
   }) => Promise<ResolvedAgentExecution>;
   heartbeatIntervalMs?: number;
   generateId?: () => string;
+  /** Optional fire-and-forget hook invoked after a turn persists and finishes streaming. */
+  onTurnComplete?: (event: {
+    ctx: RunContext;
+    runId: string;
+    status: TerminalRunStatus;
+    assistantMessageId: string | null;
+    parts: ChannelMessagePart[];
+    assistantText: string;
+    error: string | null;
+  }) => void | Promise<void>;
 };
 
 export type RunChannelTurnInput = {
@@ -432,6 +442,26 @@ export async function runChannelTurn(
     throw persistError;
   } finally {
     deps.streamBus.finish(ctx.threadId, input.runId, effectiveStatus);
+  }
+
+  if (deps.onTurnComplete) {
+    const assistantText = accumulator.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .filter(Boolean)
+      .join("\n");
+    void Promise.resolve(
+      deps.onTurnComplete({
+        ctx,
+        runId: input.runId,
+        status: effectiveStatus,
+        assistantMessageId: persistedMessageId,
+        parts: accumulator.parts,
+        assistantText,
+        error: runError,
+      }),
+    ).catch(() => {
+      // Never let notification/observer hooks fail or delay a chat turn.
+    });
   }
 
   return {
