@@ -171,7 +171,7 @@ describe("Skill Marketplace HTTP routes", () => {
   test("GET /api/skills/marketplace returns catalog, packs, categories, and installedSlugs", async () => {
     const { app } = makeHarness({
       existingSkills: [
-        { slug: "morning-priority-brief", ownerUserId: "user-1" },
+        { slug: "supabase-postgres-best-practices", ownerUserId: "user-1" },
       ],
     });
 
@@ -184,9 +184,9 @@ describe("Skill Marketplace HTTP routes", () => {
       installedSlugs: string[];
     };
     expect(json.skills.length).toBe(SKILL_MARKETPLACE_SKILLS.length);
-    expect(json.packs.length).toBeGreaterThanOrEqual(4);
-    expect(json.categories.length).toBeGreaterThanOrEqual(4);
-    expect(json.installedSlugs).toEqual(["morning-priority-brief"]);
+    expect(json.packs.length).toBeGreaterThanOrEqual(3);
+    expect(json.categories.length).toBeGreaterThanOrEqual(3);
+    expect(json.installedSlugs).toEqual(["supabase-postgres-best-practices"]);
   });
 
   test("POST /api/skills/marketplace/fetch-github parses SKILL.md, runs scanner, and does NOT auto-install", async () => {
@@ -674,7 +674,7 @@ describe("browse_skill_marketplace Bot tool", () => {
     const tool = createBrowseSkillMarketplaceTool();
     expect(tool.name).toBe(BROWSE_SKILL_MARKETPLACE_TOOL);
 
-    const raw = await tool.execute({ query: "competitor" });
+    const raw = await tool.execute({ query: "indexing" });
     const parsed = JSON.parse(raw) as {
       ok: boolean;
       totalMatches: number;
@@ -685,9 +685,11 @@ describe("browse_skill_marketplace Bot tool", () => {
 
     expect(parsed.ok).toBe(true);
     expect(parsed.totalMatches).toBe(1);
-    expect(parsed.skills[0]?.slug).toBe("competitor-teardown");
-    expect(parsed.skills[0]?.githubUrl).toContain("https://github.com/");
-    expect(parsed.packs[0]?.id).toBe("research-deep-dive");
+    expect(parsed.skills[0]?.slug).toBe("supabase-postgres-best-practices");
+    expect(parsed.skills[0]?.githubUrl).toContain(
+      "https://github.com/supabase/agent-skills/tree/main/skills/",
+    );
+    expect(parsed.packs[0]?.id).toBe("supabase-stack");
     expect(parsed.installGuidance).toContain("/skills -> Marketplace");
     expect(parsed.installGuidance).toContain("web_search");
     expect(parsed.installGuidance.toLowerCase()).toContain("warn");

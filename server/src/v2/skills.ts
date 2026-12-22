@@ -181,15 +181,16 @@ function connectsWith(server: V1Server) {
 
 function mapApp(server: V1Server) {
   const source = appSource(server);
+  const toolkit = source === "directory" ? brokeredToolkit(server.url) : null;
   return {
     id: server.id,
     title: server.title,
     source,
     directoryEntryId:
       source === "catalogue"
-        ? server.id
-        : source === "directory"
-          ? brokeredToolkit(server.url)
+        ? `catalogue:${server.id}`
+        : toolkit
+          ? `directory:${toolkit}`
           : null,
     address: source === "address" ? server.url : null,
     logo: server.logo ?? null,
@@ -559,38 +560,66 @@ export function createV2SkillRoutes(deps: V2Deps) {
       "Only an admin can add an app from the directory.",
     );
     if (refused) return refused;
-    const entryId =
-      typeof body.directoryEntryId === "string" ? body.directoryEntryId : "";
+    const rawEntryId =
+      typeof body.directoryEntryId === "string"
+        ? body.directoryEntryId.trim()
+        : "";
+    if (!rawEntryId) {
+      return problem(c, 400, "A directory entry id is required.", {
+        code: "invalid_request",
+      });
+    }
     const plugins = await readPlugins(c);
     if (!plugins.ok) return plugins.response;
     if (!plugins.data) return appsUnconfigured(c);
-    const inCatalogue = (plugins.data.catalogue ?? []).some(
-      (entry) => entry.key === entryId,
-    );
-    const res = inCatalogue
-      ? await delegateV1Json<{ server?: V1Server }>(
-          c,
-          deps,
-          "/api/plugins/servers",
-          {
-            method: "POST",
-            body: {
-              key: entryId,
-              ...(body.instanceHost !== undefined
-                ? { instanceHost: body.instanceHost }
-                : {}),
-              ...(body.credentialId !== undefined
-                ? { credentialId: body.credentialId }
-                : {}),
+
+    let target: "catalogue" | "directory";
+    let entryId: string;
+    if (rawEntryId.startsWith("catalogue:")) {
+      target = "catalogue";
+      entryId = rawEntryId.slice("catalogue:".length).trim();
+    } else if (rawEntryId.startsWith("directory:")) {
+      target = "directory";
+      entryId = rawEntryId.slice("directory:".length).trim();
+    } else {
+      entryId = rawEntryId;
+      const inCatalogue = (plugins.data.catalogue ?? []).some(
+        (entry) => entry.key === entryId,
+      );
+      target = inCatalogue ? "catalogue" : "directory";
+    }
+
+    if (!entryId) {
+      return problem(c, 400, "A directory entry id is required.", {
+        code: "invalid_request",
+      });
+    }
+
+    const res =
+      target === "catalogue"
+        ? await delegateV1Json<{ server?: V1Server }>(
+            c,
+            deps,
+            "/api/plugins/servers",
+            {
+              method: "POST",
+              body: {
+                key: entryId,
+                ...(body.instanceHost !== undefined
+                  ? { instanceHost: body.instanceHost }
+                  : {}),
+                ...(body.credentialId !== undefined
+                  ? { credentialId: body.credentialId }
+                  : {}),
+              },
             },
-          },
-        )
-      : await delegateV1Json<{ server?: V1Server }>(
-          c,
-          deps,
-          "/api/plugins/composio/apps",
-          { method: "POST", body: { slug: entryId } },
-        );
+          )
+        : await delegateV1Json<{ server?: V1Server }>(
+            c,
+            deps,
+            "/api/plugins/composio/apps",
+            { method: "POST", body: { slug: entryId } },
+          );
     if (!res.ok) return res.response;
     return answerApp(c, res.data?.server?.id ?? entryId, 201, res.data?.server);
   });
@@ -621,7 +650,7 @@ export function createV2SkillRoutes(deps: V2Deps) {
         : (plugins.data?.catalogue ?? [])
             .filter((entry) => matches(entry.title, entry.summary))
             .map((entry) => ({
-              id: entry.key,
+              id: `catalogue:${entry.key}`,
               source: "catalogue" as const,
               title: entry.title,
               summary: entry.summary,
@@ -654,7 +683,7 @@ export function createV2SkillRoutes(deps: V2Deps) {
         );
         directory = (res.data?.apps ?? [])
           .map((app) => ({
-            id: app.slug,
+            id: `directory:${app.slug}`,
             source: "directory" as const,
             title: app.name,
             summary: app.description ?? "",

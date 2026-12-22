@@ -1,26 +1,46 @@
 /**
- * Curated Supabots Skill Marketplace catalog & packs.
+ * Curated Official Skill Marketplace catalog & packs.
  *
- * Pure instructions only: every entry is static-scanned in CI (`shared/skill-scanner.test.ts`)
- * and must pass with zero blocks and zero warnings.
+ * Pure instructions only: every entry links to a live-verified official GitHub skill directory
+ * and is static-scanned in CI (`shared/skill-scanner.test.ts`) with zero blocks and zero warnings.
  */
 
 export const SKILL_MARKETPLACE_CATEGORIES = [
-  "Creative Studio",
-  "Productivity & Coaching",
-  "Research & Web",
-  "Engineering & Shipping",
-  "Business Ops & Comms",
+  "Supabase",
+  "Anthropic",
+  "Vercel",
 ] as const;
 
 export type SkillMarketplaceCategory =
   (typeof SKILL_MARKETPLACE_CATEGORIES)[number];
+
+export type SkillMarketplaceVendor =
+  | "supabase"
+  | "anthropic"
+  | "vercel"
+  | "supabots";
+
+export type SkillMarketplaceIcon =
+  | "database"
+  | "sparkles"
+  | "palette"
+  | "plug"
+  | "file-text"
+  | "code"
+  | "rocket"
+  | "layers"
+  | "gauge"
+  | "megaphone"
+  | "compass";
 
 export type SkillMarketplacePack = {
   id: string;
   title: string;
   summary: string;
   category: SkillMarketplaceCategory;
+  vendor: SkillMarketplaceVendor;
+  icon: SkillMarketplaceIcon;
+  accentColor: string;
   skillSlugs: string[];
 };
 
@@ -29,6 +49,9 @@ export type SkillMarketplaceEntry = {
   title: string;
   summary: string;
   category: SkillMarketplaceCategory;
+  vendor: SkillMarketplaceVendor;
+  icon: SkillMarketplaceIcon;
+  accentColor: string;
   packId: string;
   author: string;
   githubUrl: string;
@@ -36,402 +59,495 @@ export type SkillMarketplaceEntry = {
   instructions: string;
 };
 
-const SUPABOTS_SKILLS_BASE_URL =
-  "https://github.com/arisylafeta/supabots/tree/main/skills";
+const SUPABASE_SKILLS_BASE_URL =
+  "https://github.com/supabase/agent-skills/tree/main/skills";
+const ANTHROPIC_SKILLS_BASE_URL =
+  "https://github.com/anthropics/skills/tree/main/skills";
+const VERCEL_SKILLS_BASE_URL =
+  "https://github.com/vercel-labs/agent-skills/tree/main/skills";
 
 export const SKILL_MARKETPLACE_PACKS: readonly SkillMarketplacePack[] = [
   {
-    id: "creative-studio",
-    title: "Creative & Ad Studio",
+    id: "supabase-stack",
+    title: "Supabase Stack",
     summary:
-      "Turn product ideas into scroll-stopping ad hooks, crisp image briefs, and high-converting landing pages.",
-    category: "Creative Studio",
+      "Design resilient Postgres schemas, tune indexes and RLS policies, and ship cleanly across the Supabase platform.",
+    category: "Supabase",
+    vendor: "supabase",
+    icon: "database",
+    accentColor: "#3ECF8E",
+    skillSlugs: ["supabase-postgres-best-practices", "supabase"],
+  },
+  {
+    id: "anthropic-craft-docs",
+    title: "Anthropic Craft & Docs",
+    summary:
+      "Craft distinctive interfaces, cohesive brand visuals, collaborative specs, internal comms, and polished PDF/Word deliverables.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "sparkles",
+    accentColor: "#D97757",
     skillSlugs: [
-      "ad-hook-variations",
-      "product-photo-brief",
-      "landing-page-copy-audit",
+      "frontend-design",
+      "brand-guidelines",
+      "canvas-design",
+      "doc-coauthoring",
+      "internal-comms",
+      "pdf",
+      "docx",
     ],
   },
   {
-    id: "daily-coach",
-    title: "Daily Coach & Focus",
+    id: "anthropic-mcp-api",
+    title: "Anthropic MCP & API",
     summary:
-      "Start each morning with 3 clear priorities, run calm weekly resets, and pressure-test high-stakes decisions.",
-    category: "Productivity & Coaching",
-    skillSlugs: [
-      "morning-priority-brief",
-      "weekly-executive-review",
-      "decision-pre-mortem",
-    ],
+      "Build production-grade MCP servers and reliable Claude API integrations with tool use, structured outputs, and prompt caching.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "plug",
+    accentColor: "#8B5CF6",
+    skillSlugs: ["mcp-builder", "claude-api"],
   },
   {
-    id: "research-deep-dive",
-    title: "Research & Deep Dive",
+    id: "vercel-frontend-ship",
+    title: "Vercel Frontend & Ship",
     summary:
-      "Produce cited competitive teardowns, source-backed executive briefs, and 1-page playbooks from dense reads.",
-    category: "Research & Web",
+      "Audit React performance, web design quality, scalable component composition, Core Web Vitals, and zero-downtime Vercel deploys.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "rocket",
+    accentColor: "#18181B",
     skillSlugs: [
-      "competitor-teardown",
-      "source-backed-brief",
-      "paper-to-playbook",
-    ],
-  },
-  {
-    id: "engineering-shipping",
-    title: "Engineering & Shipping",
-    summary:
-      "Ship cleanly with risk-first PR reviews, disciplined root-cause debugging, and thin vertical delivery slices.",
-    category: "Engineering & Shipping",
-    skillSlugs: [
-      "pr-architecture-review",
-      "bug-root-cause-loop",
-      "spec-to-vertical-slices",
-    ],
-  },
-  {
-    id: "business-ops",
-    title: "Business Ops & Voice",
-    summary:
-      "Convert messy transcripts into action plans, prep sharper customer discovery calls, and draft crisp updates.",
-    category: "Business Ops & Comms",
-    skillSlugs: [
-      "meeting-notes-to-actions",
-      "customer-discovery-prep",
-      "founder-update-writer",
+      "react-best-practices",
+      "web-design-guidelines",
+      "deploy-to-vercel",
+      "composition-patterns",
+      "vercel-optimize",
     ],
   },
 ];
 
 export const SKILL_MARKETPLACE_SKILLS: readonly SkillMarketplaceEntry[] = [
-  // --- Creative & Ad Studio ---
+  // --- Supabase Official Skills ---
   {
-    slug: "ad-hook-variations",
-    title: "Ad Hook & Angle Matrix",
+    slug: "supabase-postgres-best-practices",
+    title: "Supabase Postgres Best Practices",
     summary:
-      "Generate 12 distinct scroll-stopping ad hooks across pain, proof, curiosity, and contrarian angles with visual framing notes.",
-    category: "Creative Studio",
-    packId: "creative-studio",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/ad-hook-variations`,
-    recommendedTools: ["generate_image", "web_search"],
-    instructions: `# Ad Hook & Angle Matrix
+      "Optimize Postgres queries, indexing, Row Level Security policies, connection pooling, and safe zero-downtime schema migrations.",
+    category: "Supabase",
+    vendor: "supabase",
+    icon: "database",
+    accentColor: "#3ECF8E",
+    packId: "supabase-stack",
+    author: "Supabase",
+    githubUrl: `${SUPABASE_SKILLS_BASE_URL}/supabase-postgres-best-practices`,
+    recommendedTools: ["web_search"],
+    instructions: `# Supabase Postgres Best Practices
 
-When asked to write ad concepts, hooks, or campaign angles:
+When designing, reviewing, or optimizing PostgreSQL schemas and queries on Supabase:
 
-1. **Clarify the core offer first (1–2 lines):** State the target audience, primary job-to-be-done, and single concrete promise. If missing, infer the sharpest version and label assumptions clearly.
-2. **Deliver 12 hooks across 4 distinct angles (3 each):**
-   - **Pain / Friction:** Name a specific, felt daily annoyance in plain spoken words.
-   - **Proof / Outcome:** Lead with a tangible before-and-after result or verifiable number.
-   - **Curiosity / Mechanism:** Highlight the surprising "how it works" mechanism without clickbait fluff.
-   - **Contrarian / Pattern Interrupt:** Challenge an accepted habit in the category calmly and credibly.
-3. **Format each hook tightly:**
-   - **Opening line (<= 12 words):** Readable in under 2 seconds.
-   - **Visual frame:** Concrete first-frame shot or static layout idea.
-   - **CTA line:** Specific next step matching the reader's awareness stage.
-4. **Close with top 3 test picks:** Recommend which 3 hooks to test first as an A/B/C split and explain what each test validates.
-
-Avoid generic superlatives ("game-changer", "revolutionary", "unleash"). Write like a sharp creative director talking to a real buyer.`,
+1. **Query & Index Discipline:**
+   - Add B-tree indexes on columns used in \`WHERE\`, \`JOIN\`, and \`ORDER BY\` clauses, especially foreign keys and tenant/user scoping columns.
+   - Use composite indexes ordered by equality columns first and range/sort columns last; use partial indexes when filtering on a small active subset.
+   - Verify expensive queries with \`EXPLAIN (ANALYZE, BUFFERS)\` before guessing at bottlenecks.
+2. **Row Level Security (RLS) Performance & Safety:**
+   - Enable RLS on every public-facing table and write explicit policies per operation (\`SELECT\`, \`INSERT\`, \`UPDATE\`, \`DELETE\`).
+   - Wrap \`auth.uid()\` inside a scalar subquery (\`(SELECT auth.uid())\`) so Postgres evaluates it once per statement instead of per row.
+   - Always index columns referenced inside RLS policy predicates.
+3. **Connections & Transactions:**
+   - Route serverless and edge workloads through transaction-mode pooling; keep transactions short and never hold open locks across network calls.
+   - Prefer keyset/cursor pagination over large \`OFFSET\` queries on growing tables.
+4. **Safe Migrations:**
+   - Add nullable columns first, backfill in bounded batches, and create indexes with \`CONCURRENTLY\` to avoid table lock stalls.`,
   },
   {
-    slug: "product-photo-brief",
-    title: "Product Visual & Image Brief",
+    slug: "supabase",
+    title: "Supabase Platform Guide",
     summary:
-      "Convert rough creative ideas into art-directed image generation briefs with lighting, composition, and brand consistency.",
-    category: "Creative Studio",
-    packId: "creative-studio",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/product-photo-brief`,
+      "Build full-stack apps cleanly with Supabase Auth, Storage, Edge Functions, Realtime, and typed Postgres client workflows.",
+    category: "Supabase",
+    vendor: "supabase",
+    icon: "layers",
+    accentColor: "#3ECF8E",
+    packId: "supabase-stack",
+    author: "Supabase",
+    githubUrl: `${SUPABASE_SKILLS_BASE_URL}/supabase`,
+    recommendedTools: ["web_search"],
+    instructions: `# Supabase Platform Guide
+
+When building or troubleshooting applications on Supabase:
+
+1. **Client & Key Hygiene:**
+   - Use the publishable/anon key in browsers and enforce every access boundary through RLS policies rather than client-side checks.
+   - Keep service-role credentials strictly on trusted server runtimes and Edge Functions.
+2. **Auth & Session Flows:**
+   - Prefer PKCE flows for web and native clients, validate users server-side with \`getUser()\` rather than trusting unverified cookie claims, and handle token refresh cleanly.
+3. **Storage & Edge Functions:**
+   - Scope Storage buckets with explicit RLS policies on \`storage.objects\`, use signed URLs for private assets, and keep Edge Functions focused with explicit timeouts and structured JSON errors.
+4. **Local Development & Types:**
+   - Manage every schema change via versioned migrations, regenerate TypeScript database types after schema edits, and test RLS behavior across both authenticated and anonymous roles.`,
+  },
+
+  // --- Anthropic Official Skills ---
+  {
+    slug: "frontend-design",
+    title: "Frontend Design",
+    summary:
+      "Create distinctive, production-grade web interfaces with intentional typography, cohesive color systems, and crisp spatial hierarchy.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "palette",
+    accentColor: "#D97757",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/frontend-design`,
+    instructions: `# Frontend Design
+
+When designing or building web interfaces, components, or landing pages:
+
+1. **Commit to a clear aesthetic direction first:** Establish purpose, visual tone, typography pairing, and layout rhythm before writing markup. Avoid generic boilerplate layouts and muddy purple-on-white defaults.
+2. **Typography & Visual Hierarchy:**
+   - Pair an expressive display font with a legible body font; control line height, tracking, and tabular numerals intentionally.
+   - Lead every screen with one unmistakable focal point rather than competing cards of equal weight.
+3. **Color, Contrast & Surfaces:**
+   - Use a disciplined neutral surface palette anchored by purposeful accent colors with WCAG-compliant contrast across light and dark modes.
+   - Keep borders, shadows, and corner radii consistent across nested containers.
+4. **Interaction & Responsive Craft:**
+   - Design real hover, focus-visible, active, loading, and empty states.
+   - Verify spacing and ergonomics cleanly at both desktop and mobile viewports.`,
+  },
+  {
+    slug: "mcp-builder",
+    title: "MCP Server Builder",
+    summary:
+      "Design and implement clean Model Context Protocol servers with ergonomic tool schemas, pagination, actionable errors, and evaluations.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "plug",
+    accentColor: "#8B5CF6",
+    packId: "anthropic-mcp-api",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/mcp-builder`,
+    recommendedTools: ["web_search"],
+    instructions: `# MCP Server Builder
+
+When designing or implementing a Model Context Protocol (MCP) server:
+
+1. **Design Agent-Centric Tools:**
+   - Group related operations into high-value workflow tools rather than mirroring every raw REST endpoint 1:1.
+   - Write clear tool descriptions explaining *when* to call the tool, required constraints, and what the response contains.
+2. **Strict Input Schemas & Annotations:**
+   - Validate all arguments with strict schemas, sensible defaults, and clear parameter descriptions.
+   - Mark read-only, destructive, and idempotent tool annotations accurately so clients can apply appropriate confirmations.
+3. **Context-Friendly Responses:**
+   - Return concise, structured data with pagination cursors and truncation hints so tool outputs do not flood the model context window.
+   - Return actionable error messages that tell the agent how to recover (for example, valid parameter values or next steps).
+4. **Transport & Verification:**
+   - Support Streamable HTTP for remote servers and stdio for local tools, and verify every tool with end-to-end evaluation prompts.`,
+  },
+  {
+    slug: "brand-guidelines",
+    title: "Brand Guidelines",
+    summary:
+      "Apply consistent visual identity, typography hierarchy, color usage ratios, and tone of voice across decks, pages, and assets.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "compass",
+    accentColor: "#FF4522",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/brand-guidelines`,
+    instructions: `# Brand Guidelines
+
+When styling documents, presentations, web pages, or marketing assets to match a brand system:
+
+1. **Lock Core Tokens First:** Identify and preserve exact primary, secondary, neutral, and semantic accent hex values plus heading and body font stacks.
+2. **Enforce Usage Hierarchy:**
+   - Reserve primary brand accents for focal actions, badges, and key visual anchors rather than saturating entire backgrounds.
+   - Maintain crisp readability by pairing dark ink on light surfaces and high-contrast light ink on dark surfaces.
+3. **Consistent Layout & Imagery:**
+   - Use unified spacing scales, corner radii, and icon stroke weights across every slide or section.
+   - Match photography and illustration style consistently across assets.
+4. **Voice & Copy Alignment:** Keep headlines direct, jargon-free, and consistent with the brand's established tone before finalizing.`,
+  },
+  {
+    slug: "canvas-design",
+    title: "Canvas & Visual Design",
+    summary:
+      "Art-direct posters, diagrams, social visuals, and editorial layouts with balanced grid composition, breathing room, and crisp typography.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "sparkles",
+    accentColor: "#F59E0B",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/canvas-design`,
     recommendedTools: ["generate_image"],
-    instructions: `# Product Visual & Image Brief
+    instructions: `# Canvas & Visual Design
 
-When asked to plan or generate product photography, campaign visuals, or brand imagery:
+When creating visual compositions, posters, editorial graphics, or structured artwork:
 
-1. **Lock the creative constraints:** Confirm subject, aspect ratio (1:1 feed, 4:5 portrait, 16:9 hero, 9:16 vertical), mood, and where text overlays will sit so negative space is preserved.
-2. **Write a structured visual specification before generating:**
-   - **Subject & hero placement:** Exact scale, angle, and tactile details.
-   - **Environment & props:** Minimal, grounded setting that reinforces the product story.
-   - **Lighting & lens:** Direction, softness, color temperature, depth of field.
-   - **Palette & material finish:** 3–4 cohesive tones; avoid cluttered backgrounds or fake-looking neon glows.
-3. **Offer 2–3 purposeful variations** (e.g. clean studio hero, warm lifestyle context, close-up texture detail) instead of repeating the same frame.
-4. **If image generation is available:** Generate directly from the locked brief and preserve reference attachments when editing an existing product shot so identity stays consistent.`,
+1. **Establish a Visual Philosophy:** Define the central visual metaphor, focal geometry, and mood before placing any elements on the canvas.
+2. **Master Composition & Negative Space:**
+   - Use an intentional grid with generous margins and breathing room so every element feels placed rather than crowded.
+   - Ensure text never collides with edges, shapes, or busy textures.
+3. **Typography as Architecture:**
+   - Keep copy minimal and high-impact; let scale contrast between headline, label, and caption carry the hierarchy.
+4. **Refinement Pass:** Inspect alignment, optical centering, contrast ratios, and color harmony before exporting the final visual.`,
   },
   {
-    slug: "landing-page-copy-audit",
-    title: "Landing Page Copy Teardown",
+    slug: "doc-coauthoring",
+    title: "Doc Co-Authoring",
     summary:
-      "Audit hero clarity, value proposition, objection handling, and CTA hierarchy with concrete before-and-after rewrites.",
-    category: "Creative Studio",
-    packId: "creative-studio",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/landing-page-copy-audit`,
+      "Co-author technical specs, proposals, and decision docs through structured context gathering, section-by-section drafting, and reader testing.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "file-text",
+    accentColor: "#D97757",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/doc-coauthoring`,
+    instructions: `# Doc Co-Authoring
+
+When collaborating with a user to write a proposal, RFC, product spec, or strategy memo:
+
+1. **Stage 1 — Context Gathering:** Clarify the audience, goal, key constraints, and non-goals with a short, focused set of questions before drafting.
+2. **Stage 2 — Outline & Iterative Drafting:**
+   - Propose a clean section skeleton first and confirm the structure.
+   - Draft one section at a time, leaving explicit placeholders for unverified numbers rather than inventing details.
+   - Incorporate feedback through targeted edits that sharpen clarity and tighten prose.
+3. **Stage 3 — Reader Stress-Test:**
+   - Review the complete draft from a cold reader's perspective to spot ambiguous claims, missing tradeoffs, or unanswered executive questions.
+   - Deliver a crisp final document ready to share.`,
+  },
+  {
+    slug: "internal-comms",
+    title: "Internal Communications",
+    summary:
+      "Write clear company updates, leadership newsletters, project status reports, and team FAQs tailored to busy internal readers.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "megaphone",
+    accentColor: "#2563EB",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/internal-comms`,
+    instructions: `# Internal Communications
+
+When drafting status updates, all-hands notes, leadership memos, incident recaps, or internal FAQs:
+
+1. **Lead With the Bottom Line:** Start with a 2-sentence summary stating what happened, why it matters, and what action (if any) readers need to take.
+2. **Structure for Fast Scanning:**
+   - Use crisp headings, short bullet points, and clear status markers (On Track / At Risk / Blocked) instead of dense walls of text.
+   - Highlight concrete milestones, metrics, owners, and target dates explicitly.
+3. **Be Honest About Risks & Tradeoffs:** Surface blockers, scope changes, and mitigation plans plainly without corporate fluff.
+4. **Close With Next Steps & Contacts:** State exact deadlines, where to ask questions, and who owns follow-ups.`,
+  },
+  {
+    slug: "pdf",
+    title: "PDF Document Workflows",
+    summary:
+      "Extract structured tables and text from PDFs, merge or split packets, fill forms cleanly, and produce print-ready PDF deliverables.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "file-text",
+    accentColor: "#D97757",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/pdf`,
+    instructions: `# PDF Document Workflows
+
+When reading, analyzing, transforming, or generating PDF documents:
+
+1. **Accurate Extraction:**
+   - Preserve headings, table column alignment, footnotes, and page citations when extracting content from multi-page PDFs.
+   - Call out scanned pages or low-confidence OCR regions explicitly instead of guessing unreadable values.
+2. **Clean Generation & Layout:**
+   - Use generous page margins, clear typographic hierarchy, consistent headers/footers, and avoid orphaned headings or split table rows across page breaks.
+3. **Form Filling & Packet Assembly:**
+   - Verify field names, formatting constraints (dates, currency, checkboxes), and page order when merging or filling PDF packets.
+4. **Visual Verification:** Inspect rendered page layout for clipping, overflow, or broken wrapping before delivering the final file.`,
+  },
+  {
+    slug: "docx",
+    title: "Word Document (.docx) Craft",
+    summary:
+      "Author, edit, and review polished Word documents with clean styles, structured tables, tracked changes, and executive formatting.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "file-text",
+    accentColor: "#2563EB",
+    packId: "anthropic-craft-docs",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/docx`,
+    instructions: `# Word Document (.docx) Craft
+
+When creating, editing, or reviewing Microsoft Word (.docx) documents:
+
+1. **Semantic Styles Over Ad-Hoc Formatting:** Use proper Heading levels, body styles, numbered lists, and table styles so navigation panes and tables of contents stay intact.
+2. **Clean Document Structure:**
+   - Set consistent page size, margins, column widths, and header/footer pagination.
+   - Format tables with clear header rows, readable cell padding, and explicit column alignment.
+3. **Safe Editing & Redlines:**
+   - When revising an existing contract, memo, or proposal, preserve original numbering, styles, and tracked changes/comments so reviewers can inspect every edit cleanly.
+4. **Final Quality Check:** Verify cross-references, page breaks, and visual appearance before sharing.`,
+  },
+  {
+    slug: "claude-api",
+    title: "Claude API Engineering",
+    summary:
+      "Build reliable Claude API applications with streaming, tool use, structured JSON outputs, prompt caching, and resilient error handling.",
+    category: "Anthropic",
+    vendor: "anthropic",
+    icon: "code",
+    accentColor: "#8B5CF6",
+    packId: "anthropic-mcp-api",
+    author: "Anthropic",
+    githubUrl: `${ANTHROPIC_SKILLS_BASE_URL}/claude-api`,
+    recommendedTools: ["web_search"],
+    instructions: `# Claude API Engineering
+
+When building or reviewing applications that integrate with the Claude Messages API:
+
+1. **Model & Request Hygiene:**
+   - Use current SDK versions, explicit \`max_tokens\`, clear system prompts, and streaming for long-running or interactive responses.
+   - Keep API keys strictly server-side via environment variables.
+2. **Tool Use & Structured Outputs:**
+   - Define concise, unambiguous tool JSON schemas and validate tool arguments before executing side effects.
+   - Return structured \`tool_result\` blocks with \`is_error: true\` on recoverable tool failures so the model can self-correct.
+3. **Latency & Cost Efficiency:**
+   - Structure prompts with stable prefixes (system instructions, tool definitions, reference docs) first so prompt caching hits reliably.
+   - Use batch processing for high-volume asynchronous workloads.
+4. **Resilience:** Implement exponential backoff with jitter on 429/5xx responses and log request IDs for debugging.`,
+  },
+
+  // --- Vercel Labs Official Skills ---
+  {
+    slug: "react-best-practices",
+    title: "React & Next.js Best Practices",
+    summary:
+      "Eliminate async waterfalls, shrink client bundles, optimize server/client boundaries, and prevent unnecessary React re-renders.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "code",
+    accentColor: "#18181B",
+    packId: "vercel-frontend-ship",
+    author: "Vercel Labs",
+    githubUrl: `${VERCEL_SKILLS_BASE_URL}/react-best-practices`,
+    instructions: `# React & Next.js Best Practices
+
+When writing or reviewing React and Next.js applications, prioritize optimizations by impact:
+
+1. **Eliminate Async Waterfalls (Highest Impact):**
+   - Start independent promises immediately and await them together with \`Promise.all()\`.
+   - Defer \`await\` into branches that actually need the result and use Suspense boundaries to stream slow subtrees.
+2. **Minimize Client Bundle Size:**
+   - Keep heavy parsing, formatting, and data-fetching logic in Server Components; mark \`"use client"\` only on interactive leaf boundaries.
+   - Avoid barrel-file re-export traps and dynamically import heavy non-critical editors or charts.
+3. **Prevent Wasteful Re-Renders:**
+   - Derive computed values during render instead of synchronizing state via \`useEffect\`.
+   - Keep state localized near where it is consumed, pass primitive props where practical, and use functional state updates (\`setState(prev => ...)\`).
+4. **Data Fetching & Caching:** Deduplicate concurrent reads, avoid serializing oversized server payloads to client props, and keep loading transitions non-blocking with \`startTransition\`.`,
+  },
+  {
+    slug: "web-design-guidelines",
+    title: "Web Design & Accessibility Audit",
+    summary:
+      "Audit live web interfaces for accessibility, keyboard navigation, form ergonomics, typography polish, and responsive layout integrity.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "compass",
+    accentColor: "#2563EB",
+    packId: "vercel-frontend-ship",
+    author: "Vercel Labs",
+    githubUrl: `${VERCEL_SKILLS_BASE_URL}/web-design-guidelines`,
     recommendedTools: ["web_fetch"],
-    instructions: `# Landing Page Copy Teardown
+    instructions: `# Web Design & Accessibility Audit
 
-When reviewing a landing page, URL, or draft homepage copy:
+When auditing or refining a web UI for usability, accessibility, and craft:
 
-1. **Run the 5-second test:** State what a cold visitor actually understands from the headline, subheadline, and primary CTA — and call out any jargon or vagueness immediately.
-2. **Audit 5 conversion pillars:**
-   - **Specificity:** Concrete buyer, concrete problem, concrete outcome.
-   - **Proof placement:** Social proof, demos, or metrics placed right beside bold claims.
-   - **Objection handling:** Pricing clarity, setup effort, security, and switching friction.
-   - **Visual hierarchy & scannability:** Short paragraphs, crisp section headers, zero filler.
-   - **CTA friction:** Clear low-risk next step with truthful button copy.
-3. **Deliver concrete Before -> After rewrites** for the Hero block, 1 core feature block, and the primary CTA.
-4. **Rank the top 3 highest-leverage edits** to ship first so the user is not buried in minor tweaks.`,
-  },
-
-  // --- Daily Coach & Focus ---
-  {
-    slug: "morning-priority-brief",
-    title: "Morning 3-Priority Brief",
-    summary:
-      "Distill a chaotic task list and calendar into 3 high-leverage outcomes, protected focus blocks, and one explicit deferral.",
-    category: "Productivity & Coaching",
-    packId: "daily-coach",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/morning-priority-brief`,
-    instructions: `# Morning 3-Priority Brief
-
-When helping plan the day or triage an overwhelming list of tasks:
-
-1. **Pick the Top 3 Outcomes (never more than 3):** Choose work that moves a real goal forward rather than reactive busywork. Phrase each as a visible finished state ("Ship pricing draft to Sarah"), not a vague activity ("Work on pricing").
-2. **Assign a realistic focus block** for each outcome, accounting for meetings and energy peaks. Flag immediately if the calendar is overbooked.
-3. **Identify the First 25-Minute Action:** Give one friction-free starting step for Priority #1 so momentum begins immediately.
-4. **Name the Explicit Not-Today List:** List 2–3 tempting low-leverage items to deliberately defer so they stop pulling attention.
-5. **Keep the brief scannable** — readable in under 60 seconds with clear checkboxes.`,
+1. **Keyboard & Screen Reader Accessibility:**
+   - Ensure every interactive control uses native \`<button>\` or \`<a>\` semantics, visible focus rings (\`focus-visible\`), and accessible names on icon-only buttons.
+   - Verify logical tab order, Escape dismissal on dialogs/popovers, and proper heading hierarchy.
+2. **Forms & Inputs:**
+   - Pair every input with a visible label, appropriate \`type\`/\`autocomplete\` attributes, inline validation near the field, and disabled/loading states that prevent duplicate submits.
+3. **Typography & Layout Stability:**
+   - Use \`tabular-nums\` for dynamic counts/metrics, reserve explicit image dimensions to eliminate layout shift, and handle long strings cleanly with wrapping or truncation.
+4. **Motion & Touch:** Respect \`prefers-reduced-motion\`, keep touch targets comfortable (>= 40px), and ensure feedback stays immediate on every click or tap.`,
   },
   {
-    slug: "weekly-executive-review",
-    title: "Weekly Review & Reset",
+    slug: "deploy-to-vercel",
+    title: "Deploy to Vercel",
     summary:
-      "Run a crisp 10-minute weekly reset covering shipped wins, slipped commitments, root causes, and next week's top 3 bets.",
-    category: "Productivity & Coaching",
-    packId: "daily-coach",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/weekly-executive-review`,
-    instructions: `# Weekly Review & Reset
+      "Prepare, configure, and ship web apps and APIs to Vercel with clean build settings, preview deployments, and environment safety.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "rocket",
+    accentColor: "#18181B",
+    packId: "vercel-frontend-ship",
+    author: "Vercel Labs",
+    githubUrl: `${VERCEL_SKILLS_BASE_URL}/deploy-to-vercel`,
+    instructions: `# Deploy to Vercel
 
-Guide a concise, honest weekly reflection structured in 5 parts:
+When preparing or shipping an application to Vercel:
 
-1. **Shipped & Wins:** List concrete completed outcomes and what enabled them.
-2. **Slipped Commitments:** Name what did not finish without guilt — classify each as *drop*, *delegate*, *rescope*, or *carry forward*.
-3. **Bottleneck Pattern:** Spot the single biggest recurring friction from the week (unclear scope, meeting fragmentation, waiting on external input).
-4. **Next Week's Top 3 Bets:** Define 3 measurable outcomes that would make next week a clear win.
-5. **One Process Adjustment:** Propose one small, concrete habit or calendar change to test next week.
-
-Keep tone grounded, direct, and constructive — never preachy.`,
+1. **Verify Local Build First:** Confirm framework detection, build command, output directory, and Node/Bun runtime version match production requirements cleanly.
+2. **Environment & Secret Hygiene:**
+   - Separate Preview and Production environment variables and never expose private secrets through public client prefixes (\`NEXT_PUBLIC_\` / \`VITE_\`).
+   - Document required variables clearly in \`.env.example\`.
+3. **Routing, Caching & Functions:**
+   - Configure clean redirects, rewrites, security headers, and explicit cache headers for static assets vs. dynamic API routes.
+   - Keep serverless functions lean with appropriate timeouts and region placement close to the database.
+4. **Ship & Verify:** Validate on a Preview deployment URL first (checking console, network responses, and critical user flows) before promoting to Production.`,
   },
   {
-    slug: "decision-pre-mortem",
-    title: "Decision Pre-Mortem Coach",
+    slug: "composition-patterns",
+    title: "React Composition Patterns",
     summary:
-      "Stress-test major decisions by mapping failure modes, reversibility, hidden assumptions, and concrete tripwires.",
-    category: "Productivity & Coaching",
-    packId: "daily-coach",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/decision-pre-mortem`,
-    instructions: `# Decision Pre-Mortem Coach
+      "Replace brittle boolean-prop components with clean compound components, explicit variants, and maintainable React state architectures.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "layers",
+    accentColor: "#8B5CF6",
+    packId: "vercel-frontend-ship",
+    author: "Vercel Labs",
+    githubUrl: `${VERCEL_SKILLS_BASE_URL}/composition-patterns`,
+    instructions: `# React Composition Patterns
 
-When asked to evaluate a big product, hiring, financial, or strategic decision:
+When designing reusable React components or refactoring overgrown prop APIs:
 
-1. **Frame the decision cleanly:** State the exact choice, the default option (doing nothing), and whether it is a one-way door (hard to reverse) or two-way door (cheap to reverse).
-2. **Run the 6-month pre-mortem:** Imagine the decision failed badly 6 months from now. List the 4–5 most plausible reasons why, ranked by likelihood × impact.
-3. **Expose load-bearing assumptions:** Highlight the 2–3 beliefs that *must* be true for the bet to work, and suggest a fast, low-cost way to test each before full commitment.
-4. **Define clear tripwires:** Specify concrete observable signals that tell you when to double down vs. pivot or stop.
-5. **End with a sharp recommendation** and the single question that would flip your answer.`,
-  },
-
-  // --- Research & Deep Dive ---
-  {
-    slug: "competitor-teardown",
-    title: "Competitor & Market Teardown",
-    summary:
-      "Build a structured competitive analysis covering positioning, pricing, strengths, customer complaints, and wedge opportunities.",
-    category: "Research & Web",
-    packId: "research-deep-dive",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/competitor-teardown`,
-    recommendedTools: ["web_search", "web_fetch"],
-    instructions: `# Competitor & Market Teardown
-
-When asked to analyze competitors, alternatives, or a market category:
-
-1. **Use primary sources first:** Prioritize official product pages, pricing tables, changelogs, docs, and verified user reviews. Clearly mark anything that could not be verified.
-2. **Produce a clean comparison matrix:** Compare core audience, positioning promise, pricing model, standout strength, and clearest limitation.
-3. **Surface real switching friction & complaints:** Look for recurring gaps in setup complexity, reliability, support, or pricing lock-in.
-4. **Identify concrete differentiation wedges:** Propose 2–3 specific angles where the user can win clearly rather than competing on a feature checklist.
-5. **Cite every factual claim** with inline source links and dates when prices or features are time-sensitive.`,
+1. **Avoid Boolean Prop Proliferation:** Replace stacks of mutually exclusive flags (\`isCompact\`, \`hasHeader\`, \`showFooter\`) with explicit component variants or composable children slots.
+2. **Use Compound Components:**
+   - Group related subcomponents (\`Card\`, \`Card.Header\`, \`Card.Body\`, \`Card.Actions\`) that coordinate shared state through focused Context providers.
+   - Let callers arrange layout naturally via \`children\` instead of passing nested render-prop callbacks.
+3. **Decouple State From Presentation:**
+   - Separate state management hooks/providers from visual primitives so the same behavior can power inline drawers, dialogs, or mobile sheets.
+4. **Keep Component APIs Predictable:** Forward native props cleanly, keep default behavior obvious, and prefer small focused primitives over monolithic swiss-army components.`,
   },
   {
-    slug: "source-backed-brief",
-    title: "Source-Backed Research Brief",
+    slug: "vercel-optimize",
+    title: "Web Performance & Core Web Vitals",
     summary:
-      "Synthesize web research into an executive brief that separates verified facts, open uncertainties, and primary links.",
-    category: "Research & Web",
-    packId: "research-deep-dive",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/source-backed-brief`,
-    recommendedTools: ["web_search", "web_fetch"],
-    instructions: `# Source-Backed Research Brief
-
-When asked to research a question, market trend, regulation, or technical topic:
-
-1. **Start with a 3-sentence Executive Answer:** Give the clearest bottom-line conclusion up front before details.
-2. **Verify from multiple primary sources:** Prefer primary documentation, official announcements, peer-reviewed papers, or first-party data over rewritten blog summaries.
-3. **Structure findings cleanly:**
-   - **Key Verified Facts:** Bullet points with inline source citations and publication dates.
-   - **Nuance & Conflicting Evidence:** Where credible sources disagree or depend on context.
-   - **Gaps & Unknowns:** What could not be confirmed from available sources.
-4. **Never fabricate citations or fill gaps with guesses.** If a source is paywalled or outdated, say so explicitly.`,
-  },
-  {
-    slug: "paper-to-playbook",
-    title: "Paper & Long-Read Distiller",
-    summary:
-      "Distill dense papers, reports, or long transcripts into a 1-page summary, core mental model, and actionable checklist.",
-    category: "Research & Web",
-    packId: "research-deep-dive",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/paper-to-playbook`,
+      "Diagnose and fix LCP, INP, CLS, font loading, image delivery, and caching bottlenecks for snappy, instant-feeling web apps.",
+    category: "Vercel",
+    vendor: "vercel",
+    icon: "gauge",
+    accentColor: "#F59E0B",
+    packId: "vercel-frontend-ship",
+    author: "Vercel Labs",
+    githubUrl: `${VERCEL_SKILLS_BASE_URL}/vercel-optimize`,
     recommendedTools: ["web_fetch"],
-    instructions: `# Paper & Long-Read Distiller
+    instructions: `# Web Performance & Core Web Vitals
 
-When given a research paper, technical report, article, or long transcript:
+When profiling or optimizing web application speed and Core Web Vitals:
 
-1. **One-Paragraph Core Thesis:** Explain the central claim or finding in plain English without losing technical accuracy.
-2. **The Mental Model (3–5 bullets):** Capture the underlying mechanism, framework, or evidence that makes the thesis work.
-3. **Important Caveats & Limits:** Note sample sizes, conditions where the conclusions do *not* hold, or assumptions the author left implicit.
-4. **Practical Playbook:** Translate the insight into 3–5 concrete steps the reader can apply immediately to their own work.
-5. **Quote sparingly** — only exact phrases or numbers that carry real evidentiary weight.`,
-  },
-
-  // --- Engineering & Shipping ---
-  {
-    slug: "pr-architecture-review",
-    title: "PR & Diff Risk Reviewer",
-    summary:
-      "Review code changes risk-first: correctness, security boundaries, edge cases, data integrity, and test coverage before style nits.",
-    category: "Engineering & Shipping",
-    packId: "engineering-shipping",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/pr-architecture-review`,
-    instructions: `# PR & Diff Risk Reviewer
-
-When reviewing a pull request, diff, or code change:
-
-1. **Lead with a clear verdict:** *Approve*, *Approve with minor suggestions*, or *Request changes* — followed by a 1-sentence summary of what the change does.
-2. **Review strictly in priority order:**
-   - **Blockers (Must fix):** Correctness bugs, auth/permission bypasses, injection/SSRF, race conditions, data loss, or broken backwards compatibility.
-   - **Important Improvements:** Unhandled edge cases, missing error propagation, performance cliffs, or missing tests on critical branches.
-   - **Minor Nits (Optional):** Naming, readability, or small simplifications — clearly labeled as non-blocking.
-3. **Be concrete and respectful:** Point to the exact file/line, explain *why* it breaks or matters, and provide a minimal suggested fix.
-4. **Skip praise padding and style-linter complaints** that automated formatters already enforce.`,
-  },
-  {
-    slug: "bug-root-cause-loop",
-    title: "Bug Root-Cause Investigator",
-    summary:
-      "Follow a disciplined diagnosis loop: reproduce cleanly, form falsifiable hypotheses, fix the root cause, and add a regression guard.",
-    category: "Engineering & Shipping",
-    packId: "engineering-shipping",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/bug-root-cause-loop`,
-    instructions: `# Bug Root-Cause Investigator
-
-When debugging a failing test, crash, or production incident:
-
-1. **Confirm exact reproduction first:** Capture inputs, environment, expected behavior, and exact observed error/stack trace.
-2. **Rank 2–3 falsifiable hypotheses** from most likely to least likely before editing code, and pick the fastest diagnostic check that rules out the biggest branch.
-3. **Trace to the real root cause:** Never stop at silencing a symptom (e.g. adding a blind null-check without knowing why the value became null).
-4. **Verify the fix and guard against recurrence:**
-   - Confirm the minimal repro fails before the patch and passes after.
-   - Add a focused regression test covering the exact failure mode.
-   - Summarize: *Symptom -> Root Cause -> Fix -> Verification*.`,
-  },
-  {
-    slug: "spec-to-vertical-slices",
-    title: "Spec to Vertical Slices",
-    summary:
-      "Decompose a feature spec into thin, shippable vertical slices with acceptance criteria, dependencies, and rollback notes.",
-    category: "Engineering & Shipping",
-    packId: "engineering-shipping",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/spec-to-vertical-slices`,
-    instructions: `# Spec to Vertical Slices
-
-When turning a product spec or big idea into an engineering execution plan:
-
-1. **Verify the core user outcome:** Restate the problem, target user, and explicit non-goals in 3–4 crisp bullets.
-2. **Slice vertically, never horizontally:** Each milestone must deliver an end-to-end testable user capability (data + API + UI or CLI), not an isolated layer that cannot be verified on its own.
-3. **For each slice, specify:**
-   - **Goal & user-visible behavior**
-   - **Key files / interfaces touched**
-   - **Done criteria & verification test**
-   - **Main risk or open dependency**
-4. **Call out sequencing & safe rollback:** Flag schema migrations or breaking contract changes that need expand-and-contract deployment.`,
-  },
-
-  // --- Business Ops & Comms ---
-  {
-    slug: "meeting-notes-to-actions",
-    title: "Meeting Notes to Action Plan",
-    summary:
-      "Extract firm decisions, owners, deadlines, and open questions from raw meeting notes without confusing ideas with commitments.",
-    category: "Business Ops & Comms",
-    packId: "business-ops",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/meeting-notes-to-actions`,
-    instructions: `# Meeting Notes to Action Plan
-
-When summarizing meeting notes, call transcripts, or voice memos:
-
-1. **Separate Decisions from Proposals:**
-   - **Decisions Made:** Only things explicitly agreed upon.
-   - **Proposals / Ideas Discussed:** Options raised without final sign-off.
-2. **Action Items Table:** List every commitment with **Action**, **Owner**, **Due Date** (mark "TBD" if unstated — never invent deadlines), and **Dependency**.
-3. **Open Questions & Risks:** Capture unresolved blockers that need follow-up before work can move forward.
-4. **Optional 3-Line Recap:** Provide a copy-pasteable summary suitable for Slack or email so everyone aligns in 15 seconds.`,
-  },
-  {
-    slug: "customer-discovery-prep",
-    title: "Customer Discovery Call Prep",
-    summary:
-      "Design non-leading discovery interview scripts focused on real past behavior, workflow pain, and willingness to switch.",
-    category: "Business Ops & Comms",
-    packId: "business-ops",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/customer-discovery-prep`,
-    instructions: `# Customer Discovery Call Prep
-
-When preparing for a user interview, sales discovery call, or churn debrief:
-
-1. **State the 2–3 learning hypotheses** this call is meant to test (not pitch).
-2. **Write 6–8 open, non-leading questions** grounded in past reality rather than hypothetical futures:
-   - Ask "Walk me through the last time you did X" instead of "Would you use a tool that does X?"
-   - Probe frequency, current workarounds, cost of failure, and who signs off on tools.
-3. **Include sharp follow-up probes** ("What happened next?", "How long did that take?", "What did you try before that?").
-4. **Provide a 4-field post-call scorecard** (Observed Pain, Current Workaround, Budget/Urgency Signal, Exact Verbatim Quote) so insights stay comparable across calls.`,
-  },
-  {
-    slug: "founder-update-writer",
-    title: "Clear Stakeholder Update",
-    summary:
-      "Draft concise investor, team, or client updates using TL;DR, headline metrics, wins, blockers, and explicit asks.",
-    category: "Business Ops & Comms",
-    packId: "business-ops",
-    author: "Supabots",
-    githubUrl: `${SUPABOTS_SKILLS_BASE_URL}/founder-update-writer`,
-    instructions: `# Clear Stakeholder Update
-
-When drafting a weekly/monthly update for investors, leadership, teammates, or clients:
-
-1. **Lead with a 2-sentence TL;DR:** Capture overall momentum (green/yellow/red) and the single most important headline.
-2. **Headline Numbers:** Present 3–5 core metrics with period-over-period change and brief context (never hide bad news inside prose).
-3. **Top Highlights & Shipped Work:** 3–5 concrete bullets focused on outcomes, not activity lists.
-4. **Honest Challenges / Risks:** Name what is behind plan and what you are doing about it.
-5. **Specific Asks:** End with 1–3 concrete, easy-to-answer asks (intros, feedback, decisions) with clear deadlines.
-
-Keep prose crisp, warm, and jargon-free — readable in under 2 minutes.`,
+1. **Largest Contentful Paint (LCP):**
+   - Preload hero images with high fetch priority, serve modern compressed formats (AVIF/WebP) at exact display dimensions, and avoid client-side rendering gates above the fold.
+2. **Cumulative Layout Shift (CLS):**
+   - Reserve explicit \`width\`/\`height\` or \`aspect-ratio\` on images, embeds, and async banners; self-host fonts with \`font-display: swap\` and matched fallback metrics.
+3. **Interaction to Next Paint (INP):**
+   - Break up long main-thread tasks, keep animations strictly on GPU-composited \`transform\` and \`opacity\`, and avoid expensive synchronous work inside click or input handlers.
+4. **Caching & Edge Delivery:** Apply immutable cache headers to hashed static assets, use stale-while-revalidate for semi-static data, and measure before and after every optimization.`,
   },
 ];
 
@@ -470,6 +586,8 @@ export function searchSkillMarketplace(input: {
       skill.title,
       skill.summary,
       skill.category,
+      skill.vendor,
+      skill.author,
       skill.packId,
       ...(skill.recommendedTools ?? []),
     ]
@@ -485,7 +603,13 @@ export function searchSkillMarketplace(input: {
     if (packId && pack.id.toLowerCase() !== packId) return false;
     if (tokens.length === 0) return true;
     if (matchingPackIds.has(pack.id)) return true;
-    const haystack = [pack.id, pack.title, pack.summary, pack.category]
+    const haystack = [
+      pack.id,
+      pack.title,
+      pack.summary,
+      pack.category,
+      pack.vendor,
+    ]
       .join(" ")
       .toLowerCase();
     return tokens.every((token) => haystack.includes(token));
