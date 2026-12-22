@@ -4,9 +4,13 @@ import {
   IconAlertCircle,
   IconArrowForwardUp,
   IconCheck,
+  IconFileText,
   IconKey,
   IconLock,
+  IconSearch,
   IconTerminal2,
+  IconTool,
+  IconWorld,
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
@@ -462,6 +466,48 @@ function ComputerHumanWaitCard({
   );
 }
 
+function formatToolDetail(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  }
+  return trimmed;
+}
+
+function iconForTool(toolName: string) {
+  const lower = toolName.toLowerCase();
+  if (
+    lower.startsWith("computer_") ||
+    lower.includes("command") ||
+    lower.includes("shell")
+  ) {
+    return <IconTerminal2 aria-hidden className="size-3.5" stroke={1.75} />;
+  }
+  if (lower.includes("search")) {
+    return <IconSearch aria-hidden className="size-3.5" stroke={1.75} />;
+  }
+  if (
+    lower.includes("web") ||
+    lower.includes("fetch") ||
+    lower.includes("browse") ||
+    lower.includes("page") ||
+    lower.includes("url")
+  ) {
+    return <IconWorld aria-hidden className="size-3.5" stroke={1.75} />;
+  }
+  if (
+    lower.includes("file") ||
+    lower.includes("read") ||
+    lower.includes("write") ||
+    lower.includes("doc")
+  ) {
+    return <IconFileText aria-hidden className="size-3.5" stroke={1.75} />;
+  }
+  return <IconTool aria-hidden className="size-3.5" stroke={1.75} />;
+}
+
 /**
  * Pure, stateless renderer mapping typed AI SDK `tool-<name>` parts to:
  * - 9 Native Gallery components (plus `showAreaChart`, `showProgressChart`, `showRecordCard`)
@@ -757,10 +803,10 @@ export function ToolPartRenderer({
     );
   }
 
-  // Standard server-side computer tools & generic tools -> clean ToolLine disclosure.
+  // Standard server-side computer tools & generic tools -> clean columnar ToolLine disclosure.
   const detail = failed
     ? part.errorText
-    : (toolInputDetail(input) ?? undefined);
+    : formatToolDetail(toolInputDetail(input));
   const formattedOutput = stringifyResult(part.output);
   const hasDetailBody =
     Object.keys(input).length > 0 || Boolean(formattedOutput);
@@ -769,11 +815,7 @@ export function ToolPartRenderer({
     <ToolLine
       detail={detail}
       failed={failed}
-      icon={
-        toolName.startsWith("computer_") ? (
-          <IconTerminal2 aria-hidden className="size-3.5" />
-        ) : undefined
-      }
+      icon={iconForTool(toolName)}
       label={toolDisplayLabel(toolName, running)}
       running={running}
     >

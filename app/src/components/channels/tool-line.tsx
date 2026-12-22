@@ -97,24 +97,31 @@ export function ToolLine({
   const text = (
     <span
       className={cn(
-        "inline-flex min-w-0 max-w-full items-center gap-1.5 text-sm",
+        "flex min-w-0 flex-1 items-center gap-2 text-[12.5px] leading-5",
         tone,
         saysWhy && "flex-wrap",
       )}
     >
-      {icon ? <span className="shrink-0 self-center">{icon}</span> : null}
+      {icon ? (
+        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground/75 transition-colors duration-fast ease-out group-hover/step:text-foreground">
+          {icon}
+        </span>
+      ) : null}
       {/*
        * Free to shrink, so a long label (a folded run's "Read 1 file, searched for 2 patterns and
-       * listed 1 directory") wraps in a phone-width column instead of running past it. The detail
-       * shrinks a hundred times faster, but even a hundred times faster still took a few pixels from
-       * the label, enough to break "Asked you" over two lines beside a long question. So a label of a
-       * few words never shrinks at all, and only a long one is left free to wrap.
+       * listed 1 directory") wraps in a phone-width column instead of running past it. Short labels
+       * hold a clean columnar minimum width beside a detail so stacked trace rows align vertically.
        */}
       <span
         className={cn(
           label.length <= SHORT_LABEL
             ? "shrink-0 whitespace-nowrap"
             : "min-w-0",
+          label.length <= SHORT_LABEL &&
+            detail &&
+            !saysWhy &&
+            "sm:min-w-[5.75rem]",
+          !refused && !failed && "font-medium text-foreground/85",
           // The words shimmer while the step runs; the icon beside them keeps its own colour.
           running && "tool-line-running",
         )}
@@ -134,7 +141,9 @@ export function ToolLine({
       {detail ? (
         <span
           className={
-            saysWhy ? "min-w-0 break-words" : "min-w-0 shrink-[100] truncate"
+            saysWhy
+              ? "min-w-0 break-words"
+              : "min-w-0 shrink-[100] truncate font-mono text-[12px] text-muted-foreground"
           }
         >
           {detail}
@@ -143,24 +152,24 @@ export function ToolLine({
     </span>
   );
 
-  if (!children) return <div className="my-1.5">{text}</div>;
+  if (!children) {
+    return (
+      <div className="my-0.5 flex min-w-0 items-center py-0.5">{text}</div>
+    );
+  }
 
   return (
-    <details className="tool-line my-1.5 min-w-0">
+    <details className="tool-line group/step my-0.5 min-w-0">
       {/*
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
-       * of this component's React state.
+       * of this component's React state. Bubble-free minimal columnar row: quiet hover tint, hover-
+       * revealed chevron (always visible on touch devices & while open), 40px touch floor on phone.
        */}
-      {/*
-       * A chip, the same card glass as the tool cards: the kinds, the words, and a chevron after them
-       * that turns as it opens, all on one centre line (QA B-notes-1725 #4: a loose 10px triangle
-       * before an icon stack sat off the text's line). 32px tall, 44px of hit area on a phone.
-       */}
-      <summary className="flex min-h-8 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border border-hairline bg-(--glass-card-fill) py-1 pr-2.5 pl-1.5 shadow-glass-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+      <summary className="-ml-2 flex min-h-7 w-[calc(100%+0.5rem)] cursor-pointer list-none items-center gap-2 rounded-[7px] px-2 py-1 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover/70 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-10 [&::-webkit-details-marker]:hidden">
         {text}
         <IconChevronRight
           aria-hidden
-          className="tool-line-chevron size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast ease-out motion-reduce:transition-none"
+          className="tool-line-chevron ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/step:opacity-90 group-focus-visible/step:opacity-90 group-open/step:opacity-90 motion-reduce:transition-none [@media(hover:none)]:opacity-65"
           stroke={2}
         />
       </summary>
@@ -169,7 +178,7 @@ export function ToolLine({
        * server wrote for a model, so its `#` is a section marker rather than a page title.
        */}
       <div
-        className={`liquid-inset mt-2 rounded-[8px] px-3 py-2 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
+        className={`tool-line-body liquid-inset mt-1 mb-1.5 rounded-[8px] px-3 py-2 text-xs ${bare ? "" : "max-h-80 overflow-auto"} [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_h4]:text-xs [&_h1]:font-medium [&_h2]:font-medium [&_h3]:font-medium`}
       >
         {children}
       </div>

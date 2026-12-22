@@ -1,6 +1,13 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
 import { IconChevronRight } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useEffect, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
@@ -110,7 +117,7 @@ function segmentParts(parts: readonly ChatPart[]): Segment[] {
   return segments;
 }
 
-/** A finished run of background tool calls: one quiet line that opens onto each call. */
+/** A finished run of background tool calls: one quiet trigger with a smooth 2px columnar trace rail. */
 function ToolRunDisclosure({
   parts,
   renderTool,
@@ -118,20 +125,53 @@ function ToolRunDisclosure({
   parts: readonly ToolPart[];
   renderTool: (part: ToolPart) => ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
+
   return (
-    <details className="group/tools my-1 min-w-0" data-slot="tool-run">
-      <summary className="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full text-[13px] text-muted-foreground leading-5 outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden">
+    <div
+      className="my-1.5 min-w-0"
+      data-open={open || undefined}
+      data-slot="tool-run"
+    >
+      <button
+        aria-controls={contentId}
+        aria-expanded={open}
+        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full py-0.5 font-medium text-[13px] text-muted-foreground leading-5 outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+        onClick={() => setOpen((prev) => !prev)}
+        type="button"
+      >
         <span className="truncate">{summarizeToolRun(parts)}</span>
         <IconChevronRight
           aria-hidden
-          className="size-3.5 shrink-0 transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none"
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground/80 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
           stroke={2}
         />
-      </summary>
-      <div className="mt-1 flex flex-col border-border/60 border-l pl-3">
-        {parts.map(renderTool)}
+      </button>
+      <div
+        aria-hidden={!open || undefined}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+        id={contentId}
+        inert={!open || undefined}
+      >
+        <div className="overflow-hidden">
+          <div
+            className={cn(
+              "mt-1.5 mb-1 ml-1.5 flex flex-col gap-0.5 border-foreground/20 border-l-2 pl-3.5 dark:border-white/22",
+              open && "tool-trace-rail",
+            )}
+          >
+            {parts.map(renderTool)}
+          </div>
+        </div>
       </div>
-    </details>
+    </div>
   );
 }
 
@@ -142,20 +182,52 @@ function ReasoningPart({
   text: string;
   streaming: boolean;
 }) {
+  const [open, setOpen] = useState(false);
+  const contentId = useId();
   if (!text.trim()) return null;
   return (
-    <details className="my-1.5 min-w-0">
-      <summary className="cursor-pointer list-none text-muted-foreground text-xs hover:text-foreground [&::-webkit-details-marker]:hidden">
+    <div
+      className="my-1.5 min-w-0"
+      data-open={open || undefined}
+      data-slot="reasoning"
+    >
+      <button
+        aria-controls={contentId}
+        aria-expanded={open}
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full py-0.5 font-medium text-[12.5px] text-muted-foreground leading-5 outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+        onClick={() => setOpen((prev) => !prev)}
+        type="button"
+      >
         {streaming ? (
           <span className="tool-line-running">Thinking…</span>
         ) : (
-          "Thought process"
+          <span>Thought process</span>
         )}
-      </summary>
-      <div className="liquid-inset mt-1.5 whitespace-pre-wrap rounded-[8px] px-3 py-2 text-muted-foreground text-xs leading-relaxed">
-        {text}
+        <IconChevronRight
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground/80 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+          stroke={2}
+        />
+      </button>
+      <div
+        aria-hidden={!open || undefined}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+        id={contentId}
+        inert={!open || undefined}
+      >
+        <div className="overflow-hidden">
+          <div className="mt-1.5 mb-1 ml-1.5 whitespace-pre-wrap border-foreground/20 border-l-2 py-0.5 pl-3.5 text-muted-foreground text-xs leading-relaxed dark:border-white/22">
+            {text}
+          </div>
+        </div>
       </div>
-    </details>
+    </div>
   );
 }
 
