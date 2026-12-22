@@ -1,3 +1,4 @@
+import { scanSkillContent } from "@openbot/shared/skill-scanner";
 import { currentEdition } from "../../edition";
 import { PluginRefusedError } from "../store";
 import type { PluginRouteContext } from "./context";
@@ -113,6 +114,23 @@ export function mountSkillRoutes({
      */
     const forEverybody =
       body.global === true && currentEdition() !== "personal";
+
+    const scan = scanSkillContent(
+      `${body.title.trim()}\n${body.summary ?? ""}\n${body.instructions.trim()}`,
+    );
+    if (scan.status === "blocked") {
+      const reasons = scan.findings
+        .filter((finding) => finding.severity === "block")
+        .map((finding) => finding.message)
+        .join(" ");
+      return context.json(
+        {
+          error: `Skill blocked by security scanner. ${reasons}`.trim(),
+          scan,
+        },
+        400,
+      );
+    }
 
     try {
       await store.installSkill({

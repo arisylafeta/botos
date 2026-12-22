@@ -536,4 +536,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting GET /api/bots/{botId}/avatar.png into api/openapi.yaml and using the generated URL helper",
   },
+  {
+    file: "app/src/lib/skills/marketplace.ts",
+    what: /^\/api\/skills\/marketplace(\/(fetch-github|install))?$/,
+    rule: "temporary",
+    why: "SKL-1 Skill Marketplace catalog read, SSRF-guarded GitHub SKILL.md preview, and 1-click install with Bot grants before OpenAPI v2 promotion",
+    until:
+      "promoting /api/skills/marketplace* into api/openapi.yaml and switching app/src/lib/skills/marketplace.ts to the generated client",
+  },
 ];

@@ -620,6 +620,10 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     done: "Checked available tools",
   },
   save_skill: { running: "Proposing a skill", done: "Proposed a skill" },
+  browse_skill_marketplace: {
+    running: "Browsing skill marketplace",
+    done: "Browsed skill marketplace",
+  },
 
   /*
    * Drawing a generated interface in the conversation. The runtime offers it, not an OpenBot
