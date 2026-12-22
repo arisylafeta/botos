@@ -6,7 +6,43 @@ const STORAGE_KEY = "botos.sidebar.sections.v1";
 export interface SidebarSection {
   id: string;
   name: string;
+  /**
+   * The items filed here: a conversation's id, or `bot:<agentId>` for a Bot (see `botItemKey`). A
+   * Bot is filed by its own key, so it stays filed before and after its first conversation exists.
+   */
   channelIds: string[];
+}
+
+/** The MIME type a sidebar row carries while it is dragged between sections. */
+export const SIDEBAR_ITEM_MIME = "application/x-supabots-sidebar-item";
+
+/** The section key a Bot is filed under, whether or not it has a conversation yet. */
+export function botItemKey(agentId: string): string {
+  return `bot:${agentId}`;
+}
+
+/**
+ * `sections` with `itemKey` moved into `sectionId`, appended at its end, or out of every section
+ * when `sectionId` is null. `aliases` are other keys the same item may be filed under (a Bot's
+ * conversation id from before Bots were filed by their own key) and are removed everywhere.
+ */
+export function withItemInSection(
+  sections: readonly SidebarSection[],
+  itemKey: string,
+  sectionId: string | null,
+  aliases: readonly string[] = [],
+): SidebarSection[] {
+  const drop = new Set([itemKey, ...aliases]);
+  return sections.map((section) => {
+    const kept = section.channelIds.filter((id) => !drop.has(id));
+    return {
+      ...section,
+      channelIds:
+        sectionId !== null && section.id === sectionId
+          ? [...kept, itemKey]
+          : kept,
+    };
+  });
 }
 
 /**
@@ -211,30 +247,36 @@ export function useSidebarSections() {
   }, []);
 
   const assignChannelToSection = useCallback(
-    (channelId: string, sectionId: string | null) => {
+    (
+      itemKey: string,
+      sectionId: string | null,
+      aliases: readonly string[] = [],
+    ) => {
       const current = readState();
-      const nextSections = current.sections.map((section) => {
-        const withoutChannel = section.channelIds.filter(
-          (id) => id !== channelId,
-        );
-        if (sectionId !== null && section.id === sectionId) {
-          return {
-            ...section,
-            channelIds: [...withoutChannel, channelId],
-          };
-        }
-        return {
-          ...section,
-          channelIds: withoutChannel,
-        };
-      });
       writeState({
         ...current,
-        sections: nextSections,
+        sections: withItemInSection(
+          current.sections,
+          itemKey,
+          sectionId,
+          aliases,
+        ),
       });
     },
     [],
   );
+
+  /** Opens a section that is collapsed, and leaves an open one as it is. */
+  const expandSection = useCallback((key: string) => {
+    const current = readState();
+    if (!(current.collapsed[key] ?? key === "hidden")) {
+      return;
+    }
+    writeState({
+      ...current,
+      collapsed: { ...current.collapsed, [key]: false },
+    });
+  }, []);
 
   const setFilter = useCallback((filter: SidebarFilter) => {
     writeState({ ...readState(), filter });
@@ -248,6 +290,7 @@ export function useSidebarSections() {
     createSection,
     deleteSection,
     toggleSectionCollapsed,
+    expandSection,
     assignChannelToSection,
   };
 }

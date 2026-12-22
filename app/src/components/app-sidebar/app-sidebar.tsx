@@ -89,6 +89,8 @@ import {
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
 import {
+  botItemKey,
+  SIDEBAR_ITEM_MIME,
   type SidebarFilter,
   type SidebarSection,
   useSidebarSections,
@@ -270,16 +272,47 @@ export function botRoster(
   return [...talked, ...untalked];
 }
 
-function ChannelSectionMenu({
-  channelId,
+/**
+ * Starts dragging a sidebar row: carries its section key under our own MIME type, so only the
+ * sidebar's sections take the drop, and shows the whole row under the pointer.
+ */
+function startRowDrag(
+  event: React.DragEvent<HTMLElement>,
+  itemKey: string,
+): void {
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData(SIDEBAR_ITEM_MIME, itemKey);
+  event.dataTransfer.setData("text/plain", itemKey);
+  const rect = event.currentTarget.getBoundingClientRect();
+  event.dataTransfer.setDragImage(
+    event.currentTarget,
+    event.clientX - rect.left,
+    event.clientY - rect.top,
+  );
+}
+
+/** Whether a drag carries a sidebar row, as opposed to a file, a link or text from elsewhere. */
+function isSidebarItemDrag(event: React.DragEvent<HTMLElement>): boolean {
+  return Array.from(event.dataTransfer.types).includes(SIDEBAR_ITEM_MIME);
+}
+
+/**
+ * The hover folder on a roster row: file it in a custom section or take it out of one. The label
+ * sits in a `DropdownMenuGroup`, because Base UI's `Menu.GroupLabel` throws (error #31) outside one.
+ */
+export function ChannelSectionMenu({
+  itemKey,
   currentSectionId,
   sections,
   onAssign,
+  unfileLabel = "Move to Bots",
 }: {
-  channelId: string;
+  itemKey: string;
   currentSectionId: string | null;
   sections: SidebarSection[];
-  onAssign: (channelId: string, sectionId: string | null) => void;
+  onAssign: (itemKey: string, sectionId: string | null) => void;
+  /** What taking the row out of its section is called: where it goes back to. */
+  unfileLabel?: string;
 }) {
   if (sections.length === 0) {
     return null;
@@ -309,31 +342,85 @@ function ChannelSectionMenu({
         side="right"
         sideOffset={6}
       >
-        <DropdownMenuLabel>Move to section</DropdownMenuLabel>
-        {sections.map((section) => {
-          const isCurrent = currentSectionId === section.id;
-          return (
-            <DropdownMenuItem
-              key={section.id}
-              onClick={() => onAssign(channelId, isCurrent ? null : section.id)}
-            >
-              <span className="min-w-0 flex-1 truncate">{section.name}</span>
-              {isCurrent ? (
-                <IconCheck className="size-3.5 shrink-0" stroke={2} />
-              ) : null}
-            </DropdownMenuItem>
-          );
-        })}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Move to section</DropdownMenuLabel>
+          {sections.map((section) => {
+            const isCurrent = currentSectionId === section.id;
+            return (
+              <DropdownMenuItem
+                key={section.id}
+                onClick={() => onAssign(itemKey, isCurrent ? null : section.id)}
+              >
+                <span className="min-w-0 flex-1 truncate">{section.name}</span>
+                {isCurrent ? (
+                  <IconCheck className="size-3.5 shrink-0" stroke={2} />
+                ) : null}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuGroup>
         {currentSectionId !== null ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onAssign(channelId, null)}>
-              Move to All
-            </DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => onAssign(itemKey, null)}>
+                {unfileLabel}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** How a roster row is filed: its section key, where it is now, and how to move it. */
+type RowFiling = {
+  itemKey: string;
+  currentSectionId: string | null;
+  sections: SidebarSection[];
+  onAssign: (itemKey: string, sectionId: string | null) => void;
+  unfileLabel: string;
+};
+
+/**
+ * The draggable shell every fileable roster row sits in, with the hover folder over it. Without
+ * `filing` it is a plain wrapper: search results, Pinned and Hidden rows are not moved by hand.
+ */
+function FileableRow({
+  filing,
+  children,
+}: {
+  filing?: RowFiling;
+  children: React.ReactNode;
+}) {
+  const [dragging, setDragging] = useState(false);
+  if (!filing) {
+    return <div className="group/row relative">{children}</div>;
+  }
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: dragging is a pointer shortcut; the folder menu is the keyboard path.
+    <div
+      className={cn(
+        "group/row relative cursor-grab transition-opacity duration-fast ease-out active:cursor-grabbing",
+        dragging && "opacity-50",
+      )}
+      draggable
+      onDragEnd={() => setDragging(false)}
+      onDragStart={(event) => {
+        startRowDrag(event, filing.itemKey);
+        setDragging(true);
+      }}
+    >
+      {children}
+      <ChannelSectionMenu
+        currentSectionId={filing.currentSectionId}
+        itemKey={filing.itemKey}
+        onAssign={filing.onAssign}
+        sections={filing.sections}
+        unfileLabel={filing.unfileLabel}
+      />
+    </div>
   );
 }
 
@@ -348,9 +435,7 @@ function ChannelRow({
   channel,
   animateOrder,
   emphasis,
-  sections,
-  currentSectionId,
-  onAssignSection,
+  filing,
   botName,
 }: {
   channel: ChannelSummary;
@@ -358,9 +443,7 @@ function ChannelRow({
   botName?: string;
   animateOrder: boolean;
   emphasis: MessageListEmphasis;
-  sections?: SidebarSection[];
-  currentSectionId?: string | null;
-  onAssignSection?: (channelId: string, sectionId: string | null) => void;
+  filing?: RowFiling;
 }) {
   const shouldReduceMotion = useReducedMotion();
   const group = isGroupChannel(channel);
@@ -374,7 +457,6 @@ function ChannelRow({
   return (
     <motion.div
       animate={{ opacity: 1, transform: "translateY(0px)" }}
-      className="group/row relative"
       initial={{
         opacity: 0,
         transform: shouldReduceMotion ? "none" : "translateY(-8px)",
@@ -383,33 +465,27 @@ function ChannelRow({
       layout={animateOrder && !shouldReduceMotion ? "position" : false}
       transition={{ duration: ENTRANCE_SECONDS, ease: EASE_OUT }}
     >
-      <Channel
-        emphasis={emphasis}
-        channelId={channel.id}
-        participantIds={channel.agentIds}
-        name={group ? groupName(channel) : (botName ?? channel.name)}
-        preview={lastMessagePreviewOf(channel)}
-        title={group ? groupName(channel) : conversationTitle(channel)}
-        {...(group ? { chosenName: chosenGroupName(channel) } : {})}
-        lastMessageAt={
-          channel.lastMessageAt
-            ? relativeTimeShort(channel.lastMessageAt)
-            : undefined
-        }
-        pinned={channel.pinned}
-        canRename={channel.canRename ?? false}
-        unread={unread}
-        // A turn running, or work the conversation waits on between turns: a hop, a routine.
-        busy={(channel.busy ?? false) || (channel.work?.length ?? 0) > 0}
-      />
-      {sections && sections.length > 0 && onAssignSection ? (
-        <ChannelSectionMenu
+      <FileableRow filing={filing}>
+        <Channel
+          emphasis={emphasis}
           channelId={channel.id}
-          currentSectionId={currentSectionId ?? null}
-          onAssign={onAssignSection}
-          sections={sections}
+          participantIds={channel.agentIds}
+          name={group ? groupName(channel) : (botName ?? channel.name)}
+          preview={lastMessagePreviewOf(channel)}
+          title={group ? groupName(channel) : conversationTitle(channel)}
+          {...(group ? { chosenName: chosenGroupName(channel) } : {})}
+          lastMessageAt={
+            channel.lastMessageAt
+              ? relativeTimeShort(channel.lastMessageAt)
+              : undefined
+          }
+          pinned={channel.pinned}
+          canRename={channel.canRename ?? false}
+          unread={unread}
+          // A turn running, or work the conversation waits on between turns: a hop, a routine.
+          busy={(channel.busy ?? false) || (channel.work?.length ?? 0) > 0}
         />
-      ) : null}
+      </FileableRow>
     </motion.div>
   );
 }
@@ -436,25 +512,27 @@ const CHANNEL_SKELETON_ROWS = [
 
 function ChannelRowSkeleton({
   label = "Loading conversations",
+  rows = CHANNEL_SKELETON_ROWS,
 }: {
   label?: string;
+  rows?: readonly (typeof CHANNEL_SKELETON_ROWS)[number][];
 }) {
   return (
     <Loading className="flex flex-col gap-0.5" label={label}>
-      {CHANNEL_SKELETON_ROWS.map((row) => (
+      {rows.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2 rounded-[12px] px-2.5 py-2"
+          className="flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2"
           key={row.id}
         >
-          {/* Mirrors ChannelItemContent: gap-3, 32px avatar, 17px + 2px + 14px lines. */}
+          {/* Mirrors ROSTER_ROW_CLASS + ChannelItemContent: gap-3, 32px avatar, 18px + 1px + 16px lines. */}
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <ShimmerBar h={32} round w={32} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex h-[17px] items-center">
-                <ShimmerText h={11} lineHeight={17} w={row.title} />
+            <div className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="flex h-[18px] items-center">
+                <ShimmerText h={11} lineHeight={18} w={row.title} />
               </span>
-              <span className="flex h-[14px] items-center">
-                <ShimmerText h={9} lineHeight={14} w={row.preview} />
+              <span className="flex h-4 items-center">
+                <ShimmerText h={9} lineHeight={16} w={row.preview} />
               </span>
             </div>
           </div>
@@ -750,29 +828,33 @@ function BotStartRow({
   name,
   active,
   emphasis,
+  filing,
   onOpen,
 }: {
   agentId: string;
   name: string;
   active: boolean;
   emphasis: MessageListEmphasis;
+  filing?: RowFiling;
   onOpen: () => void;
 }) {
   return (
-    <Link
-      aria-current={active ? "page" : undefined}
-      className={cn(ROSTER_ROW_CLASS, active && ROSTER_ROW_SELECTED_CLASS)}
-      onClick={onOpen}
-      search={{ agent: agentId }}
-      to="/bot"
-    >
-      <ChannelItemContent
-        emphasis={emphasis}
-        name={name}
-        participantIds={[agentId]}
-        preview={null}
-      />
-    </Link>
+    <FileableRow filing={filing}>
+      <Link
+        aria-current={active ? "page" : undefined}
+        className={cn(ROSTER_ROW_CLASS, active && ROSTER_ROW_SELECTED_CLASS)}
+        onClick={onOpen}
+        search={{ agent: agentId }}
+        to="/bot"
+      >
+        <ChannelItemContent
+          emphasis={emphasis}
+          name={name}
+          participantIds={[agentId]}
+          preview={null}
+        />
+      </Link>
+    </FileableRow>
   );
 }
 
@@ -781,6 +863,7 @@ function SectionAccordion({
   open,
   onToggle,
   onDelete,
+  onDropItem,
   trailing,
   children,
 }: {
@@ -788,11 +871,43 @@ function SectionAccordion({
   open: boolean;
   onToggle: () => void;
   onDelete?: () => void;
+  /** Makes the whole section a drop target for a dragged roster row, by its section key. */
+  onDropItem?: (itemKey: string) => void;
   trailing?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const [dropTarget, setDropTarget] = useState(false);
+  const dropProps: React.HTMLAttributes<HTMLDivElement> = onDropItem
+    ? {
+        onDragOver: (event) => {
+          if (!isSidebarItemDrag(event)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          if (!dropTarget) setDropTarget(true);
+        },
+        onDragLeave: (event) => {
+          // Moving between this section's own rows is not leaving it.
+          if (event.currentTarget.contains(event.relatedTarget as Node | null))
+            return;
+          setDropTarget(false);
+        },
+        onDrop: (event) => {
+          setDropTarget(false);
+          const itemKey = event.dataTransfer.getData(SIDEBAR_ITEM_MIME);
+          if (!itemKey) return;
+          event.preventDefault();
+          onDropItem(itemKey);
+        },
+      }
+    : {};
   return (
-    <div className="group/section flex flex-col">
+    <div
+      className={cn(
+        "group/section flex flex-col rounded-[12px] ring-1 ring-transparent transition-[background-color,box-shadow] duration-fast ease-out",
+        dropTarget && "bg-primary/[0.06] ring-primary/35",
+      )}
+      {...dropProps}
+    >
       <div className="flex items-center gap-0.5 pr-1">
         <button
           aria-expanded={open}
@@ -830,6 +945,38 @@ function SectionAccordion({
   );
 }
 
+/**
+ * One fileable row of the roster: a Bot (with its conversation once it has one), a group, or a
+ * conversation whose Bots have all left. `key` is what a custom section stores for it.
+ */
+export type RosterItem =
+  | {
+      kind: "bot";
+      key: string;
+      agentId: string;
+      name: string;
+      channel?: ChannelSummary;
+    }
+  | { kind: "group" | "botless"; key: string; channel: ChannelSummary };
+
+/**
+ * Which custom section each roster item is filed in, if any. A Bot is filed under `bot:<agentId>`;
+ * one filed by its conversation id (before Bots had their own key) still counts.
+ */
+export function sectionOfItem(
+  item: RosterItem,
+  itemSection: ReadonlyMap<string, string>,
+): string | undefined {
+  const own = itemSection.get(item.key);
+  if (own !== undefined || item.kind !== "bot" || !item.channel) return own;
+  return itemSection.get(item.channel.id);
+}
+
+/** Other keys an item may be filed under, cleared whenever it is moved. */
+export function aliasesOfItem(item: RosterItem | undefined): string[] {
+  return item?.kind === "bot" && item.channel ? [item.channel.id] : [];
+}
+
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const emphasis = useMessageListEmphasis();
   const signOut = useSignOut();
@@ -865,6 +1012,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     createSection,
     deleteSection,
     toggleSectionCollapsed,
+    expandSection,
     assignChannelToSection,
     filter,
     setFilter,
@@ -924,35 +1072,69 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pinnedChannels = visibleChannels.filter((channel) => channel.pinned);
   const pinnedIds = new Set(pinnedChannels.map((channel) => channel.id));
 
-  const channelToSectionId = new Map<string, string>();
+  /*
+   * EVERY FILEABLE ROW, ONCE. Bots (talked to or not), groups, and conversations with no Bot left.
+   * A row that is pinned or hidden is listed there instead and is not fileable while it is.
+   */
+  const unfiledOut = (channel: ChannelSummary | undefined) =>
+    channel !== undefined &&
+    (pinnedIds.has(channel.id) || isHidden(channel.id));
+  const botItems: RosterItem[] = botRoster(botList, [...canonical.values()])
+    .filter((entry) => !unfiledOut(entry.channel))
+    .map((entry) => ({
+      kind: "bot",
+      key: botItemKey(entry.agentId),
+      agentId: entry.agentId,
+      name: entry.name,
+      ...(entry.channel ? { channel: entry.channel } : {}),
+    }));
+  const otherItems: RosterItem[] = visibleChannels
+    .filter((channel) => !pinnedIds.has(channel.id))
+    .flatMap((channel): RosterItem[] =>
+      isGroupChannel(channel)
+        ? [{ kind: "group", key: channel.id, channel }]
+        : channel.agentIds.length === 0
+          ? [{ kind: "botless", key: channel.id, channel }]
+          : [],
+    );
+  const rosterItems = [...botItems, ...otherItems];
+  const rosterByKey = new Map(rosterItems.map((item) => [item.key, item]));
+  const itemSection = new Map<string, string>();
   for (const section of sections) {
-    for (const channelId of section.channelIds) {
-      if (!pinnedIds.has(channelId)) {
-        channelToSectionId.set(channelId, section.id);
-      }
+    for (const key of section.channelIds) {
+      itemSection.set(key, section.id);
     }
   }
-
+  const filedIn = new Map(
+    rosterItems.map((item) => [item.key, sectionOfItem(item, itemSection)]),
+  );
   const customSectionRows = sections.map((section) => ({
     section,
-    channels: visibleChannels.filter(
-      (channel) => channelToSectionId.get(channel.id) === section.id,
-    ),
+    items: rosterItems.filter((item) => filedIn.get(item.key) === section.id),
   }));
-  const unsortedChannels = visibleChannels.filter(
-    (channel) =>
-      !pinnedIds.has(channel.id) && !channelToSectionId.has(channel.id),
+  const unfiledBotItems = rosterItems.filter(
+    (item) => item.kind !== "group" && filedIn.get(item.key) === undefined,
   );
-  const groupChannels = unsortedChannels.filter(isGroupChannel);
-  const unsortedIds = new Set(unsortedChannels.map((channel) => channel.id));
-  // Every Bot once. One whose conversation is pinned, in a section or hidden is listed there instead.
-  // A conversation with no Bot left in it (all removed) still has a row, after the Bots.
-  const botlessChannels = unsortedChannels.filter(
-    (channel) => channel.agentIds.length === 0,
+  const unfiledGroupItems = rosterItems.filter(
+    (item) => item.kind === "group" && filedIn.get(item.key) === undefined,
   );
-  const botEntries = botRoster(botList, [...canonical.values()]).filter(
-    (entry) => !entry.channel || unsortedIds.has(entry.channel.id),
-  );
+  /** Files a row (or takes it out of its section), clearing any older key it was filed under. */
+  const fileItem = (itemKey: string, sectionId: string | null) =>
+    assignChannelToSection(
+      itemKey,
+      sectionId,
+      aliasesOfItem(rosterByKey.get(itemKey)),
+    );
+  const dropIntoSection = (sectionId: string) => (itemKey: string) => {
+    if (!rosterByKey.has(itemKey)) return;
+    fileItem(itemKey, sectionId);
+    expandSection(sectionId);
+  };
+  /** Dropped on Bots or Groups: out of its section, back to where its kind is listed. */
+  const dropUnfile = (itemKey: string) => {
+    if (!rosterByKey.has(itemKey)) return;
+    fileItem(itemKey, null);
+  };
   // Each section shows under "All sections" or its own filter, and nowhere else.
   const shows = (view: SidebarFilter) => filter === "all" || filter === view;
 
@@ -966,6 +1148,43 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     activeRouteInfo.pathname === "/bot"
       ? activeRouteInfo.searchAgent
       : undefined;
+
+  const renderItem = (item: RosterItem, sectionId: string | null) => {
+    const filing: RowFiling = {
+      itemKey: item.key,
+      currentSectionId: sectionId,
+      sections,
+      onAssign: fileItem,
+      unfileLabel:
+        item.kind === "group" ? "Remove from section" : "Move to Bots",
+    };
+    if (item.kind === "bot" && !item.channel) {
+      return (
+        <BotStartRow
+          active={openingBotId === item.agentId}
+          agentId={item.agentId}
+          emphasis={emphasis}
+          filing={filing}
+          key={item.key}
+          name={item.name}
+          onOpen={() => setOpenMobile(false)}
+        />
+      );
+    }
+    const channel = item.channel as ChannelSummary;
+    return (
+      <ChannelRow
+        animateOrder={animateOrder}
+        botName={
+          item.kind === "bot" ? item.name : botNames.get(channel.agentIds[0])
+        }
+        channel={channel}
+        emphasis={emphasis}
+        filing={filing}
+        key={item.key}
+      />
+    );
+  };
 
   const openNewSectionInput = () => {
     // A filtered roster hides the "All" section the new name appears above.
@@ -1133,11 +1352,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       />
       <SidebarContent
         // The list dissolves into the navigation under it instead of being cut by it.
-        className="border-sidebar-border/45 border-t pt-1.5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
+        className="pt-1.5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.75rem),transparent)] pb-3"
         ref={scrollRoot}
       >
         <SidebarMenu>
-          <SidebarGroup className="gap-1.5 py-0">
+          <SidebarGroup className="gap-2 py-0">
             {searching ? (
               searchable ? (
                 <SearchResults
@@ -1211,7 +1430,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       </SectionAccordion>
                     ) : null}
 
-                    {customSectionRows.map(({ section, channels: rows }) => {
+                    {customSectionRows.map(({ section, items }) => {
                       if (!shows(`section:${section.id}`)) {
                         return null;
                       }
@@ -1220,6 +1439,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         <SectionAccordion
                           key={section.id}
                           onDelete={() => deleteSection(section.id)}
+                          onDropItem={dropIntoSection(section.id)}
                           onToggle={() => toggleSectionCollapsed(section.id)}
                           open={isOpen}
                           title={section.name}
@@ -1234,24 +1454,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                             ) : undefined
                           }
                         >
-                          {rows.length > 0 ? (
+                          {items.length > 0 ? (
                             <AnimatePresence initial={false}>
-                              {rows.map((channel) => (
-                                <ChannelRow
-                                  animateOrder={animateOrder}
-                                  botName={botNames.get(channel.agentIds[0])}
-                                  channel={channel}
-                                  currentSectionId={section.id}
-                                  emphasis={emphasis}
-                                  key={channel.id}
-                                  onAssignSection={assignChannelToSection}
-                                  sections={sections}
-                                />
-                              ))}
+                              {items.map((item) =>
+                                renderItem(item, section.id),
+                              )}
                             </AnimatePresence>
                           ) : (
                             <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
-                              No chats in this section
+                              Drag a Bot or group here
                             </p>
                           )}
                         </SectionAccordion>
@@ -1287,11 +1498,43 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       </form>
                     ) : null}
 
+                    {shows("direct") ? (
+                      <SectionAccordion
+                        onDropItem={dropUnfile}
+                        onToggle={() => toggleSectionCollapsed("chats")}
+                        open={chatsOpen}
+                        title="Bots"
+                        trailing={allSectionTrailing}
+                      >
+                        {unfiledBotItems.length === 0 ? (
+                          <div className="px-2.5 py-2">
+                            <p className="font-medium text-sm">
+                              {botList.length === 0
+                                ? "No Bots yet"
+                                : "All Bots are filed elsewhere"}
+                            </p>
+                            <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                              {botList.length === 0
+                                ? "Create a Bot with + and it shows up here."
+                                : "Every Bot is pinned, in a section or hidden. Drag one here to bring it back."}
+                            </p>
+                          </div>
+                        ) : (
+                          <AnimatePresence initial={false}>
+                            {unfiledBotItems.map((item) =>
+                              renderItem(item, null),
+                            )}
+                          </AnimatePresence>
+                        )}
+                      </SectionAccordion>
+                    ) : null}
+
                     {shows("groups") &&
-                    (groupChannels.length > 0 ||
+                    (unfiledGroupItems.length > 0 ||
                       filter === "groups" ||
                       botList.length >= 2) ? (
                       <SectionAccordion
+                        onDropItem={dropUnfile}
                         onToggle={() => toggleSectionCollapsed("groups")}
                         open={groupsOpen}
                         title="Groups"
@@ -1319,20 +1562,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           </div>
                         }
                       >
-                        {groupChannels.length > 0 ? (
+                        {unfiledGroupItems.length > 0 ? (
                           <AnimatePresence initial={false}>
-                            {groupChannels.map((channel) => (
-                              <ChannelRow
-                                animateOrder={animateOrder}
-                                botName={botNames.get(channel.agentIds[0])}
-                                channel={channel}
-                                currentSectionId={null}
-                                emphasis={emphasis}
-                                key={channel.id}
-                                onAssignSection={assignChannelToSection}
-                                sections={sections}
-                              />
-                            ))}
+                            {unfiledGroupItems.map((item) =>
+                              renderItem(item, null),
+                            )}
                           </AnimatePresence>
                         ) : (
                           <button
@@ -1342,68 +1576,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                           >
                             No groups yet. Start one…
                           </button>
-                        )}
-                      </SectionAccordion>
-                    ) : null}
-
-                    {shows("direct") ? (
-                      <SectionAccordion
-                        onToggle={() => toggleSectionCollapsed("chats")}
-                        open={chatsOpen}
-                        title="Bots"
-                        trailing={allSectionTrailing}
-                      >
-                        {botEntries.length === 0 &&
-                        botlessChannels.length === 0 ? (
-                          <div className="px-2.5 py-2">
-                            <p className="font-medium text-sm">
-                              {botList.length === 0
-                                ? "No Bots yet"
-                                : "All Bots are filed above"}
-                            </p>
-                            <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-                              {botList.length === 0
-                                ? "Create a Bot with + and it shows up here."
-                                : "Every Bot is pinned, in a section or hidden."}
-                            </p>
-                          </div>
-                        ) : (
-                          <AnimatePresence initial={false}>
-                            {botEntries.map((entry) =>
-                              entry.channel ? (
-                                <ChannelRow
-                                  animateOrder={animateOrder}
-                                  botName={entry.name}
-                                  channel={entry.channel}
-                                  currentSectionId={null}
-                                  emphasis={emphasis}
-                                  key={entry.channel.id}
-                                  onAssignSection={assignChannelToSection}
-                                  sections={sections}
-                                />
-                              ) : (
-                                <BotStartRow
-                                  active={openingBotId === entry.agentId}
-                                  agentId={entry.agentId}
-                                  emphasis={emphasis}
-                                  key={`bot:${entry.agentId}`}
-                                  name={entry.name}
-                                  onOpen={() => setOpenMobile(false)}
-                                />
-                              ),
-                            )}
-                            {botlessChannels.map((channel) => (
-                              <ChannelRow
-                                animateOrder={animateOrder}
-                                channel={channel}
-                                currentSectionId={null}
-                                emphasis={emphasis}
-                                key={channel.id}
-                                onAssignSection={assignChannelToSection}
-                                sections={sections}
-                              />
-                            ))}
-                          </AnimatePresence>
                         )}
                       </SectionAccordion>
                     ) : null}
