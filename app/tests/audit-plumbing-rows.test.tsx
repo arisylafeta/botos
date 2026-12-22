@@ -12,8 +12,8 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentType } from "react";
 import { agentKeys } from "@/lib/agents/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
-import { Route as AdminAuditRoute } from "@/routes/_authed/admin/audit";
-import { Route as ActivityRoute } from "@/routes/_authed/settings/_personal/activity";
+import { Route as AdminAuditRoute } from "@/routes/_authed/settings/activity";
+import { Route as ActivityRoute } from "@/routes/_authed/settings/activity";
 import { seedAuditPage } from "./seed-audit-page";
 import { settleReactWork } from "./settle-react-work";
 

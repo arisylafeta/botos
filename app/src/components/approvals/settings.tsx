@@ -128,14 +128,7 @@ export function ApprovalSettings() {
       ) : null}
       {isOrganizationAdmin(me?.role) && !personal ? (
         <p className="mt-6 text-muted-foreground text-sm">
-          Organization settings and shared account requests are in{" "}
-          <Link
-            className="underline underline-offset-4 rounded-xs outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-            to="/admin/approvals"
-          >
-            Admin → Approvals
-          </Link>
-          .
+          Organization settings and shared account requests appear below.
         </p>
       ) : null}
       <PageSection info={BEFORE_A_BOT_ACTS_INFO} title={BEFORE_A_BOT_ACTS}>

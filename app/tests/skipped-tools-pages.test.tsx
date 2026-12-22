@@ -17,8 +17,8 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render } from "@testing-library/react";
-import { Route as AdminAppRoute } from "@/routes/_authed/admin/plugins/$key";
-import { Route as BotAppRoute } from "@/routes/_authed/admin/plugins/$key_.bots.$agentId";
+import { Route as AdminAppRoute } from "@/routes/_authed/_app/connections.$key";
+import { Route as BotAppRoute } from "@/routes/_authed/_app/connections.$key_.bots.$agentId";
 import { type AppsFixture, answerAppsApi, type TodayServer } from "./apps-api";
 import { answerBotsList } from "./bots-api";
 import { settleReactWork } from "./settle-react-work";

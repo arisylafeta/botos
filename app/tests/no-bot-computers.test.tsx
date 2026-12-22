@@ -22,7 +22,7 @@ import { HandoffResumeNotice } from "@/components/computer/handoff-resume-notice
 import { ComputersPage } from "@/components/manage/computers-page";
 import { SavedLogins } from "@/components/vault/saved-logins";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { Route as AdminComputersRoute } from "@/routes/_authed/admin/computers";
+import { Route as AdminComputersRoute } from "@/routes/_authed/settings/computer";
 import { ME_PATH, meResponse } from "./accounts-api";
 import {
   DEPLOYMENT_PATH,

@@ -129,7 +129,7 @@ export function TeamApprovalSettings() {
               </ItemActions>
             </Item>
             <Separator />
-            <Item render={<Link to="/admin/approvals/guidance" />} size="sm">
+            <Item render={<Link to="/settings/approvals/guidance" />} size="sm">
               <ItemMedia variant="icon">
                 <IconNotes />
               </ItemMedia>
@@ -246,7 +246,7 @@ export function TeamApprovalSettings() {
               <Separator />
             </Fragment>
           ))}
-          <Item render={<Link to="/admin/approvals/describe" />} size="sm">
+          <Item render={<Link to="/settings/approvals/describe" />} size="sm">
             <ItemMedia variant="icon">
               <IconSparkles />
             </ItemMedia>

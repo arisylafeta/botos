@@ -30,6 +30,11 @@ import {
 import { formatHotkey, getHotkey } from "@/lib/hotkeys/hotkeys";
 import { useHotkey } from "@/lib/hotkeys/use-hotkey";
 import { useNavigationItems } from "@/lib/navigation";
+import { settingsSidebarItems } from "@/components/settings/settings-sidebar";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
+import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { mayOpenSetup } from "@/lib/setup/queries";
 import { cn } from "@/lib/utils";
 
 /**
@@ -160,6 +165,14 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
   const settledText = useDebounced(trimmed, SEARCH_DEBOUNCE_MS);
 
   const navigation = useNavigationItems();
+  const user = useQuery(currentUserQueryOptions()).data;
+  const capabilities = useQuery(deploymentCapabilitiesQueryOptions()).data;
+  const isAdmin = isOrganizationAdmin(user?.role);
+  const canSetUp = mayOpenSetup(user, capabilities);
+  const settingsItems = settingsSidebarItems(capabilities?.edition ?? "team", {
+    isAdmin,
+    canSetUp,
+  });
   const bots = useQuery(agentListQueryOptions());
   const recent = useInfiniteQuery({
     ...channelListQueryOptions(),
@@ -187,12 +200,21 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
       icon: IconPlus,
       go: go(() => void navigate({ to: "/channel/new" })),
     },
-    ...navigation.map((item) => ({
-      id: `page-${item.id}`,
+    ...navigation
+      .filter((item) => item.id !== "settings")
+      .map((item) => ({
+        id: `page-${item.id}`,
+        group: "Pages" as const,
+        label: item.label,
+        icon: item.icon,
+        go: go(() => void navigate({ to: item.to })),
+      })),
+    ...settingsItems.map((item) => ({
+      id: `settings-${item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
       group: "Pages" as const,
-      label: item.label,
+      label: item.title === "General" ? "Settings" : `Settings: ${item.title}`,
       icon: item.icon,
-      go: go(() => void navigate({ to: item.to })),
+      go: go(() => void navigate(item.linkOptions)),
     })),
   ].filter((result) => !trimmed || matches(result.label, trimmed));
 

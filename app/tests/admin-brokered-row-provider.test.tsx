@@ -17,7 +17,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, render } from "@testing-library/react";
-import { Route as AdminPluginRoute } from "@/routes/_authed/admin/plugins/$key";
+import { Route as AdminPluginRoute } from "@/routes/_authed/_app/connections.$key";
 import { type AppsFixture, answerAppsApi, type TodayServer } from "./apps-api";
 import { answerBotsList } from "./bots-api";
 import {

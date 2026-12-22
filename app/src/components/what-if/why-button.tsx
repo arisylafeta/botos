@@ -1,6 +1,5 @@
 import { whatIfExplainable } from "@openbot/shared/what-if";
 import { IconHelpCircle } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { AuditEvent } from "@/components/audit/audit-cells";
 import { Loading, ShimmerBar } from "@/components/liquid";
@@ -157,21 +156,6 @@ export function WhyButton({ event }: { event: AuditEvent }) {
             ) : null}
           </DialogBody>
           <DialogFooter className="mt-4">
-            {answer ? (
-              <Button
-                render={(props) => (
-                  <Link
-                    {...props}
-                    search={{ action: JSON.stringify(answer.action) }}
-                    to="/admin/what-if"
-                  />
-                )}
-                size="sm"
-                variant="outline"
-              >
-                Try a change
-              </Button>
-            ) : null}
             <Button
               onClick={() => setOpen(false)}
               size="sm"

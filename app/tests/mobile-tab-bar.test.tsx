@@ -120,13 +120,6 @@ describe("MobileTabBar", () => {
     expect(menu.textContent).not.toContain("More");
     cleanup();
 
-    const admin = renderBar("/admin/audit");
-    const adminMenu = await waitFor(() =>
-      admin.getByRole("button", { name: "Admin: Admin sections" }),
-    );
-    expect(adminMenu.textContent).toContain("Admin");
-    cleanup();
-
     const skills = renderBar("/skills");
     const skillsMenu = await waitFor(() =>
       skills.getByRole("button", { name: "Menu: Conversations and menu" }),

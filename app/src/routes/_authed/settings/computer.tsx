@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import {
+  InactiveComputersSection,
+  NetworkSection,
+} from "@/components/admin/controls/computer-sections";
 import { PageShell } from "@/components/layout/page-shell";
 import { ComputersPage } from "@/components/manage/computers-page";
 import { BrowserSections } from "@/components/settings/browsers/browser-sections";
@@ -8,29 +12,23 @@ import {
   ConnectionSections,
 } from "@/components/settings/connection-sections";
 import { ThisComputerSections } from "@/components/settings/this-computer-sections";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { BotListScopeProvider } from "@/lib/agents/list-scope";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
+import {
+  deploymentCapabilitiesQueryOptions,
+  useNoBotComputers,
+} from "@/lib/deployment/queries";
 import { desktopConnectionQueryOptions } from "@/lib/desktop/queries";
 import { desktopShell } from "@/lib/desktop/shell";
 import { editionOf } from "@/lib/edition-guard";
 import { useScrollToSection } from "@/lib/settings/computer-sections";
 
 /**
- * Settings → Computer: where your Bots browse, run commands and keep files, for every Bot. It was
- * the personal edition's Computer, This computer and Browsers. Each section shows only where it
- * exists:
- *
- * 1. The computer your Bots work on, with their browsers and Reset, and the folders on this
- *    computer they may read: the personal edition's. In the team edition those are an admin's,
- *    under Admin.
- * 2. This computer: what OpenBot runs here, with Restart and Stop. Only inside OpenBot Desktop.
- * 3. The browsers signed in to the Recorder as you.
- *
- * An address may name a section in its hash (`COMPUTER_SECTION`), and the page opens there.
- *
- * A Bot's own part of this (its folders, its browser) is on its Computer page.
+ * Settings → Computer: where Bots browse, run commands and keep files.
+ * Combines personal computer/browser controls with admin fleet controls when applicable.
  */
 export const Route = createFileRoute("/_authed/settings/computer")({
-  // The edition decides where the disclosure says a recording goes, so it is read before the page draws.
   beforeLoad: async ({ context }) => {
     await editionOf(context.queryClient);
   },
@@ -38,28 +36,23 @@ export const Route = createFileRoute("/_authed/settings/computer")({
 });
 
 function ComputerPage() {
+  const user = useQuery(currentUserQueryOptions()).data;
   const personal =
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
+  const isAdmin = isOrganizationAdmin(user?.role);
+  const noComputers = useNoBotComputers();
   const desktop = desktopShell() !== null;
-  /*
-   * Inside OpenBot Desktop: whether OpenBot runs on this computer or the app is connected to one that
-   * runs somewhere else. Until the app has said which, neither is drawn, so the wrong one never shows.
-   */
   const connection = useQuery({
     ...desktopConnectionQueryOptions(),
     enabled: desktop,
   }).data;
   const connected = connection?.mode === "connected";
-  /*
-   * Desktop's Status opens `/settings/this-computer` and the extension's popup `/settings/browsers`;
-   * each redirects here with its section's hash.
-   */
   useScrollToSection();
   return (
     <PageShell
       description={
-        personal
-          ? "Choose the folders your Bots can read and the browsers you teach them in."
+        personal || isAdmin
+          ? "Manage Bot computers, folders, network access, and the browsers you teach your Bots in."
           : connected
             ? "Connect the browsers you teach your Bots in, and see which Supabots this app is connected to."
             : desktop
@@ -73,7 +66,16 @@ function ComputerPage() {
       }
       title="Computer"
     >
-      {personal ? <ComputersPage embedded /> : null}
+      {personal ? (
+        <ComputersPage embedded />
+      ) : isAdmin ? (
+        <BotListScopeProvider scope="organization">
+          <ComputersPage embedded>
+            {noComputers ? null : <InactiveComputersSection />}
+            <NetworkSection />
+          </ComputersPage>
+        </BotListScopeProvider>
+      ) : null}
       {!desktop || !connection ? null : connection.mode === "connected" ? (
         <ConnectionSections address={connection.address} />
       ) : (

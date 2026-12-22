@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { agentKeys } from "@/lib/agents/queries";
-import { Route as AuditRoute } from "@/routes/_authed/admin/audit";
+import { Route as AuditRoute } from "@/routes/_authed/settings/activity";
 import { AUDIT_EXPORT_PATH, auditExport } from "./audit-api";
 import { seedAuditPage } from "./seed-audit-page";
 

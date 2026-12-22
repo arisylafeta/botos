@@ -20,7 +20,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { previewHeadline } from "@/components/admin/controls/describe-capabilities";
 import { decisionText, subjectText } from "@/components/audit/audit-cells";
-import { Route as DescribeRoute } from "@/routes/_authed/admin/permissions_.describe";
+import { Route as DescribeRoute } from "@/routes/_authed/settings/permissions_.describe";
 import {
   CAPABILITIES,
   CAPABILITY_LABELS,

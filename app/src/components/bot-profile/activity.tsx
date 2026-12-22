@@ -608,13 +608,7 @@ function BotActionsSection({ agentId }: { agentId: string }) {
     <PageSection title="Actions">
       <BotRows>
         <Item
-          render={
-            personal ? (
-              <Link search={{ bot: agentId }} to="/settings/activity" />
-            ) : (
-              <Link search={{ bot: agentId }} to="/admin/audit" />
-            )
-          }
+          render={<Link search={{ bot: agentId }} to="/settings/activity" />}
           size="sm"
         >
           <ItemMedia variant="icon">

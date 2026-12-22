@@ -20,7 +20,7 @@ import { EditSkill } from "@/components/skills/edit-skill";
 import { SkillsSettingsPage } from "@/components/skills/skills-settings-page";
 import { learningKeys } from "@/lib/learning/queries";
 import { skillKeys } from "@/lib/skills/queries";
-import { Route as AdminSkillsRoute } from "@/routes/_authed/admin/skills";
+import { Route as AdminSkillsRoute } from "@/routes/_authed/_app/skills";
 import { ME_PATH, meBody } from "./accounts-api";
 import { answerBotsList } from "./bots-api";
 

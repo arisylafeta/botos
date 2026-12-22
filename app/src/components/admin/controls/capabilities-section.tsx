@@ -239,7 +239,7 @@ export function CapabilitiesSection() {
                 </Item>
                 <Separator />
                 <Item
-                  render={<Link to="/admin/permissions/describe" />}
+                  render={<Link to="/settings/permissions/describe" />}
                   size="sm"
                 >
                   <ItemMedia variant="icon">

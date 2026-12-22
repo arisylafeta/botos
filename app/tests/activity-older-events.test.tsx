@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { agentKeys } from "@/lib/agents/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
-import { Route as ActivityRoute } from "@/routes/_authed/settings/_personal/activity";
+import { Route as ActivityRoute } from "@/routes/_authed/settings/activity";
 import { AUDIT_PATH, auditPage } from "./audit-api";
 import { settleReactWork } from "./settle-react-work";
 
