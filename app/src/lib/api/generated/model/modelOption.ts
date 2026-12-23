@@ -10,6 +10,10 @@ export interface ModelOption {
   id: string;
   /** What a model picker shows. */
   label: string;
+  /** Canonical provider id serving this model (such as anthropic, google, openai, openai-codex, openrouter, github-copilot, opencode, opencode-go, xai, or ollama). */
+  provider?: string;
+  /** Human-readable provider section label shown in the model picker (such as Anthropic, Google Gemini, or OpenAI). */
+  providerLabel?: string;
   /** Who makes it, as a brand id such as openai or anthropic. Absent for a gateway's own alias, which names no maker. */
   vendor?: string;
   /** How hard it can be asked to think, weakest first, such as none, minimal, low, medium, high, xhigh and max. Absent when it takes no effort, or nothing says which it takes. */

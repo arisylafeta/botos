@@ -9,6 +9,7 @@ import { createUIMessageStreamResponse, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AppVariables } from "../auth/guards";
+import type { ModelCatalogueReader } from "../model-catalogue";
 import {
   attachmentIdsFromParts,
   type InspectAppForConnect,
@@ -80,6 +81,8 @@ export type ChatRouteDeps = {
   inspectApp?: InspectAppForConnect;
   /** Optional hook for user-flagged run error analytics reports (defaults to JSON `console.warn`). */
   onErrorReport?: (event: ChatRunErrorReportEvent) => void;
+  /** Optional model catalogue used to validate `modelOverride` and `effort` before running. */
+  modelCatalogue?: Pick<ModelCatalogueReader, "allows" | "effortsFor">;
   /** Optional hook to launch background turn execution (injectable for tests). */
   launchTurn?: (
     ctx: RunContext,
@@ -117,12 +120,14 @@ function parsePostBody(raw: unknown): PostChatBody | null {
   const out: PostChatBody = {};
 
   if (body.modelOverride !== undefined) {
-    if (typeof body.modelOverride !== "string") return null;
-    out.modelOverride = body.modelOverride;
+    if (typeof body.modelOverride !== "string" || !body.modelOverride.trim()) {
+      return null;
+    }
+    out.modelOverride = body.modelOverride.trim();
   }
   if (body.effort !== undefined) {
-    if (typeof body.effort !== "string") return null;
-    out.effort = body.effort;
+    if (typeof body.effort !== "string" || !body.effort.trim()) return null;
+    out.effort = body.effort.trim().toLowerCase();
   }
   if (body.retry !== undefined) {
     if (typeof body.retry !== "boolean") return null;
@@ -392,6 +397,30 @@ export function createChatRoutes(deps: ChatRouteDeps) {
     const body = parsePostBody(rawBody);
     if (!body) {
       return context.json({ error: "Invalid chat payload." }, 400);
+    }
+
+    // B1/B2/M6: Validate `modelOverride` (and paired `effort`) against the offered catalogue and
+    // admin allowlist BEFORE claiming a run or routing upstream.
+    if (body.modelOverride !== undefined && deps.modelCatalogue) {
+      if (!(await deps.modelCatalogue.allows(body.modelOverride))) {
+        return context.json(
+          { error: "That model isn't available. Pick another one." },
+          400,
+        );
+      }
+      if (body.effort !== undefined) {
+        const efforts = await deps.modelCatalogue.effortsFor(
+          body.modelOverride,
+        );
+        if (!efforts.includes(body.effort)) {
+          return context.json(
+            {
+              error: "That model can't think at that level. Pick another one.",
+            },
+            400,
+          );
+        }
+      }
     }
 
     const agentId = access.agentIds[0];

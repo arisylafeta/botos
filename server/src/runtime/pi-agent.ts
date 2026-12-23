@@ -134,6 +134,10 @@ const VALID_THINKING_LEVELS = new Set<ThinkingLevel>([
 
 function normalizeThinkingLevel(raw: string | undefined): ThinkingLevel {
   const normalized = raw?.trim().toLowerCase();
+  // Anthropic models expose `max`, which maps cleanly to Pi's highest thinking tier (`xhigh`).
+  if (normalized === "max") {
+    return "xhigh";
+  }
   if (normalized && VALID_THINKING_LEVELS.has(normalized as ThinkingLevel)) {
     return normalized as ThinkingLevel;
   }

@@ -56,6 +56,30 @@ describe("Pi provider normalization & model parsing", () => {
       provider: "openrouter",
       modelId: "anthropic/claude-sonnet-4.5",
     });
+    // M2: Native OpenRouter router aliases (`openrouter/auto`, `openrouter/free`) must never be stripped.
+    expect(parseProviderAndModel("openrouter/auto", "openrouter")).toEqual({
+      provider: "openrouter",
+      modelId: "openrouter/auto",
+    });
+    expect(
+      parseProviderAndModel("openrouter/openrouter/auto", "openrouter"),
+    ).toEqual({
+      provider: "openrouter",
+      modelId: "openrouter/auto",
+    });
+    expect(parseProviderAndModel("openrouter/free")).toEqual({
+      provider: "openrouter",
+      modelId: "openrouter/free",
+    });
+    expect(
+      parseProviderAndModel(
+        "openrouter/anthropic/claude-sonnet-4.5",
+        "openrouter",
+      ),
+    ).toEqual({
+      provider: "openrouter",
+      modelId: "anthropic/claude-sonnet-4.5",
+    });
   });
 });
 
@@ -197,11 +221,14 @@ describe("Pi provider & OAuth credential resolution", () => {
     expect(resolved.model.id).toBe("anthropic/claude-sonnet-4.5");
   });
 
-  test("resolves Ollama locally without requiring an API key and normalizes base URL", async () => {
+  test("resolves Ollama locally without requiring an API key and never leaks OPENAI_API_KEY", async () => {
     const resolved = await resolvePiProviderAuth({
       provider: "ollama",
       model: "llama3.2",
-      env: { OLLAMA_HOST: "http://127.0.0.1:11434" },
+      env: {
+        OLLAMA_HOST: "http://127.0.0.1:11434",
+        OPENAI_API_KEY: "sk-openai-must-never-go-to-ollama",
+      },
     });
 
     expect(resolved.provider).toBe("ollama");
@@ -210,6 +237,21 @@ describe("Pi provider & OAuth credential resolution", () => {
     expect(resolved.baseUrl).toBe("http://127.0.0.1:11434/v1");
     expect(resolved.model.api).toBe("openai-completions");
     expect(resolved.model.id).toBe("llama3.2");
+  });
+
+  test("M3: explicit OpenAI model selection with an OpenAI API key stays on openai instead of hijacking to openai-codex", async () => {
+    const resolved = await resolvePiProviderAuth({
+      provider: "openai",
+      model: "gpt-4.1",
+      apiKey: "sk-openai-direct-key",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "openai-codex" ? { accessToken: "codex-oauth-token" } : null,
+    });
+    expect(resolved.provider).toBe("openai");
+    expect(resolved.apiKey).toBe("sk-openai-direct-key");
+    expect(resolved.authMethod).toBe("api_key");
+    expect(resolved.modelId).toBe("gpt-4.1");
   });
 
   test("resolves custom OPENAI_BASE_URL using openai-completions without requiring a key", async () => {
@@ -867,5 +909,69 @@ describe("Pi provider & OAuth credential resolution", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("M6: PiAgUiAgent maps Claude 'max' thinkingLevel to 'xhigh' instead of 'off'", async () => {
+    let seenReasoning: string | undefined;
+    const { createAssistantMessageEventStream } = await import(
+      "@mariozechner/pi-ai"
+    );
+    const agent = new PiAgUiAgent({
+      agentId: "claude-max-bot",
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      apiKey: "sk-ant-api03-test",
+      thinkingLevel: "max",
+      streamFn: (_model, _context, options) => {
+        seenReasoning = options?.reasoning;
+        const stream = createAssistantMessageEventStream();
+        queueMicrotask(() => {
+          stream.push({
+            type: "done",
+            reason: "stop",
+            message: {
+              role: "assistant",
+              content: [{ type: "text", text: "ok" }],
+              api: "anthropic-messages",
+              provider: "anthropic",
+              model: "claude-sonnet-4-5",
+              usage: {
+                input: 1,
+                output: 1,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 2,
+                cost: {
+                  input: 0,
+                  output: 0,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  total: 0,
+                },
+              },
+              stopReason: "stop",
+              timestamp: Date.now(),
+            },
+          });
+          stream.end();
+        });
+        return stream;
+      },
+    });
+    const events = await lastValueFrom(
+      agent
+        .run({
+          threadId: "t-m6",
+          runId: "r-m6",
+          messages: [{ id: "m-1", role: "user", content: "think hard" }],
+          tools: [],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+    expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
+    expect(seenReasoning).toBe("xhigh");
   });
 });

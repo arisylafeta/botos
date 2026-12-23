@@ -1,4 +1,5 @@
 import { MAX_IMAGE_BYTES } from "@openbot/shared/attachments";
+import { getProviderEntry } from "@openbot/shared/provider-registry";
 import type { WhatIfVocabulary } from "@openbot/shared/what-if";
 import type { Hono as HonoApp, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
@@ -912,6 +913,7 @@ export function createApp(
       "/api/chat",
       createChatRoutes({
         ...coworker.chat,
+        ...(coworker.models ? { modelCatalogue: coworker.models } : {}),
         requireUser,
       }),
     );
@@ -935,6 +937,13 @@ export function createApp(
         store: coworker.mediaSettings,
         credentialService,
         auditStore,
+        ...(coworker.models
+          ? {
+              onProviderKeyChanged: () => {
+                void coworker.models?.refresh();
+              },
+            }
+          : {}),
       }),
     );
   }
@@ -1546,16 +1555,17 @@ export function createApp(
     const input = credentialInput(
       body,
       context.var.actor.id,
-      credentialService.modelKey?.keyId,
+      credentialService.modelKey,
     );
     if (!input) {
       return context.json({ error: "Credential input is invalid." }, 400);
     }
 
-    return context.json(
-      { credential: await credentialService.create(input) },
-      201,
-    );
+    const credential = await credentialService.create(input);
+    if (input.kind === "model") {
+      void coworker?.models?.refresh();
+    }
+    return context.json({ credential }, 201);
   });
   app.post(
     "/api/admin/credentials/:credentialId/rotate",
@@ -1579,12 +1589,14 @@ export function createApp(
       }
 
       try {
-        return context.json({
-          credential: await credentialService.rotate({
-            ...input,
-            previousCredentialId: context.req.param("credentialId"),
-          }),
+        const credential = await credentialService.rotate({
+          ...input,
+          previousCredentialId: context.req.param("credentialId"),
         });
+        if (input.kind === "model") {
+          void coworker?.models?.refresh();
+        }
+        return context.json({ credential });
       } catch (error) {
         if (error instanceof CredentialRefusedError) {
           return context.json({ error: error.message }, error.status);
@@ -1609,12 +1621,12 @@ export function createApp(
       }
 
       try {
-        return context.json({
-          credential: await credentialService.revoke(
-            context.req.param("credentialId"),
-            context.var.actor.id,
-          ),
-        });
+        const credential = await credentialService.revoke(
+          context.req.param("credentialId"),
+          context.var.actor.id,
+        );
+        void coworker?.models?.refresh();
+        return context.json({ credential });
       } catch (error) {
         // Not found or already revoked: the second click on Revoke, answered as what it is.
         if (error instanceof CredentialRefusedError) {
@@ -2578,18 +2590,28 @@ function credentialInput(
   value: unknown,
   actorUserId: string,
   /**
-   * The name the built-in Bots read their model key under (`ModelKeyName`). A model key sent
-   * without a name is filed under it: the Vault's form asks only for the provider and the secret.
+   * The deployment's default model key (`ModelKeyName`). A model key sent without a `keyId` is
+   * filed under its own provider's canonical Vault keyId (falling back to `modelKey.keyId` when
+   * matching `modelKey.provider`), so an Anthropic key is never stored under `openai-api-key`.
    */
-  modelKeyId?: string,
+  modelKey?: { provider: string; keyId: string },
 ): CredentialInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
   const given = value as Record<string, unknown>;
+  const providerName =
+    typeof given.provider === "string" ? given.provider.trim() : "";
+  const defaultModelKeyId =
+    given.kind === "model" && given.keyId === undefined && providerName
+      ? modelKey && modelKey.provider === providerName
+        ? modelKey.keyId
+        : (getProviderEntry(providerName)?.vaultKeyId ??
+          `${providerName}-api-key`)
+      : undefined;
   const body =
-    modelKeyId && given.kind === "model" && given.keyId === undefined
-      ? { ...given, keyId: modelKeyId }
+    defaultModelKeyId !== undefined
+      ? { ...given, keyId: defaultModelKeyId }
       : given;
   /*
    * An allowlist, and deliberately narrower than `CredentialKind`.

@@ -46,6 +46,7 @@ import type { Database } from "../db/client";
 import { agentProfiles, agents } from "../db/schema";
 import { isAlwaysOn } from "../plugins/personal-defaults";
 import type { ProactiveAdmin } from "../proactive/contracts";
+import { normalizePiProvider } from "../runtime/provider-auth";
 import { createOtelEventExporter, type EventExporter } from "../telemetry/otel";
 import { scrubCommand } from "../telemetry/scrub";
 import type { WebBotAuth } from "../web-bot-auth";
@@ -1163,7 +1164,21 @@ export async function builtInModelFor(
   const deployment = deps.builtInModel;
   if (!deployment || !threadId) return deployment;
   const picked = await deps.pickedModel?.(actorId, threadId);
-  return picked ? `${deployment.split("/")[0]}/${picked}` : deployment;
+  if (!picked) return deployment;
+  const defaultProvider = deployment.split("/")[0] ?? "";
+  // B3: Never double-prepend the default provider when `picked` is already a canonical
+  // `provider/model` (e.g. `anthropic/claude-sonnet-4-5` or `openrouter/anthropic/claude-sonnet-4.5`).
+  const slash = picked.indexOf("/");
+  if (slash > 0) {
+    const prefix = picked.slice(0, slash);
+    if (
+      prefix === defaultProvider ||
+      (defaultProvider !== "openrouter" && normalizePiProvider(prefix))
+    ) {
+      return picked;
+    }
+  }
+  return `${defaultProvider}/${picked}`;
 }
 
 /**

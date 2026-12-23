@@ -12,7 +12,9 @@ import {
   onOpenBotRunner,
   type PickedModel,
   type RecordToolLimitRefusal,
+  type ResolveProviderApiKey,
   type RuntimeModel,
+  resolveModelForRun,
   resolveRuntimeAgents,
   type SignRun,
   type ToolSelection,
@@ -22,6 +24,7 @@ import type { AuditInitiator } from "../audit";
 import type { AgentFetch, StallGuard } from "../channels/stall-guard";
 import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
+import type { RunChoice } from "../model-catalogue";
 import { NameContextMiddleware } from "../people/name-context";
 import { isProactiveInitiator } from "../proactive/initiator";
 import type { ResolveWebOAuthTokenFn } from "../runtime/provider-auth";
@@ -42,10 +45,12 @@ export type AgentResolutionContext = {
    */
   holdsTools?: HoldsTools;
   /**
-   * Explicit model override (e.g. `SUPABOTS_VOICE_BRAIN_MODEL`). When set, takes precedence over the
-   * channel's picked model and deployment default while preserving all Bot tools, skills, and memory.
+   * Explicit model override (e.g. `SUPABOTS_VOICE_BRAIN_MODEL` or `POST /api/chat/:threadId`).
+   * Validated through `chooseModel` when wired so disallowed/stale overrides never reach upstream.
    */
   modelOverride?: string;
+  /** Optional thinking effort override paired with `modelOverride` or the conversation's model. */
+  effortOverride?: string;
 };
 
 export class CoworkerUnavailableError extends Error {}
@@ -68,6 +73,7 @@ export type ActorAgentResolverDependencies = {
   loadAgents: LoadAgentsForActor;
   model: RuntimeModel;
   resolveModelApiKey: () => Promise<string | null>;
+  resolveProviderApiKey?: ResolveProviderApiKey;
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
   stallGuard?: StallGuard;
   loadToolsForActor?: (
@@ -109,6 +115,13 @@ export type ActorAgentResolverDependencies = {
     actorId: string,
     initiator?: AuditInitiator,
   ) => PickedModel;
+  /**
+   * Validates and resolves explicit `modelOverride` / `effortOverride` inputs against the live
+   * model catalogue and admin allowlist (`modelCatalogue.choose`).
+   */
+  chooseModel?: (
+    saved: { model?: string | null; effort?: string | null } | null | undefined,
+  ) => Promise<RunChoice>;
   /** Writes the row for a run refused for sending more tools than its model accepts. */
   recordToolLimitRefusalForActor?: (
     actorId: string,
@@ -130,7 +143,7 @@ export type ActorAgentResolverDependencies = {
 export function createActorAgentResolver(
   deps: ActorAgentResolverDependencies,
 ): ActorAgentResolver {
-  const resolveRegisteredAgents = (
+  const resolveRegisteredAgents = async (
     actor: AgentActor,
     registered: Awaited<ReturnType<LoadAgentsForActor>>,
     /**
@@ -163,17 +176,53 @@ export function createActorAgentResolver(
      */
     const checkIn = isProactiveInitiator(context?.initiator);
     const runnable = checkIn ? registered.map(onOpenBotRunner) : registered;
-    const effectiveModel = context?.modelOverride
-      ? {
-          ...deps.model,
-          defaultModel: context.modelOverride,
-          plan: undefined,
-        }
-      : deps.model;
+    let effectiveModel: RuntimeModel = deps.model;
+    if (context?.modelOverride) {
+      const resolvedOverride = deps.chooseModel
+        ? await deps.chooseModel({
+            model: context.modelOverride,
+            effort: context.effortOverride ?? null,
+          })
+        : {
+            model: context.modelOverride,
+            ...(context.effortOverride
+              ? { effort: context.effortOverride }
+              : {}),
+          };
+      effectiveModel = {
+        ...resolveModelForRun(deps.model, resolvedOverride),
+        plan: undefined,
+      };
+    }
+    const getApiKeyForRun =
+      effectiveModel.provider === deps.model.provider
+        ? deps.resolveModelApiKey
+        : deps.resolveProviderApiKey
+          ? () =>
+              deps.resolveProviderApiKey?.(effectiveModel.provider) ??
+              Promise.resolve(null)
+          : async () => null;
+    const basePickedModel = context?.modelOverride
+      ? undefined
+      : deps.pickedModelForActor?.(actor.id, context?.initiator);
+    const pickedModel: PickedModel | undefined =
+      basePickedModel && context?.effortOverride
+        ? async (input) => {
+            const base = await basePickedModel(input);
+            if (!base) return null;
+            if (deps.chooseModel) {
+              return deps.chooseModel({
+                model: base.model,
+                effort: context.effortOverride,
+              });
+            }
+            return { ...base, effort: context.effortOverride };
+          }
+        : basePickedModel;
     return resolveRuntimeAgents(
       () => Promise.resolve(runnable),
       effectiveModel,
-      deps.resolveModelApiKey,
+      getApiKeyForRun,
       deps.stallGuard,
       deps.loadToolsForActor?.(actor.id, context?.initiator),
       deps.signRunForActor?.(actor.id, context?.initiator, context?.depth),
@@ -193,12 +242,11 @@ export function createActorAgentResolver(
       deps.loadPersonalMemoryForActor?.(actor.id),
       deps.recordToolLimitRefusalForActor?.(actor.id, context?.initiator),
       context?.holdsTools,
-      context?.modelOverride
-        ? undefined
-        : deps.pickedModelForActor?.(actor.id, context?.initiator),
+      pickedModel,
       deps.loadAppsForActor?.(actor.id),
       deps.turnToolsForActor?.(actor.id, context?.initiator),
       deps.resolveWebOAuthToken,
+      deps.resolveProviderApiKey,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

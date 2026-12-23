@@ -270,6 +270,7 @@ const MODEL_PROVIDER_ENV_KEYS: Record<PiProviderId, readonly string[]> = {
   openrouter: ["OPENROUTER_API_KEY"],
   opencode: ["OPENCODE_API_KEY"],
   "opencode-go": ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"],
+  xai: ["XAI_API_KEY"],
   ollama: ["OLLAMA_API_KEY"],
 };
 

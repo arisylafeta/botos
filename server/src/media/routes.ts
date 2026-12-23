@@ -30,6 +30,8 @@ export type MediaSettingsRouteDeps = {
   credentialService?: CredentialAdminService;
   auditStore?: AuditStore;
   env?: Readonly<Record<string, string | undefined>>;
+  /** Called after a provider API key is saved/rotated so the model catalogue refreshes promptly. */
+  onProviderKeyChanged?: () => void;
 };
 
 export function createMediaSettingsRoutes(deps: MediaSettingsRouteDeps) {
@@ -92,6 +94,7 @@ export function createMediaSettingsRoutes(deps: MediaSettingsRouteDeps) {
         plaintext: providerKey.apiKey,
         actorUserId: context.var.actor.id,
       });
+      deps.onProviderKeyChanged?.();
     }
 
     if (image || voice) {

@@ -38,6 +38,11 @@ export interface ConversationSummary {
    */
   lastMessage: string | null;
   /**
+   * Plain-text single-line preview of the latest message in the conversation (truncated to ~140 characters). Null when no message exists.
+   * @nullable
+   */
+  lastMessagePreview?: string | null;
+  /**
    * The Bot that said it, or null when a person did.
    * @nullable
    */

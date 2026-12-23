@@ -16,6 +16,7 @@ export type PiProviderId =
   | "openrouter"
   | "opencode"
   | "opencode-go"
+  | "xai"
   | "ollama";
 
 export type PiAuthMethod = "api_key" | "oauth" | "local";
@@ -56,6 +57,11 @@ export interface PiProviderAuthInput {
   resolveOAuthApiKey?: ResolveOAuthApiKeyFn;
   /** Optional server-stored Web OAuth token resolver (auto-refreshes expiring tokens). */
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
+  /**
+   * When true and `provider === "openai"` has a valid OpenAI API key, keep `provider: "openai"`
+   * instead of hijacking the run to `openai-codex` Web OAuth.
+   */
+  preferApiKey?: boolean;
 }
 
 export interface ResolvedPiRuntimeConfig {
@@ -111,6 +117,7 @@ const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/zen/v1";
 const DEFAULT_OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
 const DEFAULT_GITHUB_COPILOT_BASE_URL =
   "https://api.individual.githubcopilot.com";
+const DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1";
 
 const DEFAULT_MODELS: Record<PiProviderId, string> = {
   anthropic: "claude-sonnet-4-5",
@@ -121,6 +128,7 @@ const DEFAULT_MODELS: Record<PiProviderId, string> = {
   openrouter: "anthropic/claude-sonnet-4.5",
   opencode: "claude-sonnet-4-5",
   "opencode-go": "glm-5",
+  xai: "grok-4",
   ollama: "llama3.2",
 };
 
@@ -170,6 +178,10 @@ export function normalizePiProvider(
       return "opencode";
     case "opencode-go":
       return "opencode-go";
+    case "xai":
+    case "x-ai":
+    case "grok":
+      return "xai";
     case "ollama":
     case "local":
     case "openai-compatible":
@@ -200,13 +212,24 @@ export function parseProviderAndModel(
     const rest = trimmedModel.slice(slashIdx + 1).trim();
     const prefixProvider = normalizePiProvider(prefix);
     if (prefixProvider && rest) {
-      // OpenRouter model IDs often include an upstream vendor prefix (e.g. "anthropic/claude-sonnet-4.5").
-      // If the caller explicitly chose OpenRouter, keep the full vendor/model ID intact.
-      if (
-        normalizedExplicit === "openrouter" &&
-        prefixProvider !== "openrouter"
-      ) {
+      // OpenRouter model IDs often include an upstream vendor prefix (e.g. "anthropic/claude-sonnet-4.5")
+      // or OpenRouter's own router aliases ("openrouter/auto", "openrouter/free").
+      if (normalizedExplicit === "openrouter") {
+        if (prefixProvider === "openrouter") {
+          // Strip a single transport qualifier (`openrouter/anthropic/claude-sonnet-4.5` or
+          // `openrouter/openrouter/auto`), but NEVER strip native aliases like `openrouter/auto`.
+          return {
+            provider: "openrouter",
+            modelId: rest.includes("/") ? rest : trimmedModel,
+          };
+        }
         return { provider: "openrouter", modelId: trimmedModel };
+      }
+      if (prefixProvider === "openrouter" && !normalizedExplicit) {
+        return {
+          provider: "openrouter",
+          modelId: rest.includes("/") ? rest : trimmedModel,
+        };
       }
       return {
         provider: normalizedExplicit ?? prefixProvider,
@@ -282,6 +305,9 @@ function inferProviderFromEnv(
   }
   if (readEnv(env, "OPENCODE_GO_API_KEY")) {
     return "opencode-go";
+  }
+  if (readEnv(env, "XAI_API_KEY")) {
+    return "xai";
   }
   if (readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST")) {
     return "ollama";
@@ -412,6 +438,23 @@ function buildCustomModel(
       input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: 200_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "xai") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "xai",
+      baseUrl: baseUrl
+        ? normalizeOpenAICompatibleBaseUrl(baseUrl)
+        : DEFAULT_XAI_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 131_072,
       maxTokens: 16_384,
     };
   }
@@ -719,9 +762,17 @@ export async function resolvePiProviderAuth(
       baseUrl = normalizeOpenAICompatibleBaseUrl(customBase);
     }
 
-    if (!baseUrl && input.resolveWebOAuthToken) {
-      // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys,
-      // matching `resolveMediaProviderStatuses` (`source: "oauth"` > `"vault"` > `"env"`).
+    const hasOpenAiApiKey = Boolean(
+      explicitKey || readEnv(env, "OPENAI_API_KEY"),
+    );
+    // M3: When the caller explicitly picked an OpenAI model (or requested API key auth) and a valid
+    // OpenAI API key is present, keep `provider: "openai"` instead of hijacking to `openai-codex`.
+    const keepDirectOpenAi = Boolean(
+      hasOpenAiApiKey && (input.preferApiKey || parsed.modelId),
+    );
+    if (!baseUrl && !keepDirectOpenAi && input.resolveWebOAuthToken) {
+      // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys
+      // when no specific direct OpenAI model was selected, matching `resolveMediaProviderStatuses`.
       const webOAuth = await input.resolveWebOAuthToken("openai-codex");
       if (webOAuth?.accessToken) {
         provider = "openai-codex";
@@ -887,6 +938,25 @@ export async function resolvePiProviderAuth(
         `OpenCode credentials are not configured. Set ${provider === "opencode-go" ? "OPENCODE_GO_API_KEY or OPENCODE_API_KEY" : "OPENCODE_API_KEY"} (or add an OpenCode key in Settings).`,
       );
     }
+  } else if (provider === "xai") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else {
+      const keyEnv = readEnv(env, "XAI_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "xai",
+        "xAI credentials are not configured. Set XAI_API_KEY (or add an xAI key in Settings).",
+      );
+    }
   } else if (provider === "ollama") {
     const rawBase =
       baseUrl ??
@@ -894,7 +964,7 @@ export async function resolvePiProviderAuth(
         ?.value ??
       DEFAULT_OLLAMA_BASE_URL;
     baseUrl = normalizeOpenAICompatibleBaseUrl(rawBase);
-    const keyEnv = readEnv(env, "OLLAMA_API_KEY", "OPENAI_API_KEY");
+    const keyEnv = readEnv(env, "OLLAMA_API_KEY");
     apiKey = explicitKey ?? keyEnv?.value ?? "ollama";
     authMethod = "local";
     authSource = explicitKey ? "explicit" : (keyEnv?.key ?? "ollama:local");

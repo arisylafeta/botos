@@ -26,11 +26,19 @@
  *
  * Never throws: a listing that cannot be read leaves the deployment's own model and nothing to pick.
  */
+import { getModels, type KnownProvider } from "@mariozechner/pi-ai";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { RuntimeModel } from "./agent-builder";
 import { type AppVariables, requireAdmin } from "./auth/guards";
 import { botosModel } from "./config";
+import type { CredentialStatus } from "./credentials";
 import { onModelRejected } from "./model-rejection";
+import type {
+  PiProviderId,
+  ResolvedWebOAuthProviderToken,
+  ResolveWebOAuthTokenFn,
+  WebOAuthRuntimeProviderId,
+} from "./runtime/provider-auth";
 
 export {
   isModelUnavailableMessage,
@@ -41,6 +49,16 @@ export {
 export type ModelOption = {
   id: string;
   label: string;
+  /**
+   * Canonical provider ID that serves this model (`anthropic`, `google`, `openai`, `openai-codex`,
+   * `openrouter`, `github-copilot`, `opencode`, `opencode-go`, `xai`, `ollama`).
+   */
+  provider?: PiProviderId;
+  /**
+   * Human-readable provider section label shown in the model switcher (e.g. `"Anthropic"`,
+   * `"Google Gemini"`, `"OpenAI"`, `"OpenRouter"`, `"GitHub Copilot"`, `"OpenCode"`, `"xAI"`).
+   */
+  providerLabel?: string;
   /**
    * Who makes the model, as a brand id (`openai`, `anthropic`, `google`…), so the picker can show
    * its mark. Absent where the name does not say: a gateway's own alias, such as `fast`.
@@ -56,6 +74,51 @@ export type ModelOption = {
   /** The effort the model uses when none is sent, when its provider says. Absent: unknown. */
   defaultEffort?: string;
 };
+
+export const PROVIDER_LABELS: Readonly<Record<PiProviderId, string>> = {
+  anthropic: "Anthropic",
+  google: "Google Gemini",
+  openai: "OpenAI",
+  "openai-codex": "ChatGPT",
+  openrouter: "OpenRouter",
+  "github-copilot": "GitHub Copilot",
+  opencode: "OpenCode",
+  "opencode-go": "OpenCode Go",
+  xai: "xAI",
+  ollama: "Ollama",
+};
+
+/** Human-readable provider label for a canonical Pi provider ID. */
+export function providerLabelFor(provider: PiProviderId): string {
+  return PROVIDER_LABELS[provider] ?? provider;
+}
+
+const CONNECTED_PROVIDER_ORDER: readonly PiProviderId[] = [
+  "anthropic",
+  "google",
+  "openai",
+  "openai-codex",
+  "openrouter",
+  "github-copilot",
+  "opencode",
+  "opencode-go",
+  "xai",
+  "ollama",
+];
+
+const WEB_OAUTH_RUNTIME_PROVIDERS: ReadonlySet<PiProviderId> = new Set([
+  "google",
+  "openrouter",
+  "github-copilot",
+  "openai-codex",
+  "anthropic",
+]);
+
+function isWebOAuthRuntimeProvider(
+  provider: PiProviderId,
+): provider is WebOAuthRuntimeProviderId {
+  return WEB_OAUTH_RUNTIME_PROVIDERS.has(provider);
+}
 
 /**
  * What serves the models, as far as listing and thinking go. `provider` on the catalogue stays the
@@ -112,6 +175,11 @@ export type AvailableModels = {
 export type RunChoice = {
   model: string;
   /**
+   * Canonical provider ID when the chosen model runs on a different connected provider than the
+   * deployment's default provider.
+   */
+  provider?: PiProviderId;
+  /**
    * The model's name as the composer's model picker shows it ("GPT-6.1 Terra"), read from the same
    * catalogue entry, so the Bot names its model the way the person sees it named. `choose` always
    * says it; absent, the Bot is told no model name.
@@ -135,6 +203,8 @@ type Entry = {
   price?: number;
   efforts?: string[];
   defaultEffort?: string;
+  /** True when pi-ai's static fallback says the model reasons, used if models.dev has no data. */
+  reasoningFallback?: boolean;
   /** False when the provider or the catalogue says this model cannot chat with tools. */
   chat?: boolean;
   /** True when the provider says it is past its shutdown date. */
@@ -156,8 +226,13 @@ export const EFFORT_ORDER = [
 
 const OPENAI_API = "https://api.openai.com";
 const ANTHROPIC_API = "https://api.anthropic.com";
+const XAI_API = "https://api.x.ai";
+const OPENROUTER_MODELS_API = "https://openrouter.ai/api/v1/models";
+const OPENCODE_MODELS_API = "https://opencode.ai/zen/v1/models";
+const OPENCODE_GO_MODELS_API = "https://opencode.ai/zen/go/v1/models";
 const GOOGLE_NATIVE_MODELS_API =
   "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
+const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 const ANTHROPIC_VERSION = "2023-06-01";
 /** What a Claude plan's OAuth token is accepted under, as Claude Code itself sends it. */
 const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
@@ -291,6 +366,7 @@ export function modelSourceFor(
     return model.plan.provider === "claude" ? "claude" : "chatgpt";
   if (model.provider === "anthropic") return "anthropic";
   if (model.provider === "google") return "google";
+  if (model.provider === "xai") return "xai";
   if (model.provider === "openai-codex") return "chatgpt";
   if (
     model.provider === "openrouter" ||
@@ -417,6 +493,63 @@ function listingRequest(
             ...(key ? { "x-api-key": key } : {}),
             "anthropic-version": ANTHROPIC_VERSION,
           },
+    };
+  }
+  if (model.provider === "google" && !environment.OPENAI_BASE_URL?.trim()) {
+    const googleOAuth =
+      environment.GOOGLE_OAUTH_TOKEN?.trim() ||
+      environment.GEMINI_OAUTH_TOKEN?.trim();
+    if (googleOAuth) {
+      return {
+        url: GOOGLE_NATIVE_MODELS_API,
+        headers: { authorization: `Bearer ${googleOAuth}` },
+      };
+    }
+    return key
+      ? {
+          url: GOOGLE_NATIVE_MODELS_API,
+          headers: { "x-goog-api-key": key },
+        }
+      : null;
+  }
+  if (model.provider === "openrouter") {
+    return {
+      url: OPENROUTER_MODELS_API,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+    };
+  }
+  if (model.provider === "opencode") {
+    return {
+      url: OPENCODE_MODELS_API,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+    };
+  }
+  if (model.provider === "opencode-go") {
+    return {
+      url: OPENCODE_GO_MODELS_API,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+    };
+  }
+  if (model.provider === "xai") {
+    return {
+      url: `${XAI_API}/v1/language-models`,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+    };
+  }
+  if (model.provider === "github-copilot") {
+    return null;
+  }
+  if (model.provider === "ollama") {
+    const raw =
+      environment.OLLAMA_BASE_URL?.trim() ||
+      environment.OLLAMA_HOST?.trim() ||
+      environment.OPENAI_BASE_URL?.trim() ||
+      DEFAULT_OLLAMA_BASE_URL;
+    const trimmed = raw.replace(/\/+$/, "");
+    const versioned = /\/v\d+$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
+    return {
+      url: `${versioned}/models`,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
     };
   }
   const url = modelsUrl("openai", environment);
@@ -799,11 +932,291 @@ export function middleModel(
   return current[Math.floor((current.length - 1) / 2)]?.id;
 }
 
+type SecondaryCredential =
+  | {
+      kind: "oauth";
+      token: string;
+      quotaProject?: string;
+      baseUrl?: string;
+    }
+  | {
+      kind: "api_key";
+      token: string;
+    }
+  | {
+      kind: "local";
+      token: string | null;
+      baseUrl: string;
+    };
+
+type SecondaryListing = {
+  provider: PiProviderId;
+  entries: Entry[];
+};
+
 type Snapshot = {
   entries: Entry[];
+  /** Additional connected providers' listings (beyond the active default provider). */
+  secondary: SecondaryListing[];
   /** When the listing was read, in ms. */
   at: number;
 };
+
+/**
+ * Built-in chat model fallback from `@mariozechner/pi-ai` for a provider whose live `/models`
+ * endpoint is unavailable or does not exist (e.g. ChatGPT Codex OAuth, GitHub Copilot, or transient
+ * network outage on a secondary provider).
+ */
+export function piAiFallbackEntries(provider: PiProviderId): Entry[] {
+  if (provider === "ollama") return [];
+  try {
+    const raw = getModels(provider as KnownProvider);
+    const seen = new Set<string>();
+    const entries: Entry[] = [];
+    for (const model of raw) {
+      if (!model.id || seen.has(model.id)) continue;
+      if (Array.isArray(model.input) && !model.input.includes("text")) continue;
+      if (NEVER_CHAT.test(model.id) || VENDOR_NOT_FOR_BOTS.test(model.id))
+        continue;
+      if (
+        provider === "openai" &&
+        chatModelIds([model.id], { officialOpenAI: true }).length === 0
+      ) {
+        continue;
+      }
+      seen.add(model.id);
+      entries.push({
+        id: model.id,
+        ...(model.name ? { label: model.name } : {}),
+        created: 0,
+        ...(typeof model.cost?.input === "number"
+          ? { price: model.cost.input }
+          : {}),
+        ...(model.reasoning ? { reasoningFallback: true } : {}),
+      });
+    }
+    return entries;
+  } catch {
+    return [];
+  }
+}
+
+function sourceForProvider(provider: PiProviderId): ModelSource {
+  switch (provider) {
+    case "anthropic":
+      return "anthropic";
+    case "google":
+      return "google";
+    case "openai":
+      return "openai";
+    case "openai-codex":
+      return "chatgpt";
+    case "xai":
+      return "xai";
+    default:
+      return "gateway";
+  }
+}
+
+function qualifyModelId(provider: PiProviderId, rawId: string): string {
+  if (provider === "openrouter") {
+    // OpenRouter natively serves models prefixed with `openrouter/` (e.g. `openrouter/auto`,
+    // `openrouter/free`). Qualify once unconditionally unless already transport-qualified
+    // (`openrouter/<vendor>/<model>` or `openrouter/openrouter/<alias>`).
+    if (
+      rawId.startsWith("openrouter/") &&
+      rawId.slice("openrouter/".length).includes("/")
+    ) {
+      return rawId;
+    }
+    return `openrouter/${rawId}`;
+  }
+  const prefix = `${provider}/`;
+  return rawId.startsWith(prefix) ? rawId : `${prefix}${rawId}`;
+}
+
+/**
+ * Canonical `provider/model` identifier used uniformly across the allowlist gate, usage tracking,
+ * and admin UI without double-prepending the default provider.
+ */
+export function canonicalModelId(
+  choice: Pick<RunChoice, "model" | "provider">,
+  defaultProvider: PiProviderId,
+): string {
+  const effectiveProvider = choice.provider ?? defaultProvider;
+  return qualifyModelId(effectiveProvider, choice.model);
+}
+
+function isNonOfficialOpenAIBaseUrl(
+  environment: Record<string, string | undefined>,
+): boolean {
+  const configured = environment.OPENAI_BASE_URL?.trim();
+  if (!configured) return false;
+  return hostOf(configured) !== hostOf(OPENAI_API);
+}
+
+function secondaryListingRequest(
+  provider: PiProviderId,
+  credential: SecondaryCredential,
+  environment: Record<string, string | undefined>,
+): { url: string; headers: Record<string, string> } | null {
+  if (provider === "ollama") {
+    if (credential.kind !== "local") return null;
+    const trimmed = credential.baseUrl.replace(/\/+$/, "");
+    const versioned = /\/v\d+$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
+    return {
+      url: `${versioned}/models`,
+      headers: credential.token
+        ? { authorization: `Bearer ${credential.token}` }
+        : {},
+    };
+  }
+  if (credential.kind === "local") return null;
+  if (provider === "anthropic") {
+    const isOAuth =
+      credential.kind === "oauth" ||
+      credential.token.includes(ANTHROPIC_OAUTH_PREFIX);
+    return {
+      url: modelsUrl("anthropic", environment),
+      headers: isOAuth
+        ? {
+            authorization: `Bearer ${credential.token}`,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "anthropic-beta": ANTHROPIC_OAUTH_BETA,
+          }
+        : {
+            "x-api-key": credential.token,
+            "anthropic-version": ANTHROPIC_VERSION,
+          },
+    };
+  }
+  if (provider === "google") {
+    if (credential.kind === "oauth") {
+      return {
+        url: GOOGLE_NATIVE_MODELS_API,
+        headers: {
+          authorization: `Bearer ${credential.token}`,
+          ...(credential.quotaProject
+            ? { "x-goog-user-project": credential.quotaProject }
+            : {}),
+        },
+      };
+    }
+    return {
+      url: GOOGLE_NATIVE_MODELS_API,
+      headers: { "x-goog-api-key": credential.token },
+    };
+  }
+  if (provider === "openai") {
+    return {
+      url: `${OPENAI_API}/v1/models`,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  if (provider === "openrouter") {
+    return {
+      url: OPENROUTER_MODELS_API,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  if (provider === "opencode") {
+    return {
+      url: OPENCODE_MODELS_API,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  if (provider === "opencode-go") {
+    return {
+      url: OPENCODE_GO_MODELS_API,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  if (provider === "xai") {
+    return {
+      url: `${XAI_API}/v1/language-models`,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  // `openai-codex` and `github-copilot` use pi-ai's built-in catalog directly.
+  return null;
+}
+
+function envCredentialForProvider(
+  provider: PiProviderId,
+  environment: Record<string, string | undefined>,
+): SecondaryCredential | null {
+  const firstEnv = (...names: string[]): string | null => {
+    for (const name of names) {
+      const val = environment[name]?.trim();
+      if (val) return val;
+    }
+    return null;
+  };
+  switch (provider) {
+    case "anthropic": {
+      const oauth = firstEnv(
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
+      );
+      if (oauth) return { kind: "oauth", token: oauth };
+      const key = firstEnv("ANTHROPIC_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "google": {
+      const oauth = firstEnv("GOOGLE_OAUTH_TOKEN", "GEMINI_OAUTH_TOKEN");
+      if (oauth) return { kind: "oauth", token: oauth };
+      const key = firstEnv("GOOGLE_API_KEY", "GEMINI_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "openai": {
+      // B4: When OPENAI_BASE_URL points to a non-OpenAI host (Google, xAI, custom proxy),
+      // OPENAI_API_KEY belongs to that custom endpoint — never send it to api.openai.com.
+      if (isNonOfficialOpenAIBaseUrl(environment)) return null;
+      const key = firstEnv("OPENAI_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "openai-codex": {
+      const oauth = firstEnv(
+        "OPENAI_CODEX_OAUTH_TOKEN",
+        "CHATGPT_OAUTH_TOKEN",
+        "OPENAI_OAUTH_TOKEN",
+      );
+      return oauth ? { kind: "oauth", token: oauth } : null;
+    }
+    case "github-copilot": {
+      const oauth = firstEnv(
+        "GITHUB_COPILOT_OAUTH_TOKEN",
+        "COPILOT_GITHUB_TOKEN",
+      );
+      return oauth ? { kind: "oauth", token: oauth } : null;
+    }
+    case "openrouter": {
+      const key = firstEnv("OPENROUTER_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "opencode": {
+      const key = firstEnv("OPENCODE_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "opencode-go": {
+      const key = firstEnv("OPENCODE_GO_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "xai": {
+      const key = firstEnv("XAI_API_KEY");
+      return key ? { kind: "api_key", token: key } : null;
+    }
+    case "ollama": {
+      const baseUrl = firstEnv("OLLAMA_BASE_URL", "OLLAMA_HOST");
+      if (!baseUrl) return null;
+      return {
+        kind: "local",
+        baseUrl,
+        token: firstEnv("OLLAMA_API_KEY"),
+      };
+    }
+  }
+}
 
 export function createModelCatalogue(options: {
   model: RuntimeModel;
@@ -814,6 +1227,21 @@ export function createModelCatalogue(options: {
     accessToken: string;
     quotaProject?: string;
   } | null>;
+  /**
+   * Optional Web OAuth token resolver across all OAuth-capable providers (`google`, `anthropic`,
+   * `openrouter`, `github-copilot`, `openai-codex`). Supersedes `googleOAuthToken` when provided.
+   */
+  webOAuthToken?: ResolveWebOAuthTokenFn;
+  /**
+   * Optional Vault credential status list (`credentialStore.list`), used to detect every provider
+   * that holds a live Vault API key or OAuth grant.
+   */
+  listVaultCredentials?: () => Promise<readonly CredentialStatus[]>;
+  /**
+   * Optional API key resolver for any connected provider (Vault + env). Used to list models for
+   * connected providers beyond the single active default provider.
+   */
+  providerApiKey?: (provider: PiProviderId) => Promise<string | null>;
   /**
    * The models an admin allowed people to pick, read on every call so a change applies at once.
    * Given for a team: while it is enabled people pick among these (the default only until there
@@ -841,6 +1269,12 @@ export function createModelCatalogue(options: {
   const refreshMs = options.refreshMs ?? REFRESH_MS;
   const { provider, defaultModel } = options.model;
   const source = modelSourceFor(options.model, environment);
+  const primaryProvider: PiProviderId =
+    provider === "openai" && source === "google"
+      ? "google"
+      : provider === "openai" && source === "xai"
+        ? "xai"
+        : provider;
   const vendor = sourceVendor(source);
   const fallback = signInFallback(source, environment);
   const capabilitiesUrl = (() => {
@@ -852,27 +1286,50 @@ export function createModelCatalogue(options: {
   })();
 
   let snapshot: Snapshot | undefined;
+  let primaryListed = false;
   let attemptedAt: number | undefined;
   let capabilities: { data: Capabilities; at: number } | undefined;
   let inFlight: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** Last successful live listing per secondary provider, preserved across transient 5xx/network faults. */
+  const lastGoodSecondary = new Map<PiProviderId, Entry[]>();
+
+  async function resolveWebOAuth(
+    target: PiProviderId,
+  ): Promise<ResolvedWebOAuthProviderToken | null> {
+    if (!isWebOAuthRuntimeProvider(target)) return null;
+    if (options.webOAuthToken) {
+      return options.webOAuthToken(target).catch(() => null);
+    }
+    if (target === "google" && options.googleOAuthToken) {
+      return options.googleOAuthToken().catch(() => null);
+    }
+    return null;
+  }
 
   async function readListing(): Promise<Entry[] | null> {
+    let usedWebOAuth = false;
     try {
       let asked: { url: string; headers: Record<string, string> } | null = null;
-      if (source === "google" && options.googleOAuthToken) {
-        // M10: Prefer connected Google Web OAuth over fallback API keys for model listing too.
-        const oauth = await options.googleOAuthToken().catch(() => null);
+      if (isWebOAuthRuntimeProvider(primaryProvider)) {
+        // Prefer connected Web OAuth over fallback API keys for model listing too.
+        const oauth = await resolveWebOAuth(primaryProvider);
         if (oauth?.accessToken) {
-          asked = {
-            url: GOOGLE_NATIVE_MODELS_API,
-            headers: {
-              authorization: `Bearer ${oauth.accessToken}`,
-              ...(oauth.quotaProject
-                ? { "x-goog-user-project": oauth.quotaProject }
-                : {}),
+          usedWebOAuth = true;
+          asked = secondaryListingRequest(
+            primaryProvider,
+            {
+              kind: "oauth",
+              token: oauth.accessToken,
+              quotaProject: oauth.quotaProject,
+              baseUrl: oauth.baseUrl,
             },
-          };
+            environment,
+          );
+          if (!asked) {
+            const builtIn = piAiFallbackEntries(primaryProvider);
+            return builtIn.length > 0 ? builtIn : null;
+          }
         }
       }
       if (!asked) {
@@ -882,7 +1339,17 @@ export function createModelCatalogue(options: {
             : await options.apiKey();
         asked = listingRequest(options.model, source, environment, key);
       }
-      if (!asked) return null;
+      if (!asked) {
+        if (
+          !options.model.plan &&
+          (primaryProvider === "openai-codex" ||
+            primaryProvider === "github-copilot")
+        ) {
+          const builtIn = piAiFallbackEntries(primaryProvider);
+          return builtIn.length > 0 ? builtIn : null;
+        }
+        return null;
+      }
       if (sendsHarnessTokenAway(options.model, environment, asked)) {
         log(
           JSON.stringify({
@@ -907,6 +1374,17 @@ export function createModelCatalogue(options: {
             status: response.status,
           }),
         );
+        // M5: Treat 401/403 as invalid/revoked auth rather than falling back to static models.
+        const isAuthRejected =
+          response.status === 401 || response.status === 403;
+        if (
+          !isAuthRejected &&
+          (usedWebOAuth ||
+            (primaryProvider !== "openai" && primaryProvider !== "anthropic"))
+        ) {
+          const builtIn = piAiFallbackEntries(primaryProvider);
+          if (builtIn.length > 0) return builtIn;
+        }
         return null;
       }
       return parseListing(await response.json(), now());
@@ -919,8 +1397,137 @@ export function createModelCatalogue(options: {
           reason: error instanceof Error ? error.name : "unknown",
         }),
       );
+      if (
+        usedWebOAuth ||
+        (primaryProvider !== "openai" && primaryProvider !== "anthropic")
+      ) {
+        const builtIn = piAiFallbackEntries(primaryProvider);
+        if (builtIn.length > 0) return builtIn;
+      }
       return null;
     }
+  }
+
+  /**
+   * Discovers every connected provider beyond the single active default provider (via Web OAuth,
+   * encrypted Vault API keys, or environment variables) and resolves their listings in parallel.
+   * Each provider is fault-isolated and falls back cleanly to `@mariozechner/pi-ai`'s built-in
+   * model catalog when its live `/models` call fails or is not available.
+   */
+  async function readSecondaryListings(): Promise<SecondaryListing[]> {
+    const vaultCreds = options.listVaultCredentials
+      ? await options.listVaultCredentials().catch(() => [])
+      : [];
+    const liveVaultProviders = new Set(
+      vaultCreds
+        .filter(
+          (cred) =>
+            cred.kind === "model" &&
+            cred.revokedAt === null &&
+            !cred.keyId.endsWith("-oauth"),
+        )
+        .map((cred) => cred.provider),
+    );
+
+    const candidates = CONNECTED_PROVIDER_ORDER.filter(
+      (candidate) => candidate !== primaryProvider,
+    );
+    const secondaryTimeoutMs = Math.min(options.timeoutMs ?? 6_000, 6_000);
+
+    const results = await Promise.all(
+      candidates.map(async (candidate): Promise<SecondaryListing | null> => {
+        // 1. Resolve credential (Web OAuth > Vault API key > Env variable)
+        let credential: SecondaryCredential | null = null;
+        if (isWebOAuthRuntimeProvider(candidate)) {
+          const oauth = await resolveWebOAuth(candidate);
+          if (oauth?.accessToken) {
+            credential = {
+              kind: "oauth",
+              token: oauth.accessToken,
+              quotaProject: oauth.quotaProject,
+              baseUrl: oauth.baseUrl,
+            };
+          }
+        }
+        if (
+          !credential &&
+          options.providerApiKey &&
+          !(
+            candidate === "openai" &&
+            isNonOfficialOpenAIBaseUrl(environment) &&
+            !liveVaultProviders.has("openai")
+          ) &&
+          (!options.listVaultCredentials || liveVaultProviders.has(candidate))
+        ) {
+          const key = await options.providerApiKey(candidate).catch(() => null);
+          if (key?.trim()) {
+            credential = { kind: "api_key", token: key.trim() };
+          }
+        }
+        if (!credential) {
+          credential = envCredentialForProvider(candidate, environment);
+        }
+        if (!credential) {
+          // M5: Provider disconnected or credential revoked — drop any cached entries immediately.
+          lastGoodSecondary.delete(candidate);
+          return null;
+        }
+
+        // 2. Fetch live `/models` when supported; treat 401/403 as disconnected and preserve
+        //    last good entries (or fall back to pi-ai's catalog) on transient 5xx/network faults.
+        const asked = secondaryListingRequest(
+          candidate,
+          credential,
+          environment,
+        );
+        if (asked) {
+          try {
+            const response = await request(asked.url, {
+              headers: asked.headers,
+              redirect: "error",
+              signal: AbortSignal.timeout(secondaryTimeoutMs),
+            });
+            if (response.ok) {
+              const parsed = parseListing(await response.json(), now());
+              if (parsed.length > 0) {
+                lastGoodSecondary.set(candidate, parsed);
+                return { provider: candidate, entries: parsed };
+              }
+            } else {
+              await response.body?.cancel();
+              log(
+                JSON.stringify({
+                  type: "model-list-unreadable",
+                  source: sourceForProvider(candidate),
+                  status: response.status,
+                }),
+              );
+              if (response.status === 401 || response.status === 403) {
+                lastGoodSecondary.delete(candidate);
+                return null;
+              }
+            }
+          } catch {
+            // Fault-isolated: preserve last good listing or fall back to pi-ai's built-in catalog.
+          }
+        }
+
+        const cached = lastGoodSecondary.get(candidate);
+        if (cached && cached.length > 0) {
+          return { provider: candidate, entries: cached };
+        }
+        const builtIn = piAiFallbackEntries(candidate);
+        if (builtIn.length > 0) {
+          return { provider: candidate, entries: builtIn };
+        }
+        return null;
+      }),
+    );
+
+    return results.filter(
+      (item): item is SecondaryListing =>
+        item !== null && item.entries.length > 0,
+    );
   }
 
   async function readCapabilities(): Promise<void> {
@@ -950,17 +1557,32 @@ export function createModelCatalogue(options: {
     }
   }
 
-  /** Read both again. Single flight; a failure keeps the last good answer. */
+  /** Read all connected providers and capability data again. Single flight; a failure keeps the last good answer. */
   function refresh(): Promise<void> {
     inFlight ??= (async () => {
       attemptedAt = now();
-      const [entries] = await Promise.all([readListing(), readCapabilities()]);
-      if (entries) snapshot = { entries, at: now() };
-      else if (!snapshot && fallback) {
+      const [entries, secondary] = await Promise.all([
+        readListing(),
+        readSecondaryListings(),
+        readCapabilities(),
+      ]);
+      if (entries) {
+        primaryListed = true;
+        snapshot = { entries, secondary, at: now() };
+      } else if (!snapshot && fallback) {
         // Nothing listed yet, and this sign-in may never be allowed to: its own models stand in,
         // and the listing is asked again on the schedule.
-        snapshot = { entries: fallback, at: now() };
+        primaryListed = true;
+        snapshot = { entries: fallback, secondary, at: now() };
         log(JSON.stringify({ type: "model-list-fallback", source }));
+      } else if (snapshot) {
+        // M5: Keep the last good primary entries WITHOUT advancing `snapshot.at`, so the 5-minute
+        // retry (`RETRY_MS`) still fires instead of suppressing retries for 6 hours.
+        snapshot = { ...snapshot, secondary };
+      } else if (secondary.length > 0) {
+        // Primary listing failed, but other connected providers succeeded — keep them choosable
+        // while keeping `at: 0` so primary retries on `RETRY_MS`.
+        snapshot = { entries: [], secondary, at: 0 };
       }
     })().finally(() => {
       inFlight = undefined;
@@ -994,9 +1616,13 @@ export function createModelCatalogue(options: {
   }
 
   /** One entry with what the capability catalogue adds, and whether a Bot can chat on it. */
-  function enrich(entry: Entry): Entry & { usable: boolean } {
+  function enrichFor(
+    entry: Entry,
+    entrySource: ModelSource,
+    entryVendor: string | undefined,
+  ): Entry & { usable: boolean } {
     const bare = entry.id.split("/").at(-1) ?? entry.id;
-    const namedVendor = vendor ?? modelVendor(entry.id);
+    const namedVendor = entryVendor ?? modelVendor(entry.id);
     const known = namedVendor
       ? capabilities?.data.get(`${namedVendor}/${bare}`)
       : undefined;
@@ -1004,19 +1630,22 @@ export function createModelCatalogue(options: {
     // as the catalogue names it where the provider's own listing does not.
     const label =
       entry.label ??
-      (source === "gateway" || /^gpt-/i.test(bare)
+      (entrySource === "gateway" || /^gpt-/i.test(bare)
         ? modelLabel(entry.id)
         : (known?.name ?? undefined));
-    const efforts = entry.efforts ?? known?.efforts;
+    const efforts =
+      entry.efforts ??
+      known?.efforts ??
+      (entry.reasoningFallback ? ["low", "medium", "high"] : undefined);
     const created = entry.created || known?.released || 0;
     const chat =
       entry.chat !== false && known?.tools !== false && known?.text !== false;
     const usable =
       !entry.retired &&
       chat &&
-      (source === "openai"
+      (entrySource === "openai"
         ? chatModelIds([entry.id], { officialOpenAI: true }).length === 1
-        : source === "gateway"
+        : entrySource === "gateway"
           ? chatModelIds([entry.id], { officialOpenAI: false }).length === 1
           : !NEVER_CHAT.test(entry.id) && !VENDOR_NOT_FOR_BOTS.test(entry.id));
     return {
@@ -1034,26 +1663,44 @@ export function createModelCatalogue(options: {
     };
   }
 
-  function option(
+  function optionFor(
     entry: Pick<Entry, "id" | "label" | "efforts" | "defaultEffort">,
+    entryProvider: PiProviderId,
+    entryVendor: string | undefined,
+    qualify: boolean,
   ): ModelOption {
-    const madeBy = modelVendor(entry.id) ?? vendor;
+    const madeBy = modelVendor(entry.id) ?? entryVendor;
+    // M6: `@mariozechner/pi-ai` 0.73.1 disables `reasoning_effort` for Grok/xAI
+    // (`supportsReasoningEffort: false`), so omit efforts on xAI options instead of advertising
+    // controls that would be silently ignored at runtime.
+    const includeEfforts = entryProvider !== "xai";
     return {
-      id: entry.id,
+      id: qualify ? qualifyModelId(entryProvider, entry.id) : entry.id,
       label: entry.label ?? modelLabel(entry.id),
+      provider: entryProvider,
+      providerLabel: providerLabelFor(entryProvider),
       ...(madeBy ? { vendor: madeBy } : {}),
-      ...(entry.efforts && entry.efforts.length > 0
+      ...(includeEfforts && entry.efforts && entry.efforts.length > 0
         ? { efforts: entry.efforts }
         : {}),
-      ...(entry.defaultEffort && entry.efforts?.includes(entry.defaultEffort)
+      ...(includeEfforts &&
+      entry.defaultEffort &&
+      entry.efforts?.includes(entry.defaultEffort)
         ? { defaultEffort: entry.defaultEffort }
         : {}),
     };
   }
 
+  const qualifyPrimary = primaryProvider === "openrouter";
+
   /** The configured model, as an option, with whatever the capability data knows about it. */
   function configured(): ModelOption {
-    return option(enrich({ id: defaultModel, created: 0 }));
+    return optionFor(
+      enrichFor({ id: defaultModel, created: 0 }, source, vendor),
+      primaryProvider,
+      vendor,
+      qualifyPrimary,
+    );
   }
 
   /**
@@ -1067,9 +1714,11 @@ export function createModelCatalogue(options: {
   }
 
   /**
-   * The listing, newest first, and its default. In a team, narrowed to the models an admin allowed
-   * unless `everything`, which is what the admin allows them from. The default is the same either
-   * way and always offered. Null when nothing was ever read.
+   * The listing, newest first, and its default. Primary provider models come first, followed by
+   * all other connected providers (each tagged with `provider` and `providerLabel` and using
+   * provider-qualified IDs). In a team, narrowed to the models an admin allowed unless `everything`,
+   * which is what the admin allows them from. The default is the same either way and always offered.
+   * Null when nothing was ever read.
    */
   async function offered(
     everything: boolean,
@@ -1078,11 +1727,16 @@ export function createModelCatalogue(options: {
     if (!found) return null;
 
     const usable = found.entries
-      .map(enrich)
+      .map((entry) => enrichFor(entry, source, vendor))
       .filter((entry) => entry.usable)
       .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
-    let models = usable.map(option);
-    const listed = models.some((model) => model.id === defaultModel);
+    let models = usable.map((entry) =>
+      optionFor(entry, primaryProvider, vendor, qualifyPrimary),
+    );
+    const configuredId = qualifyPrimary
+      ? qualifyModelId(primaryProvider, defaultModel)
+      : defaultModel;
+    const listed = models.some((model) => model.id === configuredId);
     /*
      * THE OPERATOR'S MODEL WINS. A model somebody named (`BOT_MODEL`, the Desktop setup screen) is
      * the default while the credential lists it; so is a gateway's, whose list mixes every vendor
@@ -1091,8 +1745,12 @@ export function createModelCatalogue(options: {
      * provider's current line.
      */
     const kept = listed && (options.model.pinned || source === "gateway");
-    const middle = kept ? undefined : middleModel(usable);
-    let chosen = middle ?? (listed ? defaultModel : undefined);
+    const middleRaw = kept ? undefined : middleModel(usable);
+    const middle =
+      middleRaw && qualifyPrimary
+        ? qualifyModelId(primaryProvider, middleRaw)
+        : middleRaw;
+    let chosen = middle ?? (listed ? configuredId : undefined);
     if (!chosen) {
       // Nothing says where the middle is and the configured model is not listed. For a plan or a
       // provider named directly, the configured model is the stale one this exists to replace, so
@@ -1101,9 +1759,42 @@ export function createModelCatalogue(options: {
       if (newest && source !== "gateway") chosen = newest.id;
       else {
         models = [configured(), ...models];
-        chosen = defaultModel;
+        chosen = configuredId;
       }
     }
+
+    // M1: Build secondary provider options first so any ID collision between a primary gateway's
+    // vendor-prefixed names (e.g. `openai/gpt-5`) and a directly connected secondary provider is
+    // resolved by qualifying the colliding primary gateway model rather than dropping the direct one.
+    const secondaryModels: ModelOption[] = [];
+    const secondaryIds = new Set<string>();
+    for (const group of found.secondary) {
+      const groupSource = sourceForProvider(group.provider);
+      const groupVendor = sourceVendor(groupSource);
+      const groupUsable = group.entries
+        .map((entry) => enrichFor(entry, groupSource, groupVendor))
+        .filter((entry) => entry.usable)
+        .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
+      const seenInProvider = new Set<string>();
+      for (const entry of groupUsable) {
+        const opt = optionFor(entry, group.provider, groupVendor, true);
+        if (seenInProvider.has(opt.id)) continue;
+        seenInProvider.add(opt.id);
+        secondaryIds.add(opt.id);
+        secondaryModels.push(opt);
+      }
+    }
+
+    if (secondaryIds.size > 0) {
+      models = models.map((model) => {
+        if (!secondaryIds.has(model.id)) return model;
+        const qualified = qualifyModelId(primaryProvider, model.id);
+        if (model.id === chosen) chosen = qualified;
+        return { ...model, id: qualified };
+      });
+    }
+    models.push(...secondaryModels);
+
     /*
      * A team picks among what an admin allowed, and the default. A model the provider no longer
      * lists drops out of what is offered on its own, whatever the allowed list still says, and a
@@ -1112,10 +1803,19 @@ export function createModelCatalogue(options: {
     const allowlist = everything ? undefined : enforced();
     if (allowlist) {
       const allowed = new Set(allowlist.models);
-      const kept = chosen;
-      models = models.filter(
-        (model) => model.id === kept || allowed.has(`${provider}/${model.id}`),
-      );
+      const keptDefault = chosen;
+      models = models.filter((model) => {
+        if (model.id === keptDefault) return true;
+        const canonical = canonicalModelId(
+          { model: model.id, provider: model.provider },
+          primaryProvider,
+        );
+        return (
+          allowed.has(canonical) ||
+          allowed.has(model.id) ||
+          allowed.has(`${provider}/${model.id}`)
+        );
+      });
     }
     return { models, default: chosen };
   }
@@ -1155,8 +1855,31 @@ export function createModelCatalogue(options: {
       exposure,
       default: found?.default ?? defaultModel,
       models: found?.models ?? [configured()],
-      listed: found !== null,
+      listed:
+        found !== null &&
+        (primaryListed || (snapshot?.secondary.length ?? 0) > 0),
     };
+  }
+
+  function findOfferedModel(
+    models: readonly ModelOption[],
+    requestedId: string,
+  ): ModelOption | undefined {
+    const exact = models.find((model) => model.id === requestedId);
+    if (exact) return exact;
+    // Also match canonical `<provider>/<bareId>` (e.g. `anthropic/claude-sonnet-5-5` against
+    // primary `claude-sonnet-5-5`, or `openrouter/openrouter/auto` against `openrouter/auto`).
+    return models.find((model) => {
+      const canonical = canonicalModelId(
+        { model: model.id, provider: model.provider },
+        primaryProvider,
+      );
+      return (
+        canonical === requestedId ||
+        (model.provider === "openrouter" &&
+          qualifyModelId("openrouter", requestedId) === model.id)
+      );
+    });
   }
 
   /**
@@ -1176,7 +1899,7 @@ export function createModelCatalogue(options: {
     const catalogue = await read();
     const listed = snapshot !== undefined;
     const pick = saved?.model
-      ? catalogue.models.find((model) => model.id === saved.model)
+      ? findOfferedModel(catalogue.models, saved.model)
       : undefined;
     const model =
       pick ?? catalogue.models.find((entry) => entry.id === catalogue.default);
@@ -1189,8 +1912,13 @@ export function createModelCatalogue(options: {
             effortRank(model.defaultEffort) < effortRank(atLeast)
           ? atLeast
           : undefined;
+    const crossProvider =
+      model?.provider && model.provider !== primaryProvider
+        ? model.provider
+        : undefined;
     return {
       model: id,
+      ...(crossProvider ? { provider: crossProvider } : {}),
       label: model?.label ?? modelLabel(id),
       ...(effort ? { effort } : {}),
       listed,
@@ -1215,12 +1943,12 @@ export function createModelCatalogue(options: {
     /** Whether a run may use this model: only ever one this catalogue would offer. */
     async allows(id: string): Promise<boolean> {
       const catalogue = await read();
-      return catalogue.models.some((model) => model.id === id);
+      return Boolean(findOfferedModel(catalogue.models, id));
     },
     /** The efforts one offered model takes, or none. */
     async effortsFor(id: string): Promise<string[]> {
       const catalogue = await read();
-      return catalogue.models.find((model) => model.id === id)?.efforts ?? [];
+      return findOfferedModel(catalogue.models, id)?.efforts ?? [];
     },
     /**
      * Read at once, then every `refreshMs`, in the background. The timer never holds the process

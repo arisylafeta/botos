@@ -31,9 +31,20 @@ export const GetModelCatalogueQueryParams = zod.object({
 export const GetModelCatalogueResponse = zod
   .object({
     provider: zod
-      .enum(["openai", "anthropic"])
+      .enum([
+        "anthropic",
+        "google",
+        "openai",
+        "openai-codex",
+        "github-copilot",
+        "openrouter",
+        "opencode",
+        "opencode-go",
+        "xai",
+        "ollama",
+      ])
       .describe(
-        "The provider prefix the model allowlist names models with (provider/model). Not who serves the models: that is source.",
+        "The active default provider prefix used for model allowlist names (provider/model). Not who serves every listed model: each model carries its own provider field.",
       ),
     source: zod
       .enum([
@@ -62,6 +73,18 @@ export const GetModelCatalogueResponse = zod
           .object({
             id: zod.string().describe("What a run sends upstream."),
             label: zod.string().describe("What a model picker shows."),
+            provider: zod
+              .string()
+              .optional()
+              .describe(
+                "Canonical provider id serving this model (such as anthropic, google, openai, openai-codex, openrouter, github-copilot, opencode, opencode-go, xai, or ollama).",
+              ),
+            providerLabel: zod
+              .string()
+              .optional()
+              .describe(
+                "Human-readable provider section label shown in the model picker (such as Anthropic, Google Gemini, or OpenAI).",
+              ),
             vendor: zod
               .string()
               .optional()

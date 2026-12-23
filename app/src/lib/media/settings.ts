@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { ClientError, client } from "@/lib/client";
 import { credentialKeys } from "@/lib/credentials/queries";
+import { modelKeys } from "@/lib/models/queries";
 
 export const mediaSettingsKeys = {
   all: ["media-settings"] as const,
@@ -55,6 +56,7 @@ export function updateMediaSettingsMutationOptions(queryClient: QueryClient) {
       queryClient.setQueryData(mediaSettingsKeys.current, updated);
       if (variables.providerKey) {
         void queryClient.invalidateQueries({ queryKey: credentialKeys.all });
+        void queryClient.invalidateQueries({ queryKey: modelKeys.all });
       }
     },
   });

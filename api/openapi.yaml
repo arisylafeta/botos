@@ -23813,6 +23813,12 @@ components:
         label:
           type: string
           description: What a model picker shows.
+        provider:
+          type: string
+          description: Canonical provider id serving this model (such as anthropic, google, openai, openai-codex, openrouter, github-copilot, opencode, opencode-go, xai, or ollama).
+        providerLabel:
+          type: string
+          description: Human-readable provider section label shown in the model picker (such as Anthropic, Google Gemini, or OpenAI).
         vendor:
           type: string
           description: Who makes it, as a brand id such as openai or anthropic. Absent for a gateway's own alias, which names no maker.
@@ -23839,9 +23845,17 @@ components:
         provider:
           type: string
           enum:
-            - openai
             - anthropic
-          description: 'The provider prefix the model allowlist names models with (provider/model). Not who serves the models: that is source.'
+            - google
+            - openai
+            - openai-codex
+            - github-copilot
+            - openrouter
+            - opencode
+            - opencode-go
+            - xai
+            - ollama
+          description: 'The active default provider prefix used for model allowlist names (provider/model). Not who serves every listed model: each model carries its own provider field.'
         source:
           type: string
           enum:
