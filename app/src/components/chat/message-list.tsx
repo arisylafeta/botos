@@ -21,11 +21,15 @@ import {
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
-import { RunErrorCard } from "./run-error-card";
 import {
   AssistantMessageActions,
   extractAssistantText,
 } from "./assistant-message-actions";
+import {
+  BackgroundEventRow,
+  parseBackgroundEvent,
+} from "./background-event-row";
+import { RunErrorCard } from "./run-error-card";
 import {
   ScrollToBottomButton,
   useChatAutoScroll,
@@ -557,6 +561,19 @@ export function MessageList({
                   </MessageRow>
                 );
               }
+              const joinedText = textParts.map((part) => part.text).join("\n");
+              const backgroundEvent =
+                fileParts.length === 0 && textParts.length > 0
+                  ? parseBackgroundEvent(joinedText)
+                  : null;
+              if (backgroundEvent) {
+                return (
+                  <BackgroundEventRow
+                    event={backgroundEvent}
+                    key={message.id}
+                  />
+                );
+              }
               return (
                 <MessageRow align="end" key={message.id}>
                   <MessageContent className="flex flex-col items-end gap-2">
@@ -581,7 +598,7 @@ export function MessageList({
                       <Bubble align="end" variant="muted">
                         <BubbleContent className={MINE_BUBBLE}>
                           <span className="whitespace-pre-wrap">
-                            {textParts.map((part) => part.text).join("\n")}
+                            {joinedText}
                           </span>
                         </BubbleContent>
                       </Bubble>
