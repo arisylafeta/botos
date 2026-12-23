@@ -444,6 +444,31 @@ export class PiAgUiAgent extends AbstractAgent {
     super.abortRun();
   }
 
+  /** Expose configured provider/model identifiers for structured server error logs. */
+  getModelInfo(): { provider?: string; model?: string } {
+    if (isModelObject(this.options.model)) {
+      return {
+        provider: this.options.model.provider,
+        model: this.options.model.id,
+      };
+    }
+    const rawModel =
+      typeof this.options.model === "string"
+        ? this.options.model.trim()
+        : undefined;
+    if (rawModel?.includes("/")) {
+      const slash = rawModel.indexOf("/");
+      return {
+        provider: this.options.provider ?? rawModel.slice(0, slash),
+        model: rawModel.slice(slash + 1),
+      };
+    }
+    return {
+      ...(this.options.provider ? { provider: this.options.provider } : {}),
+      ...(rawModel ? { model: rawModel } : {}),
+    };
+  }
+
   override clone(): PiAgUiAgent {
     const cloned = new PiAgUiAgent({
       ...this.options,

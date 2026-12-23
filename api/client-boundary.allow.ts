@@ -252,6 +252,12 @@ export const ALLOWED: Allowed[] = [
     why: "the native AI SDK chat CAS stop endpoint",
   },
   {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/error-report",
+    rule: "runtime",
+    why: "the native AI SDK chat user-flagged run error analytics log endpoint",
+  },
+  {
     file: "shared/recorder-api.ts",
     what: "/api/copilotkit/trajectory/{}/connect",
     rule: "runtime",

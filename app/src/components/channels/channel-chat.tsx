@@ -1,11 +1,12 @@
 import { handedOffBy } from "@openbot/shared/handoff-markers";
+import type { ClassifiedRunError } from "@openbot/shared/run-error";
 import {
   type InfiniteData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConversationAllowances } from "@/components/approvals/conversation-allowances";
 import {
   createdArtifactFromToolPart,
@@ -35,6 +36,7 @@ import {
   type ChannelPage,
   channelKeys,
 } from "@/lib/channels/queries";
+import { reportChatRunError } from "@/lib/chat/transport";
 import {
   type ChatFile,
   chatFilesOf,
@@ -152,6 +154,8 @@ export function ChannelChat({
     };
   }, [channel.id, directAgentId, chat.isStreaming, queryClient]);
 
+  const [retrying, setRetrying] = useState(false);
+
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
@@ -159,6 +163,27 @@ export function ChannelChat({
       await chat.send(text, files);
     },
     [channel.active, chat],
+  );
+
+  const handleRetry = useCallback(async () => {
+    if (!channel.active || retrying || chat.isStreaming) return;
+    setRetrying(true);
+    try {
+      await runModelRef.current.beforeSend();
+      await chat.retry();
+    } finally {
+      setRetrying(false);
+    }
+  }, [channel.active, retrying, chat]);
+
+  const handleLogError = useCallback(
+    async (details: ClassifiedRunError) => {
+      await reportChatRunError(channel.threadId, {
+        botId: runtimeAgentId,
+        rawMessage: details.sanitizedMessage,
+      });
+    },
+    [channel.threadId, runtimeAgentId],
   );
 
   // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted,
@@ -407,7 +432,7 @@ export function ChannelChat({
           botOf={findPeerBot}
           botSeed={botSeed}
           computerId={runtimeAgentId}
-          error={chat.error}
+          error={chat.runError}
           intro={
             botProfile ? <ConversationIntro agent={botProfile} /> : undefined
           }
@@ -433,9 +458,14 @@ export function ChannelChat({
               )}
             </>
           }
+          noticeError={chat.noticeError}
+          onDismissNoticeError={chat.clearNoticeError}
+          onLogError={handleLogError}
           onOpenArtifact={onOpenArtifact}
+          onRetry={channel.active ? handleRetry : undefined}
           onRetryMessage={channel.active ? handleRetryMessage : undefined}
           onSubmitToolOutput={chat.submitToolOutput}
+          retrying={retrying || chat.isStreaming}
           workingExtra={
             <ChannelWorkRows
               botOf={(botId) =>

@@ -1,3 +1,4 @@
+import type { RunErrorCategory } from "@openbot/shared/run-error";
 import { DefaultChatTransport } from "ai";
 import { tryClient } from "@/lib/client";
 import {
@@ -22,6 +23,10 @@ export function chatStreamPath(threadId: string): string {
 
 export function chatStopPath(threadId: string): string {
   return `/api/chat/${encodeURIComponent(threadId)}/stop`;
+}
+
+export function chatErrorReportPath(threadId: string): string {
+  return `/api/chat/${encodeURIComponent(threadId)}/error-report`;
 }
 
 function normalizeHeaderRecord(headers?: HeadersInit): Record<string, string> {
@@ -106,19 +111,22 @@ export function createBotChatTransport(
       [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
     },
     fetch: transportRequest as unknown as TransportFetch,
-    prepareSendMessagesRequest: ({ messages, body }) => {
+    prepareSendMessagesRequest: ({ messages, trigger, body }) => {
       const latest = messages.at(-1);
       const turn = options.getTurnOptions?.() ?? {};
       const extra =
         body && typeof body === "object"
           ? (body as Record<string, unknown>)
           : {};
+      const isRetry = trigger === "regenerate-message" || extra.retry === true;
       const modelOverride =
         typeof extra.modelOverride === "string"
           ? extra.modelOverride
           : turn.modelOverride;
       const effort =
         typeof extra.effort === "string" ? extra.effort : turn.effort;
+      const includeMessage =
+        latest !== undefined && (!isRetry || latest.role === "user");
 
       return {
         api: baseApi,
@@ -126,7 +134,8 @@ export function createBotChatTransport(
           [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
         },
         body: {
-          ...(latest
+          ...(isRetry ? { retry: true } : {}),
+          ...(includeMessage
             ? {
                 message: {
                   id: latest.id,
@@ -228,4 +237,36 @@ export async function postToolOutput(
     },
     ...(options.signal ? { signal: options.signal } : {}),
   });
+}
+
+export type ReportChatRunErrorPayload = {
+  botId?: string;
+  runId?: string;
+  rawMessage: string;
+};
+
+/** Record a user-flagged run error for analytics (`POST /api/chat/:threadId/error-report`). */
+export async function reportChatRunError(
+  threadId: string,
+  payload: ReportChatRunErrorPayload,
+): Promise<{ logged: boolean; category?: RunErrorCategory }> {
+  const response = await tryClient(chatErrorReportPath(threadId), {
+    method: "POST",
+    headers: {
+      [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+    },
+    body: payload,
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    throw new Error(
+      typeof body?.error === "string" ? body.error : "Couldn't log this error.",
+    );
+  }
+  return (await response.json()) as {
+    logged: boolean;
+    category?: RunErrorCategory;
+  };
 }

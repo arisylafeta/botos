@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  classifyRunError,
+  type RunErrorCategory,
+  sanitizeRunError,
+} from "@openbot/shared/run-error";
+import {
   createAgUiEventNormalizer,
   type RemoteAgentKind,
   streamRemoteAgentChunks,
@@ -20,7 +25,7 @@ export type { RunContext } from "./types";
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 
-export type ResolvedAgentExecution =
+export type ResolvedAgentExecution = (
   | {
       kind: "chunks";
       stream: AsyncIterable<ChatStreamChunk>;
@@ -35,7 +40,26 @@ export type ResolvedAgentExecution =
       headers?: Record<string, string>;
       state?: Record<string, unknown>;
       fetchFn?: typeof fetch;
-    };
+    }
+) & {
+  /** Optional provider identifier for structured analytics/error logging. */
+  provider?: string;
+  /** Optional model identifier for structured analytics/error logging. */
+  model?: string;
+};
+
+export type ChatRunErrorLogEvent = {
+  type: "chat-run-error";
+  category: RunErrorCategory;
+  summary: string;
+  channelId: string | null;
+  threadId: string;
+  botId: string;
+  runId: string;
+  provider: string | null;
+  model: string | null;
+  message: string;
+};
 
 export type ChatRunnerDeps = {
   store: ChatStore;
@@ -49,6 +73,8 @@ export type ChatRunnerDeps = {
   }) => Promise<ResolvedAgentExecution>;
   heartbeatIntervalMs?: number;
   generateId?: () => string;
+  /** Optional structured error logger for failed turns (defaults to JSON `console.error`). */
+  logError?: (event: ChatRunErrorLogEvent) => void;
   /** Optional fire-and-forget hook invoked after a turn persists and finishes streaming. */
   onTurnComplete?: (event: {
     ctx: RunContext;
@@ -91,6 +117,22 @@ function messageTextOf(message: ChannelMessageRecord): string {
 function isAbortError(error: unknown, signal: AbortSignal): boolean {
   if (signal.aborted) return true;
   return error instanceof Error && error.name === "AbortError";
+}
+
+function splitModelSpec(spec?: string): {
+  provider: string | null;
+  model: string | null;
+} {
+  const trimmed = spec?.trim();
+  if (!trimmed) return { provider: null, model: null };
+  const slash = trimmed.indexOf("/");
+  if (slash > 0 && slash < trimmed.length - 1) {
+    return {
+      provider: trimmed.slice(0, slash),
+      model: trimmed.slice(slash + 1),
+    };
+  }
+  return { provider: null, model: trimmed };
 }
 
 /**
@@ -336,6 +378,9 @@ export async function runChannelTurn(
   let terminalStatus: TerminalRunStatus = "completed";
   let runError: string | null = null;
   let emittedTerminalChunk = false;
+  const fallbackModelSpec = splitModelSpec(ctx.modelOverride);
+  let resolvedProvider: string | null = fallbackModelSpec.provider;
+  let resolvedModel: string | null = fallbackModelSpec.model;
 
   try {
     const execution = await deps.resolveExecution({
@@ -344,6 +389,8 @@ export async function runChannelTurn(
       messages: input.messages,
       signal,
     });
+    if (execution.provider) resolvedProvider = execution.provider;
+    if (execution.model) resolvedModel = execution.model;
 
     for await (const chunk of normalizeExecutionChunks(
       execution,
@@ -361,7 +408,10 @@ export async function runChannelTurn(
       }
       if (chunk.type === "error") {
         terminalStatus = "failed";
-        runError = chunk.errorText;
+        runError = sanitizeRunError(chunk.errorText);
+        // Defer publishing the SSE error chunk until after `finishRunCas` transitions
+        // the DB row out of `running` so an immediate client refetch never sees a stale active run.
+        continue;
       }
       accumulator.push(chunk);
       deps.streamBus.publish(ctx.threadId, input.runId, chunk);
@@ -380,11 +430,8 @@ export async function runChannelTurn(
       terminalStatus = "stopped";
     } else {
       terminalStatus = "failed";
-      runError = error instanceof Error ? error.message : String(error);
-      deps.streamBus.publish(ctx.threadId, input.runId, {
-        type: "error",
-        errorText: runError,
-      });
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      runError = sanitizeRunError(rawMessage);
     }
   } finally {
     clearInterval(heartbeatTimer);
@@ -409,6 +456,31 @@ export async function runChannelTurn(
 
   let persistedMessageId: string | null = null;
   let effectiveStatus: TerminalRunStatus = terminalStatus;
+  let loggedFailure = false;
+  const emitRunErrorLog = (errorText: string | null) => {
+    if (loggedFailure) return;
+    loggedFailure = true;
+    const classified = classifyRunError(errorText ?? "Unknown error");
+    const logEvent: ChatRunErrorLogEvent = {
+      type: "chat-run-error",
+      category: classified.category,
+      summary: classified.summary,
+      channelId: ctx.channelId ?? null,
+      threadId: ctx.threadId,
+      botId: ctx.agentId,
+      runId: input.runId,
+      provider: resolvedProvider,
+      model: resolvedModel,
+      message: classified.sanitizedMessage,
+    };
+    const emitLog =
+      deps.logError ??
+      ((event: ChatRunErrorLogEvent) => {
+        console.error(JSON.stringify(event));
+      });
+    emitLog(logEvent);
+  };
+
   try {
     if (accumulator.parts.length > 0) {
       await deps.store.appendMessage({
@@ -430,15 +502,29 @@ export async function runChannelTurn(
     effectiveStatus = casUpdated
       ? (casUpdated.status as TerminalRunStatus)
       : terminalStatus;
+
+    if (effectiveStatus === "failed") {
+      deps.streamBus.publish(ctx.threadId, input.runId, {
+        type: "error",
+        errorText: runError ?? "Unknown error",
+      });
+      emitRunErrorLog(runError);
+    }
   } catch (persistError) {
     effectiveStatus = "failed";
-    runError =
+    runError = sanitizeRunError(
       persistError instanceof Error
         ? persistError.message
-        : String(persistError);
+        : String(persistError),
+    );
     await deps.store
       .finishRunCas(input.runId, "failed", runError)
       .catch(() => {});
+    deps.streamBus.publish(ctx.threadId, input.runId, {
+      type: "error",
+      errorText: runError,
+    });
+    emitRunErrorLog(runError);
     throw persistError;
   } finally {
     deps.streamBus.finish(ctx.threadId, input.runId, effectiveStatus);
