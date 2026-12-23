@@ -72,6 +72,7 @@ import {
   holdsWebSearch,
 } from "./plugins/tools";
 import { PiAgUiAgent, type PiRuntimeTool } from "./runtime/pi-agent";
+import type { ResolveWebOAuthTokenFn } from "./runtime/provider-auth";
 import { inlineToolImages } from "./tool-images";
 
 export type IdentifyUser = (
@@ -747,6 +748,7 @@ export async function buildAgents(
   _allBotNames?: ReadonlyMap<string, string>,
   loadApps?: LoadAppsForBot,
   turnTools?: TurnToolsForRun,
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -777,6 +779,7 @@ export async function buildAgents(
         provider: model.provider,
         model: model.defaultModel,
         apiKey,
+        ...(resolveWebOAuthToken ? { resolveWebOAuthToken } : {}),
         thinkingLevel: model.effort,
         systemPrompt: buildSystemPrompt(
           agent,
@@ -883,6 +886,7 @@ export async function buildAgents(
                 provider: effectiveModel.provider,
                 model: effectiveModel.defaultModel,
                 apiKey,
+                ...(resolveWebOAuthToken ? { resolveWebOAuthToken } : {}),
                 thinkingLevel: effectiveModel.effort,
                 systemPrompt: buildSystemPrompt(
                   agent,
@@ -980,6 +984,7 @@ export async function resolveRuntimeAgents(
   pickedModel?: PickedModel,
   loadApps?: LoadAppsForBot,
   turnTools?: TurnToolsForRun,
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1020,5 +1025,6 @@ export async function resolveRuntimeAgents(
     new Map(all.map((agent) => [agent.id, agent.name])),
     loadApps,
     turnTools,
+    resolveWebOAuthToken,
   );
 }

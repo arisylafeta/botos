@@ -12,6 +12,9 @@ export const CAPABILITY_PROVIDER_IDS = [
   "anthropic",
   "openai",
   "google",
+  "openrouter",
+  "github-copilot",
+  "opencode",
   "xai",
   "fal",
   "custom",
@@ -191,6 +194,58 @@ export const PROVIDER_REGISTRY: Readonly<
     keyUrl: "https://aistudio.google.com/apikey",
     keyLabel: "Get a Google Gemini API key",
   },
+  openrouter: {
+    id: "openrouter",
+    displayName: "OpenRouter",
+    description:
+      "One unified endpoint for Claude, GPT, Gemini, DeepSeek, and open-weight models.",
+    capabilities: ["chat"],
+    defaultModels: {
+      chat: "anthropic/claude-sonnet-4.5",
+    },
+    envVars: {
+      apiKey: ["OPENROUTER_API_KEY"],
+    },
+    vaultKeyId: "openrouter-api-key",
+    requiresApiKey: true,
+    supportsBaseUrl: false,
+    keyUrl: "https://openrouter.ai/keys",
+    keyLabel: "Get an OpenRouter API key",
+  },
+  "github-copilot": {
+    id: "github-copilot",
+    displayName: "GitHub Copilot",
+    description:
+      "Use your GitHub Copilot subscription models via OAuth device sign-in.",
+    capabilities: ["chat"],
+    defaultModels: {
+      chat: "claude-sonnet-4",
+    },
+    envVars: {
+      apiKey: ["GITHUB_COPILOT_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN"],
+    },
+    vaultKeyId: "github-copilot-oauth",
+    requiresApiKey: false,
+    supportsBaseUrl: false,
+  },
+  opencode: {
+    id: "opencode",
+    displayName: "OpenCode",
+    description:
+      "OpenCode Zen curated coding & reasoning models (Claude, GPT, Gemini, GLM, DeepSeek).",
+    capabilities: ["chat"],
+    defaultModels: {
+      chat: "claude-sonnet-4-5",
+    },
+    envVars: {
+      apiKey: ["OPENCODE_API_KEY"],
+    },
+    vaultKeyId: "opencode-api-key",
+    requiresApiKey: true,
+    supportsBaseUrl: false,
+    keyUrl: "https://opencode.ai/zen",
+    keyLabel: "Get an OpenCode API key",
+  },
   xai: {
     id: "xai",
     displayName: "xAI",
@@ -276,7 +331,7 @@ export const PROVIDER_REGISTRY: Readonly<
   },
 };
 
-export type ProviderKeySource = "vault" | "env" | "none";
+export type ProviderKeySource = "vault" | "oauth" | "env" | "none";
 
 export type MediaProviderStatus = {
   id: CapabilityProviderId;

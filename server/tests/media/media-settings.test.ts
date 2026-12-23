@@ -5,10 +5,10 @@ import type { AppVariables } from "../../src/auth/guards";
 import {
   type CredentialAdminService,
   type CredentialStatus,
-  createCredentialAdminService,
-  type CredentialStore,
-  decryptSecret,
   type CredentialStatusReader,
+  type CredentialStore,
+  createCredentialAdminService,
+  decryptSecret,
 } from "../../src/credentials";
 import { createGenerateImageTool } from "../../src/media/image-tool";
 import {
@@ -196,6 +196,9 @@ describe("Media settings API & security invariants", () => {
       "anthropic",
       "openai",
       "google",
+      "openrouter",
+      "github-copilot",
+      "opencode",
       "xai",
       "fal",
       "custom",

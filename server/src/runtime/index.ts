@@ -1,4 +1,8 @@
 import {
+  isGoogleOAuthBearerModel,
+  streamGoogleOAuth,
+} from "./google-oauth-stream";
+import {
   PiAgUiAgent,
   type PiAgUiAgentHooks,
   type PiAgUiAgentOptions,
@@ -10,26 +14,18 @@ import {
   normalizePiProvider,
   omitDisabledThinking,
   type PiAuthMethod,
-  type PiProviderAuthInput,
   PiProviderAuthError,
+  type PiProviderAuthInput,
   type PiProviderId,
   parseProviderAndModel,
   type ResolvedPiRuntimeConfig,
+  type ResolvedWebOAuthProviderToken,
   type ResolveOAuthApiKeyFn,
+  type ResolveWebOAuthTokenFn,
   resolvePiModel,
   resolvePiProviderAuth,
+  type WebOAuthRuntimeProviderId,
 } from "./provider-auth";
-
-export {
-  defaultPiModelFor,
-  normalizePiProvider,
-  omitDisabledThinking,
-  parseProviderAndModel,
-  PiAgUiAgent,
-  PiProviderAuthError,
-  resolvePiModel,
-  resolvePiProviderAuth,
-};
 
 export type {
   PiAgUiAgentHooks,
@@ -40,7 +36,22 @@ export type {
   PiRuntimeTool,
   PiToolExecutionContext,
   ResolvedPiRuntimeConfig,
+  ResolvedWebOAuthProviderToken,
   ResolveOAuthApiKeyFn,
+  ResolveWebOAuthTokenFn,
+  WebOAuthRuntimeProviderId,
+};
+export {
+  defaultPiModelFor,
+  isGoogleOAuthBearerModel,
+  normalizePiProvider,
+  omitDisabledThinking,
+  PiAgUiAgent,
+  PiProviderAuthError,
+  parseProviderAndModel,
+  resolvePiModel,
+  resolvePiProviderAuth,
+  streamGoogleOAuth,
 };
 
 /**

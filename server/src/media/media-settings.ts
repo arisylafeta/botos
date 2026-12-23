@@ -484,8 +484,21 @@ function hasAnyEnv(
   return names.some((name) => Boolean(env[name]?.trim()));
 }
 
+const OAUTH_CREDENTIAL_MATCHERS: Partial<
+  Record<CapabilityProviderId, { provider: string; keyId: string }>
+> = {
+  google: { provider: "google", keyId: "google-oauth" },
+  openrouter: { provider: "openrouter", keyId: "openrouter-oauth" },
+  "github-copilot": {
+    provider: "github-copilot",
+    keyId: "github-copilot-oauth",
+  },
+  openai: { provider: "openai-codex", keyId: "openai-codex-oauth" },
+  anthropic: { provider: "anthropic", keyId: "anthropic-oauth" },
+};
+
 /**
- * Computes safe connection status across all 6 capability-aware providers.
+ * Computes safe connection status across all capability-aware providers.
  * NEVER returns raw API keys, prefixes, or encrypted envelopes.
  */
 export function resolveMediaProviderStatuses(input: {
@@ -500,13 +513,23 @@ export function resolveMediaProviderStatuses(input: {
 
   return CAPABILITY_PROVIDER_IDS.map((id) => {
     const entry = PROVIDER_REGISTRY[id];
-    const hasVaultKey = liveModelCreds.some(
-      (cred) =>
-        cred.provider === id &&
-        (cred.keyId === entry.vaultKeyId ||
-          (input.deploymentModelKey?.provider === id &&
-            cred.keyId === input.deploymentModelKey.keyId)),
-    );
+    const oauthMatch = OAUTH_CREDENTIAL_MATCHERS[id];
+    const hasOAuthCred = oauthMatch
+      ? liveModelCreds.some(
+          (cred) =>
+            cred.provider === oauthMatch.provider &&
+            cred.keyId === oauthMatch.keyId,
+        )
+      : false;
+    const hasVaultKey =
+      id !== "github-copilot" &&
+      liveModelCreds.some(
+        (cred) =>
+          cred.provider === id &&
+          (cred.keyId === entry.vaultKeyId ||
+            (input.deploymentModelKey?.provider === id &&
+              cred.keyId === input.deploymentModelKey.keyId)),
+      );
     const hasEnvKey = hasAnyEnv(input.env, entry.envVars.apiKey);
     const hasCustomBaseUrlEnv =
       id === "custom" && hasAnyEnv(input.env, entry.envVars.baseUrl);
@@ -516,7 +539,10 @@ export function resolveMediaProviderStatuses(input: {
     let source: ProviderKeySource = "none";
     let connected = false;
 
-    if (hasVaultKey) {
+    if (hasOAuthCred) {
+      source = "oauth";
+      connected = true;
+    } else if (hasVaultKey) {
       source = "vault";
       connected = true;
     } else if (hasEnvKey || hasCustomBaseUrlEnv) {

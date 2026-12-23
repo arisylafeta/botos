@@ -35,9 +35,14 @@ import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
 import { Observable, of } from "rxjs";
 import { z } from "zod";
 import {
+  isGoogleOAuthBearerModel,
+  streamGoogleOAuth,
+} from "./google-oauth-stream";
+import {
   omitDisabledThinking,
   type PiProviderAuthInput,
   type ResolvedPiRuntimeConfig,
+  type ResolveWebOAuthTokenFn,
   resolvePiProviderAuth,
 } from "./provider-auth";
 
@@ -99,6 +104,8 @@ export interface PiAgUiAgentOptions extends AgentConfig {
   resolveAuth?: (
     input: PiProviderAuthInput,
   ) => Promise<ResolvedPiRuntimeConfig>;
+  /** Server-stored Web OAuth token resolver (auto-refreshes expiring tokens). */
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
   /** Optional external abort signal to cancel a run. */
   signal?: AbortSignal;
   /** Optional lifecycle hooks matching BotOS's built-in agent seams. */
@@ -707,6 +714,7 @@ export class PiAgUiAgent extends AbstractAgent {
               baseUrl: this.options.baseUrl,
               oauthCredentials: this.options.oauthCredentials,
               env: this.options.env,
+              resolveWebOAuthToken: this.options.resolveWebOAuthToken,
             });
             resolvedModel = resolved.model;
             resolvedApiKey = resolved.apiKey;
@@ -756,6 +764,12 @@ export class PiAgUiAgent extends AbstractAgent {
               ? piMessages.slice(0, -1)
               : piMessages;
 
+          const effectiveStreamFn =
+            this.options.streamFn ??
+            (isGoogleOAuthBearerModel(resolvedModel, resolvedApiKey)
+              ? streamGoogleOAuth
+              : undefined);
+
           const piAgent = new Agent({
             initialState: {
               systemPrompt,
@@ -765,9 +779,7 @@ export class PiAgUiAgent extends AbstractAgent {
               messages: seedMessages,
             },
             sessionId: input.threadId,
-            ...(this.options.streamFn
-              ? { streamFn: this.options.streamFn }
-              : {}),
+            ...(effectiveStreamFn ? { streamFn: effectiveStreamFn } : {}),
             onPayload: omitDisabledThinking,
             getApiKey: () => resolvedApiKey,
           });

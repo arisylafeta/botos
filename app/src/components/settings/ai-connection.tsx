@@ -66,6 +66,16 @@ import {
   aiConnectionQueryOptions,
   desktopAiSupportQueryOptions,
 } from "@/lib/ai-connection/queries";
+import {
+  disconnectProviderOAuthMutationOptions,
+  invalidateProviderOAuthQueries,
+  openCenteredOAuthPopup,
+  providerOAuthStatusQueryOptions,
+  startProviderOAuth,
+  subscribeProviderOAuthComplete,
+  type WebOAuthProviderStatus,
+  type WebOAuthStatusResponse,
+} from "@/lib/ai-connection/web-oauth";
 import type {
   AiConnection,
   AiConnectionInput,
@@ -96,6 +106,7 @@ export function AiModelSection() {
   const media = useQuery(mediaSettingsQueryOptions());
   const connection = useQuery(aiConnectionQueryOptions());
   const support = useQuery(desktopAiSupportQueryOptions());
+  const oauthStatus = useQuery(providerOAuthStatusQueryOptions());
   const desktopConnection = useQuery({
     ...desktopAiConnectionQueryOptions(),
     enabled: desktopShell() !== null,
@@ -132,6 +143,7 @@ export function AiModelSection() {
           <AiConnectionRow
             connection={connection.data}
             inDesktop={support.data === "in-place"}
+            oauthStatus={oauthStatus.data}
           />
         );
       } else {
@@ -160,7 +172,13 @@ export function AiModelSection() {
       );
     }
 
-    return <AiModelsSettings chatContent={chatContent} settings={media.data} />;
+    return (
+      <AiModelsSettings
+        chatContent={chatContent}
+        oauthStatus={oauthStatus.data}
+        settings={media.data}
+      />
+    );
   }
 
   // Graceful fallback for older servers without `/api/media/settings`.
@@ -181,6 +199,7 @@ export function AiModelSection() {
         <AiConnectionRow
           connection={connection.data}
           inDesktop={support.data === "in-place"}
+          oauthStatus={oauthStatus.data}
         />
       </PageRows>
     </PageSection>
@@ -205,9 +224,11 @@ function ProviderTile({ provider }: { provider: AiProvider | undefined }) {
 function AiConnectionRow({
   connection,
   inDesktop,
+  oauthStatus,
 }: {
   connection: AiConnection;
   inDesktop: boolean;
+  oauthStatus?: WebOAuthStatusResponse | null;
 }) {
   const [open, setOpen] = useState(false);
   // A new dialog each time it opens, so nothing typed into the last one is kept.
@@ -243,6 +264,7 @@ function AiConnectionRow({
           connection={connection}
           inDesktop={inDesktop}
           key={opened}
+          oauthStatus={oauthStatus}
           onClose={() => setOpen(false)}
         />
       </Dialog>
@@ -258,10 +280,12 @@ type Step =
 function AiConnectionDialog({
   connection,
   inDesktop,
+  oauthStatus,
   onClose,
 }: {
   connection: AiConnection;
   inDesktop: boolean;
+  oauthStatus?: WebOAuthStatusResponse | null;
   onClose: () => void;
 }) {
   const described = describeConnection(connection);
@@ -284,6 +308,7 @@ function AiConnectionDialog({
         <ChooseConnection
           connection={connection}
           inDesktop={inDesktop}
+          oauthStatus={oauthStatus}
           onBack={described ? () => setStep({ at: "current" }) : onClose}
           onConnected={(next) => setStep({ at: "done", ...next })}
         />
@@ -338,14 +363,19 @@ function Details({ details }: { details: { label: string; value: string }[] }) {
 }
 
 /** What each way in is called on its tab, in the setup window's words. */
-function loginLabel(login: AiConnectionLogin): string {
+function loginLabel(
+  login: AiConnectionLogin,
+  providerId?: AiProvider["id"],
+): string {
   switch (login) {
     case "plan":
       return "Sign in with my plan";
     case "oauth":
-      return "Sign in";
+      return providerId === "google"
+        ? "Sign in with Google (OAuth)"
+        : "Sign in";
     default:
-      return "Use an API key";
+      return "API Key";
   }
 }
 
@@ -355,21 +385,39 @@ type Waiting = { url: string; code?: string | null; attemptId?: string };
 function ChooseConnection({
   connection,
   inDesktop,
+  oauthStatus,
   onBack,
   onConnected,
 }: {
   connection: AiConnection;
   inDesktop: boolean;
+  oauthStatus?: WebOAuthStatusResponse | null;
   onBack: () => void;
   onConnected: (connected: {
     connection: AiConnection;
     desktopProblem: string | null;
   }) => void;
 }) {
+  const webOAuthProviders = new Set<string>(
+    oauthStatus?.providers.google.available ? ["google"] : [],
+  );
   const [providerId, setProviderId] = useState<AiProvider["id"] | null>(null);
   const provider = providerById(providerId);
-  const logins = provider ? loginsHere(provider, inDesktop) : [];
+  const logins = provider
+    ? loginsHere(provider, inDesktop, webOAuthProviders)
+    : [];
   const [login, setLogin] = useState<AiConnectionLogin | null>(null);
+  const isGoogleWebOAuth =
+    !inDesktop &&
+    provider?.id === "google" &&
+    login === "oauth" &&
+    Boolean(oauthStatus?.providers.google.available);
+  const googleWebOAuth: WebOAuthProviderStatus | undefined = isGoogleWebOAuth
+    ? oauthStatus?.providers.google
+    : undefined;
+  const disconnectOAuth = useMutation(
+    disconnectProviderOAuthMutationOptions(queryClient),
+  );
   const preset = provider ? ENDPOINT_PRESETS[provider.id] : undefined;
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -403,11 +451,32 @@ function ChooseConnection({
   stopLatest.current = stopSignIn;
   useEffect(() => () => stopLatest.current(), []);
 
+  // Listen for same-origin popup completion when authenticating Google OAuth in the web browser.
+  useEffect(() => {
+    if (!isGoogleWebOAuth || !waiting) return;
+    return subscribeProviderOAuthComplete((event) => {
+      if (event.provider !== "google") return;
+      setWaiting(null);
+      setSigningIn(false);
+      if (event.status === "connected") {
+        setSignedIn(true);
+        setSignInFailure(null);
+        void invalidateProviderOAuthQueries(queryClient);
+      } else {
+        setSignInFailure(
+          event.error ?? "Google authorization wasn't completed. Try again.",
+        );
+      }
+    });
+  }, [isGoogleWebOAuth, waiting]);
+
   function choose(next: AiProvider | null) {
     stopSignIn();
     connect.reset();
     setProviderId(next?.id ?? null);
-    const nextLogins = next ? loginsHere(next, inDesktop) : [];
+    const nextLogins = next
+      ? loginsHere(next, inDesktop, webOAuthProviders)
+      : [];
     setLogin(nextLogins[0] ?? null);
     const nextPreset = next ? ENDPOINT_PRESETS[next.id] : undefined;
     setApiKey("");
@@ -513,6 +582,13 @@ function ChooseConnection({
           return;
         }
         await finishPlanSignIn(plan);
+      } else if (isGoogleWebOAuth) {
+        const started = await startProviderOAuth("google");
+        if (!current()) return;
+        setWaiting({ url: started.authorizationUrl });
+        setSigningIn(false);
+        openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
+        return;
       } else {
         const begun = await beginProviderSignIn(
           provider.id as "google" | "xai" | "unbiased",
@@ -638,7 +714,9 @@ function ChooseConnection({
               <ItemContent>
                 <ItemTitle>{row.name}</ItemTitle>
                 <ItemDescription>
-                  {inDesktop ? row.summary : row.keySummary}
+                  {inDesktop || webOAuthProviders.has(row.id)
+                    ? row.summary
+                    : row.keySummary}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
@@ -664,14 +742,100 @@ function ChooseConnection({
                 <TabsList aria-label="How Supabots signs in" className="w-full">
                   {logins.map((option) => (
                     <TabsTrigger disabled={busy} key={option} value={option}>
-                      {loginLabel(option)}
+                      {loginLabel(option, provider.id)}
                     </TabsTrigger>
                   ))}
                 </TabsList>
               </Tabs>
             ) : null}
 
-            {login === "plan" || login === "oauth" ? (
+            {isGoogleWebOAuth ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-muted-foreground text-sm">
+                  {SIGN_IN_SAYS.google}
+                </p>
+                {googleWebOAuth?.connected || signedIn ? (
+                  <div className="flex flex-col gap-3">
+                    <p
+                      className="flex items-center gap-2 text-sm"
+                      role="status"
+                    >
+                      <IconCircleCheckFilled className="size-4 text-emerald-600 dark:text-emerald-400" />
+                      {googleWebOAuth?.email
+                        ? `Connected via Google OAuth · ${googleWebOAuth.email}`
+                        : "Connected via Google OAuth"}
+                    </p>
+                    <div>
+                      <Button
+                        className="rounded-full text-destructive hover:text-destructive"
+                        disabled={disconnectOAuth.isPending}
+                        onClick={() => {
+                          setSignInFailure(null);
+                          disconnectOAuth.mutate("google", {
+                            onSuccess: () => setSignedIn(false),
+                            onError: (err) =>
+                              setSignInFailure(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Couldn't disconnect Google OAuth.",
+                              ),
+                          });
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        {disconnectOAuth.isPending
+                          ? "Disconnecting…"
+                          : "Disconnect"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : waiting ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-muted-foreground text-sm">
+                      Waiting for approval in the Google popup window…
+                    </p>
+                    <div>
+                      <Button
+                        className="rounded-full"
+                        onClick={stopSignIn}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Cancel sign-in
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <Button
+                      className="rounded-full"
+                      disabled={busy || signingIn}
+                      onClick={() => void signIn()}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {provider.mark && markFor(provider.mark) ? (
+                        <HarnessMark
+                          className="size-4"
+                          id={provider.mark}
+                          name={provider.name}
+                        />
+                      ) : null}
+                      {signingIn ? "Starting…" : "Sign in with Google"}
+                    </Button>
+                  </div>
+                )}
+                {signInFailure ? (
+                  <p className="text-destructive text-sm" role="alert">
+                    {signInFailure}
+                  </p>
+                ) : null}
+              </div>
+            ) : login === "plan" || login === "oauth" ? (
               <SignInFields
                 busy={busy || signingIn}
                 code={signInCode}
@@ -711,7 +875,8 @@ function ChooseConnection({
               </Field>
             ) : null}
 
-            {login === "endpoint" || login === "oauth" ? (
+            {login === "endpoint" ||
+            (login === "oauth" && !isGoogleWebOAuth) ? (
               <Field>
                 <FieldLabel htmlFor="ai-connection-model">
                   Model name
@@ -785,7 +950,7 @@ function ChooseConnection({
         >
           {provider ? "Back" : "Cancel"}
         </Button>
-        {provider ? (
+        {provider && !isGoogleWebOAuth ? (
           <Button disabled={!ready || busy} size="sm" type="submit">
             {busy ? pendingLabel : "Connect"}
           </Button>

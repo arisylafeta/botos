@@ -553,21 +553,13 @@ describe("Anthropic / Claude on the wire", () => {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * KNOWN DEFECT (found by this suite, #7): Google OAuth bearer runs do not work on the wire.
+ * Google OAuth bearer runs on the wire (`streamGoogleOAuth` in `server/src/runtime/`).
  *
- * `resolvePiProviderAuth` puts the OAuth access token in `model.headers.Authorization` and returns
- * `apiKey: undefined`. pi-ai's `streamSimpleGoogle` then throws `No API key for provider: google`
- * before dialling, unless `GEMINI_API_KEY` is in `process.env` — in which case `@google/genai`'s
- * `NodeAuth.addKeyHeader` appends that key as `x-goog-api-key` next to the Bearer token, so Google
- * authenticates the request with the API key, not the OAuth token. pi-ai's Google client offers no
- * way to send a Bearer token without an API key, so the fix belongs in `server/src/runtime/`
- * (a Google OAuth stream path that does not go through `GoogleGenAI({ apiKey })`).
- *
- * These tests state the CORRECT wire behaviour and run as `test.failing`: Bun reports them as
- * passing while the defect stands and fails them the moment it is fixed — at which point switch
- * this helper back to `test`.
+ * `PiAgUiAgent` routes Google Gemini models carrying an `Authorization: Bearer` header (and no API
+ * key) through `streamGoogleOAuth`, sending ONLY `Authorization: Bearer <token>` and never leaking
+ * `x-goog-api-key` or `?key=`.
  */
-const googleOAuthKnownDefect = test.failing;
+const googleOAuthWire = test;
 
 describe("Google Gemini on the wire", () => {
   for (const keyName of ["GOOGLE_API_KEY", "GEMINI_API_KEY"] as const) {
@@ -593,7 +585,7 @@ describe("Google Gemini on the wire", () => {
     });
   }
 
-  googleOAuthKnownDefect(
+  googleOAuthWire(
     "GOOGLE_OAUTH_TOKEN is sent as Authorization: Bearer and NOT as x-goog-api-key",
     async () => {
       const events = await run({
@@ -613,7 +605,7 @@ describe("Google Gemini on the wire", () => {
     },
   );
 
-  googleOAuthKnownDefect(
+  googleOAuthWire(
     "GOOGLE_OAUTH_TOKEN wins over GEMINI_API_KEY and the API key never reaches the wire",
     async () => {
       const events = await run({
@@ -635,7 +627,7 @@ describe("Google Gemini on the wire", () => {
     },
   );
 
-  googleOAuthKnownDefect(
+  googleOAuthWire(
     "a process-level GEMINI_API_KEY does not ride along with an OAuth bearer run",
     async () => {
       process.env.GEMINI_API_KEY = "test-process-gemini-key-should-not-be-sent";
@@ -659,7 +651,7 @@ describe("Google Gemini on the wire", () => {
     },
   );
 
-  googleOAuthKnownDefect(
+  googleOAuthWire(
     "stored Google OAuth credentials with a custom resolver go on the wire as a Bearer token",
     async () => {
       const resolveOAuthApiKey = (async () => ({

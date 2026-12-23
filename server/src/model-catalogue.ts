@@ -156,6 +156,8 @@ export const EFFORT_ORDER = [
 
 const OPENAI_API = "https://api.openai.com";
 const ANTHROPIC_API = "https://api.anthropic.com";
+const GOOGLE_NATIVE_MODELS_API =
+  "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
 const ANTHROPIC_VERSION = "2023-06-01";
 /** What a Claude plan's OAuth token is accepted under, as Claude Code itself sends it. */
 const ANTHROPIC_OAUTH_BETA = "oauth-2025-04-20";
@@ -288,6 +290,18 @@ export function modelSourceFor(
   if (model.plan)
     return model.plan.provider === "claude" ? "claude" : "chatgpt";
   if (model.provider === "anthropic") return "anthropic";
+  const selectedProvider = (
+    environment.SUPABOTS_PROVIDER ?? environment.BOT_PROVIDER
+  )
+    ?.trim()
+    .toLowerCase();
+  if (
+    selectedProvider === "google" ||
+    selectedProvider === "gemini" ||
+    selectedProvider === "google-gemini"
+  ) {
+    return "google";
+  }
   const configured = environment.OPENAI_BASE_URL?.trim();
   if (!configured) return "openai";
   const host = hostOf(configured);
@@ -784,6 +798,11 @@ export function createModelCatalogue(options: {
   model: RuntimeModel;
   /** The deployment's model key, resolved per read so a rotated credential is used next time. */
   apiKey: () => Promise<string | null>;
+  /** Optional Google Web OAuth bearer token resolver (auto-refreshes expiring tokens). */
+  googleOAuthToken?: () => Promise<{
+    accessToken: string;
+    quotaProject?: string;
+  } | null>;
   /**
    * The models an admin allowed people to pick, read on every call so a change applies at once.
    * Given for a team: while it is enabled people pick among these (the default only until there
@@ -833,7 +852,21 @@ export function createModelCatalogue(options: {
         source === "chatgpt" || source === "claude"
           ? null
           : await options.apiKey();
-      const asked = listingRequest(options.model, source, environment, key);
+      let asked = listingRequest(options.model, source, environment, key);
+      if (source === "google" && !key && options.googleOAuthToken) {
+        const oauth = await options.googleOAuthToken().catch(() => null);
+        if (oauth?.accessToken) {
+          asked = {
+            url: GOOGLE_NATIVE_MODELS_API,
+            headers: {
+              authorization: `Bearer ${oauth.accessToken}`,
+              ...(oauth.quotaProject
+                ? { "x-goog-user-project": oauth.quotaProject }
+                : {}),
+            },
+          };
+        }
+      }
       if (!asked) return null;
       if (sendsHarnessTokenAway(options.model, environment, asked)) {
         log(

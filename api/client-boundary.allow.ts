@@ -73,6 +73,11 @@ export const STAYS: { prefix: string; rule: Rule; why: string }[] = [
     why: "Better Auth's sign-in, sessions, SSO and SCIM",
   },
   {
+    prefix: "/api/providers/oauth",
+    rule: "sign-in-protocol",
+    why: "Web-native model provider OAuth status, start, callback, relay sessions, and disconnect flow",
+  },
+  {
     prefix: "/api/plugins/arcade/verify",
     rule: "sign-in-protocol",
     why: "where an app account's sign-in comes back to be verified",
@@ -225,6 +230,12 @@ export const ALLOWED: Allowed[] = [
     what: "fetch()",
     rule: "sign-in-protocol",
     why: "OpenBot Desktop's window finishes an app account's verification in the background, at the verifier resume.ts names",
+  },
+  {
+    file: "app/src/lib/ai-connection/web-oauth.ts",
+    what: /^\/api\/providers\/oauth\/(status|\{\}(\/start)?|sessions\/\{\}(\/code)?)$/,
+    rule: "sign-in-protocol",
+    why: "Web-native model provider OAuth status, start, Pi OAuth relay sessions, code submission, and disconnect flow",
   },
   // The runtime and the sockets.
   {

@@ -1,5 +1,10 @@
 import type { CapabilityProviderId } from "@openbot/shared/provider-registry";
-import { IconServer } from "@tabler/icons-react";
+import {
+  IconBrandGithub,
+  IconRoute,
+  IconServer,
+  IconTerminal2,
+} from "@tabler/icons-react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
@@ -76,6 +81,36 @@ export function ProviderLogo({
         </span>
       );
     }
+    if (providerId === "github-copilot") {
+      return (
+        <IconBrandGithub
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-foreground", className)}
+          data-mark={name}
+          stroke={1.75}
+        />
+      );
+    }
+    if (providerId === "openrouter") {
+      return (
+        <IconRoute
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-foreground", className)}
+          data-mark={name}
+          stroke={1.75}
+        />
+      );
+    }
+    if (providerId === "opencode") {
+      return (
+        <IconTerminal2
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 text-foreground", className)}
+          data-mark={name}
+          stroke={1.75}
+        />
+      );
+    }
     return (
       <IconServer
         aria-hidden="true"
@@ -105,6 +140,27 @@ export function ProviderLogo({
         />
       ) : providerId === "fal" ? (
         <FalMark className="size-[18px]" />
+      ) : providerId === "github-copilot" ? (
+        <IconBrandGithub
+          aria-hidden="true"
+          className="size-[18px]"
+          data-mark={name}
+          stroke={1.75}
+        />
+      ) : providerId === "openrouter" ? (
+        <IconRoute
+          aria-hidden="true"
+          className="size-[18px]"
+          data-mark={name}
+          stroke={1.75}
+        />
+      ) : providerId === "opencode" ? (
+        <IconTerminal2
+          aria-hidden="true"
+          className="size-[18px]"
+          data-mark={name}
+          stroke={1.75}
+        />
       ) : (
         <IconServer className="size-[18px]" stroke={1.75} />
       )}

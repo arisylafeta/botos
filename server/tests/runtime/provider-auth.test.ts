@@ -16,7 +16,11 @@ describe("Pi provider normalization & model parsing", () => {
     expect(normalizePiProvider("google-generative-ai")).toBe("google");
     expect(normalizePiProvider("chatgpt")).toBe("openai");
     expect(normalizePiProvider("openai-codex")).toBe("openai-codex");
+    expect(normalizePiProvider("copilot")).toBe("github-copilot");
+    expect(normalizePiProvider("github-copilot")).toBe("github-copilot");
     expect(normalizePiProvider("openrouter")).toBe("openrouter");
+    expect(normalizePiProvider("opencode")).toBe("opencode");
+    expect(normalizePiProvider("opencode-go")).toBe("opencode-go");
     expect(normalizePiProvider("ollama")).toBe("ollama");
     expect(normalizePiProvider("local")).toBe("ollama");
     expect(normalizePiProvider("unknown-vendor")).toBeUndefined();
@@ -264,5 +268,96 @@ describe("Pi provider & OAuth credential resolution", () => {
       },
     );
     expect(anthropicRoot.baseUrl).toBe("https://anthropic-proxy.example.com");
+  });
+
+  test("resolves Web OAuth tokens across Google, OpenRouter, GitHub Copilot, OpenAI Codex, and Anthropic", async () => {
+    const google = await resolvePiProviderAuth({
+      provider: "google",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "google"
+          ? {
+              accessToken: "ya29.web-oauth-token",
+              quotaProject: "proj-123",
+            }
+          : null,
+    });
+    expect(google.provider).toBe("google");
+    expect(google.apiKey).toBeUndefined();
+    expect(google.authMethod).toBe("oauth");
+    expect(google.authSource).toBe("web_oauth:google");
+    expect(google.model.headers?.Authorization).toBe(
+      "Bearer ya29.web-oauth-token",
+    );
+    expect(google.model.headers?.["x-goog-user-project"]).toBe("proj-123");
+
+    const openrouter = await resolvePiProviderAuth({
+      provider: "openrouter",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "openrouter" ? { accessToken: "sk-or-v1-oauth" } : null,
+    });
+    expect(openrouter.apiKey).toBe("sk-or-v1-oauth");
+    expect(openrouter.authMethod).toBe("oauth");
+    expect(openrouter.authSource).toBe("web_oauth:openrouter");
+
+    const copilot = await resolvePiProviderAuth({
+      provider: "github-copilot",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "github-copilot"
+          ? {
+              accessToken: "copilot-token-xyz",
+              baseUrl: "https://copilot-api.enterprise.example.com",
+            }
+          : null,
+    });
+    expect(copilot.provider).toBe("github-copilot");
+    expect(copilot.apiKey).toBe("copilot-token-xyz");
+    expect(copilot.baseUrl).toBe("https://copilot-api.enterprise.example.com");
+    expect(copilot.authMethod).toBe("oauth");
+    expect(copilot.authSource).toBe("web_oauth:github-copilot");
+
+    const codex = await resolvePiProviderAuth({
+      provider: "openai",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "openai-codex" ? { accessToken: "codex-web-oauth" } : null,
+    });
+    expect(codex.provider).toBe("openai-codex");
+    expect(codex.apiKey).toBe("codex-web-oauth");
+    expect(codex.authSource).toBe("web_oauth:openai-codex");
+
+    const anthropic = await resolvePiProviderAuth({
+      provider: "anthropic",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "anthropic" ? { accessToken: "sk-ant-oat01-web" } : null,
+    });
+    expect(anthropic.apiKey).toBe("sk-ant-oat01-web");
+    expect(anthropic.authMethod).toBe("oauth");
+    expect(anthropic.authSource).toBe("web_oauth:anthropic");
+  });
+
+  test("resolves OpenCode and OpenCode Go via OPENCODE_API_KEY and catalog models", async () => {
+    const oc = await resolvePiProviderAuth({
+      provider: "opencode",
+      model: "claude-sonnet-4-5",
+      env: { OPENCODE_API_KEY: "oc-test-key" },
+    });
+    expect(oc.provider).toBe("opencode");
+    expect(oc.apiKey).toBe("oc-test-key");
+    expect(oc.authMethod).toBe("api_key");
+    expect(oc.authSource).toBe("OPENCODE_API_KEY");
+    expect(oc.model.provider).toBe("opencode");
+
+    const ocGo = await resolvePiProviderAuth({
+      provider: "opencode-go",
+      model: "glm-5",
+      env: { OPENCODE_API_KEY: "oc-shared-key" },
+    });
+    expect(ocGo.provider).toBe("opencode-go");
+    expect(ocGo.apiKey).toBe("oc-shared-key");
+    expect(ocGo.model.provider).toBe("opencode-go");
   });
 });
