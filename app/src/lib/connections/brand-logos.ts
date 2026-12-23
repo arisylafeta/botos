@@ -19,6 +19,8 @@ const BRAND_DOMAINS: ReadonlyMap<string, string> = new Map([
   ["exa", "exa.ai"],
   ["exasearch", "exa.ai"],
   ["firecrawl", "firecrawl.dev"],
+  ["treg", "treg.to"],
+  ["monid", "monid.ai"],
   ["github", "github.com"],
   ["supabase", "supabase.com"],
   ["anthropic", "anthropic.com"],
@@ -76,6 +78,13 @@ const LOGO_SLUGS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
+ * First-party vendors not carried by Composio's logo service. `logos.composio.dev/api/<slug>`
+ * answers unknown slugs with HTTP 200 and a generic placeholder grid SVG (so `<img>` never fires
+ * `onError`), so these go straight to their own domain's favicon instead.
+ */
+const FAVICON_ONLY_SLUGS = new Set(["treg", "monid"]);
+
+/**
  * The marks for a known vendor, by any of its names, best first, or none for one this map doesn't
  * know: the vendor's SVG from Composio's public logo service, crisp at any size, then the favicon
  * of its own domain should that fail. Google's favicon service answers every Google product with
@@ -87,6 +96,7 @@ export function brandLogos(...names: (string | null | undefined)[]): string[] {
     const slug = brandSlug(name);
     const domain = keyedLookup(BRAND_DOMAINS, slug);
     if (!domain) continue;
+    if (FAVICON_ONLY_SLUGS.has(slug)) return [faviconFor(domain)];
     const logoSlug = keyedLookup(LOGO_SLUGS, slug) ?? slug;
     return [`https://logos.composio.dev/api/${logoSlug}`, faviconFor(domain)];
   }

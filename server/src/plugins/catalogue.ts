@@ -209,6 +209,37 @@ const FIRECRAWL_READ_TOOLS = Object.freeze([
   "firecrawl_parse",
 ]);
 
+/** Paid executions and mutations on Treg (verified from https://treg.to/llms.txt). */
+const TREG_WRITE_TOOLS = Object.freeze([
+  "call",
+  "call_media",
+  "catalog_request",
+  "feedback",
+  "review",
+  "mark",
+]);
+
+/** Free read-only catalog, status, and balance tools on Treg. */
+const TREG_READ_TOOLS = Object.freeze([
+  "catalog_search",
+  "catalog_get",
+  "task_status",
+  "call_result",
+  "resources_list",
+  "balance",
+  "my_tools",
+]);
+
+/** Paid tool execution on Monid; unlisted tools also fail closed to write via readTools. */
+const MONID_WRITE_TOOLS = Object.freeze(["monid_run"]);
+
+/** Free read-only discovery, inspection, and balance tools on Monid. */
+const MONID_READ_TOOLS = Object.freeze([
+  "monid_discover",
+  "monid_inspect",
+  "monid_balance",
+]);
+
 /**
  * A short list, deliberately.
  *
@@ -309,6 +340,76 @@ export const CATALOGUE: readonly CatalogueEntry[] = Object.freeze([
     writeTools: FIRECRAWL_WRITE_TOOLS,
     readTools: FIRECRAWL_READ_TOOLS,
     docsUrl: "https://docs.firecrawl.dev/mcp-server",
+  },
+  {
+    key: "treg",
+    title: "Treg",
+    vendor: "Treg",
+    summary:
+      "Pay-per-call tool catalog across 150+ providers, using the Treg account of whoever is asking.",
+    personalSummary:
+      "Pay-per-call tool catalog across 150+ providers, using your Treg account.",
+    host: "https://treg.to",
+    path: "/mcp/",
+    auth: {
+      kind: "user-oauth",
+      // From https://treg.to/.well-known/oauth-authorization-server, verified live.
+      authorizationUrl: "https://treg.to/oauth/authorize",
+      tokenUrl: "https://treg.to/oauth/token",
+      revokeUrl: "https://treg.to/oauth/revoke",
+      scopes: Object.freeze(["treg:catalog", "treg:call", "treg:read"]),
+      clientRegistration: "dynamic",
+      registrationUrl: "https://treg.to/oauth/register",
+    },
+    writeTools: TREG_WRITE_TOOLS,
+    readTools: TREG_READ_TOOLS,
+    docsUrl: "https://treg.to/llms.txt",
+  },
+  {
+    key: "treg-authenticated",
+    title: "Treg (API key)",
+    vendor: "Treg",
+    summary:
+      "Pay-per-call tool catalog across 150+ providers using this deployment's Treg org token.",
+    personalSummary:
+      "Pay-per-call tool catalog across 150+ providers using your Treg org token.",
+    host: "https://treg.to",
+    path: "/mcp/",
+    auth: { kind: "deployment-bearer" },
+    writeTools: TREG_WRITE_TOOLS,
+    readTools: TREG_READ_TOOLS,
+    docsUrl: "https://treg.to/llms.txt",
+  },
+  {
+    key: "monid",
+    title: "Monid",
+    vendor: "Monid",
+    summary:
+      "Pay-per-call AI agent tool registry and gateway, using the Monid account of whoever is asking.",
+    personalSummary:
+      "Pay-per-call AI agent tool registry and gateway, using your Monid account.",
+    host: "https://mcp.monid.ai",
+    path: "/v1",
+    auth: {
+      kind: "user-oauth",
+      // From https://mcp.monid.ai/.well-known/oauth-protected-resource and
+      // https://clerk.app.monid.ai/.well-known/oauth-authorization-server, verified live.
+      authorizationUrl: "https://clerk.app.monid.ai/oauth/authorize",
+      tokenUrl: "https://clerk.app.monid.ai/oauth/token",
+      revokeUrl: "https://clerk.app.monid.ai/oauth/token/revoke",
+      scopes: Object.freeze([
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "user:org:read",
+      ]),
+      clientRegistration: "dynamic",
+      registrationUrl: "https://mcp.monid.ai/oauth/register",
+    },
+    writeTools: MONID_WRITE_TOOLS,
+    readTools: MONID_READ_TOOLS,
+    docsUrl: "https://monid.ai/docs/guide/quickstart-mcp",
   },
 
   {

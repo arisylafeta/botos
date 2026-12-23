@@ -1,5 +1,5 @@
-import type { IdentityProviders, LinkedAccount } from "@/lib/identity/queries";
 import { directorySlug } from "@/lib/apps/queries";
+import type { IdentityProviders, LinkedAccount } from "@/lib/identity/queries";
 import { appNeedsKey } from "@/lib/plugins/enablement-notes";
 import type { CatalogueItem, PluginServer } from "@/lib/plugins/queries";
 
@@ -78,8 +78,12 @@ const IDENTITY_TILE_SUMMARIES = {
 const IDENTITY_TITLES = { github: "GitHub", slack: "Slack" } as const;
 
 export function connectionRows(input: {
-  /** Catalogue apps a person connects for themselves, already narrowed to the enabled ones. */
+  /** Catalogue apps a person connects for themselves, already narrowed to what this edition shows. */
   catalogue: CatalogueItem[];
+  /** Server ids already added in this deployment. Absent means every catalogue entry passed in is added. */
+  added?: ReadonlySet<string>;
+  /** Whether this person can add a one-step catalogue app directly on press (e.g. a Team admin). */
+  canAddCatalogue?: boolean;
   /** Brokered apps a person connects for themselves. */
   brokered: PluginServer[];
   /** Brokered apps that run on the organisation's account. */
@@ -132,16 +136,22 @@ export function connectionRows(input: {
     }
   }
   const rows: ConnectionRow[] = [
-    ...input.catalogue.map(
-      (entry): ConnectionRow => ({
+    ...input.catalogue.map((entry): ConnectionRow => {
+      const isAdded = input.added ? input.added.has(entry.key) : true;
+      const isConnected = input.connected.has(entry.key);
+      return {
         key: entry.key,
         title: entry.title,
         summary: entry.summary,
-        state: input.connected.has(entry.key) ? "connected" : "available",
-        notConnected: !input.connected.has(entry.key),
+        state: isConnected ? "connected" : "available",
+        action:
+          !isConnected && entry.oneStep && (isAdded || input.canAddCatalogue)
+            ? "connect"
+            : undefined,
+        notConnected: isAdded && !isConnected,
         mark: { kind: "catalogue", key: entry.key },
-      }),
-    ),
+      };
+    }),
     ...input.brokered
       .filter((server) => !(githubListed && isBrokeredGithub(server)))
       .map(
