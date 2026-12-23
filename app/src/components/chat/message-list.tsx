@@ -21,6 +21,10 @@ import {
 import { cn } from "@/lib/utils";
 import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
 import {
+  AssistantMessageActions,
+  extractAssistantText,
+} from "./assistant-message-actions";
+import {
   ScrollToBottomButton,
   useChatAutoScroll,
 } from "./scroll-to-bottom-button";
@@ -54,6 +58,8 @@ export type MessageListProps = {
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
   onOpenArtifact?: (artifactId: string) => void;
+  /** Re-runs the preceding user turn for the latest completed assistant message. */
+  onRetryMessage?: (assistantMessageId: string) => void;
 };
 
 type ChatPart = BotChatMessage["parts"][number];
@@ -374,6 +380,7 @@ export function MessageList({
   error,
   onSubmitToolOutput,
   onOpenArtifact,
+  onRetryMessage,
 }: MessageListProps) {
   const {
     scrollerRef,
@@ -570,9 +577,12 @@ export function MessageList({
             const answererName = answerer?.name ?? answererBotId ?? "";
             const answererSeed = answerer?.avatarSeed ?? answererBotId ?? "";
 
+            const assistantText = extractAssistantText(message.parts);
+
             return (
               <MessageRow
                 align="start"
+                className="group/assistant"
                 {...(answererBotId ? { "data-speaker": answererBotId } : {})}
                 key={message.id}
               >
@@ -611,6 +621,16 @@ export function MessageList({
                     onOpenArtifact={onOpenArtifact}
                     onSubmitToolOutput={onSubmitToolOutput}
                     runId={runId}
+                  />
+                  <AssistantMessageActions
+                    isLatest={isLast}
+                    live={isStreaming && isLast}
+                    onRetry={
+                      onRetryMessage && isLast && !isStreaming
+                        ? () => onRetryMessage(message.id)
+                        : undefined
+                    }
+                    text={assistantText}
                   />
                 </MessageContent>
               </MessageRow>
