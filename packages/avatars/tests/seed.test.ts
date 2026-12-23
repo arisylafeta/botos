@@ -67,17 +67,18 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
   });
 });
 
-describe("statusToCycle — all 6 AgentStatus choreographies", () => {
+describe("statusToCycle — all 7 AgentStatus choreographies", () => {
   const ALL_STATUSES: AgentStatus[] = [
     "idle",
     "thinking",
     "working",
+    "dancing",
     "speaking",
     "error",
     "sleeping",
   ];
 
-  test("returns valid, engine-safe blocks for all 6 AgentStatus values", () => {
+  test("returns valid, engine-safe blocks for all 7 AgentStatus values", () => {
     for (const status of ALL_STATUSES) {
       const blocks = statusToCycle(status);
       expect(blocks.length).toBeGreaterThan(0);
@@ -95,14 +96,22 @@ describe("statusToCycle — all 6 AgentStatus choreographies", () => {
     }
   });
 
-  test("idle keeps the bot's own shape while working and thinking alternate into the 3-dot morph", () => {
+  test("idle and dancing keep the bot's own shape while working and thinking alternate into the 3-dot morph", () => {
     for (const b of statusToCycle("idle")) {
       expect(STATE_BY_ID.get(b.state)?.baseBody).toBe(true);
     }
     expect(statusToCycle("idle").map((b) => b.state)).toEqual(["idle"]);
 
-    const workingStates = statusToCycle("working").map((b) => b.state);
-    expect(workingStates).toEqual(["busy", "thinking"]);
+    const workingBlocks = statusToCycle("working");
+    expect(workingBlocks.map((b) => b.state)).toEqual(["busy", "thinking"]);
+    expect(workingBlocks[0]?.duration).toBeCloseTo(4.4, 2);
+    expect(workingBlocks[1]?.duration).toBeCloseTo(1.8, 2);
+
+    const dancingBlocks = statusToCycle("dancing");
+    expect(dancingBlocks.map((b) => b.state)).toEqual(["busy"]);
+    for (const b of dancingBlocks) {
+      expect(STATE_BY_ID.get(b.state)?.baseBody).toBe(true);
+    }
 
     const thinkingStates = statusToCycle("thinking").map((b) => b.state);
     expect(thinkingStates).toEqual(["ponder", "thinking"]);

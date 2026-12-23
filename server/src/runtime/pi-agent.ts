@@ -35,10 +35,17 @@ import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
 import { Observable, of } from "rxjs";
 import { z } from "zod";
 import {
+  createGoogleOAuthStreamFn,
+  isGoogleOAuthBearerModel,
+  streamGoogleOAuth,
+} from "./google-oauth-stream";
+import {
   omitDisabledThinking,
   type PiProviderAuthInput,
   type ResolvedPiRuntimeConfig,
+  type ResolveWebOAuthTokenFn,
   resolvePiProviderAuth,
+  type WebOAuthRuntimeProviderId,
 } from "./provider-auth";
 
 export interface PiToolExecutionContext {
@@ -99,6 +106,8 @@ export interface PiAgUiAgentOptions extends AgentConfig {
   resolveAuth?: (
     input: PiProviderAuthInput,
   ) => Promise<ResolvedPiRuntimeConfig>;
+  /** Server-stored Web OAuth token resolver (auto-refreshes expiring tokens). */
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
   /** Optional external abort signal to cancel a run. */
   signal?: AbortSignal;
   /** Optional lifecycle hooks matching BotOS's built-in agent seams. */
@@ -444,6 +453,31 @@ export class PiAgUiAgent extends AbstractAgent {
     super.abortRun();
   }
 
+  /** Expose configured provider/model identifiers for structured server error logs. */
+  getModelInfo(): { provider?: string; model?: string } {
+    if (isModelObject(this.options.model)) {
+      return {
+        provider: this.options.model.provider,
+        model: this.options.model.id,
+      };
+    }
+    const rawModel =
+      typeof this.options.model === "string"
+        ? this.options.model.trim()
+        : undefined;
+    if (rawModel?.includes("/")) {
+      const slash = rawModel.indexOf("/");
+      return {
+        provider: this.options.provider ?? rawModel.slice(0, slash),
+        model: rawModel.slice(slash + 1),
+      };
+    }
+    return {
+      ...(this.options.provider ? { provider: this.options.provider } : {}),
+      ...(rawModel ? { model: rawModel } : {}),
+    };
+  }
+
   override clone(): PiAgUiAgent {
     const cloned = new PiAgUiAgent({
       ...this.options,
@@ -668,6 +702,7 @@ export class PiAgUiAgent extends AbstractAgent {
           // Resolve model & credentials
           let resolvedModel: Model<Api>;
           let resolvedApiKey: string | undefined;
+          let resolvedWebOAuthProvider: WebOAuthRuntimeProviderId | undefined;
 
           if (isModelObject(this.options.model)) {
             resolvedModel = this.options.model;
@@ -682,9 +717,11 @@ export class PiAgUiAgent extends AbstractAgent {
               baseUrl: this.options.baseUrl,
               oauthCredentials: this.options.oauthCredentials,
               env: this.options.env,
+              resolveWebOAuthToken: this.options.resolveWebOAuthToken,
             });
             resolvedModel = resolved.model;
             resolvedApiKey = resolved.apiKey;
+            resolvedWebOAuthProvider = resolved.webOAuthProvider;
           }
 
           if (abortController.signal.aborted) {
@@ -731,6 +768,15 @@ export class PiAgUiAgent extends AbstractAgent {
               ? piMessages.slice(0, -1)
               : piMessages;
 
+          const webOAuthResolver = this.options.resolveWebOAuthToken;
+          const effectiveStreamFn =
+            this.options.streamFn ??
+            (isGoogleOAuthBearerModel(resolvedModel, resolvedApiKey)
+              ? resolvedWebOAuthProvider === "google" && webOAuthResolver
+                ? createGoogleOAuthStreamFn(() => webOAuthResolver("google"))
+                : streamGoogleOAuth
+              : undefined);
+
           const piAgent = new Agent({
             initialState: {
               systemPrompt,
@@ -740,11 +786,21 @@ export class PiAgUiAgent extends AbstractAgent {
               messages: seedMessages,
             },
             sessionId: input.threadId,
-            ...(this.options.streamFn
-              ? { streamFn: this.options.streamFn }
-              : {}),
+            ...(effectiveStreamFn ? { streamFn: effectiveStreamFn } : {}),
             onPayload: omitDisabledThinking,
-            getApiKey: () => resolvedApiKey,
+            getApiKey: async () => {
+              if (
+                resolvedWebOAuthProvider &&
+                resolvedWebOAuthProvider !== "google" &&
+                webOAuthResolver
+              ) {
+                const fresh = await webOAuthResolver(resolvedWebOAuthProvider);
+                if (fresh?.accessToken) {
+                  return fresh.accessToken;
+                }
+              }
+              return resolvedApiKey;
+            },
           });
           localAgent = piAgent;
           this.activeAgent = piAgent;

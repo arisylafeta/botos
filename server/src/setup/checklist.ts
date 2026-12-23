@@ -3,11 +3,14 @@ import type { AppVariables } from "../auth/guards";
 import type { DeploymentConfig } from "../config";
 import type { CredentialStatusReader } from "../credentials";
 import type { Edition } from "../edition";
+
 const entitlementWarning = (
   _response: RuntimeEntitlementResponse,
 ): { status: string; code?: string } | null => null;
+
 import type { ModelCheckOutcome } from "../model-availability-check";
 import type { BrokerProvider } from "../plugins/access";
+import type { PiProviderId } from "../runtime/provider-auth";
 import type { RuntimeEntitlementResponse } from "../self-host-banner";
 
 /**
@@ -140,7 +143,7 @@ export type ModelVerdict =
 export type SetupFacts = {
   intelligence: IntelligenceFact;
   model: {
-    provider: "openai" | "anthropic";
+    provider: PiProviderId;
     /** Where the key the Bots answer with comes from, or null when there is none. */
     source: "plan" | "credential" | "environment" | null;
     verdict: ModelVerdict;
@@ -156,11 +159,28 @@ export type SetupFacts = {
   chat: boolean;
 };
 
-const KEY_NAME = {
+const KEY_NAME: Record<PiProviderId, string> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
-} as const;
-const PROVIDER_NAME = { openai: "OpenAI", anthropic: "Anthropic" } as const;
+  google: "GEMINI_API_KEY",
+  "openai-codex": "OPENAI_CODEX_OAUTH_TOKEN",
+  "github-copilot": "GITHUB_COPILOT_OAUTH_TOKEN",
+  openrouter: "OPENROUTER_API_KEY",
+  opencode: "OPENCODE_API_KEY",
+  "opencode-go": "OPENCODE_GO_API_KEY",
+  ollama: "OLLAMA_BASE_URL",
+};
+const PROVIDER_NAME: Record<PiProviderId, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google",
+  "openai-codex": "ChatGPT",
+  "github-copilot": "GitHub Copilot",
+  openrouter: "OpenRouter",
+  opencode: "OpenCode",
+  "opencode-go": "OpenCode Go",
+  ollama: "Ollama",
+};
 const BROKER = {
   composio: { key: "COMPOSIO_API_KEY", docs: `${DOCS}/plugins/composio.md` },
   arcade: { key: "ARCADE_API_KEY", docs: `${DOCS}/plugins/arcade.md` },
@@ -502,7 +522,7 @@ export function modelVerdict(
  */
 export async function modelKeyOf(input: {
   plan: boolean;
-  provider: "openai" | "anthropic";
+  provider: PiProviderId;
   keyId: string;
   credentials: CredentialStatusReader;
   environment: Record<string, string | undefined>;
@@ -580,7 +600,7 @@ export function createSetupSources(input: {
   config: Pick<DeploymentConfig, "singleUser" | "edition">;
   environment: Record<string, string | undefined>;
   model: {
-    provider: "openai" | "anthropic";
+    provider: PiProviderId;
     keyId: string;
     defaultModel: string;
     plan: boolean;

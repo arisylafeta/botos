@@ -1,3 +1,4 @@
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import {
@@ -123,6 +124,10 @@ export interface ChatStore {
   submitToolOutputCas(
     input: SubmitToolOutputInput,
   ): Promise<{ run: ChannelRunRecord; message: ChannelMessageRecord }>;
+  /** Remove trailing assistant messages produced by failed runs before a clean retry. */
+  deleteTrailingFailedAssistantMessages?(threadId: string): Promise<number>;
+  /** Look up the most recent failed run for a thread (used to preserve agentId on retry and runId on error reports). */
+  getLatestFailedRun?(threadId: string): Promise<ChannelRunRecord | null>;
   sweepStaleRuns(options: SweepStaleRunsOptions): Promise<string[]>;
 }
 
@@ -338,11 +343,12 @@ export function createChatStore(database: Database): ChatStore {
 
     async finishRunCas(runId, terminalStatus, error) {
       const status: ChannelRunStatus = terminalStatus;
+      const safeError = error != null ? sanitizeRunError(error) : null;
       const [updated] = await database
         .update(channelRuns)
         .set({
           status,
-          error: error ?? null,
+          error: safeError,
           heartbeatAt: sql`now()`,
           finishedAt: terminalStatus === "waiting_input" ? null : sql`now()`,
         })
@@ -532,6 +538,63 @@ export function createChatStore(database: Database): ChatStore {
           message: mapMessageRow(updatedMessage),
         };
       });
+    },
+
+    async deleteTrailingFailedAssistantMessages(threadId) {
+      const rows = await database
+        .select({
+          id: channelMessages.id,
+          role: channelMessages.role,
+          runId: channelMessages.runId,
+        })
+        .from(channelMessages)
+        .where(eq(channelMessages.threadId, threadId))
+        .orderBy(desc(channelMessages.seq));
+
+      const trailingAssistant: Array<{ id: string; runId: string }> = [];
+      for (const row of rows) {
+        if (row.role !== "assistant") break;
+        if (row.runId) {
+          trailingAssistant.push({ id: row.id, runId: row.runId });
+        }
+      }
+      if (trailingAssistant.length === 0) return 0;
+
+      const runIds = [...new Set(trailingAssistant.map((item) => item.runId))];
+      const failedRuns = await database
+        .select({ id: channelRuns.id })
+        .from(channelRuns)
+        .where(
+          and(
+            inArray(channelRuns.id, runIds),
+            eq(channelRuns.status, "failed"),
+          ),
+        );
+      const failedRunIds = new Set(failedRuns.map((row) => row.id));
+      const toDelete = trailingAssistant
+        .filter((item) => failedRunIds.has(item.runId))
+        .map((item) => item.id);
+      if (toDelete.length === 0) return 0;
+
+      await database
+        .delete(channelMessages)
+        .where(inArray(channelMessages.id, toDelete));
+      return toDelete.length;
+    },
+
+    async getLatestFailedRun(threadId) {
+      const rows = await database
+        .select()
+        .from(channelRuns)
+        .where(
+          and(
+            eq(channelRuns.threadId, threadId),
+            eq(channelRuns.status, "failed"),
+          ),
+        )
+        .orderBy(desc(channelRuns.startedAt))
+        .limit(1);
+      return rows[0] ? mapRunRow(rows[0]) : null;
     },
 
     async sweepStaleRuns(options) {

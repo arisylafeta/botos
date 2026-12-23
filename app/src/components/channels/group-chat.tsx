@@ -23,6 +23,7 @@ import {
   approvalInboxOptions,
 } from "@/lib/approvals";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { setChannelBusy } from "@/lib/channels/mutations";
 import type { Attachment } from "@/lib/chat/attachment-types";
 import {
   type GroupAttachmentInput,
@@ -83,6 +84,14 @@ export function GroupChat({ channelId }: { channelId: string }) {
   const working = messages.some(
     (message) => message.status === "running" || message.status === "queued",
   );
+  const isGroupBusy = send.isPending || working;
+  useEffect(() => {
+    if (!isGroupBusy) return;
+    void setChannelBusy({ channelId, busy: true, queryClient });
+    return () => {
+      void setChannelBusy({ channelId, busy: false, queryClient });
+    };
+  }, [channelId, isGroupBusy, queryClient]);
 
   const inbox = useQuery(approvalInboxOptions());
   const question = groupQuestion(inbox.data, channelId);
@@ -170,7 +179,10 @@ export function GroupChat({ channelId }: { channelId: string }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
-          className={cn("min-h-0 flex-1 overflow-y-auto", TRANSCRIPT_FADE)}
+          className={cn(
+            "no-scrollbar min-h-0 flex-1 overflow-y-auto",
+            TRANSCRIPT_FADE,
+          )}
           data-slot="group-chat-scroller"
           {...scrollerProps}
           ref={setScrollerNode}
@@ -311,9 +323,19 @@ function GroupLine({
               </BubbleContent>
             </Bubble>
           ) : null}
-          {message.files?.map((file) => (
-            <SentFileCard file={file} key={file.attachmentId} />
-          ))}
+          {message.files && message.files.length > 0 ? (
+            <div
+              className={cn(
+                "flex flex-wrap gap-2",
+                mine ? "justify-end self-end" : "justify-start",
+              )}
+              data-slot="message-attachments"
+            >
+              {message.files.map((file) => (
+                <SentFileCard compact file={file} key={file.attachmentId} />
+              ))}
+            </div>
+          ) : null}
         </MessageContent>
       </MessageRow>
     );

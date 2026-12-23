@@ -24,6 +24,7 @@ import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
 import { NameContextMiddleware } from "../people/name-context";
 import { isProactiveInitiator } from "../proactive/initiator";
+import type { ResolveWebOAuthTokenFn } from "../runtime/provider-auth";
 import type { ProductTelemetry } from "../telemetry/product";
 import type { AgentActor } from "./profile-types";
 
@@ -67,6 +68,7 @@ export type ActorAgentResolverDependencies = {
   loadAgents: LoadAgentsForActor;
   model: RuntimeModel;
   resolveModelApiKey: () => Promise<string | null>;
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
   stallGuard?: StallGuard;
   loadToolsForActor?: (
     actorId: string,
@@ -196,6 +198,7 @@ export function createActorAgentResolver(
         : deps.pickedModelForActor?.(actor.id, context?.initiator),
       deps.loadAppsForActor?.(actor.id),
       deps.turnToolsForActor?.(actor.id, context?.initiator),
+      deps.resolveWebOAuthToken,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

@@ -73,6 +73,11 @@ export const STAYS: { prefix: string; rule: Rule; why: string }[] = [
     why: "Better Auth's sign-in, sessions, SSO and SCIM",
   },
   {
+    prefix: "/api/providers/oauth",
+    rule: "sign-in-protocol",
+    why: "Web-native model provider OAuth status, start, callback, relay sessions, and disconnect flow",
+  },
+  {
     prefix: "/api/plugins/arcade/verify",
     rule: "sign-in-protocol",
     why: "where an app account's sign-in comes back to be verified",
@@ -226,6 +231,12 @@ export const ALLOWED: Allowed[] = [
     rule: "sign-in-protocol",
     why: "OpenBot Desktop's window finishes an app account's verification in the background, at the verifier resume.ts names",
   },
+  {
+    file: "app/src/lib/ai-connection/web-oauth.ts",
+    what: /^\/api\/providers\/oauth\/(status|\{\}(\/start)?|sessions\/\{\}(\/code)?)$/,
+    rule: "sign-in-protocol",
+    why: "Web-native model provider OAuth status, start, Pi OAuth relay sessions, code submission, and disconnect flow",
+  },
   // The runtime and the sockets.
   {
     file: "app/src/lib/chat/transport.ts",
@@ -250,6 +261,12 @@ export const ALLOWED: Allowed[] = [
     what: "/api/chat/{}/stop",
     rule: "runtime",
     why: "the native AI SDK chat CAS stop endpoint",
+  },
+  {
+    file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/error-report",
+    rule: "runtime",
+    why: "the native AI SDK chat user-flagged run error analytics log endpoint",
   },
   {
     file: "shared/recorder-api.ts",

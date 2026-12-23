@@ -75,6 +75,7 @@ import {
   groupName,
   lastMessagePreviewOf,
 } from "@/lib/channels/label";
+import { useLocalChannelBusy } from "@/lib/channels/local-busy";
 import {
   type ChannelSummary,
   channelListQueryOptions,
@@ -460,6 +461,10 @@ function ChannelRow({
 }) {
   const shouldReduceMotion = useReducedMotion();
   const group = isGroupChannel(channel);
+  const locallyBusy = useLocalChannelBusy(
+    channel.id,
+    isDirectChannel(channel) ? channel.agentIds[0] : undefined,
+  );
   // Whether this row is unread, as a boolean, for the same reason `Channel` computes `isOpen`
   // that way: navigating re-renders the rows whose answer changed, not the whole roster.
   const unread = useParams({
@@ -497,7 +502,11 @@ function ChannelRow({
           canDeleteBot={canDeleteBot}
           unread={unread}
           // A turn running, or work the conversation waits on between turns: a hop, a routine.
-          busy={(channel.busy ?? false) || (channel.work?.length ?? 0) > 0}
+          busy={
+            locallyBusy ||
+            (channel.busy ?? false) ||
+            (channel.work?.length ?? 0) > 0
+          }
         />
       </FileableRow>
     </motion.div>
@@ -854,6 +863,7 @@ function BotStartRow({
   onOpen: () => void;
 }) {
   const navigate = useNavigate();
+  const locallyBusy = useLocalChannelBusy(undefined, agentId);
   const [confirming, setConfirming] = useState(false);
   const link = (
     <Link
@@ -864,6 +874,7 @@ function BotStartRow({
       to="/bot"
     >
       <ChannelItemContent
+        busy={locallyBusy}
         emphasis={emphasis}
         name={name}
         participantIds={[agentId]}

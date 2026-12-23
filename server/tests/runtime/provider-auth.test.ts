@@ -1,11 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import type { OAuthCredentials } from "@mariozechner/pi-ai";
+import { EventType, type RunAgentInput } from "@ag-ui/client";
+import type { Context, Model, OAuthCredentials } from "@mariozechner/pi-ai";
+import { lastValueFrom, toArray } from "rxjs";
 import {
+  buildAgents,
+  type RegisteredAgent,
+  runtimeModelForEnvironment,
+} from "../../src/agent-builder";
+import {
+  createGoogleOAuthStreamFn,
+  defaultPiModelFor,
   normalizePiProvider,
+  PiAgUiAgent,
   PiProviderAuthError,
   parseProviderAndModel,
   resolvePiModel,
   resolvePiProviderAuth,
+  streamGoogleOAuth,
 } from "../../src/runtime";
 
 describe("Pi provider normalization & model parsing", () => {
@@ -16,7 +27,11 @@ describe("Pi provider normalization & model parsing", () => {
     expect(normalizePiProvider("google-generative-ai")).toBe("google");
     expect(normalizePiProvider("chatgpt")).toBe("openai");
     expect(normalizePiProvider("openai-codex")).toBe("openai-codex");
+    expect(normalizePiProvider("copilot")).toBe("github-copilot");
+    expect(normalizePiProvider("github-copilot")).toBe("github-copilot");
     expect(normalizePiProvider("openrouter")).toBe("openrouter");
+    expect(normalizePiProvider("opencode")).toBe("opencode");
+    expect(normalizePiProvider("opencode-go")).toBe("opencode-go");
     expect(normalizePiProvider("ollama")).toBe("ollama");
     expect(normalizePiProvider("local")).toBe("ollama");
     expect(normalizePiProvider("unknown-vendor")).toBeUndefined();
@@ -264,5 +279,593 @@ describe("Pi provider & OAuth credential resolution", () => {
       },
     );
     expect(anthropicRoot.baseUrl).toBe("https://anthropic-proxy.example.com");
+  });
+
+  test("resolves Web OAuth tokens across Google, OpenRouter, GitHub Copilot, OpenAI Codex, and Anthropic", async () => {
+    const google = await resolvePiProviderAuth({
+      provider: "google",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "google"
+          ? {
+              accessToken: "ya29.web-oauth-token",
+              quotaProject: "proj-123",
+            }
+          : null,
+    });
+    expect(google.provider).toBe("google");
+    expect(google.apiKey).toBeUndefined();
+    expect(google.authMethod).toBe("oauth");
+    expect(google.authSource).toBe("web_oauth:google");
+    expect(google.model.headers?.Authorization).toBe(
+      "Bearer ya29.web-oauth-token",
+    );
+    expect(google.model.headers?.["x-goog-user-project"]).toBe("proj-123");
+
+    const openrouter = await resolvePiProviderAuth({
+      provider: "openrouter",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "openrouter" ? { accessToken: "sk-or-v1-oauth" } : null,
+    });
+    expect(openrouter.apiKey).toBe("sk-or-v1-oauth");
+    expect(openrouter.authMethod).toBe("oauth");
+    expect(openrouter.authSource).toBe("web_oauth:openrouter");
+
+    const copilot = await resolvePiProviderAuth({
+      provider: "github-copilot",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "github-copilot"
+          ? {
+              accessToken: "copilot-token-xyz",
+              baseUrl: "https://copilot-api.enterprise.example.com",
+            }
+          : null,
+    });
+    expect(copilot.provider).toBe("github-copilot");
+    expect(copilot.apiKey).toBe("copilot-token-xyz");
+    expect(copilot.baseUrl).toBe("https://copilot-api.enterprise.example.com");
+    expect(copilot.authMethod).toBe("oauth");
+    expect(copilot.authSource).toBe("web_oauth:github-copilot");
+
+    const codex = await resolvePiProviderAuth({
+      provider: "openai",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "openai-codex" ? { accessToken: "codex-web-oauth" } : null,
+    });
+    expect(codex.provider).toBe("openai-codex");
+    expect(codex.apiKey).toBe("codex-web-oauth");
+    expect(codex.authSource).toBe("web_oauth:openai-codex");
+
+    const anthropic = await resolvePiProviderAuth({
+      provider: "anthropic",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "anthropic" ? { accessToken: "sk-ant-oat01-web" } : null,
+    });
+    expect(anthropic.apiKey).toBe("sk-ant-oat01-web");
+    expect(anthropic.authMethod).toBe("oauth");
+    expect(anthropic.authSource).toBe("web_oauth:anthropic");
+  });
+
+  test("resolves OpenCode and OpenCode Go via OPENCODE_API_KEY and catalog models", async () => {
+    const oc = await resolvePiProviderAuth({
+      provider: "opencode",
+      model: "claude-sonnet-4-5",
+      env: { OPENCODE_API_KEY: "oc-test-key" },
+    });
+    expect(oc.provider).toBe("opencode");
+    expect(oc.apiKey).toBe("oc-test-key");
+    expect(oc.authMethod).toBe("api_key");
+    expect(oc.authSource).toBe("OPENCODE_API_KEY");
+    expect(oc.model.provider).toBe("opencode");
+
+    const ocGo = await resolvePiProviderAuth({
+      provider: "opencode-go",
+      model: "glm-5",
+      env: { OPENCODE_API_KEY: "oc-shared-key" },
+    });
+    expect(ocGo.provider).toBe("opencode-go");
+    expect(ocGo.apiKey).toBe("oc-shared-key");
+    expect(ocGo.model.provider).toBe("opencode-go");
+  });
+
+  test("M10: Vault-connected Web OAuth takes precedence over explicit/Vault and env API keys", async () => {
+    const google = await resolvePiProviderAuth({
+      provider: "google",
+      apiKey: "AIza-vault-or-env-key",
+      env: { GEMINI_API_KEY: "AIza-env-key" },
+      resolveWebOAuthToken: async (p) =>
+        p === "google"
+          ? { accessToken: "ya29.vault-oauth", quotaProject: "gcp-proj" }
+          : null,
+    });
+    expect(google.authMethod).toBe("oauth");
+    expect(google.authSource).toBe("web_oauth:google");
+    expect(google.webOAuthProvider).toBe("google");
+    expect(google.apiKey).toBeUndefined();
+    expect(google.model.headers?.Authorization).toBe("Bearer ya29.vault-oauth");
+
+    const openai = await resolvePiProviderAuth({
+      provider: "openai",
+      apiKey: "sk-vault-openai",
+      env: { OPENAI_API_KEY: "sk-env-openai" },
+      resolveWebOAuthToken: async (p) =>
+        p === "openai-codex" ? { accessToken: "codex-vault-oauth" } : null,
+    });
+    expect(openai.provider).toBe("openai-codex");
+    expect(openai.authMethod).toBe("oauth");
+    expect(openai.authSource).toBe("web_oauth:openai-codex");
+    expect(openai.apiKey).toBe("codex-vault-oauth");
+
+    const anthropic = await resolvePiProviderAuth({
+      provider: "anthropic",
+      apiKey: "sk-ant-api03-vault",
+      env: { ANTHROPIC_API_KEY: "sk-ant-api03-env" },
+      resolveWebOAuthToken: async (p) =>
+        p === "anthropic" ? { accessToken: "sk-ant-oat01-vault" } : null,
+    });
+    expect(anthropic.authMethod).toBe("oauth");
+    expect(anthropic.authSource).toBe("web_oauth:anthropic");
+    expect(anthropic.apiKey).toBe("sk-ant-oat01-vault");
+
+    const openrouter = await resolvePiProviderAuth({
+      provider: "openrouter",
+      apiKey: "sk-or-explicit",
+      env: { OPENROUTER_API_KEY: "sk-or-env" },
+      resolveWebOAuthToken: async (p) =>
+        p === "openrouter" ? { accessToken: "sk-or-oauth-minted" } : null,
+    });
+    expect(openrouter.authMethod).toBe("oauth");
+    expect(openrouter.authSource).toBe("web_oauth:openrouter");
+    expect(openrouter.apiKey).toBe("sk-or-oauth-minted");
+  });
+
+  test("B1: runtimeModelForEnvironment and buildAgents wire google (OAuth), openrouter, github-copilot, and opencode without falling back to openai", async () => {
+    const pkgModel = { provider: "openai" as const, defaultModel: "gpt-4.1" };
+    expect(
+      runtimeModelForEnvironment(pkgModel, { SUPABOTS_PROVIDER: "google" }),
+    ).toMatchObject({
+      provider: "google",
+      defaultModel: defaultPiModelFor("google"),
+    });
+    expect(
+      runtimeModelForEnvironment(pkgModel, { SUPABOTS_PROVIDER: "openrouter" }),
+    ).toMatchObject({
+      provider: "openrouter",
+      defaultModel: defaultPiModelFor("openrouter"),
+    });
+    expect(
+      runtimeModelForEnvironment(pkgModel, {
+        SUPABOTS_PROVIDER: "github-copilot",
+      }),
+    ).toMatchObject({
+      provider: "github-copilot",
+      defaultModel: defaultPiModelFor("github-copilot"),
+    });
+    expect(
+      runtimeModelForEnvironment(pkgModel, { SUPABOTS_PROVIDER: "opencode" }),
+    ).toMatchObject({
+      provider: "opencode",
+      defaultModel: defaultPiModelFor("opencode"),
+    });
+
+    const recorded: Array<{ url: string; headers: Record<string, string> }> =
+      [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const headers: Record<string, string> = {};
+      new Headers(init?.headers).forEach((v, k) => {
+        headers[k.toLowerCase()] = v;
+      });
+      recorded.push({ url, headers });
+
+      if (url.includes("streamGenerateContent")) {
+        const sse = `data: ${JSON.stringify({
+          candidates: [
+            {
+              content: { role: "model", parts: [{ text: "hello-google" }] },
+              finishReason: "STOP",
+            },
+          ],
+        })}\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      }
+      // OpenAI-compatible SSE for openrouter / github-copilot / opencode
+      const sse =
+        `data: ${JSON.stringify({
+          id: "chatcmpl-1",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "test-model",
+          choices: [
+            {
+              index: 0,
+              delta: { role: "assistant", content: "hello-compat" },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n` +
+        `data: ${JSON.stringify({
+          id: "chatcmpl-1",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "test-model",
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+        })}\n\n` +
+        "data: [DONE]\n\n";
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const bot: RegisteredAgent = {
+        id: "bot-1",
+        name: "Helper",
+        type: "built_in",
+        systemPrompt: "Be helpful.",
+      };
+      const runInput: RunAgentInput = {
+        threadId: "t-b1",
+        runId: "r-b1",
+        messages: [{ id: "m-1", role: "user", content: "hi" }],
+        tools: [],
+        context: [],
+        state: {},
+        forwardedProps: {},
+      };
+
+      // 1. Google Gemini OAuth through buildAgents
+      recorded.length = 0;
+      const googleAgents = await buildAgents(
+        [bot],
+        { provider: "google", defaultModel: "gemini-2.5-flash" },
+        null,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async (p) =>
+          p === "google" ? { accessToken: "ya29.b1-e2e-token" } : null,
+      );
+      const googleEvents = await lastValueFrom(
+        googleAgents["bot-1"]!.run(runInput).pipe(toArray()),
+      );
+      expect(googleEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
+        true,
+      );
+      expect(recorded[0]?.url).toContain("generativelanguage.googleapis.com");
+      expect(recorded[0]?.headers.authorization).toBe(
+        "Bearer ya29.b1-e2e-token",
+      );
+
+      // 2. OpenRouter through buildAgents
+      recorded.length = 0;
+      const orAgents = await buildAgents(
+        [bot],
+        { provider: "openrouter", defaultModel: "openai/gpt-4.1" },
+        "sk-or-b1-key",
+      );
+      const orEvents = await lastValueFrom(
+        orAgents["bot-1"]!.run(runInput).pipe(toArray()),
+      );
+      expect(orEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
+        true,
+      );
+      expect(recorded[0]?.url).toContain("openrouter.ai");
+      expect(recorded[0]?.headers.authorization).toBe("Bearer sk-or-b1-key");
+
+      // 3. GitHub Copilot through buildAgents
+      recorded.length = 0;
+      const ghAgents = await buildAgents(
+        [bot],
+        { provider: "github-copilot", defaultModel: "gpt-4o" },
+        null,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async (p) =>
+          p === "github-copilot" ? { accessToken: "gh-copilot-b1" } : null,
+      );
+      const ghEvents = await lastValueFrom(
+        ghAgents["bot-1"]!.run(runInput).pipe(toArray()),
+      );
+      expect(ghEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
+        true,
+      );
+      expect(recorded[0]?.url).toContain("githubcopilot.com");
+      expect(recorded[0]?.headers.authorization).toBe("Bearer gh-copilot-b1");
+
+      // 4. OpenCode through buildAgents
+      recorded.length = 0;
+      const ocAgents = await buildAgents(
+        [bot],
+        { provider: "opencode", defaultModel: "gpt-5.1-codex" },
+        "oc-b1-key",
+      );
+      const ocEvents = await lastValueFrom(
+        ocAgents["bot-1"]!.run(runInput).pipe(toArray()),
+      );
+      expect(ocEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
+        true,
+      );
+      expect(recorded[0]?.url).toContain("opencode.ai");
+      expect(recorded[0]?.headers.authorization).toBe("Bearer oc-b1-key");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("M4: re-resolves live refreshed Web OAuth token per LLM request across multi-turn tool loops", async () => {
+    let tokenSeq = 0;
+    const seenAuthHeaders: string[] = [];
+    const originalFetch = globalThis.fetch;
+
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const headers = new Headers(init?.headers);
+      seenAuthHeaders.push(headers.get("authorization") ?? "");
+      if (seenAuthHeaders.length === 1) {
+        const sse = `data: ${JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [
+                  {
+                    functionCall: {
+                      id: "call-1",
+                      name: "ping",
+                      args: {},
+                    },
+                  },
+                ],
+              },
+              finishReason: "STOP",
+            },
+          ],
+        })}\n\n`;
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      }
+      const sse = `data: ${JSON.stringify({
+        candidates: [
+          {
+            content: { role: "model", parts: [{ text: "done-v2" }] },
+            finishReason: "STOP",
+          },
+        ],
+      })}\n\n`;
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const agent = new PiAgUiAgent({
+        agentId: "refresh-bot",
+        provider: "google",
+        model: "gemini-2.5-flash",
+        resolveWebOAuthToken: async (p) => {
+          if (p !== "google") return null;
+          tokenSeq += 1;
+          return { accessToken: `ya29.token-v${tokenSeq}` };
+        },
+        tools: [
+          {
+            name: "ping",
+            description: "Ping",
+            parameters: { type: "object", properties: {} },
+            execute: async () => "pong",
+          },
+        ],
+      });
+
+      const events = await lastValueFrom(
+        agent
+          .run({
+            threadId: "t-m4",
+            runId: "r-m4",
+            messages: [{ id: "u-1", role: "user", content: "run ping" }],
+            tools: [],
+            context: [],
+            state: {},
+            forwardedProps: {},
+          })
+          .pipe(toArray()),
+      );
+      expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
+      expect(seenAuthHeaders).toHaveLength(2);
+      expect(seenAuthHeaders[0]).not.toBe(seenAuthHeaders[1]);
+      expect(seenAuthHeaders[1]).toBe(`Bearer ya29.token-v${tokenSeq}`);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("M2 + M8 + M9: streamGoogleOAuth handles promptFeedback blocks, unknown finishReason, error scrubbing, thinkingConfig, and tool-result images", async () => {
+    const originalFetch = globalThis.fetch;
+    const baseModel = {
+      id: "gemini-2.5-flash",
+      name: "Gemini 2.5 Flash",
+      api: "google-generative-ai",
+      provider: "google",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 1_000_000,
+      maxTokens: 8192,
+      headers: { Authorization: "Bearer ya29.test" },
+    } as Model<"google-generative-ai">;
+
+    const minimalContext: Context = {
+      systemPrompt: "Sys",
+      messages: [
+        { role: "user", content: "describe image", timestamp: 1 },
+        {
+          role: "toolResult",
+          toolCallId: "tc-1",
+          toolName: "capture",
+          isError: false,
+          timestamp: 2,
+          content: [
+            { type: "text", text: "captured" },
+            { type: "image", data: "aGVsbG8=", mimeType: "image/png" },
+          ],
+        },
+      ],
+    };
+
+    try {
+      // M9: thinkingConfig + tool-result images (Gemini 2.5 sends follow-up user image turn)
+      let capturedBody: Record<string, unknown> | null = null;
+      globalThis.fetch = (async (
+        _url: RequestInfo | URL,
+        init?: RequestInit,
+      ) => {
+        capturedBody = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(
+          `data: ${JSON.stringify({
+            candidates: [
+              {
+                content: { role: "model", parts: [{ text: "ok" }] },
+                finishReason: "STOP",
+              },
+            ],
+          })}\n\n`,
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        );
+      }) as unknown as typeof fetch;
+
+      const s1 = streamGoogleOAuth(baseModel, minimalContext, {
+        reasoning: "high",
+      });
+      const r1 = await s1.result();
+      expect(r1.stopReason).toBe("stop");
+      const genCfg = (capturedBody as Record<string, unknown> | null)
+        ?.generationConfig as Record<string, unknown>;
+      expect(genCfg?.thinkingConfig).toEqual({
+        includeThoughts: true,
+        thinkingBudget: 24576,
+      });
+      const contents = (capturedBody as Record<string, unknown> | null)
+        ?.contents as Array<{
+        role: string;
+        parts: Array<Record<string, unknown>>;
+      }>;
+      const imageTurn = contents.find(
+        (c) =>
+          c.role === "user" &&
+          c.parts.some(
+            (p) =>
+              (p.inlineData as { mimeType?: string } | undefined)?.mimeType ===
+              "image/png",
+          ),
+      );
+      expect(imageTurn).toBeTruthy();
+
+      // M8: promptFeedback.blockReason fails cleanly instead of returning empty "stop"
+      globalThis.fetch = (async () =>
+        new Response(
+          `data: ${JSON.stringify({
+            promptFeedback: {
+              blockReason: "SAFETY",
+              blockReasonMessage: "Blocked by safety filter",
+            },
+          })}\n\n`,
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        )) as unknown as typeof fetch;
+      const r2 = await streamGoogleOAuth(baseModel, minimalContext).result();
+      expect(r2.stopReason).toBe("error");
+      expect(r2.errorMessage).toContain("SAFETY");
+
+      // M8: unknown/missing finishReason treated as "error", not "stop"
+      globalThis.fetch = (async () =>
+        new Response(
+          `data: ${JSON.stringify({
+            candidates: [
+              {
+                content: { role: "model", parts: [{ text: "partial" }] },
+                finishReason: "RECITATION",
+              },
+            ],
+          })}\n\n`,
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        )) as unknown as typeof fetch;
+      const r3 = await streamGoogleOAuth(baseModel, minimalContext).result();
+      expect(r3.stopReason).toBe("error");
+      expect(r3.errorMessage).toContain("RECITATION");
+
+      // M2: HTTP error body containing access_token / Bearer secret is sanitized
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message:
+                'Auth failed for Bearer ya29.SUPER_SECRET_TOKEN {"access_token":"ya29.ANOTHER_SECRET"}',
+            },
+          }),
+          { status: 401, headers: { "content-type": "application/json" } },
+        )) as unknown as typeof fetch;
+      const r4 = await createGoogleOAuthStreamFn()(
+        baseModel,
+        minimalContext,
+      ).result();
+      expect(r4.stopReason).toBe("error");
+      expect(r4.errorMessage).not.toContain("SUPER_SECRET_TOKEN");
+      expect(r4.errorMessage).not.toContain("ANOTHER_SECRET");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

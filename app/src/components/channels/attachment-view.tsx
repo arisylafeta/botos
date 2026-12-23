@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconDownload, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import {
   Dialog,
@@ -7,6 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 /**
  * What an absent file is called, in one place, because two surfaces now say it.
@@ -183,6 +184,67 @@ export function AttachmentLightbox({
         </DialogClose>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * A crisp image attachment bubble for chat: just the natural-aspect preview inside a clean rounded
+ * frame, click-to-enlarge via {@link AttachmentLightbox}, and a subtle hover-only circular
+ * download icon tucked in the top-right corner.
+ */
+export function ImageAttachmentBubble({
+  url,
+  filename,
+  alt,
+  className,
+  onError,
+}: {
+  url: string;
+  filename?: string;
+  alt?: string;
+  className?: string;
+  onError?: () => void;
+}) {
+  const label = alt ?? filename ?? "Image attachment";
+  return (
+    <figure
+      aria-label={
+        filename ? `Image attachment: ${filename}` : "Image attachment"
+      }
+      className={cn(
+        "group relative inline-block w-fit max-w-[min(320px,100%)] overflow-hidden rounded-2xl border border-border/50 bg-muted/30",
+        className,
+      )}
+      data-slot="image-attachment"
+    >
+      <AttachmentLightbox
+        filename={filename}
+        trigger={
+          <button
+            aria-label={`Open ${filename ?? "Attachment"}`}
+            className="liquid-press block cursor-zoom-in overflow-hidden rounded-2xl outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+            type="button"
+          />
+        }
+        url={url}
+      >
+        <img
+          alt={label}
+          className="block h-auto max-h-64 w-auto max-w-full object-contain"
+          onError={onError}
+          src={url}
+        />
+      </AttachmentLightbox>
+      <a
+        aria-label="Download image"
+        className="absolute top-2 right-2 z-10 inline-flex size-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white opacity-0 shadow-sm backdrop-blur-md transition-[opacity,background-color,transform] duration-150 ease-out hover:bg-black/75 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 active:scale-95 group-hover:opacity-100 [@media(hover:none)]:opacity-75"
+        download={filename || true}
+        href={url}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <IconDownload aria-hidden className="size-4" stroke={1.75} />
+      </a>
+    </figure>
   );
 }
 

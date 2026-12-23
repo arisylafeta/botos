@@ -330,4 +330,133 @@ describe("AiModelsSettings", () => {
     fireEvent.click(addKeyBtn);
     expect(view.getByLabelText("xAI API key")).toBeTruthy();
   });
+
+  it("filters core and Pi providers via the search bar and supports clearing empty results", async () => {
+    const settings = buildSettings({
+      vaultProviders: ["google"],
+      envProviders: [],
+    });
+    const view = renderWithQuery(<AiModelsSettings settings={settings} />);
+
+    // Renders Connected strip, core grid, and More Pi Providers grid including OpenCode.
+    expect(
+      view.container.querySelector("[data-providers-connected-strip]"),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-providers-grid="core"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-providers-grid="pi"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="opencode"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="openrouter"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="deepseek"]'),
+    ).toBeTruthy();
+
+    const search = view.getByLabelText(
+      "Search AI providers",
+    ) as HTMLInputElement;
+    const user = userEvent.setup({ document });
+
+    // Without an OAuth renderer wired, the OAuth filter pill is hidden so we never advertise unwired sign-in.
+    expect(view.queryByRole("button", { name: "OAuth" })).toBeNull();
+
+    // Local filter pill narrows to Ollama.
+    await user.click(view.getByRole("button", { name: "Local" }));
+    expect(
+      view.container.querySelector('[data-pi-provider-card="ollama"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-provider-card="anthropic"]'),
+    ).toBeNull();
+
+    await user.click(view.getByRole("button", { name: "All" }));
+
+    // Searching by model family ("deepseek") matches DeepSeek & aggregators, hiding Anthropic.
+    await user.type(search, "deepseek");
+    expect(
+      view.container.querySelector('[data-pi-provider-card="deepseek"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-provider-card="anthropic"]'),
+    ).toBeNull();
+
+    // Unmatched query shows empty state with Clear search button.
+    await user.clear(search);
+    await user.type(search, "nonexistent-provider-xyz");
+    expect(view.getByText(/No providers match/i)).toBeTruthy();
+    await user.click(view.getByRole("button", { name: "Clear search" }));
+    expect(
+      view.container.querySelector('[data-provider-card="anthropic"]'),
+    ).toBeTruthy();
+  });
+
+  it("shows honest env setup dialog when connection editing is disabled, and pre-filled switch dialog + OAuth filter when wired", async () => {
+    const settings = buildSettings({ vaultProviders: [], envProviders: [] });
+    const user = userEvent.setup({ document });
+
+    // Default (canEditConnection = false): OpenCode opens honest env setup guide (never hits 501).
+    const readOnlyView = renderWithQuery(
+      <AiModelsSettings settings={settings} />,
+    );
+    fireEvent.click(
+      readOnlyView.getByRole("button", { name: "Setup OpenCode" }),
+    );
+    expect(readOnlyView.getByText("OPENCODE_API_KEY=...")).toBeTruthy();
+    cleanup();
+
+    // With canEditConnection + renderProviderOAuth: OAuth filter lights up, Google shows OAuth slot,
+    // and OpenAI-compatible Pi providers (e.g. Groq) open the switch dialog with replacement warning.
+    const view = renderWithQuery(
+      <AiModelsSettings
+        canEditConnection
+        renderProviderOAuth={(provider) =>
+          provider.id === "google" ? (
+            <button type="button">Sign in with Google</button>
+          ) : null
+        }
+        settings={settings}
+      />,
+    );
+
+    // OAuth filter pill appears when OAuth is wired.
+    await user.click(view.getByRole("button", { name: "OAuth" }));
+    expect(
+      view.container.querySelector('[data-provider-card="google"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="openrouter"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="ollama"]'),
+    ).toBeNull();
+    await user.click(view.getByRole("button", { name: "All" }));
+
+    // Open Google Gemini dialog and verify OAuth slot renders cleanly above API key input.
+    fireEvent.click(
+      view.getByRole("button", { name: "Connect Google Gemini" }),
+    );
+    expect(
+      view.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeTruthy();
+    expect(view.getByLabelText("Google Gemini API key")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+
+    // Open Groq Pi provider dialog and verify pre-filled base URL, model, and workspace-wide warning.
+    fireEvent.click(view.getByRole("button", { name: "Connect Groq" }));
+    expect(
+      view.getByText(/Replaces the workspace’s active AI connection/i),
+    ).toBeTruthy();
+    const baseUrlInput = view.getByLabelText(
+      "Endpoint base URL",
+    ) as HTMLInputElement;
+    const modelInput = view.getByLabelText("Default model") as HTMLInputElement;
+    expect(baseUrlInput.value).toBe("https://api.groq.com/openai/v1");
+    expect(modelInput.value).toBe("llama-3.3-70b-versatile");
+  });
 });

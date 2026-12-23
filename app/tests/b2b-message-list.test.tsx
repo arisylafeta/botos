@@ -88,7 +88,9 @@ describe("MessageList bot-to-bot handoff rendering", () => {
     expect(handoffBubble?.textContent).toContain(
       "Please review this design brief.",
     );
-    expect(handoffBubble?.textContent).toContain("brief.png");
+    expect(handoffBubble?.querySelector('img[alt="brief.png"]')).not.toBeNull();
+    expect(handoffBubble?.textContent).not.toContain("PNG image");
+    expect(handoffBubble?.textContent).not.toContain("0 bytes");
     expect(handoffBubble?.querySelector("a")?.getAttribute("href")).toBe(
       "/channel/chan-alpha",
     );

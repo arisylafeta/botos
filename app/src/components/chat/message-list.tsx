@@ -1,5 +1,6 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
-import { IconChevronRight } from "@tabler/icons-react";
+import type { ClassifiedRunError } from "@openbot/shared/run-error";
+import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
@@ -20,6 +21,11 @@ import {
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
+import { RunErrorCard } from "./run-error-card";
+import {
+  AssistantMessageActions,
+  extractAssistantText,
+} from "./assistant-message-actions";
 import {
   ScrollToBottomButton,
   useChatAutoScroll,
@@ -50,10 +56,18 @@ export type MessageListProps = {
   liveVoiceTurns?: ReactNode;
   workingExtra?: ReactNode;
   error?: string | null;
+  /** Non-run action/load error shown as a plain dismissible notice without Retry. */
+  noticeError?: string | null;
+  onDismissNoticeError?: () => void;
+  onRetry?: () => void | Promise<void>;
+  retrying?: boolean;
+  onLogError?: (details: ClassifiedRunError) => void | Promise<void>;
   onSubmitToolOutput?: (
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
   onOpenArtifact?: (artifactId: string) => void;
+  /** Re-runs the preceding user turn for the latest completed assistant message. */
+  onRetryMessage?: (assistantMessageId: string) => void;
 };
 
 type ChatPart = BotChatMessage["parts"][number];
@@ -372,8 +386,14 @@ export function MessageList({
   liveVoiceTurns,
   workingExtra,
   error,
+  noticeError,
+  onDismissNoticeError,
+  onRetry,
+  retrying = false,
+  onLogError,
   onSubmitToolOutput,
   onOpenArtifact,
+  onRetryMessage,
 }: MessageListProps) {
   const {
     scrollerRef,
@@ -393,6 +413,12 @@ export function MessageList({
   const lastMessageRole = lastMessage?.role;
   const lastMessagePartCount = lastMessage?.parts.length ?? 0;
   const hasLiveVoice = Boolean(liveVoiceTurns);
+  const hasError = Boolean(error || noticeError);
+  const lastUserMessage = messages.findLast((m) => m.role === "user");
+  const isHandoffTurn = Boolean(
+    lastUserMessage && handedOffBy(lastUserMessage.id),
+  );
+  const retryHandler = isHandoffTurn ? undefined : onRetry;
   const prevLastMessageIdRef = useRef<string | undefined>(lastMessageId);
 
   useEffect(() => {
@@ -402,7 +428,7 @@ export function MessageList({
       lastMessageId !== prevLastMessageIdRef.current;
     prevLastMessageIdRef.current = lastMessageId;
 
-    if (messages.length === 0 && !hasLiveVoice) {
+    if (messages.length === 0 && !hasLiveVoice && !hasError) {
       hideScrollButton();
       return;
     }
@@ -418,7 +444,8 @@ export function MessageList({
       isStreaming ||
       lastMessageId ||
       lastMessagePartCount >= 0 ||
-      hasLiveVoice
+      hasLiveVoice ||
+      hasError
     ) {
       followIfPinned();
     }
@@ -429,6 +456,7 @@ export function MessageList({
     lastMessageRole,
     lastMessagePartCount,
     hasLiveVoice,
+    hasError,
     pinToBottom,
     followIfPinned,
     hideScrollButton,
@@ -441,7 +469,7 @@ export function MessageList({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        className="chat-fade-top chat-fade-bottom min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
+        className="chat-fade-top chat-fade-bottom no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
         data-slot="message-list-scroller"
         {...scrollerProps}
         ref={setScrollerNode}
@@ -570,9 +598,12 @@ export function MessageList({
             const answererName = answerer?.name ?? answererBotId ?? "";
             const answererSeed = answerer?.avatarSeed ?? answererBotId ?? "";
 
+            const assistantText = extractAssistantText(message.parts);
+
             return (
               <MessageRow
                 align="start"
+                className="group/assistant"
                 {...(answererBotId ? { "data-speaker": answererBotId } : {})}
                 key={message.id}
               >
@@ -612,6 +643,16 @@ export function MessageList({
                     onSubmitToolOutput={onSubmitToolOutput}
                     runId={runId}
                   />
+                  <AssistantMessageActions
+                    isLatest={isLast}
+                    live={isStreaming && isLast}
+                    onRetry={
+                      onRetryMessage && isLast && !isStreaming
+                        ? () => onRetryMessage(message.id)
+                        : undefined
+                    }
+                    text={assistantText}
+                  />
                 </MessageContent>
               </MessageRow>
             );
@@ -621,10 +662,33 @@ export function MessageList({
 
           {isStreaming ? null : workingExtra}
 
+          {noticeError ? (
+            <div
+              className="flex w-full max-w-xl items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/40 px-3.5 py-2 text-muted-foreground text-sm"
+              data-slot="chat-notice-error"
+              role="alert"
+            >
+              <span className="min-w-0 leading-snug">{noticeError}</span>
+              {onDismissNoticeError ? (
+                <button
+                  aria-label="Dismiss error"
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                  onClick={onDismissNoticeError}
+                  type="button"
+                >
+                  <IconX aria-hidden className="size-3.5" stroke={2} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {error}
-            </p>
+            <RunErrorCard
+              error={error}
+              onLog={onLogError}
+              onRetry={retryHandler}
+              retrying={retrying}
+            />
           ) : null}
         </div>
       </div>

@@ -31,6 +31,7 @@ function ModelsSettingsPage() {
       description="Connect AI providers, choose defaults for Chat, Voice, and Image, and review model usage."
       descriptionAsTooltip
       title="AI & Models"
+      width="wide"
     >
       <AiModelSection />
       {isAdmin ? (

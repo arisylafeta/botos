@@ -337,6 +337,7 @@ import {
 import { checkInToolsFor, createCheckInScope } from "./proactive/scope";
 import { createProactiveStore } from "./proactive/store";
 import { createProviderOAuthProxy } from "./provider-oauth";
+import { createWebProviderOAuthService } from "./provider-oauth-web";
 import { createRecorderExtension } from "./recorder/wiring";
 import { createRequestActor } from "./request-actor";
 import { createResponsibilityBindingStore } from "./responsibilities/bindings";
@@ -1723,6 +1724,30 @@ const resolveRuntimeModelApiKey = () =>
 
 const mediaSettingsStore = createDatabaseMediaSettingsStore(database);
 
+const credentialAdminService = createCredentialAdminService(
+  config.keyEncryptionKey,
+  credentialStore,
+  createAuditStore(database),
+  // The entry `resolveModelApiKey` reads, so a key added in the Vault is the one the Bots use.
+  {
+    provider: runtimeModel.provider,
+    keyId: tenantPackage.model.credentialSecretRef,
+  },
+);
+
+let refreshCatalogueOnOAuthChange: (() => void) | undefined;
+const webProviderOAuth = createWebProviderOAuthService({
+  encryptionKey: config.keyEncryptionKey,
+  vault: credentialStore,
+  credentialService: credentialAdminService,
+  ...(config.publicUrl ? { publicUrl: config.publicUrl } : {}),
+  ...(config.appUrl ? { appUrl: config.appUrl } : {}),
+  env: process.env,
+  onCredentialChanged: () => {
+    refreshCatalogueOnOAuthChange?.();
+  },
+});
+
 /** Looks up a live Vault secret for any image-capable provider (`google`, `xai`, `openai`, `fal`, `custom`). */
 const lookupImageProviderSecret = async (
   provider: ImageProviderId,
@@ -1759,6 +1784,7 @@ const lookupImageProviderSecret = async (
 const modelCatalogue = createModelCatalogue({
   model: runtimeModel,
   apiKey: resolveRuntimeModelApiKey,
+  googleOAuthToken: () => webProviderOAuth.resolveAccessToken("google"),
   ...(config.singleUser
     ? {}
     : {
@@ -1766,6 +1792,9 @@ const modelCatalogue = createModelCatalogue({
           enterpriseControls()?.snapshot()?.settings.modelAllowlist,
       }),
 });
+refreshCatalogueOnOAuthChange = () => {
+  void modelCatalogue.refresh();
+};
 modelCatalogue.start();
 
 /** Each person's pick per conversation, saved through `/api/channels/:id/model` and read per run. */
@@ -2361,6 +2390,8 @@ const actorAgentResolver = createActorAgentResolver({
   loadAgents: loadAgentsForActor,
   model: runtimeModel,
   resolveModelApiKey: resolveRuntimeModelApiKey,
+  resolveWebOAuthToken: (provider) =>
+    webProviderOAuth.resolveAccessToken(provider),
   pickedModelForActor: (actorId, initiator) => (input) =>
     modelChoices.forRun(actorId, input.threadId, {
       unattended: isUnattended(runModeOf(initiator)),
@@ -3237,16 +3268,7 @@ const app = createApp(
   auth,
   roleRepository,
   createAuditReader(database),
-  createCredentialAdminService(
-    config.keyEncryptionKey,
-    credentialStore,
-    createAuditStore(database),
-    // The entry `resolveModelApiKey` reads, so a key added in the Vault is the one the Bots use.
-    {
-      provider: runtimeModel.provider,
-      keyId: tenantPackage.model.credentialSecretRef,
-    },
-  ),
+  credentialAdminService,
   createPackageStatusReader(database),
   // The runtime call: the model, per-actor agent loading, and the two identity
   // functions are how a run is attributed to a person.
@@ -3857,7 +3879,22 @@ const app = createApp(
                 }
               },
             };
-            return { kind: "ag_ui_events" as const, events };
+            const modelInfo =
+              "getModelInfo" in agent &&
+              typeof (agent as { getModelInfo?: unknown }).getModelInfo ===
+                "function"
+                ? (
+                    agent as {
+                      getModelInfo: () => { provider?: string; model?: string };
+                    }
+                  ).getModelInfo()
+                : undefined;
+            return {
+              kind: "ag_ui_events" as const,
+              events,
+              ...(modelInfo?.provider ? { provider: modelInfo.provider } : {}),
+              ...(modelInfo?.model ? { model: modelInfo.model } : {}),
+            };
           },
         },
       };
@@ -4038,6 +4075,7 @@ const app = createApp(
     botAvatar: {
       resolveAvatarSeed: createBotAvatarSeedResolver(database),
     },
+    webProviderOAuth,
     webPush: {
       service: webPushService,
       findFirstBot: async (actor) => {
@@ -4120,6 +4158,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     personResponseSweep.stop();
     groupSweep.stop();
     recorderExpirySweep.stop();
+    webProviderOAuth.dispose();
     if (firstAutoApproveSweep) clearTimeout(firstAutoApproveSweep);
     if (autoApproveTimer) clearInterval(autoApproveTimer);
     for (const sweep of deliverySweeps) sweep.stop();

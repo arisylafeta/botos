@@ -276,7 +276,7 @@ export const PROVIDER_REGISTRY: Readonly<
   },
 };
 
-export type ProviderKeySource = "vault" | "env" | "none";
+export type ProviderKeySource = "vault" | "oauth" | "env" | "none";
 
 export type MediaProviderStatus = {
   id: CapabilityProviderId;

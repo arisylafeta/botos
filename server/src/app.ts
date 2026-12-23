@@ -164,6 +164,10 @@ import {
   type ModelProviderProxy,
   mountProviderOAuthProxy,
 } from "./provider-oauth";
+import {
+  createWebProviderOAuthRoutes,
+  type WebProviderOAuthService,
+} from "./provider-oauth-web";
 import { createRequireRecorder } from "./recorder/guard";
 import { createRecorderRoutes } from "./recorder/routes";
 import type { RecorderExtensionDeps } from "./recorder/wiring";
@@ -592,6 +596,10 @@ export function createApp(
      */
     mediaSettings?: MediaSettingsStore;
     /**
+     * Web-native Model Provider OAuth + Pi OAuth Relay Pipe (`/api/providers/oauth/*`).
+     */
+    webProviderOAuth?: WebProviderOAuthService;
+    /**
      * Signed PNG bloub avatar endpoint (`/api/bots/:botId/avatar.png`).
      */
     botAvatar?: {
@@ -927,6 +935,15 @@ export function createApp(
         store: coworker.mediaSettings,
         credentialService,
         auditStore,
+      }),
+    );
+  }
+  if (coworker?.webProviderOAuth) {
+    app.route(
+      "/",
+      createWebProviderOAuthRoutes({
+        requireUser,
+        service: coworker.webProviderOAuth,
       }),
     );
   }
@@ -2480,7 +2497,8 @@ export function createApp(
    */
   if (config.appDistDir) {
     const root = config.appDistDir;
-    const isStaging = process.env.SUPABOTS_ENV?.trim().toLowerCase() === "staging";
+    const isStaging =
+      process.env.SUPABOTS_ENV?.trim().toLowerCase() === "staging";
     const appendFrameSrcSelf = (existing: string | null): string => {
       if (!existing?.trim()) return "frame-src 'self'";
       if (/\bframe-src\b/i.test(existing)) return existing;
@@ -2499,11 +2517,11 @@ export function createApp(
       }
       const html = (await index.text())
         .replace("<html", '<html data-supabots-env="staging"')
+        .replace('href="/favicon.svg"', 'href="/favicon-staging.svg"')
         .replace(
-          'href="/favicon.svg"',
-          'href="/favicon-staging.svg"',
-        )
-        .replace("<title>Supabots</title>", "<title>[STAGING] Supabots</title>");
+          "<title>Supabots</title>",
+          "<title>[STAGING] Supabots</title>",
+        );
       return new Response(html, { headers });
     };
     // Never let browsers or iOS PWAs serve a stale index.html or service worker across deploys,

@@ -7,6 +7,7 @@ import {
   mock,
   test,
 } from "bun:test";
+import { readFileSync } from "node:fs";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import type { BotChatMessage } from "@/lib/chat/types";
@@ -480,5 +481,38 @@ describe("useChatAutoScroll + MessageList integration", () => {
       triggerAllResizeObservers();
     });
     expect(scroller.scrollTop).toBe(1750);
+  });
+
+  test("transcript scrollers in MessageList and GroupChat hide the vertical scrollbar cross-browser", () => {
+    const view = render(
+      <MessageList
+        botName="Stoki"
+        botSeed="stoki"
+        isStreaming={false}
+        messages={[makeMessage("u1", "user", "Hello")]}
+      />,
+    );
+    const scroller = view.container.querySelector(
+      '[data-slot="message-list-scroller"]',
+    );
+    expect(scroller).not.toBeNull();
+    expect(scroller?.className).toContain("no-scrollbar");
+    expect(scroller?.className).toContain("overflow-y-auto");
+
+    const groupChatSource = readFileSync(
+      new URL("../channels/group-chat.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(groupChatSource).toContain("no-scrollbar");
+    expect(groupChatSource).toContain('data-slot="group-chat-scroller"');
+
+    const css = readFileSync(
+      new URL("../../styles.css", import.meta.url),
+      "utf8",
+    );
+    expect(css).toContain(".no-scrollbar");
+    expect(css).toContain("scrollbar-width: none");
+    expect(css).toContain("-ms-overflow-style: none");
+    expect(css).toContain(".no-scrollbar::-webkit-scrollbar");
   });
 });

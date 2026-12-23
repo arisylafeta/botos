@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import {
   chatBasePath,
+  chatErrorReportPath,
   chatMessagesPath,
   chatStopPath,
   chatStreamPath,
   createBotChatTransport,
   fetchChatMessages,
   postToolOutput,
+  reportChatRunError,
   stopChatRun,
 } from "../src/lib/chat/transport";
 import {
@@ -28,6 +30,7 @@ describe("AI SDK chat transport", () => {
     expect(chatMessagesPath("t/1")).toBe("/api/chat/t%2F1/messages");
     expect(chatStreamPath("t/1")).toBe("/api/chat/t%2F1/stream");
     expect(chatStopPath("t/1")).toBe("/api/chat/t%2F1/stop");
+    expect(chatErrorReportPath("t/1")).toBe("/api/chat/t%2F1/error-report");
   });
 
   it("sends CSRF header and message payload via tryClient", async () => {
@@ -160,6 +163,74 @@ describe("AI SDK chat transport", () => {
         toolCallId: "tc-1",
         output: { decision: "approved" },
       },
+    });
+  });
+
+  it("sets retry: true on regenerate-message without dropping user message id", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return new Response("data: [DONE]\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    ) as unknown as typeof fetch;
+
+    const transport = createBotChatTransport("thread-retry");
+    await transport.sendMessages({
+      chatId: "thread-retry",
+      messages: [
+        {
+          id: "u-99",
+          role: "user",
+          parts: [{ type: "text", text: "Retry me" }],
+        },
+      ],
+      abortSignal: undefined,
+      trigger: "regenerate-message",
+      messageId: undefined,
+      body: undefined,
+    });
+
+    expect(calls).toHaveLength(1);
+    const body = JSON.parse(String(calls[0]?.init?.body));
+    expect(body).toEqual({
+      retry: true,
+      message: {
+        id: "u-99",
+        parts: [{ type: "text", text: "Retry me" }],
+      },
+    });
+  });
+
+  it("posts error reports to /error-report with CSRF header", async () => {
+    const captured: { url: string; body: unknown; csrf: string | null } = {
+      url: "",
+      body: null,
+      csrf: null,
+    };
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        captured.url = String(input);
+        captured.body = JSON.parse(String(init?.body));
+        captured.csrf = new Headers(init?.headers).get(CHAT_CSRF_HEADER);
+        return Response.json({ logged: true, category: "rate_limit" });
+      },
+    ) as unknown as typeof fetch;
+
+    const result = await reportChatRunError("t1", {
+      botId: "bot-1",
+      rawMessage: "429 Too Many Requests",
+    });
+
+    expect(result).toEqual({ logged: true, category: "rate_limit" });
+    expect(captured.url).toBe("/api/chat/t1/error-report");
+    expect(captured.csrf).toBe(CHAT_CSRF_VALUE);
+    expect(captured.body).toEqual({
+      botId: "bot-1",
+      rawMessage: "429 Too Many Requests",
     });
   });
 });
