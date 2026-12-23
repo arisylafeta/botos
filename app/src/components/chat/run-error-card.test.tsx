@@ -8,8 +8,11 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { handoffInputMessageId } from "@openbot/shared/handoff-markers";
 import type { ClassifiedRunError } from "@openbot/shared/run-error";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import type { BotChatMessage } from "@/lib/chat/types";
+import { MessageList } from "./message-list";
 import { RunErrorCard } from "./run-error-card";
 
 beforeAll(() => {
@@ -141,5 +144,58 @@ describe("RunErrorCard", () => {
     });
     expect(written[0]).toContain("503 Service Unavailable");
     expect(written[0]).not.toContain("supersecret123");
+  });
+});
+
+describe("MessageList error presentation", () => {
+  test("renders noticeError as a plain dismissible notice without a Retry button", () => {
+    const onRetry = mock(() => {});
+    const onDismiss = mock(() => {});
+    const view = render(
+      <MessageList
+        botName="Ada"
+        botSeed="ada"
+        isStreaming={false}
+        messages={[
+          {
+            id: "u-1",
+            role: "user",
+            parts: [{ type: "text", text: "Hello" }],
+          } satisfies BotChatMessage,
+        ]}
+        noticeError="Couldn't stop this reply."
+        onDismissNoticeError={onDismiss}
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(view.getByText("Couldn't stop this reply.")).toBeTruthy();
+    expect(view.queryByRole("button", { name: /retry/i })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: /dismiss error/i }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  test("hides Retry on RunErrorCard when the last user message is a bot handoff input", () => {
+    const onRetry = mock(() => {});
+    const view = render(
+      <MessageList
+        botName="Ada"
+        botSeed="ada"
+        error="503 Service Unavailable"
+        isStreaming={false}
+        messages={[
+          {
+            id: handoffInputMessageId("bot-other", "run-h1"),
+            role: "user",
+            parts: [{ type: "text", text: "Delegated task" }],
+          } satisfies BotChatMessage,
+        ]}
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(view.getByRole("alert").textContent).toContain("Run failed");
+    expect(view.queryByRole("button", { name: /retry/i })).toBeNull();
   });
 });

@@ -104,7 +104,11 @@ export function useChannelChat({
         void refetchRef.current();
       }
     },
-    onFinish: ({ message }) => {
+    onFinish: ({ message, isError }) => {
+      // Never overwrite optimistic local messages with server history on error:
+      // if the request failed before Postgres persisted the user message,
+      // keeping the local user message allows 1-click Retry to resend it cleanly.
+      if (isError) return;
       void refetchRef.current();
       const text = message.parts
         .map((part) => (part.type === "text" ? part.text : ""))
@@ -207,14 +211,8 @@ export function useChannelChat({
   );
 
   const retry = useCallback(async () => {
-    setActionError(null);
-    setLoadError(null);
+    if (chat.messages.length === 0) return;
     clearChatError();
-
-    if (chat.messages.length === 0) {
-      await refetchMessages();
-      return;
-    }
 
     const turn = turnOptionsRef.current?.() ?? {};
     await regenerate({
@@ -224,7 +222,7 @@ export function useChannelChat({
         ...(turn.effort ? { effort: turn.effort } : {}),
       },
     });
-  }, [clearChatError, chat.messages.length, refetchMessages, regenerate]);
+  }, [clearChatError, chat.messages.length, regenerate]);
 
   const stop = useCallback(async () => {
     setActionError(null);
@@ -326,7 +324,13 @@ export function useChannelChat({
     };
   }, [channelId, resumeStream]);
 
-  const errorMessage = actionError ?? loadError ?? chat.error?.message ?? null;
+  const runError = chat.error?.message ?? null;
+  const noticeError = actionError ?? loadError ?? null;
+  const errorMessage = noticeError ?? runError;
+  const clearNoticeError = useCallback(() => {
+    setActionError(null);
+    setLoadError(null);
+  }, []);
 
   return {
     messages: chat.messages,
@@ -334,7 +338,12 @@ export function useChannelChat({
     isStreaming,
     loading,
     activeRun,
+    /** Turn execution error from the AI SDK chat stream (eligible for `<RunErrorCard>` + Retry). */
+    runError,
+    /** Non-run UI/transport notice (stop failure, approval/tool conflict, history load error). */
+    noticeError,
     error: errorMessage,
+    clearNoticeError,
     clearError: useCallback(() => {
       setActionError(null);
       setLoadError(null);

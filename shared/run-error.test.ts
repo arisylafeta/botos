@@ -38,6 +38,54 @@ describe("sanitizeRunError", () => {
     expect(sanitizeRunError(clean)).toBe(clean);
   });
 
+  test("redacts escaped JSON secrets, JSON cookies, raw Authorization, Postgres URLs, Google ya29 tokens, and OAuth code params", () => {
+    const raw = [
+      '{\\"api_key\\":\\"raw_escaped_key_12345\\",\\"cookie\\":\\"sid=escaped_cookie_val\\"}',
+      '{"cookie":"session_token=json_cookie_secret","ok":false}',
+      "Authorization: raw_api_key_without_bearer_999",
+      "connect failed: postgresql://botuser:super_pg_pass@db.internal:5432/botos",
+      "Google OAuth token ya29.a0AfB_byC1234567890abcdefghijklmnop expired",
+      "Redirect https://app.example.com/callback?code=oauth_code_secret_xyz&state=abc",
+    ].join("\n");
+
+    const sanitized = sanitizeRunError(raw);
+
+    expect(sanitized).not.toContain("raw_escaped_key_12345");
+    expect(sanitized).not.toContain("escaped_cookie_val");
+    expect(sanitized).not.toContain("json_cookie_secret");
+    expect(sanitized).not.toContain("raw_api_key_without_bearer_999");
+    expect(sanitized).not.toContain("super_pg_pass");
+    expect(sanitized).not.toContain("ya29.a0AfB_byC1234567890abcdefghijklmnop");
+    expect(sanitized).not.toContain("oauth_code_secret_xyz");
+    expect(sanitized).toContain("postgresql://botuser:[REDACTED]@db.internal");
+    expect(sanitized).toContain("state=abc");
+  });
+
+  test("scrubs Drizzle SQL queries, DB errors, and JS stack traces", () => {
+    const sqlErr =
+      'Failed query: insert into "channel_messages" ("id", "parts") values ($1, $2)\nparams: ["m-1", "secret"]';
+    expect(sanitizeRunError(sqlErr)).toBe(
+      "An internal server error occurred while processing the run.",
+    );
+
+    const stackErr =
+      "Model stream interrupted\n    at runChannelTurn (/app/server/src/chat/runner.ts:412:11)\n    at async processTicksAndRejections (node:internal/process/task_queues:95:5)";
+    const cleaned = sanitizeRunError(stackErr);
+    expect(cleaned).toBe("Model stream interrupted");
+    expect(cleaned).not.toContain("runner.ts");
+  });
+
+  test("truncates huge raw payloads before regex scanning to prevent ReDoS", () => {
+    const start = performance.now();
+    const huge = `eyJ${"a".repeat(120_000)}.${"b".repeat(120_000)}`;
+    const sanitized = sanitizeRunError(huge);
+    const elapsedMs = performance.now() - start;
+
+    expect(elapsedMs).toBeLessThan(200);
+    expect(sanitized.length).toBeLessThan(4_050);
+    expect(sanitized).toEndWith("… [truncated]");
+  });
+
   test("truncates excessively long raw error payloads", () => {
     const huge = "x".repeat(5_000);
     const sanitized = sanitizeRunError(huge);

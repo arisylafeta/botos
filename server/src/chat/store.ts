@@ -1,3 +1,4 @@
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import {
@@ -125,6 +126,8 @@ export interface ChatStore {
   ): Promise<{ run: ChannelRunRecord; message: ChannelMessageRecord }>;
   /** Remove trailing assistant messages produced by failed runs before a clean retry. */
   deleteTrailingFailedAssistantMessages?(threadId: string): Promise<number>;
+  /** Look up the most recent failed run for a thread (used to preserve agentId on retry and runId on error reports). */
+  getLatestFailedRun?(threadId: string): Promise<ChannelRunRecord | null>;
   sweepStaleRuns(options: SweepStaleRunsOptions): Promise<string[]>;
 }
 
@@ -340,11 +343,12 @@ export function createChatStore(database: Database): ChatStore {
 
     async finishRunCas(runId, terminalStatus, error) {
       const status: ChannelRunStatus = terminalStatus;
+      const safeError = error != null ? sanitizeRunError(error) : null;
       const [updated] = await database
         .update(channelRuns)
         .set({
           status,
-          error: error ?? null,
+          error: safeError,
           heartbeatAt: sql`now()`,
           finishedAt: terminalStatus === "waiting_input" ? null : sql`now()`,
         })
@@ -576,6 +580,21 @@ export function createChatStore(database: Database): ChatStore {
         .delete(channelMessages)
         .where(inArray(channelMessages.id, toDelete));
       return toDelete.length;
+    },
+
+    async getLatestFailedRun(threadId) {
+      const rows = await database
+        .select()
+        .from(channelRuns)
+        .where(
+          and(
+            eq(channelRuns.threadId, threadId),
+            eq(channelRuns.status, "failed"),
+          ),
+        )
+        .orderBy(desc(channelRuns.startedAt))
+        .limit(1);
+      return rows[0] ? mapRunRow(rows[0]) : null;
     },
 
     async sweepStaleRuns(options) {

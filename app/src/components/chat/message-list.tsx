@@ -1,6 +1,6 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
 import type { ClassifiedRunError } from "@openbot/shared/run-error";
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
@@ -52,6 +52,9 @@ export type MessageListProps = {
   liveVoiceTurns?: ReactNode;
   workingExtra?: ReactNode;
   error?: string | null;
+  /** Non-run action/load error shown as a plain dismissible notice without Retry. */
+  noticeError?: string | null;
+  onDismissNoticeError?: () => void;
   onRetry?: () => void | Promise<void>;
   retrying?: boolean;
   onLogError?: (details: ClassifiedRunError) => void | Promise<void>;
@@ -377,6 +380,8 @@ export function MessageList({
   liveVoiceTurns,
   workingExtra,
   error,
+  noticeError,
+  onDismissNoticeError,
   onRetry,
   retrying = false,
   onLogError,
@@ -401,7 +406,12 @@ export function MessageList({
   const lastMessageRole = lastMessage?.role;
   const lastMessagePartCount = lastMessage?.parts.length ?? 0;
   const hasLiveVoice = Boolean(liveVoiceTurns);
-  const hasError = Boolean(error);
+  const hasError = Boolean(error || noticeError);
+  const lastUserMessage = messages.findLast((m) => m.role === "user");
+  const isHandoffTurn = Boolean(
+    lastUserMessage && handedOffBy(lastUserMessage.id),
+  );
+  const retryHandler = isHandoffTurn ? undefined : onRetry;
   const prevLastMessageIdRef = useRef<string | undefined>(lastMessageId);
 
   useEffect(() => {
@@ -632,11 +642,31 @@ export function MessageList({
 
           {isStreaming ? null : workingExtra}
 
+          {noticeError ? (
+            <div
+              className="flex w-full max-w-xl items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/40 px-3.5 py-2 text-muted-foreground text-sm"
+              data-slot="chat-notice-error"
+              role="alert"
+            >
+              <span className="min-w-0 leading-snug">{noticeError}</span>
+              {onDismissNoticeError ? (
+                <button
+                  aria-label="Dismiss error"
+                  className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                  onClick={onDismissNoticeError}
+                  type="button"
+                >
+                  <IconX aria-hidden className="size-3.5" stroke={2} />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {error ? (
             <RunErrorCard
               error={error}
               onLog={onLogError}
-              onRetry={onRetry}
+              onRetry={retryHandler}
               retrying={retrying}
             />
           ) : null}

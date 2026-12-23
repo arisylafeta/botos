@@ -348,4 +348,110 @@ describe("runChannelTurn", () => {
     });
     expect(logged[0]?.message).not.toContain("sk-ant-secretvalue123456789");
   });
+
+  test("publishes SSE error chunk only AFTER finishRunCas transitions the run out of running", async () => {
+    const fake = createFakeStore();
+    await fake.store.startRun({
+      threadId: "t-1",
+      agentId: "bot-1",
+      actorUserId: "u-1",
+      workerId: "w-1",
+    });
+    const order: string[] = [];
+    const origFinish = fake.store.finishRunCas.bind(fake.store);
+    fake.store.finishRunCas = async (runId, status, error) => {
+      order.push(`finishRunCas:${status}`);
+      return origFinish(runId, status, error);
+    };
+
+    const hub = new InMemoryRunHub();
+    hub.registerRun("t-1", "run-1");
+    hub.subscribeWithReplay(
+      "t-1",
+      (env) => {
+        if (env.chunk.type === "error") order.push("publish:error");
+      },
+      () => {
+        order.push("streamBus.finish");
+      },
+    );
+
+    const result = await runChannelTurn(
+      chatCtx,
+      { runId: "run-1", workerId: "w-1", messages: [] },
+      {
+        store: fake.store,
+        streamBus: hub,
+        logError: () => {},
+        resolveExecution: async () => ({
+          kind: "chunks",
+          stream: (async function* () {
+            yield { type: "error", errorText: "503 Service Unavailable" };
+          })(),
+        }),
+      },
+    );
+
+    expect(result.status).toBe("failed");
+    expect(order).toEqual([
+      "finishRunCas:failed",
+      "publish:error",
+      "streamBus.finish",
+    ]);
+  });
+
+  test("scrubs SQL persistence errors, logs chat-run-error before rethrowing, and publishes sanitized error", async () => {
+    const fake = createFakeStore();
+    await fake.store.startRun({
+      threadId: "t-1",
+      agentId: "bot-1",
+      actorUserId: "u-1",
+      workerId: "w-1",
+    });
+    fake.store.appendMessage = async () => {
+      throw new Error(
+        'Failed query: insert into "channel_messages" values ($1) params: ["sk-proj-dbsecret123456789"]',
+      );
+    };
+    const hub = new InMemoryRunHub();
+    const published: ChatStreamChunk[] = [];
+    hub.registerRun("t-1", "run-1");
+    hub.subscribeWithReplay("t-1", (env) => published.push(env.chunk));
+    const logged: ChatRunErrorLogEvent[] = [];
+
+    await expect(
+      runChannelTurn(
+        chatCtx,
+        { runId: "run-1", workerId: "w-1", messages: [] },
+        {
+          store: fake.store,
+          streamBus: hub,
+          logError: (event) => {
+            logged.push(event);
+          },
+          resolveExecution: async () => ({
+            kind: "chunks",
+            stream: (async function* () {
+              yield { type: "text-start", id: "t1" };
+              yield { type: "text-delta", id: "t1", delta: "hi" };
+              yield { type: "text-end", id: "t1" };
+            })(),
+          }),
+        },
+      ),
+    ).rejects.toThrow("Failed query");
+
+    expect(fake.runs.get("run-1")?.error).toBe(
+      "An internal server error occurred while processing the run.",
+    );
+    const errorChunk = published.find((chunk) => chunk.type === "error");
+    expect(
+      errorChunk && "errorText" in errorChunk ? errorChunk.errorText : "",
+    ).toBe("An internal server error occurred while processing the run.");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.message).toBe(
+      "An internal server error occurred while processing the run.",
+    );
+    expect(logged[0]?.message).not.toContain("sk-proj-dbsecret123456789");
+  });
 });

@@ -240,11 +240,8 @@ export async function postToolOutput(
 }
 
 export type ReportChatRunErrorPayload = {
-  channelId?: string;
   botId?: string;
   runId?: string;
-  category: RunErrorCategory;
-  summary: string;
   rawMessage: string;
 };
 

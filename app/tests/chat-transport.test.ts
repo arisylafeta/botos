@@ -221,15 +221,16 @@ describe("AI SDK chat transport", () => {
     ) as unknown as typeof fetch;
 
     const result = await reportChatRunError("t1", {
-      channelId: "ch-1",
       botId: "bot-1",
-      category: "rate_limit",
-      summary: "the model provider hit a rate limit",
       rawMessage: "429 Too Many Requests",
     });
 
     expect(result).toEqual({ logged: true, category: "rate_limit" });
     expect(captured.url).toBe("/api/chat/t1/error-report");
     expect(captured.csrf).toBe(CHAT_CSRF_VALUE);
+    expect(captured.body).toEqual({
+      botId: "bot-1",
+      rawMessage: "429 Too Many Requests",
+    });
   });
 });

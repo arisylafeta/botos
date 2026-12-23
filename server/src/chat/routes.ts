@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { HANDOFF_INPUT_PREFIX } from "@openbot/shared/handoff-markers";
 import {
   classifyRunError,
-  isRunErrorCategory,
   type RunErrorCategory,
+  sanitizeRunError,
 } from "@openbot/shared/run-error";
 import { createUIMessageStreamResponse, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { AppVariables } from "../auth/guards";
 import {
   attachmentIdsFromParts,
@@ -44,6 +46,7 @@ import {
 } from "./types";
 
 const DEFAULT_SSE_KEEPALIVE_MS = 8_000;
+const ERROR_REPORT_MAX_BYTES = 32 * 1024;
 const sseEncoder = new TextEncoder();
 
 export type ChatRunErrorReportEvent = {
@@ -103,11 +106,8 @@ type PostChatBody = {
 };
 
 type ErrorReportBody = {
-  channelId?: string;
   botId?: string;
   runId?: string;
-  category?: RunErrorCategory;
-  summary?: string;
   rawMessage: string;
 };
 
@@ -189,18 +189,11 @@ function parseErrorReportBody(raw: unknown): ErrorReportBody | null {
         : "";
   if (!rawMessage.trim()) return null;
   return {
-    ...(typeof body.channelId === "string" && body.channelId.trim()
-      ? { channelId: body.channelId.trim() }
-      : {}),
     ...(typeof body.botId === "string" && body.botId.trim()
       ? { botId: body.botId.trim() }
       : {}),
     ...(typeof body.runId === "string" && body.runId.trim()
       ? { runId: body.runId.trim() }
-      : {}),
-    ...(isRunErrorCategory(body.category) ? { category: body.category } : {}),
-    ...(typeof body.summary === "string" && body.summary.trim()
-      ? { summary: body.summary.trim().slice(0, 200) }
       : {}),
     rawMessage,
   };
@@ -508,42 +501,22 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         return context.json({ error: "Invalid chat payload." }, 400);
       }
 
-      if (isRetry) {
-        // Drop any partial assistant rows produced by a prior failed run before re-running.
-        await deps.store.deleteTrailingFailedAssistantMessages?.(threadId);
-      }
-
-      const existingMessages = isRetry
-        ? await deps.store.listMessages(threadId)
-        : [];
-      const userParts: ChannelMessagePart[] | null = msg
-        ? (msg.parts ?? [
-            { type: "text", text: msg.content ?? "", state: "done" },
-          ])
+      // Preserve the failed run's agentId when retrying in multi-agent threads (if still assigned).
+      const latestFailedRun = isRetry
+        ? await deps.store.getLatestFailedRun?.(threadId)
         : null;
+      const effectiveAgentId =
+        latestFailedRun && access.agentIds.includes(latestFailedRun.agentId)
+          ? latestFailedRun.agentId
+          : agentId;
 
-      let shouldPersistUserMessage = Boolean(msg);
-      if (isRetry) {
-        if (msg && userParts) {
-          const matchedById = Boolean(
-            msg.id && existingMessages.some((m) => m.id === msg.id),
-          );
-          const lastExisting = existingMessages.at(-1);
-          const matchedLastUser =
-            !msg.id &&
-            lastExisting?.role === "user" &&
-            sameMessageParts(lastExisting.parts, userParts);
-          shouldPersistUserMessage = !(matchedById || matchedLastUser);
-        } else if (!existingMessages.some((m) => m.role === "user")) {
-          return context.json({ error: "No message to retry." }, 400);
-        }
-      }
-
+      // Claim the exclusive run lock FIRST so a concurrent 409 can never delete partial
+      // assistant rows or race a finishing run.
       let run: Awaited<ReturnType<ChatStore["startRun"]>>;
       try {
         run = await deps.store.startRun({
           threadId,
-          agentId,
+          agentId: effectiveAgentId,
           actorUserId: context.var.actor.id,
           workerId: deps.workerId,
         });
@@ -554,6 +527,78 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         throw error;
       }
       runId = run.id;
+
+      const failClaimedRun = async (message: string) => {
+        // Release the claimed run as `stopped` so rejected pre-launch retries do not
+        // overwrite `getLatestFailedRun` for subsequent error reports or valid retries.
+        await deps.store
+          .finishRunCas(runId, "stopped", sanitizeRunError(message))
+          .catch(() => {});
+      };
+
+      const userParts: ChannelMessagePart[] | null = msg
+        ? (msg.parts ?? [
+            { type: "text", text: msg.content ?? "", state: "done" },
+          ])
+        : null;
+
+      let shouldPersistUserMessage = Boolean(msg);
+      if (isRetry) {
+        // Drop any partial assistant rows produced by a prior failed run now that we hold the lock.
+        await deps.store.deleteTrailingFailedAssistantMessages?.(threadId);
+        const existingMessages = await deps.store.listMessages(threadId);
+        const lastExisting = existingMessages.at(-1);
+
+        if (msg && userParts) {
+          if (msg.id) {
+            if (msg.id.startsWith(HANDOFF_INPUT_PREFIX)) {
+              const reason = "Bot handoff inputs cannot be retried.";
+              await failClaimedRun(reason);
+              return context.json({ error: reason }, 409);
+            }
+            const isLastUser =
+              lastExisting?.id === msg.id && lastExisting.role === "user";
+            if (isLastUser) {
+              shouldPersistUserMessage = false;
+            } else if (existingMessages.some((m) => m.id === msg.id)) {
+              const reason = "This turn can no longer be retried.";
+              await failClaimedRun(reason);
+              return context.json({ error: reason }, 409);
+            } else {
+              // Message was never persisted (e.g. initial POST failed before DB write).
+              shouldPersistUserMessage = true;
+            }
+          } else if (
+            lastExisting?.role === "user" &&
+            sameMessageParts(lastExisting.parts, userParts)
+          ) {
+            if (lastExisting.id.startsWith(HANDOFF_INPUT_PREFIX)) {
+              const reason = "Bot handoff inputs cannot be retried.";
+              await failClaimedRun(reason);
+              return context.json({ error: reason }, 409);
+            }
+            shouldPersistUserMessage = false;
+          } else if (lastExisting?.role === "assistant") {
+            const reason = "This turn can no longer be retried.";
+            await failClaimedRun(reason);
+            return context.json({ error: reason }, 409);
+          } else {
+            shouldPersistUserMessage = true;
+          }
+        } else {
+          if (lastExisting?.role !== "user") {
+            const reason = "No failed user turn to retry.";
+            await failClaimedRun(reason);
+            return context.json({ error: reason }, 409);
+          }
+          if (lastExisting.id.startsWith(HANDOFF_INPUT_PREFIX)) {
+            const reason = "Bot handoff inputs cannot be retried.";
+            await failClaimedRun(reason);
+            return context.json({ error: reason }, 409);
+          }
+          shouldPersistUserMessage = false;
+        }
+      }
 
       if (shouldPersistUserMessage && msg && userParts) {
         const attachmentIds = attachmentIdsFromParts(userParts);
@@ -569,9 +614,7 @@ export function createChatRoutes(deps: ChatRouteDeps) {
               error instanceof Error
                 ? error.message
                 : "Attachments could not be saved.";
-            await deps.store
-              .finishRunCas(runId, "failed", message)
-              .catch(() => {});
+            await failClaimedRun(message);
             return context.json({ error: message }, 400);
           }
         }
@@ -585,15 +628,9 @@ export function createChatRoutes(deps: ChatRouteDeps) {
             ...(isRetry ? { ifNotExists: true } : {}),
           });
         } catch (error) {
-          await deps.store
-            .finishRunCas(
-              runId,
-              "failed",
-              error instanceof Error
-                ? error.message
-                : "Failed to save message.",
-            )
-            .catch(() => {});
+          await failClaimedRun(
+            error instanceof Error ? error.message : "Failed to save message.",
+          );
           throw error;
         }
       }
@@ -602,7 +639,7 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         kind: "chat",
         threadId,
         channelId: access.channelId,
-        agentId,
+        agentId: effectiveAgentId,
         actorUserId: context.var.actor.id,
         initiator: { kind: "person" },
         modelOverride: body.modelOverride,
@@ -710,49 +747,64 @@ export function createChatRoutes(deps: ChatRouteDeps) {
     });
   });
 
-  // Record a user-flagged run error for future analytics with server-side secret redaction.
-  app.post("/:threadId/error-report", async (context) => {
-    context.header("Cache-Control", "no-store");
-    const threadId = context.req.param("threadId");
-    const access = await deps.store.resolveThreadAccess(
-      context.var.actor.id,
-      threadId,
-    );
-    if (!access) {
-      return context.json({ error: "Thread not found." }, 404);
-    }
+  // Record a user-flagged run error for future analytics with server-side classification & redaction.
+  app.post(
+    "/:threadId/error-report",
+    bodyLimit({
+      maxSize: ERROR_REPORT_MAX_BYTES,
+      onError: (context) =>
+        context.json({ error: "Error report payload too large." }, 413),
+    }),
+    async (context) => {
+      context.header("Cache-Control", "no-store");
+      const threadId = context.req.param("threadId");
+      const access = await deps.store.resolveThreadAccess(
+        context.var.actor.id,
+        threadId,
+      );
+      if (!access) {
+        return context.json({ error: "Thread not found." }, 404);
+      }
 
-    const rawBody: unknown = await context.req.json().catch(() => null);
-    const body = parseErrorReportBody(rawBody);
-    if (!body) {
-      return context.json({ error: "Invalid error report payload." }, 400);
-    }
+      const rawBody: unknown = await context.req.json().catch(() => null);
+      const body = parseErrorReportBody(rawBody);
+      if (!body) {
+        return context.json({ error: "Invalid error report payload." }, 400);
+      }
 
-    const classified = classifyRunError(body.rawMessage);
-    const event: ChatRunErrorReportEvent = {
-      type: "chat-run-error-report",
-      reportedByUser: true,
-      actorUserId: context.var.actor.id,
-      channelId: body.channelId ?? access.channelId,
-      threadId,
-      botId: body.botId ?? access.agentIds[0] ?? null,
-      runId: body.runId ?? null,
-      category: body.category ?? classified.category,
-      summary: body.summary ?? classified.summary,
-      message: classified.sanitizedMessage,
-    };
-    const emitReport =
-      deps.onErrorReport ??
-      ((report: ChatRunErrorReportEvent) => {
-        console.warn(JSON.stringify(report));
+      // Never trust client-supplied channelId, category, or summary: derive everything server-side.
+      const classified = classifyRunError(body.rawMessage);
+      const latestFailedRun = await deps.store.getLatestFailedRun?.(threadId);
+      const resolvedBotId =
+        latestFailedRun?.agentId ??
+        (body.botId && access.agentIds.includes(body.botId)
+          ? body.botId
+          : (access.agentIds[0] ?? null));
+      const event: ChatRunErrorReportEvent = {
+        type: "chat-run-error-report",
+        reportedByUser: true,
+        actorUserId: context.var.actor.id,
+        channelId: access.channelId,
+        threadId,
+        botId: resolvedBotId,
+        runId: body.runId ?? latestFailedRun?.id ?? null,
+        category: classified.category,
+        summary: classified.summary,
+        message: classified.sanitizedMessage,
+      };
+      const emitReport =
+        deps.onErrorReport ??
+        ((report: ChatRunErrorReportEvent) => {
+          console.warn(JSON.stringify(report));
+        });
+      emitReport(event);
+
+      return context.json({
+        logged: true,
+        category: event.category,
       });
-    emitReport(event);
-
-    return context.json({
-      logged: true,
-      category: event.category,
-    });
-  });
+    },
+  );
 
   return app;
 }

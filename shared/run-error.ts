@@ -22,7 +22,11 @@ export type ClassifiedRunError = {
   sanitizedMessage: string;
 };
 
+/** Cap raw input BEFORE running any regexes to prevent ReDoS on huge payloads. */
+const MAX_INPUT_SCAN_LENGTH = 16_384;
 const MAX_SANITIZED_LENGTH = 4_000;
+const INTERNAL_SERVER_ERROR_MESSAGE =
+  "An internal server error occurred while processing the run.";
 
 const SUMMARY_BY_CATEGORY: Record<RunErrorCategory, string> = {
   rate_limit: "the model provider hit a rate limit",
@@ -34,14 +38,35 @@ const SUMMARY_BY_CATEGORY: Record<RunErrorCategory, string> = {
   unknown: "the model returned an unexpected error",
 };
 
+/** Internal DB / Drizzle SQL / driver errors that must never leak queries or params to clients. */
+const INTERNAL_ERROR_PATTERNS: readonly RegExp[] = [
+  /\bfailed query:/i,
+  /\bpostgreserror\b/i,
+  /\bduplicate key value violates unique constraint\b/i,
+  /\bviolates (?:foreign key|not-null|check|unique) constraint\b/i,
+  /\bsyntax error at or near\b/i,
+  /\brelation ["'][^"'\r\n]+["'] does not exist\b/i,
+];
+
 const REDACTION_PATTERNS: ReadonlyArray<{
   pattern: RegExp;
-  replacement: string | ((...args: string[]) => string);
+  replacement: string;
 }> = [
-  // Authorization headers (Bearer, Basic, Token, ApiKey)
+  // Postgres / PostgreSQL connection strings with embedded password
+  {
+    pattern: /(postgres(?:ql)?:\/\/[^:\s/@]+:)[^@\s/]+(@)/gi,
+    replacement: "$1[REDACTED]$2",
+  },
+  // Authorization headers with explicit scheme (Bearer, Basic, Token, ApiKey)
   {
     pattern:
-      /(authorization\s*[:=]\s*["']?(?:bearer|basic|token|apikey)\s+)[^\s,"'&;}\r\n]+/gi,
+      /(authorization\s*[:=]\s*\\?["']?(?:bearer|basic|token|apikey)\s+)[^\s,"'\\&;)}\r\n]+/gi,
+    replacement: "$1[REDACTED]",
+  },
+  // Authorization headers with a raw key/value (no Bearer/Basic prefix)
+  {
+    pattern:
+      /(authorization\s*[:=]\s*\\?["']?)(?!(?:bearer|basic|token|apikey)\s)[^\s,"'\\&;)}\r\n]+/gi,
     replacement: "$1[REDACTED]",
   },
   // Standalone Bearer / Basic credentials
@@ -49,31 +74,44 @@ const REDACTION_PATTERNS: ReadonlyArray<{
     pattern: /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
     replacement: "$1 [REDACTED]",
   },
-  // Cookie / Set-Cookie headers
-  {
-    pattern: /((?:set-)?cookie\s*[:=]\s*)[^\r\n]+/gi,
-    replacement: "$1[REDACTED]",
-  },
-  // x-api-key and similar header assignments
-  {
-    pattern: /(x-api-key\s*[:=]\s*["']?)[^\s,"'&;}\r\n]+(["']?)/gi,
-    replacement: "$1[REDACTED]$2",
-  },
-  // JSON or key=value credential fields
+  // JSON / escaped-JSON cookie fields (preserve surrounding JSON structure)
   {
     pattern:
-      /(["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?token|auth[_-]?token|secret[_-]?key|private[_-]?key|password|token|secret)["']?\s*[:=]\s*["']?)[^\s,"'&;)}\r\n]+(["']?)/gi,
+      /(\\?["'](?:set-)?cookie\\?["']\s*:\s*\\?["'])[^"'\r\n]+(\\?["'])/gi,
     replacement: "$1[REDACTED]$2",
   },
-  // Sensitive URL query parameters
+  // Plain HTTP Cookie / Set-Cookie header lines
   {
-    pattern:
-      /([?&](?:api[_-]?key|key|token|access[_-]?token|auth|secret)=)[^&#\s"'<>]+/gi,
+    pattern: /((?:^|[\r\n])\s*(?:set-)?cookie\s*[:=]\s*)[^\r\n]+/gi,
     replacement: "$1[REDACTED]",
   },
-  // JWT tokens (three base64url segments starting with eyJ)
+  // x-api-key and similar header assignments (plain or escaped JSON)
   {
-    pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+    pattern:
+      /(\\?["']?x-api-key\\?["']?\s*[:=]\s*\\?["']?)[^\s,"'\\&;)}\r\n]+(\\?["']?)/gi,
+    replacement: "$1[REDACTED]$2",
+  },
+  // JSON, escaped-JSON, or key=value credential fields
+  {
+    pattern:
+      /(\\?["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?token|auth[_-]?token|secret[_-]?key|private[_-]?key|password|token|secret)\\?["']?\s*[:=]\s*\\?["']?)[^\s,"'\\&;)}\r\n]+(\\?["']?)/gi,
+    replacement: "$1[REDACTED]$2",
+  },
+  // Sensitive URL query parameters (including OAuth ?code= / &code=)
+  {
+    pattern:
+      /([?&](?:api[_-]?key|key|token|access[_-]?token|auth|secret|code)=)[^&#\s"'<>]+/gi,
+    replacement: "$1[REDACTED]",
+  },
+  // Google OAuth access tokens (ya29.*)
+  {
+    pattern: /\bya29\.[A-Za-z0-9._-]{16,}\b/g,
+    replacement: "[REDACTED]",
+  },
+  // JWT tokens (bounded segments prevent backtracking)
+  {
+    pattern:
+      /\beyJ[A-Za-z0-9_-]{8,512}\.[A-Za-z0-9_-]{8,1024}\.[A-Za-z0-9_-]{8,512}\b/g,
     replacement: "[REDACTED]",
   },
   // Common provider API key formats (OpenAI, Anthropic, OpenRouter, Stripe, Google, xAI, Groq, GitHub, Slack, Resend, HuggingFace)
@@ -222,22 +260,36 @@ export function extractRunErrorMessage(error: unknown): string {
 }
 
 /**
- * Redact accidental API keys, bearer/basic tokens, JWTs, cookies, and query secrets
- * from raw error text before displaying in UI details or writing to logs.
+ * Redact accidental API keys, bearer/basic tokens, JWTs, cookies, DB URLs, OAuth tokens,
+ * query secrets, internal SQL queries, and stack traces before display or persistence.
  */
 export function sanitizeRunError(raw: string): string {
-  let sanitized = raw.trim();
-  if (!sanitized) return "Unknown error";
+  const trimmed = raw.trim();
+  if (!trimmed) return "Unknown error";
+
+  // Cap raw input BEFORE running any regexes to guarantee bounded scan cost.
+  const scanTruncated = trimmed.length > MAX_INPUT_SCAN_LENGTH;
+  let sanitized = scanTruncated
+    ? trimmed.slice(0, MAX_INPUT_SCAN_LENGTH)
+    : trimmed;
+
+  // Never expose raw SQL queries, params, or Postgres/Drizzle driver internals.
+  if (INTERNAL_ERROR_PATTERNS.some((pattern) => pattern.test(sanitized))) {
+    return INTERNAL_SERVER_ERROR_MESSAGE;
+  }
+
+  // Strip JS stack trace frames so internal file paths/line numbers are never exposed.
+  sanitized = sanitized.replace(/\r?\n[ \t]+at[ \t]+[^\r\n]+/g, "").trim();
+  if (!sanitized) return INTERNAL_SERVER_ERROR_MESSAGE;
 
   for (const rule of REDACTION_PATTERNS) {
-    sanitized =
-      typeof rule.replacement === "string"
-        ? sanitized.replace(rule.pattern, rule.replacement)
-        : sanitized.replace(rule.pattern, rule.replacement);
+    sanitized = sanitized.replace(rule.pattern, rule.replacement);
   }
 
   if (sanitized.length > MAX_SANITIZED_LENGTH) {
     sanitized = `${sanitized.slice(0, MAX_SANITIZED_LENGTH)}… [truncated]`;
+  } else if (scanTruncated) {
+    sanitized = `${sanitized}… [truncated]`;
   }
 
   return sanitized;

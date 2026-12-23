@@ -408,14 +408,9 @@ export async function runChannelTurn(
       }
       if (chunk.type === "error") {
         terminalStatus = "failed";
-        const sanitizedError = sanitizeRunError(chunk.errorText);
-        runError = sanitizedError;
-        const sanitizedChunk: ChatStreamChunk = {
-          ...chunk,
-          errorText: sanitizedError,
-        };
-        accumulator.push(sanitizedChunk);
-        deps.streamBus.publish(ctx.threadId, input.runId, sanitizedChunk);
+        runError = sanitizeRunError(chunk.errorText);
+        // Defer publishing the SSE error chunk until after `finishRunCas` transitions
+        // the DB row out of `running` so an immediate client refetch never sees a stale active run.
         continue;
       }
       accumulator.push(chunk);
@@ -437,10 +432,6 @@ export async function runChannelTurn(
       terminalStatus = "failed";
       const rawMessage = error instanceof Error ? error.message : String(error);
       runError = sanitizeRunError(rawMessage);
-      deps.streamBus.publish(ctx.threadId, input.runId, {
-        type: "error",
-        errorText: runError,
-      });
     }
   } finally {
     clearInterval(heartbeatTimer);
@@ -465,6 +456,31 @@ export async function runChannelTurn(
 
   let persistedMessageId: string | null = null;
   let effectiveStatus: TerminalRunStatus = terminalStatus;
+  let loggedFailure = false;
+  const emitRunErrorLog = (errorText: string | null) => {
+    if (loggedFailure) return;
+    loggedFailure = true;
+    const classified = classifyRunError(errorText ?? "Unknown error");
+    const logEvent: ChatRunErrorLogEvent = {
+      type: "chat-run-error",
+      category: classified.category,
+      summary: classified.summary,
+      channelId: ctx.channelId ?? null,
+      threadId: ctx.threadId,
+      botId: ctx.agentId,
+      runId: input.runId,
+      provider: resolvedProvider,
+      model: resolvedModel,
+      message: classified.sanitizedMessage,
+    };
+    const emitLog =
+      deps.logError ??
+      ((event: ChatRunErrorLogEvent) => {
+        console.error(JSON.stringify(event));
+      });
+    emitLog(logEvent);
+  };
+
   try {
     if (accumulator.parts.length > 0) {
       await deps.store.appendMessage({
@@ -486,40 +502,32 @@ export async function runChannelTurn(
     effectiveStatus = casUpdated
       ? (casUpdated.status as TerminalRunStatus)
       : terminalStatus;
+
+    if (effectiveStatus === "failed") {
+      deps.streamBus.publish(ctx.threadId, input.runId, {
+        type: "error",
+        errorText: runError ?? "Unknown error",
+      });
+      emitRunErrorLog(runError);
+    }
   } catch (persistError) {
     effectiveStatus = "failed";
-    runError =
+    runError = sanitizeRunError(
       persistError instanceof Error
         ? persistError.message
-        : String(persistError);
+        : String(persistError),
+    );
     await deps.store
       .finishRunCas(input.runId, "failed", runError)
       .catch(() => {});
+    deps.streamBus.publish(ctx.threadId, input.runId, {
+      type: "error",
+      errorText: runError,
+    });
+    emitRunErrorLog(runError);
     throw persistError;
   } finally {
     deps.streamBus.finish(ctx.threadId, input.runId, effectiveStatus);
-  }
-
-  if (effectiveStatus === "failed") {
-    const classified = classifyRunError(runError ?? "Unknown error");
-    const logEvent: ChatRunErrorLogEvent = {
-      type: "chat-run-error",
-      category: classified.category,
-      summary: classified.summary,
-      channelId: ctx.channelId ?? null,
-      threadId: ctx.threadId,
-      botId: ctx.agentId,
-      runId: input.runId,
-      provider: resolvedProvider,
-      model: resolvedModel,
-      message: classified.sanitizedMessage,
-    };
-    const emitLog =
-      deps.logError ??
-      ((event: ChatRunErrorLogEvent) => {
-        console.error(JSON.stringify(event));
-      });
-    emitLog(logEvent);
   }
 
   if (deps.onTurnComplete) {

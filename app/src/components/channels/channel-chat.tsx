@@ -178,15 +178,11 @@ export function ChannelChat({
   const handleLogError = useCallback(
     async (details: ClassifiedRunError) => {
       await reportChatRunError(channel.threadId, {
-        channelId: channel.id,
         botId: runtimeAgentId,
-        ...(chat.activeRun?.id ? { runId: chat.activeRun.id } : {}),
-        category: details.category,
-        summary: details.summary,
         rawMessage: details.sanitizedMessage,
       });
     },
-    [channel.id, channel.threadId, runtimeAgentId, chat.activeRun?.id],
+    [channel.threadId, runtimeAgentId],
   );
 
   // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted,
@@ -413,7 +409,7 @@ export function ChannelChat({
           botOf={findPeerBot}
           botSeed={botSeed}
           computerId={runtimeAgentId}
-          error={chat.error}
+          error={chat.runError}
           intro={
             botProfile ? <ConversationIntro agent={botProfile} /> : undefined
           }
@@ -439,6 +435,8 @@ export function ChannelChat({
               )}
             </>
           }
+          noticeError={chat.noticeError}
+          onDismissNoticeError={chat.clearNoticeError}
           onLogError={handleLogError}
           onOpenArtifact={onOpenArtifact}
           onRetry={channel.active ? handleRetry : undefined}
