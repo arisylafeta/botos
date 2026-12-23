@@ -4,7 +4,7 @@ import { z } from "zod";
 /** Settings → Skills is Skills in the main menu now. The panel's `new` and `edit` travel with it. */
 export const Route = createFileRoute("/_authed/settings/skills")({
   validateSearch: z.object({
-    tab: z.enum(["installed", "marketplace", "create"]).optional(),
+    tab: z.enum(["all", "installed", "marketplace", "create"]).optional(),
     new: z.boolean().optional(),
     edit: z.string().optional(),
   }),

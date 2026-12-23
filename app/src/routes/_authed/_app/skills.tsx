@@ -12,7 +12,7 @@ import { SkillsSettingsPage } from "@/components/skills/skills-settings-page";
  * available as direct routes for the personal edition.
  */
 const skillsSearchSchema = z.object({
-  tab: z.enum(["installed", "marketplace", "create"]).optional(),
+  tab: z.enum(["all", "installed", "marketplace", "create"]).optional(),
   new: z.boolean().optional(),
   /** The slug being edited. Absent means nothing is. */
   edit: z.string().optional(),

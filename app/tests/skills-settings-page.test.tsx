@@ -97,16 +97,14 @@ function draw(
   );
 }
 
-test("team edition opens Installed tab with SegmentedTabs and preserves read-only workspace boundary", async () => {
+test("team edition opens All overview tab with SegmentedTabs and preserves read-only workspace boundary", async () => {
   const view = draw("team");
   await view.findByRole("heading", { name: "Skills" });
   expect(
     view.getByRole("radiogroup", { name: "Skills sections" }),
   ).toBeTruthy();
   expect(
-    view
-      .getByRole("radio", { name: /Installed/i })
-      .getAttribute("aria-checked"),
+    view.getByRole("radio", { name: /^All$/i }).getAttribute("aria-checked"),
   ).toBe("true");
 
   expect(view.getByText("Weekly report")).toBeTruthy();
@@ -120,13 +118,11 @@ test("team edition opens Installed tab with SegmentedTabs and preserves read-onl
   ).toBeNull();
 });
 
-test("defaults to Marketplace tab when zero skills are installed", async () => {
+test("Installed tab shows clean empty state when zero skills are installed", async () => {
   const view = draw("team", { skills: [] });
   await view.findByRole("heading", { name: "Skills" });
   expect(
-    view
-      .getByRole("radio", { name: /Marketplace/i })
-      .getAttribute("aria-checked"),
+    view.getByRole("radio", { name: /^All$/i }).getAttribute("aria-checked"),
   ).toBe("true");
 
   // Switching to Installed shows the clean empty state

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageShell } from "@/components/layout/page-shell";
 import {
   InlineNotice,
@@ -18,22 +17,24 @@ import { useManagePaths } from "@/lib/manage-paths";
 import { skillMarketplaceQueryOptions } from "@/lib/skills/marketplace";
 import { removeSkillMutationOptions } from "@/lib/skills/mutations";
 import { type Skill, skillListQueryOptions } from "@/lib/skills/queries";
+import { AllSkillsTab } from "./all-skills-tab";
 import { CreateImportTab } from "./create-import-tab";
 import { EditSkill } from "./edit-skill";
 import { InstalledTab } from "./installed-tab";
 import { MarketplaceTab } from "./marketplace-tab";
 import { type PreviewTarget, SkillPreviewDialog } from "./skill-preview-dialog";
 
-export type SkillsTab = "installed" | "marketplace" | "create";
+export type SkillsTab = "all" | "installed" | "marketplace" | "create";
 
 /**
- * Skills: compact, tabbed workspace for what your Bots know how to do.
+ * Skills: compact, tabbed workspace with a `/connections`-style interleaved overview.
  *
- * - Installed: your skills and workspace skills in a dense 2-column grid (preserving owner/admin
+ * - All (default): unified search + quick GitHub import, capped Installed preview ("See all"),
+ *   2x2 vendor Skill packs, and capped Marketplace preview ("Browse all").
+ * - Installed: full 2-column list of your skills and workspace skills (preserving owner/admin
  *   boundaries and personal per-Bot links).
- * - Marketplace: curated packs and official skills with real vendor logos in a 2-column grid.
- * - Create & Import: unified GitHub SKILL.md import (with static security scan) and custom skill
- *   authoring.
+ * - Marketplace: full catalog of packs and official skills with vendor filter chips.
+ * - Create & Import: GitHub SKILL.md import (with static security scan) and custom skill authoring.
  */
 export function SkillsSettingsPage({
   creating = false,
@@ -92,22 +93,7 @@ export function SkillsSettingsPage({
     setLocalTab(null);
   }, [tab]);
 
-  const waitingForSmartDefault =
-    !creating &&
-    tab === undefined &&
-    localTab === null &&
-    !writtenKnown &&
-    !loadFailed;
-
-  const defaultTab: SkillsTab = loadFailed
-    ? "installed"
-    : visibleSkills.length > 0
-      ? "installed"
-      : "marketplace";
-
-  const activeTab: SkillsTab = creating
-    ? "create"
-    : (tab ?? localTab ?? defaultTab);
+  const activeTab: SkillsTab = creating ? "create" : (tab ?? localTab ?? "all");
 
   const selectTab = (next: SkillsTab) => {
     setLocalTab(next);
@@ -140,7 +126,7 @@ export function SkillsSettingsPage({
   const editSkill = (skill: Skill) => {
     void navigate({
       to: "/skills",
-      search: { tab: "installed", edit: skill.slug },
+      search: { tab: activeTab, edit: skill.slug },
     });
   };
 
@@ -199,9 +185,12 @@ export function SkillsSettingsPage({
         >
           <SegmentedTabs<SkillsTab>
             aria-label="Skills sections"
-            className="max-sm:w-full"
             onValueChange={selectTab}
             options={[
+              {
+                value: "all",
+                label: "All",
+              },
               {
                 value: "installed",
                 label: "Installed",
@@ -230,8 +219,39 @@ export function SkillsSettingsPage({
             <InlineNotice tone="success">{statusMessage}</InlineNotice>
           ) : null}
 
-          {waitingForSmartDefault ? (
-            <LoadingRows label="Loading skills" rows={3} />
+          {activeTab === "all" ? (
+            <AllSkillsTab
+              agents={agents ?? []}
+              catalogBySlug={catalogBySlug}
+              deleting={removeSkill.isPending}
+              everyBot={everyBot}
+              hiddenAgents={hiddenAgents ?? []}
+              installedFailed={loadFailed}
+              installedLoading={loadingInstalled && !loadFailed}
+              installedRetrying={skillList.isFetching || me.isFetching}
+              installedSet={installedSet}
+              marketplaceData={marketplace.data}
+              marketplaceError={marketplace.isError}
+              marketplaceFetching={marketplace.isFetching}
+              marketplacePending={marketplace.isPending}
+              mine={mine}
+              onDelete={(skill) => void deleteSkill(skill)}
+              onEdit={editSkill}
+              onImportGitHub={() => selectTab("create")}
+              onOpenPreview={(target) => {
+                setStatusMessage(null);
+                setPreview(target);
+              }}
+              onRetryInstalled={() => {
+                void skillList.refetch();
+                void me.refetch();
+              }}
+              onRetryMarketplace={() => void marketplace.refetch()}
+              onSeeAllInstalled={() => selectTab("installed")}
+              onSeeAllMarketplace={() => selectTab("marketplace")}
+              paths={paths}
+              personal={personal}
+            />
           ) : activeTab === "installed" ? (
             <InstalledTab
               agents={agents ?? []}

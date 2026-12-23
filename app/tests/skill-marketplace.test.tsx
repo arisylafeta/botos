@@ -160,7 +160,8 @@ describe("Skill Marketplace UI", () => {
     const view = renderSkillsPage();
     await view.findByRole("heading", { name: "Skills" });
 
-    // Discover renders directly on /skills without any Marketplace tab click
+    // Switch to Marketplace tab
+    fireEvent.click(view.getByRole("radio", { name: /Marketplace/i }));
     await view.findByText("Skill packs");
     expect(view.getByText("Supabase Stack")).toBeTruthy();
     expect(view.getByText("Supabase Postgres Best Practices")).toBeTruthy();

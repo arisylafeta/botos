@@ -166,7 +166,7 @@ test("the /skills route says installed skills failed to load, not that there are
   expect(view.queryByText("No skills installed yet")).toBeNull();
 });
 
-test("a deployment with genuinely no skills opens Marketplace instead of claiming a load failure", async () => {
+test("a deployment with genuinely no skills opens All overview instead of claiming a load failure", async () => {
   const client = answeredEmpty();
   const view = renderAlone(
     client,
@@ -175,7 +175,7 @@ test("a deployment with genuinely no skills opens Marketplace instead of claimin
   await waitForFailedRead(client);
 
   expect(
-    (await view.findByRole("radio", { name: /Marketplace/i })).getAttribute(
+    (await view.findByRole("radio", { name: /^All$/i })).getAttribute(
       "aria-checked",
     ),
   ).toBe("true");

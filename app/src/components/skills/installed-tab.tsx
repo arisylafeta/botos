@@ -8,7 +8,6 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { AppIcon } from "@/components/connections/app-icon";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageEmpty } from "@/components/layout/page-shell";
@@ -27,6 +26,7 @@ import type { AgentProfile } from "@/lib/agents/queries";
 import type { ManagePaths } from "@/lib/manage-paths";
 import type { Skill } from "@/lib/skills/queries";
 import { cn } from "@/lib/utils";
+import { SkillMark } from "./skill-mark";
 
 type InstalledScope = "all" | "yours" | "workspace";
 
@@ -37,23 +37,147 @@ const CARD_BASE = cn(
   "flex min-h-[64px] min-w-0 items-center gap-3 px-3.5 py-2.5 transition-[border-color,background-color] duration-fast ease-out",
 );
 
-function SkillMark({ catalogEntry }: { catalogEntry?: SkillMarketplaceEntry }) {
-  if (catalogEntry) {
+export function InstalledSkillCard({
+  skill,
+  kind,
+  catalogEntry,
+  paths,
+  agents,
+  hiddenAgents,
+  deleting,
+  onEdit,
+  onDelete,
+}: {
+  skill: Skill;
+  kind: "own" | "personal" | "workspace";
+  catalogEntry?: SkillMarketplaceEntry;
+  paths: ManagePaths;
+  agents: AgentProfile[];
+  hiddenAgents: AgentProfile[];
+  deleting: boolean;
+  onEdit: (skill: Skill) => void;
+  onDelete: (skill: Skill) => void;
+}) {
+  if (kind === "own") {
+    const grantCount = skill.grantedTo.length;
     return (
-      <AppIcon
-        appKey={catalogEntry.vendor}
-        name={catalogEntry.author}
-        size="sm"
-      />
+      <div
+        className={cn(
+          CARD_BASE,
+          "hover:border-border/80 has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover/50",
+        )}
+        data-installed-skill={skill.slug}
+      >
+        <Link
+          className="liquid-focus -m-1 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1 text-left"
+          data-row-link=""
+          search={{ tab: "installed", edit: skill.slug }}
+          to="/skills"
+        >
+          <SkillMark catalogEntry={catalogEntry} skill={skill} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
+              {skill.title}
+            </p>
+            <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
+              {skill.summary || `/${skill.slug}`}
+            </p>
+          </div>
+        </Link>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {grantCount > 0 ? (
+            <span className="text-[11.5px] text-muted-foreground tabular-nums max-sm:hidden">
+              {grantCount === 1 ? "1 Bot" : `${grantCount} Bots`}
+            </span>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  aria-label={`More for ${skill.title}`}
+                  className="size-7 rounded-full max-sm:size-9"
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <IconDots className="size-4" stroke={1.75} />
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="end" className="w-auto min-w-40">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => onEdit(skill)}>
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={deleting}
+                  onClick={() => onDelete(skill)}
+                  variant="destructive"
+                >
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
     );
   }
+
+  if (kind === "personal") {
+    const bots = grantRoster({
+      roster: agents,
+      hidden: hiddenAgents,
+      holders: skill.grantedTo,
+    });
+    const held = bots.filter((bot) => skill.grantedTo.includes(bot.id)).length;
+    return (
+      <Link
+        {...paths.skill(skill.slug)}
+        className={cn(
+          CARD_BASE,
+          "liquid-focus hover:border-border/80 hover:bg-surface-hover/50 active:bg-surface-pressed",
+        )}
+        data-installed-skill={skill.slug}
+      >
+        <SkillMark catalogEntry={catalogEntry} skill={skill} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
+            {skill.title}
+          </p>
+          <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
+            {skill.summary || `/${skill.slug}`}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="text-[11.5px] text-muted-foreground tabular-nums max-sm:hidden">
+            {grantSummary(held, bots.length)}
+          </span>
+          <IconChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground/70"
+            stroke={1.75}
+          />
+        </div>
+      </Link>
+    );
+  }
+
+  // Team workspace skill: read-only for non-admin members (no Edit/Delete menu).
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-foreground/[0.06] text-foreground/75"
-    >
-      <IconBook className="size-4" stroke={1.75} />
-    </span>
+    <div className={CARD_BASE} data-installed-skill={skill.slug}>
+      <SkillMark catalogEntry={catalogEntry} skill={skill} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
+          {skill.title}
+        </p>
+        <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
+          {skill.summary || `/${skill.slug}`}
+        </p>
+      </div>
+      <span className="shrink-0 text-[11.5px] text-muted-foreground max-sm:hidden">
+        Workspace
+      </span>
+    </div>
   );
 }
 
@@ -217,142 +341,20 @@ export function InstalledTab({
         </PageEmpty>
       ) : (
         <div className={GRID}>
-          {visible.map(({ skill, kind }) => {
-            const catalogEntry = catalogBySlug.get(skill.slug);
-
-            if (kind === "own") {
-              const grantCount = skill.grantedTo.length;
-              return (
-                <div
-                  className={cn(
-                    CARD_BASE,
-                    "hover:border-border/80 has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover/50",
-                  )}
-                  data-installed-skill={skill.slug}
-                  key={skill.id}
-                >
-                  <Link
-                    className="liquid-focus -m-1 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1 text-left"
-                    data-row-link=""
-                    search={{ tab: "installed", edit: skill.slug }}
-                    to="/skills"
-                  >
-                    <SkillMark catalogEntry={catalogEntry} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
-                        {skill.title}
-                      </p>
-                      <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
-                        {skill.summary || `/${skill.slug}`}
-                      </p>
-                    </div>
-                  </Link>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {grantCount > 0 ? (
-                      <span className="text-[11.5px] text-muted-foreground tabular-nums max-sm:hidden">
-                        {grantCount === 1 ? "1 Bot" : `${grantCount} Bots`}
-                      </span>
-                    ) : null}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            aria-label={`More for ${skill.title}`}
-                            className="size-7 rounded-full max-sm:size-9"
-                            size="icon-sm"
-                            variant="ghost"
-                          >
-                            <IconDots className="size-4" stroke={1.75} />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent
-                        align="end"
-                        className="w-auto min-w-40"
-                      >
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem onClick={() => onEdit(skill)}>
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={deleting}
-                            onClick={() => onDelete(skill)}
-                            variant="destructive"
-                          >
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-              );
-            }
-
-            if (kind === "personal") {
-              const bots = grantRoster({
-                roster: agents,
-                hidden: hiddenAgents,
-                holders: skill.grantedTo,
-              });
-              const held = bots.filter((bot) =>
-                skill.grantedTo.includes(bot.id),
-              ).length;
-              return (
-                <Link
-                  {...paths.skill(skill.slug)}
-                  className={cn(
-                    CARD_BASE,
-                    "liquid-focus hover:border-border/80 hover:bg-surface-hover/50 active:bg-surface-pressed",
-                  )}
-                  data-installed-skill={skill.slug}
-                  key={skill.id}
-                >
-                  <SkillMark catalogEntry={catalogEntry} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
-                      {skill.title}
-                    </p>
-                    <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
-                      {skill.summary || `/${skill.slug}`}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="text-[11.5px] text-muted-foreground tabular-nums max-sm:hidden">
-                      {grantSummary(held, bots.length)}
-                    </span>
-                    <IconChevronRight
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-muted-foreground/70"
-                      stroke={1.75}
-                    />
-                  </div>
-                </Link>
-              );
-            }
-
-            // Team workspace skill: read-only for non-admin members (no Edit/Delete menu).
-            return (
-              <div
-                className={CARD_BASE}
-                data-installed-skill={skill.slug}
-                key={skill.id}
-              >
-                <SkillMark catalogEntry={catalogEntry} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
-                    {skill.title}
-                  </p>
-                  <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
-                    {skill.summary || `/${skill.slug}`}
-                  </p>
-                </div>
-                <span className="shrink-0 text-[11.5px] text-muted-foreground max-sm:hidden">
-                  Workspace
-                </span>
-              </div>
-            );
-          })}
+          {visible.map(({ skill, kind }) => (
+            <InstalledSkillCard
+              agents={agents}
+              catalogEntry={catalogBySlug.get(skill.slug)}
+              deleting={deleting}
+              hiddenAgents={hiddenAgents}
+              key={skill.id}
+              kind={kind}
+              onDelete={onDelete}
+              onEdit={onEdit}
+              paths={paths}
+              skill={skill}
+            />
+          ))}
         </div>
       )}
     </div>
