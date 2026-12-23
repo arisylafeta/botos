@@ -129,34 +129,28 @@ test("a person's skills page says the skills failed to load, not that they have 
 
   expect(
     await view.findByText(
-      "Couldn't load the skills you wrote. Try again in a moment.",
+      "Couldn't load your installed skills. Try again in a moment.",
     ),
   ).toBeTruthy();
-  expect(
-    view.queryByText(
-      "No skills yet. Write one with New skill, or teach a Bot a task.",
-    ),
-  ).toBeNull();
+  expect(view.queryByText("No skills installed yet")).toBeNull();
 });
 
 test("a person with genuinely no skills is still told so", async () => {
   const client = answeredEmpty();
-  const view = renderSkills(client);
+  const view = renderAlone(client, () => (
+    <SkillsSettingsPage creating={false} tab="installed" />
+  ));
   await waitForFailedRead(client);
 
-  expect(
-    await view.findByText(
-      "No skills yet. Write one with New skill, or teach a Bot a task.",
-    ),
-  ).toBeTruthy();
+  expect(await view.findByText("No skills installed yet")).toBeTruthy();
   expect(
     view.queryByText(
-      "Couldn't load the skills you wrote. Try again in a moment.",
+      "Couldn't load your installed skills. Try again in a moment.",
     ),
   ).toBeNull();
 });
 
-test("the admin skills page says the skills failed to load, not that there are none", async () => {
+test("the /skills route says installed skills failed to load, not that there are none", async () => {
   const client = failingQueryClient();
   const view = renderAlone(
     client,
@@ -165,12 +159,14 @@ test("the admin skills page says the skills failed to load, not that there are n
   await waitForFailedRead(client);
 
   expect(
-    await view.findByText("Couldn't load skills. Try again in a moment."),
+    await view.findByText(
+      "Couldn't load your installed skills. Try again in a moment.",
+    ),
   ).toBeTruthy();
-  expect(view.queryByText("No skills yet")).toBeNull();
+  expect(view.queryByText("No skills installed yet")).toBeNull();
 });
 
-test("a deployment with genuinely no skills still says so on the admin page", async () => {
+test("a deployment with genuinely no skills opens All overview instead of claiming a load failure", async () => {
   const client = answeredEmpty();
   const view = renderAlone(
     client,
@@ -178,9 +174,15 @@ test("a deployment with genuinely no skills still says so on the admin page", as
   );
   await waitForFailedRead(client);
 
-  expect(await view.findByText("No skills yet")).toBeTruthy();
   expect(
-    view.queryByText("Couldn't load skills. Try again in a moment."),
+    (await view.findByRole("radio", { name: /^All$/i })).getAttribute(
+      "aria-checked",
+    ),
+  ).toBe("true");
+  expect(
+    view.queryByText(
+      "Couldn't load your installed skills. Try again in a moment.",
+    ),
   ).toBeNull();
 });
 
