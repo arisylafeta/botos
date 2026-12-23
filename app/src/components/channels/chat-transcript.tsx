@@ -1,5 +1,4 @@
 import type { ActivityMessage, Message } from "@ag-ui/core";
-import type { Attachment } from "@/lib/chat/attachment-types";
 import { outcomeForPerson } from "@openbot/shared/approval-outcomes";
 import {
   readConnectPrompt,
@@ -85,6 +84,7 @@ import {
 } from "@/lib/channels/attachments";
 import { readResponsibilityTurn } from "@/lib/channels/responsibility-turn";
 import { readFiring } from "@/lib/channels/routine-firing";
+import type { Attachment } from "@/lib/chat/attachment-types";
 import { fileSize, kindLabel } from "@/lib/computers/sent-file";
 import type { CardPlace } from "@/lib/copilot/carry-on";
 import { ToolPlaceContext } from "@/lib/copilot/tool-place";
@@ -151,6 +151,7 @@ import { LateRenderersContext } from "./late-renderers";
 import { usePacedReveal } from "./paced-reveal";
 import { ResearchResults } from "./research-results";
 import { TeamBotConsentCard } from "./team-bot-consent";
+import { ThinkingIndicator } from "./thinking-indicator";
 import {
   dropRepeatedAppCards,
   groupToolSteps,
@@ -310,16 +311,7 @@ export function RestoringTranscript() {
  * work is a tool call or a model that has not spoken yet.
  */
 function Thinking() {
-  return (
-    <p
-      className="tool-line-running w-fit text-muted-foreground text-sm"
-      // `status` rather than `alert`: this is progress, not something that interrupts what somebody
-      // is doing. The text says it, so a screen reader is told the same thing the shimmer implies.
-      role="status"
-    >
-      Thinking
-    </p>
-  );
+  return <ThinkingIndicator>Thinking</ThinkingIndicator>;
 }
 
 /**
