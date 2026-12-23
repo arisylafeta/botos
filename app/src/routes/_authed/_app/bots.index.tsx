@@ -1,72 +1,49 @@
-import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
-import { BotRoster } from "@/components/bots/bot-roster";
-import { PageShell } from "@/components/layout/page-shell";
-import { PrimaryButton } from "@/components/liquid";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import { LastBotChatRedirect } from "@/components/channels/last-bot-chat-redirect";
+import { TranscriptSkeleton } from "@/components/skeletons";
 
 /** Just longer than the sheet's 200ms exit, so it has finished sliding away before the page changes. */
 const SHEET_CLOSE_MS = 240;
 
-/** Creating a Bot is a search-parameter state, so the roster stays mounted and Back closes it. */
+/**
+ * `/bots` is no longer a standalone directory page — Bots live directly in the sidebar.
+ * Visiting `/bots` immediately redirects to the user's last Bot chat (or most recently active Bot),
+ * while `/bots?new=true` continues to support legacy deep links to the New Bot sheet.
+ */
 export const Route = createFileRoute("/_authed/_app/bots/")({
   validateSearch: z.object({ new: z.boolean().optional() }),
-  component: BotsPage,
+  component: BotsIndexRoute,
 });
 
-function BotsPage() {
+function BotsIndexRoute() {
   const { new: creating } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const personal =
-    useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
+
+  if (creating !== true) {
+    return <LastBotChatRedirect />;
+  }
+
   return (
-    <PageShell
-      action={
-        <PrimaryButton
-          asChild
-          className="shrink-0 font-medium"
-          icon={<IconPlus />}
-          iconPosition="start"
-          size="sm"
-        >
-          {/* A link, said as one: the button underneath would call an anchor a button. */}
-          <Link role="link" search={{ new: true }} to="/bots">
-            New Bot
-          </Link>
-        </PrimaryButton>
-      }
-      description={
-        personal
-          ? "Your Bots for everyday work."
-          : "Manage your Bots and access those shared with you."
-      }
-      title="Bots"
-    >
-      <BotRoster />
+    <>
+      <TranscriptSkeleton />
       <NewBotSheet
-        onClose={() => void navigate({ search: {} })}
+        onClose={() => void navigate({ replace: true, to: "/" })}
         onCreated={(agentId) => {
-          /*
-           * Close first, then go. Navigating straight to the Bot unmounted this page with the sheet
-           * still on it, so it vanished instead of sliding away. Replacing the `?new` entry means Back
-           * from the new Bot lands on the roster, not on an empty sheet.
-           */
           void navigate({ replace: true, search: {} });
           window.setTimeout(
             () =>
               void navigate({
-                params: { agentId },
-                search: {},
-                to: "/bots/$agentId",
+                replace: true,
+                search: { agent: agentId },
+                to: "/bot",
               }),
             SHEET_CLOSE_MS,
           );
         }}
-        open={creating === true}
+        open
       />
-    </PageShell>
+    </>
   );
 }

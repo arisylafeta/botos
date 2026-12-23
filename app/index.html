@@ -98,9 +98,9 @@
         const cleanPath = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
         const segments = cleanPath.split("/").filter(Boolean);
         let bootPage = "settings-list";
-        if (cleanPath === "/") {
-          bootPage = "home";
-        } else if (
+        if (
+          cleanPath === "/" ||
+          cleanPath === "/bots" ||
           cleanPath === "/bot" ||
           cleanPath.startsWith("/bot/") ||
           cleanPath.startsWith("/channel/") ||
@@ -109,8 +109,6 @@
           cleanPath.startsWith("/s/")
         ) {
           bootPage = "channel";
-        } else if (cleanPath === "/bots") {
-          bootPage = "bots";
         } else if (segments[0] === "bots" && segments.length === 2) {
           bootPage = "bot-profile";
         } else if (segments[0] === "bots" && segments.length > 2) {

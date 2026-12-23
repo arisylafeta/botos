@@ -3,12 +3,12 @@ import { resolvePageSkeletonKind } from "./route-pending";
 
 describe("resolvePageSkeletonKind", () => {
   test("maps every primary workspace and settings route to its tailored skeleton", () => {
-    expect(resolvePageSkeletonKind("/")).toBe("home");
+    expect(resolvePageSkeletonKind("/")).toBe("channel");
     expect(resolvePageSkeletonKind("/bot")).toBe("channel");
     expect(resolvePageSkeletonKind("/channel/ch_123")).toBe("channel");
     expect(resolvePageSkeletonKind("/group/grp_123")).toBe("channel");
-    expect(resolvePageSkeletonKind("/bots")).toBe("bots");
-    expect(resolvePageSkeletonKind("/bots/")).toBe("bots");
+    expect(resolvePageSkeletonKind("/bots")).toBe("channel");
+    expect(resolvePageSkeletonKind("/bots/")).toBe("channel");
     expect(resolvePageSkeletonKind("/bots/general-assistant")).toBe(
       "bot-profile",
     );
