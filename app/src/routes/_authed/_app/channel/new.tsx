@@ -3,6 +3,7 @@ import { IconPlus } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
+import { AgentProfile } from "@/components/agents/agent-profile";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { canSend, type Recipient } from "@/components/channels/compose-state";
@@ -19,6 +20,7 @@ import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { seedMessage } from "@/components/channels/transcript-messages";
+import { DetailPanel } from "@/components/layout/detail-panel";
 import { GlassIconButton } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
@@ -36,9 +38,14 @@ import { newId } from "../../../../lib/new-id";
 const AGENT_NOT_FOUND = "Couldn't find that Bot.";
 
 export const Route = createFileRoute("/_authed/_app/channel/new")({
-  validateSearch: (search: Record<string, unknown>): { agent?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { agent?: string; settings?: boolean } => {
     const raw = search.agent ?? search.agentId;
-    return searchTextEntry("agent", raw);
+    const entry = searchTextEntry("agent", raw);
+    const settings =
+      search.settings === true || search.settings === "true" ? true : undefined;
+    return settings ? { ...entry, settings } : entry;
   },
   beforeLoad: ({ location }) => {
     const composition = location.state.newConversation;
@@ -73,7 +80,8 @@ function RouteComponent() {
 }
 
 function NewConversation({ composition }: { composition: string }) {
-  const { agent } = Route.useSearch();
+  const { agent, settings } = Route.useSearch();
+  const isSettingsOpen = settings === true;
   const queryClient = useQueryClient();
   const [creatingBot, setCreatingBot] = useState(false);
   const navigate = Route.useNavigate();
@@ -179,106 +187,146 @@ function NewConversation({ composition }: { composition: string }) {
   const hasNoBots =
     profiles !== undefined && profiles.length === 0 && !agent && !loadError;
 
+  const toggleSettings = (open: boolean) =>
+    void navigate({
+      replace: true,
+      search: (previous) => ({
+        ...previous,
+        settings: open ? true : undefined,
+      }),
+      state: ownedBy(composition),
+    });
+
   return (
-    <div className="flex h-full flex-col">
-      <ConversationHeader>
-        {activeBot ? (
-          <>
-            <ChannelAvatar participantIds={[activeBot.id]} size={32} />
-            <ConversationTitle>{activeBot.name}</ConversationTitle>
-          </>
-        ) : hasNoBots ? (
-          <ConversationTitle className="px-2 text-muted-foreground">
-            New conversation
-          </ConversationTitle>
-        ) : null}
-      </ConversationHeader>
-      <NewBotSheet
-        open={creatingBot}
-        onClose={() => setCreatingBot(false)}
-        onCreated={(agentId) => {
-          setCreatingBot(false);
-          void queryClient
-            .fetchQuery(agentQueryOptions(agentId))
-            .then(() => {
+    <DetailPanel
+      detail={
+        activeBot ? (
+          <AgentProfile
+            agentId={activeBot.id}
+            onDeleted={() => void navigate({ to: "/" })}
+            onDuplicated={(copyId) =>
               void navigate({
-                replace: true,
-                search: { agent: agentId },
-                state: ownedBy(composition),
-              });
-            })
-            .catch(() => {
-              setError(
-                "Your Bot was created, but could not be selected. Pick it from the sidebar.",
-              );
-            });
-        }}
-      />
-      {hasNoBots ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-          <GlassIconButton
-            aria-label="Create a new Bot"
-            className="size-14 text-foreground"
-            icon={<IconPlus className="size-6" stroke={1.75} />}
-            onClick={() => setCreatingBot(true)}
-            size="md"
+                search: { agent: copyId, settings: true },
+                to: "/channel/new",
+              })
+            }
+            onHidden={() => void navigate({ to: "/" })}
           />
-          <div className="max-w-xs space-y-1">
-            <p className="font-medium text-base tracking-[-0.01em]">
-              Create your first Bot
-            </p>
-            <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
-              Add a Bot to start a conversation. Once created, you can switch
-              between Bots anytime from the sidebar.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <ConversationView
-          agents={toAgentOptions(selected)}
-          autoFocus={recipients.length > 0}
-          commands={skillCommands}
-          holdsFilesUntilSent
-          attachmentLimits={attachmentLimits}
-          modelPicker={
-            <ModelPicker
-              catalogue={pickable ? models.data : undefined}
-              loading={modelChoice.deciding || (pickable && models.isPending)}
-              onChange={draftModel.choose}
-              value={draftModel.value}
-            />
+        ) : null
+      }
+      onClose={() => toggleSettings(false)}
+      open={isSettingsOpen && activeBot !== undefined}
+    >
+      <div className="flex h-full flex-col">
+        <ConversationHeader
+          onPillClick={
+            activeBot ? () => toggleSettings(!isSettingsOpen) : undefined
           }
-          disabled={Boolean(loadError) || waitingForUrlAgent || !activeBot}
-          {...(activeBot
-            ? { intro: <ConversationIntro agent={activeBot} /> }
-            : {})}
-          messages={sent ? [sent] : []}
-          starterSuggestions={
-            activeBot && !sent ? (
-              <StarterSuggestions
-                bot={activeBot}
-                disabled={pending || Boolean(loadError) || waitingForUrlAgent}
-                onSelect={(text) =>
-                  submit({
-                    text,
-                    commandIds: [],
-                    attachments: [],
-                    agentId: activeBot.id,
-                    isEmpty: false,
-                  })
-                }
-              />
-            ) : undefined
+          pillLabel={
+            activeBot ? `Open ${activeBot.name} details` : "Open Bot details"
           }
-          notice={
-            loadError || error ? (
-              <InlineNotice className="mb-2">{loadError ?? error}</InlineNotice>
-            ) : null
-          }
-          onSubmit={submit}
-          pending={pending}
+          pillPressed={isSettingsOpen}
+        >
+          {activeBot ? (
+            <>
+              <ChannelAvatar participantIds={[activeBot.id]} size={32} />
+              <ConversationTitle>{activeBot.name}</ConversationTitle>
+            </>
+          ) : hasNoBots ? (
+            <ConversationTitle className="px-2 text-muted-foreground">
+              New conversation
+            </ConversationTitle>
+          ) : null}
+        </ConversationHeader>
+        <NewBotSheet
+          open={creatingBot}
+          onClose={() => setCreatingBot(false)}
+          onCreated={(agentId) => {
+            setCreatingBot(false);
+            void queryClient
+              .fetchQuery(agentQueryOptions(agentId))
+              .then(() => {
+                void navigate({
+                  replace: true,
+                  search: { agent: agentId },
+                  state: ownedBy(composition),
+                });
+              })
+              .catch(() => {
+                setError(
+                  "Your Bot was created, but could not be selected. Pick it from the sidebar.",
+                );
+              });
+          }}
         />
-      )}
-    </div>
+        {hasNoBots ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+            <GlassIconButton
+              aria-label="Create a new Bot"
+              className="size-14 text-foreground"
+              icon={<IconPlus className="size-6" stroke={1.75} />}
+              onClick={() => setCreatingBot(true)}
+              size="md"
+            />
+            <div className="max-w-xs space-y-1">
+              <p className="font-medium text-base tracking-[-0.01em]">
+                Create your first Bot
+              </p>
+              <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+                Add a Bot to start a conversation. Once created, you can switch
+                between Bots anytime from the sidebar.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <ConversationView
+            agents={toAgentOptions(selected)}
+            autoFocus={recipients.length > 0}
+            commands={skillCommands}
+            holdsFilesUntilSent
+            attachmentLimits={attachmentLimits}
+            modelPicker={
+              <ModelPicker
+                catalogue={pickable ? models.data : undefined}
+                loading={modelChoice.deciding || (pickable && models.isPending)}
+                onChange={draftModel.choose}
+                value={draftModel.value}
+              />
+            }
+            disabled={Boolean(loadError) || waitingForUrlAgent || !activeBot}
+            {...(activeBot
+              ? { intro: <ConversationIntro agent={activeBot} /> }
+              : {})}
+            messages={sent ? [sent] : []}
+            starterSuggestions={
+              activeBot && !sent ? (
+                <StarterSuggestions
+                  bot={activeBot}
+                  disabled={pending || Boolean(loadError) || waitingForUrlAgent}
+                  onSelect={(text) =>
+                    submit({
+                      text,
+                      commandIds: [],
+                      attachments: [],
+                      agentId: activeBot.id,
+                      isEmpty: false,
+                    })
+                  }
+                />
+              ) : undefined
+            }
+            notice={
+              loadError || error ? (
+                <InlineNotice className="mb-2">
+                  {loadError ?? error}
+                </InlineNotice>
+              ) : null
+            }
+            onSubmit={submit}
+            pending={pending}
+          />
+        )}
+      </div>
+    </DetailPanel>
   );
 }

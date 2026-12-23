@@ -18,7 +18,6 @@ import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
-import { ConversationActions } from "@/components/channels/conversation-actions";
 import { ConversationHeader } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { useAutoWatchScreen } from "@/components/computer/use-auto-watch-screen";
@@ -118,10 +117,6 @@ function RouteComponent() {
   );
   const activeComputerTab: "browser" | "terminal" =
     view ?? (followed === "terminal" ? "terminal" : "browser");
-  const agents = useQuery(agentListQueryOptions());
-  const activeBot = agentId
-    ? agents.data?.find((profile) => profile.id === agentId)
-    : undefined;
 
   // Channel-bound sender for `supabots.send()` — strictly tied to this open channel's live chat.
   const channelSendRef = useRef<{
@@ -280,23 +275,15 @@ function RouteComponent() {
         ) : (
           <AgentProfile
             agentId={agentId}
-            footer={
-              channel.data ? (
-                <ConversationActions
-                  bot={
-                    activeBot
-                      ? {
-                          id: activeBot.id,
-                          name: activeBot.name,
-                          canManage: activeBot.canManage,
-                        }
-                      : undefined
-                  }
-                  channelId={channelId}
-                  leave={() => navigate({ to: "/" })}
-                />
-              ) : null
+            channelId={channelId}
+            onDeleted={() => void navigate({ to: "/" })}
+            onDuplicated={(copyId) =>
+              void navigate({
+                search: { agent: copyId, settings: true },
+                to: "/channel/new",
+              })
             }
+            onHidden={() => void navigate({ to: "/" })}
           />
         )
       }

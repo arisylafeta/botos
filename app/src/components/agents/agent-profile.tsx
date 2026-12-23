@@ -4,7 +4,6 @@ import {
   PROVIDER_REGISTRY,
 } from "@openbot/shared/provider-registry";
 import {
-  IconAdjustments,
   IconArrowUpRight,
   IconCube,
   IconMessagePlus,
@@ -17,6 +16,11 @@ import { type ReactNode, useMemo, useState } from "react";
 import { avatarFromSeed } from "supabots-avatars";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
+import {
+  BotAdvancedSection,
+  BotCapabilitiesCard,
+  BotShareButton,
+} from "@/components/agents/bot-sidebar-sections";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { InlineError, LIQUID_FOCUS } from "@/components/bots/liquid";
 import { AppIcon } from "@/components/connections/app-icon";
@@ -24,11 +28,19 @@ import {
   SURFACE_CARD_CLASSES,
   SurfaceCard,
 } from "@/components/layout/page-parts";
-import { Loading, Pill, PrimaryButton, ShimmerBar } from "@/components/liquid";
+import {
+  Loading,
+  Pill,
+  PrimaryButton,
+  SecondaryGlassButton,
+  ShimmerBar,
+} from "@/components/liquid";
+import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { NewRoutineDialog } from "@/components/routines/new-routine-dialog";
 import { ProviderLogo } from "@/components/settings/provider-logo";
 import { BotCardSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -43,6 +55,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { profileUpdateInput } from "@/lib/agents/form";
@@ -96,17 +109,26 @@ function ProfileShimmer({ footer }: { footer?: ReactNode }) {
 }
 
 /**
- * Who this coworker is, beside a conversation with it — and the handful of things worth changing
- * without leaving the conversation: its face, what it does, its model. Apps and routines are shown
- * as they are, each a tap from where they're managed; everything else stays on the Bot's own page.
+ * Who this Bot is and everything you can configure about it, right beside the conversation:
+ * identity & Share button, instructions, models, apps, routines, capabilities, and a collapsed
+ * Advanced disclosure for notifications, pin, hide, duplicate, reset, and delete.
  */
 export function AgentProfile({
   agentId,
+  channelId,
   footer,
+  onHidden,
+  onDuplicated,
+  onDeleted,
 }: {
   agentId: string;
-  /** What the panel offers about the conversation rather than the Bot, set apart below it. */
+  /** The open conversation id, used only when a non-manageable Bot offers Delete conversation. */
+  channelId?: string;
+  /** Optional extra footer content below the Bot sections. */
   footer?: ReactNode;
+  onHidden?: () => void;
+  onDuplicated?: (copyId: string) => void;
+  onDeleted?: () => void;
 }) {
   const agent = useQuery(agentQueryOptions(agentId));
 
@@ -131,51 +153,42 @@ export function AgentProfile({
   const profile = agent.data;
 
   return (
-    <div className="flex w-full flex-col gap-5 p-6">
+    <div className="flex w-full flex-col gap-5 p-5">
       <Hero profile={profile} />
 
-      <div className="grid grid-cols-2 gap-2">
-        <Link
-          className={cn(SURFACE_CARD_CLASSES.interactive, TILE)}
-          search={{ agent: agentId }}
-          to="/channel/new"
+      <div className="flex items-center gap-2">
+        <BotShareButton profile={profile} />
+        <SecondaryGlassButton
+          asChild
+          className="flex-1"
+          icon={<IconMessagePlus className="size-3.5" stroke={1.75} />}
+          iconPosition="start"
+          size="sm"
         >
-          <IconMessagePlus
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-            stroke={1.75}
-          />
-          <span className="truncate font-medium text-[13px]">New chat</span>
-        </Link>
-        <Link
-          className={cn(SURFACE_CARD_CLASSES.interactive, TILE)}
-          params={{ agentId }}
-          to="/bots/$agentId"
-        >
-          <IconAdjustments
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-            stroke={1.75}
-          />
-          <span className="truncate font-medium text-[13px]">Configure</span>
-          <IconArrowUpRight
-            aria-hidden
-            className="-ml-1 size-3.5 shrink-0 text-muted-foreground"
-            stroke={1.75}
-          />
-        </Link>
+          <Link search={{ agent: agentId }} to="/channel/new">
+            New chat
+          </Link>
+        </SecondaryGlassButton>
       </div>
 
+      {profile.canManage ? (
+        <SharedAppNotice botId={profile.id} reason="publish" />
+      ) : null}
+
       <InstructionsCard profile={profile} />
-      <ModelCard profile={profile} />
-      <ImageModelCard profile={profile} />
+      <ModelsCard profile={profile} />
       <AppsSection agentId={agentId} />
       <RoutinesSection agentId={agentId} />
+      <BotCapabilitiesCard profile={profile} />
+      <BotAdvancedSection
+        channelId={channelId}
+        onDeleted={onDeleted}
+        onDuplicated={onDuplicated}
+        onHidden={onHidden}
+        profile={profile}
+      />
 
-      {footer ? (
-        // Space, not a rule: what follows is about the conversation and stands apart by its gap.
-        <div className="pt-2">{footer}</div>
-      ) : null}
+      {footer ? <div className="pt-1">{footer}</div> : null}
     </div>
   );
 }
@@ -221,6 +234,42 @@ function Hero({ profile }: { profile: Bot }) {
       .finally(() => {
         finish(serverDesign);
       });
+  };
+
+  const updateProfile = useMutation(updateAgentMutationOptions(queryClient));
+  const [editingIdentity, setEditingIdentity] = useState(false);
+  const [nameDraft, setNameDraft] = useState(profile.name);
+  const [titleDraft, setTitleDraft] = useState(shownSubtitle(profile.title));
+
+  const startIdentityEdit = () => {
+    updateProfile.reset();
+    setNameDraft(profile.name);
+    setTitleDraft(shownSubtitle(profile.title));
+    setEditingIdentity(true);
+  };
+
+  const saveIdentity = async () => {
+    const nextName = nameDraft.trim();
+    const nextTitle = titleDraft.trim();
+    if (!nextName) return;
+    const preservedTitle =
+      nextTitle === shownSubtitle(profile.title) ? profile.title : nextTitle;
+    if (nextName === profile.name && preservedTitle === profile.title) {
+      setEditingIdentity(false);
+      return;
+    }
+    try {
+      await updateProfile.mutateAsync({
+        agentId: profile.id,
+        input: profileUpdateInput(profile, {
+          name: nextName,
+          title: preservedTitle,
+        }),
+      });
+      setEditingIdentity(false);
+    } catch {
+      // Error is shown below the inline inputs.
+    }
   };
 
   return (
@@ -280,16 +329,92 @@ function Hero({ profile }: { profile: Bot }) {
         </div>
       )}
 
-      <div className="flex w-full flex-col items-center gap-0.5">
-        <h1 className="w-full text-balance break-words font-semibold text-[18px] leading-[24px] tracking-[-0.018em]">
-          {profile.name}
-        </h1>
-        {profile.title ? (
-          <p className="w-full text-balance text-[13px] text-muted-foreground">
-            {shownSubtitle(profile.title)}
-          </p>
-        ) : null}
-      </div>
+      {editingIdentity ? (
+        <form
+          className="flex w-full flex-col gap-2 text-left"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveIdentity();
+          }}
+        >
+          <Input
+            aria-label="Bot name"
+            autoFocus
+            className="h-8 text-center font-medium text-[14px]"
+            disabled={updateProfile.isPending}
+            onChange={(event) => setNameDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setEditingIdentity(false);
+            }}
+            placeholder="Name"
+            value={nameDraft}
+          />
+          <Input
+            aria-label="Bot role or subtitle"
+            className="h-8 text-center text-[12.5px]"
+            disabled={updateProfile.isPending}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setEditingIdentity(false);
+            }}
+            placeholder="Short role or subtitle"
+            value={titleDraft}
+          />
+          {updateProfile.error ? (
+            <p
+              className="text-center text-[12px] text-destructive"
+              role="alert"
+            >
+              {updateProfile.error.message}
+            </p>
+          ) : null}
+          <div className="flex justify-center gap-1.5 pt-0.5">
+            <Button
+              className="rounded-full"
+              disabled={updateProfile.isPending}
+              onClick={() => setEditingIdentity(false)}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              Cancel
+            </Button>
+            <PrimaryButton
+              disabled={updateProfile.isPending || !nameDraft.trim()}
+              size="sm"
+              type="submit"
+            >
+              {updateProfile.isPending ? "Saving…" : "Save"}
+            </PrimaryButton>
+          </div>
+        </form>
+      ) : (
+        <div className="flex w-full flex-col items-center gap-0.5">
+          <div className="inline-flex max-w-full items-center justify-center gap-1">
+            <h1 className="min-w-0 text-balance break-words font-semibold text-[18px] leading-[24px] tracking-[-0.018em]">
+              {profile.name}
+            </h1>
+            {profile.canManage ? (
+              <button
+                aria-label="Edit name and subtitle"
+                className={cn(
+                  LIQUID_FOCUS,
+                  "grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground",
+                )}
+                onClick={startIdentityEdit}
+                type="button"
+              >
+                <IconPencil className="size-3.5" stroke={1.75} />
+              </button>
+            ) : null}
+          </div>
+          {profile.title ? (
+            <p className="w-full text-balance text-[13px] text-muted-foreground">
+              {shownSubtitle(profile.title)}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <div className="flex flex-wrap justify-center gap-1.5">
         <Pill>{profile.visibility === "private" ? "Private" : "Public"}</Pill>
@@ -443,70 +568,197 @@ function InstructionsCard({ profile }: { profile: Bot }) {
 }
 
 /**
- * The model the Bot starts new conversations on, from the composer's catalogue. Kept in this
- * browser (`lib/settings/bot-models.ts`), as the New Bot sheet keeps it.
+ * Grouped Models card: combines the Bot's chat model and optional image model pin into one
+ * compact card so the sidebar stays tight and scannable.
  */
-function ModelCard({ profile }: { profile: Bot }) {
+function ModelsCard({ profile }: { profile: Bot }) {
   const catalogue = useQuery({
     ...modelCatalogueQueryOptions(),
     enabled: profile.builtIn,
   }).data;
   const pick = useBotModel(profile.id);
-  if (!profile.builtIn || !catalogue?.choosable) return null;
+  const media = useQuery(mediaSettingsQueryOptions()).data;
+  const update = useMutation(updateAgentMutationOptions(queryClient));
 
+  if (!profile.builtIn) return null;
+
+  const hasChatModel = Boolean(
+    catalogue?.choosable && Array.isArray(catalogue.models),
+  );
   const current =
-    catalogue.models.find((option) => option.id === pick?.model) ??
-    catalogue.models.find((option) => option.id === catalogue.default);
+    catalogue?.models?.find((option) => option.id === pick?.model) ??
+    catalogue?.models?.find((option) => option.id === catalogue.default);
+
+  const pinned = profile as BotWithImagePin;
+  const currentValue =
+    pinned.imageProvider && pinned.imageModel
+      ? `${pinned.imageProvider}::${pinned.imageModel}`
+      : pinned.imageProvider
+        ? `${pinned.imageProvider}::${PROVIDER_REGISTRY[pinned.imageProvider].defaultModels.image ?? ""}`
+        : WORKSPACE_IMAGE_DEFAULT;
+
+  const selectedChoice = BOT_IMAGE_MODEL_CHOICES.find(
+    (choice) => choice.value === currentValue,
+  );
+  const customPinnedLabel =
+    !selectedChoice && pinned.imageProvider
+      ? `${PROVIDER_REGISTRY[pinned.imageProvider].displayName}${pinned.imageModel ? ` · ${pinned.imageModel}` : ""}`
+      : null;
+
+  const workspaceDefaultSummary = media?.image?.provider
+    ? PROVIDER_REGISTRY[media.image.provider].displayName
+    : "Workspace default";
+
+  const handleSelectImage = (next: string | null) => {
+    if (!next || !profile.canManage || update.isPending) return;
+    if (next === WORKSPACE_IMAGE_DEFAULT) {
+      update.mutate({
+        agentId: profile.id,
+        input: {
+          ...profileUpdateInput(profile, {}),
+          imageProvider: null,
+          imageModel: null,
+        } as AgentInput,
+      });
+      return;
+    }
+    const [providerId, ...modelParts] = next.split("::");
+    const modelId = modelParts.join("::");
+    if (!providerId) return;
+    update.mutate({
+      agentId: profile.id,
+      input: {
+        ...profileUpdateInput(profile, {}),
+        imageProvider: providerId as ImageProviderId,
+        imageModel: modelId || null,
+      } as AgentInput,
+    });
+  };
 
   return (
-    <SurfaceCard className="flex items-center justify-between gap-3 py-2 pr-2 pl-4">
-      <label className={LABEL} htmlFor="agent-profile-model">
-        Model
-      </label>
-      <Select
-        onValueChange={(next) =>
-          saveBotModel(profile.id, {
-            model: next === catalogue.default ? null : String(next),
-            effort: null,
-          })
-        }
-        value={current?.id ?? catalogue.default}
-      >
-        <SelectTrigger
-          className="min-w-0 max-w-[180px] pr-2.5"
-          id="agent-profile-model"
-          size="sm"
-          variant="pill"
-        >
-          <SelectValue>
-            {current ? (
-              <>
-                <ModelMark model={current} />
-                <span className="truncate">{current.label}</span>
-              </>
-            ) : null}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent
-          align="end"
-          alignItemWithTrigger={false}
-          className="max-h-80 w-64"
-        >
-          <SelectGroup>
-            {catalogue.models.map((option) => (
-              <SelectItem key={option.id} value={option.id}>
-                <ModelMark model={option} />
-                <span className="truncate">{option.label}</span>
-                {option.id === catalogue.default ? (
+    <SurfaceCard className="flex flex-col overflow-hidden p-0">
+      {hasChatModel && catalogue ? (
+        <>
+          <div className="flex items-center justify-between gap-3 py-2 pr-2 pl-3.5">
+            <label className={LABEL} htmlFor="agent-profile-model">
+              Model
+            </label>
+            <Select
+              onValueChange={(next) =>
+                saveBotModel(profile.id, {
+                  model: next === catalogue.default ? null : String(next),
+                  effort: null,
+                })
+              }
+              value={current?.id ?? catalogue.default}
+            >
+              <SelectTrigger
+                className="min-w-0 max-w-[180px] pr-2.5"
+                id="agent-profile-model"
+                size="sm"
+                variant="pill"
+              >
+                <SelectValue>
+                  {current ? (
+                    <>
+                      <ModelMark model={current} />
+                      <span className="truncate">{current.label}</span>
+                    </>
+                  ) : null}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent
+                align="end"
+                alignItemWithTrigger={false}
+                className="max-h-80 w-64"
+              >
+                <SelectGroup>
+                  {catalogue.models.map((option) => (
+                    <SelectItem key={option.id} value={option.id}>
+                      <ModelMark model={option} />
+                      <span className="truncate">{option.label}</span>
+                      {option.id === catalogue.default ? (
+                        <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
+                          Default
+                        </span>
+                      ) : null}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <Separator className="ml-3.5" />
+        </>
+      ) : null}
+
+      <div className="flex flex-col gap-1.5 py-2 pr-2 pl-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <label className={LABEL} htmlFor="agent-profile-image-model">
+            Image model
+          </label>
+          <Select
+            disabled={!profile.canManage || update.isPending}
+            onValueChange={handleSelectImage}
+            value={
+              selectedChoice ? selectedChoice.value : WORKSPACE_IMAGE_DEFAULT
+            }
+          >
+            <SelectTrigger
+              className="min-w-0 max-w-[190px] pr-2.5"
+              id="agent-profile-image-model"
+              size="sm"
+              variant="pill"
+            >
+              <SelectValue>
+                {selectedChoice ? (
+                  <>
+                    <ProviderLogo
+                      name={selectedChoice.providerName}
+                      providerId={selectedChoice.provider}
+                      size="sm"
+                    />
+                    <span className="truncate">{selectedChoice.label}</span>
+                  </>
+                ) : customPinnedLabel ? (
+                  <span className="truncate">{customPinnedLabel}</span>
+                ) : (
+                  <span className="truncate">Workspace default</span>
+                )}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="end"
+              alignItemWithTrigger={false}
+              className="max-h-80 w-72"
+            >
+              <SelectGroup>
+                <SelectItem value={WORKSPACE_IMAGE_DEFAULT}>
+                  <span className="truncate">Use workspace default</span>
                   <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
-                    Default
+                    {workspaceDefaultSummary}
                   </span>
-                ) : null}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+                </SelectItem>
+                {BOT_IMAGE_MODEL_CHOICES.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    <ProviderLogo
+                      name={choice.providerName}
+                      providerId={choice.provider}
+                      size="sm"
+                    />
+                    <span className="truncate">{choice.label}</span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+        {update.error ? (
+          <p className="pr-2 text-[12px] text-destructive" role="alert">
+            {update.error.message}
+          </p>
+        ) : null}
+      </div>
     </SurfaceCard>
   );
 }
@@ -553,133 +805,6 @@ const BOT_IMAGE_MODEL_CHOICES: ImageModelChoice[] = IMAGE_PROVIDER_IDS.flatMap(
   },
 );
 
-/**
- * Optional per-Bot image model pin stored in `agents.configuration` JSONB.
- * Defaults to "Use workspace default" so changes in Settings apply everywhere unless pinned.
- */
-function ImageModelCard({ profile }: { profile: Bot }) {
-  const media = useQuery(mediaSettingsQueryOptions()).data;
-  const update = useMutation(updateAgentMutationOptions(queryClient));
-
-  if (!profile.builtIn) return null;
-
-  const pinned = profile as BotWithImagePin;
-  const currentValue =
-    pinned.imageProvider && pinned.imageModel
-      ? `${pinned.imageProvider}::${pinned.imageModel}`
-      : pinned.imageProvider
-        ? `${pinned.imageProvider}::${PROVIDER_REGISTRY[pinned.imageProvider].defaultModels.image ?? ""}`
-        : WORKSPACE_IMAGE_DEFAULT;
-
-  const selectedChoice = BOT_IMAGE_MODEL_CHOICES.find(
-    (choice) => choice.value === currentValue,
-  );
-  const customPinnedLabel =
-    !selectedChoice && pinned.imageProvider
-      ? `${PROVIDER_REGISTRY[pinned.imageProvider].displayName}${pinned.imageModel ? ` · ${pinned.imageModel}` : ""}`
-      : null;
-
-  const workspaceDefaultSummary = media?.image.provider
-    ? PROVIDER_REGISTRY[media.image.provider].displayName
-    : "Workspace default";
-
-  const handleSelect = (next: string | null) => {
-    if (!next || !profile.canManage || update.isPending) return;
-    if (next === WORKSPACE_IMAGE_DEFAULT) {
-      update.mutate({
-        agentId: profile.id,
-        input: {
-          ...profileUpdateInput(profile, {}),
-          imageProvider: null,
-          imageModel: null,
-        } as AgentInput,
-      });
-      return;
-    }
-    const [providerId, ...modelParts] = next.split("::");
-    const modelId = modelParts.join("::");
-    if (!providerId) return;
-    update.mutate({
-      agentId: profile.id,
-      input: {
-        ...profileUpdateInput(profile, {}),
-        imageProvider: providerId as ImageProviderId,
-        imageModel: modelId || null,
-      } as AgentInput,
-    });
-  };
-
-  return (
-    <SurfaceCard className="flex flex-col gap-1.5 py-2 pr-2 pl-4">
-      <div className="flex items-center justify-between gap-3">
-        <label className={LABEL} htmlFor="agent-profile-image-model">
-          Image model
-        </label>
-        <Select
-          disabled={!profile.canManage || update.isPending}
-          onValueChange={handleSelect}
-          value={
-            selectedChoice ? selectedChoice.value : WORKSPACE_IMAGE_DEFAULT
-          }
-        >
-          <SelectTrigger
-            className="min-w-0 max-w-[190px] pr-2.5"
-            id="agent-profile-image-model"
-            size="sm"
-            variant="pill"
-          >
-            <SelectValue>
-              {selectedChoice ? (
-                <>
-                  <ProviderLogo
-                    name={selectedChoice.providerName}
-                    providerId={selectedChoice.provider}
-                    size="sm"
-                  />
-                  <span className="truncate">{selectedChoice.label}</span>
-                </>
-              ) : customPinnedLabel ? (
-                <span className="truncate">{customPinnedLabel}</span>
-              ) : (
-                <span className="truncate">Use workspace default</span>
-              )}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent
-            align="end"
-            alignItemWithTrigger={false}
-            className="max-h-80 w-72"
-          >
-            <SelectGroup>
-              <SelectItem value={WORKSPACE_IMAGE_DEFAULT}>
-                <span className="truncate">Use workspace default</span>
-                <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
-                  {workspaceDefaultSummary}
-                </span>
-              </SelectItem>
-              {BOT_IMAGE_MODEL_CHOICES.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  <ProviderLogo
-                    name={choice.providerName}
-                    providerId={choice.provider}
-                    size="sm"
-                  />
-                  <span className="truncate">{choice.label}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </div>
-      {update.error ? (
-        <p className="pr-2 text-[12px] text-destructive" role="alert">
-          {update.error.message}
-        </p>
-      ) : null}
-    </SurfaceCard>
-  );
-}
-
 /** A section's label and the one link that manages what's in it. */
 function SectionHeader({ title, link }: { title: string; link: ReactNode }) {
   return (
@@ -715,7 +840,11 @@ function AppsSection({ agentId }: { agentId: string }) {
     <section className="flex flex-col gap-2">
       <SectionHeader
         link={
-          <Link className={SECTION_LINK} to="/connections">
+          <Link
+            className={SECTION_LINK}
+            params={{ agentId }}
+            to="/bots/$agentId/apps"
+          >
             Manage
             <IconArrowUpRight aria-hidden className="size-3" stroke={2} />
           </Link>
