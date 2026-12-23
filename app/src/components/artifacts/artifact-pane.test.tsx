@@ -76,14 +76,35 @@ class StubEventSource {
   close() {}
 }
 
+class StubWebSocket {
+  static readonly OPEN = 1;
+  static readonly CLOSED = 3;
+  readyState = StubWebSocket.OPEN;
+  binaryType = "blob";
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor() {
+    queueMicrotask(() => this.onopen?.());
+  }
+  send() {}
+  close() {
+    this.readyState = StubWebSocket.CLOSED;
+  }
+}
+
 let originalFetch: typeof globalThis.fetch;
 let originalEventSource: typeof globalThis.EventSource | undefined;
+let originalWebSocket: typeof globalThis.WebSocket | undefined;
 
 beforeAll(() => {
   GlobalRegistrator.register();
   originalFetch = globalThis.fetch;
   originalEventSource = globalThis.EventSource;
+  originalWebSocket = globalThis.WebSocket;
   globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.WebSocket = StubWebSocket as unknown as typeof WebSocket;
   if (typeof globalThis.ResizeObserver === "undefined") {
     globalThis.ResizeObserver = class {
       observe() {}
@@ -97,6 +118,9 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
   if (originalEventSource) {
     globalThis.EventSource = originalEventSource;
+  }
+  if (originalWebSocket) {
+    globalThis.WebSocket = originalWebSocket;
   }
   GlobalRegistrator.unregister();
 });
@@ -180,6 +204,10 @@ function installMockApi(options: {
       const channelId = decodeURIComponent(unpinMatch[2]!);
       state.unpinCalls.push({ artifactId, channelId });
       return jsonResponse({ channelId, artifactId, unpinned: true });
+    }
+
+    if (url.pathname === "/api/artifacts" && method === "GET") {
+      return jsonResponse({ artifacts: [...byId.values()] });
     }
 
     const detailMatch = url.pathname.match(/^\/api\/artifacts\/([^/]+)$/);
@@ -519,7 +547,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       1,
     );
 
-    // Switch Artifact A → Browser → Terminal: A stays mounted (hidden), zero second mint.
+    // Switch Artifact A → Browser → open Terminal via `+` picker: A stays mounted (hidden), zero second mint.
     fireEvent.click(view.getByRole("tab", { name: "Browser" }));
     const instanceAWhileComputer = document.querySelector<HTMLElement>(
       '[data-artifact-instance="art_a"]',
@@ -528,7 +556,12 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(instanceAWhileComputer?.getAttribute("aria-hidden")).toBe("true");
     expect(instanceAWhileComputer?.className).toContain("hidden");
 
-    fireEvent.click(view.getByRole("tab", { name: "Terminal" }));
+    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
+    const terminalOption = await view.findByRole("menuitem", {
+      name: "Terminal",
+    });
+    fireEvent.click(terminalOption);
+    expect(view.getByRole("tab", { name: "Terminal" })).not.toBeNull();
     expect(
       document
         .querySelector('[data-artifact-instance="art_a"]')

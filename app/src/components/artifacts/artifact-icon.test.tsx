@@ -154,10 +154,10 @@ describe("curated flat artifact icon registry", () => {
     );
 
     const browserTab = view.getByRole("tab", { name: "Browser" });
-    const terminalTab = view.getByRole("tab", { name: "Terminal" });
     const activeTab = view.getByRole("tab", { name: "Revenue" });
     const legacyTab = view.getByRole("tab", { name: "Legacy Tracker" });
     const kanbanTab = view.getByRole("tab", { name: "Board" });
+    const addTabButton = view.getByRole("button", { name: "Open tab" });
 
     // Active tab gets soft full-rounded pill; inactive tabs stay bare with no background fill.
     expect(activeTab.getAttribute("aria-selected")).toBe("true");
@@ -167,10 +167,6 @@ describe("curated flat artifact icon registry", () => {
     expect(browserTab.getAttribute("aria-selected")).toBe("false");
     expect(browserTab.className).not.toContain("bg-foreground/");
     expect(browserTab.className).toContain("text-muted-foreground");
-
-    expect(terminalTab.getAttribute("aria-selected")).toBe("false");
-    expect(terminalTab.className).not.toContain("bg-foreground/");
-    expect(terminalTab.className).toContain("text-muted-foreground");
 
     expect(legacyTab.getAttribute("aria-selected")).toBe("false");
     expect(legacyTab.className).not.toContain("bg-foreground/");
@@ -188,9 +184,10 @@ describe("curated flat artifact icon registry", () => {
     expect(legacyTab.textContent).toBe("Legacy Tracker");
     expect(view.container.textContent).not.toContain("📊");
 
-    // Browser and Terminal tabs render flat Tabler SVG icons (no combined Computer tab).
+    // Browser is always present, Terminal is opened via the + menu, and no combined Computer tab exists.
     expect(browserTab.querySelector("svg")).not.toBeNull();
-    expect(terminalTab.querySelector("svg")).not.toBeNull();
+    expect(addTabButton.querySelector("svg")).not.toBeNull();
+    expect(view.queryByRole("tab", { name: "Terminal" })).toBeNull();
     expect(view.queryByRole("tab", { name: "Computer" })).toBeNull();
   });
 });

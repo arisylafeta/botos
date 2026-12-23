@@ -1,7 +1,9 @@
 import {
+  IconCheck,
   IconLock,
   IconPin,
   IconPinnedOff,
+  IconPlus,
   IconRefresh,
   IconTerminal2,
   IconUsers,
@@ -12,6 +14,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { ShimmerBar } from "@/components/liquid";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import {
@@ -23,6 +34,7 @@ import {
   pinArtifact,
   unpinArtifact,
   updateArtifactMetadata,
+  workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { cn } from "@/lib/utils";
@@ -298,15 +310,19 @@ function ArtifactTabButton({
 
 /**
  * Top tab strip for the unified Artifact Pane:
- * - Offers separate first-class Browser and Terminal tabs (when the channel has a Bot)
- *   matching the Antigravity-clean tab strip (bare flat icon + muted label inactive,
- *   soft rounded-full pill when active, zero second toolbar clutter).
+ * - Always keeps Browser in the strip (when the channel has a Bot), plus Terminal once opened.
+ * - Offers a `+` picker dropdown at the top of the bar to select Browser, Terminal, or any Artifact.
  * - Lists every artifact pinned to the current channel (plus the active unpinned artifact if open).
  * - Close button sits cleanly on the right edge of the single header bar.
  */
 export function ArtifactPaneHeader({
   hasComputer,
+  showTerminalTab = false,
   tabs,
+  availableArtifacts,
+  loadingArtifacts = false,
+  addMenuOpen,
+  onAddMenuOpenChange,
   activeTab,
   onSelectBrowser,
   onSelectTerminal,
@@ -316,7 +332,12 @@ export function ArtifactPaneHeader({
   inspectedArtifactId,
 }: {
   hasComputer: boolean;
+  showTerminalTab?: boolean;
   tabs: readonly ArtifactSummary[];
+  availableArtifacts?: readonly ArtifactSummary[];
+  loadingArtifacts?: boolean;
+  addMenuOpen?: boolean;
+  onAddMenuOpenChange?: (open: boolean) => void;
   activeTab: ArtifactPaneActiveTab;
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
@@ -329,6 +350,26 @@ export function ArtifactPaneHeader({
   ) => void;
   inspectedArtifactId?: string | null;
 }) {
+  const showTerminal =
+    hasComputer && (showTerminalTab || activeTab.kind === "terminal");
+
+  // Merge workspace artifacts with currently open/pinned tabs (deduplicated) for the `+` picker.
+  const pickerArtifacts = useMemo(() => {
+    const seen = new Set<string>();
+    const list: ArtifactSummary[] = [];
+    for (const item of availableArtifacts ?? tabs) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push(item);
+    }
+    for (const item of tabs) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push(item);
+    }
+    return list;
+  }, [availableArtifacts, tabs]);
+
   return (
     <div
       className="flex h-11 shrink-0 items-center justify-between gap-2 border-sidebar-border/60 border-b pr-2 pl-2.5"
@@ -341,46 +382,47 @@ export function ArtifactPaneHeader({
         role="tablist"
       >
         {hasComputer ? (
-          <>
-            <button
-              aria-selected={activeTab.kind === "browser"}
-              className={cn(
-                TAB_BASE_CLASS,
-                activeTab.kind === "browser"
-                  ? TAB_ACTIVE_CLASS
-                  : TAB_INACTIVE_CLASS,
-              )}
-              onClick={onSelectBrowser}
-              role="tab"
-              type="button"
-            >
-              <IconWorld
-                aria-hidden="true"
-                className="size-[15px] shrink-0"
-                stroke={1.75}
-              />
-              <span>Browser</span>
-            </button>
-            <button
-              aria-selected={activeTab.kind === "terminal"}
-              className={cn(
-                TAB_BASE_CLASS,
-                activeTab.kind === "terminal"
-                  ? TAB_ACTIVE_CLASS
-                  : TAB_INACTIVE_CLASS,
-              )}
-              onClick={onSelectTerminal}
-              role="tab"
-              type="button"
-            >
-              <IconTerminal2
-                aria-hidden="true"
-                className="size-[15px] shrink-0"
-                stroke={1.75}
-              />
-              <span>Terminal</span>
-            </button>
-          </>
+          <button
+            aria-selected={activeTab.kind === "browser"}
+            className={cn(
+              TAB_BASE_CLASS,
+              activeTab.kind === "browser"
+                ? TAB_ACTIVE_CLASS
+                : TAB_INACTIVE_CLASS,
+            )}
+            onClick={onSelectBrowser}
+            role="tab"
+            type="button"
+          >
+            <IconWorld
+              aria-hidden="true"
+              className="size-[15px] shrink-0"
+              stroke={1.75}
+            />
+            <span>Browser</span>
+          </button>
+        ) : null}
+
+        {showTerminal ? (
+          <button
+            aria-selected={activeTab.kind === "terminal"}
+            className={cn(
+              TAB_BASE_CLASS,
+              activeTab.kind === "terminal"
+                ? TAB_ACTIVE_CLASS
+                : TAB_INACTIVE_CLASS,
+            )}
+            onClick={onSelectTerminal}
+            role="tab"
+            type="button"
+          >
+            <IconTerminal2
+              aria-hidden="true"
+              className="size-[15px] shrink-0"
+              stroke={1.75}
+            />
+            <span>Terminal</span>
+          </button>
         ) : null}
 
         {tabs.map((item) => {
@@ -399,14 +441,108 @@ export function ArtifactPaneHeader({
         })}
       </div>
 
-      <button
-        aria-label="Close artifact pane"
-        className={QUIET_ICON_BUTTON_CLASS}
-        onClick={onClose}
-        type="button"
-      >
-        <IconX aria-hidden="true" className="size-4" stroke={1.75} />
-      </button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <DropdownMenu onOpenChange={onAddMenuOpenChange} open={addMenuOpen}>
+          <DropdownMenuTrigger
+            aria-label="Open tab"
+            className={QUIET_ICON_BUTTON_CLASS}
+            title="Open Browser, Terminal, or Artifact"
+            type="button"
+          >
+            <IconPlus aria-hidden="true" className="size-4" stroke={1.75} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56" sideOffset={6}>
+            {hasComputer ? (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Computer</DropdownMenuLabel>
+                <DropdownMenuItem onClick={onSelectBrowser}>
+                  <IconWorld
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span className="min-w-0 flex-1 truncate">Browser</span>
+                  {activeTab.kind === "browser" ? (
+                    <IconCheck
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-foreground"
+                      stroke={2}
+                    />
+                  ) : null}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onSelectTerminal}>
+                  <IconTerminal2
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span className="min-w-0 flex-1 truncate">Terminal</span>
+                  {activeTab.kind === "terminal" ? (
+                    <IconCheck
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-foreground"
+                      stroke={2}
+                    />
+                  ) : null}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            ) : null}
+
+            {hasComputer ? <DropdownMenuSeparator /> : null}
+
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Artifacts</DropdownMenuLabel>
+              {loadingArtifacts && pickerArtifacts.length === 0 ? (
+                <div className="px-2 py-1.5 text-muted-foreground text-xs">
+                  Loading artifacts…
+                </div>
+              ) : pickerArtifacts.length === 0 ? (
+                <div className="px-2 py-1.5 text-muted-foreground text-xs">
+                  No artifacts yet
+                </div>
+              ) : (
+                pickerArtifacts.map((item) => {
+                  const selected =
+                    activeTab.kind === "artifact" &&
+                    activeTab.artifactId === item.id;
+                  return (
+                    <DropdownMenuItem
+                      key={item.id}
+                      onClick={() => onSelectArtifact(item.id)}
+                    >
+                      <ArtifactIcon
+                        className="size-4 shrink-0"
+                        icon={item.icon}
+                        kind={item.kind}
+                        stroke={1.75}
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {item.title}
+                      </span>
+                      {selected ? (
+                        <IconCheck
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-foreground"
+                          stroke={2}
+                        />
+                      ) : null}
+                    </DropdownMenuItem>
+                  );
+                })
+              )}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <button
+          aria-label="Close artifact pane"
+          className={QUIET_ICON_BUTTON_CLASS}
+          onClick={onClose}
+          type="button"
+        >
+          <IconX aria-hidden="true" className="size-4" stroke={1.75} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -532,6 +668,20 @@ export function ArtifactPane({
 }: ArtifactPaneProps) {
   const queryClient = useQueryClient();
   const { data: currentUser } = useQuery(currentUserQueryOptions());
+
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [openedTerminalChannel, setOpenedTerminalChannel] = useState<
+    string | null
+  >(() => (activeTab.kind === "terminal" ? channelId : null));
+  if (activeTab.kind === "terminal" && openedTerminalChannel !== channelId) {
+    setOpenedTerminalChannel(channelId);
+  }
+  const showTerminalTab = openedTerminalChannel === channelId;
+
+  const workspaceArtifactsQuery = useQuery({
+    ...workspaceArtifactsQueryOptions(),
+    enabled: addMenuOpen,
+  });
 
   const activeArtifactId =
     activeTab.kind === "artifact" ? activeTab.artifactId : null;
@@ -956,13 +1106,18 @@ export function ArtifactPane({
     >
       <ArtifactPaneHeader
         activeTab={activeTab}
+        addMenuOpen={addMenuOpen}
+        availableArtifacts={workspaceArtifactsQuery.data}
         hasComputer={Boolean(agentId)}
         inspectedArtifactId={inspectedArtifactId}
+        loadingArtifacts={workspaceArtifactsQuery.isPending}
+        onAddMenuOpenChange={setAddMenuOpen}
         onClose={onClose}
         onInspectArtifact={handleInspectArtifact}
         onSelectArtifact={onSelectArtifact}
         onSelectBrowser={onSelectBrowser}
         onSelectTerminal={onSelectTerminal}
+        showTerminalTab={showTerminalTab}
         tabs={tabs}
       />
 
