@@ -555,3 +555,208 @@ a,
 html[data-keyboard-open="true"] [data-slot="mobile-tab-bar"] {
   display: none;
 }
+
+/*
+ * ── FENCED CODE BLOCKS (STREAMDOWN) ──────────────────────────────────────────────────────────────
+ *
+ * Streamdown's defaults draw a double-nested card (a padded `bg-sidebar` frame around a second
+ * bordered `bg-background` box), an unconditional `h-8` header bar even when a fence has no
+ * language, a bordered action pill, and `text-sm` code with Shiki's own opaque `<pre>` fill.
+ * Unlayered so these rules outrank Streamdown's utility classes across every markdown surface
+ * (chat, group chat, tool results, gallery cards, skill files, and goal pages).
+ */
+[data-streamdown="code-block"] {
+  position: relative;
+  margin-block: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  border-radius: 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  box-shadow: none;
+}
+
+.dark [data-streamdown="code-block"] {
+  background: rgb(255 255 255 / 0.035);
+}
+
+/* Slim header strip only when a language label exists. */
+[data-streamdown="code-block-header"] {
+  display: flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 4rem 0 0.75rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  letter-spacing: 0.01em;
+}
+
+[data-streamdown="code-block-header"] > span {
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Unlabeled fenced blocks have no header row at all (zero dead height). */
+[data-streamdown="code-block-header"]:is(
+  [data-language=""],
+  :not([data-language])
+) {
+  display: none;
+}
+
+/* Sticky actions row aligned cleanly into the slim header on labeled blocks. */
+[data-streamdown="code-block"]
+> div:has(> [data-streamdown="code-block-actions"]) {
+  top: 0.25rem;
+  margin-top: -1.75rem;
+  height: 1.75rem;
+  padding-inline: 0.375rem;
+}
+
+/* On unlabeled blocks, tuck actions into the top-right corner with zero flow height. */
+[data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+> div:has(> [data-streamdown="code-block-actions"]) {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  margin-top: 0;
+  height: auto;
+  padding: 0;
+}
+
+/* Compact, borderless action group. */
+[data-streamdown="code-block-actions"] {
+  gap: 0.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+/* Subtle pill backdrop behind floating actions on unlabeled blocks so long lines stay legible. */
+[data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+[data-streamdown="code-block-actions"] {
+  padding: 0.125rem;
+  background: color-mix(in oklab, var(--background) 88%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+}
+
+.dark
+  [data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+  [data-streamdown="code-block-actions"] {
+  background: color-mix(in oklab, var(--card) 90%, transparent);
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+}
+
+/* Desktop hover-reveal; touch devices keep controls visible for tap access. */
+@media (hover: hover) and (pointer: fine) {
+  [data-streamdown="code-block"] [data-streamdown="code-block-actions"] {
+    opacity: 0;
+  }
+
+  [data-streamdown="code-block"]:is(:hover, :focus-within)
+    [data-streamdown="code-block-actions"] {
+    opacity: 1;
+  }
+}
+
+/* Circular icon buttons matching DESIGN.md button geometry. */
+[data-streamdown="code-block-actions"] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+[data-streamdown="code-block-actions"] button:hover {
+  color: var(--foreground);
+  background-color: var(--surface-hover);
+}
+
+[data-streamdown="code-block-actions"] button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+[data-streamdown="code-block-actions"] button svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+/* Single-surface code body: no inner border or nested fill, crisp compact typography. */
+[data-streamdown="code-block-body"] {
+  border: 0;
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: transparent;
+  padding: 0;
+  font-size: 0.78125rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+[data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+  [data-streamdown="code-block-body"] {
+  border-radius: 0.5rem;
+}
+
+/*
+ * Padding lives on `<pre>` with `width: max-content; min-width: 100%` so horizontal scrolling
+ * preserves right-edge breathing room, and Shiki's opaque theme fill yields to our surface.
+ */
+[data-streamdown="code-block-body"] > pre {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  width: max-content;
+  min-width: 100%;
+  background: transparent;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Fallback guard: never show a line-number gutter on unlabeled or single-line blocks. */
+[data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+  [data-streamdown="code-block-body"]
+  code
+  > span::before,
+[data-streamdown="code-block-body"] code > span:only-child::before {
+  display: none;
+}
+
+/* Touch devices: keep controls slightly larger and leave room on the right of unlabeled blocks. */
+@media (hover: none), (pointer: coarse) {
+  [data-streamdown="code-block-actions"] button {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  [data-streamdown="code-block"]:is([data-language=""], :not([data-language]))
+    [data-streamdown="code-block-body"]
+    > pre {
+    padding-right: 4.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-streamdown="code-block-actions"],
+  [data-streamdown="code-block-actions"] button {
+    transition: none;
+  }
+}

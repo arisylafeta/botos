@@ -23,11 +23,12 @@ export const THEIRS_BUBBLE =
 /**
  * What Streamdown draws inside a Bot's prose, on the liquid surfaces.
  *
- * Streamdown ships its own classes on these parts (a `bg-sidebar` box with a 1px border for a table
- * or a code block, a filled header row, `rounded` inline code). They are addressed by the
- * `data-streamdown` names it puts on them, from the element that wraps the prose, so the same skin
- * holds wherever a Bot's markdown is drawn in a conversation: a table or a code block is a card
- * with one inset body, its header is quiet text, and the rules between rows are hairlines.
+ * Streamdown ships its own classes on these parts (a `bg-sidebar` box with a 1px border for a table,
+ * a filled header row, `rounded` inline code). They are addressed by the `data-streamdown` names it
+ * puts on them, from the element that wraps the prose, so the same skin holds wherever a Bot's
+ * markdown is drawn in a conversation: a table is a card with one inset body, its header is quiet
+ * text, and the rules between rows are hairlines. Fenced code blocks are styled globally in
+ * `app/src/styles.css` so chat prose, tool outputs, and cards share one compact treatment.
  */
 // Written out in full: Tailwind finds class names by reading this file, so none may be assembled.
 const STREAMDOWN_SKIN = [
@@ -43,16 +44,11 @@ const STREAMDOWN_SKIN = [
   "[&_[data-streamdown=table]]:divide-hairline [&_[data-streamdown=table-body]]:divide-hairline [&_[data-streamdown=table-header]]:bg-transparent",
   "[&_[data-streamdown=table-header-cell]]:px-3 [&_[data-streamdown=table-header-cell]]:font-medium [&_[data-streamdown=table-header-cell]]:text-muted-foreground [&_[data-streamdown=table-header-cell]]:text-xs",
   "[&_[data-streamdown=table-cell]]:px-3 [&_[data-streamdown=table-cell]]:tabular-nums",
-  // A fenced code block: the same card, the code inset in it.
-  "[&_[data-streamdown=code-block]]:my-3 [&_[data-streamdown=code-block]]:gap-1 [&_[data-streamdown=code-block]]:rounded-card [&_[data-streamdown=code-block]]:border-hairline [&_[data-streamdown=code-block]]:bg-(--glass-card-fill) [&_[data-streamdown=code-block]]:p-1.5 [&_[data-streamdown=code-block]]:shadow-glass-1",
-  "[&_[data-streamdown=code-block-header]]:px-1.5",
-  "[&_[data-streamdown=code-block-body]]:rounded-[8px] [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-inset",
   // Inline code, a quote, a rule.
   "[&_[data-streamdown=inline-code]]:rounded-xs [&_[data-streamdown=inline-code]]:bg-inset [&_[data-streamdown=inline-code]]:text-[0.8125rem]",
   "[&_[data-streamdown=blockquote]]:border-hairline [&_[data-streamdown=blockquote]]:text-muted-foreground [&_[data-streamdown=horizontal-rule]]:border-hairline",
-  // The small buttons Streamdown puts on a table or a code block.
+  // The small buttons Streamdown puts on a table.
   "[&_[data-streamdown=table-wrapper]_button]:rounded-xs [&_[data-streamdown=table-wrapper]_button]:outline-none [&_[data-streamdown=table-wrapper]_button]:focus-visible:ring-[3px] [&_[data-streamdown=table-wrapper]_button]:focus-visible:ring-(--focus-ring)",
-  "[&_[data-streamdown=code-block]_button]:rounded-xs [&_[data-streamdown=code-block]_button]:outline-none [&_[data-streamdown=code-block]_button]:focus-visible:ring-[3px] [&_[data-streamdown=code-block]_button]:focus-visible:ring-(--focus-ring)",
 ].join(" ");
 
 /** A Bot's prose rendered directly on the canvas (no bubble) at a compact 14px chat scale. */

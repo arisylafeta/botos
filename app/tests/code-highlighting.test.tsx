@@ -6,6 +6,7 @@ import {
   ChatTranscript,
   ServerToolLine,
 } from "@/components/channels/chat-transcript";
+import { BotMarkdown, markdownPlugins } from "@/lib/markdown";
 import { settleReactWork } from "./settle-react-work";
 
 /**
@@ -68,4 +69,58 @@ test("code in a tool's answer is highlighted too", async () => {
   const view = render(<ServerToolLine name="mcp__docs__fetch" result={CODE} />);
   (view.container.querySelector("details") as HTMLDetailsElement).open = true;
   await token(view.container, "def");
+});
+
+test("fenced code blocks omit noisy line numbers by default and mark unlabeled fences", async () => {
+  const snippet = [
+    "```",
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey ari@botos",
+    "```",
+  ].join("\n");
+  const messages: Message[] = [
+    { id: "u1", role: "user", content: "Share the public key." },
+    { id: "a1", role: "assistant", content: `Here is the key:\n\n${snippet}` },
+  ];
+  const view = render(<ChatTranscript messages={messages} restoring={false} />);
+
+  const block = await waitFor(() => {
+    const el = view.container.querySelector<HTMLElement>(
+      '[data-streamdown="code-block"]',
+    );
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+
+  // Unlabeled fences carry an empty data-language so CSS collapses the empty header bar.
+  expect(block.getAttribute("data-language")).toBe("");
+  const header = block.querySelector('[data-streamdown="code-block-header"]');
+  expect(header?.getAttribute("data-language")).toBe("");
+
+  // No line-number counter gutter on chat code blocks by default.
+  const code = block.querySelector('[data-streamdown="code-block-body"] code');
+  expect(code?.className ?? "").not.toContain("counter-reset");
+  const line = code?.querySelector(":scope > span");
+  expect(line?.className ?? "").not.toContain("counter(line)");
+
+  // Copy control remains rendered and accessible.
+  expect(
+    block.querySelector('[data-streamdown="code-block-copy-button"]'),
+  ).not.toBeNull();
+});
+
+test("BotMarkdown callers can still opt into line numbers explicitly", async () => {
+  const view = render(
+    <BotMarkdown lineNumbers plugins={markdownPlugins}>
+      {CODE}
+    </BotMarkdown>,
+  );
+
+  const code = await waitFor(() => {
+    const el = view.container.querySelector<HTMLElement>(
+      '[data-streamdown="code-block-body"] code',
+    );
+    expect(el).not.toBeNull();
+    return el as HTMLElement;
+  });
+  expect(code.className).toContain("counter-reset");
 });
