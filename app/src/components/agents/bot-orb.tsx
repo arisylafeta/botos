@@ -31,7 +31,7 @@ export function BotOrb({
   return (
     <span
       aria-label={name}
-      className="inline-flex shrink-0 items-center justify-center"
+      className="inline-flex shrink-0 items-center justify-center overflow-visible"
       data-variant={isLive ? "live" : "static"}
       role="img"
       style={
@@ -46,7 +46,13 @@ export function BotOrb({
       {/* Hidden so the Bot is announced once, by name. A waiting Bot idles: the next move is the
           person's, not the Bot's. */}
       <span aria-hidden="true" className="contents">
-        <BotOSAvatar name={name} seed={seed} size={size} working={working} />
+        <BotOSAvatar
+          agentStatus={working ? "working" : "idle"}
+          name={name}
+          seed={seed}
+          size={size}
+          working={working}
+        />
       </span>
     </span>
   );

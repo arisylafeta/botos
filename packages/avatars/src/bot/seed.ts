@@ -178,7 +178,7 @@ function block(state: StateId, seconds: number): Block {
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
     case "working":
-      return [block("busy", 6.9), block("wide", 1.4)];
+      return [block("busy", 5.8), block("wide", 1.0)];
     case "thinking":
       return [block("ponder", 5.6), block("busy", 2.3)];
     case "speaking":

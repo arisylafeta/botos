@@ -97,10 +97,28 @@ test("a conversation's orb is drawn from the Bot's seed, as its own avatar is", 
   expect(inSidebar).toBe(own);
 });
 
-test("a busy conversation keeps its working badge as an orb", () => {
-  const view = renderAs(
-    "orb",
-    <ChannelAvatar participantIds={["knowledge"]} size={32} typing />,
-  );
-  expect(view.getByText("Working…")).toBeTruthy();
+test("a busy conversation animates the Bot avatar itself with zero bouncing dots (orb and face)", () => {
+  for (const look of ["orb", "face"] as const) {
+    const view = renderAs(
+      look,
+      <ChannelAvatar participantIds={["knowledge"]} size={32} typing />,
+    );
+    expect(
+      view.container.querySelector('[data-working="true"]'),
+    ).not.toBeNull();
+    expect(
+      view.container.querySelector('[data-agent-status="working"]'),
+    ).not.toBeNull();
+    if (look === "orb") {
+      expect(
+        view.container.querySelector('[data-variant="live"]'),
+      ).not.toBeNull();
+    }
+    expect(
+      view.container.querySelector(".motion-safe\\:animate-bounce"),
+    ).toBeNull();
+    expect(view.container.querySelector(".animate-bounce")).toBeNull();
+    expect(view.queryByText("Working…")).toBeNull();
+    cleanup();
+  }
 });

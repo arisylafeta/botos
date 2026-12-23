@@ -107,6 +107,23 @@ describe("BotEngine — 14 measured animation states & radial morphing", () => {
       expect(dist).toBeLessThanOrEqual(DEMI_VIEWBOX);
     }
   });
+
+  test("busy working state performs a lively bounce, wiggle, squash-and-stretch, and gaze sweep", () => {
+    const engine = new BotEngine(RAYON, "busy");
+    const frames = [0, 0.18, 0.36, 0.54, 0.72, 1.08].map((t) =>
+      engine.sample(t),
+    );
+    const ys = frames.map((f) => f.silhouette.cy);
+    const rots = frames.map((f) => f.silhouette.rot);
+    const sys = frames.map((f) => f.silhouette.sy);
+    const yaws = frames.map((f) => f.gaze.yaw);
+
+    // Distinct vertical bounce, alternating tilt wiggle, squash/stretch, and lively eyes
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.12);
+    expect(Math.max(...rots) - Math.min(...rots)).toBeGreaterThan(0.15);
+    expect(Math.max(...sys) - Math.min(...sys)).toBeGreaterThan(0.12);
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(10);
+  });
 });
 
 describe("BotAvatar — direct layered SVG rendering & invariants", () => {

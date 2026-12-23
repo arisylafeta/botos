@@ -8,7 +8,6 @@ import {
   workingStepOf,
 } from "@/components/channels/bot-working-strip";
 import {
-  PixelGrid,
   stripTrailingEllipsis,
   ThinkingIndicator,
 } from "@/components/channels/thinking-indicator";
@@ -23,34 +22,18 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-test("PixelGrid renders a 3x3 chevron wavefront with DenchClaw delays", () => {
-  const view = render(<PixelGrid />);
-  const cells = Array.from(
-    view.container.querySelectorAll<HTMLElement>(".chat-pixel-cell"),
-  );
-  expect(cells).toHaveLength(9);
-  expect(cells.map((cell) => cell.style.animationDelay)).toEqual([
-    "90ms",
-    "180ms",
-    "270ms",
-    "0ms",
-    "90ms",
-    "180ms",
-    "90ms",
-    "180ms",
-    "270ms",
-  ]);
-});
-
-test("ThinkingIndicator renders PixelGrid and shimmering label with status role", () => {
-  const view = render(<ThinkingIndicator>Thinking</ThinkingIndicator>);
+test("ThinkingIndicator renders only shimmering label with status role, zero pixel grid, and strips ellipses", () => {
+  const view = render(<ThinkingIndicator>Thinking…</ThinkingIndicator>);
   const indicator = view.getByRole("status");
-  expect(indicator.querySelectorAll(".chat-pixel-cell")).toHaveLength(9);
+  expect(indicator.querySelector('[data-slot="pixel-grid"]')).toBeNull();
+  expect(indicator.querySelector(".chat-pixel-cell")).toBeNull();
   const label = indicator.querySelector(".chat-shimmer-label");
   expect(label?.textContent).toBe("Thinking");
+  expect(indicator.textContent).not.toContain("…");
+  expect(indicator.textContent).not.toContain("...");
 });
 
-test("BotWorkingStrip renders PixelGrid + shimmering text with zero pulsing dots and strips ellipses", () => {
+test("BotWorkingStrip renders dancing working Bot avatar + shimmering text with zero pixel grid or dots", () => {
   const view = render(
     <BotWorkingStrip
       avatarSeed="assistant"
@@ -61,12 +44,17 @@ test("BotWorkingStrip renders PixelGrid + shimmering text with zero pulsing dots
   );
   const strip = view.container.querySelector('[data-slot="bot-working-strip"]');
   expect(strip).not.toBeNull();
-  expect(strip?.querySelectorAll(".chat-pixel-cell")).toHaveLength(9);
+  const workingAvatar = strip?.querySelector('[data-agent-status="working"]');
+  expect(workingAvatar).not.toBeNull();
+  expect(workingAvatar?.querySelector("svg")).not.toBeNull();
+  expect(strip?.querySelector('[data-slot="pixel-grid"]')).toBeNull();
+  expect(strip?.querySelector(".chat-pixel-cell")).toBeNull();
   const shimmer = strip?.querySelector(".chat-shimmer-label");
   expect(shimmer?.textContent).toBe(
     "Creating an artifact · Portfolio dashboard",
   );
   expect(strip?.querySelector(".animate-pulse")).toBeNull();
+  expect(strip?.querySelector(".animate-bounce")).toBeNull();
   expect(strip?.textContent).not.toContain("…");
   expect(strip?.textContent).not.toContain("...");
 });
@@ -96,7 +84,7 @@ test("workingStepOf produces clean dot-free labels", () => {
   });
 });
 
-test("MessageList streaming reasoning uses ThinkingIndicator without trailing ellipsis", () => {
+test("MessageList streaming reasoning uses ThinkingIndicator shimmer without pixel grid or ellipsis", () => {
   const messages: BotChatMessage[] = [
     { id: "u1", role: "user", parts: [{ type: "text", text: "Hi" }] },
     {
@@ -109,20 +97,21 @@ test("MessageList streaming reasoning uses ThinkingIndicator without trailing el
     <MessageList botName="Bot" botSeed="bot" isStreaming messages={messages} />,
   );
   const reasoning = view.container.querySelector('[data-slot="reasoning"]');
-  expect(reasoning?.querySelectorAll(".chat-pixel-cell")).toHaveLength(9);
+  expect(reasoning?.querySelector(".chat-pixel-cell")).toBeNull();
+  expect(reasoning?.querySelector('[data-slot="pixel-grid"]')).toBeNull();
   expect(reasoning?.querySelector(".chat-shimmer-label")?.textContent).toBe(
     "Thinking",
   );
 });
 
-test("styles.css defines chat-pixel-cell and chat-shimmer-label with theme tokens and reduced motion", () => {
+test("styles.css defines chat-shimmer-label with theme tokens and reduced motion, and omits pixel grid CSS", () => {
   const css = readFileSync(
     new URL("../src/styles.css", import.meta.url),
     "utf8",
   );
-  expect(css).toContain("@keyframes chat-pixel-on");
+  expect(css).not.toContain("@keyframes chat-pixel-on");
+  expect(css).not.toContain(".chat-pixel-cell");
   expect(css).toContain("@keyframes chat-shimmer-text");
-  expect(css).toContain(".chat-pixel-cell");
   expect(css).toContain(".chat-shimmer-label");
   expect(css).toContain("var(--muted-foreground)");
   expect(css).toContain("var(--foreground)");

@@ -60,7 +60,7 @@ export type BotWorkingStripProps = {
 
 /**
  * One calm line above the composer (and inline on live voice turns) while a Bot has the turn: its
- * own avatar beside a 3x3 chevron wavefront pixel grid and shimmering status label —
+ * own dancing working avatar beside a shimmering status label —
  * "Searching the web · Bitcoin price".
  */
 export function BotWorkingStrip({
@@ -74,7 +74,10 @@ export function BotWorkingStrip({
   return (
     <div
       aria-live="polite"
-      className={cn("flex h-9 min-w-0 items-center gap-2.5 px-2", className)}
+      className={cn(
+        "flex h-9 min-w-0 items-center gap-2.5 overflow-visible px-2",
+        className,
+      )}
       data-slot="bot-working-strip"
       role="status"
     >

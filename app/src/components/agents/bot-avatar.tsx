@@ -98,9 +98,10 @@ export function BotOSAvatar({
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center",
+        "inline-flex shrink-0 items-center justify-center overflow-visible",
         className,
       )}
+      data-agent-status={resolvedStatus}
       onPointerEnter={isSmallIdle ? () => setHovered(true) : undefined}
       onPointerLeave={isSmallIdle ? () => setHovered(false) : undefined}
       style={{ height: size, width: size, ...style }}
@@ -108,7 +109,7 @@ export function BotOSAvatar({
       <BotAvatar
         agentStatus={resolvedStatus}
         aria-label={name}
-        className="size-full"
+        className="size-full overflow-visible"
         color={savedStyle?.color ?? derived.color}
         expression={derived.expression}
         eyewear={savedStyle?.eyewear ?? derived.eyewear}
