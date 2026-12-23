@@ -12,4 +12,5 @@ export const ConnectionReturnTo = {
   connections: "connections",
   apps: "apps",
   desktop: "desktop",
+  popup: "popup",
 } as const;

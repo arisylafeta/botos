@@ -5,6 +5,7 @@ import {
   readConnectState,
   redeemAuthorizationCode,
   redirectUriFor,
+  renderOAuthPopupCompleteHtml,
 } from "../oauth";
 import {
   issuerMatches,
@@ -13,12 +14,40 @@ import {
 } from "../remote-oauth";
 import type { PluginRouteContext } from "./context";
 
+const POPUP_COMPLETE_HEADERS = {
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+} as const;
+
 /** Where a vendor sends a person back after consent. */
 export function mountOAuthCallbackRoute({
   routes,
   store,
   connect,
 }: PluginRouteContext) {
+  /**
+   * Lightweight self-closing landing endpoint for popup-initiated brokered OAuth flows.
+   *
+   * Writes nothing and trusts no query parameter to grant access — the opener still confirms the
+   * connection with the backend before marking the app ready. Exists solely so a popup does not
+   * boot a second full copy of the web app just to close itself.
+   */
+  routes.get("/oauth/popup-complete/:serverId", (context) => {
+    const rawServerId = (context.req.param("serverId") ?? "").trim();
+    const appId = rawServerId.slice(0, 200);
+    const rawStatus = (context.req.query("status") ?? "").trim().toLowerCase();
+    const status =
+      rawStatus === "failed" || rawStatus === "error" || rawStatus === "denied"
+        ? "failed"
+        : "connected";
+    return context.html(
+      renderOAuthPopupCompleteHtml({ appId, status }),
+      200,
+      POPUP_COMPLETE_HEADERS,
+    );
+  });
+
   /**
    * Where the vendor sends somebody back.
    *
@@ -67,13 +96,46 @@ export function mountOAuthCallbackRoute({
      * and nothing else — not the state, which names a person, and not the code, which is one
      * redemption away from a refresh token.
      */
+    let popupAppId: string | null = null;
+    const finishFailure = () => {
+      if (popupAppId !== null) {
+        return context.html(
+          renderOAuthPopupCompleteHtml({ appId: popupAppId, status: "failed" }),
+          200,
+          POPUP_COMPLETE_HEADERS,
+        );
+      }
+      return context.redirect(failed);
+    };
+    const finishSuccess = (
+      serverId: string,
+      returnTo: Parameters<typeof connectedAccountsUrlFor>[2],
+    ) => {
+      if (returnTo === "popup") {
+        return context.html(
+          renderOAuthPopupCompleteHtml({
+            appId: serverId,
+            status: "connected",
+          }),
+          200,
+          POPUP_COMPLETE_HEADERS,
+        );
+      }
+      return context.redirect(
+        connectedAccountsUrlFor(connect.appUrl, { serverId }, returnTo),
+      );
+    };
+
     try {
       const code = context.req.query("code");
       const state = await readConnectState(
         context.req.query("state") ?? "",
         connect.encryptionKey,
       );
-      if (!code || !state) return context.redirect(failed);
+      if (state?.returnTo === "popup") {
+        popupAppId = state.serverId;
+      }
+      if (!code || !state) return finishFailure();
 
       /*
        * Is the person in the state still somebody here?
@@ -89,7 +151,7 @@ export function mountOAuthCallbackRoute({
        * fact this endpoint owes an unauthenticated caller.
        */
       if (!(await connect.personHasAccess(state.userId))) {
-        return context.redirect(failed);
+        return finishFailure();
       }
 
       /*
@@ -110,10 +172,10 @@ export function mountOAuthCallbackRoute({
               note: "A consent came back naming a different authorization server than the one it was sent to, so the code was not redeemed.",
             }),
           );
-          return context.redirect(failed);
+          return finishFailure();
         }
         const remoteClient = await store.oauthClientFor(state.serverId);
-        if (!remoteClient) return context.redirect(failed);
+        if (!remoteClient) return finishFailure();
         let tokens: RemoteTokenSet;
         try {
           tokens = await redeemRemoteCode({
@@ -132,7 +194,7 @@ export function mountOAuthCallbackRoute({
               error: error instanceof Error ? error.message.slice(0, 400) : "",
             }),
           );
-          return context.redirect(failed);
+          return finishFailure();
         }
         try {
           await store.recordRemoteConnection({
@@ -150,7 +212,7 @@ export function mountOAuthCallbackRoute({
               error: reasonWithoutStatement(error),
             }),
           );
-          return context.redirect(failed);
+          return finishFailure();
         }
         try {
           await store.discoverToolsOnConnect(state.serverId, state.userId);
@@ -164,20 +226,14 @@ export function mountOAuthCallbackRoute({
             }),
           );
         }
-        return context.redirect(
-          connectedAccountsUrlFor(
-            connect.appUrl,
-            { serverId: state.serverId },
-            state.returnTo,
-          ),
-        );
+        return finishSuccess(state.serverId, state.returnTo);
       }
 
       const entry = catalogueEntry(state.serverId);
-      if (entry?.auth.kind !== "user-oauth") return context.redirect(failed);
+      if (entry?.auth.kind !== "user-oauth") return finishFailure();
 
       const client = await store.oauthClientFor(state.serverId);
-      if (!client) return context.redirect(failed);
+      if (!client) return finishFailure();
 
       const grant = await redeemAuthorizationCode({
         tokenUrl: entry.auth.tokenUrl,
@@ -187,7 +243,7 @@ export function mountOAuthCallbackRoute({
         redirectUri: redirectUriFor(connect.publicUrl),
         verifier: state.verifier,
       });
-      if (!grant) return context.redirect(failed);
+      if (!grant) return finishFailure();
 
       /*
        * The last thing that can fail, answered the same way as everything before it.
@@ -234,7 +290,7 @@ export function mountOAuthCallbackRoute({
             error: reasonWithoutStatement(error),
           }),
         );
-        return context.redirect(failed);
+        return finishFailure();
       }
 
       /*
@@ -261,14 +317,8 @@ export function mountOAuthCallbackRoute({
         );
       }
 
-      return context.redirect(
-        connectedAccountsUrlFor(
-          connect.appUrl,
-          { serverId: state.serverId },
-          // From the sealed state, so the destination is one this deployment chose, not the browser.
-          state.returnTo,
-        ),
-      );
+      // From the sealed state, so the destination is one this deployment chose, not the browser.
+      return finishSuccess(state.serverId, state.returnTo);
     } catch (error) {
       console.error(
         JSON.stringify({
@@ -279,7 +329,7 @@ export function mountOAuthCallbackRoute({
           error: reasonWithoutStatement(error),
         }),
       );
-      return context.redirect(failed);
+      return finishFailure();
     }
   });
 }

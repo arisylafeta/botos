@@ -25923,8 +25923,9 @@ components:
         - connections
         - apps
         - desktop
+        - popup
       default: connections
-      description: 'Which of OpenBot''s own pages the app sends the person back to: connections, the person''s own page for the app; apps, the app''s page for administrators; desktop, back to OpenBot Desktop. Never an address.'
+      description: 'Which of OpenBot''s own pages the app sends the person back to: connections, the person''s own page for the app; apps, the app''s page for administrators; desktop, back to OpenBot Desktop; popup, the self-closing popup callback page. Never an address.'
     ConnectionValues:
       type: object
       description: What the person typed into the boxes a form answer asked for, by each box's name. Sent once to the app and never logged or kept here.

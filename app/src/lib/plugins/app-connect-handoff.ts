@@ -11,12 +11,48 @@
 
 export const APP_CONNECT_CHANNEL = "supabots-app-connect";
 export const APP_CONNECT_PENDING_PREFIX = "supabots.app-connect.pending:";
+export const OAUTH_COMPLETE_MESSAGE_TYPE = "supabots:oauth-complete";
 const PENDING_TTL_MS = 15 * 60 * 1000;
 
 export type AppConnectBroadcastMessage = {
   type: "app-connected";
   serverId: string;
 };
+
+export type OAuthCompleteMessage = {
+  type: typeof OAUTH_COMPLETE_MESSAGE_TYPE;
+  appId: string;
+  status: "connected" | "failed";
+};
+
+/**
+ * Subscribe to same-origin `postMessage` completion notices sent by the self-closing OAuth popup.
+ * Rejects any message whose `event.origin` does not strictly equal `window.location.origin`.
+ */
+export function subscribeOAuthComplete(
+  onComplete: (message: OAuthCompleteMessage) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = (event: MessageEvent<unknown>) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data as Partial<OAuthCompleteMessage> | null;
+    if (
+      data &&
+      data.type === OAUTH_COMPLETE_MESSAGE_TYPE &&
+      typeof data.appId === "string" &&
+      data.appId.trim() &&
+      (data.status === "connected" || data.status === "failed")
+    ) {
+      onComplete({
+        type: OAUTH_COMPLETE_MESSAGE_TYPE,
+        appId: data.appId.trim(),
+        status: data.status,
+      });
+    }
+  };
+  window.addEventListener("message", handler);
+  return () => window.removeEventListener("message", handler);
+}
 
 export function markAppConnectPending(serverId: string): void {
   const key = serverId.trim();

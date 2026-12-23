@@ -161,6 +161,61 @@ describe("a consent that came back the way it left", () => {
     // And it was never on the callback URL in a form anybody reading that URL could use.
     expect(state).not.toContain(verifier);
   });
+
+  test("returnTo=popup returns a tiny self-closing HTML callback instead of redirecting to a full SPA tab", async () => {
+    const recorded: Recorded[] = [];
+    const hono = app({ recorded });
+
+    const started = await hono.request(
+      "http://t/api/plugins/servers/notion/connect?returnTo=popup",
+      { method: "POST" },
+    );
+    const { authorizationUrl } = (await started.json()) as {
+      authorizationUrl: string;
+    };
+    const state = new URL(authorizationUrl).searchParams.get("state") ?? "";
+
+    await withWillingVendor(async () => {
+      const response = await hono.request(callbackUrl(state));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("content-type")).toContain("text/html");
+      const html = await response.text();
+      expect(html).toContain("supabots:oauth-complete");
+      expect(html).toContain('"appId":"notion"');
+      expect(html).toContain('"status":"connected"');
+      expect(html).toContain("window.location.origin");
+      expect(html).toContain("window.close()");
+      expect(html).toContain("Connected! You can close this window.");
+    });
+
+    expect(recorded).toHaveLength(1);
+  });
+
+  test("GET /oauth/popup-complete/:serverId serves the self-closing HTML page safely for brokered popup flows", async () => {
+    const recorded: Recorded[] = [];
+    const hono = app({ recorded });
+
+    const okRes = await hono.request(
+      "http://t/api/plugins/oauth/popup-complete/composio-github?status=success",
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("cache-control")).toBe("no-store");
+    const okHtml = await okRes.text();
+    expect(okHtml).toContain("supabots:oauth-complete");
+    expect(okHtml).toContain('"appId":"composio-github"');
+    expect(okHtml).toContain('"status":"connected"');
+    expect(okHtml).toContain("Connected! You can close this window.");
+
+    const failRes = await hono.request(
+      "http://t/api/plugins/oauth/popup-complete/composio-github?status=failed",
+    );
+    expect(failRes.status).toBe(200);
+    expect(failRes.headers.get("cache-control")).toBe("no-store");
+    const failHtml = await failRes.text();
+    expect(failHtml).toContain('"status":"failed"');
+  });
 });
 
 describe("a consent that outlived the person's access", () => {

@@ -58,7 +58,7 @@ const CALLBACK_PATH = "/api/plugins/oauth/callback";
  * It lives in the SEALED state rather than on the callback URL because the callback is a request
  * somebody else's server sent the browser on. Nothing on it is believable by itself.
  */
-export type ConnectOrigin = "settings" | "admin" | "desktop";
+export type ConnectOrigin = "settings" | "admin" | "desktop" | "popup";
 
 export type ConnectState = {
   /** Who is connecting. Taken from their session when the flow starts, never from the callback. */
@@ -130,6 +130,10 @@ export function connectedAccountsUrlFor(
     return desktopReturnUrlFor(appUrl, where.serverId);
   }
 
+  if (returnTo === "popup" && "serverId" in where) {
+    return popupReturnUrlFor(appUrl, where.serverId);
+  }
+
   if (returnTo === "admin") {
     /*
      * The admin route takes the server key as its path parameter, so a failure has nowhere generic
@@ -186,6 +190,106 @@ export function desktopReturnUrlFor(
 ): string {
   const origin = appUrl?.replace(/\/+$/, "") ?? "";
   return `${origin}/desktop-return?app=${encodeURIComponent(serverId)}`;
+}
+
+/**
+ * Where a popup-initiated consent flow comes back to (e.g. from an in-chat Connect card).
+ *
+ * Lands on our tiny self-closing HTML callback endpoint rather than booting a second full copy
+ * of the web app in the popup window.
+ */
+export function popupReturnUrlFor(
+  appUrl: string | undefined,
+  serverId: string,
+): string {
+  const origin = appUrl?.replace(/\/+$/, "") ?? "";
+  return `${origin}/api/plugins/oauth/popup-complete/${encodeURIComponent(serverId)}`;
+}
+
+/** Serialize JSON safely for embedding inside an inline HTML `<script>` tag. */
+function safeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+/**
+ * Tiny self-closing HTML page returned to an OAuth popup window once consent finishes.
+ *
+ * Notifies the opener via same-origin `window.opener.postMessage` AND `BroadcastChannel` (in case
+ * a third-party IdP like GitHub severed `window.opener` via Cross-Origin-Opener-Policy), then
+ * immediately calls `window.close()`, showing a minimal 1-line fallback if the browser blocks it.
+ */
+export function renderOAuthPopupCompleteHtml(input: {
+  appId: string;
+  status: "connected" | "failed";
+}): string {
+  const payload = safeInlineJson({
+    type: "supabots:oauth-complete",
+    appId: input.appId,
+    status: input.status,
+  });
+  const broadcastPayload = safeInlineJson({
+    type: "app-connected",
+    serverId: input.appId,
+  });
+  const message =
+    input.status === "connected"
+      ? "Connected! You can close this window."
+      : "Connection wasn&#39;t completed. You can close this window and try again.";
+  const title =
+    input.status === "connected" ? "Connected" : "Connection incomplete";
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>${title}</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      color: CanvasText;
+      background: Canvas;
+      padding: 24px;
+      text-align: center;
+    }
+    p { margin: 0; opacity: 0.85; }
+  </style>
+</head>
+<body>
+  <p>${message}</p>
+  <script>
+    (function () {
+      var payload = ${payload};
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, window.location.origin);
+        }
+      } catch (_err) {}
+      try {
+        if (payload.status === "connected" && typeof BroadcastChannel !== "undefined") {
+          var channel = new BroadcastChannel("supabots-app-connect");
+          channel.postMessage(${broadcastPayload});
+          channel.close();
+        }
+      } catch (_err) {}
+      try {
+        window.close();
+      } catch (_err) {}
+    })();
+  </script>
+</body>
+</html>`;
 }
 
 /** A fresh PKCE verifier: unreserved characters only, comfortably over the 43-character floor. */
@@ -251,7 +355,9 @@ export async function readConnectState(
       verifier: payload.verifier,
       // Only these names are recognised; anything else becomes the default rather than being carried.
       returnTo:
-        payload.returnTo === "admin" || payload.returnTo === "desktop"
+        payload.returnTo === "admin" ||
+        payload.returnTo === "desktop" ||
+        payload.returnTo === "popup"
           ? payload.returnTo
           : "settings",
     };

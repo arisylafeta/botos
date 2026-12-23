@@ -42,6 +42,8 @@ function buildReturnToQuery(
     query.set("from", "desktop");
   } else if (returnTo === "apps") {
     query.set("returnTo", "admin");
+  } else if (returnTo === "popup") {
+    query.set("returnTo", "popup");
   } else if (returnTo === "connections") {
     query.set("returnTo", "settings");
   }
