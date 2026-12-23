@@ -145,7 +145,10 @@ function ShellPending() {
     );
   }
 
-  const width = kind === "connections" || kind === "skills" ? "wide" : "prose";
+  const width =
+    kind === "connections" || kind === "skills" || kind === "settings-models"
+      ? "wide"
+      : "prose";
   const hasBackBar = kind === "bot-profile" || kind === "subpage";
   const showBar = sidebarToggleBar || hasBackBar;
 
@@ -243,12 +246,9 @@ function ShellPending() {
           ) : kind === "settings-models" ? (
             <>
               <PageHeaderSkeleton description={false} nested />
-              <GroupedListSkeleton
-                nested
-                rows={6}
-                trailing="pill"
-                withTabs="sm"
-              />
+              <Shimmer className="mb-3 max-w-full" h={32} round w={300} />
+              <Shimmer className="mb-4" h={36} round />
+              <CardGridSkeleton cols={2} count={6} nested variant="compact" />
             </>
           ) : kind === "settings-people" ? (
             <>

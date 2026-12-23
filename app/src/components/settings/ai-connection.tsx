@@ -160,7 +160,14 @@ export function AiModelSection() {
       );
     }
 
-    return <AiModelsSettings chatContent={chatContent} settings={media.data} />;
+    return (
+      <AiModelsSettings
+        activeEndpointHost={connection.data?.endpointHost ?? null}
+        chatContent={chatContent}
+        inDesktop={support.data === "in-place"}
+        settings={media.data}
+      />
+    );
   }
 
   // Graceful fallback for older servers without `/api/media/settings`.

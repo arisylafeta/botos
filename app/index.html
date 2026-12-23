@@ -160,8 +160,12 @@
         // Settings and Admin draw their own 256px rail (SettingsSidebar / AdminSidebar), not AppSidebar.
         const isRailRoute = cleanPath.startsWith("/settings") || cleanPath.startsWith("/admin");
         root.dataset.bootRail = isRailRoute ? "rail" : "app";
-        // Measure: wide (72rem) for Connections & Skills, full (100%) for Activity table.
-        if (bootPage === "connections" || bootPage === "skills") {
+        // Measure: wide (72rem) for Connections, Skills & AI Models, full (100%) for Activity table.
+        if (
+          bootPage === "connections" ||
+          bootPage === "skills" ||
+          bootPage === "settings-models"
+        ) {
           root.dataset.bootWidth = "wide";
         } else if (bootPage === "settings-activity") {
           root.dataset.bootWidth = "full";
