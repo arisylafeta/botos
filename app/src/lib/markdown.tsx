@@ -1,3 +1,4 @@
+import { attachmentUrl as storedAttachmentUrl } from "@openbot/shared/attachments";
 import {
   IconFile,
   IconFileText,
@@ -19,7 +20,6 @@ import {
   Streamdown,
   type StreamdownProps,
 } from "streamdown";
-import { attachmentUrl as storedAttachmentUrl } from "@openbot/shared/attachments";
 import { attachmentAddress } from "@/lib/channels/attachments";
 import { hasMaths, withMathDelimiters } from "@/lib/maths";
 import {
@@ -428,9 +428,12 @@ function pluginsWithMath(
  * drawn as its source for the moment the plugin takes to arrive, then as a formula; every one after
  * that draws as a formula from the start. Once in, the plugin stays with every surface, so a reply
  * that grows a formula as it streams keeps the same plugins.
+ * Line numbers are off by default so short snippets and chat prose stay scannable; callers can opt
+ * in explicitly via `lineNumbers`.
  */
 export function BotMarkdown({
   children,
+  lineNumbers = false,
   plugins,
   ...props
 }: Omit<StreamdownProps, "children"> & { children: string }) {
@@ -445,7 +448,11 @@ export function BotMarkdown({
     if (wantsMaths && !math) void loadMathPlugin();
   }, [wantsMaths, math]);
   return (
-    <Streamdown {...props} plugins={pluginsWithMath(plugins, math)}>
+    <Streamdown
+      {...props}
+      lineNumbers={lineNumbers}
+      plugins={pluginsWithMath(plugins, math)}
+    >
       {markdown}
     </Streamdown>
   );
