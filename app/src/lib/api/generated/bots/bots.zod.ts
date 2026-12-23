@@ -71,6 +71,83 @@ export const ListBotsResponse = zod.object({
           .string()
           .describe("What it does, in its owner's words."),
         avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+        avatarDesign: zod
+          .union([
+            zod
+              .object({
+                shape: zod
+                  .enum([
+                    "squircle",
+                    "dome",
+                    "hexagon",
+                    "diamond",
+                    "cloud",
+                    "circle",
+                    "galet",
+                    "triangle",
+                    "goutte",
+                    "capsule",
+                    "star",
+                    "clover",
+                    "x-mark",
+                    "candle",
+                  ])
+                  .describe("Silhouette shape of the Bot avatar."),
+                color: zod
+                  .enum([
+                    "cream",
+                    "mint",
+                    "apricot",
+                    "lilac",
+                    "sky",
+                    "butter",
+                    "coral",
+                    "ink",
+                    "bull",
+                    "bear",
+                    "cobalt",
+                    "amber",
+                    "magenta",
+                    "violet",
+                    "teal",
+                    "slate",
+                  ])
+                  .describe("Body color token of the Bot avatar."),
+                finish: zod
+                  .enum(["matte-3d", "flat"])
+                  .describe("Surface finish of the Bot avatar."),
+                eyewear: zod
+                  .enum([
+                    "none",
+                    "shades",
+                    "round-glasses",
+                    "square-glasses",
+                    "visor",
+                    "dollar-glasses",
+                  ])
+                  .describe("Eyewear accessory worn by the Bot avatar."),
+                topper: zod
+                  .enum([
+                    "none",
+                    "beanie",
+                    "crown",
+                    "halo",
+                    "sprout",
+                    "headphones",
+                    "tuft",
+                    "antenna",
+                  ])
+                  .describe("Head topper accessory worn by the Bot avatar."),
+              })
+              .describe(
+                "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+              ),
+            zod.null(),
+          ])
+          .optional()
+          .describe(
+            "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+          ),
         visibility: zod
           .enum(["public", "private"])
           .describe(
@@ -289,6 +366,83 @@ export const CreateBotBody = zod
       .describe(
         "New instructions for the starter Bot, 1 to 1000 characters once trimmed. Absent leaves them as they are; every other Bot ignores them.",
       ),
+    avatarDesign: zod
+      .union([
+        zod
+          .object({
+            shape: zod
+              .enum([
+                "squircle",
+                "dome",
+                "hexagon",
+                "diamond",
+                "cloud",
+                "circle",
+                "galet",
+                "triangle",
+                "goutte",
+                "capsule",
+                "star",
+                "clover",
+                "x-mark",
+                "candle",
+              ])
+              .describe("Silhouette shape of the Bot avatar."),
+            color: zod
+              .enum([
+                "cream",
+                "mint",
+                "apricot",
+                "lilac",
+                "sky",
+                "butter",
+                "coral",
+                "ink",
+                "bull",
+                "bear",
+                "cobalt",
+                "amber",
+                "magenta",
+                "violet",
+                "teal",
+                "slate",
+              ])
+              .describe("Body color token of the Bot avatar."),
+            finish: zod
+              .enum(["matte-3d", "flat"])
+              .describe("Surface finish of the Bot avatar."),
+            eyewear: zod
+              .enum([
+                "none",
+                "shades",
+                "round-glasses",
+                "square-glasses",
+                "visor",
+                "dollar-glasses",
+              ])
+              .describe("Eyewear accessory worn by the Bot avatar."),
+            topper: zod
+              .enum([
+                "none",
+                "beanie",
+                "crown",
+                "halo",
+                "sprout",
+                "headphones",
+                "tuft",
+                "antenna",
+              ])
+              .describe("Head topper accessory worn by the Bot avatar."),
+          })
+          .describe(
+            "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        "Optional custom avatar design. Absent or null uses the seed-derived default.",
+      ),
     harness: zod
       .enum([
         "",
@@ -328,6 +482,83 @@ export const CreateBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -463,6 +694,83 @@ export const GetBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -673,6 +981,83 @@ export const UpdateBotBody = zod
       .describe(
         "New instructions for the starter Bot, 1 to 1000 characters once trimmed. Absent leaves them as they are; every other Bot ignores them.",
       ),
+    avatarDesign: zod
+      .union([
+        zod
+          .object({
+            shape: zod
+              .enum([
+                "squircle",
+                "dome",
+                "hexagon",
+                "diamond",
+                "cloud",
+                "circle",
+                "galet",
+                "triangle",
+                "goutte",
+                "capsule",
+                "star",
+                "clover",
+                "x-mark",
+                "candle",
+              ])
+              .describe("Silhouette shape of the Bot avatar."),
+            color: zod
+              .enum([
+                "cream",
+                "mint",
+                "apricot",
+                "lilac",
+                "sky",
+                "butter",
+                "coral",
+                "ink",
+                "bull",
+                "bear",
+                "cobalt",
+                "amber",
+                "magenta",
+                "violet",
+                "teal",
+                "slate",
+              ])
+              .describe("Body color token of the Bot avatar."),
+            finish: zod
+              .enum(["matte-3d", "flat"])
+              .describe("Surface finish of the Bot avatar."),
+            eyewear: zod
+              .enum([
+                "none",
+                "shades",
+                "round-glasses",
+                "square-glasses",
+                "visor",
+                "dollar-glasses",
+              ])
+              .describe("Eyewear accessory worn by the Bot avatar."),
+            topper: zod
+              .enum([
+                "none",
+                "beanie",
+                "crown",
+                "halo",
+                "sprout",
+                "headphones",
+                "tuft",
+                "antenna",
+              ])
+              .describe("Head topper accessory worn by the Bot avatar."),
+          })
+          .describe(
+            "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe(
+        "Optional custom avatar design. Absent leaves it unchanged; null resets to the seed-derived default.",
+      ),
   })
   .describe("A Bot's fields after the change.");
 
@@ -688,6 +1073,83 @@ export const UpdateBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -965,6 +1427,83 @@ export const DuplicateBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -1112,6 +1651,83 @@ export const HideBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -1259,6 +1875,83 @@ export const UnhideBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -1406,6 +2099,83 @@ export const PinBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -1553,6 +2323,83 @@ export const UnpinBotResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),
@@ -1742,6 +2589,83 @@ export const RevokeBotCallbackTokenResponse = zod.object({
         .string()
         .describe("What it does, in its owner's words."),
       avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
+      avatarDesign: zod
+        .union([
+          zod
+            .object({
+              shape: zod
+                .enum([
+                  "squircle",
+                  "dome",
+                  "hexagon",
+                  "diamond",
+                  "cloud",
+                  "circle",
+                  "galet",
+                  "triangle",
+                  "goutte",
+                  "capsule",
+                  "star",
+                  "clover",
+                  "x-mark",
+                  "candle",
+                ])
+                .describe("Silhouette shape of the Bot avatar."),
+              color: zod
+                .enum([
+                  "cream",
+                  "mint",
+                  "apricot",
+                  "lilac",
+                  "sky",
+                  "butter",
+                  "coral",
+                  "ink",
+                  "bull",
+                  "bear",
+                  "cobalt",
+                  "amber",
+                  "magenta",
+                  "violet",
+                  "teal",
+                  "slate",
+                ])
+                .describe("Body color token of the Bot avatar."),
+              finish: zod
+                .enum(["matte-3d", "flat"])
+                .describe("Surface finish of the Bot avatar."),
+              eyewear: zod
+                .enum([
+                  "none",
+                  "shades",
+                  "round-glasses",
+                  "square-glasses",
+                  "visor",
+                  "dollar-glasses",
+                ])
+                .describe("Eyewear accessory worn by the Bot avatar."),
+              topper: zod
+                .enum([
+                  "none",
+                  "beanie",
+                  "crown",
+                  "halo",
+                  "sprout",
+                  "headphones",
+                  "tuft",
+                  "antenna",
+                ])
+                .describe("Head topper accessory worn by the Bot avatar."),
+            })
+            .describe(
+              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
+        ),
       visibility: zod
         .enum(["public", "private"])
         .describe("Public Bots are shared with everybody in the organization."),

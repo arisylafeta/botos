@@ -1509,6 +1509,13 @@ components:
         avatarSeed:
           type: string
           description: The seed its avatar is drawn from.
+        avatarDesign:
+          description: >-
+            Persisted visual customization for the Bot's avatar. Null when
+            using the deterministic design derived from avatarSeed.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
         visibility:
           $ref: '#/components/schemas/BotVisibility'
         hidden:
@@ -1721,6 +1728,86 @@ components:
       description: >-
         New instructions for the starter Bot, 1 to 1000 characters once
         trimmed. Absent leaves them as they are; every other Bot ignores them.
+    BotAvatarDesign:
+      type: object
+      additionalProperties: false
+      description: >-
+        Persisted visual customization for a Bot's avatar. Absent leaves it
+        unchanged on update; null clears back to the deterministic design
+        derived from avatarSeed.
+      required:
+        - shape
+        - color
+        - finish
+        - eyewear
+        - topper
+      properties:
+        shape:
+          type: string
+          description: Silhouette shape of the Bot avatar.
+          enum:
+            - squircle
+            - dome
+            - hexagon
+            - diamond
+            - cloud
+            - circle
+            - galet
+            - triangle
+            - goutte
+            - capsule
+            - star
+            - clover
+            - x-mark
+            - candle
+        color:
+          type: string
+          description: Body color token of the Bot avatar.
+          enum:
+            - cream
+            - mint
+            - apricot
+            - lilac
+            - sky
+            - butter
+            - coral
+            - ink
+            - bull
+            - bear
+            - cobalt
+            - amber
+            - magenta
+            - violet
+            - teal
+            - slate
+        finish:
+          type: string
+          description: Surface finish of the Bot avatar.
+          enum:
+            - matte-3d
+            - flat
+        eyewear:
+          type: string
+          description: Eyewear accessory worn by the Bot avatar.
+          enum:
+            - none
+            - shades
+            - round-glasses
+            - square-glasses
+            - visor
+            - dollar-glasses
+        topper:
+          type: string
+          description: Head topper accessory worn by the Bot avatar.
+          enum:
+            - none
+            - beanie
+            - crown
+            - halo
+            - sprout
+            - headphones
+            - tuft
+            - antenna
     BotFields:
       type: object
       additionalProperties: false
@@ -1742,6 +1829,13 @@ components:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
           $ref: '#/components/schemas/BotInstructions'
+        avatarDesign:
+          description: >-
+            Optional custom avatar design. Absent leaves it unchanged; null
+            resets to the seed-derived default.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
     CreateBotRequest:
       description: >-
         A new Bot: a Bot's fields, and the framework it is built on. One closed
@@ -1767,6 +1861,13 @@ components:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
           $ref: '#/components/schemas/BotInstructions'
+        avatarDesign:
+          description: >-
+            Optional custom avatar design. Absent or null uses the seed-derived
+            default.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
         harness:
           type: string
           description: >-

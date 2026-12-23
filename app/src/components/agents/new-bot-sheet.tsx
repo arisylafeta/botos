@@ -407,9 +407,10 @@ function NewBotFlow({
       // that runs here is made on. None for an agent somebody already runs, since nobody said what
       // is behind its address.
       ...(framework ? { harness: framework } : {}),
+      avatarDesign: avatar,
     });
     // Saved before the hand-over, so the new Bot is drawn as designed everywhere at once.
-    saveBotAvatarStyle(agent.id, avatar);
+    saveBotAvatarStyle(agent.avatarSeed, agent.avatarDesign ?? avatar);
     if (!managed && model && model !== catalogue?.default) {
       saveBotModel(agent.id, { model, effort: null });
     }

@@ -1,3 +1,4 @@
+import { parseStoredBotAvatarDesign } from "@openbot/shared/bot-avatar-design";
 import { declaredHarness } from "@openbot/shared/harnesses";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { capabilityRefusal } from "../admin/capabilities";
@@ -26,6 +27,11 @@ import {
   sameToken,
 } from "./callback-token";
 import { frameworkOf } from "./framework";
+import {
+  applyBotImageSettings,
+  botImageConfigurationOf,
+  botImageSettingsOf,
+} from "./image-settings";
 import { mayIsolate } from "./isolation";
 import { canManageAgent } from "./profile-policy";
 import type {
@@ -33,11 +39,6 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
-import {
-  applyBotImageSettings,
-  botImageConfigurationOf,
-  botImageSettingsOf,
-} from "./image-settings";
 import {
   applyVoiceSettings,
   voiceConfigurationOf,
@@ -214,6 +215,7 @@ const joinedProjection = {
   title: agentProfiles.title,
   roleDescription: agentProfiles.roleDescription,
   avatarSeed: agentProfiles.avatarSeed,
+  avatarDesign: agentProfiles.avatarDesign,
   visibility: agentProfiles.visibility,
   ownerUserId: agentProfiles.ownerUserId,
   packageId: deploymentPackages.id,
@@ -268,6 +270,7 @@ function mapProfile(
     title: row.title,
     roleDescription: row.roleDescription,
     avatarSeed: row.avatarSeed,
+    avatarDesign: parseStoredBotAvatarDesign(row.avatarDesign),
     visibility: row.visibility,
     ownerUserId: row.ownerUserId,
     // Fresh personal starters are editable defaults, even though the package seeded them.
@@ -669,6 +672,7 @@ export function createAgentProfileStore(
           title: input.title,
           roleDescription: input.roleDescription,
           avatarSeed: id,
+          avatarDesign: input.avatarDesign ?? null,
           visibility: input.visibility,
           isolated: input.isolated === true,
         });
@@ -822,6 +826,10 @@ export function createAgentProfileStore(
               ...(input.isolated === undefined
                 ? {}
                 : { isolated: input.isolated }),
+              // Absent leaves it alone; null clears to seed-derived default.
+              ...(input.avatarDesign === undefined
+                ? {}
+                : { avatarDesign: input.avatarDesign }),
               updatedAt,
             })
             .where(eq(agentProfiles.agentId, id));
@@ -881,6 +889,7 @@ export function createAgentProfileStore(
           title: source.title,
           roleDescription: source.roleDescription,
           avatarSeed: source.avatarSeed,
+          avatarDesign: source.avatarDesign ?? null,
           visibility: "private",
           isolated: source.isolated && mayKeepIsolated,
         });

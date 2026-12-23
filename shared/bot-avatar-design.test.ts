@@ -1,0 +1,150 @@
+import { describe, expect, test } from "bun:test";
+import {
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_EYEWEAR,
+  BOT_AVATAR_FINISHES,
+  BOT_AVATAR_SHAPES,
+  BOT_AVATAR_TOPPERS,
+  type BotAvatarDesign,
+  botAvatarDesignSchema,
+  DEFAULT_BOT_AVATAR_DESIGN,
+  normalizeBotAvatarFinish,
+  parseBotAvatarDesignInput,
+  parseStoredBotAvatarDesign,
+} from "./bot-avatar-design";
+
+describe("botAvatarDesignSchema", () => {
+  test("accepts the default design and every valid enum value", () => {
+    expect(botAvatarDesignSchema.parse(DEFAULT_BOT_AVATAR_DESIGN)).toEqual(
+      DEFAULT_BOT_AVATAR_DESIGN,
+    );
+
+    for (const shape of BOT_AVATAR_SHAPES) {
+      expect(
+        botAvatarDesignSchema.safeParse({
+          ...DEFAULT_BOT_AVATAR_DESIGN,
+          shape,
+        }).success,
+      ).toBe(true);
+    }
+    for (const color of BOT_AVATAR_COLORS) {
+      expect(
+        botAvatarDesignSchema.safeParse({
+          ...DEFAULT_BOT_AVATAR_DESIGN,
+          color,
+        }).success,
+      ).toBe(true);
+    }
+    for (const finish of BOT_AVATAR_FINISHES) {
+      expect(
+        botAvatarDesignSchema.safeParse({
+          ...DEFAULT_BOT_AVATAR_DESIGN,
+          finish,
+        }).success,
+      ).toBe(true);
+    }
+    for (const eyewear of BOT_AVATAR_EYEWEAR) {
+      expect(
+        botAvatarDesignSchema.safeParse({
+          ...DEFAULT_BOT_AVATAR_DESIGN,
+          eyewear,
+        }).success,
+      ).toBe(true);
+    }
+    for (const topper of BOT_AVATAR_TOPPERS) {
+      expect(
+        botAvatarDesignSchema.safeParse({
+          ...DEFAULT_BOT_AVATAR_DESIGN,
+          topper,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  test("rejects invalid shapes, colors, finishes, eyewear, toppers, missing fields, and extra keys", () => {
+    const cases: unknown[] = [
+      { ...DEFAULT_BOT_AVATAR_DESIGN, shape: "octagon" },
+      { ...DEFAULT_BOT_AVATAR_DESIGN, color: "neon-green" },
+      { ...DEFAULT_BOT_AVATAR_DESIGN, finish: "liquid-glass" },
+      { ...DEFAULT_BOT_AVATAR_DESIGN, eyewear: "monocle" },
+      { ...DEFAULT_BOT_AVATAR_DESIGN, topper: "santa-hat" },
+      { ...DEFAULT_BOT_AVATAR_DESIGN, extra: "forged" },
+      { shape: "circle", color: "sky" },
+      "circle",
+      42,
+      [],
+      null,
+    ];
+
+    for (const candidate of cases) {
+      expect(botAvatarDesignSchema.safeParse(candidate).success).toBe(false);
+    }
+  });
+});
+
+describe("parseBotAvatarDesignInput", () => {
+  test("distinguishes absent (undefined), explicit clear (null), valid object, and invalid input", () => {
+    expect(parseBotAvatarDesignInput(undefined)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(parseBotAvatarDesignInput(null)).toEqual({
+      ok: true,
+      value: null,
+    });
+
+    const valid: BotAvatarDesign = {
+      shape: "candle",
+      color: "bull",
+      finish: "flat",
+      eyewear: "dollar-glasses",
+      topper: "crown",
+    };
+    expect(parseBotAvatarDesignInput(valid)).toEqual({
+      ok: true,
+      value: valid,
+    });
+
+    const invalid = parseBotAvatarDesignInput({
+      ...valid,
+      shape: "not-a-shape",
+    });
+    expect(invalid.ok).toBe(false);
+  });
+});
+
+describe("parseStoredBotAvatarDesign", () => {
+  test("normalizes retired liquid-glass finish to matte-3d and drops corrupt entries", () => {
+    expect(normalizeBotAvatarFinish("flat")).toBe("flat");
+    expect(normalizeBotAvatarFinish("liquid-glass")).toBe("matte-3d");
+    expect(normalizeBotAvatarFinish(undefined)).toBe("matte-3d");
+
+    expect(
+      parseStoredBotAvatarDesign({
+        shape: "cloud",
+        color: "mint",
+        finish: "liquid-glass",
+        eyewear: "visor",
+        topper: "halo",
+      }),
+    ).toEqual({
+      shape: "cloud",
+      color: "mint",
+      finish: "matte-3d",
+      eyewear: "visor",
+      topper: "halo",
+    });
+
+    expect(
+      parseStoredBotAvatarDesign({
+        shape: "cloud",
+        color: "mint",
+        finish: "flat",
+        eyewear: "monocle",
+        topper: "halo",
+      }),
+    ).toBeNull();
+    expect(parseStoredBotAvatarDesign(null)).toBeNull();
+    expect(parseStoredBotAvatarDesign("bad")).toBeNull();
+  });
+});

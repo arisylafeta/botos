@@ -1,19 +1,29 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act, cleanup, render } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { BotAvatar } from "supabots-avatars";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import { BotWorkingStrip } from "@/components/channels/bot-working-strip";
+import { profileUpdateInput } from "@/lib/agents/form";
+import { updateAgentMutationOptions } from "@/lib/agents/mutations";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import { saveBackdrop } from "@/lib/settings/backdrop";
 import {
+  type BotAvatarDesign,
+  beginBotAvatarSave,
   getBotAvatarStyle,
   normalizeBotAvatarFinish,
+  resetBotAvatarStoreForTests,
+  syncBotAvatarsFromServer,
 } from "@/lib/settings/bot-avatars";
 import { settleReactWork } from "./settle-react-work";
 
 beforeAll(() => GlobalRegistrator.register());
 afterEach(() => {
   document.documentElement.classList.remove("dark");
+  window.localStorage.removeItem("botos.bot.avatars.v1");
+  resetBotAvatarStoreForTests();
   cleanup();
 });
 afterAll(async () => {
@@ -255,5 +265,331 @@ test("all 12 shapes and the new eyewear/toppers persist; unknown apparel is drop
     expect(getBotAvatarStyle("bogus")).toBeUndefined();
   } finally {
     window.localStorage.removeItem("botos.bot.avatars.v1");
+  }
+});
+
+test("server avatarDesign wins over stale localStorage and updates rendered BotOSAvatar", () => {
+  const staleLocal: BotAvatarDesign = {
+    shape: "dome",
+    color: "cream",
+    finish: "flat",
+    eyewear: "none",
+    topper: "none",
+  };
+  const authoritativeServer: BotAvatarDesign = {
+    shape: "star",
+    color: "bull",
+    finish: "matte-3d",
+    eyewear: "visor",
+    topper: "crown",
+  };
+
+  window.localStorage.setItem(
+    "botos.bot.avatars.v1",
+    JSON.stringify({ "bot-alpha": staleLocal }),
+  );
+  resetBotAvatarStoreForTests();
+  expect(getBotAvatarStyle("bot-alpha")).toEqual(staleLocal);
+
+  const view = render(<BotOSAvatar name="Alpha" seed="bot-alpha" size={48} />);
+  expect(view.container.querySelector('[data-layer="eyewear"]')).toBeNull();
+
+  act(() => {
+    syncBotAvatarsFromServer([
+      {
+        id: "bot-alpha",
+        avatarSeed: "bot-alpha",
+        avatarDesign: authoritativeServer,
+        canManage: true,
+      },
+    ]);
+  });
+
+  expect(getBotAvatarStyle("bot-alpha")).toEqual(authoritativeServer);
+  expect(
+    view.container.querySelector(
+      '[data-layer="eyewear"][data-eyewear="visor"]',
+    ),
+  ).not.toBeNull();
+  expect(
+    view.container.querySelector('[data-layer="topper"][data-topper="crown"]'),
+  ).not.toBeNull();
+});
+
+test("legacy localStorage customization migrates up to the server once for editable Bots with null server avatarDesign", () => {
+  const legacyDesign: BotAvatarDesign = {
+    shape: "candle",
+    color: "amber",
+    finish: "matte-3d",
+    eyewear: "shades",
+    topper: "beanie",
+  };
+  window.localStorage.setItem(
+    "botos.bot.avatars.v1",
+    JSON.stringify({
+      "editable-seed": legacyDesign,
+      "readonly-seed": legacyDesign,
+    }),
+  );
+  resetBotAvatarStoreForTests();
+
+  const migrated: Array<{ id: string; design: BotAvatarDesign }> = [];
+  const bots = [
+    {
+      id: "bot-editable",
+      avatarSeed: "editable-seed",
+      avatarDesign: null,
+      canManage: true,
+    },
+    {
+      id: "bot-readonly",
+      avatarSeed: "readonly-seed",
+      avatarDesign: null,
+      canManage: false,
+    },
+  ];
+
+  syncBotAvatarsFromServer(bots, (bot, design) => {
+    migrated.push({ id: bot.id, design });
+  });
+  // Calling again does not re-trigger migration for the same Bot.
+  syncBotAvatarsFromServer(bots, (bot, design) => {
+    migrated.push({ id: bot.id, design });
+  });
+
+  expect(migrated).toEqual([{ id: "bot-editable", design: legacyDesign }]);
+});
+
+test("beginBotAvatarSave protects optimistic edits from stale refetches until settled", () => {
+  const initial: BotAvatarDesign = {
+    shape: "squircle",
+    color: "sky",
+    finish: "flat",
+    eyewear: "none",
+    topper: "none",
+  };
+  const optimistic: BotAvatarDesign = {
+    shape: "clover",
+    color: "coral",
+    finish: "matte-3d",
+    eyewear: "round-glasses",
+    topper: "sprout",
+  };
+
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-1",
+      avatarSeed: "bot-1",
+      avatarDesign: initial,
+      canManage: true,
+    },
+  ]);
+  expect(getBotAvatarStyle("bot-1")).toEqual(initial);
+
+  const finish = beginBotAvatarSave("bot-1", optimistic);
+  expect(getBotAvatarStyle("bot-1")).toEqual(optimistic);
+
+  // Stale server refetch arriving while PATCH is in flight must not revert optimistic state
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-1",
+      avatarSeed: "bot-1",
+      avatarDesign: initial,
+      canManage: true,
+    },
+  ]);
+  expect(getBotAvatarStyle("bot-1")).toEqual(optimistic);
+
+  finish(optimistic);
+  expect(getBotAvatarStyle("bot-1")).toEqual(optimistic);
+});
+
+test("agentListQueryOptions hydrates server avatarDesign and triggers 1-time PATCH migration for legacy localStorage bots", async () => {
+  const originalFetch = globalThis.fetch;
+  const legacyDesign: BotAvatarDesign = {
+    shape: "hexagon",
+    color: "teal",
+    finish: "flat",
+    eyewear: "square-glasses",
+    topper: "antenna",
+  };
+  const serverDesign: BotAvatarDesign = {
+    shape: "star",
+    color: "violet",
+    finish: "matte-3d",
+    eyewear: "visor",
+    topper: "halo",
+  };
+
+  window.localStorage.setItem(
+    "botos.bot.avatars.v1",
+    JSON.stringify({
+      "bot-server": legacyDesign,
+      "bot-legacy": legacyDesign,
+    }),
+  );
+  resetBotAvatarStoreForTests();
+
+  const patchBodies: Array<{ url: string; body: Record<string, unknown> }> = [];
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body ?? "{}")) as Record<
+          string,
+          unknown
+        >;
+        patchBodies.push({ url, body });
+        return new Response(
+          JSON.stringify({
+            bot: {
+              id: "bot-legacy",
+              name: "Legacy Bot",
+              title: "",
+              roleDescription: "Helps out.",
+              avatarSeed: "bot-legacy",
+              avatarDesign: body.avatarDesign ?? null,
+              visibility: "private",
+              hidden: false,
+              pinned: false,
+              systemOwned: false,
+              endpoint: null,
+              hasAuth: false,
+              hasCallbackToken: false,
+              isolated: false,
+              canManage: true,
+              mine: true,
+              assignedToMe: false,
+              builtIn: true,
+              runsOnOpenBotModel: true,
+              keyFromOpenBot: true,
+              isolationActive: false,
+              isolationOffReason: null,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          bots: [
+            {
+              id: "bot-server",
+              name: "Server Bot",
+              title: "",
+              roleDescription: "Synced from Postgres.",
+              avatarSeed: "bot-server",
+              avatarDesign: serverDesign,
+              visibility: "private",
+              hidden: false,
+              pinned: false,
+              systemOwned: false,
+              endpoint: null,
+              hasAuth: false,
+              hasCallbackToken: false,
+              isolated: false,
+              canManage: true,
+              mine: true,
+              assignedToMe: false,
+              builtIn: true,
+              runsOnOpenBotModel: true,
+              keyFromOpenBot: true,
+              isolationActive: false,
+              isolationOffReason: null,
+            },
+            {
+              id: "bot-legacy",
+              name: "Legacy Bot",
+              title: "",
+              roleDescription: "Helps out.",
+              avatarSeed: "bot-legacy",
+              avatarDesign: null,
+              visibility: "private",
+              hidden: false,
+              pinned: false,
+              systemOwned: false,
+              endpoint: null,
+              hasAuth: false,
+              hasCallbackToken: false,
+              isolated: false,
+              canManage: true,
+              mine: true,
+              assignedToMe: false,
+              builtIn: true,
+              runsOnOpenBotModel: true,
+              keyFromOpenBot: true,
+              isolationActive: false,
+              isolationOffReason: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  try {
+    const qc = new QueryClient();
+    await qc.fetchQuery(agentListQueryOptions());
+
+    // Server design immediately wins over stale localStorage
+    expect(getBotAvatarStyle("bot-server")).toEqual(serverDesign);
+
+    // Legacy bot with null server design auto-syncs via PATCH once
+    await waitFor(() => expect(patchBodies).toHaveLength(1));
+    expect(patchBodies[0]?.url).toContain("/bots/bot-legacy");
+    expect(patchBodies[0]?.body.avatarDesign).toEqual(legacyDesign);
+    expect(getBotAvatarStyle("bot-legacy")).toEqual(legacyDesign);
+
+    // Explicit save via updateAgentMutationOptions sends PATCH with updated avatarDesign
+    const savedDesign: BotAvatarDesign = {
+      shape: "candle",
+      color: "bull",
+      finish: "flat",
+      eyewear: "dollar-glasses",
+      topper: "crown",
+    };
+    const mutationOpts = updateAgentMutationOptions(qc);
+    const updatedBot = await mutationOpts.mutationFn?.(
+      {
+        agentId: "bot-legacy",
+        input: profileUpdateInput(
+          {
+            id: "bot-legacy",
+            name: "Legacy Bot",
+            title: "",
+            roleDescription: "Helps out.",
+            avatarSeed: "bot-legacy",
+            avatarDesign: legacyDesign,
+            visibility: "private",
+            hidden: false,
+            pinned: false,
+            systemOwned: false,
+            endpoint: null,
+            hasAuth: false,
+            hasCallbackToken: false,
+            isolated: false,
+            canManage: true,
+            mine: true,
+            assignedToMe: false,
+            builtIn: true,
+            runsOnOpenBotModel: true,
+            keyFromOpenBot: true,
+            isolationActive: false,
+            isolationOffReason: null,
+          },
+          { avatarDesign: savedDesign },
+        ),
+      },
+      {} as never,
+    );
+    expect(patchBodies).toHaveLength(2);
+    expect(patchBodies[1]?.body.avatarDesign).toEqual(savedDesign);
+    expect(updatedBot?.avatarDesign).toEqual(savedDesign);
+    expect(getBotAvatarStyle("bot-legacy")).toEqual(savedDesign);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

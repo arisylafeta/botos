@@ -4,6 +4,7 @@ import {
   getBotHandoff,
   listBots,
   testBotConnection,
+  updateBot,
 } from "@/lib/api/generated/bots/bots";
 import type {
   Bot,
@@ -13,6 +14,11 @@ import type {
 } from "@/lib/api/generated/model";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { ClientError } from "@/lib/client";
+import {
+  type BotAvatarDesign,
+  syncBotAvatarsFromServer,
+} from "@/lib/settings/bot-avatars";
+import { profileUpdateInput } from "./form";
 
 export type AgentVisibility = BotVisibility;
 
@@ -67,6 +73,24 @@ export type HandoffGrants = BotHandoff;
  * roster, so this reads to the end. A server that hands back the cursor it was given is a server
  * that would never end the list, so a repeated cursor ends it too.
  */
+function migrateLegacyBotAvatar(
+  bot: AgentProfile,
+  avatarDesign: BotAvatarDesign,
+): void {
+  void updateBot(
+    organizationId(),
+    bot.id,
+    profileUpdateInput(bot, { avatarDesign }),
+    { "Idempotency-Key": idempotencyKey() },
+  )
+    .then((response) => {
+      syncBotAvatarsFromServer([response.bot]);
+    })
+    .catch(() => {
+      // Best-effort 1-time migration from browser storage; leave boot cache intact on error.
+    });
+}
+
 async function everyBot(
   hidden: boolean,
   scope: ListBotsScope,
@@ -89,6 +113,7 @@ async function everyBot(
     if (cursor) seen.add(cursor);
     cursor = page.nextCursor ?? undefined;
   } while (cursor && !seen.has(cursor));
+  syncBotAvatarsFromServer(bots, migrateLegacyBotAvatar);
   return bots;
 }
 
@@ -109,12 +134,13 @@ export function agentListQueryOptions(
 export function agentQueryOptions(agentId: string) {
   return queryOptions({
     queryKey: agentKeys.detail(agentId),
-    queryFn: async (): Promise<AgentProfile> =>
-      (
-        await getBot(organizationId(), agentId, {
-          fallback: "Couldn't load this Bot.",
-        })
-      ).bot,
+    queryFn: async (): Promise<AgentProfile> => {
+      const { bot } = await getBot(organizationId(), agentId, {
+        fallback: "Couldn't load this Bot.",
+      });
+      syncBotAvatarsFromServer([bot], migrateLegacyBotAvatar);
+      return bot;
+    },
   });
 }
 

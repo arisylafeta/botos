@@ -66,6 +66,7 @@ import { setRoutineEnabledMutationOptions } from "@/lib/routines/mutations";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import {
   type BotAvatarDesign,
+  beginBotAvatarSave,
   saveBotAvatarStyle,
   useBotAvatarStyle,
 } from "@/lib/settings/bot-avatars";
@@ -181,17 +182,37 @@ export function AgentProfile({
 
 /** The Bot's face, name and subtitle. The face opens the avatar designer. */
 function Hero({ profile }: { profile: Bot }) {
+  const updateAvatar = useMutation(updateAgentMutationOptions(queryClient));
   const saved = useBotAvatarStyle(profile.avatarSeed);
   const derived = useMemo(
     () => avatarFromSeed(profile.avatarSeed),
     [profile.avatarSeed],
   );
-  const design: BotAvatarDesign = saved ?? {
-    shape: derived.shape as BotAvatarDesign["shape"],
-    color: derived.color as BotAvatarDesign["color"],
-    finish: "flat",
-    eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
-    topper: derived.topper as BotAvatarDesign["topper"],
+  const design: BotAvatarDesign = saved ??
+    profile.avatarDesign ?? {
+      shape: derived.shape as BotAvatarDesign["shape"],
+      color: derived.color as BotAvatarDesign["color"],
+      finish: "flat",
+      eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
+      topper: derived.topper as BotAvatarDesign["topper"],
+    };
+
+  const handleAvatarChange = (next: BotAvatarDesign) => {
+    if (!profile.canManage) {
+      saveBotAvatarStyle(profile.avatarSeed, next);
+      return;
+    }
+    const finish = beginBotAvatarSave([profile.avatarSeed, profile.id], next);
+    updateAvatar.mutate(
+      {
+        agentId: profile.id,
+        input: profileUpdateInput(profile, { avatarDesign: next }),
+      },
+      {
+        onSuccess: (updated) => finish(updated.avatarDesign),
+        onError: () => finish(),
+      },
+    );
   };
 
   return (
@@ -226,7 +247,7 @@ function Hero({ profile }: { profile: Bot }) {
           sideOffset={10}
         >
           <BotAvatarDesigner
-            onChange={(next) => saveBotAvatarStyle(profile.avatarSeed, next)}
+            onChange={handleAvatarChange}
             title={
               <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
                 Avatar

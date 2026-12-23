@@ -14,4 +14,10 @@ export interface CreateConversationRequest {
   botIds: string[];
   /** True for a group conversation: two or more Bots answering in the order given, on one transcript. */
   group?: boolean;
+  /**
+   * Optional name for a group conversation, on one line and at most 60 characters as a person counts them.
+   * @maxLength 2000
+   * @nullable
+   */
+  title?: string | null;
 }

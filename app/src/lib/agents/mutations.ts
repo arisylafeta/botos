@@ -16,6 +16,7 @@ import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { botAgentKeys } from "@/lib/bot-agents/queries";
 import { channelKeys } from "@/lib/channels/queries";
 import { grantPlugin, revokePlugin } from "@/lib/plugins/mutations";
+import { syncBotAvatarsFromServer } from "@/lib/settings/bot-avatars";
 import { type AgentProfile, agentKeys } from "./queries";
 
 /**
@@ -40,12 +41,13 @@ function invalidateAgents(queryClient: QueryClient) {
 
 export function createAgentMutationOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationFn: async (input: AgentInput): Promise<AgentProfile> =>
-      (
-        await createBot(organizationId(), input, once(), {
-          fallback: FALLBACK,
-        })
-      ).bot,
+    mutationFn: async (input: AgentInput): Promise<AgentProfile> => {
+      const { bot } = await createBot(organizationId(), input, once(), {
+        fallback: FALLBACK,
+      });
+      syncBotAvatarsFromServer([bot]);
+      return bot;
+    },
     onSuccess: () => invalidateAgents(queryClient),
   });
 }
@@ -55,16 +57,17 @@ export function updateAgentMutationOptions(queryClient: QueryClient) {
     mutationFn: async (variables: {
       agentId: string;
       input: AgentInput;
-    }): Promise<AgentProfile> =>
-      (
-        await updateBot(
-          organizationId(),
-          variables.agentId,
-          variables.input,
-          once(),
-          { fallback: FALLBACK },
-        )
-      ).bot,
+    }): Promise<AgentProfile> => {
+      const { bot } = await updateBot(
+        organizationId(),
+        variables.agentId,
+        variables.input,
+        once(),
+        { fallback: FALLBACK },
+      );
+      syncBotAvatarsFromServer([bot]);
+      return bot;
+    },
     // A conversation is called by its Bot's name, so a rename shows in the sidebar and the header.
     onSuccess: () =>
       Promise.all([

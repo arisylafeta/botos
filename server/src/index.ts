@@ -35,7 +35,7 @@ import {
   CoworkerUnavailableError,
   createActorAgentResolver,
 } from "./agents/agent-resolver";
-import { createBotAvatarSeedResolver } from "./agents/avatar-png";
+import { createBotAvatarResolver } from "./agents/avatar-png";
 import {
   mintRunAssertion,
   type RunAssertion,
@@ -4073,7 +4073,7 @@ const app = createApp(
       auditStore: bootAuditStore,
     },
     botAvatar: {
-      resolveAvatarSeed: createBotAvatarSeedResolver(database),
+      resolveAvatar: createBotAvatarResolver(database),
     },
     webProviderOAuth,
     webPush: {

@@ -184,6 +184,12 @@ export const ListConversationsResponse = zod.object({
           .string()
           .nullable()
           .describe("The last thing said in it."),
+        lastMessagePreview: zod
+          .string()
+          .nullish()
+          .describe(
+            "Plain-text single-line preview of the latest message in the conversation (truncated to ~140 characters). Null when no message exists.",
+          ),
         lastMessageBotId: zod
           .string()
           .nullable()
@@ -285,6 +291,7 @@ export const createConversationBodyBotIdsItemRegExp = new RegExp("\\S");
 export const createConversationBodyBotIdsMax = 20;
 
 export const createConversationBodyGroupDefault = false;
+export const createConversationBodyTitleMax = 2000;
 
 export const CreateConversationBody = zod.object({
   botIds: zod
@@ -303,6 +310,13 @@ export const CreateConversationBody = zod.object({
     .default(createConversationBodyGroupDefault)
     .describe(
       "True for a group conversation: two or more Bots answering in the order given, on one transcript.",
+    ),
+  title: zod
+    .string()
+    .max(createConversationBodyTitleMax)
+    .nullish()
+    .describe(
+      "Optional name for a group conversation, on one line and at most 60 characters as a person counts them.",
     ),
 });
 

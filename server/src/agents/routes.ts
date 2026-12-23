@@ -1,3 +1,4 @@
+import { parseBotAvatarDesignInput } from "@openbot/shared/bot-avatar-design";
 import { declaredHarness } from "@openbot/shared/harnesses";
 import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
@@ -47,6 +48,7 @@ type AgentInputObject = {
   voice?: unknown;
   imageProvider?: unknown;
   imageModel?: unknown;
+  avatarDesign?: unknown;
 };
 
 /**
@@ -184,6 +186,10 @@ export function parseAgentInput(
   const imageSettings = parseBotImageSettings(input);
   if (!imageSettings.ok) return imageSettings;
 
+  // Optional custom avatar design, persisted centrally so every device renders the same Bot.
+  const avatarDesign = parseBotAvatarDesignInput(input.avatarDesign);
+  if (!avatarDesign.ok) return avatarDesign;
+
   return {
     ok: true,
     value: {
@@ -198,6 +204,9 @@ export function parseAgentInput(
       ...(harness === undefined ? {} : { harness }),
       ...voiceSettings.value,
       ...imageSettings.value,
+      ...(avatarDesign.value === undefined
+        ? {}
+        : { avatarDesign: avatarDesign.value }),
     },
   };
 }
@@ -1039,6 +1048,7 @@ function agentDto(actor: AgentActor, agent: AgentProfile) {
     title: agent.title,
     roleDescription: agent.roleDescription,
     avatarSeed: agent.avatarSeed,
+    avatarDesign: agent.avatarDesign ?? null,
     visibility: agent.visibility,
     hidden: agent.hidden,
     pinned: agent.pinned,
