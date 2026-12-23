@@ -89,40 +89,55 @@ export function BackgroundEventRow({
   const detailId = useId();
   const Icon = event.kind === "follow-up" ? IconClock : IconRepeat;
 
+  const prefixLabel = event.kind === "follow-up" ? "Follow-up" : "Scheduled";
+
   return (
     <div
-      className={cn("flex w-full flex-col items-center py-0.5", className)}
+      className={cn("flex w-full flex-col py-1", className)}
       data-background-event={event.kind}
       data-open={open || undefined}
       data-slot="background-event-row"
     >
-      <button
-        aria-controls={detailId}
-        aria-expanded={open}
-        className="inline-flex max-w-[min(100%,34rem)] cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] text-muted-foreground/80 outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-9"
-        onClick={() => setOpen((prev) => !prev)}
-        type="button"
-      >
-        <Icon
+      <div className="flex w-full items-center gap-3">
+        <span
           aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground/70"
-          stroke={1.75}
+          className="h-px flex-1 bg-gradient-to-r from-transparent to-border/60 dark:to-white/12"
         />
-        <span className="truncate">{event.summary}</span>
-        <IconChevronRight
+        <button
+          aria-controls={detailId}
+          aria-expanded={open}
+          className="inline-flex max-w-[min(82%,34rem)] cursor-pointer items-center gap-1.5 rounded-full px-2 py-1 text-[12px] text-muted-foreground/85 outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-9"
+          onClick={() => setOpen((prev) => !prev)}
+          type="button"
+        >
+          <Icon
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground/70"
+            stroke={1.75}
+          />
+          <span className="truncate">
+            <span className="text-muted-foreground/70">{prefixLabel} · </span>
+            {event.summary}
+          </span>
+          <IconChevronRight
+            aria-hidden
+            className={cn(
+              "size-3 shrink-0 text-muted-foreground/60 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              open && "rotate-90",
+            )}
+            stroke={2}
+          />
+        </button>
+        <span
           aria-hidden
-          className={cn(
-            "size-3 shrink-0 text-muted-foreground/60 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
-          stroke={2}
+          className="h-px flex-1 bg-gradient-to-l from-transparent to-border/60 dark:to-white/12"
         />
-      </button>
+      </div>
 
       <div
         aria-hidden={!open || undefined}
         className={cn(
-          "grid w-full max-w-[min(100%,36rem)] transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          "grid w-full transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
         id={detailId}
@@ -130,7 +145,7 @@ export function BackgroundEventRow({
       >
         <div className="overflow-hidden">
           <div
-            className="liquid-inset mt-1.5 mb-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] px-3.5 py-2.5 text-left text-muted-foreground text-xs leading-relaxed select-text"
+            className="liquid-inset mt-2 mb-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] px-3.5 py-2.5 text-left text-muted-foreground text-xs leading-relaxed select-text"
             data-slot="background-event-detail"
           >
             {event.detail}
