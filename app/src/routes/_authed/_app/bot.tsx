@@ -31,7 +31,7 @@ import { InlineNotice } from "@/components/channels/inline-notice";
 import { LastBotChatRedirect } from "@/components/channels/last-bot-chat-redirect";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { SecondaryGlassButton } from "@/components/liquid";
+import { GlassIconButton, SecondaryGlassButton } from "@/components/liquid";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { StarPrompt } from "@/components/star-prompt/star-prompt";
 import { Button } from "@/components/ui/button";
@@ -400,6 +400,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                     } else {
                       const first = pinnedArtifacts[0];
                       if (first) void openArtifact(first.id);
+                      else void showComputer(true, "browser");
                     }
                   }}
                   size="sm"
@@ -411,7 +412,26 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                   />
                   <span>{pinnedArtifacts.length}</span>
                 </SecondaryGlassButton>
-              ) : null}
+              ) : (
+                <GlassIconButton
+                  aria-label={
+                    isArtifactPaneOpen
+                      ? "Close Artifact Pane"
+                      : "Open Artifact Pane"
+                  }
+                  aria-pressed={isArtifactPaneOpen}
+                  icon={
+                    <IconLayoutSidebarRight className="size-4" stroke={1.75} />
+                  }
+                  onClick={() => {
+                    if (isArtifactPaneOpen) {
+                      void closePane();
+                    } else {
+                      void showComputer(true, "browser");
+                    }
+                  }}
+                />
+              )}
               <ComputerChatControls
                 computerId={agentId}
                 noComputers={noComputers}

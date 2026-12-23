@@ -1,4 +1,4 @@
-import { IconLayoutSidebarRight, IconUpload } from "@tabler/icons-react";
+import { IconLayoutSidebarRight } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -29,7 +29,6 @@ import {
 } from "@/components/liquid";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { TaskDetails } from "@/components/tasks/task-details";
-import { toast } from "@/components/ui/toast";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
@@ -313,50 +312,52 @@ function RouteComponent() {
         }
         pillPressed={isSettingsOpen}
         actions={
-          <>
-            {pinnedArtifacts.length > 0 ? (
-              <SecondaryGlassButton
-                aria-label={
-                  isArtifactPaneOpen
-                    ? "Close Artifact Pane"
-                    : `Open Artifact Pane (${pinnedArtifacts.length})`
-                }
-                aria-pressed={isArtifactPaneOpen}
-                className="h-8 gap-1.5 px-2.5 text-xs tabular-nums"
-                onClick={() => {
-                  if (isArtifactPaneOpen) {
-                    void show(null);
-                  } else {
-                    const first = pinnedArtifacts[0];
-                    if (first) void openArtifact(first.id);
-                  }
-                }}
-                size="sm"
-              >
-                <IconLayoutSidebarRight
-                  aria-hidden="true"
-                  className="size-3.5"
-                  stroke={1.75}
-                />
-                <span>{pinnedArtifacts.length}</span>
-              </SecondaryGlassButton>
-            ) : null}
-            <GlassIconButton
-              aria-label="Share conversation"
-              icon={<IconUpload className="size-4" stroke={1.75} />}
+          pinnedArtifacts.length > 0 ? (
+            <SecondaryGlassButton
+              aria-label={
+                isArtifactPaneOpen
+                  ? "Close Artifact Pane"
+                  : `Open Artifact Pane (${pinnedArtifacts.length})`
+              }
+              aria-pressed={isArtifactPaneOpen}
+              className="h-8 gap-1.5 px-2.5 text-xs tabular-nums"
               onClick={() => {
-                const url = window.location.href;
-                if (navigator.clipboard?.writeText) {
-                  void navigator.clipboard.writeText(url).then(() => {
-                    toast.add({
-                      title: "Link copied",
-                      type: "success",
-                    });
-                  });
+                if (isArtifactPaneOpen) {
+                  void show(null);
+                } else {
+                  const first = pinnedArtifacts[0];
+                  if (first) void openArtifact(first.id);
+                  else void show("browser");
+                }
+              }}
+              size="sm"
+            >
+              <IconLayoutSidebarRight
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+              <span>{pinnedArtifacts.length}</span>
+            </SecondaryGlassButton>
+          ) : (
+            <GlassIconButton
+              aria-label={
+                isArtifactPaneOpen
+                  ? "Close Artifact Pane"
+                  : "Open Artifact Pane"
+              }
+              aria-pressed={isArtifactPaneOpen}
+              disabled={agentId === undefined}
+              icon={<IconLayoutSidebarRight className="size-4" stroke={1.75} />}
+              onClick={() => {
+                if (isArtifactPaneOpen) {
+                  void show(null);
+                } else {
+                  void show("browser");
                 }
               }}
             />
-          </>
+          )
         }
       >
         {/* Keyed on the displayed name so cold channel loads animate the resolved name, not the id. */}
