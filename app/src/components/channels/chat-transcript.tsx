@@ -130,6 +130,7 @@ import { VOICE_CHAT_ACTIVITY, type VoiceChatEntry } from "@/lib/voice/archive";
 import { AppAccessCard } from "./app-access-card";
 import {
   AttachmentLightbox,
+  ImageAttachmentBubble,
   LightboxPicture,
   unavailableSentence,
   useDocumentIsGone,
@@ -1284,14 +1285,12 @@ function SentAttachmentTile({ attachment }: { attachment: SentAttachment }) {
   }
 
   return (
-    <AttachmentLightbox filename={filename} url={address}>
-      <img
-        alt={filename ? `Attachment: ${filename}` : "Attachment"}
-        className="size-32 rounded-card object-cover"
-        onError={() => setFailedToLoad(true)}
-        src={address}
-      />
-    </AttachmentLightbox>
+    <ImageAttachmentBubble
+      alt={filename ? `Attachment: ${filename}` : "Attachment"}
+      filename={filename}
+      onError={() => setFailedToLoad(true)}
+      url={address}
+    />
   );
 }
 

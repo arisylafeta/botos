@@ -311,9 +311,19 @@ function GroupLine({
               </BubbleContent>
             </Bubble>
           ) : null}
-          {message.files?.map((file) => (
-            <SentFileCard file={file} key={file.attachmentId} />
-          ))}
+          {message.files && message.files.length > 0 ? (
+            <div
+              className={cn(
+                "flex flex-wrap gap-2",
+                mine ? "justify-end self-end" : "justify-start",
+              )}
+              data-slot="message-attachments"
+            >
+              {message.files.map((file) => (
+                <SentFileCard compact file={file} key={file.attachmentId} />
+              ))}
+            </div>
+          ) : null}
         </MessageContent>
       </MessageRow>
     );
