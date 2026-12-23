@@ -101,7 +101,10 @@ export function providerOAuthStatusQueryOptions() {
         });
         return (await response.json()) as WebOAuthStatusResponse;
       } catch (error) {
-        if (error instanceof ClientError && error.status === 404) {
+        if (
+          error instanceof ClientError &&
+          (error.status === 404 || error.status === 403)
+        ) {
           return null;
         }
         throw error;
@@ -204,25 +207,113 @@ export function disconnectProviderOAuthMutationOptions(
 }
 
 /**
- * Opens a centered 540x680 OAuth popup window. Falls back to top-level navigation if the
- * browser blocks popups.
+ * M3: Validates that an OAuth authorization URL uses strictly `https:` with no embedded
+ * credentials, blocking `javascript:`, `data:`, `http:`, or malformed URLs before navigation.
  */
-export function openCenteredOAuthPopup(
-  url: string,
-  width = 540,
-  height = 680,
-): Window | null {
-  if (typeof window === "undefined") return null;
+export function isSafeHttpsUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return (
+      parsed.protocol === "https:" &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function centeredPopupFeatures(width: number, height: number): string {
   const screenX = window.screenX ?? window.screenLeft ?? 0;
   const screenY = window.screenY ?? window.screenTop ?? 0;
   const outerWidth = window.outerWidth || window.innerWidth || 1024;
   const outerHeight = window.outerHeight || window.innerHeight || 768;
   const left = Math.max(0, Math.round(screenX + (outerWidth - width) / 2));
   const top = Math.max(0, Math.round(screenY + (outerHeight - height) / 2));
-  const features = `width=${width},height=${height},left=${left},top=${top},popup=yes,resizable=yes,scrollbars=yes`;
-  const popup = window.open(url, "supabots-provider-oauth", features);
-  if (!popup) {
+  return `width=${width},height=${height},left=${left},top=${top},popup=yes,resizable=yes,scrollbars=yes`;
+}
+
+/**
+ * M7: Synchronously claims a blank centered OAuth popup inside a click handler BEFORE any
+ * `await`, so Safari/Chrome popup blockers preserve the user gesture.
+ */
+export function claimCenteredOAuthPopup(
+  width = 540,
+  height = 680,
+): Window | null {
+  if (typeof window === "undefined") return null;
+  const popup = window.open(
+    "about:blank",
+    "supabots-provider-oauth",
+    centeredPopupFeatures(width, height),
+  );
+  if (!popup) return null;
+  try {
+    popup.focus();
+  } catch {
+    // Ignore focus restrictions.
+  }
+  return popup;
+}
+
+/**
+ * M3 + M7: Navigates a previously claimed popup to a validated HTTPS authorization URL.
+ * Falls back to `window.location.assign` ONLY when `fallbackRedirect` is explicitly true
+ * (redirect flows); manual-code flows MUST pass `fallbackRedirect: false` so the user never
+ * loses the session ID and code paste box.
+ */
+export function navigateClaimedPopup(
+  popup: Window | null,
+  url: string,
+  options: { fallbackRedirect?: boolean } = {},
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (!isSafeHttpsUrl(url)) {
+    try {
+      popup?.close();
+    } catch {
+      // Ignore close errors.
+    }
+    return false;
+  }
+  if (popup && !popup.closed) {
+    try {
+      popup.location.href = url;
+      popup.focus();
+      return true;
+    } catch {
+      // Fall through to blocked-popup handling.
+    }
+  }
+  if (options.fallbackRedirect) {
     window.location.assign(url);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Opens a centered 540x680 OAuth popup window for a validated HTTPS URL.
+ * Falls back to top-level navigation only when `options.fallbackRedirect !== false`.
+ */
+export function openCenteredOAuthPopup(
+  url: string,
+  width = 540,
+  height = 680,
+  options: { fallbackRedirect?: boolean } = { fallbackRedirect: true },
+): Window | null {
+  if (typeof window === "undefined") return null;
+  if (!isSafeHttpsUrl(url)) return null;
+  const popup = window.open(
+    url,
+    "supabots-provider-oauth",
+    centeredPopupFeatures(width, height),
+  );
+  if (!popup) {
+    if (options.fallbackRedirect !== false) {
+      window.location.assign(url);
+    }
     return null;
   }
   try {

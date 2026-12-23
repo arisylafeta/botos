@@ -11,15 +11,17 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { PrimaryButton } from "@/components/liquid";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { PiProviderSpec } from "@/lib/ai-connection/pi-providers";
 import {
   cancelProviderOAuthSession,
+  claimCenteredOAuthPopup,
   disconnectProviderOAuthMutationOptions,
   invalidateProviderOAuthQueries,
-  openCenteredOAuthPopup,
+  isSafeHttpsUrl,
+  navigateClaimedPopup,
   pollProviderOAuthSession,
   type RelaySessionSnapshot,
   startProviderOAuth,
@@ -29,6 +31,8 @@ import {
   type WebOAuthProviderStatus,
   type WebOAuthStatusResponse,
 } from "@/lib/ai-connection/web-oauth";
+import { ClientError } from "@/lib/client";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
 export const CORE_OAUTH_PROVIDER_MAP: Partial<
@@ -103,9 +107,12 @@ export function ProviderOAuthPanel({
     email?: string;
   } | null>(null);
   const activeSessionIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       const pendingId = activeSessionIdRef.current;
       activeSessionIdRef.current = null;
       if (pendingId) {
@@ -165,8 +172,21 @@ export function ProviderOAuthPanel({
           setBusy(false);
           setError(next.error ?? "OAuth sign-in did not complete.");
         }
-      } catch {
-        // Keep polling across transient hiccups.
+      } catch (err) {
+        if (cancelled) return;
+        // M6: Treat 404/410 as terminal session expiry instead of polling forever.
+        if (
+          err instanceof ClientError &&
+          (err.status === 404 || err.status === 410)
+        ) {
+          cancelled = true;
+          clearInterval(timer);
+          activeSessionIdRef.current = null;
+          setRelaySession(null);
+          setWaiting(false);
+          setBusy(false);
+          setError("Sign-in expired. Please try again.");
+        }
       }
     }, 2_000);
 
@@ -181,16 +201,52 @@ export function ProviderOAuthPanel({
     if (busy) return;
     setError(null);
     setBusy(true);
+    // M7: Claim the popup synchronously inside the click handler before awaiting `/start`
+    // for popup-based flows (redirect & manual-code). Device-code (`github-copilot`) shows
+    // the one-time code first with a clickable link, so no blank popup is opened up front.
+    const shouldClaimPopup = providerId !== "github-copilot";
+    const claimedPopup = shouldClaimPopup
+      ? claimCenteredOAuthPopup(540, 680)
+      : null;
     try {
       const started = await startProviderOAuth(providerId, {
         ...(providerId === "github-copilot" && enterpriseDomain.trim()
           ? { enterpriseDomain: enterpriseDomain.trim() }
           : {}),
       });
+      // M5: If unmounted while `/start` was in flight, clean up the popup and cancel any
+      // server-side relay session immediately so ports/sessions never leak.
+      if (!mountedRef.current) {
+        try {
+          claimedPopup?.close();
+        } catch {
+          // Ignore close errors.
+        }
+        if (started.flow !== "redirect") {
+          void cancelProviderOAuthSession(started.sessionId).catch(() => {});
+        }
+        return;
+      }
+      if (!isSafeHttpsUrl(started.authorizationUrl)) {
+        try {
+          claimedPopup?.close();
+        } catch {
+          // Ignore close errors.
+        }
+        if (started.flow !== "redirect") {
+          void cancelProviderOAuthSession(started.sessionId).catch(() => {});
+        }
+        setBusy(false);
+        setWaiting(false);
+        setError("OAuth provider returned an unsafe sign-in URL.");
+        return;
+      }
       if (started.flow === "redirect") {
         setWaiting(true);
         setBusy(false);
-        openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
+        navigateClaimedPopup(claimedPopup, started.authorizationUrl, {
+          fallbackRedirect: true,
+        });
       } else {
         activeSessionIdRef.current = started.sessionId;
         setRelaySession({
@@ -208,10 +264,27 @@ export function ProviderOAuthPanel({
         setWaiting(true);
         setBusy(false);
         if (started.flow === "manual-code") {
-          openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
+          // M7: Never navigate the main app tab away on manual-code flows — if the popup
+          // was blocked, the user clicks the `<a target="_blank">` button below while keeping
+          // the session ID and paste box intact.
+          navigateClaimedPopup(claimedPopup, started.authorizationUrl, {
+            fallbackRedirect: false,
+          });
+        } else {
+          try {
+            claimedPopup?.close();
+          } catch {
+            // Ignore close errors.
+          }
         }
       }
     } catch (err) {
+      try {
+        claimedPopup?.close();
+      } catch {
+        // Ignore close errors.
+      }
+      if (!mountedRef.current) return;
       setBusy(false);
       setWaiting(false);
       setError(
@@ -360,22 +433,17 @@ export function ProviderOAuthPanel({
             </div>
           ) : null}
 
-          {relaySession.authorizationUrl ? (
+          {relaySession.authorizationUrl &&
+          isSafeHttpsUrl(relaySession.authorizationUrl) ? (
             <div>
-              <Button
-                className="rounded-full"
-                onClick={() => {
-                  if (relaySession.authorizationUrl) {
-                    openCenteredOAuthPopup(
-                      relaySession.authorizationUrl,
-                      540,
-                      680,
-                    );
-                  }
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
+              <a
+                className={cn(
+                  buttonVariants({ size: "sm", variant: "outline" }),
+                  "rounded-full",
+                )}
+                href={relaySession.authorizationUrl}
+                rel="noopener noreferrer"
+                target="_blank"
               >
                 Open sign-in page
                 <IconExternalLink
@@ -383,7 +451,7 @@ export function ProviderOAuthPanel({
                   className="size-3.5"
                   stroke={1.75}
                 />
-              </Button>
+              </a>
             </div>
           ) : null}
 

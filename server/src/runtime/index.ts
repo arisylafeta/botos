@@ -1,5 +1,7 @@
 import {
+  createGoogleOAuthStreamFn,
   isGoogleOAuthBearerModel,
+  type ResolveFreshGoogleOAuthHeaderFn,
   streamGoogleOAuth,
 } from "./google-oauth-stream";
 import {
@@ -37,11 +39,13 @@ export type {
   PiToolExecutionContext,
   ResolvedPiRuntimeConfig,
   ResolvedWebOAuthProviderToken,
+  ResolveFreshGoogleOAuthHeaderFn,
   ResolveOAuthApiKeyFn,
   ResolveWebOAuthTokenFn,
   WebOAuthRuntimeProviderId,
 };
 export {
+  createGoogleOAuthStreamFn,
   defaultPiModelFor,
   isGoogleOAuthBearerModel,
   normalizePiProvider,

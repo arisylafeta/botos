@@ -23,6 +23,9 @@ import {
   PROVIDER_OAUTH_BROADCAST_CHANNEL,
   PROVIDER_OAUTH_COMPLETE_MESSAGE_TYPE,
   pkceChallengeS256,
+  validateEnterpriseDomain,
+  validateHttpsAuthorizationUrl,
+  WebProviderOAuthError,
   type WebProviderOAuthVault,
 } from "../src/provider-oauth-web";
 
@@ -244,8 +247,11 @@ describe("Web-native Model Provider OAuth — Google Gemini", () => {
       ).status,
     ).toBe(401);
 
-    // Non-admin user
+    // Non-admin user (M1: status endpoint MUST also require admin!)
     h.setActor({ id: "user-1", email: "user@example.com", role: "user" });
+    expect((await h.app.request("/api/providers/oauth/status")).status).toBe(
+      403,
+    );
     expect(
       (
         await h.app.request("/api/providers/oauth/google/start", {
@@ -358,6 +364,11 @@ describe("Web-native Model Provider OAuth — Google Gemini", () => {
     expect(html).toContain(PROVIDER_OAUTH_COMPLETE_MESSAGE_TYPE);
     expect(html).toContain(PROVIDER_OAUTH_BROADCAST_CHANNEL);
     expect(html).toContain("window.close()");
+    // M7: Callback HTML must always attempt window.close() unconditionally before any redirect fallback.
+    const closeIdx = html.indexOf("window.close()");
+    const redirectIdx = html.indexOf("window.location.replace");
+    expect(closeIdx).toBeGreaterThan(-1);
+    expect(redirectIdx).toBeGreaterThan(closeIdx);
     expect(html).toContain("https://bots.example.com/settings/models");
     expect(html).toContain("ari@supabots.dev");
     // Secrets must NEVER appear in callback HTML
@@ -820,13 +831,28 @@ describe("Pi OAuth Relay Pipe — GitHub Copilot, OpenAI Codex, Anthropic", () =
     h.service.dispose();
   });
 
-  test("caps concurrent active relay sessions at 10 (returns 429 on 11th)", async () => {
-    const hangingProvider: OAuthProviderInterface = {
+  test("M5: cancels and drains stale waiting session for the same provider before starting a new login", async () => {
+    const lifecycle: string[] = [];
+    let attempt = 0;
+
+    const fakeAnthropic: OAuthProviderInterface = {
       id: "anthropic",
       name: "Anthropic",
+      usesCallbackServer: true,
       async login(callbacks) {
-        callbacks.onAuth({ url: "https://claude.ai/oauth/authorize" });
-        await callbacks.onManualCodeInput!();
+        attempt += 1;
+        const myAttempt = attempt;
+        lifecycle.push(`start:${myAttempt}`);
+        callbacks.onAuth({
+          url: `https://claude.ai/oauth/authorize?attempt=${myAttempt}`,
+        });
+        try {
+          await callbacks.onManualCodeInput!();
+        } finally {
+          // Simulate releasing fixed callback server port 53692 asynchronously
+          await new Promise((r) => setTimeout(r, 15));
+          lifecycle.push(`cleanup:${myAttempt}`);
+        }
         return { refresh: "r", access: "a", expires: Date.now() + 3600_000 };
       },
       async refreshToken(c) {
@@ -836,25 +862,181 @@ describe("Pi OAuth Relay Pipe — GitHub Copilot, OpenAI Codex, Anthropic", () =
     };
 
     const h = buildTestHarness({
-      piProviders: { anthropic: hangingProvider },
+      piProviders: { anthropic: fakeAnthropic },
     });
 
-    for (let i = 0; i < 10; i += 1) {
-      const res = await h.app.request("/api/providers/oauth/anthropic/start", {
-        method: "POST",
-        headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
-      });
-      expect(res.status).toBe(200);
-    }
-
-    const eleventh = await h.app.request(
+    const firstRes = await h.app.request(
       "/api/providers/oauth/anthropic/start",
       {
         method: "POST",
         headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
       },
     );
-    expect(eleventh.status).toBe(429);
+    expect(firstRes.status).toBe(200);
+    const first = (await firstRes.json()) as { sessionId: string };
+
+    // Starting a second anthropic login MUST cancel & await cleanup of attempt 1 before starting attempt 2!
+    const secondRes = await h.app.request(
+      "/api/providers/oauth/anthropic/start",
+      {
+        method: "POST",
+        headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
+      },
+    );
+    expect(secondRes.status).toBe(200);
+    const second = (await secondRes.json()) as { sessionId: string };
+    expect(second.sessionId).not.toBe(first.sessionId);
+    expect(lifecycle).toEqual(["start:1", "cleanup:1", "start:2"]);
+
+    // Stale first session is gone (404)
+    expect(
+      (await h.app.request(`/api/providers/oauth/sessions/${first.sessionId}`))
+        .status,
+    ).toBe(404);
     h.service.dispose();
+  });
+
+  test("M2: scrubs raw piProvider.refreshToken errors into a fixed safe WebProviderOAuthError", async () => {
+    const clock = 1_700_000_000_000;
+    const fakeCodex: OAuthProviderInterface = {
+      id: "openai-codex",
+      name: "ChatGPT",
+      async login(callbacks) {
+        callbacks.onAuth({ url: "https://auth.openai.com/oauth/authorize" });
+        await callbacks.onManualCodeInput!();
+        return {
+          refresh: "secret-refresh-xyz",
+          access: "secret-access-abc",
+          expires: clock + 30_000, // Expiring (< 2 min)
+        };
+      },
+      async refreshToken() {
+        throw new Error(
+          'Upstream 400 {"error":"invalid_grant","access_token":"ya29.LEAKED_SECRET","refresh_token":"1//LEAKED_REFRESH"}\n    at refresh (/app/secret.ts:42:9)',
+        );
+      },
+      getApiKey: (c) => c.access,
+    };
+
+    const h = buildTestHarness({
+      now: () => clock,
+      piProviders: { "openai-codex": fakeCodex },
+    });
+
+    const startRes = await h.app.request(
+      "/api/providers/oauth/openai-codex/start",
+      {
+        method: "POST",
+        headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
+      },
+    );
+    const { sessionId } = (await startRes.json()) as { sessionId: string };
+    await h.app.request(`/api/providers/oauth/sessions/${sessionId}/code`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+      },
+      body: JSON.stringify({ code: "ok" }),
+    });
+
+    let caught: unknown;
+    try {
+      await h.service.resolveAccessToken("openai-codex");
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(WebProviderOAuthError);
+    const message = (caught as Error).message;
+    expect(message).toBe(
+      "Model provider sign-in expired. Reconnect in Settings → AI & Models.",
+    );
+    expect(message).not.toContain("LEAKED_SECRET");
+    expect(message).not.toContain("LEAKED_REFRESH");
+    expect(message).not.toContain("/app/secret.ts");
+    h.service.dispose();
+  });
+
+  test("M3: blocks SSRF enterpriseDomain values and non-HTTPS authorization URLs", async () => {
+    for (const bad of [
+      "127.0.0.1",
+      "169.254.169.254",
+      "10.0.0.1",
+      "[::1]",
+      "::1",
+      "localhost",
+      "foo.localhost",
+      "corp.local",
+      "metadata.google.internal",
+      "company.ghe.com:8443",
+      "https://company.ghe.com/path",
+      "user:pass@company.ghe.com",
+      "not-a-fqdn",
+    ]) {
+      expect(() => validateEnterpriseDomain(bad)).toThrow(
+        WebProviderOAuthError,
+      );
+    }
+    expect(validateEnterpriseDomain("Company.GHE.com")).toBe("company.ghe.com");
+    expect(validateEnterpriseDomain("   ")).toBe("");
+
+    for (const badUrl of [
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "http://evil.example.com/oauth",
+      "https://user:pass@evil.example.com/oauth",
+      "not-a-url",
+    ]) {
+      expect(() => validateHttpsAuthorizationUrl(badUrl)).toThrow(
+        WebProviderOAuthError,
+      );
+    }
+    expect(
+      validateHttpsAuthorizationUrl(
+        "https://accounts.google.com/o/oauth2/v2/auth",
+      ),
+    ).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+
+    // End-to-end route rejection for SSRF enterpriseDomain (400)
+    const h = buildTestHarness({});
+    const ssrfRes = await h.app.request(
+      "/api/providers/oauth/github-copilot/start",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+        },
+        body: JSON.stringify({ enterpriseDomain: "169.254.169.254" }),
+      },
+    );
+    expect(ssrfRes.status).toBe(400);
+
+    // End-to-end rejection when onAuth emits javascript: URL (502)
+    const maliciousProvider: OAuthProviderInterface = {
+      id: "anthropic",
+      name: "Anthropic",
+      async login(callbacks) {
+        callbacks.onAuth({ url: "javascript:alert(document.cookie)" });
+        return { refresh: "r", access: "a", expires: Date.now() + 3600_000 };
+      },
+      async refreshToken(c) {
+        return c;
+      },
+      getApiKey: (c) => c.access,
+    };
+    const h2 = buildTestHarness({
+      piProviders: { anthropic: maliciousProvider },
+    });
+    const xssRes = await h2.app.request(
+      "/api/providers/oauth/anthropic/start",
+      {
+        method: "POST",
+        headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
+      },
+    );
+    expect(xssRes.status).toBe(502);
+    h.service.dispose();
+    h2.service.dispose();
   });
 });

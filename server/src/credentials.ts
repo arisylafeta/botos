@@ -3,6 +3,7 @@ import { type AuditStore, recordAuditEvent } from "./audit";
 import type { Database } from "./db/client";
 import { reasonWithoutStatement } from "./db/query-failure";
 import { type credentialKind, credentials } from "./db/schema";
+import type { PiProviderId } from "./runtime/provider-auth";
 
 type CredentialEnvelope = {
   version: 1;
@@ -256,10 +257,26 @@ export async function decryptCredentialForUse(
   return decryptSecret(encodedKey, credential.encryptedValue);
 }
 
+const MODEL_PROVIDER_ENV_KEYS: Record<PiProviderId, readonly string[]> = {
+  openai: ["OPENAI_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  google: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+  "openai-codex": [
+    "OPENAI_CODEX_OAUTH_TOKEN",
+    "CHATGPT_OAUTH_TOKEN",
+    "OPENAI_OAUTH_TOKEN",
+  ],
+  "github-copilot": ["GITHUB_COPILOT_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  opencode: ["OPENCODE_API_KEY"],
+  "opencode-go": ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"],
+  ollama: ["OLLAMA_API_KEY"],
+};
+
 export async function resolveModelApiKey(input: {
   encryptionKey: string;
   reader: ModelCredentialSecretReader;
-  provider: "openai" | "anthropic";
+  provider: PiProviderId;
   keyId: string;
   environment: Record<string, string | undefined>;
 }) {
@@ -271,11 +288,11 @@ export async function resolveModelApiKey(input: {
     return decryptSecret(input.encryptionKey, stored.encryptedValue);
   }
 
-  const environmentKey =
-    input.environment[
-      input.provider === "anthropic" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"
-    ]?.trim();
-  return environmentKey || null;
+  for (const envName of MODEL_PROVIDER_ENV_KEYS[input.provider] ?? []) {
+    const value = input.environment[envName]?.trim();
+    if (value) return value;
+  }
+  return null;
 }
 
 /**
@@ -536,7 +553,7 @@ export type CredentialInput = {
  * the form asks only which provider, and a model key that arrives without a name is filed here.
  */
 export type ModelKeyName = {
-  provider: "openai" | "anthropic";
+  provider: PiProviderId;
   keyId: string;
 };
 

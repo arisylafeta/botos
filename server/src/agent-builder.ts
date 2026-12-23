@@ -72,7 +72,12 @@ import {
   holdsWebSearch,
 } from "./plugins/tools";
 import { PiAgUiAgent, type PiRuntimeTool } from "./runtime/pi-agent";
-import type { ResolveWebOAuthTokenFn } from "./runtime/provider-auth";
+import {
+  defaultPiModelFor,
+  normalizePiProvider,
+  type PiProviderId,
+  type ResolveWebOAuthTokenFn,
+} from "./runtime/provider-auth";
 import { inlineToolImages } from "./tool-images";
 
 export type IdentifyUser = (
@@ -127,7 +132,7 @@ export type RegisteredAgent =
   | RegisteredUnavailableAgent;
 
 export type RuntimeModel = {
-  provider: "openai" | "anthropic";
+  provider: PiProviderId;
   defaultModel: string;
   plan?: PlanModelConfig;
   effort?: string;
@@ -234,24 +239,26 @@ export function runtimeModelForEnvironment(
   )?.trim();
   const selectedProvider = (
     environment.SUPABOTS_PROVIDER ?? environment.BOT_PROVIDER
-  )
-    ?.trim()
-    .toLowerCase();
-  const provider =
-    selectedProvider === "anthropic"
-      ? "anthropic"
-      : selectedProvider === "openai" || selectedProvider === ""
-        ? "openai"
-        : environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() &&
-            !environment.OPENAI_API_KEY?.trim()
-          ? "anthropic"
-          : packageModel.provider;
+  )?.trim();
+  const normalizedSelected = selectedProvider
+    ? normalizePiProvider(selectedProvider)
+    : undefined;
+  const provider: PiProviderId =
+    normalizedSelected ??
+    (selectedProvider === ""
+      ? "openai"
+      : environment.CLAUDE_CODE_OAUTH_TOKEN?.trim() &&
+          !environment.OPENAI_API_KEY?.trim()
+        ? "anthropic"
+        : packageModel.provider);
   const defaultModel =
     provider === packageModel.provider
       ? packageModel.defaultModel
       : provider === "anthropic"
         ? defaultModelFor("anthropic")
-        : BUILT_IN_OPENAI_FALLBACK_MODEL;
+        : provider === "openai"
+          ? BUILT_IN_OPENAI_FALLBACK_MODEL
+          : defaultPiModelFor(provider);
   const plan = planModelForEnvironment(environment);
   if (selectedModel) {
     return { provider, plan, defaultModel: selectedModel, pinned: true };
@@ -403,9 +410,21 @@ class UnavailableBotAgent extends PiAgUiAgent {
   }
 }
 
+const REFUSING_PROVIDER_LABEL: Record<PiProviderId, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  google: "Google",
+  "openai-codex": "OpenAI",
+  "github-copilot": "GitHub Copilot",
+  openrouter: "OpenRouter",
+  opencode: "OpenCode",
+  "opencode-go": "OpenCode",
+  ollama: "Ollama",
+};
+
 function refusingProvider(model: RuntimeModel): RefusingProvider {
   return {
-    provider: model.provider === "anthropic" ? "Anthropic" : "OpenAI",
+    provider: REFUSING_PROVIDER_LABEL[model.provider] ?? "OpenAI",
     signIn: false,
   };
 }

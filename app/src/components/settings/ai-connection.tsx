@@ -69,9 +69,11 @@ import {
   desktopAiSupportQueryOptions,
 } from "@/lib/ai-connection/queries";
 import {
+  claimCenteredOAuthPopup,
   disconnectProviderOAuthMutationOptions,
   invalidateProviderOAuthQueries,
-  openCenteredOAuthPopup,
+  isSafeHttpsUrl,
+  navigateClaimedPopup,
   providerOAuthStatusQueryOptions,
   startProviderOAuth,
   subscribeProviderOAuthComplete,
@@ -586,12 +588,41 @@ function ChooseConnection({
         }
         await finishPlanSignIn(plan);
       } else if (isGoogleWebOAuth) {
-        const started = await startProviderOAuth("google");
-        if (!current()) return;
-        setWaiting({ url: started.authorizationUrl });
-        setSigningIn(false);
-        openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
-        return;
+        // M7: Claim the popup synchronously before awaiting `/start` so browsers preserve
+        // the user gesture; close it if canceled or if `/start` fails.
+        const claimedPopup = claimCenteredOAuthPopup(540, 680);
+        try {
+          const started = await startProviderOAuth("google");
+          if (!current()) {
+            try {
+              claimedPopup?.close();
+            } catch {
+              // Ignore close errors.
+            }
+            return;
+          }
+          if (!isSafeHttpsUrl(started.authorizationUrl)) {
+            try {
+              claimedPopup?.close();
+            } catch {
+              // Ignore close errors.
+            }
+            throw new Error("OAuth provider returned an unsafe sign-in URL.");
+          }
+          setWaiting({ url: started.authorizationUrl });
+          setSigningIn(false);
+          navigateClaimedPopup(claimedPopup, started.authorizationUrl, {
+            fallbackRedirect: true,
+          });
+          return;
+        } catch (err) {
+          try {
+            claimedPopup?.close();
+          } catch {
+            // Ignore close errors.
+          }
+          throw err;
+        }
       } else {
         const begun = await beginProviderSignIn(
           provider.id as "google" | "xai" | "unbiased",

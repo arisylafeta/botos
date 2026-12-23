@@ -24,9 +24,14 @@ mock.module("@/lib/marks", () => ({ markFor: vendoredMarkFor }));
 const { AiModelsSettings } = await import(
   "../src/components/settings/ai-models-settings"
 );
-const { createWebProviderOAuthRenderers } = await import(
+const { createWebProviderOAuthRenderers, ProviderOAuthPanel } = await import(
   "../src/components/settings/provider-oauth-panel"
 );
+const {
+  isSafeHttpsUrl,
+  navigateClaimedPopup,
+  providerOAuthStatusQueryOptions,
+} = await import("../src/lib/ai-connection/web-oauth");
 const { queryClient } = await import("../src/query-client");
 
 const originalFetch = globalThis.fetch;
@@ -106,10 +111,30 @@ function renderWithQuery(ui: React.ReactNode) {
 
 describe("Web Provider OAuth inside Providers Card Grid", () => {
   it("lights up OAuth filter & badges, opens 540x680 Google OAuth popup, shows connected email, and disconnects", async () => {
-    const popupCalls: Array<{ url: string; features: string }> = [];
+    const popupCalls: Array<{
+      url: string;
+      features: string;
+      navigatedTo?: string;
+    }> = [];
     window.open = mock((url: string, _name: string, features: string) => {
-      popupCalls.push({ url, features });
-      return { focus: () => {}, closed: false } as unknown as Window;
+      const record: { url: string; features: string; navigatedTo?: string } = {
+        url,
+        features,
+      };
+      popupCalls.push(record);
+      return {
+        focus: () => {},
+        close: () => {},
+        closed: false,
+        location: {
+          set href(next: string) {
+            record.navigatedTo = next;
+          },
+          get href() {
+            return record.navigatedTo ?? url;
+          },
+        },
+      } as unknown as Window;
     }) as unknown as typeof window.open;
 
     const requests: Array<{
@@ -165,14 +190,16 @@ describe("Web Provider OAuth inside Providers Card Grid", () => {
     expect(view.getByLabelText("Google Gemini API key")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Sign in with Google" }));
 
-    await waitFor(() => {
-      expect(popupCalls).toHaveLength(1);
-    });
-    expect(popupCalls[0]?.url).toContain(
-      "accounts.google.com/o/oauth2/v2/auth",
-    );
+    // M7: Popup claimed synchronously with about:blank before /start resolves, then navigated
+    expect(popupCalls).toHaveLength(1);
+    expect(popupCalls[0]?.url).toBe("about:blank");
     expect(popupCalls[0]?.features).toContain("width=540");
     expect(popupCalls[0]?.features).toContain("height=680");
+    await waitFor(() => {
+      expect(popupCalls[0]?.navigatedTo).toContain(
+        "accounts.google.com/o/oauth2/v2/auth",
+      );
+    });
     expect(requests[0]).toEqual({
       url: "/api/providers/oauth/google/start",
       method: "POST",
@@ -312,5 +339,182 @@ describe("Web Provider OAuth inside Providers Card Grid", () => {
         "http://localhost:1455/auth/callback?code=codex_ok",
       );
     });
+  });
+
+  it("M1 + M3 + M5 + M6 + M7: handles 403 status, blocks javascript: URLs, cancels on unmount during /start, stops polling on 404, and never redirects main tab on manual-code", async () => {
+    // M1: 403 on /api/providers/oauth/status resolves cleanly to null
+    globalThis.fetch = mock(async () =>
+      Response.json({ error: "Admin required." }, { status: 403 }),
+    ) as unknown as typeof fetch;
+    const statusResult = await queryClient.fetchQuery(
+      providerOAuthStatusQueryOptions(),
+    );
+    expect(statusResult).toBeNull();
+
+    // M3: Rejects non-https and javascript: URLs
+    expect(isSafeHttpsUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpsUrl("http://insecure.example.com")).toBe(false);
+    expect(isSafeHttpsUrl("https://accounts.google.com/o/oauth2/v2/auth")).toBe(
+      true,
+    );
+    let closedBadPopup = false;
+    const ok = navigateClaimedPopup(
+      {
+        closed: false,
+        close: () => {
+          closedBadPopup = true;
+        },
+        focus: () => {},
+        location: { href: "about:blank" },
+      } as unknown as Window,
+      "javascript:alert(1)",
+      { fallbackRedirect: true },
+    );
+    expect(ok).toBe(false);
+    expect(closedBadPopup).toBe(true);
+
+    // M7: Manual-code flow with blocked popup NEVER calls window.location.assign and renders safe <a target="_blank">
+    let assignedLocation = false;
+    const originalAssign = window.location.assign.bind(window.location);
+    Object.defineProperty(window.location, "assign", {
+      configurable: true,
+      value: () => {
+        assignedLocation = true;
+      },
+    });
+    window.open = mock(() => null) as unknown as typeof window.open;
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/providers/oauth/openai-codex/start") {
+        return Response.json({
+          flow: "manual-code",
+          sessionId: "sess-manual-blocked",
+          authorizationUrl: "https://auth.openai.com/oauth/authorize",
+          instructions: "Paste redirect URL",
+        });
+      }
+      return Response.json({ canceled: true });
+    }) as unknown as typeof fetch;
+
+    const manualView = renderWithQuery(
+      <ProviderOAuthPanel
+        providerId="openai-codex"
+        status={{ flow: "manual-code", available: true, connected: false }}
+      />,
+    );
+    fireEvent.click(
+      manualView.getByRole("button", { name: "Sign in with ChatGPT" }),
+    );
+    const link = (await manualView.findByRole("link", {
+      name: /Open sign-in page/i,
+    })) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(
+      "https://auth.openai.com/oauth/authorize",
+    );
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(assignedLocation).toBe(false);
+    manualView.unmount();
+    Object.defineProperty(window.location, "assign", {
+      configurable: true,
+      value: originalAssign,
+    });
+
+    // M5: Unmounting while /start is in flight cancels the returned relay session and closes blank popup
+    let resolveInFlightStart!: (res: Response) => void;
+    let canceledSessionId: string | null = null;
+    let closedPopupOnUnmount = false;
+    window.open = mock(
+      () =>
+        ({
+          closed: false,
+          focus: () => {},
+          close: () => {
+            closedPopupOnUnmount = true;
+          },
+          location: { href: "about:blank" },
+        }) as unknown as Window,
+    ) as unknown as typeof window.open;
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/providers/oauth/anthropic/start") {
+          return new Promise<Response>((resolve) => {
+            resolveInFlightStart = resolve;
+          });
+        }
+        if (
+          url === "/api/providers/oauth/sessions/sess-unmount-1" &&
+          init?.method === "DELETE"
+        ) {
+          canceledSessionId = "sess-unmount-1";
+          return Response.json({ canceled: true });
+        }
+        return Response.json({});
+      },
+    ) as unknown as typeof fetch;
+
+    const unmountView = renderWithQuery(
+      <ProviderOAuthPanel
+        providerId="anthropic"
+        status={{ flow: "manual-code", available: true, connected: false }}
+      />,
+    );
+    fireEvent.click(
+      unmountView.getByRole("button", { name: "Sign in with Claude" }),
+    );
+    unmountView.unmount();
+    resolveInFlightStart(
+      Response.json({
+        flow: "manual-code",
+        sessionId: "sess-unmount-1",
+        authorizationUrl: "https://claude.ai/oauth/authorize",
+      }),
+    );
+    await waitFor(() => {
+      expect(canceledSessionId).toBe("sess-unmount-1");
+      expect(closedPopupOnUnmount).toBe(true);
+    });
+
+    // M6: Copilot device-code poll receiving 404 stops polling and shows expiry message
+    let pollCalls = 0;
+    globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/providers/oauth/github-copilot/start") {
+        return Response.json({
+          flow: "device",
+          sessionId: "sess-expired-404",
+          authorizationUrl: "https://github.com/login/device",
+          userCode: "DEAD-BEEF",
+        });
+      }
+      if (url === "/api/providers/oauth/sessions/sess-expired-404") {
+        pollCalls += 1;
+        return Response.json(
+          { error: "OAuth session not found or expired." },
+          { status: 404 },
+        );
+      }
+      return Response.json({});
+    }) as unknown as typeof fetch;
+
+    const copilotView = renderWithQuery(
+      <ProviderOAuthPanel
+        providerId="github-copilot"
+        status={{ flow: "device", available: true, connected: false }}
+      />,
+    );
+    fireEvent.click(
+      copilotView.getByRole("button", { name: "Sign in with GitHub Copilot" }),
+    );
+    expect(await copilotView.findByText("DEAD-BEEF")).toBeTruthy();
+    expect(
+      await copilotView.findByText(
+        "Sign-in expired. Please try again.",
+        {},
+        { timeout: 4000 },
+      ),
+    ).toBeTruthy();
+    expect(pollCalls).toBe(1);
+    copilotView.unmount();
   });
 });

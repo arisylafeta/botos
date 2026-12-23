@@ -1,5 +1,5 @@
-import { PlanModel, type PlanModelConfig } from "../agents/plan-model";
 import type { RuntimeModel } from "../agent-builder";
+import { PlanModel, type PlanModelConfig } from "../agents/plan-model";
 
 /**
  * One model call on the deployment's own model, for the router, the approval reviewer and the tool
@@ -278,7 +278,7 @@ async function askPlan(
 }
 
 /** The small model each provider's router asks first when nothing names one. */
-const FAST_ROUTING_MODELS: Record<RuntimeModel["provider"], string> = {
+const FAST_ROUTING_MODELS: Partial<Record<RuntimeModel["provider"], string>> = {
   anthropic: "claude-haiku-5-5",
   openai: "gpt-6-luna",
 };

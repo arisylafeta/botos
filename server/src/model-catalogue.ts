@@ -290,6 +290,17 @@ export function modelSourceFor(
   if (model.plan)
     return model.plan.provider === "claude" ? "claude" : "chatgpt";
   if (model.provider === "anthropic") return "anthropic";
+  if (model.provider === "google") return "google";
+  if (model.provider === "openai-codex") return "chatgpt";
+  if (
+    model.provider === "openrouter" ||
+    model.provider === "github-copilot" ||
+    model.provider === "opencode" ||
+    model.provider === "opencode-go" ||
+    model.provider === "ollama"
+  ) {
+    return "gateway";
+  }
   const selectedProvider = (
     environment.SUPABOTS_PROVIDER ?? environment.BOT_PROVIDER
   )
@@ -848,12 +859,9 @@ export function createModelCatalogue(options: {
 
   async function readListing(): Promise<Entry[] | null> {
     try {
-      const key =
-        source === "chatgpt" || source === "claude"
-          ? null
-          : await options.apiKey();
-      let asked = listingRequest(options.model, source, environment, key);
-      if (source === "google" && !key && options.googleOAuthToken) {
+      let asked: { url: string; headers: Record<string, string> } | null = null;
+      if (source === "google" && options.googleOAuthToken) {
+        // M10: Prefer connected Google Web OAuth over fallback API keys for model listing too.
         const oauth = await options.googleOAuthToken().catch(() => null);
         if (oauth?.accessToken) {
           asked = {
@@ -866,6 +874,13 @@ export function createModelCatalogue(options: {
             },
           };
         }
+      }
+      if (!asked) {
+        const key =
+          source === "chatgpt" || source === "claude"
+            ? null
+            : await options.apiKey();
+        asked = listingRequest(options.model, source, environment, key);
       }
       if (!asked) return null;
       if (sendsHarnessTokenAway(options.model, environment, asked)) {

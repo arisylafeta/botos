@@ -22,12 +22,14 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 import {
   getModels,
   type OAuthCredentials,
   type OAuthProviderInterface,
 } from "@mariozechner/pi-ai";
 import { getOAuthProvider } from "@mariozechner/pi-ai/oauth";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { type AppVariables, requireAdmin } from "./auth/guards";
@@ -379,17 +381,102 @@ function extractUserCode(instructions: string | undefined): string | undefined {
   return match?.[1]?.trim() || undefined;
 }
 
+const SAFE_REFRESH_FAILED_MESSAGE =
+  "Model provider sign-in expired. Reconnect in Settings → AI & Models.";
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const TLD_ALPHA_RE = /^[a-z]{2,63}$/;
+const FORBIDDEN_ENTERPRISE_SUFFIXES = [
+  ".localhost",
+  ".local",
+  ".internal",
+  ".localdomain",
+  ".home.arpa",
+  ".lan",
+  ".home",
+  ".corp",
+  ".intranet",
+] as const;
+
+/**
+ * Validates an optional GitHub Enterprise Server hostname to prevent SSRF against
+ * loopback, link-local, RFC1918/IP literals, internal metadata hosts, ports, or paths.
+ */
+export function validateEnterpriseDomain(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return "";
+  if (
+    trimmed.length > 253 ||
+    /[\s/:?#@\\]/.test(trimmed) ||
+    trimmed.startsWith(".") ||
+    trimmed.endsWith(".")
+  ) {
+    throw new WebProviderOAuthError(
+      "Enter a valid public GitHub Enterprise hostname (for example, company.ghe.com).",
+      400,
+    );
+  }
+  const strippedBrackets = trimmed.replace(/^\[|\]$/g, "");
+  if (isIP(strippedBrackets) !== 0 || /^\d+$/.test(trimmed)) {
+    throw new WebProviderOAuthError(
+      "IP addresses are not allowed for GitHub Enterprise domains.",
+      400,
+    );
+  }
+  if (
+    trimmed === "localhost" ||
+    FORBIDDEN_ENTERPRISE_SUFFIXES.some((suffix) => trimmed.endsWith(suffix))
+  ) {
+    throw new WebProviderOAuthError(
+      "Private or local hostnames are not allowed for GitHub Enterprise domains.",
+      400,
+    );
+  }
+  const labels = trimmed.split(".");
+  if (
+    labels.length < 2 ||
+    !labels.every((label) => DNS_LABEL_RE.test(label)) ||
+    !TLD_ALPHA_RE.test(labels.at(-1) ?? "")
+  ) {
+    throw new WebProviderOAuthError(
+      "Enter a valid public GitHub Enterprise hostname (for example, company.ghe.com).",
+      400,
+    );
+  }
+  return trimmed;
+}
+
+/** Rejects non-HTTPS authorization URLs (e.g. `javascript:`, `data:`, `http:`) before handing them to the browser. */
+export function validateHttpsAuthorizationUrl(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new WebProviderOAuthError(
+      "Provider returned an invalid authorization URL.",
+      502,
+    );
+  }
+  if (
+    parsed.protocol !== "https:" ||
+    !parsed.hostname ||
+    parsed.username ||
+    parsed.password
+  ) {
+    throw new WebProviderOAuthError(
+      "Provider returned an unsupported authorization URL.",
+      502,
+    );
+  }
+  return parsed.toString();
+}
+
 function sanitizeRelayError(error: unknown): string {
   const raw =
     error instanceof Error ? error.message : "OAuth sign-in did not complete.";
-  // Never leak tokens, query parameters, or long raw bodies in session status responses.
-  const firstLine = raw.split(/\r?\n/)[0]?.trim() || "OAuth sign-in failed.";
-  const cleaned = firstLine
-    .replace(/(?:Bearer|token|secret|code)=[^\s;&]+/gi, "[redacted]")
-    .replace(/sk-[a-zA-Z0-9_-]{8,}/g, "[redacted]")
-    .replace(/ya29\.[a-zA-Z0-9._-]+/g, "[redacted]")
-    .replace(/gh[pousr]_[a-zA-Z0-9_]+/g, "[redacted]");
-  return cleaned.length > 220 ? `${cleaned.slice(0, 217)}...` : cleaned;
+  const scrubbed = sanitizeRunError(raw);
+  const firstLine =
+    scrubbed.split(/\r?\n/)[0]?.trim() || "OAuth sign-in failed.";
+  return firstLine.length > 220 ? `${firstLine.slice(0, 217)}...` : firstLine;
 }
 
 function safeInlineJson(value: unknown): string {
@@ -473,10 +560,8 @@ export function renderProviderOAuthPopupHtml(input: {
   <script>
     (function () {
       var payload = ${payload};
-      var hasOpener = false;
       try {
         if (window.opener && !window.opener.closed) {
-          hasOpener = true;
           window.opener.postMessage(payload, window.location.origin);
         }
       } catch (_err) {}
@@ -487,13 +572,14 @@ export function renderProviderOAuthPopupHtml(input: {
           channel.close();
         }
       } catch (_err) {}
-      if (hasOpener) {
-        try {
-          window.close();
-        } catch (_err) {}
-      } else {
-        window.location.replace(${fallbackUrlJson});
-      }
+      try {
+        window.close();
+      } catch (_err) {}
+      window.setTimeout(function () {
+        if (!window.closed) {
+          window.location.replace(${fallbackUrlJson});
+        }
+      }, 250);
     })();
   </script>
 </body>
@@ -813,7 +899,43 @@ export function createWebProviderOAuthService(
       );
     }
 
+    const enterpriseDomain =
+      relayProvider === "github-copilot" && input.enterpriseDomain
+        ? validateEnterpriseDomain(input.enterpriseDomain)
+        : "";
+
     pruneRelaySessions();
+    // M5: Cancel any stale waiting session for the same provider (releases fixed callback ports
+    // such as Anthropic's 53692 / Codex's 1455) before launching a new login flow.
+    const staleForProvider: RelaySessionInternal[] = [];
+    for (const [id, existing] of relaySessions) {
+      if (
+        existing.provider === relayProvider &&
+        existing.status === "waiting"
+      ) {
+        existing.status = "canceled";
+        cleanupRelaySession(existing);
+        relaySessions.delete(id);
+        staleForProvider.push(existing);
+      }
+    }
+    if (staleForProvider.length > 0) {
+      let drainTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          Promise.allSettled(
+            staleForProvider.map((stale) => stale.completionPromise),
+          ),
+          new Promise<void>((resolve) => {
+            drainTimer = setTimeout(resolve, 2_000);
+            drainTimer.unref?.();
+          }),
+        ]);
+      } finally {
+        if (drainTimer) clearTimeout(drainTimer);
+      }
+    }
+
     if (activeRelaySessionCount() >= MAX_ACTIVE_RELAY_SESSIONS) {
       throw new WebProviderOAuthError(
         "Too many OAuth sign-in sessions are already in progress. Cancel one or wait a moment.",
@@ -884,19 +1006,34 @@ export function createWebProviderOAuthService(
       });
     };
 
-    const enterpriseDomain = input.enterpriseDomain?.trim() ?? "";
-
     session.completionPromise = (async () => {
       try {
         const credentials = await piProvider.login({
           onAuth: (info) => {
-            session.authorizationUrl = info.url;
-            if (info.instructions) {
-              session.instructions = info.instructions;
-              const code = extractUserCode(info.instructions);
-              if (code) session.userCode = code;
+            try {
+              const safeUrl = validateHttpsAuthorizationUrl(info.url);
+              session.authorizationUrl = safeUrl;
+              if (info.instructions) {
+                session.instructions = info.instructions;
+                const code = extractUserCode(info.instructions);
+                if (code) session.userCode = code;
+              }
+              resolveAuthReady({
+                url: safeUrl,
+                ...(info.instructions
+                  ? { instructions: info.instructions }
+                  : {}),
+              });
+            } catch (urlError) {
+              rejectAuthReady(
+                urlError instanceof Error
+                  ? urlError
+                  : new WebProviderOAuthError(
+                      "Provider returned an unsupported authorization URL.",
+                      502,
+                    ),
+              );
             }
-            resolveAuthReady(info);
           },
           onPrompt: async (prompt) => {
             if (relayProvider === "github-copilot") {
@@ -1488,7 +1625,12 @@ export function createWebProviderOAuthService(
           };
         }
 
-        const refreshed = await piProvider.refreshToken(latestCreds);
+        let refreshed: OAuthCredentials;
+        try {
+          refreshed = await piProvider.refreshToken(latestCreds);
+        } catch {
+          throw new WebProviderOAuthError(SAFE_REFRESH_FAILED_MESSAGE, 401);
+        }
         const nextSecret: StoredWebOAuthSecret = {
           version: 2,
           kind: "pi_oauth",
@@ -1697,6 +1839,8 @@ export function createWebProviderOAuthRoutes(deps: WebProviderOAuthRouteDeps) {
     deps.requireUser,
     async (context) => {
       context.header("Cache-Control", "no-store");
+      const denied = requireAdmin(context);
+      if (denied) return denied;
       return context.json(await deps.service.getStatus());
     },
   );
