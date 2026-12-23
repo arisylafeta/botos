@@ -272,7 +272,7 @@ import { createMemoryRuntime } from "./memory/runtime";
 import { createMemoryStore } from "./memory/store";
 import { offeredMemoryTools } from "./memory/tools";
 import { reportModelAvailability } from "./model-availability-check";
-import { createModelCatalogue } from "./model-catalogue";
+import { canonicalModelId, createModelCatalogue } from "./model-catalogue";
 import { createSignInNotifier, createSignInResumer } from "./passwords/resume";
 import { createSignInService } from "./passwords/service";
 import { createPasswordStore } from "./passwords/store";
@@ -1713,16 +1713,6 @@ const modelCheckAtBoot = (async () => {
 
 // Named collaborators are bound once in actorAgentResolver for chat, hops, and headless turns.
 
-/** The deployment's model key, resolved per call so a credential rotated a moment ago is used next. */
-const resolveRuntimeModelApiKey = () =>
-  resolveModelApiKey({
-    encryptionKey: config.keyEncryptionKey,
-    reader: credentialStore,
-    provider: runtimeModel.provider,
-    keyId: tenantPackage.model.credentialSecretRef,
-    environment: process.env,
-  });
-
 /**
  * Resolves a live Vault or environment API key for any connected Pi provider (`anthropic`,
  * `google`, `openai`, `openrouter`, `opencode`, `opencode-go`, `xai`, `ollama`).
@@ -1756,6 +1746,21 @@ const resolveProviderApiKey = async (
     if (deploymentKey) return deploymentKey;
   }
 
+  // B4: Never leak OPENAI_API_KEY env var to official OpenAI when OPENAI_BASE_URL points to a
+  // custom/non-OpenAI endpoint and OpenAI is not the active deployment provider.
+  if (provider === "openai" && runtimeModel.provider !== "openai") {
+    const configuredBase = process.env.OPENAI_BASE_URL?.trim();
+    if (configuredBase) {
+      try {
+        if (new URL(configuredBase).host !== "api.openai.com") {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    }
+  }
+
   return resolveModelApiKey({
     encryptionKey: config.keyEncryptionKey,
     reader: credentialStore,
@@ -1764,6 +1769,10 @@ const resolveProviderApiKey = async (
     environment: process.env,
   });
 };
+
+/** The deployment's model key, resolved consistently via `resolveProviderApiKey` (Vault > env). */
+const resolveRuntimeModelApiKey = () =>
+  resolveProviderApiKey(runtimeModel.provider);
 
 const mediaSettingsStore = createDatabaseMediaSettingsStore(database);
 
@@ -2443,6 +2452,7 @@ const actorAgentResolver = createActorAgentResolver({
     modelChoices.forRun(actorId, input.threadId, {
       unattended: isUnattended(runModeOf(initiator)),
     }),
+  chooseModel: (saved) => modelCatalogue.choose(saved),
   stallGuard,
   loadToolsForActor: (actorId, initiator) =>
     restrictToolsForRun(
@@ -3269,7 +3279,10 @@ await installEnterpriseControls({
   // The run gate records and judges the model a built-in run will use: the person's pick, or the
   // default the catalogue chose.
   pickedModel: async (actorId, threadId) =>
-    (await modelChoices.forRun(actorId, threadId)).model,
+    canonicalModelId(
+      await modelChoices.forRun(actorId, threadId),
+      runtimeModel.provider,
+    ),
   people: peopleStore,
   initialAdminEmails: config.auth?.initialAdminEmails ?? [],
   recorders: {
@@ -3771,6 +3784,7 @@ const app = createApp(
                 ...(ctx.modelOverride
                   ? { modelOverride: ctx.modelOverride }
                   : {}),
+                ...(ctx.effort ? { effortOverride: ctx.effort } : {}),
               }),
               agentProfileStore.get(actor, ctx.agentId).catch(() => null),
               componentCatalog

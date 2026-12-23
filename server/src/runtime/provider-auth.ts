@@ -57,6 +57,11 @@ export interface PiProviderAuthInput {
   resolveOAuthApiKey?: ResolveOAuthApiKeyFn;
   /** Optional server-stored Web OAuth token resolver (auto-refreshes expiring tokens). */
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
+  /**
+   * When true and `provider === "openai"` has a valid OpenAI API key, keep `provider: "openai"`
+   * instead of hijacking the run to `openai-codex` Web OAuth.
+   */
+  preferApiKey?: boolean;
 }
 
 export interface ResolvedPiRuntimeConfig {
@@ -207,13 +212,24 @@ export function parseProviderAndModel(
     const rest = trimmedModel.slice(slashIdx + 1).trim();
     const prefixProvider = normalizePiProvider(prefix);
     if (prefixProvider && rest) {
-      // OpenRouter model IDs often include an upstream vendor prefix (e.g. "anthropic/claude-sonnet-4.5").
-      // If the caller explicitly chose OpenRouter, keep the full vendor/model ID intact.
-      if (
-        normalizedExplicit === "openrouter" &&
-        prefixProvider !== "openrouter"
-      ) {
+      // OpenRouter model IDs often include an upstream vendor prefix (e.g. "anthropic/claude-sonnet-4.5")
+      // or OpenRouter's own router aliases ("openrouter/auto", "openrouter/free").
+      if (normalizedExplicit === "openrouter") {
+        if (prefixProvider === "openrouter") {
+          // Strip a single transport qualifier (`openrouter/anthropic/claude-sonnet-4.5` or
+          // `openrouter/openrouter/auto`), but NEVER strip native aliases like `openrouter/auto`.
+          return {
+            provider: "openrouter",
+            modelId: rest.includes("/") ? rest : trimmedModel,
+          };
+        }
         return { provider: "openrouter", modelId: trimmedModel };
+      }
+      if (prefixProvider === "openrouter" && !normalizedExplicit) {
+        return {
+          provider: "openrouter",
+          modelId: rest.includes("/") ? rest : trimmedModel,
+        };
       }
       return {
         provider: normalizedExplicit ?? prefixProvider,
@@ -746,9 +762,17 @@ export async function resolvePiProviderAuth(
       baseUrl = normalizeOpenAICompatibleBaseUrl(customBase);
     }
 
-    if (!baseUrl && input.resolveWebOAuthToken) {
-      // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys,
-      // matching `resolveMediaProviderStatuses` (`source: "oauth"` > `"vault"` > `"env"`).
+    const hasOpenAiApiKey = Boolean(
+      explicitKey || readEnv(env, "OPENAI_API_KEY"),
+    );
+    // M3: When the caller explicitly picked an OpenAI model (or requested API key auth) and a valid
+    // OpenAI API key is present, keep `provider: "openai"` instead of hijacking to `openai-codex`.
+    const keepDirectOpenAi = Boolean(
+      hasOpenAiApiKey && (input.preferApiKey || parsed.modelId),
+    );
+    if (!baseUrl && !keepDirectOpenAi && input.resolveWebOAuthToken) {
+      // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys
+      // when no specific direct OpenAI model was selected, matching `resolveMediaProviderStatuses`.
       const webOAuth = await input.resolveWebOAuthToken("openai-codex");
       if (webOAuth?.accessToken) {
         provider = "openai-codex";
@@ -940,7 +964,7 @@ export async function resolvePiProviderAuth(
         ?.value ??
       DEFAULT_OLLAMA_BASE_URL;
     baseUrl = normalizeOpenAICompatibleBaseUrl(rawBase);
-    const keyEnv = readEnv(env, "OLLAMA_API_KEY", "OPENAI_API_KEY");
+    const keyEnv = readEnv(env, "OLLAMA_API_KEY");
     apiKey = explicitKey ?? keyEnv?.value ?? "ollama";
     authMethod = "local";
     authSource = explicitKey ? "explicit" : (keyEnv?.key ?? "ollama:local");

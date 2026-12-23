@@ -293,7 +293,7 @@ export const ConnectAppBody = zod.object({
     .enum(["connections", "apps", "desktop", "popup"])
     .default(connectAppBodyReturnToDefault)
     .describe(
-      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",
+      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop; popup, the self-closing popup callback page. Never an address.",
     ),
   anotherAccount: zod
     .boolean()
@@ -798,7 +798,7 @@ export const AuthorizeConnectionActionBody = zod.object({
     .enum(["connections", "apps", "desktop", "popup"])
     .default(authorizeConnectionActionBodyReturnToDefault)
     .describe(
-      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",
+      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop; popup, the self-closing popup callback page. Never an address.",
     ),
 });
 
@@ -1592,7 +1592,7 @@ export const AuthorizeSharedConnectionActionBody = zod.object({
     .enum(["connections", "apps", "desktop", "popup"])
     .default(authorizeSharedConnectionActionBodyReturnToDefault)
     .describe(
-      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",
+      "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop; popup, the self-closing popup callback page. Never an address.",
     ),
 });
 

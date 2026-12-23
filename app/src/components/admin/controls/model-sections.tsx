@@ -418,24 +418,42 @@ export function AllowedModelsDialog({
   const [search, setSearch] = useState("");
   const [other, setOther] = useState("");
 
+  const canonicalName = (
+    modelId: string,
+    modelProvider: string | undefined,
+  ) => {
+    if (!modelProvider) return modelId;
+    if (modelProvider === "openrouter") {
+      if (
+        modelId.startsWith("openrouter/") &&
+        modelId.slice("openrouter/".length).includes("/")
+      ) {
+        return modelId;
+      }
+      return `openrouter/${modelId}`;
+    }
+    return modelId.startsWith(`${modelProvider}/`)
+      ? modelId
+      : `${modelProvider}/${modelId}`;
+  };
+
   const listed: { name: string; label: string; model?: ModelOption }[] = (
     available.data?.models ?? []
-  ).map((model) => {
-    const modelProvider = model.provider ?? available.data?.provider;
-    const qualified =
-      modelProvider && !model.id.startsWith(`${modelProvider}/`)
-        ? `${modelProvider}/${model.id}`
-        : model.id;
-    return {
-      name: qualified,
-      label: model.label,
-      model,
-    };
-  });
+  ).map((model) => ({
+    name: canonicalName(model.id, model.provider ?? available.data?.provider),
+    label: model.label,
+    model,
+  }));
   const listedNames = new Set(listed.map((model) => model.name));
   // The default as the list says it today: the operator's model, or the middle of the line.
+  const defaultOption = available.data?.models.find(
+    (model) => model.id === available.data?.default,
+  );
   const defaultName = available.data
-    ? `${available.data.provider}/${available.data.default}`
+    ? canonicalName(
+        available.data.default,
+        defaultOption?.provider ?? available.data.provider,
+      )
     : builtInModel;
   // Saved models the listing no longer (or never) had, so they can still be seen and removed.
   const extra: { name: string; label: string; model?: ModelOption }[] = selected

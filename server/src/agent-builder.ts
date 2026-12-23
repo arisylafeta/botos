@@ -200,12 +200,28 @@ export type ResolveProviderApiKey = (
   provider: PiProviderId,
 ) => Promise<string | null>;
 
+function stripSingleProviderQualifier(
+  provider: PiProviderId,
+  modelId: string,
+): string {
+  const prefix = `${provider}/`;
+  if (!modelId.startsWith(prefix)) return modelId;
+  const rest = modelId.slice(prefix.length);
+  if (!rest) return modelId;
+  // OpenRouter has native models prefixed with `openrouter/` (e.g. `openrouter/auto`,
+  // `openrouter/free`). Only strip the qualifier once when a vendor/model remainder follows.
+  if (provider === "openrouter" && !rest.includes("/")) {
+    return modelId;
+  }
+  return rest;
+}
+
 /**
  * Resolves the effective `RuntimeModel` for a turn given a picked model or `modelOverride`.
  * Supports provider-qualified model IDs (e.g. `anthropic/claude-sonnet-4-5`, `google/gemini-2.5-pro`,
- * `openai/gpt-5`, `openrouter/anthropic/claude-sonnet-4.5`) so choosing a model from any connected
- * provider cleanly switches `provider` and strips the leading `<provider>/` prefix before handing
- * off to `PiAgUiAgent` → `resolvePiProviderAuth`.
+ * `openai/gpt-5`, `openrouter/anthropic/claude-sonnet-4.5`, `openrouter/openrouter/auto`) so
+ * choosing a model from any connected provider cleanly switches `provider` and strips at most one
+ * leading `<provider>/` qualifier before handing off to `PiAgUiAgent` → `resolvePiProviderAuth`.
  */
 export function resolveModelForRun(
   baseModel: RuntimeModel,
@@ -219,10 +235,7 @@ export function resolveModelForRun(
 ): RuntimeModel {
   const trimmed = override.model.trim();
   if (override.provider) {
-    const prefix = `${override.provider}/`;
-    const bareModel = trimmed.startsWith(prefix)
-      ? trimmed.slice(prefix.length)
-      : trimmed;
+    const bareModel = stripSingleProviderQualifier(override.provider, trimmed);
     return {
       ...baseModel,
       provider: override.provider,

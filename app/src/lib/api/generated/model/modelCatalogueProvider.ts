@@ -3,12 +3,20 @@
  */
 
 /**
- * The provider prefix the model allowlist names models with (provider/model). Not who serves the models: that is source.
+ * The active default provider prefix used for model allowlist names (provider/model). Not who serves every listed model: each model carries its own provider field.
  */
 export type ModelCatalogueProvider =
   (typeof ModelCatalogueProvider)[keyof typeof ModelCatalogueProvider];
 
 export const ModelCatalogueProvider = {
-  openai: "openai",
   anthropic: "anthropic",
+  google: "google",
+  openai: "openai",
+  "openai-codex": "openai-codex",
+  "github-copilot": "github-copilot",
+  openrouter: "openrouter",
+  opencode: "opencode",
+  "opencode-go": "opencode-go",
+  xai: "xai",
+  ollama: "ollama",
 } as const;

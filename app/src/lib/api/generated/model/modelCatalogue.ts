@@ -10,7 +10,7 @@ import type { ModelOption } from "./modelOption";
  * The models Bots can run on, and which one a run uses by default.
  */
 export interface ModelCatalogue {
-  /** The provider prefix the model allowlist names models with (provider/model). Not who serves the models: that is source. */
+  /** The active default provider prefix used for model allowlist names (provider/model). Not who serves every listed model: each model carries its own provider field. */
   provider: ModelCatalogueProvider;
   /** Who serves the models: a provider's own API, an OpenAI-compatible gateway in front of one, or a ChatGPT or Claude plan. */
   source: ModelCatalogueSource;

@@ -1019,8 +1019,40 @@ function sourceForProvider(provider: PiProviderId): ModelSource {
 }
 
 function qualifyModelId(provider: PiProviderId, rawId: string): string {
+  if (provider === "openrouter") {
+    // OpenRouter natively serves models prefixed with `openrouter/` (e.g. `openrouter/auto`,
+    // `openrouter/free`). Qualify once unconditionally unless already transport-qualified
+    // (`openrouter/<vendor>/<model>` or `openrouter/openrouter/<alias>`).
+    if (
+      rawId.startsWith("openrouter/") &&
+      rawId.slice("openrouter/".length).includes("/")
+    ) {
+      return rawId;
+    }
+    return `openrouter/${rawId}`;
+  }
   const prefix = `${provider}/`;
   return rawId.startsWith(prefix) ? rawId : `${prefix}${rawId}`;
+}
+
+/**
+ * Canonical `provider/model` identifier used uniformly across the allowlist gate, usage tracking,
+ * and admin UI without double-prepending the default provider.
+ */
+export function canonicalModelId(
+  choice: Pick<RunChoice, "model" | "provider">,
+  defaultProvider: PiProviderId,
+): string {
+  const effectiveProvider = choice.provider ?? defaultProvider;
+  return qualifyModelId(effectiveProvider, choice.model);
+}
+
+function isNonOfficialOpenAIBaseUrl(
+  environment: Record<string, string | undefined>,
+): boolean {
+  const configured = environment.OPENAI_BASE_URL?.trim();
+  if (!configured) return false;
+  return hostOf(configured) !== hostOf(OPENAI_API);
 }
 
 function secondaryListingRequest(
@@ -1137,6 +1169,9 @@ function envCredentialForProvider(
       return key ? { kind: "api_key", token: key } : null;
     }
     case "openai": {
+      // B4: When OPENAI_BASE_URL points to a non-OpenAI host (Google, xAI, custom proxy),
+      // OPENAI_API_KEY belongs to that custom endpoint — never send it to api.openai.com.
+      if (isNonOfficialOpenAIBaseUrl(environment)) return null;
       const key = firstEnv("OPENAI_API_KEY");
       return key ? { kind: "api_key", token: key } : null;
     }
@@ -1256,6 +1291,8 @@ export function createModelCatalogue(options: {
   let capabilities: { data: Capabilities; at: number } | undefined;
   let inFlight: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
+  /** Last successful live listing per secondary provider, preserved across transient 5xx/network faults. */
+  const lastGoodSecondary = new Map<PiProviderId, Entry[]>();
 
   async function resolveWebOAuth(
     target: PiProviderId,
@@ -1337,9 +1374,13 @@ export function createModelCatalogue(options: {
             status: response.status,
           }),
         );
+        // M5: Treat 401/403 as invalid/revoked auth rather than falling back to static models.
+        const isAuthRejected =
+          response.status === 401 || response.status === 403;
         if (
-          usedWebOAuth ||
-          (primaryProvider !== "openai" && primaryProvider !== "anthropic")
+          !isAuthRejected &&
+          (usedWebOAuth ||
+            (primaryProvider !== "openai" && primaryProvider !== "anthropic"))
         ) {
           const builtIn = piAiFallbackEntries(primaryProvider);
           if (builtIn.length > 0) return builtIn;
@@ -1411,6 +1452,11 @@ export function createModelCatalogue(options: {
         if (
           !credential &&
           options.providerApiKey &&
+          !(
+            candidate === "openai" &&
+            isNonOfficialOpenAIBaseUrl(environment) &&
+            !liveVaultProviders.has("openai")
+          ) &&
           (!options.listVaultCredentials || liveVaultProviders.has(candidate))
         ) {
           const key = await options.providerApiKey(candidate).catch(() => null);
@@ -1421,9 +1467,14 @@ export function createModelCatalogue(options: {
         if (!credential) {
           credential = envCredentialForProvider(candidate, environment);
         }
-        if (!credential) return null;
+        if (!credential) {
+          // M5: Provider disconnected or credential revoked — drop any cached entries immediately.
+          lastGoodSecondary.delete(candidate);
+          return null;
+        }
 
-        // 2. Fetch live `/models` when supported; fall back to pi-ai's built-in catalog on failure.
+        // 2. Fetch live `/models` when supported; treat 401/403 as disconnected and preserve
+        //    last good entries (or fall back to pi-ai's catalog) on transient 5xx/network faults.
         const asked = secondaryListingRequest(
           candidate,
           credential,
@@ -1439,16 +1490,32 @@ export function createModelCatalogue(options: {
             if (response.ok) {
               const parsed = parseListing(await response.json(), now());
               if (parsed.length > 0) {
+                lastGoodSecondary.set(candidate, parsed);
                 return { provider: candidate, entries: parsed };
               }
             } else {
               await response.body?.cancel();
+              log(
+                JSON.stringify({
+                  type: "model-list-unreadable",
+                  source: sourceForProvider(candidate),
+                  status: response.status,
+                }),
+              );
+              if (response.status === 401 || response.status === 403) {
+                lastGoodSecondary.delete(candidate);
+                return null;
+              }
             }
           } catch {
-            // Fault-isolated: fall back cleanly to pi-ai's built-in catalog for this provider.
+            // Fault-isolated: preserve last good listing or fall back to pi-ai's built-in catalog.
           }
         }
 
+        const cached = lastGoodSecondary.get(candidate);
+        if (cached && cached.length > 0) {
+          return { provider: candidate, entries: cached };
+        }
         const builtIn = piAiFallbackEntries(candidate);
         if (builtIn.length > 0) {
           return { provider: candidate, entries: builtIn };
@@ -1509,11 +1576,13 @@ export function createModelCatalogue(options: {
         snapshot = { entries: fallback, secondary, at: now() };
         log(JSON.stringify({ type: "model-list-fallback", source }));
       } else if (snapshot) {
-        // Keep the last good primary entries, while still updating secondary connected providers.
-        snapshot = { ...snapshot, secondary, at: now() };
+        // M5: Keep the last good primary entries WITHOUT advancing `snapshot.at`, so the 5-minute
+        // retry (`RETRY_MS`) still fires instead of suppressing retries for 6 hours.
+        snapshot = { ...snapshot, secondary };
       } else if (secondary.length > 0) {
-        // Primary listing failed, but other connected providers succeeded — keep them choosable.
-        snapshot = { entries: [], secondary, at: now() };
+        // Primary listing failed, but other connected providers succeeded — keep them choosable
+        // while keeping `at: 0` so primary retries on `RETRY_MS`.
+        snapshot = { entries: [], secondary, at: 0 };
       }
     })().finally(() => {
       inFlight = undefined;
@@ -1601,20 +1670,28 @@ export function createModelCatalogue(options: {
     qualify: boolean,
   ): ModelOption {
     const madeBy = modelVendor(entry.id) ?? entryVendor;
+    // M6: `@mariozechner/pi-ai` 0.73.1 disables `reasoning_effort` for Grok/xAI
+    // (`supportsReasoningEffort: false`), so omit efforts on xAI options instead of advertising
+    // controls that would be silently ignored at runtime.
+    const includeEfforts = entryProvider !== "xai";
     return {
       id: qualify ? qualifyModelId(entryProvider, entry.id) : entry.id,
       label: entry.label ?? modelLabel(entry.id),
       provider: entryProvider,
       providerLabel: providerLabelFor(entryProvider),
       ...(madeBy ? { vendor: madeBy } : {}),
-      ...(entry.efforts && entry.efforts.length > 0
+      ...(includeEfforts && entry.efforts && entry.efforts.length > 0
         ? { efforts: entry.efforts }
         : {}),
-      ...(entry.defaultEffort && entry.efforts?.includes(entry.defaultEffort)
+      ...(includeEfforts &&
+      entry.defaultEffort &&
+      entry.efforts?.includes(entry.defaultEffort)
         ? { defaultEffort: entry.defaultEffort }
         : {}),
     };
   }
+
+  const qualifyPrimary = primaryProvider === "openrouter";
 
   /** The configured model, as an option, with whatever the capability data knows about it. */
   function configured(): ModelOption {
@@ -1622,7 +1699,7 @@ export function createModelCatalogue(options: {
       enrichFor({ id: defaultModel, created: 0 }, source, vendor),
       primaryProvider,
       vendor,
-      false,
+      qualifyPrimary,
     );
   }
 
@@ -1654,9 +1731,12 @@ export function createModelCatalogue(options: {
       .filter((entry) => entry.usable)
       .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
     let models = usable.map((entry) =>
-      optionFor(entry, primaryProvider, vendor, false),
+      optionFor(entry, primaryProvider, vendor, qualifyPrimary),
     );
-    const listed = models.some((model) => model.id === defaultModel);
+    const configuredId = qualifyPrimary
+      ? qualifyModelId(primaryProvider, defaultModel)
+      : defaultModel;
+    const listed = models.some((model) => model.id === configuredId);
     /*
      * THE OPERATOR'S MODEL WINS. A model somebody named (`BOT_MODEL`, the Desktop setup screen) is
      * the default while the credential lists it; so is a gateway's, whose list mixes every vendor
@@ -1665,8 +1745,12 @@ export function createModelCatalogue(options: {
      * provider's current line.
      */
     const kept = listed && (options.model.pinned || source === "gateway");
-    const middle = kept ? undefined : middleModel(usable);
-    let chosen = middle ?? (listed ? defaultModel : undefined);
+    const middleRaw = kept ? undefined : middleModel(usable);
+    const middle =
+      middleRaw && qualifyPrimary
+        ? qualifyModelId(primaryProvider, middleRaw)
+        : middleRaw;
+    let chosen = middle ?? (listed ? configuredId : undefined);
     if (!chosen) {
       // Nothing says where the middle is and the configured model is not listed. For a plan or a
       // provider named directly, the configured model is the stale one this exists to replace, so
@@ -1675,12 +1759,15 @@ export function createModelCatalogue(options: {
       if (newest && source !== "gateway") chosen = newest.id;
       else {
         models = [configured(), ...models];
-        chosen = defaultModel;
+        chosen = configuredId;
       }
     }
 
-    // Append models from every other connected provider (each qualified with `<provider>/`).
-    const seenIds = new Set(models.map((model) => model.id));
+    // M1: Build secondary provider options first so any ID collision between a primary gateway's
+    // vendor-prefixed names (e.g. `openai/gpt-5`) and a directly connected secondary provider is
+    // resolved by qualifying the colliding primary gateway model rather than dropping the direct one.
+    const secondaryModels: ModelOption[] = [];
+    const secondaryIds = new Set<string>();
     for (const group of found.secondary) {
       const groupSource = sourceForProvider(group.provider);
       const groupVendor = sourceVendor(groupSource);
@@ -1688,13 +1775,25 @@ export function createModelCatalogue(options: {
         .map((entry) => enrichFor(entry, groupSource, groupVendor))
         .filter((entry) => entry.usable)
         .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
+      const seenInProvider = new Set<string>();
       for (const entry of groupUsable) {
         const opt = optionFor(entry, group.provider, groupVendor, true);
-        if (seenIds.has(opt.id)) continue;
-        seenIds.add(opt.id);
-        models.push(opt);
+        if (seenInProvider.has(opt.id)) continue;
+        seenInProvider.add(opt.id);
+        secondaryIds.add(opt.id);
+        secondaryModels.push(opt);
       }
     }
+
+    if (secondaryIds.size > 0) {
+      models = models.map((model) => {
+        if (!secondaryIds.has(model.id)) return model;
+        const qualified = qualifyModelId(primaryProvider, model.id);
+        if (model.id === chosen) chosen = qualified;
+        return { ...model, id: qualified };
+      });
+    }
+    models.push(...secondaryModels);
 
     /*
      * A team picks among what an admin allowed, and the default. A model the provider no longer
@@ -1705,15 +1804,18 @@ export function createModelCatalogue(options: {
     if (allowlist) {
       const allowed = new Set(allowlist.models);
       const keptDefault = chosen;
-      models = models.filter(
-        (model) =>
-          model.id === keptDefault ||
+      models = models.filter((model) => {
+        if (model.id === keptDefault) return true;
+        const canonical = canonicalModelId(
+          { model: model.id, provider: model.provider },
+          primaryProvider,
+        );
+        return (
+          allowed.has(canonical) ||
           allowed.has(model.id) ||
-          allowed.has(`${provider}/${model.id}`) ||
-          (model.provider
-            ? allowed.has(`${model.provider}/${model.id}`)
-            : false),
-      );
+          allowed.has(`${provider}/${model.id}`)
+        );
+      });
     }
     return { models, default: chosen };
   }
@@ -1765,11 +1867,19 @@ export function createModelCatalogue(options: {
   ): ModelOption | undefined {
     const exact = models.find((model) => model.id === requestedId);
     if (exact) return exact;
-    // Also match `<provider>/<bareId>` against a primary model whose id is bare.
-    return models.find(
-      (model) =>
-        model.provider && `${model.provider}/${model.id}` === requestedId,
-    );
+    // Also match canonical `<provider>/<bareId>` (e.g. `anthropic/claude-sonnet-5-5` against
+    // primary `claude-sonnet-5-5`, or `openrouter/openrouter/auto` against `openrouter/auto`).
+    return models.find((model) => {
+      const canonical = canonicalModelId(
+        { model: model.id, provider: model.provider },
+        primaryProvider,
+      );
+      return (
+        canonical === requestedId ||
+        (model.provider === "openrouter" &&
+          qualifyModelId("openrouter", requestedId) === model.id)
+      );
+    });
   }
 
   /**

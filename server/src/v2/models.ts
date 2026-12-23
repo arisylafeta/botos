@@ -319,9 +319,23 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     const query = new URL(c.req.url).searchParams;
     const v1Path =
       query.get("view") === "all" ? "/api/models/available" : "/api/models";
-    const res = await delegateV1Json(c, deps, v1Path);
+    const res = await delegateV1Json<Record<string, unknown>>(c, deps, v1Path);
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    const data = res.data ?? {};
+    const models = Array.isArray(data.models) ? data.models : [];
+    return c.json({
+      ...data,
+      choosable:
+        typeof data.choosable === "boolean"
+          ? data.choosable
+          : models.length > 1,
+      listed:
+        typeof data.listed === "boolean"
+          ? data.listed
+          : typeof data.choosable === "boolean"
+            ? data.choosable || models.length > 1
+            : models.length > 1,
+    });
   });
 
   // GET /people/:personId/model-choices/:conversationId
