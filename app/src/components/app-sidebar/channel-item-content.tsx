@@ -60,11 +60,7 @@ export function ChannelItemContent({
               className="size-3 shrink-0 self-center text-muted-foreground/70"
             />
           ) : null}
-          {busy ? (
-            <span className="shrink-0 whitespace-nowrap font-medium text-[11px] text-[color-mix(in_oklch,var(--ring)_78%,var(--foreground))] leading-[18px]">
-              Working
-            </span>
-          ) : lastMessageAt ? (
+          {lastMessageAt ? (
             <span
               className={cn(
                 "shrink-0 whitespace-nowrap text-[11px] tabular-nums leading-[18px]",

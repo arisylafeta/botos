@@ -95,20 +95,17 @@ describe("statusToCycle — all 6 AgentStatus choreographies", () => {
     }
   });
 
-  test("idle, working and thinking keep the bot's own shape (baseBody only) and idle never forces a wink", () => {
-    for (const status of ["idle", "working", "thinking"] as const) {
-      for (const b of statusToCycle(status)) {
-        expect(STATE_BY_ID.get(b.state)?.baseBody).toBe(true);
-      }
+  test("idle keeps the bot's own shape while working and thinking alternate into the 3-dot morph", () => {
+    for (const b of statusToCycle("idle")) {
+      expect(STATE_BY_ID.get(b.state)?.baseBody).toBe(true);
     }
     expect(statusToCycle("idle").map((b) => b.state)).toEqual(["idle"]);
 
     const workingStates = statusToCycle("working").map((b) => b.state);
-    expect(workingStates).toContain("busy");
-    expect(workingStates).not.toContain("thinking");
+    expect(workingStates).toEqual(["busy", "thinking"]);
 
     const thinkingStates = statusToCycle("thinking").map((b) => b.state);
-    expect(thinkingStates).toContain("ponder");
+    expect(thinkingStates).toEqual(["ponder", "thinking"]);
 
     const sleepingStates = statusToCycle("sleeping").map((b) => b.state);
     expect(sleepingStates).toEqual(["sleep"]);

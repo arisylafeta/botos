@@ -161,16 +161,14 @@ function block(state: StateId, seconds: number): Block {
 }
 
 /**
- * Map a BotOS `AgentStatus` to a looping animation block sequence.
- *
- * `idle`, `working` and `thinking` keep the bot's own body (`baseBody` states only), so a
- * cloud stays a cloud and its apparel stays on while it works:
+ * Map a Supabots `AgentStatus` to a looping animation block sequence.
  *
  * - `idle`: one long resting block; breathing, drift and natural blinks come from the
  *   engine's liveliness, so no scripted wink interrupts it
- * - `working`: curious look around + rhythmic bob with squash-and-stretch (`busy`),
- *   with a short wide-eyed beat as it finds something
- * - `thinking`: slow upward, sideways look (`ponder`) easing into the working bob
+ * - `working`: upbeat two-step dance (`busy`) that smoothly morphs into 3 pulsing dots
+ *   (`thinking`) and morphs back into the dancing bot
+ * - `thinking`: curious upward/sideways ponder (`ponder`) morphing into 3 pulsing dots
+ *   (`thinking`) and back
  * - `speaking`: expressive happy/attentive rhythm (`play` / `wink` / `wide`)
  * - `error`: brief surprised/alert state (`alert` / `wide`)
  * - `sleeping`: calm bobbing sleep state (`sleep`)
@@ -178,9 +176,9 @@ function block(state: StateId, seconds: number): Block {
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
     case "working":
-      return [block("busy", 5.8), block("wide", 1.0)];
+      return [block("busy", 3.6), block("thinking", 2.6)];
     case "thinking":
-      return [block("ponder", 5.6), block("busy", 2.3)];
+      return [block("ponder", 2.8), block("thinking", 2.6)];
     case "speaking":
       return [block("play", 2.0), block("wink", 1.4), block("wide", 1.4)];
     case "error":
