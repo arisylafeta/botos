@@ -347,27 +347,21 @@ describe("Skill Marketplace UI", () => {
 
     const view = renderSkillsPage();
     await view.findByRole("heading", { name: "Skills" });
-    await view.findByText("Skill packs");
 
     const user = userEvent.setup({ document, delay: null });
 
-    // Open GitHub import dialog
-    fireEvent.click(
-      view.getByRole("button", { name: /^Import from GitHub$/i }),
-    );
-    const importDialog = await view.findByRole("dialog");
+    // Switch to Create & Import tab where GitHub import lives
+    fireEvent.click(view.getByRole("radio", { name: /Create & Import/i }));
     expect(
-      within(importDialog).getByText(
+      await view.findByText(
         /External GitHub skills are not maintained by Supabots/i,
       ),
     ).toBeTruthy();
 
     // 1. Safe external GitHub skill shows "No known issues found" (NOT "Verified safe")
-    const input = within(importDialog).getByLabelText("GitHub SKILL.md URL");
+    const input = view.getByLabelText("GitHub SKILL.md URL");
     await user.type(input, "https://github.com/a/b/blob/main/safe/SKILL.md");
-    await user.click(
-      within(importDialog).getByRole("button", { name: "Fetch & preview" }),
-    );
+    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
     const safeDialog = await view.findByRole("dialog");
     expect(within(safeDialog).getByText("No known issues found")).toBeTruthy();
     expect(within(safeDialog).queryByText("Verified safe")).toBeNull();
@@ -379,21 +373,13 @@ describe("Skill Marketplace UI", () => {
     });
 
     // 2. Fetch a blocked skill -> Install button MUST stay disabled
-    fireEvent.click(
-      view.getByRole("button", { name: /^Import from GitHub$/i }),
-    );
-    const importDialog2 = await view.findByRole("dialog");
-    const blockedInput = within(importDialog2).getByLabelText(
-      "GitHub SKILL.md URL",
-    );
+    const blockedInput = view.getByLabelText("GitHub SKILL.md URL");
     await user.clear(blockedInput);
     await user.type(
       blockedInput,
       "https://github.com/a/b/blob/main/blocked/SKILL.md",
     );
-    await user.click(
-      within(importDialog2).getByRole("button", { name: "Fetch & preview" }),
-    );
+    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
 
     const blockedDialog = await view.findByRole("dialog");
     expect(within(blockedDialog).getByText(/Blocked \(1\)/i)).toBeTruthy();
@@ -411,21 +397,13 @@ describe("Skill Marketplace UI", () => {
     });
 
     // 3. Fetch a warned skill -> Install disabled until explicit checkbox checked
-    fireEvent.click(
-      view.getByRole("button", { name: /^Import from GitHub$/i }),
-    );
-    const importDialog3 = await view.findByRole("dialog");
-    const urlInput = within(importDialog3).getByLabelText(
-      "GitHub SKILL.md URL",
-    );
+    const urlInput = view.getByLabelText("GitHub SKILL.md URL");
     await user.clear(urlInput);
     await user.type(
       urlInput,
       "https://github.com/a/b/blob/main/warned/SKILL.md",
     );
-    await user.click(
-      within(importDialog3).getByRole("button", { name: "Fetch & preview" }),
-    );
+    await user.click(view.getByRole("button", { name: "Fetch & preview" }));
 
     const warnedDialog = await view.findByRole("dialog");
     expect(within(warnedDialog).getByText(/Warnings \(1\)/i)).toBeTruthy();

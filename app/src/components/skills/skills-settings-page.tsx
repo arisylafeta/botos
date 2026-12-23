@@ -1,77 +1,68 @@
-import {
-  IconBook,
-  IconChevronRight,
-  IconDots,
-  IconPlus,
-} from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
-import { InlineNotice } from "@/components/connections/liquid-parts";
+import { IconPlus } from "@tabler/icons-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DetailPanel } from "@/components/layout/detail-panel";
-import { LoadingRows } from "@/components/layout/loading-rows";
+import { PageShell } from "@/components/layout/page-shell";
 import {
-  PageRows,
-  PageSection,
-  PageShell,
-} from "@/components/layout/page-shell";
-import { PrimaryButton, useConfirm } from "@/components/liquid";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
-import { grantRoster } from "@/lib/agents/grant-roster";
-import { grantSummary } from "@/lib/agents/grant-summary";
+  InlineNotice,
+  PrimaryButton,
+  SegmentedTabs,
+  useConfirm,
+} from "@/components/liquid";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { useManagePaths } from "@/lib/manage-paths";
+import { skillMarketplaceQueryOptions } from "@/lib/skills/marketplace";
 import { removeSkillMutationOptions } from "@/lib/skills/mutations";
 import { type Skill, skillListQueryOptions } from "@/lib/skills/queries";
-import { queryClient } from "@/query-client";
+import { CreateImportTab } from "./create-import-tab";
 import { EditSkill } from "./edit-skill";
-import { NewSkill } from "./new-skill";
-import { SkillMarketplace } from "./skill-marketplace";
+import { InstalledTab } from "./installed-tab";
+import { MarketplaceTab } from "./marketplace-tab";
+import { type PreviewTarget, SkillPreviewDialog } from "./skill-preview-dialog";
+
+export type SkillsTab = "installed" | "marketplace" | "create";
 
 /**
- * Skills: one clean, uncluttered page for what your Bots know how to do.
+ * Skills: compact, tabbed workspace for what your Bots know how to do.
  *
- * 1. Installed skills (top, compact): merges your own skills and workspace skills into a single
- *    scannable list while preserving owner/admin boundaries (non-admin workspace skills stay
- *    read-only; personal edition skills link to their per-Bot switch page).
- * 2. Discover (directly below, not hidden behind tabs): curated official skills with real vendor
- *    logos and a compact GitHub import modal.
+ * - Installed: your skills and workspace skills in a dense 2-column grid (preserving owner/admin
+ *   boundaries and personal per-Bot links).
+ * - Marketplace: curated packs and official skills with real vendor logos in a 2-column grid.
+ * - Create & Import: unified GitHub SKILL.md import (with static security scan) and custom skill
+ *   authoring.
  */
 export function SkillsSettingsPage({
-  creating,
+  creating = false,
   editing,
+  tab,
 }: {
-  creating: boolean;
-  /** The slug being edited, or undefined. */
+  creating?: boolean;
+  /** The slug being edited in the side panel, or undefined. */
   editing?: string;
+  /** Explicit tab from the URL search parameter, if present. */
+  tab?: SkillsTab;
 }) {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const paths = useManagePaths();
   const personal = paths.edition === "personal";
+
   const skillList = useQuery(skillListQueryOptions());
+  const marketplace = useQuery(skillMarketplaceQueryOptions());
   const me = useQuery(currentUserQueryOptions());
   const { data: agents } = useQuery(agentListQueryOptions());
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
+
   const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [localTab, setLocalTab] = useState<SkillsTab | null>(null);
+  const initialAutoSelected = useRef(false);
+
   const removeSkill = useMutation({
     ...removeSkillMutationOptions(queryClient),
     onError: (thrown: Error) => setError(thrown.message),
@@ -80,235 +71,214 @@ export function SkillsSettingsPage({
 
   const { confirm, dialog } = useConfirm();
 
-  const showCreate = creating;
-  const showEdit = !showCreate && editing !== undefined;
   const loaded = !skillList.isPending && !me.isPending;
   const writtenKnown = skillList.data !== undefined && me.data !== undefined;
+  const loadFailed = loaded && !writtenKnown;
   const skills = skillList.data ?? [];
-  const mine = skills.filter((skill) => skill.ownerUserId === me.data?.id);
-  const everyBot = skills.filter((skill) => skill.ownerUserId === null);
 
-  const editSkill = (skill: Skill) =>
-    navigate({ to: "/skills", search: { edit: skill.slug } });
-
-  const ownSkillRow = (skill: Skill) => (
-    <Item
-      className="transition-colors duration-fast ease-out has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover"
-      key={skill.id}
-      size="sm"
-    >
-      <Link
-        className="liquid-focus -m-1 flex min-w-0 flex-1 items-center gap-3 rounded-sm p-1 text-left"
-        data-row-link=""
-        search={{ edit: skill.slug }}
-        to="/skills"
-      >
-        <ItemMedia variant="icon">
-          <IconBook stroke={1.75} />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle>{skill.title}</ItemTitle>
-          {skill.summary ? (
-            <ItemDescription className="line-clamp-1">
-              {skill.summary}
-            </ItemDescription>
-          ) : null}
-        </ItemContent>
-      </Link>
-      <ItemActions>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                aria-label={`More for ${skill.title}`}
-                className="max-sm:size-11"
-                size="icon-sm"
-                variant="ghost"
-              >
-                <IconDots stroke={1.75} />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end" className="w-auto min-w-40">
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => editSkill(skill)}>
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={removeSkill.isPending}
-                onClick={async () => {
-                  setError(null);
-                  if (
-                    await confirm({
-                      title: `Delete “${skill.title}”?`,
-                      description:
-                        "Bots that have it stop offering it. This can't be undone.",
-                      confirmLabel: "Delete Skill",
-                    })
-                  )
-                    removeSkill.mutate(skill.slug);
-                }}
-                variant="destructive"
-              >
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ItemActions>
-    </Item>
+  const mine = useMemo(
+    () => skills.filter((skill) => skill.ownerUserId === me.data?.id),
+    [skills, me.data?.id],
+  );
+  const everyBot = useMemo(
+    () => skills.filter((skill) => skill.ownerUserId === null),
+    [skills],
   );
 
-  const personalEveryBotRow = (skill: Skill) => {
-    const bots = grantRoster({
-      roster: agents ?? [],
-      hidden: hiddenAgents ?? [],
-      holders: skill.grantedTo,
+  // Smart default when no explicit tab is in the URL: Installed if the user has skills, else Marketplace.
+  useEffect(() => {
+    if (initialAutoSelected.current) return;
+    if (creating || tab !== undefined || localTab !== null) {
+      initialAutoSelected.current = true;
+      return;
+    }
+    if (!writtenKnown) return;
+    initialAutoSelected.current = true;
+    setLocalTab(skills.length > 0 ? "installed" : "marketplace");
+  }, [creating, tab, localTab, writtenKnown, skills.length]);
+
+  const activeTab: SkillsTab = creating
+    ? "create"
+    : (tab ?? localTab ?? "installed");
+
+  const selectTab = (next: SkillsTab) => {
+    initialAutoSelected.current = true;
+    setLocalTab(next);
+    setError(null);
+    void navigate({
+      to: "/skills",
+      search: { tab: next },
+      replace: true,
     });
-    const held = bots.filter((bot) => skill.grantedTo.includes(bot.id)).length;
-    return (
-      <Item
-        key={skill.id}
-        render={<Link {...paths.skill(skill.slug)} />}
-        size="sm"
-      >
-        <ItemMedia variant="icon">
-          <IconBook stroke={1.75} />
-        </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle>{skill.title}</ItemTitle>
-          {skill.summary ? (
-            <ItemDescription className="line-clamp-1">
-              {skill.summary}
-            </ItemDescription>
-          ) : null}
-        </ItemContent>
-        <ItemActions>
-          <span className="text-muted-foreground text-xs tabular-nums max-sm:hidden">
-            {grantSummary(held, bots.length)}
-          </span>
-          <IconChevronRight
-            className="size-4 shrink-0 text-muted-foreground"
-            stroke={1.75}
-          />
-        </ItemActions>
-      </Item>
-    );
   };
 
-  /** Team workspace skills: read-only for non-admin members (no Edit/Delete menu). */
-  const teamWorkspaceRow = (skill: Skill) => (
-    <Item key={skill.id} size="sm">
-      <ItemMedia variant="icon">
-        <IconBook stroke={1.75} />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle>{skill.title}</ItemTitle>
-        {skill.summary ? (
-          <ItemDescription className="line-clamp-1">
-            {skill.summary}
-          </ItemDescription>
-        ) : null}
-      </ItemContent>
-      <ItemActions>
-        <span className="text-muted-foreground text-xs max-sm:hidden">
-          Workspace
-        </span>
-      </ItemActions>
-    </Item>
+  const ownedBots = useMemo(
+    () => (agents ?? []).filter((bot) => bot.mine || bot.canManage),
+    [agents],
   );
 
-  const installedRows = writtenKnown
-    ? [
-        ...mine.map(ownSkillRow),
-        ...(personal
-          ? everyBot.map(personalEveryBotRow)
-          : everyBot.map(teamWorkspaceRow)),
-      ]
-    : [];
+  const installedSet = useMemo(() => {
+    const slugs = new Set(marketplace.data?.installedSlugs ?? []);
+    for (const skill of skills) slugs.add(skill.slug);
+    return slugs;
+  }, [marketplace.data?.installedSlugs, skills]);
 
-  const newSkill =
-    showCreate || showEdit ? (
-      <Button
-        render={<Link search={{ new: true }} to="/skills" />}
-        size="sm"
-        variant="secondary"
-      >
-        <IconPlus stroke={1.75} />
-        New skill
-      </Button>
-    ) : (
+  const catalogBySlug = useMemo(() => {
+    const map = new Map(
+      (marketplace.data?.skills ?? []).map((entry) => [entry.slug, entry]),
+    );
+    return map;
+  }, [marketplace.data?.skills]);
+
+  const editSkill = (skill: Skill) => {
+    void navigate({
+      to: "/skills",
+      search: { tab: "installed", edit: skill.slug },
+    });
+  };
+
+  const deleteSkill = async (skill: Skill) => {
+    setError(null);
+    if (
+      await confirm({
+        title: `Delete “${skill.title}”?`,
+        description:
+          "Bots that have it stop offering it. This can't be undone.",
+        confirmLabel: "Delete Skill",
+      })
+    ) {
+      removeSkill.mutate(skill.slug);
+    }
+  };
+
+  const showEdit = editing !== undefined;
+  const loadingInstalled = capabilities.isPending || !loaded;
+
+  const headerAction =
+    activeTab !== "create" ? (
       <PrimaryButton
-        asChild
         className="shrink-0 font-medium"
         icon={<IconPlus aria-hidden="true" stroke={1.75} />}
         iconPosition="start"
+        onClick={() => selectTab("create")}
         size="sm"
+        type="button"
       >
-        {personal ? (
-          <Link {...paths.newSkill()}>New skill</Link>
-        ) : (
-          <Link search={{ new: true }} to="/skills">
-            New skill
-          </Link>
-        )}
+        New skill
       </PrimaryButton>
-    );
-
-  const loadingInstalled = capabilities.isPending || !loaded;
+    ) : undefined;
 
   return (
     <DetailPanel
-      detail={
-        showCreate ? (
-          <NewSkill />
-        ) : editing ? (
-          <EditSkill slug={editing} />
-        ) : null
+      detail={editing ? <EditSkill slug={editing} /> : null}
+      onClose={() =>
+        void navigate({
+          to: "/skills",
+          search: { tab: activeTab },
+        })
       }
-      onClose={() => navigate({ to: "/skills", search: {} })}
-      open={showCreate || showEdit}
+      open={showEdit}
     >
       <PageShell
-        action={newSkill}
+        action={headerAction}
         className="@container"
-        description="Reusable instructions your Bots can run."
-        width="wide"
+        description="Reusable instructions your Bots run with /."
         title="Skills"
+        width="wide"
       >
-        <div className="flex flex-col gap-8">
+        <nav
+          aria-label="Skills views"
+          className="flex max-w-full overflow-x-auto"
+        >
+          <SegmentedTabs<SkillsTab>
+            aria-label="Skills sections"
+            className="max-sm:w-full"
+            onValueChange={selectTab}
+            options={[
+              {
+                value: "installed",
+                label: "Installed",
+                count: writtenKnown ? skills.length : undefined,
+              },
+              {
+                value: "marketplace",
+                label: "Marketplace",
+                count: marketplace.data
+                  ? marketplace.data.skills.length
+                  : undefined,
+              },
+              {
+                value: "create",
+                label: "Create & Import",
+              },
+            ]}
+            size="sm"
+            value={activeTab}
+          />
+        </nav>
+
+        <div className="flex flex-col gap-4">
           {error ? <InlineNotice>{error}</InlineNotice> : null}
-          {loaded && !writtenKnown ? (
-            <InlineNotice
+          {statusMessage ? (
+            <InlineNotice tone="success">{statusMessage}</InlineNotice>
+          ) : null}
+
+          {activeTab === "installed" ? (
+            <InstalledTab
+              agents={agents ?? []}
+              catalogBySlug={catalogBySlug}
+              deleting={removeSkill.isPending}
+              everyBot={everyBot}
+              hiddenAgents={hiddenAgents ?? []}
+              loadFailed={loadFailed}
+              loading={loadingInstalled && !loadFailed}
+              mine={mine}
+              onBrowseMarketplace={() => selectTab("marketplace")}
+              onCreateSkill={() => selectTab("create")}
+              onDelete={(skill) => void deleteSkill(skill)}
+              onEdit={editSkill}
               onRetry={() => {
                 void skillList.refetch();
                 void me.refetch();
               }}
+              paths={paths}
+              personal={personal}
               retrying={skillList.isFetching || me.isFetching}
-            >
-              Couldn't load your installed skills. Try again in a moment.
-            </InlineNotice>
-          ) : null}
-
-          {loadingInstalled && !(loaded && !writtenKnown) ? (
-            <PageSection title="Installed">
-              <LoadingRows label="Loading installed skills" rows={2} />
-            </PageSection>
-          ) : installedRows.length > 0 ? (
-            <PageSection title="Installed">
-              <PageRows>
-                {installedRows.map((row, index) => (
-                  <Fragment key={row.key}>
-                    {row}
-                    {index !== installedRows.length - 1 ? <Separator /> : null}
-                  </Fragment>
-                ))}
-              </PageRows>
-            </PageSection>
-          ) : null}
-
-          <SkillMarketplace />
+            />
+          ) : activeTab === "marketplace" ? (
+            <MarketplaceTab
+              data={marketplace.data}
+              installedSet={installedSet}
+              isError={marketplace.isError}
+              isFetching={marketplace.isFetching}
+              isPending={marketplace.isPending}
+              onOpenPreview={(target) => {
+                setStatusMessage(null);
+                setPreview(target);
+              }}
+              onRetry={() => void marketplace.refetch()}
+            />
+          ) : (
+            <CreateImportTab
+              onCreated={(title) => {
+                setStatusMessage(`Saved “${title}”.`);
+                selectTab("installed");
+              }}
+              onOpenPreview={(target) => {
+                setStatusMessage(null);
+                setPreview(target);
+              }}
+            />
+          )}
         </div>
+
+        <SkillPreviewDialog
+          installedSet={installedSet}
+          onClose={() => setPreview(null)}
+          onInstalled={(message) => setStatusMessage(message)}
+          ownedBots={ownedBots}
+          preview={preview}
+        />
         {dialog}
       </PageShell>
     </DetailPanel>

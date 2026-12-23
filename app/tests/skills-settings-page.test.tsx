@@ -8,7 +8,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { SkillsSettingsPage } from "@/components/skills/skills-settings-page";
 import { authKeys } from "@/lib/auth/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
@@ -20,8 +20,8 @@ import { Route as LearningRoute } from "@/routes/_authed/settings/learning";
 import { settleReactWork } from "./settle-react-work";
 
 /**
- * Simplified Skills page: Installed (merged Yours + Workspace with preserved owner/admin boundaries)
- * above Discover, with zero tab clutter or Learning noise.
+ * Tabbed Skills page: Installed (merged Yours + Workspace with preserved owner/admin boundaries),
+ * Marketplace, and unified Create & Import.
  */
 
 beforeAll(() => GlobalRegistrator.register());
@@ -54,7 +54,7 @@ const skill = (
 
 function draw(
   edition: "team" | "personal",
-  { written = true }: { written?: boolean } = {},
+  { skills }: { skills?: Skill[] } = {},
 ) {
   global.fetch = (async () =>
     Response.json({}, { status: 404 })) as unknown as typeof fetch;
@@ -73,12 +73,13 @@ function draw(
     email: "maya@example.test",
     role: "user",
   });
-  if (written) {
-    client.setQueryData(skillKeys.list(), [
+  client.setQueryData(
+    skillKeys.list(),
+    skills ?? [
       skill("weekly-report", "Weekly report", "me"),
       skill("onboarding", "Onboarding", null),
-    ]);
-  }
+    ],
+  );
   const root = createRootRoute();
   const page = createRoute({
     path: "/skills",
@@ -96,46 +97,67 @@ function draw(
   );
 }
 
-function section(view: ReturnType<typeof draw>, heading: string) {
-  const title = view.getByRole("heading", { name: heading });
-  return title.closest("section") as HTMLElement;
-}
-
-test("team edition merges your skills and read-only workspace skills into one Installed list with no tab bar", async () => {
+test("team edition opens Installed tab with SegmentedTabs and preserves read-only workspace boundary", async () => {
   const view = draw("team");
   await view.findByRole("heading", { name: "Skills" });
-  expect(view.queryByRole("radiogroup")).toBeNull();
-  const installed = section(view, "Installed");
-  expect(within(installed).getByText("Weekly report")).toBeTruthy();
-  expect(within(installed).getByText("Onboarding")).toBeTruthy();
-  // Own skill has More menu; workspace skill is read-only for non-admin
   expect(
-    within(installed).getByRole("button", { name: "More for Weekly report" }),
+    view.getByRole("radiogroup", { name: "Skills sections" }),
   ).toBeTruthy();
   expect(
-    within(installed).queryByRole("button", { name: "More for Onboarding" }),
+    view
+      .getByRole("radio", { name: /Installed/i })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+
+  expect(view.getByText("Weekly report")).toBeTruthy();
+  expect(view.getByText("Onboarding")).toBeTruthy();
+  // Own skill has More menu; workspace skill is read-only for non-admin
+  expect(
+    view.getByRole("button", { name: "More for Weekly report" }),
+  ).toBeTruthy();
+  expect(
+    view.queryByRole("button", { name: "More for Onboarding" }),
   ).toBeNull();
+});
+
+test("defaults to Marketplace tab when zero skills are installed", async () => {
+  const view = draw("team", { skills: [] });
+  await view.findByRole("heading", { name: "Skills" });
+  expect(
+    view
+      .getByRole("radio", { name: /Marketplace/i })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+
+  // Switching to Installed shows the clean empty state
+  fireEvent.click(view.getByRole("radio", { name: /Installed/i }));
+  expect(await view.findByText("No skills installed yet")).toBeTruthy();
 });
 
 test("in the personal edition, every-Bot skills open their own per-Bot page", async () => {
   const view = draw("personal");
   await view.findByRole("heading", { name: "Skills" });
-  const installed = section(view, "Installed");
-  const everyBot = within(installed).getByText("Onboarding");
+  const everyBot = view.getByText("Onboarding");
   expect(everyBot.closest("a")?.getAttribute("href")).toBe(
     "/skills/onboarding",
   );
 });
 
-test("New skill opens the side panel in team edition and /skills/new in personal edition", async () => {
+test("New skill switches to unified Create & Import tab in both editions", async () => {
   const team = draw("team");
-  const teamLink = await team.findByRole("link", { name: "New skill" });
-  expect(teamLink.getAttribute("href")).toBe("/skills?new=true");
+  const teamBtn = await team.findByRole("button", { name: "New skill" });
+  fireEvent.click(teamBtn);
+  expect(await team.findByText("Import from GitHub")).toBeTruthy();
+  expect(team.getByText("Write a skill")).toBeTruthy();
   cleanup();
 
   const personal = draw("personal");
-  const personalLink = await personal.findByRole("link", { name: "New skill" });
-  expect(personalLink.getAttribute("href")).toBe("/skills/new");
+  const personalBtn = await personal.findByRole("button", {
+    name: "New skill",
+  });
+  fireEvent.click(personalBtn);
+  expect(await personal.findByText("Import from GitHub")).toBeTruthy();
+  expect(personal.getByText("Write a skill")).toBeTruthy();
 });
 
 function redirectOf(
