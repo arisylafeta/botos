@@ -965,6 +965,8 @@ export function SkillMarketplace() {
                               onCheckedChange={() => toggleBot(bot.id)}
                             />
                             <AbstractAvatar
+                              avatarDesign={bot.avatarDesign}
+                              botId={bot.id}
                               name={bot.name}
                               seed={bot.avatarSeed ?? bot.id}
                               size={22}

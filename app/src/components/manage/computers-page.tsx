@@ -415,6 +415,7 @@ export function ComputersPage({
                       ) : seed && computer.botId ? (
                         <ItemMedia>
                           <AbstractAvatar
+                            botId={computer.botId}
                             name={nameFor(computer.botId)}
                             seed={seed}
                             size={32}
@@ -727,6 +728,7 @@ function HostFoldersSection({
                   <ItemMedia>
                     {seed ? (
                       <AbstractAvatar
+                        botId={botId}
                         name={nameFor(botId)}
                         seed={seed}
                         size={32}

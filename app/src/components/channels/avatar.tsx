@@ -116,6 +116,8 @@ function BotFace({
     <span aria-hidden="true" className="contents">
       {orb ? (
         <BotOrb
+          avatarDesign={bot?.avatarDesign}
+          botId={id}
           name={name}
           seed={seed}
           size={size}
@@ -124,6 +126,7 @@ function BotFace({
       ) : (
         <BotOSAvatar
           agentStatus={working ? "dancing" : "idle"}
+          avatarDesign={bot?.avatarDesign}
           botId={id}
           danceOnly
           name={name}

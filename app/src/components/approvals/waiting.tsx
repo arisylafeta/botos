@@ -448,7 +448,13 @@ function AnswerDialog({
       <DialogContent className="gap-5 sm:max-w-xl">
         <DialogHeader className="gap-3">
           <div className="flex items-center gap-2 text-muted-foreground text-xs">
-            <BotOrb name={name} seed={bot?.avatarSeed || asker} size={20} />
+            <BotOrb
+              avatarDesign={bot?.avatarDesign}
+              botId={asker}
+              name={name}
+              seed={bot?.avatarSeed || asker}
+              size={20}
+            />
             <span className="font-medium text-foreground">{name}</span>
             <span aria-hidden>·</span>
             <span>asked {relativeTime(question.createdAt)}</span>

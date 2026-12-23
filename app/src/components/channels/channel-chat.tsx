@@ -419,7 +419,9 @@ export function ChannelChat({
         data-slot="channel-chat"
       >
         <VoiceCallWidget
+          avatarDesign={botProfile?.avatarDesign}
           avatarSeed={botSeed}
+          botId={runtimeAgentId}
           call={voice.call}
           name={botName}
           taskRunning={chat.isStreaming}
@@ -493,7 +495,9 @@ export function ChannelChat({
 
             <div className="relative w-full">
               <BotWorkingStripSlot
+                avatarDesign={botProfile?.avatarDesign}
                 avatarSeed={botSeed}
+                botId={runtimeAgentId}
                 name={botName}
                 step={
                   workingLabel

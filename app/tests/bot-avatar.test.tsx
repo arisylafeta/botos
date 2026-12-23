@@ -1,12 +1,15 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { BotAvatar } from "supabots-avatars";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import { BotLookProvider } from "@/components/agents/bot-look";
+import { ChannelAvatar } from "@/components/channels/avatar";
 import { BotWorkingStrip } from "@/components/channels/bot-working-strip";
 import { updateBotAvatarMutationOptions } from "@/lib/agents/mutations";
-import { agentListQueryOptions } from "@/lib/agents/queries";
+import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
 import { saveBackdrop } from "@/lib/settings/backdrop";
 import {
   BOT_AVATAR_CACHE_STORAGE_KEY,
@@ -724,4 +727,464 @@ test("M1: rapid overlapping avatar saves via beginBotAvatarSave + finally never 
   await run2;
   // Even after rejection, pending count returns cleanly to 0 (no leak!)
   expect(getPendingBotAvatarSaveCount("bot-rapid")).toBe(0);
+});
+
+test("cross-browser sync: non-manageable Bot with server avatarDesign: null ignores and clears stale v1/v2 so Browser A and Browser B render identically", () => {
+  const staleDesktopDesign: BotAvatarDesign = {
+    shape: "star",
+    color: "bull",
+    finish: "matte-3d",
+    eyewear: "dollar-glasses",
+    topper: "crown",
+  };
+
+  // Browser A: stale pre-sync v1 and v2 entries for a system-owned/readonly Bot
+  window.localStorage.setItem(
+    LEGACY_BOT_AVATAR_STORAGE_KEY,
+    JSON.stringify({ "bot-starter": staleDesktopDesign }),
+  );
+  window.localStorage.setItem(
+    BOT_AVATAR_CACHE_STORAGE_KEY,
+    JSON.stringify({ "bot-starter": staleDesktopDesign }),
+  );
+  resetBotAvatarStoreForTests();
+
+  const migrated: string[] = [];
+  syncBotAvatarsFromServer(
+    [
+      {
+        id: "bot-starter",
+        avatarSeed: "bot-starter",
+        avatarDesign: null,
+        canManage: false,
+      },
+    ],
+    (bot) => migrated.push(bot.id),
+  );
+
+  // Zero PATCH migrations attempted, stale localStorage pruned, and resolved style is undefined (seeded default)
+  expect(migrated).toEqual([]);
+  expect(getBotAvatarStyle("bot-starter", "bot-starter")).toBeUndefined();
+  expect(window.localStorage.getItem(LEGACY_BOT_AVATAR_STORAGE_KEY)).toBeNull();
+  expect(window.localStorage.getItem(BOT_AVATAR_CACHE_STORAGE_KEY)).toBeNull();
+
+  const qcA = new QueryClient();
+  qcA.setQueryData(agentListQueryOptions().queryKey, [
+    {
+      id: "bot-starter",
+      name: "Starter",
+      avatarSeed: "bot-starter",
+      avatarDesign: null,
+      canManage: false,
+    },
+  ] as never);
+
+  const viewA = render(
+    <QueryClientProvider client={qcA}>
+      <BotLookProvider value="orb">
+        <ChannelAvatar participantIds={["bot-starter"]} size={32} />
+      </BotLookProvider>
+    </QueryClientProvider>,
+  );
+  const eyewearA = viewA.container.querySelector('[data-layer="eyewear"]');
+  const topperA = viewA.container.querySelector('[data-layer="topper"]');
+  const colorA = viewA.container
+    .querySelector<HTMLElement>("[data-variant]")
+    ?.style.getPropertyValue("--c1");
+  expect(eyewearA).toBeNull();
+  viewA.unmount();
+
+  // Browser B: fresh browser with empty localStorage
+  window.localStorage.removeItem(LEGACY_BOT_AVATAR_STORAGE_KEY);
+  window.localStorage.removeItem(BOT_AVATAR_CACHE_STORAGE_KEY);
+  resetBotAvatarStoreForTests();
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-starter",
+      avatarSeed: "bot-starter",
+      avatarDesign: null,
+      canManage: false,
+    },
+  ]);
+
+  const qcB = new QueryClient();
+  qcB.setQueryData(agentListQueryOptions().queryKey, [
+    {
+      id: "bot-starter",
+      name: "Starter",
+      avatarSeed: "bot-starter",
+      avatarDesign: null,
+      canManage: false,
+    },
+  ] as never);
+  const viewB = render(
+    <QueryClientProvider client={qcB}>
+      <BotLookProvider value="orb">
+        <ChannelAvatar participantIds={["bot-starter"]} size={32} />
+      </BotLookProvider>
+    </QueryClientProvider>,
+  );
+  expect(viewB.container.querySelector('[data-layer="eyewear"]')).toBeNull();
+  expect(
+    viewB.container
+      .querySelector('[data-layer="topper"]')
+      ?.getAttribute("data-topper"),
+  ).toBe(topperA?.getAttribute("data-topper"));
+  expect(
+    viewB.container
+      .querySelector<HTMLElement>("[data-variant]")
+      ?.style.getPropertyValue("--c1"),
+  ).toBe(colorA);
+});
+
+test("orb look (production BotLookProvider) preserves botId through ChannelAvatar, AbstractAvatar, and BotOrb for shared seeds", () => {
+  const designA: BotAvatarDesign = {
+    shape: "star",
+    color: "bull",
+    finish: "matte-3d",
+    eyewear: "visor",
+    topper: "crown",
+  };
+  const designB: BotAvatarDesign = {
+    shape: "candle",
+    color: "cobalt",
+    finish: "flat",
+    eyewear: "shades",
+    topper: "halo",
+  };
+
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-dup-a",
+      avatarSeed: "shared-seed",
+      avatarDesign: designA,
+      canManage: true,
+    },
+    {
+      id: "bot-dup-b",
+      avatarSeed: "shared-seed",
+      avatarDesign: designB,
+      canManage: true,
+    },
+  ]);
+
+  const qc = new QueryClient();
+  qc.setQueryData(agentListQueryOptions().queryKey, [
+    {
+      id: "bot-dup-a",
+      name: "Dup A",
+      avatarSeed: "shared-seed",
+      avatarDesign: designA,
+    },
+    {
+      id: "bot-dup-b",
+      name: "Dup B",
+      avatarSeed: "shared-seed",
+      avatarDesign: designB,
+    },
+  ] as never);
+
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <BotLookProvider value="orb">
+        <div data-testid="sidebar-a">
+          <ChannelAvatar participantIds={["bot-dup-a"]} size={32} />
+        </div>
+        <div data-testid="sidebar-b">
+          <ChannelAvatar participantIds={["bot-dup-b"]} size={32} />
+        </div>
+        <div data-testid="profile-a">
+          <AbstractAvatar
+            avatarDesign={designA}
+            botId="bot-dup-a"
+            name="Dup A"
+            seed="shared-seed"
+            size={48}
+          />
+        </div>
+        <div data-testid="profile-b">
+          <AbstractAvatar
+            avatarDesign={designB}
+            botId="bot-dup-b"
+            name="Dup B"
+            seed="shared-seed"
+            size={48}
+          />
+        </div>
+      </BotLookProvider>
+    </QueryClientProvider>,
+  );
+
+  for (const testId of ["sidebar-a", "profile-a"]) {
+    const root = view.getByTestId(testId);
+    expect(
+      root.querySelector('[data-layer="eyewear"][data-eyewear="visor"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector('[data-layer="topper"][data-topper="crown"]'),
+    ).not.toBeNull();
+    expect(
+      root
+        .querySelector<HTMLElement>("[data-variant]")
+        ?.style.getPropertyValue("--c1"),
+    ).toBe("#22C55E");
+  }
+
+  for (const testId of ["sidebar-b", "profile-b"]) {
+    const root = view.getByTestId(testId);
+    expect(
+      root.querySelector('[data-layer="eyewear"][data-eyewear="shades"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector('[data-layer="topper"][data-topper="halo"]'),
+    ).not.toBeNull();
+    expect(
+      root
+        .querySelector<HTMLElement>("[data-variant]")
+        ?.style.getPropertyValue("--c1"),
+    ).toBe("#3B82F6");
+  }
+});
+
+test("failed PATCH save never pollutes v2 localStorage and reverts to server state", () => {
+  const initial: BotAvatarDesign = {
+    shape: "squircle",
+    color: "sky",
+    finish: "flat",
+    eyewear: "none",
+    topper: "none",
+  };
+  const failedDraft: BotAvatarDesign = {
+    shape: "star",
+    color: "bear",
+    finish: "matte-3d",
+    eyewear: "dollar-glasses",
+    topper: "crown",
+  };
+
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-fail",
+      avatarSeed: "bot-fail",
+      avatarDesign: initial,
+      canManage: true,
+    },
+  ]);
+
+  const finish = beginBotAvatarSave("bot-fail", failedDraft);
+  expect(getBotAvatarStyle("bot-fail")).toEqual(failedDraft);
+  // Unconfirmed optimistic edit must NOT be persisted to v2 localStorage
+  expect(
+    JSON.parse(
+      window.localStorage.getItem(BOT_AVATAR_CACHE_STORAGE_KEY) ?? "{}",
+    )["bot-fail"],
+  ).toEqual(initial);
+
+  // PATCH fails -> finish(undefined) reverts cleanly to initial
+  finish(undefined);
+  expect(getBotAvatarStyle("bot-fail")).toEqual(initial);
+  expect(
+    JSON.parse(
+      window.localStorage.getItem(BOT_AVATAR_CACHE_STORAGE_KEY) ?? "{}",
+    )["bot-fail"],
+  ).toEqual(initial);
+});
+
+test("legacy v1 backfill retries after transient 500 error and clears stale v1 after permanent 403 error", async () => {
+  const originalFetch = globalThis.fetch;
+  const legacyDesign: BotAvatarDesign = {
+    shape: "clover",
+    color: "mint",
+    finish: "flat",
+    eyewear: "round-glasses",
+    topper: "sprout",
+  };
+
+  window.localStorage.setItem(
+    LEGACY_BOT_AVATAR_STORAGE_KEY,
+    JSON.stringify({
+      "bot-retry": legacyDesign,
+      "bot-forbidden": legacyDesign,
+    }),
+  );
+  resetBotAvatarStoreForTests();
+
+  let retryAttempts = 0;
+  let forbiddenAttempts = 0;
+
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "PATCH") {
+        if (url.includes("/bots/bot-retry/avatar")) {
+          retryAttempts += 1;
+          if (retryAttempts === 1) {
+            return new Response(JSON.stringify({ detail: "Temporary error" }), {
+              status: 500,
+              headers: { "Content-Type": "application/problem+json" },
+            });
+          }
+          return new Response(
+            JSON.stringify({
+              bot: {
+                id: "bot-retry",
+                name: "Retry Bot",
+                title: "",
+                roleDescription: "Helps out.",
+                avatarSeed: "bot-retry",
+                avatarDesign: legacyDesign,
+                visibility: "private",
+                hidden: false,
+                pinned: false,
+                systemOwned: false,
+                endpoint: null,
+                hasAuth: false,
+                hasCallbackToken: false,
+                isolated: false,
+                canManage: true,
+                mine: true,
+                assignedToMe: false,
+                builtIn: true,
+                runsOnOpenBotModel: true,
+                keyFromOpenBot: true,
+                isolationActive: false,
+                isolationOffReason: null,
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.includes("/bots/bot-forbidden/avatar")) {
+          forbiddenAttempts += 1;
+          return new Response(JSON.stringify({ detail: "Forbidden" }), {
+            status: 403,
+            headers: { "Content-Type": "application/problem+json" },
+          });
+        }
+      }
+      return new Response(
+        JSON.stringify({
+          bots: [
+            {
+              id: "bot-retry",
+              name: "Retry Bot",
+              title: "",
+              roleDescription: "Helps out.",
+              avatarSeed: "bot-retry",
+              avatarDesign: null,
+              visibility: "private",
+              hidden: false,
+              pinned: false,
+              systemOwned: false,
+              endpoint: null,
+              hasAuth: false,
+              hasCallbackToken: false,
+              isolated: false,
+              canManage: true,
+              mine: true,
+              assignedToMe: false,
+              builtIn: true,
+              runsOnOpenBotModel: true,
+              keyFromOpenBot: true,
+              isolationActive: false,
+              isolationOffReason: null,
+            },
+            {
+              id: "bot-forbidden",
+              name: "Forbidden Bot",
+              title: "",
+              roleDescription: "Helps out.",
+              avatarSeed: "bot-forbidden",
+              avatarDesign: null,
+              visibility: "private",
+              hidden: false,
+              pinned: false,
+              systemOwned: false,
+              endpoint: null,
+              hasAuth: false,
+              hasCallbackToken: false,
+              isolated: false,
+              canManage: true,
+              mine: true,
+              assignedToMe: false,
+              builtIn: true,
+              runsOnOpenBotModel: true,
+              keyFromOpenBot: true,
+              isolationActive: false,
+              isolationOffReason: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  try {
+    const qc = new QueryClient();
+    await qc.fetchQuery(agentListQueryOptions());
+    await waitFor(() => {
+      expect(retryAttempts).toBe(1);
+      expect(forbiddenAttempts).toBe(1);
+    });
+    // Wait for both rejected promises to settle
+    await waitFor(() => {
+      expect(getBotAvatarStyle("bot-forbidden")).toBeUndefined();
+      expect(getBotAvatarStyle("bot-retry")).toBeUndefined();
+    });
+    // Permanent 403 pruned its legacy v1 key; transient 500 kept v1 so next refetch retries
+    const v1AfterFirst = JSON.parse(
+      window.localStorage.getItem(LEGACY_BOT_AVATAR_STORAGE_KEY) ?? "{}",
+    );
+    expect(v1AfterFirst["bot-forbidden"]).toBeUndefined();
+    expect(v1AfterFirst["bot-retry"]).toEqual(legacyDesign);
+
+    // Second fetch retries bot-retry and succeeds, and does NOT retry bot-forbidden
+    await qc.fetchQuery({ ...agentListQueryOptions(), staleTime: 0 });
+    await waitFor(() => expect(retryAttempts).toBe(2));
+    expect(forbiddenAttempts).toBe(1);
+    await waitFor(() => {
+      expect(getBotAvatarStyle("bot-retry")).toEqual(legacyDesign);
+    });
+    expect(
+      window.localStorage.getItem(LEGACY_BOT_AVATAR_STORAGE_KEY),
+    ).toBeNull();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("agentListQueryOptions and agentQueryOptions refetch on window focus so open tabs/devices stay synced", () => {
+  expect(agentListQueryOptions().refetchOnWindowFocus).toBe(true);
+  expect(agentQueryOptions("bot-1").refetchOnWindowFocus).toBe(true);
+});
+
+test("explicit null avatarDesign prop honors Postgres default even before syncBotAvatarsFromServer runs", () => {
+  const staleV1: BotAvatarDesign = {
+    shape: "star",
+    color: "bull",
+    finish: "matte-3d",
+    eyewear: "visor",
+    topper: "crown",
+  };
+  window.localStorage.setItem(
+    LEGACY_BOT_AVATAR_STORAGE_KEY,
+    JSON.stringify({ "bot-cold": staleV1 }),
+  );
+  resetBotAvatarStoreForTests();
+
+  // Explicit `avatarDesign: null` from Bot record must never leak stale v1
+  expect(getBotAvatarStyle("bot-cold", "bot-cold", null)).toBeUndefined();
+  const view = render(
+    <BotOSAvatar
+      avatarDesign={null}
+      botId="bot-cold"
+      name="Cold Bot"
+      seed="bot-cold"
+      size={48}
+    />,
+  );
+  expect(view.container.querySelector('[data-layer="eyewear"]')).toBeNull();
 });

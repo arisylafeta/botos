@@ -193,12 +193,18 @@ export function BotProfileHeader({
 }: {
   agent: Pick<
     AgentProfile,
-    "name" | "title" | "roleDescription" | "avatarSeed"
+    "id" | "name" | "title" | "roleDescription" | "avatarSeed" | "avatarDesign"
   >;
 }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-4">
-      <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={56} />
+      <AbstractAvatar
+        avatarDesign={agent.avatarDesign}
+        botId={agent.id}
+        name={agent.name}
+        seed={agent.avatarSeed}
+        size={56}
+      />
       <div className="min-w-0">
         {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
         {agent.title && (

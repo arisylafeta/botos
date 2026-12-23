@@ -517,6 +517,7 @@ export function MessageList({
                           data-slot="message-header"
                         >
                           <AbstractAvatar
+                            botId={sender?.id ?? senderBotId}
                             name={senderName}
                             seed={senderSeed}
                             size={18}
@@ -631,6 +632,7 @@ export function MessageList({
                       data-slot="message-header"
                     >
                       <AbstractAvatar
+                        botId={answerer?.id ?? answererBotId}
                         name={answererName}
                         seed={answererSeed}
                         size={20}

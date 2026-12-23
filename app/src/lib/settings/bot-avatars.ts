@@ -28,22 +28,26 @@ export type ServerBotAvatarRecord = {
 };
 
 type SnapshotState = {
-  /** Resolved designs keyed by Bot `id` (plus unique non-colliding `avatarSeed` aliases). */
-  styles: BotAvatarStyleMap;
-  /** Bot IDs explicitly known to have `avatarDesign: null` on the server. */
-  clearedIds: ReadonlySet<string>;
+  /** Active optimistic edits keyed strictly by Bot `id`. */
+  optimistic: BotAvatarStyleMap;
+  /** Authoritative Postgres state keyed strictly by Bot `id` (`null` = explicitly cleared/default). */
+  server: Record<string, BotAvatarDesign | null>;
+  /** Server-synced `v2` boot cache keyed strictly by Bot `id`. */
+  v2: BotAvatarStyleMap;
   /** `avatarSeed -> bot.id` ONLY for seeds uniquely owned by one Bot (never shared seeds). */
   uniqueSeedToId: ReadonlyMap<string, string>;
   /** `avatarSeed`s known to belong to any Bot(s), used to block cross-Bot fallback. */
   claimedSeeds: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Read-only legacy `v1` map for unmigrated fallback lookups. */
+  /** Read-only legacy `v1` map for cold boot before first sync. */
   legacyV1: BotAvatarStyleMap;
 };
 
 const EMPTY_STYLES: BotAvatarStyleMap = {};
+const EMPTY_SERVER_STYLES: Record<string, BotAvatarDesign | null> = {};
 const EMPTY_SNAPSHOT: SnapshotState = {
-  styles: EMPTY_STYLES,
-  clearedIds: new Set(),
+  optimistic: EMPTY_STYLES,
+  server: EMPTY_SERVER_STYLES,
+  v2: EMPTY_STYLES,
   uniqueSeedToId: new Map(),
   claimedSeeds: new Map(),
   legacyV1: EMPTY_STYLES,
@@ -73,6 +77,8 @@ const seedToBotIds = new Map<string, Set<string>>();
 
 /** Tracks Bot IDs already checked/uploaded by the 1-time legacy `v1` backfill. */
 const migratedBotIds = new Set<string>();
+/** Tracks Bot IDs whose 1-time legacy `v1` backfill PATCH is currently in flight. */
+const inFlightMigrationIds = new Set<string>();
 
 /** Memoized snapshot returned to `useSyncExternalStore`. */
 let cachedSnapshot: SnapshotState = EMPTY_SNAPSHOT;
@@ -238,6 +244,15 @@ function registerBotSeed(botId: string, avatarSeed: string): boolean {
   return true;
 }
 
+function isSeedUniquelyOwnedBy(
+  botId: string,
+  seed: string | undefined,
+): boolean {
+  if (!botId || !seed) return false;
+  const owners = seedToBotIds.get(seed);
+  return owners !== undefined && owners.size === 1 && owners.has(botId);
+}
+
 function readSnapshot(): SnapshotState {
   const v2 = readV2Styles();
   const v1 = readLegacyV1Styles();
@@ -245,20 +260,14 @@ function readSnapshot(): SnapshotState {
     return cachedSnapshot;
   }
 
-  const styles: BotAvatarStyleMap = { ...v2 };
-  const clearedIds = new Set<string>();
-
-  for (const [id, design] of serverStyles) {
-    if (design) {
-      styles[id] = design;
-    } else {
-      delete styles[id];
-      clearedIds.add(id);
-    }
-  }
+  const optimistic: BotAvatarStyleMap = {};
   for (const [id, design] of optimisticStyles) {
-    styles[id] = design;
-    clearedIds.delete(id);
+    optimistic[id] = design;
+  }
+
+  const server: Record<string, BotAvatarDesign | null> = {};
+  for (const [id, design] of serverStyles) {
+    server[id] = design;
   }
 
   const uniqueSeedToId = new Map<string, string>();
@@ -274,8 +283,9 @@ function readSnapshot(): SnapshotState {
   }
 
   cachedSnapshot = {
-    styles,
-    clearedIds,
+    optimistic,
+    server,
+    v2,
     uniqueSeedToId,
     claimedSeeds,
     legacyV1: v1,
@@ -332,35 +342,56 @@ function resolveStyleFromSnapshot(
   snap: SnapshotState,
   primaryKey: string | undefined,
   fallbackSeed?: string,
+  explicitDesign?: BotAvatarDesign | null,
 ): BotAvatarDesign | undefined {
-  if (!primaryKey) return undefined;
+  const parsedExplicit =
+    explicitDesign !== undefined && explicitDesign !== null
+      ? (parseStoredBotAvatarDesign(explicitDesign) ?? undefined)
+      : undefined;
 
-  // 1. Direct match by Bot `id` (optimistic -> server -> v2 cache).
-  if (primaryKey in snap.styles) {
-    return snap.styles[primaryKey];
-  }
-  // If this Bot ID was explicitly cleared to null on the server, never fall back to legacy v1.
-  if (snap.clearedIds.has(primaryKey)) {
-    return undefined;
+  if (!primaryKey) return parsedExplicit;
+
+  // 1. Active optimistic edit in flight ALWAYS wins so local clicks never flicker.
+  if (primaryKey in snap.optimistic) {
+    return snap.optimistic[primaryKey];
   }
 
-  // 2. If caller passed an `avatarSeed` (not a Bot ID), resolve via unique owner ONLY.
+  // 2. Authoritative Postgres state hydrated from the server (`null` means explicitly default —
+  //    NEVER fall back to stale v2 or legacy v1 browser storage).
+  if (primaryKey in snap.server) {
+    return snap.server[primaryKey] ?? undefined;
+  }
+
+  // 3. If caller passed an `avatarSeed` (not a Bot ID), resolve via unique owner ONLY.
   // Shared seeds (claimed by 2+ distinct Bots) are deliberately never aliased.
   const uniqueOwnerId = snap.uniqueSeedToId.get(primaryKey);
   if (uniqueOwnerId) {
-    if (uniqueOwnerId in snap.styles) {
-      return snap.styles[uniqueOwnerId];
+    if (uniqueOwnerId in snap.optimistic) {
+      return snap.optimistic[uniqueOwnerId];
     }
-    if (snap.clearedIds.has(uniqueOwnerId)) {
-      return undefined;
+    if (uniqueOwnerId in snap.server) {
+      return snap.server[uniqueOwnerId] ?? undefined;
     }
   }
   const claimantsOfPrimary = snap.claimedSeeds.get(primaryKey);
   if (claimantsOfPrimary && claimantsOfPrimary.size > 1) {
-    return undefined;
+    return parsedExplicit;
   }
 
-  // 3. Unmigrated read-only legacy `v1` fallback for cold boot before first sync.
+  // 4. Canonical `avatarDesign` passed directly from the Bot record (e.g. SWR boot cache or
+  //    query data before `syncBotAvatarsFromServer` finishes). Explicit `null` honors Postgres
+  //    default instead of leaking stale browser storage.
+  if (explicitDesign !== undefined) {
+    return parsedExplicit;
+  }
+
+  // 5. Cold-boot fallback before server data arrives (`v2` boot cache, then read-only legacy `v1`).
+  if (primaryKey in snap.v2) {
+    return snap.v2[primaryKey];
+  }
+  if (uniqueOwnerId && uniqueOwnerId in snap.v2) {
+    return snap.v2[uniqueOwnerId];
+  }
   if (primaryKey in snap.legacyV1) {
     return snap.legacyV1[primaryKey];
   }
@@ -371,8 +402,8 @@ function resolveStyleFromSnapshot(
       (claimants.size > 1 ||
         (claimants.size === 1 && !claimants.has(primaryKey)));
     if (!sharedWithAnother) {
-      if (fallbackSeed in snap.styles) {
-        return snap.styles[fallbackSeed];
+      if (fallbackSeed in snap.v2) {
+        return snap.v2[fallbackSeed];
       }
       if (fallbackSeed in snap.legacyV1) {
         return snap.legacyV1[fallbackSeed];
@@ -386,11 +417,19 @@ function resolveStyleFromSnapshot(
 export function getBotAvatarStyle(
   botIdOrSeed: string,
   fallbackSeed?: string,
+  explicitDesign?: BotAvatarDesign | null,
 ): BotAvatarDesign | undefined {
   if (!botIdOrSeed) {
-    return undefined;
+    return explicitDesign
+      ? (parseStoredBotAvatarDesign(explicitDesign) ?? undefined)
+      : undefined;
   }
-  return resolveStyleFromSnapshot(readSnapshot(), botIdOrSeed, fallbackSeed);
+  return resolveStyleFromSnapshot(
+    readSnapshot(),
+    botIdOrSeed,
+    fallbackSeed,
+    explicitDesign,
+  );
 }
 
 export function saveBotAvatarStyle(
@@ -435,14 +474,10 @@ export function beginBotAvatarSave(
     finish: normalizeBotAvatarFinish(design.finish),
   };
   pendingSaveCounts.set(botId, (pendingSaveCounts.get(botId) ?? 0) + 1);
+  // Hold optimistic edits strictly in memory — never persist unconfirmed edits to `v2`
+  // localStorage so a failed PATCH never leaves browser-only divergence behind.
   optimisticStyles.set(botId, clean);
-
-  if (typeof window !== "undefined") {
-    const nextV2 = { ...readV2Styles(), [botId]: clean };
-    writeV2Styles(nextV2);
-  } else {
-    snapshotDirty = true;
-  }
+  snapshotDirty = true;
   notifyListeners();
 
   let settled = false;
@@ -467,6 +502,11 @@ export function beginBotAvatarSave(
     let v2Changed = false;
     const nextV2 =
       typeof window !== "undefined" ? { ...readV2Styles() } : undefined;
+    const ownSeed = botIdToSeed.get(botId);
+    const keysToPrune =
+      isSeedUniquelyOwnedBy(botId, ownSeed) && ownSeed
+        ? [botId, ownSeed]
+        : [botId];
 
     if (cleanServer) {
       serverStyles.set(botId, cleanServer);
@@ -474,16 +514,14 @@ export function beginBotAvatarSave(
         nextV2[botId] = cleanServer;
         v2Changed = true;
       }
-      const ownSeed = botIdToSeed.get(botId);
-      consumeLegacyBotAvatarKeys(ownSeed ? [botId, ownSeed] : [botId]);
+      consumeLegacyBotAvatarKeys(keysToPrune);
     } else if (serverDesign === null) {
       serverStyles.set(botId, null);
       if (nextV2 && botId in nextV2) {
         delete nextV2[botId];
         v2Changed = true;
       }
-      const ownSeed = botIdToSeed.get(botId);
-      consumeLegacyBotAvatarKeys(ownSeed ? [botId, ownSeed] : [botId]);
+      consumeLegacyBotAvatarKeys(keysToPrune);
     }
 
     if (v2Changed && nextV2) {
@@ -493,6 +531,57 @@ export function beginBotAvatarSave(
     }
     notifyListeners();
   };
+}
+
+/**
+ * Settle a 1-time legacy `v1` migration attempt for `botId`.
+ * - `"rejected"` (permanent 4xx such as 403/404): marks Postgres `null` authoritative, clears
+ *   stale `v2`, and removes `v1` keys so this browser never diverges from Postgres.
+ * - `"retryable"` (transient network/5xx error): clears the 1-time flag so the next Bot list
+ *   refetch retries the backfill, while honoring Postgres `null` until persisted.
+ * - `"succeeded"`: clears the in-flight marker and prunes any remaining legacy `v1` keys.
+ */
+export function completeLegacyBotAvatarMigration(
+  botId: string,
+  outcome: "succeeded" | "rejected" | "retryable",
+): void {
+  if (!botId) return;
+  inFlightMigrationIds.delete(botId);
+  const ownSeed = botIdToSeed.get(botId);
+  const keysToPrune =
+    isSeedUniquelyOwnedBy(botId, ownSeed) && ownSeed
+      ? [botId, ownSeed]
+      : [botId];
+
+  if (outcome === "succeeded") {
+    consumeLegacyBotAvatarKeys(keysToPrune);
+    return;
+  }
+
+  let changed = false;
+  if (outcome === "retryable") {
+    migratedBotIds.delete(botId);
+  }
+  if (serverStyles.get(botId) !== null || !serverStyles.has(botId)) {
+    serverStyles.set(botId, null);
+    changed = true;
+  }
+  if (typeof window !== "undefined") {
+    const currentV2 = readV2Styles();
+    if (botId in currentV2) {
+      const nextV2 = { ...currentV2 };
+      delete nextV2[botId];
+      writeV2Styles(nextV2);
+      changed = true;
+    }
+  }
+  if (outcome === "rejected") {
+    consumeLegacyBotAvatarKeys(keysToPrune);
+  }
+  if (changed) {
+    snapshotDirty = true;
+    notifyListeners();
+  }
 }
 
 /**
@@ -569,13 +658,20 @@ export function syncBotAvatarsFromServer<T extends ServerBotAvatarRecord>(
       !migratedBotIds.has(bot.id)
     ) {
       migratedBotIds.add(bot.id);
+      inFlightMigrationIds.add(bot.id);
       onMigrateLegacy(bot, legacyDesign);
       continue;
     }
 
-    // Explicitly null on server with no pending legacy v1 migration: clear any stale v2 entry
-    // and mark cleared so stale v1/v2 data cannot resurrect a reset avatar.
-    if (bot.avatarDesign === null && !legacyDesign) {
+    // Wait for an in-flight legacy backfill for this Bot to settle.
+    if (inFlightMigrationIds.has(bot.id)) {
+      continue;
+    }
+
+    // Explicitly null on server with no active migration (including non-manageable/system-owned
+    // Bots that can never backfill): Postgres `null` is authoritative, so mark cleared, drop any
+    // stale `v2` entry, and prune unmigratable `v1` entries so browsers never diverge.
+    if (bot.avatarDesign === null) {
       if (serverStyles.get(bot.id) !== null || !serverStyles.has(bot.id)) {
         serverStyles.set(bot.id, null);
         stateChanged = true;
@@ -583,6 +679,12 @@ export function syncBotAvatarsFromServer<T extends ServerBotAvatarRecord>(
       if (bot.id in nextV2) {
         delete nextV2[bot.id];
         v2Dirty = true;
+      }
+      if (legacyDesign && !bot.canManage) {
+        if (bot.id in currentV1) legacyKeysToRemove.push(bot.id);
+        if (seedIsUnique && bot.avatarSeed in currentV1) {
+          legacyKeysToRemove.push(bot.avatarSeed);
+        }
       }
     }
   }
@@ -620,6 +722,7 @@ export function resetBotAvatarStoreForTests(): void {
   botIdToSeed.clear();
   seedToBotIds.clear();
   migratedBotIds.clear();
+  inFlightMigrationIds.clear();
   cachedSnapshot = EMPTY_SNAPSHOT;
   snapshotDirty = true;
   notifyListeners();
@@ -628,11 +731,17 @@ export function resetBotAvatarStoreForTests(): void {
 export function useBotAvatarStyle(
   botIdOrSeed: string | undefined,
   fallbackSeed?: string,
+  explicitDesign?: BotAvatarDesign | null,
 ): BotAvatarDesign | undefined {
   const snapshot = useSyncExternalStore(
     subscribe,
     readSnapshot,
     getServerSnapshot,
   );
-  return resolveStyleFromSnapshot(snapshot, botIdOrSeed, fallbackSeed);
+  return resolveStyleFromSnapshot(
+    snapshot,
+    botIdOrSeed,
+    fallbackSeed,
+    explicitDesign,
+  );
 }

@@ -492,6 +492,8 @@ export function NewRoutineForm({
                             {/* Hidden: the name beside it already says who. */}
                             <span aria-hidden="true" className="contents">
                               <AbstractAvatar
+                                avatarDesign={agent.avatarDesign}
+                                botId={agent.id}
                                 name={agent.name}
                                 seed={agent.avatarSeed}
                                 size={18}
