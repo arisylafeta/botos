@@ -5,7 +5,7 @@ import {
 import {
   IconAlertCircle,
   IconCheck,
-  IconChevronDown,
+  IconChevronRight,
   IconCopy,
   IconFlag,
   IconRefresh,
@@ -34,12 +34,14 @@ export type RunErrorCardProps = {
 
 type LogState = "idle" | "logging" | "logged" | "failed";
 
+/** Shared quiet icon-button chrome matching `AssistantMessageActions`. */
+const ACTION_BTN =
+  "flex size-7 cursor-pointer items-center justify-center rounded-[7px] text-muted-foreground/75 outline-none transition-[background-color,color,transform] duration-100 ease-out hover:bg-foreground/[0.06] hover:text-foreground active:scale-[0.94] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 max-md:size-9";
+
 /**
- * Calm, restrained error card for failed agent turns:
- * - Shows a crisp single-sentence summary (`Run failed — <clean reason>`)
- * - Keeps raw sanitized details collapsed by default behind a quiet `Details` pill
- * - Provides 1-click `Retry` and an optional subtle `Log` action for analytics
- * - Follows `DESIGN.md` tokens and strictly circular/pill (`rounded-full`) controls.
+ * Quiet, borderless failed-run disclosure matching `ToolLine`'s inline rhythm,
+ * paired with the same restrained `AssistantMessageActions` icon strip (`Retry`, `Log`)
+ * used beneath normal assistant turns.
  */
 export function RunErrorCard({
   error,
@@ -103,107 +105,41 @@ export function RunErrorCard({
 
   return (
     <div
-      className={cn(
-        "w-full max-w-xl rounded-xl border border-destructive/25 bg-destructive/[0.04] px-3.5 py-2.5 dark:bg-destructive/[0.06]",
-        className,
-      )}
+      className={cn("min-w-0", className)}
       data-error-category={classified.category}
       data-slot="run-error-card"
       role="alert"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <IconAlertCircle
-            aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-destructive/85"
-            stroke={1.85}
-          />
-          <p className="min-w-0 text-foreground text-sm leading-snug">
-            <span className="font-medium">Run failed</span>
-            <span className="text-foreground/80"> — {classified.summary}</span>
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <button
-            aria-controls={detailsId}
-            aria-expanded={detailsOpen}
-            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 font-medium text-muted-foreground text-xs outline-none transition-colors duration-150 hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-            onClick={() => setDetailsOpen((open) => !open)}
-            type="button"
-          >
-            <span>Details</span>
-            <IconChevronDown
-              aria-hidden
-              className={cn(
-                "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-                detailsOpen && "rotate-180",
-              )}
-              stroke={2}
-            />
-          </button>
-
-          {onLog ? (
-            <button
-              aria-label={
-                logState === "logged"
-                  ? "Error logged"
-                  : logState === "failed"
-                    ? "Retry logging error"
-                    : "Log error"
-              }
-              className={cn(
-                "inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 font-medium text-xs outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:cursor-default",
-                logState === "logged"
-                  ? "text-foreground/75"
-                  : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
-              )}
-              disabled={logState === "logging" || logState === "logged"}
-              onClick={() => void handleLog()}
-              type="button"
-            >
-              {logState === "logged" ? (
-                <>
-                  <IconCheck
-                    aria-hidden
-                    className="size-3.5 text-success"
-                    stroke={2.2}
-                  />
-                  <span>Logged</span>
-                </>
-              ) : (
-                <>
-                  <IconFlag aria-hidden className="size-3.5" stroke={1.85} />
-                  <span>{logState === "logging" ? "Logging…" : "Log"}</span>
-                </>
-              )}
-            </button>
-          ) : null}
-
-          {onRetry ? (
-            <button
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-foreground px-3 font-medium text-background text-xs outline-none transition-[opacity,transform,background-color] duration-150 hover:bg-foreground/90 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.97] disabled:pointer-events-none disabled:opacity-55 motion-reduce:scale-100"
-              disabled={retrying}
-              onClick={() => void onRetry()}
-              type="button"
-            >
-              <IconRefresh
-                aria-hidden
-                className={cn(
-                  "size-3.5",
-                  retrying && "animate-spin motion-reduce:animate-none",
-                )}
-                stroke={2}
-              />
-              <span>{retrying ? "Retrying…" : "Retry"}</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <button
+        aria-controls={detailsId}
+        aria-expanded={detailsOpen}
+        className="group/summary -ml-2 flex min-h-7 w-[calc(100%+0.5rem)] cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1 text-left text-[12.5px] text-destructive leading-5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover/70 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11"
+        onClick={() => setDetailsOpen((open) => !open)}
+        type="button"
+      >
+        <IconAlertCircle
+          aria-hidden
+          className="size-4 shrink-0 text-destructive/80"
+          stroke={1.85}
+        />
+        <span className="min-w-0 flex-1 break-words">
+          <span className="font-medium">Run failed</span>
+          <span className="text-destructive/80"> — {classified.summary}</span>
+        </span>
+        <span className="sr-only">Details</span>
+        <IconChevronRight
+          aria-hidden
+          className={cn(
+            "ml-auto size-3.5 shrink-0 text-destructive/70 transition-transform duration-200 ease-out motion-reduce:transition-none",
+            detailsOpen && "rotate-90",
+          )}
+          stroke={2}
+        />
+      </button>
 
       {detailsOpen ? (
         <div
-          className="mt-2.5 border-destructive/15 border-t pt-2"
+          className="liquid-inset mt-1 mb-1.5 rounded-[8px] px-3 py-2 text-xs"
           data-slot="run-error-details"
           id={detailsId}
         >
@@ -231,9 +167,76 @@ export function RunErrorCard({
               )}
             </button>
           </div>
-          <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border/70 bg-background/75 px-3 py-2 font-mono text-muted-foreground text-xs leading-relaxed select-text">
+          <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words font-mono text-muted-foreground text-xs leading-relaxed select-text">
             {classified.sanitizedMessage}
           </pre>
+        </div>
+      ) : null}
+
+      {onRetry || onLog ? (
+        <div
+          className="mt-1 -ml-1 flex items-center gap-0.5"
+          data-slot="run-error-actions"
+        >
+          {onRetry ? (
+            <button
+              aria-label={retrying ? "Retrying" : "Retry"}
+              className={ACTION_BTN}
+              disabled={retrying}
+              onClick={() => void onRetry()}
+              title={retrying ? "Retrying…" : "Retry"}
+              type="button"
+            >
+              <IconRefresh
+                aria-hidden
+                className={cn(
+                  "size-[15px]",
+                  retrying && "animate-spin motion-reduce:animate-none",
+                )}
+                stroke={1.8}
+              />
+            </button>
+          ) : null}
+
+          {onLog ? (
+            <button
+              aria-label={
+                logState === "logged"
+                  ? "Error logged"
+                  : logState === "failed"
+                    ? "Retry logging error"
+                    : "Log error"
+              }
+              className={cn(
+                ACTION_BTN,
+                logState === "logged" &&
+                  "w-auto gap-1 px-1.5 text-xs text-foreground/75",
+              )}
+              disabled={logState === "logging" || logState === "logged"}
+              onClick={() => void handleLog()}
+              title={
+                logState === "logged"
+                  ? "Logged"
+                  : logState === "logging"
+                    ? "Logging…"
+                    : "Log error"
+              }
+              type="button"
+            >
+              {logState === "logged" ? (
+                <>
+                  <IconCheck
+                    aria-hidden
+                    className="size-[15px] text-success"
+                    stroke={2}
+                  />
+                  <span>Logged</span>
+                </>
+              ) : (
+                <IconFlag aria-hidden className="size-[15px]" stroke={1.8} />
+              )}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
