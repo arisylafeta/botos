@@ -125,6 +125,8 @@ describe("MessageList background event rendering", () => {
     const detail = routineRow.querySelector(
       '[data-slot="background-event-detail"]',
     ) as HTMLElement;
+    expect(detail.className).toContain("liquid-inset");
+    expect(detail.className).toContain("text-left");
     expect(detail.textContent).toContain(
       "Summarize unread emails and calendar events.",
     );
