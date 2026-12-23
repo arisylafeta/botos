@@ -6,7 +6,14 @@ import { useCallback, useRef } from "react";
 import { z } from "zod";
 import { AgentProfile } from "@/components/agents/agent-profile";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
-import { ArtifactPane } from "@/components/artifacts/artifact-pane";
+import {
+  ARTIFACT_PANEL_DEFAULT_WIDTH,
+  ARTIFACT_PANEL_MAX_WIDTH,
+  ARTIFACT_PANEL_MIN_WIDTH,
+  ARTIFACT_PANEL_WIDTH_STORAGE_KEY,
+  ArtifactPane,
+  SCREEN_PANEL_WIDTH,
+} from "@/components/artifacts/artifact-pane";
 import type { SendToChannelFn } from "@/components/artifacts/widget-bridge";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
 import { ChannelAvatar } from "@/components/channels/avatar";
@@ -54,16 +61,6 @@ const chatSearchSchema = z.object({
 });
 
 const HEADING_ENTRANCE_SECONDS = 0.14;
-
-/**
- * Shared detail pane width for the live screen view. A glimpse, not a place to read the page: it shows that the Bot is
- * browsing and roughly what, and the full-size view (one click on the picture) is where the page is read.
- */
-const SCREEN_PANEL_WIDTH = 360;
-const ARTIFACT_PANEL_DEFAULT_WIDTH = 520;
-const ARTIFACT_PANEL_MIN_WIDTH = 380;
-const ARTIFACT_PANEL_MAX_WIDTH = 820;
-const ARTIFACT_PANEL_WIDTH_STORAGE_KEY = "supabots.artifactPane.width";
 
 export const Route = createFileRoute("/_authed/_app/channel/$channelId")({
   validateSearch: chatSearchSchema,

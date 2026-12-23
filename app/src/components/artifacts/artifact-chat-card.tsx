@@ -11,6 +11,7 @@ import type { ArtifactKind } from "@/lib/artifacts";
 
 export type ArtifactToolPartLike = {
   type: string;
+  toolName?: string;
   toolCallId: string;
   state:
     | "input-streaming"
@@ -31,6 +32,67 @@ function asObject(value: unknown): Record<string, unknown> {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Unwraps tool output from direct objects, JSON strings, `{ raw }` wrappers, or
+ * MCP/Pi `{ content: [{ type: "text", text }] }` envelopes into a plain object.
+ */
+export function parseArtifactToolOutput(
+  value: unknown,
+): Record<string, unknown> {
+  if (typeof value === "string") {
+    return parseJsonObject(value) ?? {};
+  }
+  const obj = asObject(value);
+  if (Object.keys(obj).length === 0) return {};
+
+  if ("ok" in obj || "artifact" in obj || "artifactId" in obj) {
+    return obj;
+  }
+
+  if (typeof obj.raw === "string") {
+    const parsed = parseJsonObject(obj.raw);
+    if (parsed) return parsed;
+  }
+
+  if (Array.isArray(obj.content)) {
+    for (const item of obj.content) {
+      const entry = asObject(item);
+      if (entry.type === "text" && typeof entry.text === "string") {
+        const parsed = parseJsonObject(entry.text);
+        if (parsed) return parsed;
+      }
+    }
+  }
+
+  return obj;
+}
+
+function artifactToolName(part: {
+  type: string;
+  toolName?: unknown;
+}): "artifact_create" | "artifact_edit" | null {
+  if (part.type === "tool-artifact_create") return "artifact_create";
+  if (part.type === "tool-artifact_edit") return "artifact_edit";
+  if (part.type === "dynamic-tool") {
+    if (part.toolName === "artifact_create") return "artifact_create";
+    if (part.toolName === "artifact_edit") return "artifact_edit";
+  }
+  return null;
 }
 
 function normalizeKind(value: unknown): ArtifactKind {
@@ -71,6 +133,7 @@ export function ArtifactKindIcon({
  */
 export function createdArtifactFromToolPart(part: {
   type: string;
+  toolName?: unknown;
   state?: string;
   output?: unknown;
 }): {
@@ -79,9 +142,9 @@ export function createdArtifactFromToolPart(part: {
   kind: ArtifactKind;
   version: number;
 } | null {
-  if (part.type !== "tool-artifact_create") return null;
+  if (artifactToolName(part) !== "artifact_create") return null;
   if (part.state !== "output-available") return null;
-  const output = asObject(part.output);
+  const output = parseArtifactToolOutput(part.output);
   if (output.ok !== true) return null;
   const artifact = asObject(output.artifact);
   const id = asString(artifact.id);
@@ -100,15 +163,16 @@ export function createdArtifactFromToolPart(part: {
  */
 export function editedArtifactFromToolPart(part: {
   type: string;
+  toolName?: unknown;
   state?: string;
   output?: unknown;
 }): {
   artifactId: string;
   version: number;
 } | null {
-  if (part.type !== "tool-artifact_edit") return null;
+  if (artifactToolName(part) !== "artifact_edit") return null;
   if (part.state !== "output-available") return null;
-  const output = asObject(part.output);
+  const output = parseArtifactToolOutput(part.output);
   if (output.ok !== true) return null;
   const artifactId = asString(output.artifactId);
   if (!artifactId) return null;
@@ -131,7 +195,7 @@ export function ArtifactCreateCard({
   onOpenArtifact?: (artifactId: string) => void;
 }) {
   const input = asObject(part.input);
-  const output = asObject(part.output);
+  const output = parseArtifactToolOutput(part.output);
   const outputArtifact = asObject(output.artifact);
 
   const running =
@@ -237,7 +301,7 @@ export function ArtifactEditCard({
   onOpenArtifact?: (artifactId: string) => void;
 }) {
   const input = asObject(part.input);
-  const output = asObject(part.output);
+  const output = parseArtifactToolOutput(part.output);
 
   const running =
     part.state === "input-streaming" || part.state === "input-available";

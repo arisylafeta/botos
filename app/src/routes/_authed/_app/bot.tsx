@@ -1,8 +1,21 @@
-import { IconPlus, IconRobot } from "@tabler/icons-react";
+import {
+  IconLayoutSidebarRight,
+  IconPlus,
+  IconRobot,
+} from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useRef } from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
+import {
+  ARTIFACT_PANEL_DEFAULT_WIDTH,
+  ARTIFACT_PANEL_MAX_WIDTH,
+  ARTIFACT_PANEL_MIN_WIDTH,
+  ARTIFACT_PANEL_WIDTH_STORAGE_KEY,
+  ArtifactPane,
+  SCREEN_PANEL_WIDTH,
+} from "@/components/artifacts/artifact-pane";
+import type { SendToChannelFn } from "@/components/artifacts/widget-bridge";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import { ChannelChat } from "@/components/channels/channel-chat";
 import {
@@ -11,8 +24,8 @@ import {
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
-import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { SecondaryGlassButton } from "@/components/liquid";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { StarPrompt } from "@/components/star-prompt/star-prompt";
 import { Button } from "@/components/ui/button";
@@ -32,6 +45,7 @@ import {
 } from "@/lib/agents/queries";
 import { getBot } from "@/lib/api/generated/bots/bots";
 import { organizationId } from "@/lib/api/request";
+import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { channelKeys } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
 import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
@@ -44,10 +58,16 @@ export const Route = createFileRoute("/_authed/_app/bot")({
   component: RouteComponent,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { agent?: string; watch?: boolean } => ({
-    ...searchTextEntry("agent", search.agent),
-    ...(search.watch === true ? { watch: true } : {}),
-  }),
+  ): { agent?: string; watch?: boolean; artifact?: string } => {
+    const artifactEntry = searchTextEntry("artifact", search.artifact);
+    return {
+      ...searchTextEntry("agent", search.agent),
+      ...(search.watch === true ? { watch: true } : {}),
+      ...(artifactEntry.artifact?.trim()
+        ? { artifact: artifactEntry.artifact.trim() }
+        : {}),
+    };
+  },
 });
 
 type BotDetailLookup =
@@ -169,34 +189,180 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   }, [queryClient]);
   const { channel, threadId, history, error, retrying, startNew } =
     useBotThread(agentId, { onChannelCreated: invalidateChannels });
-  const { watch } = Route.useSearch();
+  const currentChannelId = channel?.id;
+  const pinnedArtifactsQuery = useQuery({
+    ...channelArtifactsQueryOptions(currentChannelId ?? ""),
+    enabled: Boolean(currentChannelId),
+  });
+  const pinnedArtifacts = currentChannelId
+    ? (pinnedArtifactsQuery.data ?? [])
+    : [];
+  const { watch, artifact } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const showComputer = (open: boolean) =>
-    navigate({
-      search: (previous) => ({ ...previous, watch: open ? true : undefined }),
-    });
-  useOpenComputerOnRequest(agentId, () => showComputer(true));
+
+  const activeArtifactId = artifact?.trim() ? artifact.trim() : null;
+  const isArtifactOpen = activeArtifactId !== null;
+  const isWatching = watch === true;
+  const isArtifactPaneOpen = isArtifactOpen || isWatching;
+
+  // Channel-bound sender for `supabots.send()` — strictly tied to this open Bot channel's live chat.
+  const channelSendRef = useRef<{
+    channelId: string;
+    send: (text: string) => Promise<void>;
+  } | null>(null);
+  const registerChannelSend = useCallback(
+    (sendFn: ((text: string) => Promise<void>) | null) => {
+      channelSendRef.current =
+        sendFn && currentChannelId
+          ? { channelId: currentChannelId, send: sendFn }
+          : null;
+    },
+    [currentChannelId],
+  );
+  const sendToCurrentChannel = useCallback<SendToChannelFn>(
+    async (targetChannelId, formattedMessage) => {
+      const bound = channelSendRef.current;
+      if (
+        !bound ||
+        !currentChannelId ||
+        bound.channelId !== currentChannelId ||
+        targetChannelId !== currentChannelId
+      ) {
+        throw new Error(
+          "supabots.send() is only available inside an open channel.",
+        );
+      }
+      await bound.send(formattedMessage);
+    },
+    [currentChannelId],
+  );
+
+  const closePane = useCallback(
+    () =>
+      navigate({
+        search: (previous) => ({
+          ...previous,
+          watch: undefined,
+          artifact: undefined,
+        }),
+      }),
+    [navigate],
+  );
+
+  const showComputer = useCallback(
+    (open: boolean) =>
+      navigate({
+        search: (previous) => ({
+          ...previous,
+          watch: open ? true : undefined,
+          artifact: undefined,
+        }),
+      }),
+    [navigate],
+  );
+
+  const openArtifact = useCallback(
+    (artifactId: string) =>
+      navigate({
+        search: (previous) => ({
+          ...previous,
+          watch: undefined,
+          artifact: artifactId,
+        }),
+      }),
+    [navigate],
+  );
+
+  const handleStartNew = useCallback(() => {
+    if (activeArtifactId !== null) {
+      void navigate({
+        search: (previous) => ({
+          ...previous,
+          artifact: undefined,
+        }),
+      });
+    }
+    startNew();
+  }, [activeArtifactId, navigate, startNew]);
+
+  useOpenComputerOnRequest(agentId, () => {
+    void showComputer(true);
+  });
   const noComputers = useNoBotComputers() === true;
 
   return (
     <DetailPanel
-      title="Computer"
-      open={watch === true}
-      onClose={() => showComputer(false)}
+      accessibleTitle={isArtifactOpen ? "Artifacts" : "Computer"}
+      detailWidth={
+        isArtifactOpen ? ARTIFACT_PANEL_DEFAULT_WIDTH : SCREEN_PANEL_WIDTH
+      }
+      fillHeight={isArtifactPaneOpen}
+      hideHeader={isArtifactPaneOpen}
+      maxWidth={ARTIFACT_PANEL_MAX_WIDTH}
+      minWidth={ARTIFACT_PANEL_MIN_WIDTH}
+      onClose={() => void closePane()}
+      open={isArtifactPaneOpen}
+      resizable={isArtifactOpen}
+      storageKey={isArtifactOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined}
       waiting={threadId ? <ConversationApprovals threadId={threadId} /> : null}
-      detail={<ComputerViewPanel agentId={agentId} name={name} />}
+      detail={
+        isArtifactPaneOpen ? (
+          <ArtifactPane
+            activeTab={
+              activeArtifactId
+                ? { kind: "artifact", artifactId: activeArtifactId }
+                : { kind: "computer" }
+            }
+            agentId={agentId}
+            channelId={currentChannelId ?? ""}
+            channelName={name}
+            onClose={() => void closePane()}
+            onSelectArtifact={(id) => void openArtifact(id)}
+            onSelectComputer={() => void showComputer(true)}
+            pinnedArtifacts={pinnedArtifacts}
+            sendToChannel={sendToCurrentChannel}
+          />
+        ) : null
+      }
     >
       <div className="flex h-full min-h-0 flex-col">
         <ConversationHeader
           actions={
             <>
+              {pinnedArtifacts.length > 0 ? (
+                <SecondaryGlassButton
+                  aria-label={
+                    isArtifactPaneOpen
+                      ? "Close Artifact Pane"
+                      : `Open Artifact Pane (${pinnedArtifacts.length})`
+                  }
+                  aria-pressed={isArtifactPaneOpen}
+                  className="h-8 gap-1.5 px-2.5 text-xs tabular-nums"
+                  onClick={() => {
+                    if (isArtifactPaneOpen) {
+                      void closePane();
+                    } else {
+                      const first = pinnedArtifacts[0];
+                      if (first) void openArtifact(first.id);
+                    }
+                  }}
+                  size="sm"
+                >
+                  <IconLayoutSidebarRight
+                    aria-hidden="true"
+                    className="size-3.5"
+                    stroke={1.75}
+                  />
+                  <span>{pinnedArtifacts.length}</span>
+                </SecondaryGlassButton>
+              ) : null}
               <ComputerChatControls
                 computerId={agentId}
                 noComputers={noComputers}
-                open={watch === true}
-                onOpenChange={showComputer}
+                open={isWatching}
+                onOpenChange={(next) => void showComputer(next)}
               />
-              <Button onClick={startNew} size="sm" variant="secondary">
+              <Button onClick={handleStartNew} size="sm" variant="secondary">
                 <IconPlus data-icon="inline-start" />
                 New chat
               </Button>
@@ -229,11 +395,14 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             <ChannelChat
               channel={channel}
               key={`${agentId}:${channel.id}`}
+              onArtifactCreated={(id) => void openArtifact(id)}
+              onOpenArtifact={(id) => void openArtifact(id)}
+              onRegisterSend={registerChannelSend}
               runtimeAgentId={agentId}
             />
           ) : error ? (
             <div className="mx-auto w-full max-w-3xl px-4 pt-4">
-              <InlineNotice onRetry={startNew} retrying={retrying}>
+              <InlineNotice onRetry={handleStartNew} retrying={retrying}>
                 {error}
               </InlineNotice>
             </div>

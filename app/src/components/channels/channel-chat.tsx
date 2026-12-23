@@ -194,7 +194,10 @@ export function ChannelChat({
       for (const message of chat.messages) {
         if (message.role !== "assistant") continue;
         for (const part of message.parts) {
-          if (!part.type.startsWith("tool-") || !("toolCallId" in part)) {
+          if (
+            !(part.type.startsWith("tool-") || part.type === "dynamic-tool") ||
+            !("toolCallId" in part)
+          ) {
             continue;
           }
           const created = createdArtifactFromToolPart(part);
@@ -212,7 +215,10 @@ export function ChannelChat({
     for (const message of chat.messages) {
       if (message.role !== "assistant") continue;
       for (const part of message.parts) {
-        if (!part.type.startsWith("tool-") || !("toolCallId" in part)) {
+        if (
+          !(part.type.startsWith("tool-") || part.type === "dynamic-tool") ||
+          !("toolCallId" in part)
+        ) {
           continue;
         }
         const created = createdArtifactFromToolPart(part);

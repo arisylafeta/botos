@@ -67,6 +67,7 @@ const NOT_SHOWN_PREFIX = "[not shown]";
 
 export type ToolPartLike = {
   type: string;
+  toolName?: string;
   toolCallId: string;
   state:
     | "input-streaming"
@@ -141,7 +142,10 @@ function toolInputDetail(input: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function toolNameOf(part: Pick<ToolPartLike, "type">): string {
+function toolNameOf(part: Pick<ToolPartLike, "type" | "toolName">): string {
+  if (part.type === "dynamic-tool" && typeof part.toolName === "string") {
+    return part.toolName;
+  }
   return part.type.startsWith("tool-")
     ? part.type.slice("tool-".length)
     : part.type;
