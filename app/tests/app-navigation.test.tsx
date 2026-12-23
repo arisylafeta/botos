@@ -5,7 +5,6 @@ describe("unified navigation registry", () => {
   test("exposes canonical Capabilities and Settings without dead 501 stubs", () => {
     const ids = NAVIGATION.map((item) => item.id);
     expect(ids).toEqual([
-      "bots",
       "voice-chats",
       "routines",
       "skills",
@@ -15,7 +14,6 @@ describe("unified navigation registry", () => {
       "settings",
     ]);
     expect(NAVIGATION.map((item) => item.to)).toEqual([
-      "/bots",
       "/voice-chats",
       "/routines",
       "/skills",

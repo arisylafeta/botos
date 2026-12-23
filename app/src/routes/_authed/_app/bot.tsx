@@ -8,6 +8,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   type ReactNode,
   useCallback,
+  useEffect,
   useRef,
   useSyncExternalStore,
 } from "react";
@@ -27,6 +28,7 @@ import {
   ConversationNotice,
 } from "@/components/channels/conversation-header";
 import { InlineNotice } from "@/components/channels/inline-notice";
+import { LastBotChatRedirect } from "@/components/channels/last-bot-chat-redirect";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { DetailPanel } from "@/components/layout/detail-panel";
 import { SecondaryGlassButton } from "@/components/liquid";
@@ -41,7 +43,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { defaultAgentId } from "@/lib/agents/default-agent";
 import {
   type AgentProfile,
   agentKeys,
@@ -50,6 +51,7 @@ import {
 import { getBot } from "@/lib/api/generated/bots/bots";
 import { organizationId } from "@/lib/api/request";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
+import { saveLastBotChat } from "@/lib/channels/last-bot-chat";
 import { channelKeys } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
 import {
@@ -117,6 +119,16 @@ function BotScreenState({ children }: { children: ReactNode }) {
 function RouteComponent() {
   const search = Route.useSearch();
   const agent = search.agent === "" ? undefined : search.agent;
+
+  // Blank `/bot` index goes straight to the user's last Bot chat (or most recently active Bot).
+  if (!agent) {
+    return <LastBotChatRedirect />;
+  }
+
+  return <ExplicitBotRoute agent={agent} />;
+}
+
+function ExplicitBotRoute({ agent }: { agent: string }) {
   const {
     data: agents,
     isError,
@@ -124,11 +136,9 @@ function RouteComponent() {
     isFetching,
     refetch,
   } = useQuery(agentListQueryOptions());
-  const agentId = agent ?? defaultAgentId(agents);
+  const agentId = agent;
   const listedBot = agents?.find((candidate) => candidate.id === agentId);
-  const detailAgentId = agent ?? "";
-  const shouldLoadExplicitBot =
-    Boolean(agent) && agents !== undefined && listedBot === undefined;
+  const shouldLoadExplicitBot = agents !== undefined && listedBot === undefined;
   const {
     data: detail,
     isError: isDetailError,
@@ -137,8 +147,8 @@ function RouteComponent() {
     refetch: refetchDetail,
   } = useQuery({
     enabled: shouldLoadExplicitBot,
-    queryKey: agentKeys.botRouteDetail(detailAgentId),
-    queryFn: () => loadExplicitBot(detailAgentId),
+    queryKey: agentKeys.botRouteDetail(agent),
+    queryFn: () => loadExplicitBot(agent),
     retry: false,
   });
   const bot =
@@ -169,7 +179,7 @@ function RouteComponent() {
       </BotScreenState>
     );
   }
-  if (!agentId || !known) {
+  if (!known) {
     return (
       <BotScreenState>
         <Empty>
@@ -177,18 +187,14 @@ function RouteComponent() {
             <EmptyMedia variant="icon">
               <IconRobot />
             </EmptyMedia>
-            <EmptyTitle>
-              {agent ? `There's no Bot called "${agent}"` : "No Bots yet"}
-            </EmptyTitle>
+            <EmptyTitle>{`There's no Bot called "${agent}"`}</EmptyTitle>
             <EmptyDescription>
-              {agent
-                ? "It may have been renamed or removed."
-                : "Create one to start a conversation."}
+              It may have been renamed or removed.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button render={<Link to="/bots" />} size="sm" variant="secondary">
-              See all Bots
+            <Button render={<Link to="/" />} size="sm" variant="secondary">
+              Back to chat
             </Button>
           </EmptyContent>
         </Empty>
@@ -208,6 +214,18 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   const { channel, threadId, history, error, retrying, startNew } =
     useBotThread(agentId, { onChannelCreated: invalidateChannels });
   const currentChannelId = channel?.id;
+
+  useEffect(() => {
+    if (currentChannelId) {
+      saveLastBotChat({
+        kind: "channel",
+        channelId: currentChannelId,
+        agentId,
+      });
+    } else {
+      saveLastBotChat({ kind: "bot", agentId });
+    }
+  }, [agentId, currentChannelId]);
   const pinnedArtifactsQuery = useQuery({
     ...channelArtifactsQueryOptions(currentChannelId ?? ""),
     enabled: Boolean(currentChannelId),

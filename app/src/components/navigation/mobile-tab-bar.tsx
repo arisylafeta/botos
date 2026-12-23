@@ -33,7 +33,7 @@ import { useNavigationItems } from "@/lib/navigation";
 const COMPOSER_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
 
 /** The primary destinations the bar has room for, in the sidebar's order. */
-const TAB_IDS = ["bots", "routines", "connections"] as const;
+const TAB_IDS = ["routines", "skills", "connections"] as const;
 
 type Tab = {
   key: string;
@@ -110,7 +110,7 @@ export function MobileTabBar() {
   const tabs: Tab[] = [
     {
       key: "home",
-      label: "New",
+      label: "Chat",
       to: "/",
       icon: IconMessageCirclePlus,
       exact: true,

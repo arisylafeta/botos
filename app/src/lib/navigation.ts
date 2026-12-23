@@ -1,9 +1,4 @@
-import {
-  type Icon,
-  IconBrowser,
-  IconRobot,
-  IconSettings,
-} from "@tabler/icons-react";
+import { type Icon, IconBrowser, IconSettings } from "@tabler/icons-react";
 import { IconWaveform } from "@/components/icons/waveform";
 import { primitive } from "@/lib/primitives";
 
@@ -11,12 +6,12 @@ import { primitive } from "@/lib/primitives";
  * Canonical navigation registry for Supabots.
  *
  * Primary destinations sit in the Workspace Apps menu:
- * Bots, Voice chats, Routines, Skills, Memory, Connections, and Browser.
+ * Voice chats, Routines, Skills, Memory, Connections, and Browser.
+ * Bots live directly in the sidebar roster rather than a separate directory page.
  * Account/workspace settings are unified under `/settings`.
  */
 export type NavigationItem = {
   id:
-    | "bots"
     | "routines"
     | "skills"
     | "memory"
@@ -26,7 +21,6 @@ export type NavigationItem = {
     | "settings";
   label: string;
   to:
-    | "/bots"
     | "/routines"
     | "/skills"
     | "/memory"
@@ -39,13 +33,6 @@ export type NavigationItem = {
 };
 
 export const NAVIGATION: readonly NavigationItem[] = [
-  {
-    id: "bots",
-    label: "Bots",
-    to: "/bots",
-    icon: IconRobot,
-    section: "primary",
-  },
   {
     id: "voice-chats",
     label: "Voice chats",

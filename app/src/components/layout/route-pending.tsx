@@ -53,10 +53,9 @@ export function resolvePageSkeletonKind(pathname: string): PageSkeletonKind {
     pathname.length > 1 && pathname.endsWith("/")
       ? pathname.slice(0, -1)
       : pathname;
-  if (clean === "/") return "home";
+  if (clean === "/" || clean === "/bots") return "channel";
   if (isChatPath(clean)) return "channel";
   const segments = clean.split("/").filter(Boolean);
-  if (clean === "/bots") return "bots";
   if (segments[0] === "bots" && segments.length === 2) return "bot-profile";
   if (segments[0] === "bots" && segments.length > 2) return "subpage";
   if (clean === "/routines") return "routines";

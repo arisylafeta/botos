@@ -88,8 +88,8 @@ async function bar(view: ReturnType<typeof renderBar>) {
 }
 
 describe("MobileTabBar", () => {
-  it("puts the menu first, then a hairline, then New, Bots, Routines and Connections", async () => {
-    const view = renderBar("/bots");
+  it("puts the menu first, then a hairline, then Chat, Routines, Skills and Connections", async () => {
+    const view = renderBar("/routines");
     const nav = await bar(view);
     const capsule = nav.firstElementChild as HTMLElement;
     const children = Array.from(capsule.children);
@@ -98,12 +98,12 @@ describe("MobileTabBar", () => {
     expect(children[1]?.getAttribute("aria-hidden")).toBe("true");
     expect(
       children.slice(2).map((child) => child.getAttribute("aria-label")),
-    ).toEqual(["New", "Bots", "Routines", "Connections"]);
+    ).toEqual(["Chat", "Routines", "Skills", "Connections"]);
 
     // The current place carries the capsule and its name; the menu stays an icon.
-    const bots = view.getByRole("link", { name: "Bots" });
-    expect(bots.getAttribute("aria-current")).toBe("page");
-    expect(bots.textContent).toContain("Bots");
+    const routines = view.getByRole("link", { name: "Routines" });
+    expect(routines.getAttribute("aria-current")).toBe("page");
+    expect(routines.textContent).toContain("Routines");
     const menu = children[0] as HTMLElement;
     expect(menu.getAttribute("aria-current")).toBeNull();
     expect(menu.getAttribute("aria-label")).toBe("Conversations and menu");
@@ -120,11 +120,11 @@ describe("MobileTabBar", () => {
     expect(menu.textContent).not.toContain("More");
     cleanup();
 
-    const skills = renderBar("/skills");
-    const skillsMenu = await waitFor(() =>
-      skills.getByRole("button", { name: "Menu: Conversations and menu" }),
+    const memory = renderBar("/memory");
+    const memoryMenu = await waitFor(() =>
+      memory.getByRole("button", { name: "Menu: Conversations and menu" }),
     );
-    expect(skillsMenu.textContent).toContain("Menu");
+    expect(memoryMenu.textContent).toContain("Menu");
   });
 
   it("stands down where a composer owns the foot of the screen", async () => {

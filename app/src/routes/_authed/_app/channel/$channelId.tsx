@@ -2,7 +2,7 @@ import { IconLayoutSidebarRight, IconUpload } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { AgentProfile } from "@/components/agents/agent-profile";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
@@ -34,6 +34,7 @@ import { toast } from "@/components/ui/toast";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
+import { saveLastBotChat } from "@/lib/channels/last-bot-chat";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
 import {
@@ -152,6 +153,17 @@ function RouteComponent() {
   );
 
   useMarkOpenChannelRead(channelId);
+
+  const isDirectChannel =
+    named?.active &&
+    named.agentIds.length === 1 &&
+    listed?.task !== true &&
+    task === undefined;
+  const directAgentId = isDirectChannel ? named.agentIds[0] : undefined;
+  useEffect(() => {
+    if (!directAgentId) return;
+    saveLastBotChat({ kind: "channel", channelId, agentId: directAgentId });
+  }, [channelId, directAgentId]);
 
   // Browser activity may auto-open the screen once per run unless this run was dismissed or an artifact/settings pane is open.
   const autoWatch = useAutoWatchScreen({

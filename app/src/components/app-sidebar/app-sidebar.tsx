@@ -659,7 +659,7 @@ function SearchResults({
  */
 /** The Capabilities menu's groups, in order. Anything not named here gets a group of its own at the end. */
 const APP_MENU_GROUPS: readonly (readonly NavigationItem["id"][])[] = [
-  ["bots", "voice-chats"],
+  ["voice-chats"],
   ["routines", "skills", "memory", "connections", "browser"],
 ];
 
@@ -692,11 +692,6 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
       >
         <item.icon className="size-4 shrink-0" stroke={1.75} />
         <span className="truncate">{item.label}</span>
-        {item.id === "bots" ? (
-          <span className="ml-auto flex shrink-0 items-center">
-            <BotsNavBadge />
-          </span>
-        ) : null}
         {item.id === "skills" && recording ? (
           <span className="ml-auto flex shrink-0 items-center">
             <RecordingDot {...recording} />
