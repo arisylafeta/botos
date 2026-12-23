@@ -78,6 +78,7 @@ button{border:0;background:none;cursor:pointer;border-radius:999px;padding:5px 1
 @keyframes up{from{opacity:0;transform:translateY(8px)}}
 @media(min-width:720px){body{padding:24px}main{max-width:640px}}
 @media(pointer:coarse){button{min-height:44px}input{font-size:16px}}
+@media(pointer:coarse){button{min-height:44px}input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <main>
