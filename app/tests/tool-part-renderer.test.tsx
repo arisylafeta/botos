@@ -80,9 +80,10 @@ describe("ToolPartRenderer", () => {
     expect(srcdoc).not.toContain("</STYLE>");
   });
 
-  it("renders TerminalBlock for computer_run_command", () => {
+  it("renders computer_run_command as a calm folded ToolLine instead of a giant terminal card", () => {
     const view = render(
       <ToolPartRenderer
+        computerId="bot-1"
         part={{
           type: "tool-computer_run_command",
           toolCallId: "tc-cmd",
@@ -92,8 +93,91 @@ describe("ToolPartRenderer", () => {
         }}
       />,
     );
-    expect(view.getByText("echo ok")).toBeTruthy();
-    expect(view.getByText("ok")).toBeTruthy();
+    const details = view.container.querySelector("details.tool-line");
+    expect(details).toBeTruthy();
+    expect(details?.getAttribute("data-failed")).toBeNull();
+    expect(details?.querySelector("summary")?.textContent).toContain(
+      "Ran a command",
+    );
+    expect(details?.querySelector("summary")?.textContent).toContain("echo ok");
+    expect(details?.querySelector(".text-destructive")).toBeNull();
+    // Output and Open terminal link live inside the disclosure body, not an inline terminal card.
+    expect(details?.querySelector(".tool-line-body")?.textContent).toContain(
+      "$ echo ok",
+    );
+    expect(details?.querySelector(".tool-line-body")?.textContent).toContain(
+      "ok",
+    );
+    expect(view.getByRole("button", { name: "Open terminal" })).toBeTruthy();
+  });
+
+  it("turns a command ToolLine red (text-destructive) on timeout, non-zero exit, or tool error without Stopped: too long badges", () => {
+    const cases = [
+      {
+        name: "timed out computer_run_command",
+        part: {
+          type: "tool-computer_run_command",
+          toolCallId: "tc-timeout",
+          state: "output-available" as const,
+          input: { command: "sleep 120" },
+          output: { stdout: "partial", exitCode: 124, timedOut: true },
+        },
+      },
+      {
+        name: "non-zero exit computer_run_command",
+        part: {
+          type: "tool-computer_run_command",
+          toolCallId: "tc-exit-1",
+          state: "output-available" as const,
+          input: { command: "false" },
+          output: { stderr: "boom", exitCode: 1, timedOut: false },
+        },
+      },
+      {
+        name: "output-error bash",
+        part: {
+          type: "tool-bash",
+          toolCallId: "tc-bash-err",
+          state: "output-error" as const,
+          input: { command: "npm test" },
+          errorText: "Process terminated",
+        },
+      },
+      {
+        name: "output-denied run_command",
+        part: {
+          type: "tool-run_command",
+          toolCallId: "tc-run-denied",
+          state: "output-denied" as const,
+          input: { command: "rm -rf /tmp/x" },
+        },
+      },
+      {
+        name: "string exit code execute_command",
+        part: {
+          type: "tool-execute_command",
+          toolCallId: "tc-exec-fail",
+          state: "output-available" as const,
+          input: { command: "git status" },
+          output: "Exit code 128\nfatal: not a git repository",
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      const view = render(<ToolPartRenderer part={testCase.part} />);
+      const details = view.container.querySelector("details.tool-line");
+      expect(details).toBeTruthy();
+      expect(details?.getAttribute("data-failed")).toBe("true");
+      const summary = details?.querySelector("summary");
+      expect(summary?.querySelector(".text-destructive")).toBeTruthy();
+      expect(summary?.textContent).not.toContain("Stopped: too long");
+      expect(summary?.textContent).not.toContain("didn't work");
+      // Long/failed commands stay truncated on one line in the rail.
+      const detailSpan = summary?.querySelector(".truncate");
+      expect(detailSpan).toBeTruthy();
+      cleanup();
+    }
   });
 
   it("submits askApproval decision with runId and toolCallId", async () => {

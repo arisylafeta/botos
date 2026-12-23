@@ -193,9 +193,7 @@ function Folded({
   );
 }
 
-const OUTPUT_LINES = 6;
-
-/** A shell command: the command on one line, then what it printed. */
+/** A shell command: one calm folded tool line, turning red when it failed or stopped. */
 export function CommandCard({
   command,
   outcome,
@@ -203,24 +201,44 @@ export function CommandCard({
   command: string | undefined;
   outcome: CodingOutcome;
 }) {
-  const lines = linesOf(outcome.text);
+  const output = outcome.text.replace(/\s+$/, "");
+  const failed = outcome.state === "failed" || outcome.state === "stopped";
+  const running = outcome.state === "running";
+  const label = running ? "Running a command" : "Ran a command";
+  const detail = command?.replace(/\s+/g, " ").trim() || undefined;
+  const hasBody = Boolean(command || output);
+
   return (
-    <CodingFrame
-      aside={<OutcomeStatus outcome={outcome} running="Running" />}
-      icon={<IconTerminal2 className="size-4" />}
-      label="Ran a command"
-      title={<span title={command}>{command}</span>}
+    <ToolLine
+      detail={detail}
+      failed={failed}
+      failedLabel={label}
+      icon={<IconTerminal2 aria-hidden className="size-3.5" stroke={1.75} />}
+      label={label}
+      running={running}
+      truncateDetail
     >
-      {lines.length ? (
-        <Folded limit={OUTPUT_LINES} total={lines.length}>
-          {(shown) => (
-            <pre className="overflow-x-auto px-3 py-2 font-mono text-xs leading-5">
-              {lines.slice(0, shown).join("\n")}
+      {hasBody ? (
+        <div className="flex flex-col gap-2 font-mono text-[11px]">
+          {command ? (
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-muted-foreground">
+              {`$ ${command}`}
             </pre>
-          )}
-        </Folded>
+          ) : null}
+          {output ? (
+            <pre
+              className={
+                failed
+                  ? "overflow-x-auto whitespace-pre-wrap break-words text-destructive"
+                  : "overflow-x-auto whitespace-pre-wrap break-words text-foreground/90"
+              }
+            >
+              {output}
+            </pre>
+          ) : null}
+        </div>
       ) : null}
-    </CodingFrame>
+    </ToolLine>
   );
 }
 

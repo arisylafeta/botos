@@ -28,6 +28,7 @@ export function ToolLine({
   interrupted,
   byYou,
   bare,
+  truncateDetail,
   children,
 }: {
   /** Drawn before the label, small and muted. A group of steps puts its kinds here. */
@@ -79,12 +80,13 @@ export function ToolLine({
    * inside another left two scrollbars side by side.
    */
   bare?: boolean;
+  /**
+   * Keep the detail truncated on a single line even when `failed` is true (e.g. a shell command
+   * preview rather than a human-readable refusal reason).
+   */
+  truncateDetail?: boolean;
 }) {
-  const tone = refused
-    ? "text-destructive"
-    : failed
-      ? "text-warning"
-      : "text-muted-foreground";
+  const tone = refused || failed ? "text-destructive" : "text-muted-foreground";
 
   /*
    * A REFUSED OR FAILED STEP'S DETAIL IS THE REASON, AND A REASON CUT OFF SAYS NOTHING. Truncated,
@@ -92,7 +94,8 @@ export function ToolLine({
    * work. So on those rows the detail wraps in full, and the row wraps too, putting it under the
    * label when it does not fit beside it. Every other row keeps one line, its detail truncated.
    */
-  const saysWhy = (refused === true || failed === true) && Boolean(detail);
+  const saysWhy =
+    (refused === true || failed === true) && Boolean(detail) && !truncateDetail;
 
   const text = (
     <span
@@ -128,7 +131,8 @@ export function ToolLine({
             detail &&
             !saysWhy &&
             "sm:min-w-[5.75rem]",
-          !refused && !failed && "font-medium text-foreground/85",
+          "font-medium",
+          !refused && !failed && "text-foreground/85",
           // The words shimmer while the step runs; the icon beside them keeps its own colour.
           running && "tool-line-running",
         )}
@@ -150,7 +154,12 @@ export function ToolLine({
           className={
             saysWhy
               ? "min-w-0 break-words"
-              : "min-w-0 shrink-[100] truncate font-mono text-[12px] text-muted-foreground"
+              : cn(
+                  "min-w-0 shrink-[100] truncate font-mono text-[12px]",
+                  refused || failed
+                    ? "text-destructive/80"
+                    : "text-muted-foreground",
+                )
           }
         >
           {detail}
@@ -161,12 +170,20 @@ export function ToolLine({
 
   if (!children) {
     return (
-      <div className="my-0.5 flex min-w-0 items-center py-0.5">{text}</div>
+      <div
+        className="my-0.5 flex min-w-0 items-center py-0.5"
+        data-failed={failed || undefined}
+      >
+        {text}
+      </div>
     );
   }
 
   return (
-    <details className="tool-line my-0.5 min-w-0">
+    <details
+      className="tool-line my-0.5 min-w-0"
+      data-failed={failed || undefined}
+    >
       {/*
        * Native <details> owns expansion because SDK tool renderers can be re-invoked independently
        * of this component's React state. Bubble-free minimal columnar row: quiet hover tint, hover-
@@ -177,7 +194,10 @@ export function ToolLine({
         {text}
         <IconChevronRight
           aria-hidden
-          className="tool-line-chevron ml-auto size-3.5 shrink-0 text-muted-foreground opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/summary:opacity-90 group-focus-visible/summary:opacity-90 motion-reduce:transition-none [[open]>summary>&]:opacity-90 [@media(hover:none)]:opacity-65"
+          className={cn(
+            "tool-line-chevron ml-auto size-3.5 shrink-0 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/summary:opacity-90 group-focus-visible/summary:opacity-90 motion-reduce:transition-none [[open]>summary>&]:opacity-90 [@media(hover:none)]:opacity-65",
+            refused || failed ? "text-destructive/75" : "text-muted-foreground",
+          )}
           stroke={2}
         />
       </summary>

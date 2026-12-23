@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import {
   deriveLiveWorkingLabel,
   MessageList,
@@ -43,12 +43,21 @@ function reply(parts: unknown[]): BotChatMessage[] {
   ];
 }
 
-test("background calls fold; questions, cards, terminals and refusals stay inline", () => {
+test("background calls and commands fold; questions, cards, sent files and refusals stay inline", () => {
   expect(isFoldableToolPart(tool("web_search", "output-available"))).toBe(true);
   expect(isFoldableToolPart(tool("web_fetch", "input-available"))).toBe(true);
   expect(
     isFoldableToolPart(tool("mcp__slack__search", "output-available")),
   ).toBe(true);
+  for (const name of [
+    "computer_run_command",
+    "host_run_command",
+    "run_command",
+    "bash",
+    "execute_command",
+  ]) {
+    expect(isFoldableToolPart(tool(name, "output-available"))).toBe(true);
+  }
   for (const name of [
     "askApproval",
     "askChoice",
@@ -56,7 +65,6 @@ test("background calls fold; questions, cards, terminals and refusals stay inlin
     "computer_request_secret",
     "showTable",
     "generateSandboxedUi",
-    "computer_run_command",
     "computer_send_file",
   ]) {
     expect(isFoldableToolPart(tool(name, "output-available"))).toBe(false);
@@ -123,9 +131,54 @@ test("a finished reply collapses its run of tool calls into one disclosure", () 
       ])}
     />,
   );
-  const details = view.container.querySelectorAll('[data-slot="tool-run"]');
-  expect(details).toHaveLength(1);
-  expect(details[0]?.querySelector("summary")?.textContent).toContain(" · ");
+  const runs = view.container.querySelectorAll('[data-slot="tool-run"]');
+  expect(runs).toHaveLength(1);
+  expect(runs[0]?.querySelector("button")?.textContent).toContain(" · ");
+});
+
+test("command calls fold into the regular tool rail and turn only failed/stopped command lines red", () => {
+  const view = render(
+    <MessageList
+      {...listProps}
+      messages={reply([
+        tool("web_search", "output-available", { query: "supabots" }, "ok"),
+        tool(
+          "computer_run_command",
+          "output-available",
+          { command: "echo hi" },
+          { stdout: "hi\n", exitCode: 0, timedOut: false },
+        ),
+        tool(
+          "computer_run_command",
+          "output-available",
+          { command: "sleep 999" },
+          { stdout: "", exitCode: 124, timedOut: true },
+        ),
+        { type: "text", text: "Done." },
+      ])}
+    />,
+  );
+  // All three fold into one single ToolRunDisclosure rail; no giant inline terminal boxes.
+  const runs = view.container.querySelectorAll('[data-slot="tool-run"]');
+  expect(runs).toHaveLength(1);
+  const trigger = runs[0]?.querySelector("button");
+  expect(trigger?.textContent).toContain("1 failed");
+  expect(view.container.textContent).not.toContain("Stopped: too long");
+
+  // Open the tool rail and inspect the individual tool lines.
+  if (trigger) fireEvent.click(trigger);
+  const lines = runs[0]?.querySelectorAll("details.tool-line");
+  expect(lines).toHaveLength(3);
+  // Search and succeeded command are calm (not red).
+  expect(lines?.[0]?.getAttribute("data-failed")).toBeNull();
+  expect(lines?.[1]?.getAttribute("data-failed")).toBeNull();
+  expect(lines?.[1]?.querySelector("summary .text-destructive")).toBeNull();
+  // Stopped/timed-out command line turns red on its icon and label.
+  expect(lines?.[2]?.getAttribute("data-failed")).toBe("true");
+  expect(lines?.[2]?.querySelector("summary .text-destructive")).toBeTruthy();
+  expect(lines?.[2]?.querySelector("summary")?.textContent).toContain(
+    "Ran a command",
+  );
 });
 
 test("while streaming, the run under way is not drawn in the transcript", () => {

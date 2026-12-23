@@ -27,10 +27,6 @@ import {
 import { AppAccessCard } from "@/components/channels/app-access-card";
 import { SentFileCard } from "@/components/channels/sent-file-card";
 import { ToolLine } from "@/components/channels/tool-line";
-import {
-  commandStatus,
-  TerminalBlock,
-} from "@/components/computer/terminal-block";
 import { ActivityReportCard } from "@/components/gallery/activity";
 import {
   ChecklistCard,
@@ -57,7 +53,9 @@ import type {
   SubmitToolOutputPayload,
   SubmitToolOutputResult,
 } from "@/lib/chat/types";
+import { showComputerView } from "@/lib/computers/panel-view";
 import { sentFileOf } from "@/lib/computers/sent-file";
+import { cutOffStep, flaggedFailure } from "@/lib/plugins/tool-result";
 import { AppConnectPauseCard } from "./app-connect-pause-card";
 import { GeneratedImageCard } from "./generated-image-card";
 import { SandboxedHtmlFrame } from "./sandboxed-html-frame";
@@ -135,11 +133,69 @@ function toolDisplayLabel(toolName: string, running: boolean): string {
 }
 
 function toolInputDetail(input: Record<string, unknown>): string | undefined {
-  for (const key of ["url", "path", "command", "query", "title", "site"]) {
+  for (const key of [
+    "url",
+    "path",
+    "command",
+    "cmd",
+    "query",
+    "title",
+    "site",
+  ]) {
     const val = input[key];
     if (typeof val === "string" && val.trim()) return val.trim();
   }
   return undefined;
+}
+
+function isCommandTool(toolName: string): boolean {
+  const lower = toolName.toLowerCase();
+  return (
+    lower === "computer_run_command" ||
+    lower === "host_run_command" ||
+    lower === "run_command" ||
+    lower === "execute_command" ||
+    lower === "bash" ||
+    lower === "shell" ||
+    lower.endsWith("_run_command") ||
+    lower.endsWith("_execute_command")
+  );
+}
+
+/**
+ * Whether a tool call failed, timed out, was stopped, denied, or exited with a non-zero code.
+ * Used to tint its single tool-rail line red (`text-destructive`) and count failures in summaries.
+ */
+export function isFailedToolPart(part: ToolPartLike): boolean {
+  if (part.state === "output-error" || part.state === "output-denied") {
+    return true;
+  }
+  if (part.state !== "output-available") {
+    return false;
+  }
+  const out = asObject(part.output);
+  if (
+    out.timedOut === true ||
+    out.stopped === true ||
+    out.aborted === true ||
+    out.ok === false ||
+    out.error === true ||
+    (typeof out.exitCode === "number" && out.exitCode !== 0)
+  ) {
+    return true;
+  }
+  if (typeof part.output === "string") {
+    const trimmed = part.output.trim();
+    if (
+      /^Exit code [1-9]\d*\b/i.test(trimmed) ||
+      /^Stopped:\s*/i.test(trimmed) ||
+      cutOffStep(part.output) ||
+      flaggedFailure(part.output) !== undefined
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function toolNameOf(part: Pick<ToolPartLike, "type" | "toolName">): string {
@@ -191,7 +247,6 @@ const GALLERY_TOOLS = new Set([
 const INLINE_TOOLS = new Set([
   "generateSandboxedUi",
   "generate_image",
-  "computer_run_command",
   "computer_send_file",
   "message_bot",
   "artifact_create",
@@ -199,9 +254,9 @@ const INLINE_TOOLS = new Set([
 ]);
 
 /**
- * Whether a tool call is background work — a search, a fetch, an MCP call — that can be folded into
- * the working bar while it runs and into one quiet disclosure once it is done. Questions for the
- * person, drawn cards, terminals, sent files and refusals are the reply itself and stay inline.
+ * Whether a tool call is background work — a search, a fetch, a shell command, an MCP call — that
+ * can be folded into the working bar while it runs and into one quiet disclosure once it is done.
+ * Questions for the person, drawn cards, sent files and refusals are the reply itself and stay inline.
  */
 export function isFoldableToolPart(part: ToolPartLike): boolean {
   const name = toolNameOf(part);
@@ -257,7 +312,7 @@ export function summarizeToolRun(parts: readonly ToolPartLike[]): string {
       ),
     ),
   ];
-  const failed = parts.filter((p) => p.state === "output-error").length;
+  const failed = parts.filter(isFailedToolPart).length;
   const base =
     parts.length === 1 && parts[0]
       ? describeToolActivity(parts[0], false)
@@ -503,7 +558,7 @@ function ComputerHumanWaitCard({
 
 function formatToolDetail(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
-  const trimmed = raw.trim();
+  const trimmed = raw.replace(/\s+/g, " ").trim();
   if (!trimmed) return undefined;
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
@@ -516,7 +571,8 @@ function iconForTool(toolName: string) {
   if (
     lower.startsWith("computer_") ||
     lower.includes("command") ||
-    lower.includes("shell")
+    lower.includes("shell") ||
+    lower === "bash"
   ) {
     return <IconTerminal2 aria-hidden className="size-3.5" stroke={1.75} />;
   }
@@ -547,9 +603,9 @@ function iconForTool(toolName: string) {
  * Pure, stateless renderer mapping typed AI SDK `tool-<name>` parts to:
  * - 9 Native Gallery components (plus `showAreaChart`, `showProgressChart`, `showRecordCard`)
  * - `<SandboxedHtmlFrame>` for `generateSandboxedUi`
- * - Read-only computer displays (`TerminalBlock`, `SentFileCard`, `ToolLine`)
+ * - Read-only computer displays (`SentFileCard`, `ToolLine`)
  * - Interactive reload-safe decision & computer human-wait cards
- * - Expandable `<ToolLine>` fallback for every other tool call.
+ * - Expandable `<ToolLine>` fallback for shell commands and every other tool call.
  */
 export function ToolPartRenderer({
   part,
@@ -565,7 +621,7 @@ export function ToolPartRenderer({
   const input = asObject(part.input);
   const running =
     part.state === "input-streaming" || part.state === "input-available";
-  const failed = part.state === "output-error";
+  const failed = isFailedToolPart(part);
   const refused = refusalReason(part.output);
 
   if (refused) {
@@ -730,35 +786,103 @@ export function ToolPartRenderer({
     );
   }
 
-  // Server-side computer command -> TerminalBlock.
-  if (toolName === "computer_run_command") {
+  // Shell / command tool calls -> calm folded ToolLine (red when failed/stopped/timed out).
+  if (isCommandTool(toolName)) {
     const out = asObject(part.output);
+    const command =
+      asString(input.command) ||
+      asString(input.cmd) ||
+      toolInputDetail(input) ||
+      "";
     const stdout = asString(out.stdout);
     const stderr = asString(out.stderr);
     const combinedOutput =
       typeof part.output === "string"
         ? part.output
         : [stdout, stderr].filter(Boolean).join("\n") ||
-          (failed ? (part.errorText ?? "Command failed.") : "");
+          (failed ? (part.errorText ?? asString(out.error) ?? "") : "");
     const exitCode =
       typeof out.exitCode === "number" ? out.exitCode : undefined;
-    const status = commandStatus({
-      running,
-      exitCode,
-      failed,
-      starting: out.starting === true,
-      timedOut: out.timedOut === true,
-    });
+    const timedOut = out.timedOut === true;
+    const truncated = out.truncated === true;
+    const label = toolDisplayLabel(toolName, running);
+    const detail = formatToolDetail(command);
+
+    const statusParts: string[] = [];
+    if (timedOut) {
+      statusParts.push("Timed out");
+    } else if (typeof exitCode === "number" && exitCode !== 0) {
+      statusParts.push(`Exit ${exitCode}`);
+    } else if (part.state === "output-denied") {
+      statusParts.push("Denied");
+    }
+    if (truncated) {
+      statusParts.push("Output truncated");
+    }
+    const statusNote = statusParts.join(" · ");
+    const openTerminal =
+      computerId && toolName === "computer_run_command"
+        ? () => showComputerView(computerId, "terminal")
+        : undefined;
+    const hasBody = Boolean(
+      command || combinedOutput || statusNote || openTerminal,
+    );
+
     return (
-      <div className="my-2">
-        <TerminalBlock
-          command={asString(input.command)}
-          computerId={computerId}
-          output={combinedOutput}
-          status={status}
-          truncated={out.truncated === true}
-        />
-      </div>
+      <ToolLine
+        detail={detail}
+        failed={failed}
+        failedLabel={label}
+        icon={iconForTool(toolName)}
+        label={label}
+        running={running}
+        truncateDetail
+      >
+        {hasBody ? (
+          <div className="flex flex-col gap-2 font-mono text-[11px]">
+            {command ? (
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words text-muted-foreground">
+                {`$ ${command}`}
+              </pre>
+            ) : null}
+            {combinedOutput ? (
+              <pre
+                className={
+                  failed
+                    ? "overflow-x-auto whitespace-pre-wrap break-words text-destructive"
+                    : "overflow-x-auto whitespace-pre-wrap break-words text-foreground/90"
+                }
+              >
+                {combinedOutput}
+              </pre>
+            ) : null}
+            {statusNote || openTerminal ? (
+              <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+                {statusNote ? (
+                  <span
+                    className={
+                      failed ? "text-destructive" : "text-muted-foreground"
+                    }
+                  >
+                    {statusNote}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {openTerminal ? (
+                  <button
+                    className="cursor-pointer font-sans text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground"
+                    onClick={openTerminal}
+                    type="button"
+                  >
+                    Open terminal
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </ToolLine>
     );
   }
 
@@ -872,11 +996,15 @@ export function ToolPartRenderer({
 
   // Standard server-side computer tools & generic tools -> clean columnar ToolLine disclosure.
   const detail = failed
-    ? part.errorText
+    ? (part.errorText ?? formatToolDetail(toolInputDetail(input)))
     : formatToolDetail(toolInputDetail(input));
   const formattedOutput = stringifyResult(part.output);
+  const errorOutput =
+    failed && !formattedOutput && part.errorText ? part.errorText : undefined;
   const hasDetailBody =
-    Object.keys(input).length > 0 || Boolean(formattedOutput);
+    Object.keys(input).length > 0 ||
+    Boolean(formattedOutput) ||
+    Boolean(errorOutput);
 
   return (
     <ToolLine
@@ -896,6 +1024,11 @@ export function ToolPartRenderer({
           {formattedOutput ? (
             <pre className="overflow-x-auto whitespace-pre-wrap break-words text-foreground/90">
               {formattedOutput}
+            </pre>
+          ) : null}
+          {errorOutput ? (
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words text-destructive">
+              {errorOutput}
             </pre>
           ) : null}
         </div>
