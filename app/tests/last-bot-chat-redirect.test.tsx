@@ -63,7 +63,7 @@ function makeBot(id: string, name: string): AgentProfile {
     canManage: true,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
-  } as AgentProfile;
+  } as unknown as AgentProfile;
 }
 
 function makeChannel(
