@@ -1,8 +1,9 @@
 import { IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DetailPanel } from "@/components/layout/detail-panel";
+import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageShell } from "@/components/layout/page-shell";
 import {
   InlineNotice,
@@ -61,7 +62,6 @@ export function SkillsSettingsPage({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [localTab, setLocalTab] = useState<SkillsTab | null>(null);
-  const initialAutoSelected = useRef(false);
 
   const removeSkill = useMutation({
     ...removeSkillMutationOptions(queryClient),
@@ -84,25 +84,32 @@ export function SkillsSettingsPage({
     () => skills.filter((skill) => skill.ownerUserId === null),
     [skills],
   );
+  const visibleSkills = useMemo(() => [...mine, ...everyBot], [mine, everyBot]);
 
-  // Smart default when no explicit tab is in the URL: Installed if the user has skills, else Marketplace.
+  // Clear local fallback whenever URL `?tab=` changes so browser Back/Forward stays authoritative.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally reset local override when route search param changes
   useEffect(() => {
-    if (initialAutoSelected.current) return;
-    if (creating || tab !== undefined || localTab !== null) {
-      initialAutoSelected.current = true;
-      return;
-    }
-    if (!writtenKnown) return;
-    initialAutoSelected.current = true;
-    setLocalTab(skills.length > 0 ? "installed" : "marketplace");
-  }, [creating, tab, localTab, writtenKnown, skills.length]);
+    setLocalTab(null);
+  }, [tab]);
+
+  const waitingForSmartDefault =
+    !creating &&
+    tab === undefined &&
+    localTab === null &&
+    !writtenKnown &&
+    !loadFailed;
+
+  const defaultTab: SkillsTab = loadFailed
+    ? "installed"
+    : visibleSkills.length > 0
+      ? "installed"
+      : "marketplace";
 
   const activeTab: SkillsTab = creating
     ? "create"
-    : (tab ?? localTab ?? "installed");
+    : (tab ?? localTab ?? defaultTab);
 
   const selectTab = (next: SkillsTab) => {
-    initialAutoSelected.current = true;
     setLocalTab(next);
     setError(null);
     void navigate({
@@ -119,9 +126,9 @@ export function SkillsSettingsPage({
 
   const installedSet = useMemo(() => {
     const slugs = new Set(marketplace.data?.installedSlugs ?? []);
-    for (const skill of skills) slugs.add(skill.slug);
+    for (const skill of visibleSkills) slugs.add(skill.slug);
     return slugs;
-  }, [marketplace.data?.installedSlugs, skills]);
+  }, [marketplace.data?.installedSlugs, visibleSkills]);
 
   const catalogBySlug = useMemo(() => {
     const map = new Map(
@@ -198,7 +205,7 @@ export function SkillsSettingsPage({
               {
                 value: "installed",
                 label: "Installed",
-                count: writtenKnown ? skills.length : undefined,
+                count: writtenKnown ? visibleSkills.length : undefined,
               },
               {
                 value: "marketplace",
@@ -223,7 +230,9 @@ export function SkillsSettingsPage({
             <InlineNotice tone="success">{statusMessage}</InlineNotice>
           ) : null}
 
-          {activeTab === "installed" ? (
+          {waitingForSmartDefault ? (
+            <LoadingRows label="Loading skills" rows={3} />
+          ) : activeTab === "installed" ? (
             <InstalledTab
               agents={agents ?? []}
               catalogBySlug={catalogBySlug}

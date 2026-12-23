@@ -97,7 +97,8 @@ export function InstalledTab({
 
   const totalCount = mine.length + everyBot.length;
   const hasBothScopes = !personal && mine.length > 0 && everyBot.length > 0;
-  const showToolbar = totalCount > 4 || hasBothScopes;
+  const showScopeChips = hasBothScopes || scope !== "all";
+  const showToolbar = totalCount > 4 || showScopeChips || query !== "";
 
   const visible = useMemo(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -175,7 +176,7 @@ export function InstalledTab({
             placeholder="Filter installed skills…"
             value={query}
           />
-          {hasBothScopes ? (
+          {showScopeChips ? (
             <fieldset
               aria-label="Filter installed skills by owner"
               className="m-0 flex items-center gap-1.5 border-0 p-0"

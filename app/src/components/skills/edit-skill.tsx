@@ -10,7 +10,7 @@ import { SkillFields } from "@/components/skills/skill-fields";
 import { saveSkillMutationOptions } from "@/lib/skills/mutations";
 import { skillListQueryOptions } from "@/lib/skills/queries";
 
-/** The panel's column: the same measure and padding as `NewSkill`. */
+/** The edit panel's column measure and padding. */
 const PANEL =
   "liquid-fade-in mx-auto flex w-full max-w-xl flex-col gap-6 p-4 md:p-6";
 

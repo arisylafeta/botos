@@ -15,7 +15,7 @@ import {
   IconShieldOff,
 } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { InlineNotice, PrimaryButton, StatusPill } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -126,19 +126,25 @@ export function SkillPreviewDialog({
   const [overwriteConflict, setOverwriteConflict] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installingPack, setInstallingPack] = useState(false);
+  const cancelledRef = useRef(false);
 
   const installSkill = useMutation({
     ...installMarketplaceSkillMutationOptions(queryClient),
   });
 
-  // Reset per-preview confirmation state whenever a new target opens.
+  // Reset per-preview confirmation state whenever a new target opens, and cancel in-flight pack loops on close/unmount.
   useEffect(() => {
-    if (!preview) return;
-    setSelectedBotIds([]);
-    setAcknowledgeWarnings(false);
-    setConfirmOverwrite(false);
-    setOverwriteConflict(false);
-    setInstallError(null);
+    cancelledRef.current = false;
+    if (preview) {
+      setSelectedBotIds([]);
+      setAcknowledgeWarnings(false);
+      setConfirmOverwrite(false);
+      setOverwriteConflict(false);
+      setInstallError(null);
+    }
+    return () => {
+      cancelledRef.current = true;
+    };
   }, [preview]);
 
   const toggleBot = (botId: string) => {
@@ -210,8 +216,11 @@ export function SkillPreviewDialog({
     }
 
     setInstallingPack(true);
+    cancelledRef.current = false;
     try {
+      let installedCount = 0;
       for (const skill of preview.skills) {
+        if (cancelledRef.current) break;
         await installSkill.mutateAsync({
           slug: skill.slug,
           title: skill.title,
@@ -223,16 +232,20 @@ export function SkillPreviewDialog({
           overwrite:
             installedSet.has(skill.slug) || confirmOverwrite ? true : undefined,
         });
+        installedCount += 1;
+        if (cancelledRef.current) break;
       }
+      if (cancelledRef.current) return;
       const grantSuffix =
         selectedBotIds.length > 0
           ? ` for ${selectedBotIds.length} ${selectedBotIds.length === 1 ? "Bot" : "Bots"}`
           : "";
       onInstalled(
-        `Installed ${preview.skills.length} skills from “${preview.pack.title}”${grantSuffix}.`,
+        `Installed ${installedCount} skills from “${preview.pack.title}”${grantSuffix}.`,
       );
       onClose();
     } catch (error) {
+      if (cancelledRef.current) return;
       if (error instanceof ClientError && error.status === 409) {
         setOverwriteConflict(true);
         setConfirmOverwrite(false);
@@ -250,7 +263,10 @@ export function SkillPreviewDialog({
   return (
     <Dialog
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          cancelledRef.current = true;
+          onClose();
+        }
       }}
       open={preview !== null}
     >
