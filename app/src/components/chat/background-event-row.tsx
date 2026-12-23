@@ -93,6 +93,7 @@ export function BackgroundEventRow({
     <div
       className={cn("flex w-full flex-col items-center py-0.5", className)}
       data-background-event={event.kind}
+      data-open={open || undefined}
       data-slot="background-event-row"
     >
       <button
@@ -111,22 +112,31 @@ export function BackgroundEventRow({
         <IconChevronRight
           aria-hidden
           className={cn(
-            "size-3 shrink-0 text-muted-foreground/60 transition-transform duration-200 ease-out motion-reduce:transition-none",
+            "size-3 shrink-0 text-muted-foreground/60 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
             open && "rotate-90",
           )}
           stroke={2}
         />
       </button>
 
-      {open ? (
-        <div
-          className="mt-1 w-full max-w-[min(100%,34rem)] whitespace-pre-wrap break-words px-3 py-1.5 text-center text-[12px] text-muted-foreground leading-relaxed select-text"
-          data-slot="background-event-detail"
-          id={detailId}
-        >
-          {event.detail}
+      <div
+        aria-hidden={!open || undefined}
+        className={cn(
+          "grid w-full max-w-[min(100%,36rem)] transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+        id={detailId}
+        inert={!open || undefined}
+      >
+        <div className="overflow-hidden">
+          <div
+            className="liquid-inset mt-1.5 mb-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] px-3.5 py-2.5 text-left text-muted-foreground text-xs leading-relaxed select-text"
+            data-slot="background-event-detail"
+          >
+            {event.detail}
+          </div>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }
