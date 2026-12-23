@@ -290,7 +290,7 @@ export const connectAppBodyValuesMaxOne = 16384;
 
 export const ConnectAppBody = zod.object({
   returnTo: zod
-    .enum(["connections", "apps", "desktop"])
+    .enum(["connections", "apps", "desktop", "popup"])
     .default(connectAppBodyReturnToDefault)
     .describe(
       "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",
@@ -795,7 +795,7 @@ export const AuthorizeConnectionActionBody = zod.object({
       "The action's name, exactly as getConnectionAuthorizations lists it.",
     ),
   returnTo: zod
-    .enum(["connections", "apps", "desktop"])
+    .enum(["connections", "apps", "desktop", "popup"])
     .default(authorizeConnectionActionBodyReturnToDefault)
     .describe(
       "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",
@@ -1589,7 +1589,7 @@ export const AuthorizeSharedConnectionActionBody = zod.object({
       "The action's name, exactly as getConnectionAuthorizations lists it.",
     ),
   returnTo: zod
-    .enum(["connections", "apps", "desktop"])
+    .enum(["connections", "apps", "desktop", "popup"])
     .default(authorizeSharedConnectionActionBodyReturnToDefault)
     .describe(
       "Which of OpenBot's own pages the app sends the person back to: connections, the person's own page for the app; apps, the app's page for administrators; desktop, back to OpenBot Desktop. Never an address.",

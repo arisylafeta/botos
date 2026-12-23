@@ -148,12 +148,15 @@ export function AppAccessAction({
   agentId,
   access,
   fromChat = false,
+  prominent = fromChat,
   onRequestSuccess,
 }: {
   agentId: string;
   access: AppAccess;
-  /** When launched from an in-chat card, mark the server pending so the return tab notifies chat. */
+  /** When launched from an in-chat card, use the self-closing popup OAuth flow and notify chat. */
   fromChat?: boolean;
+  /** Render the primary Connect action with high-contrast primary pill styling. */
+  prominent?: boolean;
   /** Called immediately after a non-admin access request succeeds. */
   onRequestSuccess?: () => void;
 }) {
@@ -170,7 +173,10 @@ export function AppAccessAction({
    * `ConnectAction` while the sign-in is still being asked for. Held here, the tab survives the
    * swap: it is navigated, and the button that replaced the first one goes on waiting for it.
    */
-  const tab = useConnectInNewTab();
+  const tab = useConnectInNewTab({
+    popup: fromChat,
+    skipConsentInterstitial: fromChat,
+  });
   /*
    * The step before a sign-in in Desktop's window. Drawn whichever button is: the
    * one that pressed Connect can be swapped for another while the step is on screen.
@@ -184,6 +190,7 @@ export function AppAccessAction({
         role: me?.role,
         tab,
         fromChat,
+        prominent,
         onRequestSuccess,
       })}
       {tab.consentStep}
@@ -199,6 +206,7 @@ function appAccessButton({
   role,
   tab,
   fromChat,
+  prominent,
   onRequestSuccess,
 }: {
   access: AppAccess;
@@ -207,6 +215,7 @@ function appAccessButton({
   role: string | null | undefined;
   tab: ConnectInNewTab;
   fromChat: boolean;
+  prominent: boolean;
   onRequestSuccess?: () => void;
 }) {
   if (access.state === "ready" || access.state === "shared_not_approved")
@@ -228,7 +237,14 @@ function appAccessButton({
   if (access.state === "reconnect" && access.accountHolder === "owner")
     return null;
   if (access.state === "not_connected" || access.state === "reconnect")
-    return <ConnectAction access={access} fromChat={fromChat} tab={tab} />;
+    return (
+      <ConnectAction
+        access={access}
+        fromChat={fromChat}
+        prominent={prominent}
+        tab={tab}
+      />
+    );
   // Theirs to give, admin or not: an owner's grant keeps every call on the asker's own account.
   if (access.state === "owner_grantable")
     return (
@@ -236,6 +252,7 @@ function appAccessButton({
         access={access}
         agentId={agentId}
         fromChat={fromChat}
+        prominent={prominent}
         tab={tab}
       />
     );
@@ -374,11 +391,13 @@ function OwnerGiveAction({
   agentId,
   access,
   fromChat,
+  prominent,
   tab,
 }: {
   agentId: string;
   access: AppAccess;
   fromChat: boolean;
+  prominent: boolean;
   tab: ConnectInNewTab;
 }) {
   const bot = useQuery(agentQueryOptions(agentId)).data?.name ?? "this Bot";
@@ -419,7 +438,7 @@ function OwnerGiveAction({
         render={<Link params={{ key: access.key }} to="/connections/$key" />}
         aria-label={`Connect ${name}`}
         size="sm"
-        variant="outline"
+        variant={prominent ? "default" : "outline"}
       >
         Connect
       </Button>
@@ -619,10 +638,12 @@ function PersonalConnectAction({
 function ConnectAction({
   access,
   fromChat,
+  prominent,
   tab,
 }: {
   access: AppAccess;
   fromChat: boolean;
+  prominent: boolean;
   tab: ConnectInNewTab;
 }) {
   const label = access.state === "reconnect" ? "Reconnect" : "Connect";
@@ -667,7 +688,7 @@ function ConnectAction({
         render={<Link params={{ key: access.key }} to="/connections/$key" />}
         aria-label={`${label} ${access.displayName}`}
         size="sm"
-        variant="outline"
+        variant={prominent ? "default" : "outline"}
       >
         {label}
       </Button>
@@ -710,7 +731,7 @@ function ConnectAction({
           tab.open(access.key);
         }}
         size="sm"
-        variant="outline"
+        variant={prominent ? "default" : "outline"}
       >
         {waiting
           ? `Waiting for ${access.displayName}…`

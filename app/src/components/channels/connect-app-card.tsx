@@ -1,7 +1,9 @@
+import { IconCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useConnectInNewTab } from "@/components/plugins/connect-in-new-tab";
+import { AppMark } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
 import { type CardPlace, useCarryOn } from "@/lib/copilot/carry-on";
 import {
@@ -50,7 +52,7 @@ export function ConnectAppCard({
     pending,
     error,
     consentStep,
-  } = useConnectInNewTab();
+  } = useConnectInNewTab({ popup: true });
   const connections = useQuery({
     ...connectionsQueryOptions(),
     // Only while a consent is open in the other tab; otherwise this is an ordinary cached read.
@@ -88,33 +90,80 @@ export function ConnectAppCard({
 
   const open = () => openTab(serverId);
 
+  if (connected && !offer) {
+    return (
+      <div
+        className="my-0.5 flex min-w-0 items-center gap-1.5 py-1 text-[12.5px] leading-5"
+        data-connect-app={serverId}
+      >
+        <IconCheck
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-success"
+          stroke={2.25}
+        />
+        <span className="inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-muted-foreground [&>img]:size-3.5 [&>span]:text-[10px] [&>svg]:size-3.5">
+          <AppMark appKey={serverId} name={title} />
+        </span>
+        <p
+          className="min-w-0 truncate font-medium text-foreground/85"
+          role="status"
+        >
+          {carried
+            ? `${title} is connected.`
+            : `${title} is connected. Ask again and the Bot can use it.`}
+        </p>
+        {consentStep}
+      </div>
+    );
+  }
+
   return (
     <div
-      className="liquid-card my-2 flex w-full max-w-2xl flex-col gap-3 rounded-card p-4"
+      className="liquid-card my-1 flex w-full max-w-xl flex-col gap-2 rounded-card px-3.5 py-2.5"
       data-connect-app={serverId}
     >
-      <div className="flex flex-col gap-1">
-        <p className="font-medium text-sm">Connect {title}</p>
-        <p className="text-muted-foreground text-sm">{message}</p>
-      </div>
-      {connected ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm" role="status">
-            {carried || offer
-              ? `${title} is connected.`
-              : `${title} is connected. Ask again and the Bot can use it.`}
-          </p>
-          {offer ? (
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] text-muted-foreground [&>img]:size-4 [&>span]:text-xs [&>svg]:size-4">
+            <AppMark appKey={serverId} name={title} />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="truncate font-medium text-foreground text-sm leading-tight">
+              Connect {title}
+            </p>
+            <p className="text-muted-foreground text-xs leading-snug">
+              {message}
+            </p>
+          </div>
+        </div>
+        {connected && offer ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <p className="text-muted-foreground text-xs" role="status">
+              {`${title} is connected.`}
+            </p>
             <Button onClick={offer} size="sm">
               Continue
             </Button>
-          ) : null}
-        </div>
-      ) : needsKey ? (
-        <p className="text-sm" role="status">
+          </div>
+        ) : !needsKey ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {waiting ? (
+              <p className="text-muted-foreground text-xs" role="status">
+                Finish in the tab that opened, then come back here.
+              </p>
+            ) : null}
+            {/* The heading above already names the app; the button says what pressing it does. */}
+            <Button disabled={pending} onClick={open} size="sm">
+              {waiting ? `Waiting for ${title}…` : "Connect"}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      {needsKey ? (
+        <p className="text-muted-foreground text-xs" role="status">
           {title} needs a key from you.{" "}
           <Link
-            className="underline underline-offset-2"
+            className="text-foreground underline underline-offset-2"
             params={{ key: serverId }}
             to="/connections/$key"
           >
@@ -122,38 +171,26 @@ export function ConnectAppCard({
           </Link>
           , then ask again.
         </p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          {/* The heading above already names the app; the button says what pressing it does. */}
-          <Button disabled={pending} onClick={open} size="sm">
-            {waiting ? `Waiting for ${title}…` : "Connect"}
-          </Button>
-          {waiting ? (
-            <p className="text-muted-foreground text-sm" role="status">
-              Finish in the tab that opened, then come back here.
-            </p>
-          ) : null}
-          {blockedUrl ? (
-            <p className="text-sm" role="status">
-              This browser blocked the tab.{" "}
-              <a
-                className="underline underline-offset-2"
-                href={blockedUrl}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Open {title}'s sign-in
-              </a>
-              .
-            </p>
-          ) : null}
-          {error ? (
-            <p className="break-words text-destructive text-sm" role="status">
-              {error}
-            </p>
-          ) : null}
-        </div>
-      )}
+      ) : null}
+      {blockedUrl ? (
+        <p className="text-muted-foreground text-xs" role="status">
+          This browser blocked the tab.{" "}
+          <a
+            className="text-foreground underline underline-offset-2"
+            href={blockedUrl}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Open {title}'s sign-in
+          </a>
+          .
+        </p>
+      ) : null}
+      {error ? (
+        <p className="break-words text-destructive text-xs" role="status">
+          {error}
+        </p>
+      ) : null}
       {consentStep}
     </div>
   );

@@ -38,6 +38,7 @@ import {
 import {
   APP_CONNECT_CHANNEL,
   broadcastAppConnected,
+  OAUTH_COMPLETE_MESSAGE_TYPE,
 } from "@/lib/plugins/app-connect-handoff";
 import { shouldCompleteOAuthChatHandoff } from "@/routes/_authed/_app/connections.$key";
 import { appAccess } from "./app-access-fixture";
@@ -99,7 +100,7 @@ function makePausePart(
 }
 
 describe("AppConnectPauseCard", () => {
-  test("renders AppAccessAction for unconnected app and submits Cancel cleanly", async () => {
+  test("renders AppAccessAction for unconnected app and submits Skip cleanly", async () => {
     const submit = mock(async () => ({ ok: true as const }));
     const live = appAccess({
       key: "composio-github",
@@ -139,7 +140,7 @@ describe("AppConnectPauseCard", () => {
       ).toBeTruthy();
     });
 
-    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(view.getByRole("button", { name: "Skip" }));
     await waitFor(() => {
       expect(submit).toHaveBeenCalledTimes(1);
     });
@@ -732,5 +733,128 @@ describe("AppConnectPauseCard", () => {
     expect(shouldCompleteOAuthChatHandoff(false, { revoked: false })).toBe(
       true,
     );
+  });
+
+  test("opens a centered desktop popup with returnTo=popup and wakes up immediately on same-origin postMessage (ignoring cross-origin)", async () => {
+    const submit = mock(async () => ({ ok: true as const }));
+    let confirmCalls = 0;
+    let connectBody: unknown = null;
+    const openedPopups: Array<{
+      url?: string;
+      target?: string;
+      features?: string;
+      replacedWith?: string;
+    }> = [];
+    const originalOpen = window.open;
+    window.open = ((url?: string, target?: string, features?: string) => {
+      const record = {
+        url,
+        target,
+        features,
+        replacedWith: undefined as string | undefined,
+      };
+      openedPopups.push(record);
+      return {
+        closed: false,
+        opener: window,
+        close: () => {},
+        location: {
+          replace: (next: string) => {
+            record.replacedWith = next;
+          },
+        },
+      } as unknown as Window;
+    }) as typeof window.open;
+
+    const live = appAccess({
+      key: "composio-github",
+      displayName: "GitHub",
+      source: "directory",
+      connect: "consent",
+      state: "not_connected",
+    });
+
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/connections/composio-github/connect")) {
+        connectBody = init?.body ? JSON.parse(String(init.body)) : null;
+        return Response.json({
+          next: "consent",
+          authorizationUrl: "https://connect.composio.dev/link/gh-1",
+        });
+      }
+      if (url.includes("/confirm")) {
+        confirmCalls += 1;
+        return Response.json({ connected: false });
+      }
+      if (url.includes("/apps/")) return botAppResponse(live);
+      if (url.includes("/api/me"))
+        return Response.json({ user: { id: "u-1", role: "member" } });
+      if (url.includes("/api/capabilities"))
+        return Response.json({ edition: "team" });
+      return Response.json({});
+    }) as unknown as typeof fetch;
+
+    try {
+      const view = mount(
+        <AppConnectPauseCard
+          agentId="bot-1"
+          isLatest
+          onSubmitToolOutput={submit}
+          part={makePausePart()}
+          runId="run-1"
+        />,
+      );
+
+      const connectBtn = await waitFor(() =>
+        view.getByRole("button", { name: /Connect GitHub/i }),
+      );
+      fireEvent.click(connectBtn);
+
+      await waitFor(() => {
+        expect(openedPopups).toHaveLength(1);
+        expect(openedPopups[0]?.features).toContain("popup=yes");
+        expect(openedPopups[0]?.features).toContain("width=540");
+        expect(openedPopups[0]?.features).toContain("height=680");
+        expect(openedPopups[0]?.replacedWith).toBe(
+          "https://connect.composio.dev/link/gh-1",
+        );
+      });
+      expect(connectBody).toEqual({ returnTo: "popup" });
+
+      // Cross-origin postMessage MUST be ignored.
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            origin: "https://evil.example",
+            data: {
+              type: OAUTH_COMPLETE_MESSAGE_TYPE,
+              appId: "composio-github",
+              status: "connected",
+            },
+          }),
+        );
+      });
+      expect(confirmCalls).toBe(0);
+
+      // Same-origin postMessage wakes up and triggers brokered confirm immediately.
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            origin: window.location.origin,
+            data: {
+              type: OAUTH_COMPLETE_MESSAGE_TYPE,
+              appId: "composio-github",
+              status: "connected",
+            },
+          }),
+        );
+      });
+      await waitFor(() => {
+        expect(confirmCalls).toBe(1);
+      });
+    } finally {
+      window.open = originalOpen;
+    }
   });
 });

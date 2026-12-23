@@ -222,7 +222,7 @@ export function setPluginGrantMutationOptions(queryClient: QueryClient) {
  * so a caller has to say what it draws for it.
  */
 export function connectAccountMutationOptions(
-  returnTo: "settings" | "admin" = "settings",
+  returnTo: "settings" | "admin" | "popup" = "settings",
   shared = false,
 ) {
   return mutationOptions({
@@ -300,7 +300,7 @@ function confirmedOnReturn(
 function startConnect(
   serverId: string,
   press: {
-    returnTo: "settings" | "admin";
+    returnTo: "settings" | "admin" | "popup";
     fallback: string;
     shared?: boolean;
     another?: boolean;
@@ -325,7 +325,9 @@ function startConnect(
       ? "desktop"
       : press.returnTo === "admin"
         ? "apps"
-        : "connections",
+        : press.returnTo === "popup"
+          ? "popup"
+          : "connections",
     ...(press.another ? { anotherAccount: true } : {}),
     ...(press.values ? { values: press.values } : {}),
   };

@@ -6,12 +6,11 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { GalleryFrame } from "@/components/gallery/frame";
 import {
   AppAccessAction,
   appAccessSentence,
 } from "@/components/plugins/app-access-action";
-import { PluginLogo } from "@/components/plugins/plugin-logo";
+import { AppMark } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
 import { agentQueryOptions } from "@/lib/agents/queries";
 import {
@@ -25,7 +24,10 @@ import type {
 } from "@/lib/chat/types";
 import { useDeclaredBotId } from "@/lib/copilot/active-bot";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { subscribeAppConnected } from "@/lib/plugins/app-connect-handoff";
+import {
+  subscribeAppConnected,
+  subscribeOAuthComplete,
+} from "@/lib/plugins/app-connect-handoff";
 import { confirmBrokeredConnectionMutationOptions } from "@/lib/plugins/mutations";
 
 export type AppConnectPauseToolPart = {
@@ -148,7 +150,7 @@ export function AppConnectPauseCard({
     }
   }, [waiting, confirmBrokered, queryClient, effectiveAgentId, app]);
 
-  // Event-driven wakeup on BroadcastChannel("supabots-app-connect") and window focus.
+  // Event-driven wakeup on same-origin popup postMessage, BroadcastChannel, and window focus.
   useEffect(() => {
     if (!waiting || !effectiveAgentId || !app) return;
 
@@ -168,7 +170,16 @@ export function AppConnectPauseCard({
       void triggerBrokeredConfirm();
     };
 
-    const unsubscribe = subscribeAppConnected((serverId) => {
+    const unsubscribePostMessage = subscribeOAuthComplete((message) => {
+      if (message.status === "connected") {
+        refreshAndConfirm(message.appId);
+      } else {
+        void queryClient.invalidateQueries({
+          queryKey: appAccessKeys.app(effectiveAgentId, app),
+        });
+      }
+    });
+    const unsubscribeBroadcast = subscribeAppConnected((serverId) => {
       refreshAndConfirm(serverId);
     });
     const onFocus = () => {
@@ -176,7 +187,8 @@ export function AppConnectPauseCard({
     };
     window.addEventListener("focus", onFocus);
     return () => {
-      unsubscribe();
+      unsubscribePostMessage();
+      unsubscribeBroadcast();
       window.removeEventListener("focus", onFocus);
     };
   }, [waiting, effectiveAgentId, app, queryClient, triggerBrokeredConfirm]);
@@ -249,114 +261,144 @@ export function AppConnectPauseCard({
   }, [canInteract, isReady, isLatest, submitIntent]);
 
   const displayName = live.data?.displayName || app || "App";
+  const appKey = live.data?.key || app;
 
   if (done) {
     const status = asString(output.status);
     const unavailableReason = asString(output.reason);
     return (
-      <div className="my-2" data-app-connect-status={status || "settled"}>
-        <div className="liquid-card inline-flex max-w-2xl items-center gap-2 rounded-card px-3.5 py-2.5 text-sm">
-          {status === "connected" ? (
-            <>
-              <IconCheck
-                aria-hidden="true"
-                className="size-4 shrink-0 text-success"
+      <div
+        className="my-0.5 flex min-w-0 items-center gap-1.5 py-1 text-[12.5px] leading-5"
+        data-app-connect-status={status || "settled"}
+      >
+        {status === "connected" ? (
+          <>
+            <IconCheck
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-success"
+              stroke={2.25}
+            />
+            <span className="inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-muted-foreground [&>img]:size-3.5 [&>span]:text-[10px] [&>svg]:size-3.5">
+              <AppMark
+                appKey={appKey}
+                logo={live.data?.logo}
+                name={displayName}
               />
-              <span className="min-w-0 truncate text-foreground">
-                Connected {displayName}
-              </span>
-            </>
-          ) : status === "requested" ? (
-            <>
-              <IconPlugConnected
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 truncate text-foreground">
-                {isReady
-                  ? `${displayName} is ready now`
-                  : `Requested access to ${displayName}`}
-              </span>
-            </>
-          ) : status === "cancelled" || part.state === "output-denied" ? (
-            <>
-              <IconPlugOff
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 truncate text-muted-foreground">
-                Cancelled connecting {displayName}
-              </span>
-            </>
-          ) : status === "unknown_app" ? (
-            <>
-              <IconAlertCircle
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 truncate text-muted-foreground">
-                {displayName} wasn't found in available apps
-              </span>
-            </>
-          ) : (
-            <>
-              <IconAlertCircle
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <span className="min-w-0 text-muted-foreground">
-                {unavailableReason || `${displayName} isn't available yet`}
-              </span>
-            </>
-          )}
-        </div>
+            </span>
+            <span className="min-w-0 truncate font-medium text-foreground/85">
+              Connected {displayName}
+            </span>
+          </>
+        ) : status === "requested" ? (
+          <>
+            <IconPlugConnected
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="min-w-0 truncate font-medium text-foreground/85">
+              {isReady
+                ? `${displayName} is ready now`
+                : `Requested access to ${displayName}`}
+            </span>
+          </>
+        ) : status === "cancelled" || part.state === "output-denied" ? (
+          <>
+            <IconPlugOff
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="min-w-0 truncate text-muted-foreground">
+              Cancelled connecting {displayName}
+            </span>
+          </>
+        ) : status === "unknown_app" ? (
+          <>
+            <IconAlertCircle
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="min-w-0 truncate text-muted-foreground">
+              {displayName} wasn't found in available apps
+            </span>
+          </>
+        ) : (
+          <>
+            <IconAlertCircle
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="min-w-0 text-muted-foreground">
+              {unavailableReason || `${displayName} isn't available yet`}
+            </span>
+          </>
+        )}
       </div>
     );
   }
 
+  const showExtraAccessSentence =
+    Boolean(live.data) &&
+    !isReady &&
+    (!reason || live.data?.state !== "not_connected");
+
   return (
     <div
-      className="my-2"
+      className="my-1"
       data-app-connect-card={app}
       data-state={live.data?.state ?? (live.isPending ? "loading" : "unknown")}
     >
-      <GalleryFrame>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-start gap-3">
-            <div className="liquid-inset flex size-8 shrink-0 items-center justify-center rounded-[8px]">
-              <PluginLogo logo={live.data?.logo} />
+      <div className="liquid-card w-full max-w-xl rounded-card px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] text-muted-foreground [&>img]:size-4 [&>span]:text-xs [&>svg]:size-4">
+              <AppMark
+                appKey={appKey}
+                logo={live.data?.logo}
+                name={displayName}
+              />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <h3 className="min-w-0 truncate font-medium text-foreground text-sm">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <h3 className="min-w-0 truncate font-medium text-foreground text-sm leading-tight">
                 {displayName}
               </h3>
-              {reason ? (
-                <p className="text-foreground/90 text-sm leading-relaxed">
-                  {reason}
-                </p>
-              ) : null}
               {streaming ? (
-                <p className="text-muted-foreground text-xs">
+                <p className="text-muted-foreground text-xs leading-snug">
                   Preparing connection…
                 </p>
-              ) : live.isPending ? null : live.data ? (
-                <p className="text-muted-foreground text-xs">
-                  {isReady
-                    ? isLatest && submitting
-                      ? `${displayName} is connected. Continuing…`
-                      : `${displayName} is ready now.`
-                    : appAccessSentence(live.data, botName, edition)}
+              ) : isReady ? (
+                <p className="text-muted-foreground text-xs leading-snug">
+                  {isLatest && submitting
+                    ? `${displayName} is connected. Continuing…`
+                    : `${displayName} is ready now.`}
                 </p>
               ) : (
-                <p className="text-muted-foreground text-xs" role="alert">
-                  {displayName}'s status couldn't be loaded.
-                </p>
+                <>
+                  {reason ? (
+                    <p className="text-muted-foreground text-xs leading-snug">
+                      {reason}
+                    </p>
+                  ) : null}
+                  {live.isPending ? null : live.data ? (
+                    showExtraAccessSentence ? (
+                      <p className="text-muted-foreground text-xs leading-snug">
+                        {appAccessSentence(live.data, botName, edition)}
+                      </p>
+                    ) : null
+                  ) : (
+                    <p
+                      className="text-muted-foreground text-xs leading-snug"
+                      role="alert"
+                    >
+                      {displayName}'s status couldn't be loaded.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           {canInteract ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
               {live.data && !isReady && effectiveAgentId ? (
                 <AppAccessAction
                   access={live.data}
@@ -381,13 +423,14 @@ export function AppConnectPauseCard({
               ) : null}
 
               <Button
+                className="text-muted-foreground hover:text-foreground"
                 disabled={submitting}
                 onClick={() => void submitIntent("cancelled")}
                 size="sm"
                 type="button"
                 variant="ghost"
               >
-                Cancel
+                Skip
               </Button>
             </div>
           ) : waiting ? (
@@ -395,20 +438,20 @@ export function AppConnectPauseCard({
               Waiting for your response…
             </p>
           ) : null}
-
-          {conflictNotice ? (
-            <p className="text-muted-foreground text-xs" role="status">
-              {conflictNotice}
-            </p>
-          ) : null}
-
-          {error ? (
-            <p className="text-destructive text-xs" role="alert">
-              {error}
-            </p>
-          ) : null}
         </div>
-      </GalleryFrame>
+
+        {conflictNotice ? (
+          <p className="mt-1.5 text-muted-foreground text-xs" role="status">
+            {conflictNotice}
+          </p>
+        ) : null}
+
+        {error ? (
+          <p className="mt-1.5 text-destructive text-xs" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import type { ConnectPrompt } from "@openbot/shared/connect-prompt";
+import { IconCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AppAccessAction,
   appAccessSentence,
 } from "@/components/plugins/app-access-action";
-import { PluginLogo } from "@/components/plugins/plugin-logo";
+import { AppMark } from "@/components/plugins/plugin-logo";
 import { Button } from "@/components/ui/button";
 import { agentQueryOptions } from "@/lib/agents/queries";
 import { type AppAccess, botAppQueryOptions } from "@/lib/app-access/queries";
@@ -96,18 +97,53 @@ function LiveAppAccessCard({
    */
   if (live.error && (prompt.reason ?? "connect") === "connect")
     return <ConnectAppCard {...prompt} place={place} />;
+
+  const readyInline = access?.state === "ready" && !offer;
+  if (readyInline) {
+    const readyText = carried
+      ? `${name} is ready now.`
+      : prompt.reason !== "access"
+        ? `${name} is ready now. Ask again and the Bot can use it.`
+        : refusedSentence(access, prompt, bot, edition);
+    return (
+      <div
+        className="my-0.5 flex min-w-0 items-center gap-1.5 py-1 text-[12.5px] leading-5"
+        data-app-access={prompt.serverId}
+        data-state={access.state}
+      >
+        <IconCheck
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-success"
+          stroke={2.25}
+        />
+        <span className="inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-muted-foreground [&>img]:size-3.5 [&>span]:text-[10px] [&>svg]:size-3.5">
+          <AppMark appKey={access.key} logo={access.logo} name={name} />
+        </span>
+        <span className="min-w-0 truncate font-medium text-foreground/85">
+          {readyText}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="liquid-card my-2 flex w-full max-w-2xl flex-col gap-3 rounded-card p-4"
+      className="liquid-card my-1 flex w-full max-w-xl flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-card px-3.5 py-2.5"
       data-app-access={prompt.serverId}
       data-state={access?.state}
     >
-      <div className="flex items-start gap-3">
-        <div className="liquid-inset flex size-8 shrink-0 items-center justify-center rounded-[8px]">
-          <PluginLogo logo={access?.logo} />
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="liquid-inset flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-[7px] text-muted-foreground [&>img]:size-4 [&>span]:text-xs [&>svg]:size-4">
+          <AppMark
+            appKey={access?.key ?? prompt.serverId}
+            logo={access?.logo}
+            name={name}
+          />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="font-medium text-sm">{name}</p>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="truncate font-medium text-foreground text-sm leading-tight">
+            {name}
+          </p>
           {/*
            * Nothing while the read is open — no placeholder, per the data-access rule — and a
            * sentence of the card's own if it failed. NOT the refusal's message: that was written for
@@ -115,7 +151,7 @@ function LiveAppAccessCard({
            * reader. Otherwise the state, which is the server's.
            */}
           {live.isPending ? null : access ? (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-xs leading-snug">
               {access.state !== "ready"
                 ? refusedSentence(access, prompt, bot, edition)
                 : carried || offer
@@ -125,18 +161,21 @@ function LiveAppAccessCard({
                     : refusedSentence(access, prompt, bot, edition)}
             </p>
           ) : (
-            <p className="text-muted-foreground text-sm" role="alert">
+            <p
+              className="text-muted-foreground text-xs leading-snug"
+              role="alert"
+            >
               {name}'s status couldn't be loaded. Try again in a moment.
             </p>
           )}
         </div>
       </div>
       {access && access.state !== "ready" ? (
-        <div className="flex justify-end">
-          <AppAccessAction access={access} agentId={agentId} />
+        <div className="flex shrink-0 justify-end">
+          <AppAccessAction access={access} agentId={agentId} prominent />
         </div>
       ) : offer ? (
-        <div className="flex justify-end">
+        <div className="flex shrink-0 justify-end">
           <Button onClick={offer} size="sm">
             Continue
           </Button>

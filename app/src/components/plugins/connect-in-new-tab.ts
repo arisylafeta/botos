@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import { ConsentHandoffDialog } from "@/components/plugins/consent-handoff";
+import { appAccessKeys } from "@/lib/app-access/queries";
 import { desktopShell } from "@/lib/desktop/shell";
+import {
+  subscribeAppConnected,
+  subscribeOAuthComplete,
+} from "@/lib/plugins/app-connect-handoff";
 import {
   brokeredConsentFor,
   type ConsentHandoff,
@@ -11,6 +16,50 @@ import {
 import { finishInBackground } from "@/lib/plugins/finish-on-return";
 import { connectAccountMutationOptions } from "@/lib/plugins/mutations";
 import { pluginKeys } from "@/lib/plugins/queries";
+
+const POPUP_WIDTH = 540;
+const POPUP_HEIGHT = 680;
+
+function isMobileViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  const narrow = window.innerWidth > 0 && window.innerWidth < 768;
+  const coarse =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  return narrow || coarse;
+}
+
+function popupWindowFeatures(): string {
+  const dualScreenLeft = window.screenLeft ?? window.screenX ?? 0;
+  const dualScreenTop = window.screenTop ?? window.screenY ?? 0;
+  const outerWidth =
+    window.outerWidth || document.documentElement?.clientWidth || 1024;
+  const outerHeight =
+    window.outerHeight || document.documentElement?.clientHeight || 768;
+  const left = Math.max(
+    0,
+    Math.round(dualScreenLeft + (outerWidth - POPUP_WIDTH) / 2),
+  );
+  const top = Math.max(
+    0,
+    Math.round(dualScreenTop + (outerHeight - POPUP_HEIGHT) / 2),
+  );
+  return `popup=yes,width=${POPUP_WIDTH},height=${POPUP_HEIGHT},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+}
+
+export type UseConnectInNewTabOptions = {
+  /**
+   * Open the OAuth screen in a centered desktop popup window and ask the backend for the
+   * self-closing popup callback (`returnTo: "popup"`), falling back to a new tab on mobile or if
+   * popups are blocked.
+   */
+  popup?: boolean;
+  /**
+   * Skip the `/connecting` countdown interstitial page in popup mode so the popup navigates
+   * directly to the OAuth authorization URL in a single hop.
+   */
+  skipConsentInterstitial?: boolean;
+};
 
 /**
  * Start this person's own connection to one app in a new tab, the way Settings starts it.
@@ -33,7 +82,9 @@ import { pluginKeys } from "@/lib/plugins/queries";
  * button that pressed it is swapped for another between the two.
  */
 
-export function useConnectInNewTab() {
+export function useConnectInNewTab(options?: UseConnectInNewTabOptions) {
+  const popupMode = Boolean(options?.popup);
+  const skipConsentInterstitial = Boolean(options?.skipConsentInterstitial);
   /*
    * The provider's client, which is the one whoever drew the button reads from. In the app it is
    * the module's own singleton; a screen mounted under another provider is refetched through its
@@ -45,11 +96,15 @@ export function useConnectInNewTab() {
   const [needsKey, setNeedsKey] = useState(false);
   /** The authorization url, when the browser refused to open the tab holding it. */
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
-  const connect = useMutation(connectAccountMutationOptions());
+  const connect = useMutation(
+    connectAccountMutationOptions(popupMode ? "popup" : "settings"),
+  );
   // Stable, so a caller can list it in an effect's dependencies without re-running it every render.
   const stopWaiting = useCallback(() => setWaiting(false), []);
-  /** The tab the consent is open in, while there is one to watch. */
+  /** The tab or popup the consent is open in, while there is one to watch. */
   const handle = useRef<Window | null>(null);
+  /** Which app is currently awaiting OAuth completion, for matching popup messages. */
+  const activeServerId = useRef<string | null>(null);
   /** OpenBot's step, while it is on screen in OpenBot Desktop's window, and the tab it holds. */
   const [handoff, setHandoff] = useState<ConsentHandoff | null>(null);
   const held = useRef<Window | null>(null);
@@ -78,11 +133,29 @@ export function useConnectInNewTab() {
      */
     const finish = () => {
       onReturn.current = null;
+      activeServerId.current = null;
       setWaiting(false);
-      void finishInBackground().then(() =>
-        queryClient.invalidateQueries({ queryKey: pluginKeys.all }),
-      );
+      void finishInBackground().then(() => {
+        void queryClient.invalidateQueries({ queryKey: pluginKeys.all });
+        void queryClient.invalidateQueries({ queryKey: appAccessKeys.all });
+      });
     };
+    const handleCompleteMessage = (appId: string) => {
+      if (activeServerId.current && appId !== activeServerId.current) return;
+      try {
+        if (handle.current && !handle.current.closed) handle.current.close();
+      } catch {
+        // Ignore cross-origin or browser-blocked close errors.
+      }
+      handle.current = null;
+      finish();
+    };
+    const unsubscribePostMessage = subscribeOAuthComplete((message) => {
+      handleCompleteMessage(message.appId);
+    });
+    const unsubscribeBroadcast = subscribeAppConnected((serverId) => {
+      handleCompleteMessage(serverId);
+    });
     const timer = setInterval(() => {
       if (!handle.current?.closed || onReturn.current) return;
       handle.current = null;
@@ -93,7 +166,11 @@ export function useConnectInNewTab() {
       onReturn.current = finish;
       window.addEventListener("focus", finish, { once: true });
     }, 1_000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      unsubscribePostMessage();
+      unsubscribeBroadcast();
+    };
   }, [waiting, queryClient]);
   // Goes with whoever drew the button, and with a wait that ended some other way first.
   useEffect(() => {
@@ -123,8 +200,18 @@ export function useConnectInNewTab() {
    * guarantee by a different route.
    */
   const claimTab = (): Window | null => {
+    if (popupMode && !desktopShell() && !isMobileViewport()) {
+      const popup = window.open(
+        "",
+        "supabots-oauth-connect",
+        popupWindowFeatures(),
+      );
+      if (popup) return popup;
+      // Automatic fallback to a new tab if the popup window was blocked.
+      return window.open("", "_blank");
+    }
     const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
+    if (tab && !popupMode) tab.opener = null;
     return tab;
   };
 
@@ -167,12 +254,14 @@ export function useConnectInNewTab() {
    * whoever is still mounted; the error is still read from `connect` for whoever is.
    */
   const ask = async (serverId: string, tab: Window | null) => {
+    activeServerId.current = serverId;
     let start: Awaited<ReturnType<typeof connect.mutateAsync>>;
     try {
       start = await connect.mutateAsync(serverId);
     } catch {
       tab?.close();
       handle.current = null;
+      activeServerId.current = null;
       return;
     }
     /*
@@ -184,6 +273,7 @@ export function useConnectInNewTab() {
     if (start !== null && "connected" in start) {
       tab?.close();
       handle.current = null;
+      activeServerId.current = null;
       void queryClient.invalidateQueries();
       return;
     }
@@ -195,14 +285,20 @@ export function useConnectInNewTab() {
     if (start === null) {
       tab?.close();
       handle.current = null;
+      activeServerId.current = null;
       setNeedsKey(true);
       return;
     }
     const { authorizationUrl } = start;
     /*
      * THROUGH COMPOSIO, OPENBOT'S STEP COMES FIRST: what the next pages will say, for a countdown,
-     * and then the sign-in. Anything else goes straight there.
+     * and then the sign-in. In-chat popup flows skip the extra interstitial hop on web browsers so
+     * the popup lands directly on the OAuth provider and self-closes on return.
      */
+    if (skipConsentInterstitial && !desktopShell()) {
+      leaveFor(tab, authorizationUrl);
+      return;
+    }
     const consent = await brokeredConsentFor(queryClient, serverId);
     /*
      * IN OPENBOT DESKTOP'S WINDOW THE STEP IS A DIALOG HERE, and the sign-in opens after it. The

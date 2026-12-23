@@ -1645,6 +1645,22 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
       checkedAction: "LINEAR_LIST_TEAMS",
     });
     expect(calls[4]?.body).toEqual({ values: { api_key: "lin_api_test" } });
+
+    // Popup returnTo maps returnTo: "popup" -> ?returnTo=popup
+    const popupRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ returnTo: "popup" }),
+      },
+    );
+    expect(popupRes.status).toBe(200);
+    expect(calls[5]).toEqual({
+      path: "/api/plugins/servers/composio-github/connect",
+      search: "?returnTo=popup",
+      body: null,
+    });
   });
 
   test("#12 v2 connection helpers map deployment-holder shared rows, disconnect-preview, authorizations, and account disconnect", async () => {

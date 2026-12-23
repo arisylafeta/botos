@@ -794,7 +794,10 @@ export function mountConnectionRoutes({
           ? "admin"
           : context.req.query("returnTo") === "admin"
             ? "admin"
-            : "settings";
+            : context.req.query("returnTo") === "popup" ||
+                context.req.query("popup") === "1"
+              ? "popup"
+              : "settings";
 
       /*
        * THE VENDOR ALREADY HOLDS THIS ACCOUNT, AND THIS DEPLOYMENT HAS NO ROW FOR IT: RECORD IT,
@@ -950,7 +953,10 @@ export function mountConnectionRoutes({
         ? "desktop"
         : context.req.query("returnTo") === "admin"
           ? "admin"
-          : "settings";
+          : context.req.query("returnTo") === "popup" ||
+              context.req.query("popup") === "1"
+            ? "popup"
+            : "settings";
 
     /*
      * A SERVER ADDED BY URL THAT SIGNS EACH PERSON IN. Its endpoints were discovered from the server's
@@ -2181,7 +2187,12 @@ export function mountConnectionRoutes({
       );
     }
     const returnTo: ConnectOrigin =
-      context.req.query("returnTo") === "admin" ? "admin" : "settings";
+      context.req.query("returnTo") === "admin"
+        ? "admin"
+        : context.req.query("returnTo") === "popup" ||
+            context.req.query("popup") === "1"
+          ? "popup"
+          : "settings";
     const back = consentReturnUrl(
       connect.appUrl,
       serverId,
