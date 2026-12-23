@@ -126,7 +126,11 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
       bots.set("bot-2", created);
       return created;
     },
-    update: async (_actor: unknown, id: string, patch: Record<string, unknown>) => {
+    update: async (
+      _actor: unknown,
+      id: string,
+      patch: Record<string, unknown>,
+    ) => {
       const existing = bots.get(id);
       if (!existing) return null;
       const updated = { ...existing, ...patch };
@@ -137,7 +141,11 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
     duplicate: async (_actor: unknown, id: string) => {
       const existing = bots.get(id);
       if (!existing) return null;
-      const copy = { ...existing, id: `${id}-copy`, name: `${existing.name} Copy` };
+      const copy = {
+        ...existing,
+        id: `${id}-copy`,
+        name: `${existing.name} Copy`,
+      };
       bots.set(copy.id, copy);
       return copy;
     },
@@ -223,7 +231,9 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
     list: async () => ({ channels: [...channels.values()], nextCursor: null }),
     search: async (_actor: unknown, query: { q?: string }) => ({
       channels: [...channels.values()].filter((ch) =>
-        String(ch.name).toLowerCase().includes((query.q ?? "").toLowerCase()),
+        String(ch.name)
+          .toLowerCase()
+          .includes((query.q ?? "").toLowerCase()),
       ),
       nextCursor: null,
     }),
@@ -381,7 +391,11 @@ function createTestHarness(opts: { authenticated?: boolean } = {}) {
 
   const modelChoices = {
     read: async () => modelChoice,
-    save: async (_actorId: string, _channelId: string, next: typeof modelChoice) => {
+    save: async (
+      _actorId: string,
+      _channelId: string,
+      next: typeof modelChoice,
+    ) => {
       modelChoice = next;
       return modelChoice;
     },
@@ -673,7 +687,10 @@ describe("API v2 Core — People, Profile, Onboarding, Preferences & Instruction
       "http://openbot.test/api/v2/organizations/default/people/me/sessions",
     );
     expect(sessionsRes.status).toBe(200);
-    expect(await sessionsRes.json()).toEqual({ sessions: [], nextCursor: null });
+    expect(await sessionsRes.json()).toEqual({
+      sessions: [],
+      nextCursor: null,
+    });
 
     const linksRes = await app.request(
       "http://openbot.test/api/v2/organizations/default/people/me/linked-accounts",
@@ -770,7 +787,9 @@ describe("API v2 Core — Bots, Lifecycle & Attention", () => {
       "http://openbot.test/api/v2/organizations/default/bots/bot-1",
     );
     expect(getRes.status).toBe(200);
-    const getBody = (await getRes.json()) as { bot: { id: string; name: string } };
+    const getBody = (await getRes.json()) as {
+      bot: { id: string; name: string };
+    };
     expect(getBody.bot.name).toBe("Ada");
 
     const missing = await app.request(
@@ -783,18 +802,18 @@ describe("API v2 Core — Bots, Lifecycle & Attention", () => {
       { method: "POST" },
     );
     expect(pinRes.status).toBe(200);
-    expect(((await pinRes.json()) as { bot: { pinned: boolean } }).bot.pinned).toBe(
-      true,
-    );
+    expect(
+      ((await pinRes.json()) as { bot: { pinned: boolean } }).bot.pinned,
+    ).toBe(true);
 
     const hideRes = await app.request(
       "http://openbot.test/api/v2/organizations/default/bots/bot-1/hide",
       { method: "POST" },
     );
     expect(hideRes.status).toBe(200);
-    expect(((await hideRes.json()) as { bot: { hidden: boolean } }).bot.hidden).toBe(
-      true,
-    );
+    expect(
+      ((await hideRes.json()) as { bot: { hidden: boolean } }).bot.hidden,
+    ).toBe(true);
   });
 
   test("lifecycle, pause, resume, reset, activity, and bot-attention envelopes", async () => {
@@ -1465,6 +1484,317 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
       method: "PUT",
       path: "/api/channels/grp-1/title",
       body: { title: "Renamed Squad" },
+    });
+  });
+
+  test("#11 POST connections/:appId/connect and shared-connection/connect map v1 responses to ConnectionStart union and returnTo/anotherAccount to v1 query params", async () => {
+    const calls: Array<{
+      path: string;
+      search: string;
+      body: unknown;
+    }> = [];
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        const url = new URL(req.url);
+        const body = await req.json().catch(() => null);
+        calls.push({ path: url.pathname, search: url.search, body });
+        if (url.pathname === "/api/plugins/servers/composio-github/connect") {
+          return Response.json({
+            authorizationUrl: "https://connect.composio.dev/link/gh-oauth-1",
+          });
+        }
+        if (url.pathname === "/api/plugins/servers/composio-gmail/connect") {
+          return Response.json({ connected: true });
+        }
+        if (url.pathname === "/api/plugins/servers/composio-linear/connect") {
+          if (body && typeof body === "object" && "values" in body) {
+            return Response.json({
+              connected: true,
+              verified: true,
+              probe: "LINEAR_LIST_TEAMS",
+            });
+          }
+          return Response.json({
+            fields: [
+              {
+                name: "api_key",
+                label: "API key",
+                help: "Your Linear API key",
+                required: true,
+                secret: true,
+              },
+            ],
+            guide: {
+              steps: "Create an API key in Linear.",
+              url: "https://linear.app/settings/api",
+            },
+          });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    // OAuth consent (e.g. GitHub via Composio) must return next: "consent"
+    const ghRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          returnTo: "connections",
+          anotherAccount: true,
+        }),
+      },
+    );
+    expect(ghRes.status).toBe(200);
+    expect(await ghRes.json()).toEqual({
+      next: "consent",
+      authorizationUrl: "https://connect.composio.dev/link/gh-oauth-1",
+    });
+    expect(calls[0]).toEqual({
+      path: "/api/plugins/servers/composio-github/connect",
+      search: "?returnTo=settings&another=1",
+      body: null,
+    });
+
+    // Shared app OAuth consent maps returnTo: "apps" -> returnTo=admin
+    const sharedRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/apps/composio-github/shared-connection/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ returnTo: "apps" }),
+      },
+    );
+    expect(sharedRes.status).toBe(200);
+    expect(await sharedRes.json()).toEqual({
+      next: "consent",
+      authorizationUrl: "https://connect.composio.dev/link/gh-oauth-1",
+    });
+    expect(calls[1]).toEqual({
+      path: "/api/plugins/servers/composio-github/connect",
+      search: "?returnTo=admin",
+      body: null,
+    });
+
+    // Adopted held OAuth account maps { connected: true } -> next: "connected"
+    const adoptedRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-gmail/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ returnTo: "desktop" }),
+      },
+    );
+    expect(adoptedRes.status).toBe(200);
+    expect(await adoptedRes.json()).toEqual({
+      next: "connected",
+      verified: null,
+      checkedAction: null,
+    });
+    expect(calls[2]).toEqual({
+      path: "/api/plugins/servers/composio-gmail/connect",
+      search: "?from=desktop",
+      body: null,
+    });
+
+    // Key app first press maps { fields, guide } -> next: "form" with default: null
+    const formRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-linear/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ returnTo: "connections" }),
+      },
+    );
+    expect(formRes.status).toBe(200);
+    expect(await formRes.json()).toEqual({
+      next: "form",
+      fields: [
+        {
+          name: "api_key",
+          label: "API key",
+          help: "Your Linear API key",
+          required: true,
+          secret: true,
+          default: null,
+        },
+      ],
+      guide: {
+        steps: "Create an API key in Linear.",
+        url: "https://linear.app/settings/api",
+      },
+    });
+
+    // Key app submission forwards { values } and maps probe -> checkedAction
+    const submitRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-linear/connect",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          returnTo: "connections",
+          values: { api_key: "lin_api_test" },
+        }),
+      },
+    );
+    expect(submitRes.status).toBe(200);
+    expect(await submitRes.json()).toEqual({
+      next: "connected",
+      verified: true,
+      checkedAction: "LINEAR_LIST_TEAMS",
+    });
+    expect(calls[4]?.body).toEqual({ values: { api_key: "lin_api_test" } });
+  });
+
+  test("#12 v2 connection helpers map deployment-holder shared rows, disconnect-preview, authorizations, and account disconnect", async () => {
+    const app = createSpyV2({
+      v1Handler: async (req) => {
+        const url = new URL(req.url);
+        if (url.pathname === "/api/plugins/connections") {
+          return Response.json({
+            connections: [
+              {
+                serverId: "composio-github",
+                holder: "person",
+                connectedAt: "2026-12-23T00:00:00.000Z",
+                revoked: false,
+              },
+              {
+                serverId: "composio-slack",
+                holder: "deployment",
+                connected: true,
+                connectedAt: "2026-12-23T00:00:00.000Z",
+                connectedBy: "admin@botos.test",
+                displayName: "Acme Slack",
+              },
+            ],
+          });
+        }
+        if (
+          url.pathname ===
+          "/api/plugins/servers/composio-github/connection/siblings"
+        ) {
+          return Response.json({
+            siblings: ["Google Calendar"],
+            unanswered: 1,
+          });
+        }
+        if (url.pathname === "/api/plugins/servers/composio-github/grants") {
+          return Response.json({
+            actions: [
+              {
+                action: "Github.ListRepos",
+                state: "authorized",
+                scopes: ["repo"],
+                authorization: "held",
+              },
+              {
+                action: "Github.AdminAction",
+                state: "needs-operator",
+                missing: ["client_id"],
+              },
+            ],
+          });
+        }
+        if (
+          url.pathname === "/api/plugins/servers/composio-github/accounts/acc-1"
+        ) {
+          return Response.json({ remaining: 1 });
+        }
+        if (
+          url.pathname ===
+          "/api/plugins/servers/composio-github/accounts/acc-last"
+        ) {
+          return Response.json({
+            disconnected: true,
+            vendorRevocationRequested: true,
+          });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    // Personal connections exclude holder: "deployment"
+    const personalRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections",
+    );
+    expect(personalRes.status).toBe(200);
+    const personalBody = (await personalRes.json()) as {
+      connections: Array<{ appId: string }>;
+    };
+    expect(personalBody.connections.map((c) => c.appId)).toEqual([
+      "composio-github",
+    ]);
+
+    // Shared connection reads holder: "deployment" + displayName
+    const sharedRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/apps/composio-slack/shared-connection",
+    );
+    expect(sharedRes.status).toBe(200);
+    expect(await sharedRes.json()).toEqual({
+      appId: "composio-slack",
+      connected: true,
+      connectedAt: "2026-12-23T00:00:00.000Z",
+      connectedBy: "admin@botos.test",
+      accountName: "Acme Slack",
+      check: null,
+    });
+
+    // Disconnect preview maps siblings/unanswered -> alsoEnds/uncheckedCount
+    const previewRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/disconnect-preview",
+    );
+    expect(previewRes.status).toBe(200);
+    expect(await previewRes.json()).toEqual({
+      alsoEnds: ["Google Calendar"],
+      uncheckedCount: 1,
+    });
+
+    // Authorizations maps readable/reason and needs-operator -> needs-admin
+    const authzRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/authorizations",
+    );
+    expect(authzRes.status).toBe(200);
+    expect(await authzRes.json()).toEqual({
+      readable: true,
+      reason: null,
+      actions: [
+        {
+          action: "Github.ListRepos",
+          state: "authorized",
+          scopes: ["repo"],
+          authorization: "held",
+        },
+        {
+          action: "Github.AdminAction",
+          state: "needs-admin",
+          missing: ["client_id"],
+        },
+      ],
+    });
+
+    // Multi-account disconnect & last-account disconnect
+    const oneRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/accounts/acc-1/disconnect",
+      { method: "POST" },
+    );
+    expect(oneRes.status).toBe(200);
+    expect(await oneRes.json()).toEqual({
+      remaining: 1,
+      connectionEnded: false,
+      revocationRequested: true,
+    });
+
+    const lastRes = await app.request(
+      "http://openbot.test/api/v2/organizations/default/people/me/connections/composio-github/accounts/acc-last/disconnect",
+      { method: "POST" },
+    );
+    expect(lastRes.status).toBe(200);
+    expect(await lastRes.json()).toEqual({
+      remaining: 0,
+      connectionEnded: true,
+      revocationRequested: true,
     });
   });
 });
