@@ -82,7 +82,7 @@ function resetLines(plan: ResetPlan): string[] {
     .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
 }
 
-function ResetDialog({
+export function ResetDialog({
   agent,
   onOpenChange,
   open,

@@ -16,6 +16,14 @@ import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Field,
   FieldDescription,
   FieldGroup,
@@ -608,5 +616,32 @@ function AssignDialog({
         </Select>
       </Field>
     </FormDialog>
+  );
+}
+
+/** Compact dialog wrapper around `SharingSections` opened from the Bot sidebar's Share button. */
+export function BotShareDialog({
+  agent,
+  open,
+  onOpenChange,
+}: {
+  agent: AgentProfile;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Share {agent.name}</DialogTitle>
+          <DialogDescription>
+            Publish this Bot to your team or copy its link.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="max-h-[70vh] gap-5 overflow-y-auto pt-1">
+          {open ? <SharingSections agent={agent} /> : null}
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
