@@ -4,7 +4,7 @@ import {
   getBotHandoff,
   listBots,
   testBotConnection,
-  updateBot,
+  updateBotAvatar,
 } from "@/lib/api/generated/bots/bots";
 import type {
   Bot,
@@ -16,9 +16,9 @@ import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { ClientError } from "@/lib/client";
 import {
   type BotAvatarDesign,
+  consumeLegacyBotAvatarKeys,
   syncBotAvatarsFromServer,
 } from "@/lib/settings/bot-avatars";
-import { profileUpdateInput } from "./form";
 
 export type AgentVisibility = BotVisibility;
 
@@ -77,17 +77,18 @@ function migrateLegacyBotAvatar(
   bot: AgentProfile,
   avatarDesign: BotAvatarDesign,
 ): void {
-  void updateBot(
+  void updateBotAvatar(
     organizationId(),
     bot.id,
-    profileUpdateInput(bot, { avatarDesign }),
+    { avatarDesign, onlyIfUnset: true },
     { "Idempotency-Key": idempotencyKey() },
   )
     .then((response) => {
+      consumeLegacyBotAvatarKeys([bot.id, bot.avatarSeed]);
       syncBotAvatarsFromServer([response.bot]);
     })
     .catch(() => {
-      // Best-effort 1-time migration from browser storage; leave boot cache intact on error.
+      // Best-effort 1-time migration from legacy browser storage; leave v1 intact on error.
     });
 }
 

@@ -849,11 +849,12 @@ export function avatarConfigHash(
   seed: string,
   design?: BotAvatarDesign | null,
 ): string {
+  // `finish` is intentionally excluded because the server PNG renderer always renders flat.
   const designPart = design
-    ? `${design.shape}|${design.color}|${design.finish}|${design.eyewear}|${design.topper}`
+    ? `${design.shape}|${design.color}|${design.eyewear}|${design.topper}`
     : "seed-default";
   return createHash("sha256")
-    .update(`bloub-flat-v3\0${seed}\0${designPart}`)
+    .update(`bloub-flat-v4\0${seed}\0${designPart}`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -903,9 +904,26 @@ export function verifyBotAvatarSignature(
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-export function signBotAvatarUrl(botId: string, secret: string): string {
+export function signBotAvatarUrl(
+  botId: string,
+  secret: string,
+  versionHash?: string,
+): string {
   const sig = signBotAvatarSignature(botId, secret);
-  return `/api/bots/${encodeURIComponent(botId)}/avatar.png?sig=${sig}`;
+  const version = versionHash ? `&v=${encodeURIComponent(versionHash)}` : "";
+  return `/api/bots/${encodeURIComponent(botId)}/avatar.png?sig=${sig}${version}`;
+}
+
+function matchesIfNoneMatch(
+  headerValue: string | undefined,
+  etag: string,
+): boolean {
+  if (!headerValue) return false;
+  const trimmed = headerValue.trim();
+  if (trimmed === "*") return true;
+  const normalize = (tag: string) => tag.trim().replace(/^W\//i, "");
+  const target = normalize(etag);
+  return trimmed.split(",").some((part) => normalize(part) === target);
 }
 
 export function createBotAvatarResolver(
@@ -983,6 +1001,19 @@ export function createBotAvatarRoutes(deps: {
       return context.json({ error: "Couldn't find that Bot." }, 404);
     }
 
+    const etag = `"${avatarConfigHash(resolved.avatarSeed, resolved.avatarDesign)}"`;
+    const cacheControl = signedOk ? "public, no-cache" : "private, no-cache";
+    if (matchesIfNoneMatch(context.req.header("if-none-match"), etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          "Cache-Control": cacheControl,
+          ETag: etag,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
     const png = renderBotAvatarPng(
       botId,
       resolved.avatarSeed,
@@ -992,10 +1023,8 @@ export function createBotAvatarRoutes(deps: {
       status: 200,
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": signedOk
-          ? "public, max-age=3600"
-          : "private, max-age=3600",
-        ETag: `"${avatarConfigHash(resolved.avatarSeed, resolved.avatarDesign)}"`,
+        "Cache-Control": cacheControl,
+        ETag: etag,
         "X-Content-Type-Options": "nosniff",
       },
     });

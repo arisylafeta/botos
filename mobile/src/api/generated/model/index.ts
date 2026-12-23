@@ -492,6 +492,7 @@ export * from "./unexpectedErrorResponse";
 export * from "./unsupportedFileResponse";
 export * from "./updateApprovalPreferencesRequest";
 export * from "./updateApprovalSettingsRequest";
+export * from "./updateBotAvatarRequest";
 export * from "./updateBotRequest";
 export * from "./updateBotResponse";
 export * from "./updateCheckInRequest";

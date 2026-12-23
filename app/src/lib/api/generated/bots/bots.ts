@@ -63,6 +63,8 @@ import type {
   UnexpectedErrorResponse,
   UnhideBotHeaders,
   UnpinBotHeaders,
+  UpdateBotAvatarHeaders,
+  UpdateBotAvatarRequest,
   UpdateBotHeaders,
   UpdateBotRequest,
   UpdateBotResponse,
@@ -1073,6 +1075,161 @@ export const useTestBotConnection = <
   TContext
 > => {
   return useMutation(getTestBotConnectionMutationOptions(options), queryClient);
+};
+export const getUpdateBotAvatarUrl = (
+  organizationId: string,
+  botId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/avatar`;
+};
+
+/**
+ * Update only the Bot's persisted avatarDesign without touching its name, instructions, visibility, endpoint, or credentials. Setting onlyIfUnset to true guards the write with WHERE avatar_design IS NULL so legacy browser backfills never overwrite a newer avatar design.
+ * @summary Change a Bot's avatar design
+ */
+export const updateBotAvatar = async (
+  organizationId: string,
+  botId: string,
+  updateBotAvatarRequest: UpdateBotAvatarRequest,
+  headers: UpdateBotAvatarHeaders,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<BotResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return apiRequest<BotResponse>(getUpdateBotAvatarUrl(organizationId, botId), {
+    ...options,
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(updateBotAvatarRequest),
+  });
+};
+
+export const getUpdateBotAvatarMutationKey = () => ["updateBotAvatar"] as const;
+
+export const getUpdateBotAvatarMutationOptions = <
+  TError =
+    | InvalidBotResponse
+    | UnauthenticatedResponse
+    | BotForbiddenResponse
+    | BotNotFoundResponse
+    | IdempotencyConflictResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateBotAvatar>>,
+    TError,
+    UpdateBotAvatarMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiRequest>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateBotAvatar>>,
+  TError,
+  UpdateBotAvatarMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUpdateBotAvatarMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateBotAvatar>>,
+    UpdateBotAvatarMutationVariables
+  > = (props) => {
+    const { organizationId, botId, data, headers } = props ?? {};
+
+    return updateBotAvatar(
+      organizationId,
+      botId,
+      data,
+      headers,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateBotAvatarMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateBotAvatar>>
+>;
+export type UpdateBotAvatarMutationBody = UpdateBotAvatarRequest;
+export type UpdateBotAvatarMutationError =
+  | InvalidBotResponse
+  | UnauthenticatedResponse
+  | BotForbiddenResponse
+  | BotNotFoundResponse
+  | IdempotencyConflictResponse
+  | ServerErrorResponse
+  | UnexpectedErrorResponse;
+export type UpdateBotAvatarMutationVariables = {
+  organizationId: string;
+  botId: string;
+  data: UpdateBotAvatarRequest;
+  headers: UpdateBotAvatarHeaders;
+};
+
+/**
+ * @summary Change a Bot's avatar design
+ */
+export const useUpdateBotAvatar = <
+  TError =
+    | InvalidBotResponse
+    | UnauthenticatedResponse
+    | BotForbiddenResponse
+    | BotNotFoundResponse
+    | IdempotencyConflictResponse
+    | ServerErrorResponse
+    | UnexpectedErrorResponse,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof updateBotAvatar>>,
+      TError,
+      UpdateBotAvatarMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiRequest>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof updateBotAvatar>>,
+  TError,
+  UpdateBotAvatarMutationVariables,
+  TContext
+> => {
+  return useMutation(getUpdateBotAvatarMutationOptions(options), queryClient);
 };
 export const getDuplicateBotUrl = (organizationId: string, botId: string) => {
   return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/duplicate`;

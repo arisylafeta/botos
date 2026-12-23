@@ -79,6 +79,68 @@ export const DEFAULT_BOT_AVATAR_DESIGN: BotAvatarDesign = {
   topper: "none",
 };
 
+const SEED_SHAPES: readonly BotAvatarDesign["shape"][] = [
+  "squircle",
+  "dome",
+  "hexagon",
+  "diamond",
+  "cloud",
+  "circle",
+];
+
+const SEED_COLORS: readonly BotAvatarDesign["color"][] = [
+  "cream",
+  "mint",
+  "apricot",
+  "lilac",
+  "sky",
+  "butter",
+  "coral",
+];
+
+const SEED_TOPPERS: readonly BotAvatarDesign["topper"][] = [
+  "none",
+  "none",
+  "none",
+  "none",
+  "tuft",
+  "antenna",
+  "headphones",
+];
+
+/** Exact FNV-1a 32-bit hash with Murmur3 avalanche matching `packages/avatars/src/bot/seed.ts`. */
+function hashAvatarSeed(seed: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/**
+ * Deterministically derive the concrete `BotAvatarDesign` for a seed string.
+ * Used when duplicating a Bot whose source has no explicit `avatarDesign` so the copy preserves
+ * the source's look while receiving its own independent `avatarSeed`.
+ */
+export function deriveSeededBotAvatarDesign(seed: string): BotAvatarDesign {
+  const normalized = seed || "botos";
+  const h1 = hashAvatarSeed(normalized);
+  const h2 = hashAvatarSeed(`${normalized}:face`);
+  return {
+    shape: SEED_SHAPES[h1 % SEED_SHAPES.length] ?? "circle",
+    color: SEED_COLORS[(h1 >>> 8) % SEED_COLORS.length] ?? "sky",
+    finish: "flat",
+    eyewear: "none",
+    topper: SEED_TOPPERS[(h2 >>> 6) % SEED_TOPPERS.length] ?? "none",
+  };
+}
+
 const VALID_SHAPES = new Set<string>(BOT_AVATAR_SHAPES);
 const VALID_COLORS = new Set<string>(BOT_AVATAR_COLORS);
 const VALID_EYEWEAR = new Set<string>(BOT_AVATAR_EYEWEAR);

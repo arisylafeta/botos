@@ -5,14 +5,16 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { BotAvatar } from "supabots-avatars";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import { BotWorkingStrip } from "@/components/channels/bot-working-strip";
-import { profileUpdateInput } from "@/lib/agents/form";
-import { updateAgentMutationOptions } from "@/lib/agents/mutations";
+import { updateBotAvatarMutationOptions } from "@/lib/agents/mutations";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { saveBackdrop } from "@/lib/settings/backdrop";
 import {
+  BOT_AVATAR_CACHE_STORAGE_KEY,
   type BotAvatarDesign,
   beginBotAvatarSave,
   getBotAvatarStyle,
+  getPendingBotAvatarSaveCount,
+  LEGACY_BOT_AVATAR_STORAGE_KEY,
   normalizeBotAvatarFinish,
   resetBotAvatarStoreForTests,
   syncBotAvatarsFromServer,
@@ -22,7 +24,8 @@ import { settleReactWork } from "./settle-react-work";
 beforeAll(() => GlobalRegistrator.register());
 afterEach(() => {
   document.documentElement.classList.remove("dark");
-  window.localStorage.removeItem("botos.bot.avatars.v1");
+  window.localStorage.removeItem(LEGACY_BOT_AVATAR_STORAGE_KEY);
+  window.localStorage.removeItem(BOT_AVATAR_CACHE_STORAGE_KEY);
   resetBotAvatarStoreForTests();
   cleanup();
 });
@@ -537,13 +540,47 @@ test("agentListQueryOptions hydrates server avatarDesign and triggers 1-time PAT
     // Server design immediately wins over stale localStorage
     expect(getBotAvatarStyle("bot-server")).toEqual(serverDesign);
 
-    // Legacy bot with null server design auto-syncs via PATCH once
+    // Legacy bot with null server design auto-syncs via design-only PATCH /avatar with onlyIfUnset: true
     await waitFor(() => expect(patchBodies).toHaveLength(1));
-    expect(patchBodies[0]?.url).toContain("/bots/bot-legacy");
-    expect(patchBodies[0]?.body.avatarDesign).toEqual(legacyDesign);
+    expect(patchBodies[0]?.url).toContain("/bots/bot-legacy/avatar");
+    expect(patchBodies[0]?.body).toEqual({
+      avatarDesign: legacyDesign,
+      onlyIfUnset: true,
+    });
     expect(getBotAvatarStyle("bot-legacy")).toEqual(legacyDesign);
 
-    // Explicit save via updateAgentMutationOptions sends PATCH with updated avatarDesign
+    // M2: Once synced, legacy v1 entry is deleted and v2 holds the server cache;
+    // a subsequent server reset to null clears v2 and is NEVER resurrected from v1.
+    await waitFor(() =>
+      expect(
+        window.localStorage.getItem(LEGACY_BOT_AVATAR_STORAGE_KEY),
+      ).toBeNull(),
+    );
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(BOT_AVATAR_CACHE_STORAGE_KEY) ?? "{}",
+      ),
+    ).toMatchObject({
+      "bot-server": serverDesign,
+      "bot-legacy": legacyDesign,
+    });
+
+    syncBotAvatarsFromServer([
+      {
+        id: "bot-legacy",
+        avatarSeed: "bot-legacy",
+        avatarDesign: null,
+        canManage: true,
+      },
+    ]);
+    expect(getBotAvatarStyle("bot-legacy")).toBeUndefined();
+    expect(
+      JSON.parse(
+        window.localStorage.getItem(BOT_AVATAR_CACHE_STORAGE_KEY) ?? "{}",
+      )["bot-legacy"],
+    ).toBeUndefined();
+
+    // Explicit save via updateBotAvatarMutationOptions sends design-only PATCH
     const savedDesign: BotAvatarDesign = {
       shape: "candle",
       color: "bull",
@@ -551,45 +588,140 @@ test("agentListQueryOptions hydrates server avatarDesign and triggers 1-time PAT
       eyewear: "dollar-glasses",
       topper: "crown",
     };
-    const mutationOpts = updateAgentMutationOptions(qc);
+    const mutationOpts = updateBotAvatarMutationOptions(qc, "bot-legacy");
+    expect(mutationOpts.scope).toEqual({ id: "bot-avatar:bot-legacy" });
     const updatedBot = await mutationOpts.mutationFn?.(
-      {
-        agentId: "bot-legacy",
-        input: profileUpdateInput(
-          {
-            id: "bot-legacy",
-            name: "Legacy Bot",
-            title: "",
-            roleDescription: "Helps out.",
-            avatarSeed: "bot-legacy",
-            avatarDesign: legacyDesign,
-            visibility: "private",
-            hidden: false,
-            pinned: false,
-            systemOwned: false,
-            endpoint: null,
-            hasAuth: false,
-            hasCallbackToken: false,
-            isolated: false,
-            canManage: true,
-            mine: true,
-            assignedToMe: false,
-            builtIn: true,
-            runsOnOpenBotModel: true,
-            keyFromOpenBot: true,
-            isolationActive: false,
-            isolationOffReason: null,
-          },
-          { avatarDesign: savedDesign },
-        ),
-      },
+      { avatarDesign: savedDesign },
       {} as never,
     );
     expect(patchBodies).toHaveLength(2);
-    expect(patchBodies[1]?.body.avatarDesign).toEqual(savedDesign);
+    expect(patchBodies[1]?.url).toContain("/bots/bot-legacy/avatar");
+    expect(patchBodies[1]?.body).toEqual({ avatarDesign: savedDesign });
     expect(updatedBot?.avatarDesign).toEqual(savedDesign);
     expect(getBotAvatarStyle("bot-legacy")).toEqual(savedDesign);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("B1: duplicated Bots sharing a legacy avatarSeed never overwrite each other when synced or restyled", () => {
+  const originalDesign: BotAvatarDesign = {
+    shape: "squircle",
+    color: "sky",
+    finish: "flat",
+    eyewear: "none",
+    topper: "halo",
+  };
+  const copyDesign: BotAvatarDesign = {
+    shape: "star",
+    color: "coral",
+    finish: "matte-3d",
+    eyewear: "shades",
+    topper: "crown",
+  };
+  const restyledCopy: BotAvatarDesign = {
+    shape: "candle",
+    color: "bull",
+    finish: "flat",
+    eyewear: "visor",
+    topper: "beanie",
+  };
+
+  syncBotAvatarsFromServer([
+    {
+      id: "bot-orig",
+      avatarSeed: "shared-seed",
+      avatarDesign: originalDesign,
+      canManage: true,
+    },
+    {
+      id: "bot-copy",
+      avatarSeed: "shared-seed",
+      avatarDesign: copyDesign,
+      canManage: true,
+    },
+  ]);
+
+  expect(getBotAvatarStyle("bot-orig")).toEqual(originalDesign);
+  expect(getBotAvatarStyle("bot-copy")).toEqual(copyDesign);
+  // Shared seed itself is not aliased to either Bot
+  expect(getBotAvatarStyle("shared-seed")).toBeUndefined();
+
+  const view = render(
+    <div>
+      <BotOSAvatar
+        botId="bot-orig"
+        name="Original"
+        seed="shared-seed"
+        size={48}
+      />
+      <BotOSAvatar botId="bot-copy" name="Copy" seed="shared-seed" size={48} />
+    </div>,
+  );
+  expect(
+    view.container.querySelector('[data-layer="topper"][data-topper="halo"]'),
+  ).not.toBeNull();
+  expect(
+    view.container.querySelector('[data-layer="topper"][data-topper="crown"]'),
+  ).not.toBeNull();
+
+  // Restyling the copy leaves the original untouched
+  act(() => {
+    const finish = beginBotAvatarSave("bot-copy", restyledCopy);
+    finish(restyledCopy);
+  });
+
+  expect(getBotAvatarStyle("bot-orig")).toEqual(originalDesign);
+  expect(getBotAvatarStyle("bot-copy")).toEqual(restyledCopy);
+  expect(
+    view.container.querySelector('[data-layer="topper"][data-topper="halo"]'),
+  ).not.toBeNull();
+  expect(
+    view.container.querySelector('[data-layer="topper"][data-topper="beanie"]'),
+  ).not.toBeNull();
+});
+
+test("M1: rapid overlapping avatar saves via beginBotAvatarSave + finally never leak pendingSaveCounts", async () => {
+  const first: BotAvatarDesign = {
+    shape: "dome",
+    color: "mint",
+    finish: "flat",
+    eyewear: "none",
+    topper: "none",
+  };
+  const second: BotAvatarDesign = {
+    shape: "star",
+    color: "bull",
+    finish: "matte-3d",
+    eyewear: "visor",
+    topper: "crown",
+  };
+
+  let resolveFirst!: () => void;
+  let rejectSecond!: (err: Error) => void;
+  const p1 = new Promise<void>((resolve) => {
+    resolveFirst = resolve;
+  });
+  const p2 = new Promise<void>((_resolve, reject) => {
+    rejectSecond = reject;
+  });
+
+  const finish1 = beginBotAvatarSave("bot-rapid", first);
+  const finish2 = beginBotAvatarSave("bot-rapid", second);
+  expect(getPendingBotAvatarSaveCount("bot-rapid")).toBe(2);
+  expect(getBotAvatarStyle("bot-rapid")).toEqual(second);
+
+  const run1 = p1.finally(() => finish1(first));
+  const run2 = p2.catch(() => {}).finally(() => finish2(undefined));
+
+  resolveFirst();
+  await run1;
+  // First save finished, second still pending -> optimistic state stays at `second`
+  expect(getPendingBotAvatarSaveCount("bot-rapid")).toBe(1);
+  expect(getBotAvatarStyle("bot-rapid")).toEqual(second);
+
+  rejectSecond(new Error("network drop"));
+  await run2;
+  // Even after rejection, pending count returns cleanly to 0 (no leak!)
+  expect(getPendingBotAvatarSaveCount("bot-rapid")).toBe(0);
 });

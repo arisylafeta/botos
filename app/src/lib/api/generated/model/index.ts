@@ -1468,6 +1468,8 @@ export * from "./updateApprovalSettingsHeaders";
 export * from "./updateApprovalSettingsRequest";
 export * from "./updateBotAgentHeaders";
 export * from "./updateBotAgentRequest";
+export * from "./updateBotAvatarHeaders";
+export * from "./updateBotAvatarRequest";
 export * from "./updateBotHeaders";
 export * from "./updateBotNotificationSettingsHeaders";
 export * from "./updateBotNotificationSettingsRequest";

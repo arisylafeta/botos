@@ -49,6 +49,7 @@ import { profileUpdateInput } from "@/lib/agents/form";
 import {
   type AgentInput,
   updateAgentMutationOptions,
+  updateBotAvatarMutationOptions,
 } from "@/lib/agents/mutations";
 import {
   agentQueryOptions,
@@ -182,8 +183,10 @@ export function AgentProfile({
 
 /** The Bot's face, name and subtitle. The face opens the avatar designer. */
 function Hero({ profile }: { profile: Bot }) {
-  const updateAvatar = useMutation(updateAgentMutationOptions(queryClient));
-  const saved = useBotAvatarStyle(profile.avatarSeed);
+  const updateAvatar = useMutation(
+    updateBotAvatarMutationOptions(queryClient, profile.id),
+  );
+  const saved = useBotAvatarStyle(profile.id, profile.avatarSeed);
   const derived = useMemo(
     () => avatarFromSeed(profile.avatarSeed),
     [profile.avatarSeed],
@@ -199,20 +202,22 @@ function Hero({ profile }: { profile: Bot }) {
 
   const handleAvatarChange = (next: BotAvatarDesign) => {
     if (!profile.canManage) {
-      saveBotAvatarStyle(profile.avatarSeed, next);
+      saveBotAvatarStyle(profile.id, next);
       return;
     }
-    const finish = beginBotAvatarSave([profile.avatarSeed, profile.id], next);
-    updateAvatar.mutate(
-      {
-        agentId: profile.id,
-        input: profileUpdateInput(profile, { avatarDesign: next }),
-      },
-      {
-        onSuccess: (updated) => finish(updated.avatarDesign),
-        onError: () => finish(),
-      },
-    );
+    const finish = beginBotAvatarSave(profile.id, next);
+    let serverDesign: BotAvatarDesign | null | undefined;
+    void updateAvatar
+      .mutateAsync({ avatarDesign: next })
+      .then((updated) => {
+        serverDesign = updated.avatarDesign;
+      })
+      .catch(() => {
+        // Reconcile pending count cleanly in finally; server state remains authoritative.
+      })
+      .finally(() => {
+        finish(serverDesign);
+      });
   };
 
   return (
@@ -228,6 +233,7 @@ function Hero({ profile }: { profile: Bot }) {
           type="button"
         >
           <AbstractAvatar
+            botId={profile.id}
             name={profile.name}
             seed={profile.avatarSeed}
             size={72}

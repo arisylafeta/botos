@@ -5,6 +5,7 @@ import {
   BOT_AVATAR_SHAPES,
   BOT_AVATAR_TOPPERS,
   type BotAvatarDesign,
+  deriveSeededBotAvatarDesign,
 } from "@openbot/shared/bot-avatar-design";
 import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
@@ -180,8 +181,35 @@ describe("Bot avatarDesign API parsing, persistence, and RBAC", () => {
         rows.set(id, next);
         return next;
       },
-      async duplicate() {
-        throw new Error("unused");
+      async updateAvatarDesign(receivedActor, id, avatarDesign, options) {
+        const current = rows.get(id);
+        if (!current) throw new Error("missing");
+        if (current.ownerUserId !== receivedActor.id) {
+          throw new AgentNotManageableError(id);
+        }
+        if (options?.onlyIfUnset && current.avatarDesign !== null) {
+          return current;
+        }
+        const next: AgentProfile = { ...current, avatarDesign };
+        rows.set(id, next);
+        return next;
+      },
+      async duplicate(receivedActor, id) {
+        const source = rows.get(id);
+        if (!source) throw new Error("missing");
+        const dupId = `${id}-copy`;
+        const copy: AgentProfile = {
+          ...source,
+          id: dupId,
+          ownerUserId: receivedActor.id,
+          visibility: "private",
+          avatarSeed: dupId,
+          avatarDesign:
+            source.avatarDesign ??
+            deriveSeededBotAvatarDesign(source.avatarSeed),
+        };
+        rows.set(dupId, copy);
+        return copy;
       },
       async setHidden() {},
       async setPinned() {},
@@ -261,6 +289,118 @@ describe("Bot avatarDesign API parsing, persistence, and RBAC", () => {
       },
     );
     expect(forbiddenRes.status).toBe(403);
+
+    // M2: Design-only PATCH /bots/:botId/avatar updates ONLY avatarDesign without touching name/visibility
+    const designOnlyRes = await v2.request(
+      "/organizations/default/bots/bot-created/avatar",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarDesign: CUSTOM_DESIGN }),
+      },
+    );
+    expect(designOnlyRes.status).toBe(200);
+    const designOnlyJson = (await designOnlyRes.json()) as {
+      bot: AgentProfile;
+    };
+    expect(designOnlyJson.bot.avatarDesign).toEqual(CUSTOM_DESIGN);
+    expect(designOnlyJson.bot.name).toBe("Market Analyst");
+
+    // M2: onlyIfUnset: true does NOT overwrite a Bot that already has an avatarDesign
+    const guardedRes = await v2.request(
+      "/organizations/default/bots/bot-created/avatar",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          avatarDesign: UPDATED_DESIGN,
+          onlyIfUnset: true,
+        }),
+      },
+    );
+    expect(guardedRes.status).toBe(200);
+    const guardedJson = (await guardedRes.json()) as { bot: AgentProfile };
+    expect(guardedJson.bot.avatarDesign).toEqual(CUSTOM_DESIGN);
+
+    // M2: Clearing to null, then onlyIfUnset: true succeeds
+    const clearedRes = await v2.request(
+      "/organizations/default/bots/bot-created/avatar",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarDesign: null }),
+      },
+    );
+    expect(clearedRes.status).toBe(200);
+    expect(
+      ((await clearedRes.json()) as { bot: AgentProfile }).bot.avatarDesign,
+    ).toBeNull();
+
+    const backfillRes = await v2.request(
+      "/organizations/default/bots/bot-created/avatar",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          avatarDesign: UPDATED_DESIGN,
+          onlyIfUnset: true,
+        }),
+      },
+    );
+    expect(backfillRes.status).toBe(200);
+    expect(
+      ((await backfillRes.json()) as { bot: AgentProfile }).bot.avatarDesign,
+    ).toEqual(UPDATED_DESIGN);
+
+    // M2: Rejects forged extra keys (400) and enforces RBAC on another owner's Bot (403)
+    const extraKeyRes = await v2.request(
+      "/organizations/default/bots/bot-created/avatar",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          avatarDesign: CUSTOM_DESIGN,
+          name: "Sneaky Rename",
+        }),
+      },
+    );
+    expect(extraKeyRes.status).toBe(400);
+
+    const forbiddenAvatarRes = await v2.request(
+      `/organizations/default/bots/${forbiddenId}/avatar`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarDesign: CUSTOM_DESIGN }),
+      },
+    );
+    expect(forbiddenAvatarRes.status).toBe(403);
+
+    // B1: Duplicated Bot receives its own unique avatarSeed; restyling copy never mutates original
+    const dupRes = await v2.request(
+      "/organizations/default/bots/bot-created/duplicate",
+      { method: "POST" },
+    );
+    expect(dupRes.status).toBe(201);
+    const dupJson = (await dupRes.json()) as { bot: AgentProfile };
+    expect(dupJson.bot.avatarSeed).not.toBe("bot-created");
+    expect(dupJson.bot.avatarDesign).toEqual(UPDATED_DESIGN);
+
+    const restyleCopyRes = await v2.request(
+      `/organizations/default/bots/${dupJson.bot.id}/avatar`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarDesign: CUSTOM_DESIGN }),
+      },
+    );
+    expect(restyleCopyRes.status).toBe(200);
+    const origAfterRes = await v2.request(
+      "/organizations/default/bots/bot-created",
+    );
+    expect(
+      ((await origAfterRes.json()) as { bot: AgentProfile }).bot.avatarDesign,
+    ).toEqual(UPDATED_DESIGN);
   });
 });
 
@@ -321,14 +461,19 @@ describe("Server-side push PNG renderer with persisted BotAvatarDesign", () => {
     }
   });
 
-  test("updating avatarDesign immediately invalidates LRU cache and serves fresh PNG bytes + ETag", async () => {
+  test("updating avatarDesign immediately invalidates LRU cache, honors If-None-Match 304, and ignores unused finish in hash", async () => {
     clearBotAvatarCache();
     let currentDesign: BotAvatarDesign | null = null;
 
     const hashDefault = avatarConfigHash("seed-1", null);
     const hashCustom = avatarConfigHash("seed-1", CUSTOM_DESIGN);
+    const hashCustomFlat = avatarConfigHash("seed-1", {
+      ...CUSTOM_DESIGN,
+      finish: "flat",
+    });
     const hashUpdated = avatarConfigHash("seed-1", UPDATED_DESIGN);
     expect(hashCustom).not.toBe(hashDefault);
+    expect(hashCustomFlat).toBe(hashCustom);
     expect(hashUpdated).not.toBe(hashCustom);
 
     const pngDefault = renderBotAvatarPng("bot-1", "seed-1", null);
@@ -349,19 +494,40 @@ describe("Server-side push PNG renderer with persisted BotAvatarDesign", () => {
       }),
     );
 
-    const url = signBotAvatarUrl("bot-1", TEST_SECRET);
+    const url = signBotAvatarUrl("bot-1", TEST_SECRET, hashDefault);
+    expect(url).toContain(`&v=${hashDefault}`);
     const res1 = await app.request(url);
     expect(res1.status).toBe(200);
+    expect(res1.headers.get("cache-control")).toBe("public, no-cache");
     const etag1 = res1.headers.get("etag");
+    expect(etag1).toBe(`"${hashDefault}"`);
     const bytes1 = Buffer.from(await res1.arrayBuffer());
 
+    // Matching If-None-Match returns 304 Not Modified without body
+    const res304 = await app.request(url, {
+      headers: { "If-None-Match": etag1 ?? "" },
+    });
+    expect(res304.status).toBe(304);
+    expect(res304.headers.get("etag")).toBe(etag1);
+    expect(res304.headers.get("cache-control")).toBe("public, no-cache");
+    expect((await res304.arrayBuffer()).byteLength).toBe(0);
+
+    // Updating avatarDesign busts ETag immediately even when client sends stale If-None-Match
     currentDesign = CUSTOM_DESIGN;
-    const res2 = await app.request(url);
+    const res2 = await app.request(url, {
+      headers: { "If-None-Match": etag1 ?? "" },
+    });
     expect(res2.status).toBe(200);
     const etag2 = res2.headers.get("etag");
-    const bytes2 = Buffer.from(await res2.arrayBuffer());
-
+    expect(etag2).toBe(`"${hashCustom}"`);
     expect(etag2).not.toBe(etag1);
+    const bytes2 = Buffer.from(await res2.arrayBuffer());
     expect(Buffer.compare(bytes1, bytes2)).not.toBe(0);
+
+    // Subsequent request with new ETag returns 304
+    const res304After = await app.request(url, {
+      headers: { "If-None-Match": `W/${etag2}` },
+    });
+    expect(res304After.status).toBe(304);
   });
 });

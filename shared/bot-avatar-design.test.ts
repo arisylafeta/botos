@@ -8,6 +8,7 @@ import {
   type BotAvatarDesign,
   botAvatarDesignSchema,
   DEFAULT_BOT_AVATAR_DESIGN,
+  deriveSeededBotAvatarDesign,
   normalizeBotAvatarFinish,
   parseBotAvatarDesignInput,
   parseStoredBotAvatarDesign,
@@ -146,5 +147,18 @@ describe("parseStoredBotAvatarDesign", () => {
     ).toBeNull();
     expect(parseStoredBotAvatarDesign(null)).toBeNull();
     expect(parseStoredBotAvatarDesign("bad")).toBeNull();
+  });
+});
+
+describe("deriveSeededBotAvatarDesign", () => {
+  test("produces deterministic valid BotAvatarDesign objects across seeds", () => {
+    for (const seed of ["knowledge", "stoki", "agent_123", ""]) {
+      const a = deriveSeededBotAvatarDesign(seed);
+      const b = deriveSeededBotAvatarDesign(seed);
+      expect(a).toEqual(b);
+      expect(botAvatarDesignSchema.safeParse(a).success).toBe(true);
+      expect(a.finish).toBe("flat");
+      expect(a.eyewear).toBe("none");
+    }
   });
 });

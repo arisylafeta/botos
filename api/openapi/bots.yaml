@@ -340,6 +340,55 @@ paths:
           $ref: './common.yaml#/components/responses/ServerError'
         default:
           $ref: './common.yaml#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/bots/{botId}/avatar:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/BotId'
+    patch:
+      tags: [Bots]
+      operationId: updateBotAvatar
+      summary: Change a Bot's avatar design
+      description: >-
+        Update only the Bot's persisted avatarDesign without touching its name,
+        instructions, visibility, endpoint, or credentials. Setting
+        onlyIfUnset to true guards the write with WHERE avatar_design IS NULL
+        so legacy browser backfills never overwrite a newer avatar design.
+      security:
+        - webSession: []
+        - appOAuth: [bots:write]
+        - apiKey: []
+      parameters:
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBotAvatarRequest'
+      responses:
+        '200':
+          description: The Bot with its current avatarDesign.
+          headers:
+            Cache-Control:
+              $ref: './common.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotResponse'
+        '400':
+          $ref: '#/components/responses/InvalidBot'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/BotForbidden'
+        '404':
+          $ref: '#/components/responses/BotNotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/IdempotencyConflict'
+        '500':
+          $ref: './common.yaml#/components/responses/ServerError'
+        default:
+          $ref: './common.yaml#/components/responses/UnexpectedError'
   /api/v2/organizations/{organizationId}/bots/{botId}/duplicate:
     parameters:
       - $ref: './common.yaml#/components/parameters/OrganizationId'
@@ -1902,6 +1951,24 @@ components:
       description: A Bot's fields after the change.
       allOf:
         - $ref: '#/components/schemas/BotFields'
+    UpdateBotAvatarRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        Design-only avatar update payload. Send null to reset to the
+        seed-derived default.
+      required: [avatarDesign]
+      properties:
+        avatarDesign:
+          description: New avatar design, or null to reset.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
+        onlyIfUnset:
+          type: boolean
+          description: >-
+            When true, writes avatarDesign only if the Bot currently has no
+            persisted avatarDesign.
     BotConnectionTestRequest:
       type: object
       additionalProperties: false

@@ -410,7 +410,7 @@ function NewBotFlow({
       avatarDesign: avatar,
     });
     // Saved before the hand-over, so the new Bot is drawn as designed everywhere at once.
-    saveBotAvatarStyle(agent.avatarSeed, agent.avatarDesign ?? avatar);
+    saveBotAvatarStyle(agent.id, agent.avatarDesign ?? avatar);
     if (!managed && model && model !== catalogue?.default) {
       saveBotModel(agent.id, { model, effort: null });
     }

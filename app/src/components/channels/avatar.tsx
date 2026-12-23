@@ -124,6 +124,7 @@ function BotFace({
       ) : (
         <BotOSAvatar
           agentStatus={working ? "dancing" : "idle"}
+          botId={id}
           danceOnly
           name={name}
           seed={seed}

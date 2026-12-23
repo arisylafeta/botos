@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { deriveSeededBotAvatarDesign } from "@openbot/shared/bot-avatar-design";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { authFromConfiguration } from "../src/agents/auth-header";
@@ -820,13 +821,15 @@ describe("agent profile store integration", () => {
       name: source.name,
       title: source.title,
       roleDescription: source.roleDescription,
-      avatarSeed: source.avatarSeed,
+      avatarSeed: duplicate.id,
+      avatarDesign: deriveSeededBotAvatarDesign(source.avatarSeed),
       visibility: "private",
       ownerUserId: owner.id,
       systemOwned: false,
       hidden: false,
       deletedAt: null,
     });
+    expect(duplicate.avatarSeed).not.toBe(source.avatarSeed);
     expect(duplicate.id).not.toBe(source.agentId);
     createdAgentIds.push(duplicate.id);
     const duplicatePreferences = await database

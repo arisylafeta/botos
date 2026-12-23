@@ -80,6 +80,16 @@ function fakeStore(
       calls.push(["update", receivedActor, id, input]);
       return profile({ id, ...input });
     },
+    async updateAvatarDesign(receivedActor, id, avatarDesign, options) {
+      calls.push([
+        "updateAvatarDesign",
+        receivedActor,
+        id,
+        avatarDesign,
+        options,
+      ]);
+      return profile({ id, avatarDesign });
+    },
     async duplicate(receivedActor, id) {
       calls.push(["duplicate", receivedActor, id]);
       return profile({ id: `${id}-copy`, visibility: "private" });

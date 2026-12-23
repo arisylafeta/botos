@@ -817,13 +817,13 @@ describe("Per-Bot PNG avatar endpoint", () => {
 
     const unauthApp = makeApp(null);
 
-    // Valid signature: 200 image/png with public cache
+    // Valid signature: 200 image/png with public no-cache + ETag revalidation
     const signedRes = await unauthApp.request(
       signBotAvatarUrl("bot-nova", TEST_SECRET),
     );
     expect(signedRes.status).toBe(200);
     expect(signedRes.headers.get("content-type")).toBe("image/png");
-    expect(signedRes.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(signedRes.headers.get("cache-control")).toBe("public, no-cache");
     const signedBytes = new Uint8Array(await signedRes.arrayBuffer());
     expect([...signedBytes.slice(0, 4)]).toEqual(PNG_MAGIC);
 
@@ -848,14 +848,12 @@ describe("Per-Bot PNG avatar endpoint", () => {
         .status,
     ).toBe(401);
 
-    // Authenticated session without sig: 200 private cache
+    // Authenticated session without sig: 200 private no-cache
     const authApp = makeApp("user-1");
     const authedRes = await authApp.request("/api/bots/bot-nova/avatar.png");
     expect(authedRes.status).toBe(200);
     expect(authedRes.headers.get("content-type")).toBe("image/png");
-    expect(authedRes.headers.get("cache-control")).toBe(
-      "private, max-age=3600",
-    );
+    expect(authedRes.headers.get("cache-control")).toBe("private, no-cache");
 
     // Unknown bot: 404
     const missingRes = await authApp.request(
