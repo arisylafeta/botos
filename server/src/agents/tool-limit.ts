@@ -4,6 +4,7 @@ import {
   type AuditStore,
   recordAuditEvent,
 } from "../audit";
+import type { PiProviderId } from "../runtime/provider-auth";
 
 /**
  * The last check before a built-in Bot's model call: a run that would send more tools than its
@@ -38,7 +39,7 @@ export type ToolLimit = {
  * this check's to refuse: the run fails on its own, with the runtime's own message.
  */
 export function toolLimitFor(
-  model: { provider: "openai" | "anthropic"; defaultModel: string },
+  model: { provider: PiProviderId; defaultModel: string },
   _apiKey?: string,
 ): ToolLimit | null {
   if (model.provider !== "openai") return null;

@@ -12,12 +12,32 @@ export type PiProviderId =
   | "google"
   | "openai"
   | "openai-codex"
+  | "github-copilot"
   | "openrouter"
+  | "opencode"
+  | "opencode-go"
   | "ollama";
 
 export type PiAuthMethod = "api_key" | "oauth" | "local";
 
 export type ResolveOAuthApiKeyFn = typeof getOAuthApiKey;
+
+export type WebOAuthRuntimeProviderId =
+  | "google"
+  | "openrouter"
+  | "github-copilot"
+  | "openai-codex"
+  | "anthropic";
+
+export type ResolvedWebOAuthProviderToken = {
+  accessToken: string;
+  quotaProject?: string;
+  baseUrl?: string;
+};
+
+export type ResolveWebOAuthTokenFn = (
+  provider: WebOAuthRuntimeProviderId,
+) => Promise<ResolvedWebOAuthProviderToken | null>;
 
 export interface PiProviderAuthInput {
   /** Explicit provider name or alias (e.g. "anthropic", "claude", "gemini", "openai", "openrouter", "ollama"). */
@@ -34,6 +54,8 @@ export interface PiProviderAuthInput {
   env?: Record<string, string | undefined>;
   /** Optional custom OAuth resolver (for tests). Defaults to `pi-ai/oauth`'s `getOAuthApiKey`. */
   resolveOAuthApiKey?: ResolveOAuthApiKeyFn;
+  /** Optional server-stored Web OAuth token resolver (auto-refreshes expiring tokens). */
+  resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
 }
 
 export interface ResolvedPiRuntimeConfig {
@@ -45,6 +67,8 @@ export interface ResolvedPiRuntimeConfig {
   authSource: string;
   baseUrl?: string;
   updatedOAuthCredentials?: OAuthCredentials;
+  /** Set when credentials came from server-stored Web OAuth so callers can re-resolve per LLM request. */
+  webOAuthProvider?: WebOAuthRuntimeProviderId;
 }
 
 /**
@@ -83,13 +107,20 @@ export class PiProviderAuthError extends Error {
 
 const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/zen/v1";
+const DEFAULT_OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
+const DEFAULT_GITHUB_COPILOT_BASE_URL =
+  "https://api.individual.githubcopilot.com";
 
 const DEFAULT_MODELS: Record<PiProviderId, string> = {
   anthropic: "claude-sonnet-4-5",
   google: "gemini-2.5-flash",
   openai: "gpt-4.1",
   "openai-codex": "gpt-5.2-codex",
+  "github-copilot": "claude-sonnet-4",
   openrouter: "anthropic/claude-sonnet-4.5",
+  opencode: "claude-sonnet-4-5",
+  "opencode-go": "glm-5",
   ollama: "llama3.2",
 };
 
@@ -129,8 +160,16 @@ export function normalizePiProvider(
     case "codex":
     case "chatgpt-oauth":
       return "openai-codex";
+    case "github-copilot":
+    case "copilot":
+      return "github-copilot";
     case "openrouter":
       return "openrouter";
+    case "opencode":
+    case "opencode-zen":
+      return "opencode";
+    case "opencode-go":
+      return "opencode-go";
     case "ollama":
     case "local":
     case "openai-compatible":
@@ -226,11 +265,23 @@ function inferProviderFromEnv(
   ) {
     return "openai-codex";
   }
+  if (
+    oauthCredentials?.["github-copilot"] ||
+    readEnv(env, "GITHUB_COPILOT_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN")
+  ) {
+    return "github-copilot";
+  }
   if (readEnv(env, "OPENAI_API_KEY")) {
     return "openai";
   }
   if (readEnv(env, "OPENROUTER_API_KEY")) {
     return "openrouter";
+  }
+  if (readEnv(env, "OPENCODE_API_KEY")) {
+    return "opencode";
+  }
+  if (readEnv(env, "OPENCODE_GO_API_KEY")) {
+    return "opencode-go";
   }
   if (readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST")) {
     return "ollama";
@@ -302,6 +353,51 @@ function buildCustomModel(
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: 272_000,
       maxTokens: 128_000,
+    };
+  }
+
+  if (provider === "github-copilot") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "github-copilot",
+      baseUrl: baseUrl ?? DEFAULT_GITHUB_COPILOT_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 128_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "opencode") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "opencode",
+      baseUrl: baseUrl ?? DEFAULT_OPENCODE_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 200_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "opencode-go") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "opencode-go",
+      baseUrl: baseUrl ?? DEFAULT_OPENCODE_GO_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 128_000,
+      maxTokens: 16_384,
     };
   }
 
@@ -457,17 +553,30 @@ export async function resolvePiProviderAuth(
 
   let apiKey: string | undefined;
   let googleOAuthBearerToken: string | undefined;
+  let googleQuotaProject: string | undefined;
   let authMethod: PiAuthMethod = "api_key";
   let authSource = "explicit";
   let updatedOAuthCredentials: OAuthCredentials | undefined;
+  let webOAuthProvider: WebOAuthRuntimeProviderId | undefined;
   let baseUrl = input.baseUrl?.trim() || undefined;
 
   if (provider === "anthropic") {
-    if (explicitKey) {
+    // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys,
+    // matching `resolveMediaProviderStatuses` (`source: "oauth"` > `"vault"` > `"env"`).
+    if (input.resolveWebOAuthToken) {
+      const webOAuth = await input.resolveWebOAuthToken("anthropic");
+      if (webOAuth?.accessToken) {
+        apiKey = webOAuth.accessToken;
+        authMethod = "oauth";
+        authSource = "web_oauth:anthropic";
+        webOAuthProvider = "anthropic";
+      }
+    }
+    if (!apiKey && explicitKey) {
       apiKey = explicitKey;
       authMethod = explicitKey.includes("sk-ant-oat") ? "oauth" : "api_key";
       authSource = "explicit";
-    } else if (input.oauthCredentials?.anthropic) {
+    } else if (!apiKey && input.oauthCredentials?.anthropic) {
       const oauth = await resolveOAuth("anthropic", input.oauthCredentials);
       if (oauth) {
         apiKey = oauth.apiKey;
@@ -503,13 +612,25 @@ export async function resolvePiProviderAuth(
       );
     }
   } else if (provider === "google") {
-    if (explicitKey) {
+    if (input.resolveWebOAuthToken) {
+      const webOAuth = await input.resolveWebOAuthToken("google");
+      if (webOAuth?.accessToken) {
+        googleOAuthBearerToken = webOAuth.accessToken;
+        googleQuotaProject = webOAuth.quotaProject;
+        authMethod = "oauth";
+        authSource = "web_oauth:google";
+        webOAuthProvider = "google";
+      }
+    }
+    if (!apiKey && !googleOAuthBearerToken && explicitKey) {
       apiKey = explicitKey;
       authMethod = "api_key";
       authSource = "explicit";
     } else if (
-      input.oauthCredentials?.google ||
-      input.oauthCredentials?.["google-gemini"]
+      !apiKey &&
+      !googleOAuthBearerToken &&
+      (input.oauthCredentials?.google ||
+        input.oauthCredentials?.["google-gemini"])
     ) {
       const credKey = input.oauthCredentials.google
         ? "google"
@@ -551,11 +672,20 @@ export async function resolvePiProviderAuth(
       );
     }
   } else if (provider === "openai-codex") {
-    if (explicitKey) {
+    if (input.resolveWebOAuthToken) {
+      const webOAuth = await input.resolveWebOAuthToken("openai-codex");
+      if (webOAuth?.accessToken) {
+        apiKey = webOAuth.accessToken;
+        authMethod = "oauth";
+        authSource = "web_oauth:openai-codex";
+        webOAuthProvider = "openai-codex";
+      }
+    }
+    if (!apiKey && explicitKey) {
       apiKey = explicitKey;
       authMethod = "oauth";
       authSource = "explicit";
-    } else if (input.oauthCredentials?.["openai-codex"]) {
+    } else if (!apiKey && input.oauthCredentials?.["openai-codex"]) {
       const oauth = await resolveOAuth("openai-codex", input.oauthCredentials);
       if (oauth) {
         apiKey = oauth.apiKey;
@@ -589,11 +719,24 @@ export async function resolvePiProviderAuth(
       baseUrl = normalizeOpenAICompatibleBaseUrl(customBase);
     }
 
-    if (explicitKey) {
+    if (!baseUrl && input.resolveWebOAuthToken) {
+      // M10: Web OAuth connected in Vault takes precedence over explicit/Vault/env API keys,
+      // matching `resolveMediaProviderStatuses` (`source: "oauth"` > `"vault"` > `"env"`).
+      const webOAuth = await input.resolveWebOAuthToken("openai-codex");
+      if (webOAuth?.accessToken) {
+        provider = "openai-codex";
+        apiKey = webOAuth.accessToken;
+        authMethod = "oauth";
+        authSource = "web_oauth:openai-codex";
+        webOAuthProvider = "openai-codex";
+      }
+    }
+    if (!apiKey && explicitKey) {
       apiKey = explicitKey;
       authMethod = "api_key";
       authSource = "explicit";
-    } else {
+    }
+    if (!apiKey) {
       const keyEnv = readEnv(env, "OPENAI_API_KEY");
       if (keyEnv) {
         apiKey = keyEnv.value;
@@ -646,12 +789,69 @@ export async function resolvePiProviderAuth(
         "OpenAI credentials are not configured. Set OPENAI_API_KEY, OPENAI_CODEX_OAUTH_TOKEN, or OPENAI_BASE_URL.",
       );
     }
+  } else if (provider === "github-copilot") {
+    if (input.resolveWebOAuthToken) {
+      const webOAuth = await input.resolveWebOAuthToken("github-copilot");
+      if (webOAuth?.accessToken) {
+        apiKey = webOAuth.accessToken;
+        if (!baseUrl && webOAuth.baseUrl) {
+          baseUrl = webOAuth.baseUrl;
+        }
+        authMethod = "oauth";
+        authSource = "web_oauth:github-copilot";
+        webOAuthProvider = "github-copilot";
+      }
+    }
+    if (!apiKey && explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "oauth";
+      authSource = "explicit";
+    } else if (!apiKey && input.oauthCredentials?.["github-copilot"]) {
+      const oauth = await resolveOAuth(
+        "github-copilot",
+        input.oauthCredentials,
+      );
+      if (oauth) {
+        apiKey = oauth.apiKey;
+        authMethod = "oauth";
+        authSource = "oauth:github-copilot";
+        updatedOAuthCredentials = oauth.newCredentials;
+      }
+    }
+    if (!apiKey) {
+      const oauthEnv = readEnv(
+        env,
+        "GITHUB_COPILOT_OAUTH_TOKEN",
+        "COPILOT_GITHUB_TOKEN",
+      );
+      if (oauthEnv) {
+        apiKey = oauthEnv.value;
+        authMethod = "oauth";
+        authSource = oauthEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "github-copilot",
+        "GitHub Copilot OAuth credentials are not configured. Connect GitHub Copilot in Settings or set GITHUB_COPILOT_OAUTH_TOKEN.",
+      );
+    }
   } else if (provider === "openrouter") {
-    if (explicitKey) {
+    if (input.resolveWebOAuthToken) {
+      const webOAuth = await input.resolveWebOAuthToken("openrouter");
+      if (webOAuth?.accessToken) {
+        apiKey = webOAuth.accessToken;
+        authMethod = "oauth";
+        authSource = "web_oauth:openrouter";
+        webOAuthProvider = "openrouter";
+      }
+    }
+    if (!apiKey && explicitKey) {
       apiKey = explicitKey;
       authMethod = "api_key";
       authSource = "explicit";
-    } else {
+    }
+    if (!apiKey) {
       const keyEnv = readEnv(env, "OPENROUTER_API_KEY");
       if (keyEnv) {
         apiKey = keyEnv.value;
@@ -662,7 +862,29 @@ export async function resolvePiProviderAuth(
     if (!apiKey) {
       throw new PiProviderAuthError(
         "openrouter",
-        "OpenRouter credentials are not configured. Set OPENROUTER_API_KEY.",
+        "OpenRouter credentials are not configured. Connect OpenRouter in Settings or set OPENROUTER_API_KEY.",
+      );
+    }
+  } else if (provider === "opencode" || provider === "opencode-go") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else {
+      const keyEnv =
+        provider === "opencode-go"
+          ? readEnv(env, "OPENCODE_GO_API_KEY", "OPENCODE_API_KEY")
+          : readEnv(env, "OPENCODE_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        provider,
+        `OpenCode credentials are not configured. Set ${provider === "opencode-go" ? "OPENCODE_GO_API_KEY or OPENCODE_API_KEY" : "OPENCODE_API_KEY"} (or add an OpenCode key in Settings).`,
       );
     }
   } else if (provider === "ollama") {
@@ -687,6 +909,9 @@ export async function resolvePiProviderAuth(
       headers: {
         ...model.headers,
         Authorization: `Bearer ${googleOAuthBearerToken}`,
+        ...(googleQuotaProject
+          ? { "x-goog-user-project": googleQuotaProject }
+          : {}),
       },
     };
   }
@@ -700,5 +925,6 @@ export async function resolvePiProviderAuth(
     authSource,
     ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
     ...(updatedOAuthCredentials ? { updatedOAuthCredentials } : {}),
+    ...(webOAuthProvider ? { webOAuthProvider } : {}),
   };
 }

@@ -12,6 +12,8 @@
  * alone. No key configured yet is also left alone: an administrator may still be about to add one.
  * Never blocks start-up and never throws.
  */
+import type { PiProviderId } from "./runtime/provider-auth";
+
 export type ModelCheckOutcome =
   | { kind: "available" }
   | { kind: "skipped" }
@@ -102,7 +104,7 @@ function isProvidersOwn(provider: Provider, base: string): boolean {
 
 /** Ask once and log what was found. Resolves either way and never throws. */
 export async function reportModelAvailability(options: {
-  provider: Provider;
+  provider: PiProviderId;
   model: string;
   apiKey: () => Promise<string | null>;
   environment?: Record<string, string | undefined>;
@@ -114,6 +116,10 @@ export async function reportModelAvailability(options: {
   const log = options.log ?? ((message: string) => console.warn(message));
   const request = options.fetch ?? fetch;
   const { provider, model } = options;
+
+  if (provider !== "openai" && provider !== "anthropic") {
+    return { kind: "skipped" };
+  }
 
   const customBase =
     provider === "anthropic"

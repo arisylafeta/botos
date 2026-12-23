@@ -41,6 +41,11 @@ import {
   SegmentedTabs,
 } from "@/components/liquid";
 import { ProviderLogo } from "@/components/settings/provider-logo";
+import {
+  CORE_OAUTH_PROVIDER_MAP,
+  OAUTH_CONNECTED_LABEL,
+  PI_OAUTH_PROVIDER_MAP,
+} from "@/components/settings/provider-oauth-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -86,6 +91,10 @@ import {
   visibleAuthModes,
 } from "@/lib/ai-connection/pi-providers";
 import { hostOf, isEndpointAddress } from "@/lib/ai-connection/providers";
+import type {
+  WebOAuthProviderStatus,
+  WebOAuthStatusResponse,
+} from "@/lib/ai-connection/web-oauth";
 import { updateMediaSettingsMutationOptions } from "@/lib/media/settings";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
@@ -155,7 +164,19 @@ function capitalize(word: string): string {
   return word ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word;
 }
 
-function statusLabel(provider: MediaProviderStatus): string {
+function statusLabel(
+  provider: MediaProviderStatus,
+  oauth?: WebOAuthProviderStatus,
+): string {
+  const oauthId = CORE_OAUTH_PROVIDER_MAP[provider.id];
+  if (oauth?.connected && oauthId) {
+    return oauth.email
+      ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
+      : OAUTH_CONNECTED_LABEL[oauthId];
+  }
+  if (provider.source === "oauth") {
+    return oauthId ? OAUTH_CONNECTED_LABEL[oauthId] : "Connected via OAuth";
+  }
   if (provider.source === "vault") return "Connected via Vault";
   if (provider.source === "env") return "Connected via Env";
   if (provider.connected) return "Configured";
@@ -164,15 +185,22 @@ function statusLabel(provider: MediaProviderStatus): string {
 
 /**
  * A provider's connection, said with a 6px dot beside its name rather than a pill of its own: green
- * for a key in the Vault, the accent for one from the server's environment, nothing at all when
- * there is none (the row's Connect button already says so). The words stay for screen readers and
- * as the dot's tooltip.
+ * for a key in the Vault or OAuth, the accent for one from the server's environment, nothing at all
+ * when there is none (the row's Connect button already says so). The words stay for screen readers
+ * and as the dot's tooltip.
  */
-function StatusDot({ provider }: { provider: MediaProviderStatus }) {
-  const label = statusLabel(provider);
-  const dotClass = !provider.connected
+function StatusDot({
+  provider,
+  oauth,
+}: {
+  provider: MediaProviderStatus;
+  oauth?: WebOAuthProviderStatus;
+}) {
+  const connected = provider.connected || Boolean(oauth?.connected);
+  const label = statusLabel(provider, oauth);
+  const dotClass = !connected
     ? null
-    : provider.source === "env"
+    : provider.source === "env" && !oauth?.connected
       ? "bg-ring"
       : "bg-emerald-500";
   return (
@@ -190,7 +218,11 @@ function StatusDot({ provider }: { provider: MediaProviderStatus }) {
 }
 
 /** The Vault key action's words, by where the provider's key lives now. */
-function keyActionLabel(provider: MediaProviderStatus): string {
+function keyActionLabel(
+  provider: MediaProviderStatus,
+  oauth?: WebOAuthProviderStatus,
+): string {
+  if (oauth?.connected || provider.source === "oauth") return "Manage";
   if (provider.source === "vault") return "Update key";
   if (provider.source === "env") return "Add Vault key";
   return "Connect";
@@ -236,6 +268,7 @@ export function AiModelsSettings({
   activeEndpointHost = null,
   canEditConnection = false,
   inDesktop = false,
+  oauthStatus = null,
   renderProviderOAuth,
   renderPiProviderOAuth,
 }: {
@@ -248,6 +281,8 @@ export function AiModelsSettings({
   canEditConnection?: boolean;
   /** True when running inside Supabots Desktop with in-place connection switching. */
   inDesktop?: boolean;
+  /** Live Web OAuth status from `/api/providers/oauth/status`, used to light up connected badges and strip pills. */
+  oauthStatus?: WebOAuthStatusResponse | null;
   /**
    * Optional OAuth sign-in slot for `ProviderKeyDialog` (used by web OAuth flows such as
    * `Sign in with Google` for Gemini without refactoring the dialog).
@@ -313,6 +348,7 @@ export function AiModelsSettings({
               canEdit={settings.canEdit}
               canEditConnection={canEditConnection}
               oauthEnabled={oauthEnabled}
+              oauthStatus={oauthStatus}
               onConnect={openKeyDialog}
               onConnectPi={setPiDialogProvider}
               providers={settings.providers}
@@ -422,6 +458,7 @@ function ProvidersTab({
   canEdit,
   canEditConnection,
   oauthEnabled,
+  oauthStatus,
   activeEndpointHost,
   onConnect,
   onConnectPi,
@@ -430,12 +467,25 @@ function ProvidersTab({
   canEdit: boolean;
   canEditConnection: boolean;
   oauthEnabled: boolean;
+  oauthStatus: WebOAuthStatusResponse | null;
   activeEndpointHost: string | null;
   onConnect: (providerId: CapabilityProviderId) => void;
   onConnectPi: (spec: PiProviderSpec) => void;
 }) {
   const [query, setQuery] = useState("");
   const [authFilter, setAuthFilter] = useState<ProviderAuthFilter>("all");
+
+  const coreOAuthFor = (
+    id: CapabilityProviderId,
+  ): WebOAuthProviderStatus | undefined => {
+    const oauthId = CORE_OAUTH_PROVIDER_MAP[id];
+    return oauthId ? oauthStatus?.providers[oauthId] : undefined;
+  };
+
+  const piOAuthFor = (id: string): WebOAuthProviderStatus | undefined => {
+    const oauthId = PI_OAUTH_PROVIDER_MAP[id];
+    return oauthId ? oauthStatus?.providers[oauthId] : undefined;
+  };
 
   const filterOptions = useMemo(
     () =>
@@ -446,20 +496,32 @@ function ProvidersTab({
   );
 
   const connectedCore = useMemo(
-    () => providers.filter((p) => p.connected),
-    [providers],
+    () =>
+      providers.filter((p) => {
+        const oauthId = CORE_OAUTH_PROVIDER_MAP[p.id];
+        return (
+          p.connected ||
+          Boolean(oauthId && oauthStatus?.providers[oauthId]?.connected)
+        );
+      }),
+    [providers, oauthStatus],
   );
 
-  const activePiSpec = useMemo(() => {
-    if (!activeEndpointHost) return null;
-    const hostLower = activeEndpointHost.toLowerCase();
-    return (
-      PI_ADDITIONAL_PROVIDERS.find(
-        (spec) =>
-          spec.baseUrl && hostOf(spec.baseUrl)?.toLowerCase() === hostLower,
-      ) ?? null
-    );
-  }, [activeEndpointHost]);
+  const connectedPiSpecs = useMemo(() => {
+    const hostLower = activeEndpointHost?.toLowerCase() ?? null;
+    return PI_ADDITIONAL_PROVIDERS.filter((spec) => {
+      const isEndpointActive = Boolean(
+        hostLower &&
+          spec.baseUrl &&
+          hostOf(spec.baseUrl)?.toLowerCase() === hostLower,
+      );
+      const oauthId = PI_OAUTH_PROVIDER_MAP[spec.id];
+      const isOAuthConnected = Boolean(
+        oauthId && oauthStatus?.providers[oauthId]?.connected,
+      );
+      return isEndpointActive || isOAuthConnected;
+    });
+  }, [activeEndpointHost, oauthStatus]);
 
   const filteredCore = useMemo(
     () =>
@@ -500,7 +562,7 @@ function ProvidersTab({
   );
 
   const hasMatches = filteredCore.length > 0 || filteredPi.length > 0;
-  const hasConnected = connectedCore.length > 0 || activePiSpec !== null;
+  const hasConnected = connectedCore.length > 0 || connectedPiSpecs.length > 0;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -535,28 +597,29 @@ function ProvidersTab({
               />
             </button>
           ))}
-          {activePiSpec ? (
+          {connectedPiSpecs.map((spec) => (
             <button
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
               disabled={!canEdit}
-              onClick={() => onConnectPi(activePiSpec)}
+              key={spec.id}
+              onClick={() => onConnectPi(spec)}
               type="button"
             >
               <ProviderLogo
-                darkMark={activePiSpec.darkMark}
-                domain={activePiSpec.domain}
-                name={activePiSpec.displayName}
-                providerId={activePiSpec.id}
+                darkMark={spec.darkMark}
+                domain={spec.domain}
+                name={spec.displayName}
+                providerId={spec.id}
                 size="sm"
-                vendoredMarkId={activePiSpec.vendoredMarkId}
+                vendoredMarkId={spec.vendoredMarkId}
               />
-              <span>{activePiSpec.displayName}</span>
+              <span>{spec.displayName}</span>
               <span
                 aria-hidden="true"
                 className="size-1.5 rounded-full bg-emerald-500"
               />
             </button>
-          ) : null}
+          ))}
         </div>
       ) : null}
 
@@ -632,6 +695,16 @@ function ProvidersTab({
             const authModes = CORE_PROVIDER_AUTH_MODES[provider.id] ?? [
               "api-key",
             ];
+            const oauth = coreOAuthFor(provider.id);
+            const oauthId = CORE_OAUTH_PROVIDER_MAP[provider.id];
+            const isConnected = provider.connected || Boolean(oauth?.connected);
+            const actionLabel = keyActionLabel(provider, oauth);
+            const oauthLine =
+              oauth?.connected && oauthId
+                ? oauth.email
+                  ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
+                  : OAUTH_CONNECTED_LABEL[oauthId]
+                : null;
             return (
               <div
                 className={PROVIDER_CARD}
@@ -648,25 +721,29 @@ function ProvidersTab({
                     <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
                       {provider.displayName}
                     </span>
-                    <StatusDot provider={provider} />
+                    <StatusDot oauth={oauth} provider={provider} />
                   </div>
                   <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                     <p className="truncate text-[12px] text-muted-foreground leading-4">
-                      {provider.capabilities.map((cap, i) => (
-                        <Fragment key={cap}>
-                          {i > 0 ? <span aria-hidden="true"> · </span> : null}
-                          <span>{CAPABILITY_LABELS[cap]}</span>
-                        </Fragment>
-                      ))}
+                      {oauthLine ? (
+                        <span>{oauthLine}</span>
+                      ) : (
+                        provider.capabilities.map((cap, i) => (
+                          <Fragment key={cap}>
+                            {i > 0 ? <span aria-hidden="true"> · </span> : null}
+                            <span>{CAPABILITY_LABELS[cap]}</span>
+                          </Fragment>
+                        ))
+                      )}
                     </p>
                     <span
                       className={cn(
                         AUTH_BADGE,
-                        provider.connected &&
+                        isConnected &&
                           "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300",
                       )}
                     >
-                      {provider.connected
+                      {isConnected
                         ? "Connected"
                         : authModeBadgeLabel(authModes, oauthEnabled)}
                     </span>
@@ -676,17 +753,17 @@ function ProvidersTab({
                 {canEdit ? (
                   <Button
                     aria-label={
-                      provider.connected
-                        ? `${keyActionLabel(provider)} for ${provider.displayName}`
+                      isConnected
+                        ? `${actionLabel} for ${provider.displayName}`
                         : `Connect ${provider.displayName}`
                     }
                     className="shrink-0 rounded-full"
                     onClick={() => onConnect(provider.id)}
                     size="xs"
                     type="button"
-                    variant={provider.connected ? "outline" : "default"}
+                    variant={isConnected ? "outline" : "default"}
                   >
-                    {keyActionLabel(provider)}
+                    {actionLabel}
                   </Button>
                 ) : null}
               </div>
@@ -708,13 +785,26 @@ function ProvidersTab({
           <div className={PROVIDER_GRID} data-providers-grid="pi">
             {filteredPi.map((spec) => {
               const specHost = spec.baseUrl ? hostOf(spec.baseUrl) : null;
-              const isActive = Boolean(
+              const isEndpointActive = Boolean(
                 activeEndpointHost &&
                   specHost &&
                   activeEndpointHost.toLowerCase() === specHost.toLowerCase(),
               );
+              const piOAuth = piOAuthFor(spec.id);
+              const isOAuthConnected = Boolean(piOAuth?.connected);
+              const isActive = isEndpointActive || isOAuthConnected;
               const canSwitchDirect =
                 spec.transport === "openai-compatible" && canEditConnection;
+              const hasOAuthAction = Boolean(
+                oauthEnabled && spec.authModes.includes("oauth"),
+              );
+              const actionText = isActive
+                ? isOAuthConnected
+                  ? "Manage"
+                  : "Configure"
+                : canSwitchDirect || hasOAuthAction
+                  ? "Connect"
+                  : "Setup";
               return (
                 <div
                   className={PROVIDER_CARD}
@@ -738,7 +828,11 @@ function ProvidersTab({
                         <span
                           aria-hidden="true"
                           className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                          title="Active endpoint"
+                          title={
+                            isOAuthConnected
+                              ? "Connected via OAuth"
+                              : "Active endpoint"
+                          }
                         />
                       ) : null}
                     </div>
@@ -755,7 +849,7 @@ function ProvidersTab({
                       >
                         {isActive
                           ? "Connected"
-                          : canSwitchDirect || oauthEnabled
+                          : canSwitchDirect || hasOAuthAction
                             ? authModeBadgeLabel(spec.authModes, oauthEnabled)
                             : spec.authModes.includes("local")
                               ? "Local"
@@ -766,26 +860,18 @@ function ProvidersTab({
 
                   {canEdit ? (
                     <Button
-                      aria-label={
-                        isActive
-                          ? `Configure ${spec.displayName}`
-                          : canSwitchDirect
-                            ? `Connect ${spec.displayName}`
-                            : `Setup ${spec.displayName}`
-                      }
+                      aria-label={`${actionText} ${spec.displayName}`}
                       className="shrink-0 rounded-full"
                       onClick={() => onConnectPi(spec)}
                       size="xs"
                       type="button"
                       variant={
-                        isActive || !canSwitchDirect ? "outline" : "default"
+                        isActive || (!canSwitchDirect && !hasOAuthAction)
+                          ? "outline"
+                          : "default"
                       }
                     >
-                      {isActive
-                        ? "Configure"
-                        : canSwitchDirect
-                          ? "Connect"
-                          : "Setup"}
+                      {actionText}
                     </Button>
                   ) : null}
                 </div>

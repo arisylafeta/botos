@@ -108,14 +108,20 @@ export const ENDPOINT_PRESETS: Partial<
 
 /**
  * The ways in a page can offer. A plan or a sign-in runs in OpenBot Desktop, which holds what renews
- * it, so a plain browser offers keys and addresses only.
+ * it; in a plain browser, keys and addresses are offered alongside any provider whose server-side
+ * Web OAuth flow is available.
  */
 export function loginsHere(
   provider: AiProvider,
   inDesktop: boolean,
+  webOAuthProviders?: ReadonlySet<string>,
 ): AiConnectionLogin[] {
   return provider.logins.filter(
-    (login) => inDesktop || login === "api-key" || login === "endpoint",
+    (login) =>
+      inDesktop ||
+      login === "api-key" ||
+      login === "endpoint" ||
+      (login === "oauth" && Boolean(webOAuthProviders?.has(provider.id))),
   );
 }
 
