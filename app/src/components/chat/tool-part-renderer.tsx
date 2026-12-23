@@ -1,4 +1,8 @@
 import {
+  type CommandSummary,
+  summarizeShellCommand,
+} from "@openbot/shared/command-summary";
+import {
   type ConnectPrompt,
   REQUEST_APP_CONNECT_TOOL,
   readConnectPrompt,
@@ -293,11 +297,35 @@ function shortDetail(input: Record<string, unknown>): string | undefined {
     : text;
 }
 
+function summarizeCommandPart(
+  part: ToolPartLike,
+  running: boolean,
+): CommandSummary | null {
+  if (!isCommandTool(toolNameOf(part))) return null;
+  const input = asObject(part.input);
+  const command =
+    asString(input.command) ||
+    asString(input.cmd) ||
+    toolInputDetail(input) ||
+    "";
+  const explicitSummary =
+    asString(input.summary).trim() ||
+    asString(input.description).trim() ||
+    undefined;
+  return summarizeShellCommand(command, running, explicitSummary);
+}
+
 /** One line for what a tool call is doing (or did): "Searching the web · Bitcoin price today". */
 export function describeToolActivity(
   part: ToolPartLike,
   running: boolean,
 ): string {
+  const commandSummary = summarizeCommandPart(part, running);
+  if (commandSummary) {
+    return commandSummary.detail
+      ? `${commandSummary.label} · ${commandSummary.detail}`
+      : commandSummary.label;
+  }
   const label = toolDisplayLabel(toolNameOf(part), running).replace(/…$/, "");
   const detail = shortDetail(asObject(part.input));
   return detail ? `${label} · ${detail}` : label;
@@ -307,9 +335,11 @@ export function describeToolActivity(
 export function summarizeToolRun(parts: readonly ToolPartLike[]): string {
   const labels = [
     ...new Set(
-      parts.map((p) =>
-        toolDisplayLabel(toolNameOf(p), false).replace(/…$/, ""),
-      ),
+      parts.map((p) => {
+        const commandSummary = summarizeCommandPart(p, false);
+        if (commandSummary) return commandSummary.label;
+        return toolDisplayLabel(toolNameOf(p), false).replace(/…$/, "");
+      }),
     ),
   ];
   const failed = parts.filter(isFailedToolPart).length;
@@ -794,6 +824,10 @@ export function ToolPartRenderer({
       asString(input.cmd) ||
       toolInputDetail(input) ||
       "";
+    const explicitSummary =
+      asString(input.summary).trim() ||
+      asString(input.description).trim() ||
+      undefined;
     const stdout = asString(out.stdout);
     const stderr = asString(out.stderr);
     const combinedOutput =
@@ -805,8 +839,13 @@ export function ToolPartRenderer({
       typeof out.exitCode === "number" ? out.exitCode : undefined;
     const timedOut = out.timedOut === true;
     const truncated = out.truncated === true;
-    const label = toolDisplayLabel(toolName, running);
-    const detail = formatToolDetail(command);
+    const commandSummary = summarizeShellCommand(
+      command,
+      running,
+      explicitSummary,
+    );
+    const label = commandSummary.label;
+    const detail = commandSummary.detail;
 
     const statusParts: string[] = [];
     if (timedOut) {

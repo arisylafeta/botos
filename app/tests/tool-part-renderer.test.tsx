@@ -97,7 +97,7 @@ describe("ToolPartRenderer", () => {
     expect(details).toBeTruthy();
     expect(details?.getAttribute("data-failed")).toBeNull();
     expect(details?.querySelector("summary")?.textContent).toContain(
-      "Ran a command",
+      "Ran command",
     );
     expect(details?.querySelector("summary")?.textContent).toContain("echo ok");
     expect(details?.querySelector(".text-destructive")).toBeNull();
@@ -115,6 +115,8 @@ describe("ToolPartRenderer", () => {
     const cases = [
       {
         name: "timed out computer_run_command",
+        expectedLabel: "Ran command",
+        hasDetail: true,
         part: {
           type: "tool-computer_run_command",
           toolCallId: "tc-timeout",
@@ -125,6 +127,8 @@ describe("ToolPartRenderer", () => {
       },
       {
         name: "non-zero exit computer_run_command",
+        expectedLabel: "Ran command",
+        hasDetail: true,
         part: {
           type: "tool-computer_run_command",
           toolCallId: "tc-exit-1",
@@ -135,16 +139,22 @@ describe("ToolPartRenderer", () => {
       },
       {
         name: "output-error bash",
+        expectedLabel: "Ran tests",
+        hasDetail: false,
         part: {
           type: "tool-bash",
           toolCallId: "tc-bash-err",
           state: "output-error" as const,
-          input: { command: "npm test" },
+          input: {
+            command: "cd /workspace/computers/agent_25053d10-1234 && npm test",
+          },
           errorText: "Process terminated",
         },
       },
       {
         name: "output-denied run_command",
+        expectedLabel: "Updated files",
+        hasDetail: false,
         part: {
           type: "tool-run_command",
           toolCallId: "tc-run-denied",
@@ -154,6 +164,8 @@ describe("ToolPartRenderer", () => {
       },
       {
         name: "string exit code execute_command",
+        expectedLabel: "Checked git status",
+        hasDetail: false,
         part: {
           type: "tool-execute_command",
           toolCallId: "tc-exec-fail",
@@ -171,13 +183,37 @@ describe("ToolPartRenderer", () => {
       expect(details?.getAttribute("data-failed")).toBe("true");
       const summary = details?.querySelector("summary");
       expect(summary?.querySelector(".text-destructive")).toBeTruthy();
+      expect(summary?.textContent).toContain(testCase.expectedLabel);
       expect(summary?.textContent).not.toContain("Stopped: too long");
       expect(summary?.textContent).not.toContain("didn't work");
-      // Long/failed commands stay truncated on one line in the rail.
+      expect(summary?.textContent).not.toContain("agent_25053d10");
+      // Long/failed commands with detail stay truncated on one line in the rail.
       const detailSpan = summary?.querySelector(".truncate");
-      expect(detailSpan).toBeTruthy();
+      if (testCase.hasDetail) {
+        expect(detailSpan).toBeTruthy();
+      }
       cleanup();
     }
+  });
+
+  it("summarizes shell commands cleanly without workspace boilerplate in ToolLine", () => {
+    const view = render(
+      <ToolPartRenderer
+        part={{
+          type: "tool-computer_run_command",
+          toolCallId: "tc-smart-cmd",
+          state: "input-available",
+          input: {
+            command:
+              "cd /workspace/computers/agent_25053d10-abcd && bun test shared/",
+          },
+        }}
+      />,
+    );
+    const summary = view.container.querySelector("details.tool-line summary");
+    expect(summary?.textContent).toContain("Running tests");
+    expect(summary?.textContent).not.toContain("agent_25053d10");
+    expect(summary?.textContent).not.toContain("Running a command");
   });
 
   it("submits askApproval decision with runId and toolCallId", async () => {

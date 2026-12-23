@@ -94,6 +94,16 @@ test("a tool's activity reads as one short line with its detail", () => {
     tool(`mcp__app${i}__do_thing${i}`, "output-available"),
   );
   expect(summarizeToolRun(many)).toBe("Used 4 tools");
+  expect(
+    summarizeToolRun([
+      tool("computer_run_command", "output-available", {
+        command: "cd /workspace/computers/agent_25053d10 && bun test",
+      }),
+      tool("computer_run_command", "output-available", {
+        command: "cd /workspace/computers/agent_25053d10 && git status",
+      }),
+    ]),
+  ).toBe("Ran tests · Checked git status");
 });
 
 test("the working label follows the newest part of the streaming reply", () => {
@@ -107,6 +117,26 @@ test("the working label follows the newest part of the streaming reply", () => {
       true,
     ),
   ).toContain("Bitcoin price today");
+  expect(
+    deriveLiveWorkingLabel(
+      reply([
+        tool("computer_run_command", "input-available", {
+          command: "cd /workspace/computers/agent_25053d10-1234 && bun test",
+        }),
+      ]),
+      true,
+    ),
+  ).toBe("Running tests");
+  expect(
+    deriveLiveWorkingLabel(
+      reply([
+        tool("computer_run_command", "input-available", {
+          command: "cd /workspace/computers/agent_25053d10-1234 && git status",
+        }),
+      ]),
+      true,
+    ),
+  ).toBe("Checking git status");
   expect(
     deriveLiveWorkingLabel(
       reply([{ type: "reasoning", text: "hmm", state: "streaming" }]),
@@ -177,7 +207,7 @@ test("command calls fold into the regular tool rail and turn only failed/stopped
   expect(lines?.[2]?.getAttribute("data-failed")).toBe("true");
   expect(lines?.[2]?.querySelector("summary .text-destructive")).toBeTruthy();
   expect(lines?.[2]?.querySelector("summary")?.textContent).toContain(
-    "Ran a command",
+    "Ran command",
   );
 });
 

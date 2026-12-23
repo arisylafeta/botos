@@ -1,3 +1,4 @@
+import { summarizeShellCommand } from "@openbot/shared/command-summary";
 import {
   IconChevronDown,
   IconChevronUp,
@@ -196,16 +197,23 @@ function Folded({
 /** A shell command: one calm folded tool line, turning red when it failed or stopped. */
 export function CommandCard({
   command,
+  summary: explicitSummary,
   outcome,
 }: {
   command: string | undefined;
+  summary?: string;
   outcome: CodingOutcome;
 }) {
   const output = outcome.text.replace(/\s+$/, "");
   const failed = outcome.state === "failed" || outcome.state === "stopped";
   const running = outcome.state === "running";
-  const label = running ? "Running a command" : "Ran a command";
-  const detail = command?.replace(/\s+/g, " ").trim() || undefined;
+  const summary = summarizeShellCommand(
+    command ?? "",
+    running,
+    explicitSummary,
+  );
+  const label = summary.label;
+  const detail = summary.detail;
   const hasBody = Boolean(command || output);
 
   return (
