@@ -8,16 +8,10 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { ShimmerBar } from "@/components/liquid";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import {
   type ArtifactSummary,
@@ -41,6 +35,16 @@ export const ARTIFACT_PANEL_DEFAULT_WIDTH = 520;
 export const ARTIFACT_PANEL_MIN_WIDTH = 380;
 export const ARTIFACT_PANEL_MAX_WIDTH = 820;
 export const ARTIFACT_PANEL_WIDTH_STORAGE_KEY = "supabots.artifactPane.width";
+
+/** Maximum number of recently visited artifact tabs kept mounted per channel. */
+export const MAX_KEPT_ALIVE_ARTIFACTS = 6;
+
+/** Touch hold duration (ms) to open the tab inspector popover on mobile/touch devices. */
+export const TAB_LONG_PRESS_MS = 450;
+const TAB_LONG_PRESS_MOVE_PX = 8;
+
+const TAB_INSPECT_HINT =
+  "Double-click or right-click for version, sharing & refresh";
 
 export type ArtifactPaneActiveTab =
   | { kind: "computer" }
@@ -70,6 +74,225 @@ const TAB_INACTIVE_CLASS =
 const QUIET_ICON_BUTTON_CLASS =
   "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40";
 
+const POPOVER_ROW_CLASS =
+  "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-normal text-foreground outline-none transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50";
+
+type KeptAliveEntry = {
+  id: string;
+  lastUsedSeq: number;
+};
+
+type KeptAlivePool = {
+  channelId: string;
+  seq: number;
+  entries: KeptAliveEntry[];
+};
+
+type PerChannelArtifactState = {
+  channelId: string;
+  versionPicks: Record<string, number>;
+  liveVersionBumps: Record<string, number>;
+  reloadCounts: Record<string, number>;
+};
+
+const EMPTY_PER_CHANNEL_STATE = (
+  channelId: string,
+): PerChannelArtifactState => ({
+  channelId,
+  versionPicks: {},
+  liveVersionBumps: {},
+  reloadCounts: {},
+});
+
+/**
+ * Updates the bounded MRU keep-alive pool while preserving stable array/DOM order
+ * so surviving `<iframe>` nodes are never reordered or reloaded by the browser.
+ */
+function touchKeptAlivePool(
+  pool: KeptAlivePool,
+  channelId: string,
+  activeArtifactId: string | null,
+  maxEntries = MAX_KEPT_ALIVE_ARTIFACTS,
+): KeptAlivePool {
+  if (pool.channelId !== channelId) {
+    if (!activeArtifactId) {
+      return { channelId, seq: 0, entries: [] };
+    }
+    return {
+      channelId,
+      seq: 1,
+      entries: [{ id: activeArtifactId, lastUsedSeq: 1 }],
+    };
+  }
+
+  if (!activeArtifactId) {
+    return pool;
+  }
+
+  const existingIndex = pool.entries.findIndex(
+    (entry) => entry.id === activeArtifactId,
+  );
+  if (existingIndex >= 0) {
+    const existing = pool.entries[existingIndex];
+    if (existing && existing.lastUsedSeq === pool.seq) {
+      return pool;
+    }
+    const nextSeq = pool.seq + 1;
+    const nextEntries = pool.entries.map((entry, idx) =>
+      idx === existingIndex ? { ...entry, lastUsedSeq: nextSeq } : entry,
+    );
+    return { channelId, seq: nextSeq, entries: nextEntries };
+  }
+
+  const nextSeq = pool.seq + 1;
+  let remaining = pool.entries;
+  if (remaining.length >= maxEntries) {
+    let lruIndex = 0;
+    for (let i = 1; i < remaining.length; i += 1) {
+      const current = remaining[i];
+      const lru = remaining[lruIndex];
+      if (current && lru && current.lastUsedSeq < lru.lastUsedSeq) {
+        lruIndex = i;
+      }
+    }
+    remaining = remaining.filter((_, idx) => idx !== lruIndex);
+  }
+
+  return {
+    channelId,
+    seq: nextSeq,
+    entries: [...remaining, { id: activeArtifactId, lastUsedSeq: nextSeq }],
+  };
+}
+
+function evictKeptAliveIds(
+  pool: KeptAlivePool,
+  removeIds: ReadonlySet<string>,
+): KeptAlivePool {
+  if (removeIds.size === 0) return pool;
+  const nextEntries = pool.entries.filter((entry) => !removeIds.has(entry.id));
+  if (nextEntries.length === pool.entries.length) return pool;
+  return { ...pool, entries: nextEntries };
+}
+
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
+/**
+ * Individual artifact tab pill with single-click selection and desktop/mobile
+ * inspector triggers (double-click, right-click, and 450ms touch long-press).
+ */
+function ArtifactTabButton({
+  item,
+  selected,
+  inspected,
+  onSelect,
+  onInspect,
+}: {
+  item: ArtifactSummary;
+  selected: boolean;
+  inspected: boolean;
+  onSelect: (artifactId: string) => void;
+  onInspect?: (
+    artifactId: string,
+    anchor: HTMLElement,
+    options?: { viaLongPress?: boolean },
+  ) => void;
+}) {
+  const longPressTimerRef = useRef<number | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pointerStartRef.current = null;
+  }, []);
+
+  useEffect(() => cancelLongPress, [cancelLongPress]);
+
+  return (
+    <button
+      aria-expanded={onInspect && inspected ? true : undefined}
+      aria-haspopup={onInspect ? "dialog" : undefined}
+      aria-selected={selected}
+      className={cn(
+        TAB_BASE_CLASS,
+        "max-w-[11.5rem] select-none [-webkit-touch-callout:none]",
+        selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS,
+      )}
+      onClick={(event) => {
+        if (suppressNextClickRef.current) {
+          suppressNextClickRef.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onSelect(item.id);
+      }}
+      onContextMenu={(event) => {
+        if (!onInspect) return;
+        event.preventDefault();
+        cancelLongPress();
+        onInspect(item.id, event.currentTarget);
+      }}
+      onDoubleClick={(event) => {
+        if (!onInspect) return;
+        cancelLongPress();
+        onInspect(item.id, event.currentTarget);
+      }}
+      onPointerCancel={cancelLongPress}
+      onPointerDown={(event) => {
+        suppressNextClickRef.current = false;
+        if (!onInspect) return;
+        // Desktop mouse uses double-click / right-click; long-press is for touch / pen.
+        if (event.pointerType === "mouse") return;
+        if (event.button !== undefined && event.button !== 0) return;
+
+        const anchor = event.currentTarget;
+        cancelLongPress();
+        pointerStartRef.current = { x: event.clientX, y: event.clientY };
+        longPressTimerRef.current = window.setTimeout(() => {
+          longPressTimerRef.current = null;
+          pointerStartRef.current = null;
+          suppressNextClickRef.current = true;
+          onInspect(item.id, anchor, { viaLongPress: true });
+        }, TAB_LONG_PRESS_MS);
+      }}
+      onPointerLeave={cancelLongPress}
+      onPointerMove={(event) => {
+        const start = pointerStartRef.current;
+        if (!start || longPressTimerRef.current === null) return;
+        const distance = Math.hypot(
+          event.clientX - start.x,
+          event.clientY - start.y,
+        );
+        if (distance > TAB_LONG_PRESS_MOVE_PX) {
+          cancelLongPress();
+        }
+      }}
+      onPointerUp={cancelLongPress}
+      role="tab"
+      title={`${item.title} — ${TAB_INSPECT_HINT}`}
+      type="button"
+    >
+      <ArtifactIcon
+        className="size-[15px] shrink-0"
+        icon={item.icon}
+        kind={item.kind}
+        stroke={1.75}
+      />
+      <span className="truncate">{item.title}</span>
+    </button>
+  );
+}
+
 /**
  * Top tab strip for the unified Artifact Pane:
  * - Always offers the Computer tab (when the channel has a Bot) preserving existing
@@ -84,6 +307,8 @@ export function ArtifactPaneHeader({
   onSelectComputer,
   onSelectArtifact,
   onClose,
+  onInspectArtifact,
+  inspectedArtifactId,
 }: {
   hasComputer: boolean;
   tabs: readonly ArtifactSummary[];
@@ -91,6 +316,12 @@ export function ArtifactPaneHeader({
   onSelectComputer: () => void;
   onSelectArtifact: (artifactId: string) => void;
   onClose: () => void;
+  onInspectArtifact?: (
+    artifactId: string,
+    anchor: HTMLElement,
+    options?: { viaLongPress?: boolean },
+  ) => void;
+  inspectedArtifactId?: string | null;
 }) {
   return (
     <div
@@ -129,27 +360,14 @@ export function ArtifactPaneHeader({
           const selected =
             activeTab.kind === "artifact" && activeTab.artifactId === item.id;
           return (
-            <button
-              aria-selected={selected}
-              className={cn(
-                TAB_BASE_CLASS,
-                "max-w-[11.5rem]",
-                selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS,
-              )}
+            <ArtifactTabButton
+              inspected={inspectedArtifactId === item.id}
+              item={item}
               key={item.id}
-              onClick={() => onSelectArtifact(item.id)}
-              role="tab"
-              title={item.title}
-              type="button"
-            >
-              <ArtifactIcon
-                className="size-[15px] shrink-0"
-                icon={item.icon}
-                kind={item.kind}
-                stroke={1.75}
-              />
-              <span className="truncate">{item.title}</span>
-            </button>
+              onInspect={onInspectArtifact}
+              onSelect={onSelectArtifact}
+              selected={selected}
+            />
           );
         })}
       </div>
@@ -167,8 +385,111 @@ export function ArtifactPaneHeader({
 }
 
 /**
+ * Isolated per-artifact mounted instance kept alive across tab switches.
+ * Preserves B1 cross-tab isolation: each artifact owns its own query,
+ * `useArtifactSync(artifactId)` controller, `frameSession`, and `mountNonce`.
+ */
+function ArtifactTabInstance({
+  artifactId,
+  channelId,
+  isActive,
+  pinnedVersion,
+  reloadKey,
+  sendToChannel,
+  onVersionBump,
+  onMetadataUpdated,
+  onDeleted,
+}: {
+  artifactId: string;
+  channelId: string;
+  isActive: boolean;
+  pinnedVersion?: number;
+  reloadKey: number;
+  sendToChannel?: SendToChannelFn;
+  onVersionBump: (artifactId: string, nextVersion: number) => void;
+  onMetadataUpdated: (artifactId: string, meta: ArtifactSyncMetadata) => void;
+  onDeleted: (artifactId: string) => void;
+}) {
+  const artifactQuery = useQuery(
+    artifactDetailQueryOptions(artifactId, pinnedVersion),
+  );
+  const snapshot = artifactQuery.data;
+
+  const handleVersionBump = useCallback(
+    (nextVersion: number) => {
+      onVersionBump(artifactId, nextVersion);
+    },
+    [artifactId, onVersionBump],
+  );
+
+  const handleMetadataUpdated = useCallback(
+    (meta: ArtifactSyncMetadata) => {
+      onMetadataUpdated(artifactId, meta);
+    },
+    [artifactId, onMetadataUpdated],
+  );
+
+  const handleDeleted = useCallback(() => {
+    onDeleted(artifactId);
+  }, [artifactId, onDeleted]);
+
+  return (
+    <div
+      aria-hidden={!isActive}
+      className={isActive ? "flex h-full min-h-0 flex-1 flex-col" : "hidden"}
+      data-artifact-instance={artifactId}
+      data-slot="artifact-tab-instance"
+    >
+      {artifactQuery.isPending && !snapshot ? (
+        <div className="flex flex-1 flex-col gap-3 p-5">
+          <ShimmerBar h={18} round w="40%" />
+          <ShimmerBar h={180} round w="100%" />
+        </div>
+      ) : artifactQuery.isError && !snapshot ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+          <p className="text-muted-foreground text-sm">
+            {artifactQuery.error instanceof Error
+              ? artifactQuery.error.message
+              : "Couldn't load this artifact."}
+          </p>
+        </div>
+      ) : snapshot && snapshot.kind === "widget" ? (
+        <ArtifactWidgetFrame
+          artifactId={snapshot.id}
+          channelId={channelId || undefined}
+          key={snapshot.id}
+          onDeleted={handleDeleted}
+          onMetadataUpdated={handleMetadataUpdated}
+          onVersionBump={handleVersionBump}
+          pinnedVersion={pinnedVersion}
+          reloadKey={reloadKey}
+          sendToChannel={sendToChannel}
+          snapshot={snapshot}
+          title={snapshot.title}
+        />
+      ) : snapshot ? (
+        <div
+          className="min-h-0 flex-1 overflow-y-auto bg-background p-4"
+          data-slot="artifact-source-preview"
+        >
+          <pre className="whitespace-pre-wrap break-words font-mono text-foreground/90 text-xs leading-relaxed">
+            {snapshot.sourceText}
+          </pre>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Unified tabbed Artifact Pane hosting both the native Computer/Browser view and
  * persistent workspace Artifacts (hardened sandboxed HTML Widgets, plus Doc/Sheet previews).
+ *
+ * - Single sleek top tab strip; per-tab controls (Version, Visibility, Refresh, Pin/Unpin)
+ *   live in a Liquid Glass Tab Inspector Popover opened via double-click, right-click,
+ *   or touch long-press.
+ * - Recently opened artifacts stay mounted in isolated `<ArtifactTabInstance>` containers
+ *   (bounded MRU per channel) so switching tabs is instant with zero iframe reloads.
  */
 export function ArtifactPane({
   channelId,
@@ -187,70 +508,206 @@ export function ArtifactPane({
   const activeArtifactId =
     activeTab.kind === "artifact" ? activeTab.artifactId : null;
 
-  // Per-artifact pinned historical version selection (`undefined` = follow latest),
-  // live bumped version override, and reload counter — all keyed to `activeArtifactId`
-  // so switching tabs resets cleanly without an extra effect.
-  const [versionPick, setVersionPick] = useState<{
-    artifactId: string;
-    version: number;
-  } | null>(null);
-  const [liveVersionBump, setLiveVersionBump] = useState<{
-    artifactId: string;
-    version: number;
-  } | null>(null);
-  const [reloadState, setReloadState] = useState<{
-    artifactId: string;
-    count: number;
-  }>({ artifactId: "", count: 0 });
-
-  const selectedVersion =
-    activeArtifactId && versionPick?.artifactId === activeArtifactId
-      ? versionPick.version
-      : undefined;
-  const liveLatestVersion =
-    activeArtifactId && liveVersionBump?.artifactId === activeArtifactId
-      ? liveVersionBump.version
-      : undefined;
-  const reloadKey =
-    activeArtifactId && reloadState.artifactId === activeArtifactId
-      ? reloadState.count
-      : 0;
-
-  const artifactQuery = useQuery({
-    ...artifactDetailQueryOptions(activeArtifactId ?? "", selectedVersion),
-    enabled: Boolean(activeArtifactId),
-  });
-
-  const snapshot = artifactQuery.data;
-  const latestVersion = Math.max(
-    snapshot?.latestVersion ?? 1,
-    liveLatestVersion ?? 1,
+  // Per-channel keep-alive pool and per-artifact controls state (resets cleanly on channelId change).
+  const [keptAlivePool, setKeptAlivePool] = useState<KeptAlivePool>(() =>
+    touchKeptAlivePool(
+      { channelId, seq: 0, entries: [] },
+      channelId,
+      activeArtifactId,
+    ),
   );
-  const displayedVersion = selectedVersion ?? latestVersion;
+  const [perChannelState, setPerChannelState] =
+    useState<PerChannelArtifactState>(() => EMPTY_PER_CHANNEL_STATE(channelId));
+  const [inspectorState, setInspectorState] = useState<{
+    channelId: string;
+    artifactId: string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const [evictedActive, setEvictedActive] = useState<{
+    channelId: string;
+    artifactId: string;
+  } | null>(null);
 
-  const isPinned = useMemo(
+  const effectivePerChannel =
+    perChannelState.channelId === channelId
+      ? perChannelState
+      : EMPTY_PER_CHANNEL_STATE(channelId);
+
+  const isActiveEvicted =
+    evictedActive !== null &&
+    evictedActive.channelId === channelId &&
+    evictedActive.artifactId === activeArtifactId;
+
+  const poolActiveArtifactId = isActiveEvicted ? null : activeArtifactId;
+
+  const syncedPool = useMemo(
+    () => touchKeptAlivePool(keptAlivePool, channelId, poolActiveArtifactId),
+    [keptAlivePool, channelId, poolActiveArtifactId],
+  );
+
+  useEffect(() => {
+    if (syncedPool !== keptAlivePool) {
+      setKeptAlivePool(syncedPool);
+    }
+  }, [syncedPool, keptAlivePool]);
+
+  useEffect(() => {
+    if (
+      evictedActive &&
+      (evictedActive.channelId !== channelId ||
+        evictedActive.artifactId !== activeArtifactId)
+    ) {
+      setEvictedActive(null);
+    }
+  }, [evictedActive, channelId, activeArtifactId]);
+
+  const evictArtifact = useCallback(
+    (targetArtifactId: string) => {
+      if (targetArtifactId === activeArtifactId) {
+        setEvictedActive({ channelId, artifactId: targetArtifactId });
+      }
+      setKeptAlivePool((prev) =>
+        evictKeptAliveIds(prev, new Set([targetArtifactId])),
+      );
+      setPerChannelState((prev) => {
+        if (prev.channelId !== channelId) {
+          return EMPTY_PER_CHANNEL_STATE(channelId);
+        }
+        return {
+          channelId,
+          versionPicks: omitKey(prev.versionPicks, targetArtifactId),
+          liveVersionBumps: omitKey(prev.liveVersionBumps, targetArtifactId),
+          reloadCounts: omitKey(prev.reloadCounts, targetArtifactId),
+        };
+      });
+      setInspectorState((prev) =>
+        prev?.artifactId === targetArtifactId ? null : prev,
+      );
+    },
+    [activeArtifactId, channelId],
+  );
+
+  // Evict artifacts that were previously pinned in this channel and got unpinned remotely.
+  const prevPinnedRef = useRef<{ channelId: string; ids: Set<string> }>({
+    channelId,
+    ids: new Set(pinnedArtifacts.map((item) => item.id)),
+  });
+  useEffect(() => {
+    const currentPinnedIds = new Set(pinnedArtifacts.map((item) => item.id));
+    if (prevPinnedRef.current.channelId === channelId) {
+      const removed = new Set<string>();
+      for (const prevId of prevPinnedRef.current.ids) {
+        if (!currentPinnedIds.has(prevId) && prevId !== activeArtifactId) {
+          removed.add(prevId);
+        }
+      }
+      if (removed.size > 0) {
+        setKeptAlivePool((prev) => evictKeptAliveIds(prev, removed));
+        setInspectorState((prev) =>
+          prev && removed.has(prev.artifactId) ? null : prev,
+        );
+      }
+    }
+    prevPinnedRef.current = { channelId, ids: currentPinnedIds };
+  }, [channelId, pinnedArtifacts, activeArtifactId]);
+
+  const isActivePinned = useMemo(
     () =>
       activeArtifactId !== null &&
       pinnedArtifacts.some((item) => item.id === activeArtifactId),
     [activeArtifactId, pinnedArtifacts],
   );
 
-  // Include the currently open artifact in the tab strip even if it is not pinned.
-  const tabs = useMemo(() => {
-    if (!activeArtifactId || isPinned) return pinnedArtifacts;
-    if (!snapshot || snapshot.id !== activeArtifactId) return pinnedArtifacts;
-    return [...pinnedArtifacts, snapshot];
-  }, [activeArtifactId, isPinned, pinnedArtifacts, snapshot]);
+  // Hydrate an active unpinned artifact's summary so it still appears in the tab strip.
+  // TanStack Query deduplicates this with the matching query inside `<ArtifactTabInstance>`.
+  const activeSelectedVersion = activeArtifactId
+    ? effectivePerChannel.versionPicks[activeArtifactId]
+    : undefined;
+  const activeUnpinnedQuery = useQuery({
+    ...artifactDetailQueryOptions(
+      activeArtifactId ?? "",
+      activeSelectedVersion,
+    ),
+    enabled: Boolean(activeArtifactId && !isActivePinned),
+  });
 
-  const isOwner = Boolean(
-    currentUser?.id && snapshot && snapshot.ownerUserId === currentUser.id,
+  const tabs = useMemo(() => {
+    if (!activeArtifactId || isActivePinned) return pinnedArtifacts;
+    const unpinnedSnapshot = activeUnpinnedQuery.data;
+    if (!unpinnedSnapshot || unpinnedSnapshot.id !== activeArtifactId) {
+      return pinnedArtifacts;
+    }
+    return [...pinnedArtifacts, unpinnedSnapshot];
+  }, [
+    activeArtifactId,
+    isActivePinned,
+    pinnedArtifacts,
+    activeUnpinnedQuery.data,
+  ]);
+
+  const activeInspector =
+    inspectorState?.channelId === channelId ? inspectorState : null;
+  const inspectedArtifact = useMemo(() => {
+    if (!activeInspector) return null;
+    return tabs.find((item) => item.id === activeInspector.artifactId) ?? null;
+  }, [activeInspector, tabs]);
+
+  const inspectedArtifactId = inspectedArtifact?.id ?? null;
+  const inspectedSelectedVersion = inspectedArtifactId
+    ? effectivePerChannel.versionPicks[inspectedArtifactId]
+    : undefined;
+
+  // Read fresh detail metadata for the inspected tab (deduplicated with mounted instance).
+  const inspectedDetailQuery = useQuery({
+    ...artifactDetailQueryOptions(
+      inspectedArtifactId ?? "",
+      inspectedSelectedVersion,
+    ),
+    enabled: Boolean(inspectedArtifactId),
+  });
+
+  const inspectedLatestVersion = inspectedArtifactId
+    ? Math.max(
+        inspectedArtifact?.latestVersion ?? 1,
+        inspectedDetailQuery.data?.latestVersion ?? 1,
+        effectivePerChannel.liveVersionBumps[inspectedArtifactId] ?? 1,
+      )
+    : 1;
+  const inspectedDisplayedVersion =
+    inspectedSelectedVersion ?? inspectedLatestVersion;
+
+  const inspectedVisibility: ArtifactVisibility =
+    inspectedDetailQuery.data?.visibility ??
+    inspectedArtifact?.visibility ??
+    "private";
+  const inspectedOwnerId =
+    inspectedDetailQuery.data?.ownerUserId ??
+    inspectedArtifact?.ownerUserId ??
+    null;
+  const isInspectedOwner = Boolean(
+    currentUser?.id && inspectedOwnerId && inspectedOwnerId === currentUser.id,
+  );
+  const isInspectedPinned = Boolean(
+    inspectedArtifactId &&
+      pinnedArtifacts.some((item) => item.id === inspectedArtifactId),
   );
 
+  const inspectedVersionOptions = useMemo(() => {
+    const list: number[] = [];
+    for (let v = inspectedLatestVersion; v >= 1; v -= 1) {
+      list.push(v);
+    }
+    return list;
+  }, [inspectedLatestVersion]);
+
   const visibilityMutation = useMutation({
-    mutationFn: (next: ArtifactVisibility) => {
-      if (!activeArtifactId) throw new Error("No active artifact.");
-      return updateArtifactMetadata(activeArtifactId, { visibility: next });
-    },
+    mutationFn: ({
+      artifactId,
+      visibility,
+    }: {
+      artifactId: string;
+      visibility: ArtifactVisibility;
+    }) => updateArtifactMetadata(artifactId, { visibility }),
     onSuccess: (updated) => {
       if (channelId) {
         void queryClient.invalidateQueries({
@@ -280,26 +737,27 @@ export function ArtifactPane({
   });
 
   const unpinMutation = useMutation({
-    mutationFn: () => {
-      if (!activeArtifactId) throw new Error("No active artifact.");
-      return unpinArtifact(activeArtifactId, channelId);
-    },
-    onSuccess: () => {
-      const remaining = pinnedArtifacts.filter(
-        (item) => item.id !== activeArtifactId,
-      );
+    mutationFn: (targetArtifactId: string) =>
+      unpinArtifact(targetArtifactId, channelId),
+    onSuccess: (_result, targetArtifactId) => {
+      evictArtifact(targetArtifactId);
       if (channelId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.channelPins(channelId),
         });
       }
-      const fallback = remaining[0];
-      if (fallback) {
-        onSelectArtifact(fallback.id);
-      } else if (agentId) {
-        onSelectComputer();
-      } else {
-        onClose();
+      if (targetArtifactId === activeArtifactId) {
+        const remaining = pinnedArtifacts.filter(
+          (item) => item.id !== targetArtifactId,
+        );
+        const fallback = remaining[0];
+        if (fallback) {
+          onSelectArtifact(fallback.id);
+        } else if (agentId) {
+          onSelectComputer();
+        } else {
+          onClose();
+        }
       }
     },
     onError: (err) => {
@@ -312,10 +770,8 @@ export function ArtifactPane({
   });
 
   const pinMutation = useMutation({
-    mutationFn: () => {
-      if (!activeArtifactId) throw new Error("No active artifact.");
-      return pinArtifact(activeArtifactId, channelId, pinnedArtifacts.length);
-    },
+    mutationFn: (targetArtifactId: string) =>
+      pinArtifact(targetArtifactId, channelId, pinnedArtifacts.length),
     onSuccess: () => {
       if (channelId) {
         void queryClient.invalidateQueries({
@@ -334,73 +790,135 @@ export function ArtifactPane({
   });
 
   const handleVersionBump = useCallback(
-    (nextVersion: number) => {
-      if (!activeArtifactId) return;
-      setLiveVersionBump((prev) =>
-        prev &&
-        prev.artifactId === activeArtifactId &&
-        prev.version >= nextVersion
-          ? prev
-          : { artifactId: activeArtifactId, version: nextVersion },
-      );
+    (artifactId: string, nextVersion: number) => {
+      setPerChannelState((prev) => {
+        const base =
+          prev.channelId === channelId
+            ? prev
+            : EMPTY_PER_CHANNEL_STATE(channelId);
+        const current = base.liveVersionBumps[artifactId] ?? 1;
+        if (current >= nextVersion) return base;
+        return {
+          ...base,
+          liveVersionBumps: {
+            ...base.liveVersionBumps,
+            [artifactId]: nextVersion,
+          },
+        };
+      });
       if (channelId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.channelPins(channelId),
         });
       }
       void queryClient.invalidateQueries({
-        queryKey: artifactKeys.detail(activeArtifactId),
+        queryKey: artifactKeys.detail(artifactId),
       });
     },
-    [activeArtifactId, channelId, queryClient],
+    [channelId, queryClient],
   );
 
   const handleMetadataUpdated = useCallback(
-    (_meta: ArtifactSyncMetadata) => {
+    (artifactId: string, _meta: ArtifactSyncMetadata) => {
       if (channelId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.channelPins(channelId),
         });
       }
-      if (activeArtifactId) {
-        void queryClient.invalidateQueries({
-          queryKey: artifactKeys.detail(activeArtifactId),
-        });
-      }
+      void queryClient.invalidateQueries({
+        queryKey: artifactKeys.detail(artifactId),
+      });
     },
-    [activeArtifactId, channelId, queryClient],
+    [channelId, queryClient],
   );
 
-  const handleDeleted = useCallback(() => {
-    if (channelId) {
-      void queryClient.invalidateQueries({
-        queryKey: artifactKeys.channelPins(channelId),
-      });
-    }
-    if (agentId) {
-      onSelectComputer();
-    } else {
-      onClose();
-    }
-  }, [agentId, channelId, onClose, onSelectComputer, queryClient]);
+  const handleDeleted = useCallback(
+    (deletedArtifactId: string) => {
+      evictArtifact(deletedArtifactId);
+      if (channelId) {
+        void queryClient.invalidateQueries({
+          queryKey: artifactKeys.channelPins(channelId),
+        });
+      }
+      if (deletedArtifactId === activeArtifactId) {
+        const remaining = pinnedArtifacts.filter(
+          (item) => item.id !== deletedArtifactId,
+        );
+        const fallback = remaining[0];
+        if (fallback) {
+          onSelectArtifact(fallback.id);
+        } else if (agentId) {
+          onSelectComputer();
+        } else {
+          onClose();
+        }
+      }
+    },
+    [
+      activeArtifactId,
+      agentId,
+      channelId,
+      evictArtifact,
+      onClose,
+      onSelectArtifact,
+      onSelectComputer,
+      pinnedArtifacts,
+      queryClient,
+    ],
+  );
 
-  const versionOptions = useMemo(() => {
-    const list: number[] = [];
-    for (let v = latestVersion; v >= 1; v -= 1) {
-      list.push(v);
-    }
-    return list;
-  }, [latestVersion]);
+  const ignoreLongPressDismissRef = useRef<{
+    anchor: HTMLElement;
+    expiresAt: number;
+  } | null>(null);
 
-  const handleRefresh = () => {
-    if (!activeArtifactId) return;
-    setReloadState((prev) => ({
-      artifactId: activeArtifactId,
-      count: prev.artifactId === activeArtifactId ? prev.count + 1 : 1,
-    }));
-    void queryClient.invalidateQueries({
-      queryKey: artifactKeys.detail(activeArtifactId, selectedVersion),
+  const handleInspectArtifact = useCallback(
+    (
+      artifactId: string,
+      anchor: HTMLElement,
+      options?: { viaLongPress?: boolean },
+    ) => {
+      ignoreLongPressDismissRef.current = options?.viaLongPress
+        ? { anchor, expiresAt: Date.now() + 800 }
+        : null;
+      setInspectorState({ channelId, artifactId, anchor });
+    },
+    [channelId],
+  );
+
+  const handleSelectVersion = (artifactId: string, version: number) => {
+    setPerChannelState((prev) => {
+      const base =
+        prev.channelId === channelId
+          ? prev
+          : EMPTY_PER_CHANNEL_STATE(channelId);
+      const nextPicks =
+        version === inspectedLatestVersion
+          ? omitKey(base.versionPicks, artifactId)
+          : { ...base.versionPicks, [artifactId]: version };
+      return { ...base, versionPicks: nextPicks };
     });
+  };
+
+  const handleRefreshArtifact = (artifactId: string) => {
+    const selectedVersion = effectivePerChannel.versionPicks[artifactId];
+    setPerChannelState((prev) => {
+      const base =
+        prev.channelId === channelId
+          ? prev
+          : EMPTY_PER_CHANNEL_STATE(channelId);
+      return {
+        ...base,
+        reloadCounts: {
+          ...base.reloadCounts,
+          [artifactId]: (base.reloadCounts[artifactId] ?? 0) + 1,
+        },
+      };
+    });
+    void queryClient.invalidateQueries({
+      queryKey: artifactKeys.detail(artifactId, selectedVersion),
+    });
+    setInspectorState(null);
   };
 
   return (
@@ -411,11 +929,224 @@ export function ArtifactPane({
       <ArtifactPaneHeader
         activeTab={activeTab}
         hasComputer={Boolean(agentId)}
+        inspectedArtifactId={inspectedArtifactId}
         onClose={onClose}
+        onInspectArtifact={handleInspectArtifact}
         onSelectArtifact={onSelectArtifact}
         onSelectComputer={onSelectComputer}
         tabs={tabs}
       />
+
+      <Popover
+        onOpenChange={(open, eventDetails) => {
+          if (!open) {
+            const pendingLongPress = ignoreLongPressDismissRef.current;
+            if (
+              pendingLongPress &&
+              eventDetails.reason === "outside-press" &&
+              Date.now() <= pendingLongPress.expiresAt
+            ) {
+              const target = eventDetails.event?.target;
+              if (
+                target instanceof Node &&
+                pendingLongPress.anchor.contains(target)
+              ) {
+                ignoreLongPressDismissRef.current = null;
+                return;
+              }
+            }
+            ignoreLongPressDismissRef.current = null;
+            setInspectorState(null);
+          }
+        }}
+        open={Boolean(inspectedArtifact)}
+      >
+        {inspectedArtifact ? (
+          <PopoverContent
+            align="start"
+            anchor={activeInspector?.anchor ?? null}
+            className="w-56 gap-1.5 p-2"
+            data-slot="artifact-tab-inspector"
+            side="bottom"
+            sideOffset={6}
+          >
+            <PopoverTitle className="flex items-center justify-between gap-2 px-2 pt-0.5 font-medium text-muted-foreground text-xs">
+              <span className="truncate">{inspectedArtifact.title}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground/75 tabular-nums">
+                v{inspectedDisplayedVersion}
+              </span>
+            </PopoverTitle>
+
+            {/* Version picker */}
+            <fieldset className="flex flex-col gap-1 border-0 px-1 py-0.5">
+              <legend className="px-1 font-medium text-[11px] text-muted-foreground/75">
+                Version
+              </legend>
+              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto px-0.5">
+                {inspectedVersionOptions.map((ver) => {
+                  const isCurrent = ver === inspectedDisplayedVersion;
+                  const isLatest = ver === inspectedLatestVersion;
+                  return (
+                    <button
+                      aria-pressed={isCurrent}
+                      className={cn(
+                        "inline-flex h-6 cursor-pointer items-center rounded-full px-2 text-xs tabular-nums outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+                        isCurrent
+                          ? "bg-foreground/[0.11] font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground",
+                      )}
+                      key={ver}
+                      onClick={() =>
+                        handleSelectVersion(inspectedArtifact.id, ver)
+                      }
+                      type="button"
+                    >
+                      v{ver}
+                      {isLatest ? " · Latest" : ""}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="mx-1 my-0.5 h-px bg-foreground/[0.08]" />
+
+            {/* Visibility control (owner-only toggle, read-only badge for viewers) */}
+            {isInspectedOwner ? (
+              <button
+                aria-label={
+                  inspectedVisibility === "workspace"
+                    ? "Visibility: Workspace. Click to make private."
+                    : "Visibility: Private. Click to share with workspace."
+                }
+                className={POPOVER_ROW_CLASS}
+                disabled={visibilityMutation.isPending}
+                onClick={() =>
+                  visibilityMutation.mutate({
+                    artifactId: inspectedArtifact.id,
+                    visibility:
+                      inspectedVisibility === "workspace"
+                        ? "private"
+                        : "workspace",
+                  })
+                }
+                type="button"
+              >
+                {inspectedVisibility === "workspace" ? (
+                  <>
+                    <IconUsers
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                      stroke={1.75}
+                    />
+                    <span className="flex-1 truncate">Workspace</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Shared
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <IconLock
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                      stroke={1.75}
+                    />
+                    <span className="flex-1 truncate">Private</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Only you
+                    </span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <div
+                className="flex min-h-8 items-center gap-2 rounded-[8px] px-2 py-1.5 text-[13px] text-muted-foreground"
+                data-slot="artifact-visibility-readonly"
+              >
+                {inspectedVisibility === "workspace" ? (
+                  <>
+                    <IconUsers
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                      stroke={1.75}
+                    />
+                    <span className="flex-1 truncate">Workspace</span>
+                  </>
+                ) : (
+                  <>
+                    <IconLock
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                      stroke={1.75}
+                    />
+                    <span className="flex-1 truncate">Private</span>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Refresh widget */}
+            <button
+              className={POPOVER_ROW_CLASS}
+              onClick={() => handleRefreshArtifact(inspectedArtifact.id)}
+              type="button"
+            >
+              <IconRefresh
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+                stroke={1.75}
+              />
+              <span>
+                {inspectedArtifact.kind === "widget"
+                  ? "Refresh widget"
+                  : "Refresh artifact"}
+              </span>
+            </button>
+
+            {/* Pin / Unpin tab */}
+            {channelId ? (
+              isInspectedPinned ? (
+                <button
+                  className={cn(
+                    POPOVER_ROW_CLASS,
+                    "text-destructive hover:bg-destructive/10 active:bg-destructive/15",
+                  )}
+                  disabled={unpinMutation.isPending}
+                  onClick={() => {
+                    unpinMutation.mutate(inspectedArtifact.id);
+                    setInspectorState(null);
+                  }}
+                  type="button"
+                >
+                  <IconPinnedOff
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span>Unpin tab</span>
+                </button>
+              ) : (
+                <button
+                  className={POPOVER_ROW_CLASS}
+                  disabled={pinMutation.isPending}
+                  onClick={() => {
+                    pinMutation.mutate(inspectedArtifact.id);
+                    setInspectorState(null);
+                  }}
+                  type="button"
+                >
+                  <IconPin
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground"
+                    stroke={1.75}
+                  />
+                  <span>Pin to channel</span>
+                </button>
+              )
+            ) : null}
+          </PopoverContent>
+        ) : null}
+      </Popover>
 
       {activeTab.kind === "computer" ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -423,208 +1154,22 @@ export function ArtifactPane({
             <ComputerViewPanel agentId={agentId} name={channelName} />
           ) : null}
         </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Artifact Controls Bar */}
-          <div
-            className="flex h-10 shrink-0 items-center justify-between gap-2 border-sidebar-border/50 border-b px-2.5"
-            data-slot="artifact-pane-controls"
-          >
-            <div className="flex min-w-0 items-center gap-1">
-              <Select
-                onValueChange={(value) => {
-                  if (!value || !activeArtifactId) return;
-                  const parsed = Number.parseInt(value, 10);
-                  if (!Number.isInteger(parsed) || parsed < 1) return;
-                  setVersionPick(
-                    parsed === latestVersion
-                      ? null
-                      : { artifactId: activeArtifactId, version: parsed },
-                  );
-                }}
-                value={String(displayedVersion)}
-              >
-                <SelectTrigger
-                  aria-label="Artifact version"
-                  className="h-7 gap-1 px-2 text-xs tabular-nums"
-                  size="sm"
-                  variant="ghost"
-                >
-                  <SelectValue>
-                    <span className="tabular-nums">v{displayedVersion}</span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {versionOptions.map((ver) => (
-                    <SelectItem
-                      className="tabular-nums"
-                      key={ver}
-                      value={String(ver)}
-                    >
-                      v{ver}
-                      {ver === latestVersion ? " (Latest)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+      ) : null}
 
-              {snapshot ? (
-                isOwner ? (
-                  <button
-                    aria-label={
-                      snapshot.visibility === "workspace"
-                        ? "Visibility: Workspace. Click to make private."
-                        : "Visibility: Private. Click to share with workspace."
-                    }
-                    className={cn(
-                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 font-medium text-xs outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50",
-                      snapshot.visibility === "workspace"
-                        ? "text-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                    disabled={visibilityMutation.isPending}
-                    onClick={() =>
-                      visibilityMutation.mutate(
-                        snapshot.visibility === "workspace"
-                          ? "private"
-                          : "workspace",
-                      )
-                    }
-                    type="button"
-                  >
-                    {snapshot.visibility === "workspace" ? (
-                      <>
-                        <IconUsers
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                        <span>Workspace</span>
-                      </>
-                    ) : (
-                      <>
-                        <IconLock
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                        <span>Private</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <span className="inline-flex h-7 items-center gap-1.5 rounded-full px-2 font-medium text-muted-foreground text-xs">
-                    {snapshot.visibility === "workspace" ? (
-                      <>
-                        <IconUsers
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                        <span>Workspace</span>
-                      </>
-                    ) : (
-                      <>
-                        <IconLock
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                        <span>Private</span>
-                      </>
-                    )}
-                  </span>
-                )
-              ) : null}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-0.5">
-              <button
-                aria-label="Reload artifact"
-                className={QUIET_ICON_BUTTON_CLASS}
-                onClick={handleRefresh}
-                type="button"
-              >
-                <IconRefresh
-                  aria-hidden="true"
-                  className="size-[15px]"
-                  stroke={1.75}
-                />
-              </button>
-              {channelId ? (
-                isPinned ? (
-                  <button
-                    aria-label="Unpin tab"
-                    className={QUIET_ICON_BUTTON_CLASS}
-                    disabled={unpinMutation.isPending}
-                    onClick={() => unpinMutation.mutate()}
-                    type="button"
-                  >
-                    <IconPinnedOff
-                      aria-hidden="true"
-                      className="size-[15px]"
-                      stroke={1.75}
-                    />
-                  </button>
-                ) : (
-                  <button
-                    aria-label="Pin tab to channel"
-                    className={QUIET_ICON_BUTTON_CLASS}
-                    disabled={pinMutation.isPending}
-                    onClick={() => pinMutation.mutate()}
-                    type="button"
-                  >
-                    <IconPin
-                      aria-hidden="true"
-                      className="size-[15px]"
-                      stroke={1.75}
-                    />
-                  </button>
-                )
-              ) : null}
-            </div>
-          </div>
-
-          {/* Artifact Content Area */}
-          {artifactQuery.isPending && !snapshot ? (
-            <div className="flex flex-1 flex-col gap-3 p-5">
-              <ShimmerBar h={18} round w="40%" />
-              <ShimmerBar h={180} round w="100%" />
-            </div>
-          ) : artifactQuery.isError && !snapshot ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-              <p className="text-muted-foreground text-sm">
-                {artifactQuery.error instanceof Error
-                  ? artifactQuery.error.message
-                  : "Couldn't load this artifact."}
-              </p>
-            </div>
-          ) : snapshot && snapshot.kind === "widget" ? (
-            <ArtifactWidgetFrame
-              artifactId={snapshot.id}
-              channelId={channelId || undefined}
-              key={snapshot.id}
-              onDeleted={handleDeleted}
-              onMetadataUpdated={handleMetadataUpdated}
-              onVersionBump={handleVersionBump}
-              pinnedVersion={selectedVersion}
-              reloadKey={reloadKey}
-              sendToChannel={sendToChannel}
-              snapshot={snapshot}
-              title={snapshot.title}
-            />
-          ) : snapshot ? (
-            <div
-              className="min-h-0 flex-1 overflow-y-auto bg-background p-4"
-              data-slot="artifact-source-preview"
-            >
-              <pre className="whitespace-pre-wrap break-words font-mono text-foreground/90 text-xs leading-relaxed">
-                {snapshot.sourceText}
-              </pre>
-            </div>
-          ) : null}
-        </div>
-      )}
+      {syncedPool.entries.map((entry) => (
+        <ArtifactTabInstance
+          artifactId={entry.id}
+          channelId={channelId}
+          isActive={activeArtifactId === entry.id}
+          key={entry.id}
+          onDeleted={handleDeleted}
+          onMetadataUpdated={handleMetadataUpdated}
+          onVersionBump={handleVersionBump}
+          pinnedVersion={effectivePerChannel.versionPicks[entry.id]}
+          reloadKey={effectivePerChannel.reloadCounts[entry.id] ?? 0}
+          sendToChannel={sendToChannel}
+        />
+      ))}
     </div>
   );
 }

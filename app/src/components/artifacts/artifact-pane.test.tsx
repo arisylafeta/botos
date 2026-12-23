@@ -1,0 +1,676 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
+import { useState } from "react";
+import type {
+  ArtifactSnapshot,
+  ArtifactSummary,
+  ArtifactVisibility,
+} from "@/lib/artifacts";
+import {
+  ArtifactPane,
+  type ArtifactPaneActiveTab,
+  MAX_KEPT_ALIVE_ARTIFACTS,
+  TAB_LONG_PRESS_MS,
+} from "./artifact-pane";
+
+const CHANNEL_1 = "chan_pane_1";
+const CHANNEL_2 = "chan_pane_2";
+const OWNER_ID = "user_owner_1";
+const VIEWER_ID = "user_viewer_2";
+
+function makeSummary(
+  overrides: Partial<ArtifactSummary> & { id: string; title: string },
+): ArtifactSummary {
+  return {
+    organizationId: "default",
+    ownerUserId: OWNER_ID,
+    originChannelId: CHANNEL_1,
+    originBotId: null,
+    kind: "widget",
+    icon: "chart-line",
+    visibility: "private",
+    latestVersion: 1,
+    stateRevision: 0,
+    errorCount: 0,
+    archivedAt: null,
+    createdAt: "2026-12-23T00:00:00.000Z",
+    updatedAt: "2026-12-23T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeSnapshot(
+  summary: ArtifactSummary,
+  version = summary.latestVersion,
+): ArtifactSnapshot {
+  return {
+    ...summary,
+    version,
+    sourceText: `<!doctype html><html><body><h1>${summary.title} v${version}</h1></body></html>`,
+    state: {},
+    errors: [],
+    collections: [],
+  };
+}
+
+class StubEventSource {
+  readonly readyState = 1;
+  onopen: ((ev: Event) => unknown) | null = null;
+  onmessage: ((ev: MessageEvent) => unknown) | null = null;
+  onerror: ((ev: Event) => unknown) | null = null;
+  close() {}
+}
+
+let originalFetch: typeof globalThis.fetch;
+let originalEventSource: typeof globalThis.EventSource | undefined;
+
+beforeAll(() => {
+  GlobalRegistrator.register();
+  originalFetch = globalThis.fetch;
+  originalEventSource = globalThis.EventSource;
+  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  if (typeof globalThis.ResizeObserver === "undefined") {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  }
+});
+
+afterAll(() => {
+  globalThis.fetch = originalFetch;
+  if (originalEventSource) {
+    globalThis.EventSource = originalEventSource;
+  }
+  GlobalRegistrator.unregister();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+type MockApiState = {
+  mintCalls: Array<{ artifactId: string; version?: number }>;
+  patchCalls: Array<{ artifactId: string; visibility?: ArtifactVisibility }>;
+  unpinCalls: Array<{ artifactId: string; channelId: string }>;
+};
+
+function installMockApi(options: {
+  artifacts: ArtifactSummary[];
+  currentUserId?: string;
+}): MockApiState {
+  const byId = new Map(options.artifacts.map((item) => [item.id, { ...item }]));
+  const state: MockApiState = {
+    mintCalls: [],
+    patchCalls: [],
+    unpinCalls: [],
+  };
+  let nonceSeq = 0;
+
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const rawUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+    const url = new URL(rawUrl, "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+
+    if (url.pathname === "/api/v2/organizations/default/people/me") {
+      return jsonResponse({
+        person: {
+          id: options.currentUserId ?? OWNER_ID,
+          name: "Ari",
+          email: "ari@example.com",
+          role: "admin",
+        },
+        openbotVersion: "v1.1.0",
+      });
+    }
+
+    const frameMatch = url.pathname.match(
+      /^\/api\/artifacts\/([^/]+)\/frame-url$/,
+    );
+    if (frameMatch && method === "POST") {
+      const artifactId = decodeURIComponent(frameMatch[1]!);
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as { version?: number })
+        : {};
+      const item = byId.get(artifactId);
+      const version = body.version ?? item?.latestVersion ?? 1;
+      nonceSeq += 1;
+      const nonce = `nonce_${artifactId}_${nonceSeq}`;
+      state.mintCalls.push({ artifactId, version });
+      return jsonResponse({
+        url: `/api/artifacts/${artifactId}/frame/${version}?sig=test&exp=9999999999&ch=${nonce}`,
+        nonce,
+        expiresAt: "2099-01-01T00:00:00.000Z",
+        version,
+      });
+    }
+
+    const unpinMatch = url.pathname.match(
+      /^\/api\/artifacts\/([^/]+)\/pin\/([^/]+)$/,
+    );
+    if (unpinMatch && method === "DELETE") {
+      const artifactId = decodeURIComponent(unpinMatch[1]!);
+      const channelId = decodeURIComponent(unpinMatch[2]!);
+      state.unpinCalls.push({ artifactId, channelId });
+      return jsonResponse({ channelId, artifactId, unpinned: true });
+    }
+
+    const detailMatch = url.pathname.match(/^\/api\/artifacts\/([^/]+)$/);
+    if (detailMatch && method === "GET") {
+      const artifactId = decodeURIComponent(detailMatch[1]!);
+      const item = byId.get(artifactId);
+      if (!item) return jsonResponse({ error: "Not found" }, 404);
+      const versionParam = url.searchParams.get("version");
+      const version = versionParam
+        ? Number.parseInt(versionParam, 10)
+        : item.latestVersion;
+      return jsonResponse({ artifact: makeSnapshot(item, version) });
+    }
+
+    if (detailMatch && method === "PATCH") {
+      const artifactId = decodeURIComponent(detailMatch[1]!);
+      const item = byId.get(artifactId);
+      if (!item) return jsonResponse({ error: "Not found" }, 404);
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as { visibility?: ArtifactVisibility })
+        : {};
+      if (body.visibility) {
+        item.visibility = body.visibility;
+      }
+      state.patchCalls.push({ artifactId, visibility: body.visibility });
+      return jsonResponse({ artifact: { ...item } });
+    }
+
+    return jsonResponse({});
+  }) as unknown as typeof globalThis.fetch;
+
+  return state;
+}
+
+function StatefulPaneHarness({
+  initialChannelId = CHANNEL_1,
+  initialPinned,
+  initialActiveTab,
+  agentId,
+  onClose = () => {},
+}: {
+  initialChannelId?: string;
+  initialPinned: ArtifactSummary[];
+  initialActiveTab: ArtifactPaneActiveTab;
+  agentId?: string;
+  onClose?: () => void;
+}) {
+  const [channelId, setChannelId] = useState(initialChannelId);
+  const [pinned, setPinned] = useState(initialPinned);
+  const [activeTab, setActiveTab] =
+    useState<ArtifactPaneActiveTab>(initialActiveTab);
+
+  return (
+    <div>
+      <button
+        onClick={() => {
+          setChannelId(CHANNEL_2);
+          setActiveTab({ kind: "computer" });
+        }}
+        type="button"
+      >
+        Switch channel
+      </button>
+      <button onClick={() => setPinned((prev) => prev.slice(1))} type="button">
+        Drop first pin
+      </button>
+      <ArtifactPane
+        activeTab={activeTab}
+        agentId={agentId}
+        channelId={channelId}
+        channelName="Test Bot"
+        onClose={onClose}
+        onSelectArtifact={(id) =>
+          setActiveTab({ kind: "artifact", artifactId: id })
+        }
+        onSelectComputer={() => setActiveTab({ kind: "computer" })}
+        pinnedArtifacts={pinned}
+      />
+    </div>
+  );
+}
+
+function renderWithQuery(ui: React.ReactNode) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  );
+}
+
+describe("ArtifactPane single-bar tab popover & keep-alive", () => {
+  test("removes the second controls bar and keeps a single top tab strip with discoverable hover hint", async () => {
+    const artA = makeSummary({
+      id: "art_a",
+      title: "Portfolio",
+      latestVersion: 2,
+    });
+    installMockApi({ artifacts: [artA] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_a" }}
+        initialPinned={[artA]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('iframe[data-artifact-id="art_a"]'),
+      ).not.toBeNull();
+    });
+
+    // Only one header bar exists; the legacy second toolbar bar is completely gone.
+    expect(
+      view.container.querySelector('[data-slot="detail-pane-header"]'),
+    ).not.toBeNull();
+    expect(
+      view.container.querySelector('[data-slot="artifact-pane-controls"]'),
+    ).toBeNull();
+
+    const tabA = view.getByRole("tab", { name: "Portfolio" });
+    expect(tabA.getAttribute("title")).toContain(
+      "Double-click or right-click for version, sharing & refresh",
+    );
+
+    // Normal single click selects without opening the tab inspector popover.
+    fireEvent.click(tabA);
+    expect(
+      document.querySelector('[data-slot="artifact-tab-inspector"]'),
+    ).toBeNull();
+  });
+
+  test("double-click, right-click, and 450ms touch long-press open the tab inspector popover with Version, Visibility, Refresh, and Unpin", async () => {
+    const artA = makeSummary({
+      id: "art_a",
+      title: "Metrics",
+      latestVersion: 3,
+      visibility: "private",
+    });
+    const api = installMockApi({ artifacts: [artA] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_a" }}
+        initialPinned={[artA]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('iframe[data-artifact-id="art_a"]'),
+      ).not.toBeNull();
+    });
+
+    const tabA = view.getByRole("tab", { name: "Metrics" });
+
+    // 1. Double-click opens the popover.
+    fireEvent.doubleClick(tabA);
+    const popoverAfterDblClick = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-tab-inspector"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    expect(popoverAfterDblClick.textContent).toContain("v3 · Latest");
+    expect(popoverAfterDblClick.textContent).toContain("v2");
+    expect(popoverAfterDblClick.textContent).toContain("v1");
+    expect(popoverAfterDblClick.textContent).toContain("Private");
+    expect(popoverAfterDblClick.textContent).toContain("Refresh widget");
+    expect(popoverAfterDblClick.textContent).toContain("Unpin tab");
+
+    // Pick v2 inside the popover → re-mints frame for version 2.
+    fireEvent.click(view.getByRole("button", { name: "v2" }));
+    await waitFor(() => {
+      expect(
+        api.mintCalls.some((c) => c.artifactId === "art_a" && c.version === 2),
+      ).toBe(true);
+    });
+
+    // Toggle visibility Private → Workspace (owner-only button).
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Visibility: Private. Click to share with workspace.",
+      }),
+    );
+    await waitFor(() => {
+      expect(api.patchCalls).toEqual([
+        { artifactId: "art_a", visibility: "workspace" },
+      ]);
+    });
+
+    // Close via Escape.
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-tab-inspector"]'),
+      ).toBeNull();
+    });
+
+    // 2. Right-click prevents default context menu and opens the popover.
+    const contextMenuEvent = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    });
+    const notCancelled = tabA.dispatchEvent(contextMenuEvent);
+    expect(notCancelled).toBe(false);
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-tab-inspector"]'),
+      ).not.toBeNull();
+    });
+
+    // Dismiss via Escape before testing touch long-press.
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-tab-inspector"]'),
+      ).toBeNull();
+    });
+
+    // 3a. Touch drag (>8px horizontal scroll) cancels long-press cleanly.
+    fireEvent.pointerDown(tabA, {
+      pointerType: "touch",
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+    });
+    fireEvent.pointerMove(tabA, {
+      pointerType: "touch",
+      clientX: 40,
+      clientY: 20,
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, TAB_LONG_PRESS_MS + 60));
+    });
+    expect(
+      document.querySelector('[data-slot="artifact-tab-inspector"]'),
+    ).toBeNull();
+
+    // 3b. Quick touch tap (pointerUp before 450ms) cancels long-press cleanly.
+    fireEvent.pointerDown(tabA, {
+      pointerType: "touch",
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 80));
+    });
+    fireEvent.pointerUp(tabA, { pointerType: "touch" });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, TAB_LONG_PRESS_MS + 40));
+    });
+    expect(
+      document.querySelector('[data-slot="artifact-tab-inspector"]'),
+    ).toBeNull();
+
+    // 3c. Uninterrupted ~450ms touch hold opens the popover!
+    fireEvent.pointerDown(tabA, {
+      pointerType: "touch",
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, TAB_LONG_PRESS_MS + 60));
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-tab-inspector"]'),
+      ).not.toBeNull();
+    });
+    fireEvent.pointerUp(tabA, { pointerType: "touch" });
+    // Trailing synthetic click after long-press is suppressed and popover stays open.
+    fireEvent.click(tabA);
+    expect(
+      document.querySelector('[data-slot="artifact-tab-inspector"]'),
+    ).not.toBeNull();
+  });
+
+  test("visibility is read-only inside the popover for non-owners", async () => {
+    const artA = makeSummary({
+      id: "art_shared",
+      title: "Shared Board",
+      ownerUserId: OWNER_ID,
+      visibility: "workspace",
+    });
+    installMockApi({ artifacts: [artA], currentUserId: VIEWER_ID });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_shared" }}
+        initialPinned={[artA]}
+      />,
+    );
+
+    const tab = view.getByRole("tab", { name: "Shared Board" });
+    fireEvent.contextMenu(tab);
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-visibility-readonly"]'),
+      ).not.toBeNull();
+    });
+    expect(view.queryByRole("button", { name: /Visibility:/i })).toBeNull();
+  });
+
+  test("keeps Artifact A mounted across Computer and Artifact B switches (zero second mint), refreshes on demand, and unmounts cleanly on Unpin", async () => {
+    const artA = makeSummary({ id: "art_a", title: "Widget A" });
+    const artB = makeSummary({ id: "art_b", title: "Widget B" });
+    const api = installMockApi({ artifacts: [artA, artB] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "artifact", artifactId: "art_a" }}
+        initialPinned={[artA, artB]}
+      />,
+    );
+
+    const iframeABefore = await waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-artifact-id="art_a"]',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLIFrameElement;
+    });
+    const srcABefore = iframeABefore.getAttribute("src");
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_a").length).toBe(
+      1,
+    );
+
+    // Switch Artifact A → Computer: A stays mounted (hidden), zero second mint.
+    fireEvent.click(view.getByRole("tab", { name: "Computer" }));
+    const instanceAWhileComputer = document.querySelector<HTMLElement>(
+      '[data-artifact-instance="art_a"]',
+    );
+    expect(instanceAWhileComputer).not.toBeNull();
+    expect(instanceAWhileComputer?.getAttribute("aria-hidden")).toBe("true");
+    expect(instanceAWhileComputer?.className).toContain("hidden");
+
+    // Switch Computer → Artifact A: exact same iframe DOM node, still only 1 mint!
+    fireEvent.click(view.getByRole("tab", { name: "Widget A" }));
+    const iframeAAfterComputer = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-artifact-id="art_a"]',
+    );
+    expect(iframeAAfterComputer).toBe(iframeABefore);
+    expect(iframeAAfterComputer?.getAttribute("src")).toBe(srcABefore);
+    expect(
+      document
+        .querySelector('[data-artifact-instance="art_a"]')
+        ?.getAttribute("aria-hidden"),
+    ).toBe("false");
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_a").length).toBe(
+      1,
+    );
+
+    // Switch Artifact A → Artifact B → back to Artifact A: both stay mounted in isolated instances!
+    fireEvent.click(view.getByRole("tab", { name: "Widget B" }));
+    const iframeB = await waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-artifact-id="art_b"]',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLIFrameElement;
+    });
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_b").length).toBe(
+      1,
+    );
+    expect(iframeB.getAttribute("src")).not.toBe(srcABefore);
+
+    fireEvent.click(view.getByRole("tab", { name: "Widget A" }));
+    expect(
+      document.querySelector<HTMLIFrameElement>(
+        'iframe[data-artifact-id="art_a"]',
+      ),
+    ).toBe(iframeABefore);
+    expect(
+      document.querySelector<HTMLIFrameElement>(
+        'iframe[data-artifact-id="art_b"]',
+      ),
+    ).toBe(iframeB);
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_a").length).toBe(
+      1,
+    );
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_b").length).toBe(
+      1,
+    );
+
+    // Clicking Refresh widget in Artifact A's popover explicitly re-mints A only!
+    fireEvent.contextMenu(view.getByRole("tab", { name: "Widget A" }));
+    const refreshBtn = await waitFor(() =>
+      view.getByRole("button", { name: "Refresh widget" }),
+    );
+    fireEvent.click(refreshBtn);
+
+    await waitFor(() => {
+      expect(api.mintCalls.filter((c) => c.artifactId === "art_a").length).toBe(
+        2,
+      );
+    });
+    const iframeARefreshed = await waitFor(() => {
+      const el = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-artifact-id="art_a"]',
+      );
+      expect(el?.getAttribute("src")).not.toBe(srcABefore);
+      return el as HTMLIFrameElement;
+    });
+    expect(iframeARefreshed).not.toBeNull();
+    // Widget B remained untouched with zero extra mints!
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_b").length).toBe(
+      1,
+    );
+
+    // Unpinning Artifact A unmounts its instance cleanly and switches to Widget B!
+    fireEvent.contextMenu(view.getByRole("tab", { name: "Widget A" }));
+    const unpinBtn = await waitFor(() =>
+      view.getByRole("button", { name: "Unpin tab" }),
+    );
+    fireEvent.click(unpinBtn);
+
+    await waitFor(() => {
+      expect(api.unpinCalls).toEqual([
+        { artifactId: "art_a", channelId: CHANNEL_1 },
+      ]);
+      expect(
+        document.querySelector('[data-artifact-instance="art_a"]'),
+      ).toBeNull();
+    });
+    // Widget B is now active and still mounted without re-minting!
+    expect(
+      document
+        .querySelector('[data-artifact-instance="art_b"]')
+        ?.getAttribute("aria-hidden"),
+    ).toBe("false");
+    expect(api.mintCalls.filter((c) => c.artifactId === "art_b").length).toBe(
+      1,
+    );
+  });
+
+  test("caps keep-alive pool at MAX_KEPT_ALIVE_ARTIFACTS (LRU eviction) and resets when channelId changes", async () => {
+    const total = MAX_KEPT_ALIVE_ARTIFACTS + 2;
+    const artifacts = Array.from({ length: total }, (_, idx) =>
+      makeSummary({ id: `art_${idx + 1}`, title: `Tab ${idx + 1}` }),
+    );
+    installMockApi({ artifacts });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "artifact", artifactId: "art_1" }}
+        initialPinned={artifacts}
+      />,
+    );
+
+    // Visit tabs 1..8 in order; tabs 1 and 2 (LRU) should be evicted so at most 6 remain mounted.
+    for (let i = 1; i <= total; i += 1) {
+      fireEvent.click(view.getByRole("tab", { name: `Tab ${i}` }));
+      await waitFor(() => {
+        expect(
+          document.querySelector(`iframe[data-artifact-id="art_${i}"]`),
+        ).not.toBeNull();
+      });
+    }
+
+    const mountedInstances = document.querySelectorAll(
+      '[data-slot="artifact-tab-instance"]',
+    );
+    expect(mountedInstances.length).toBe(MAX_KEPT_ALIVE_ARTIFACTS);
+    expect(
+      document.querySelector('[data-artifact-instance="art_1"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-artifact-instance="art_2"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector(`[data-artifact-instance="art_${total}"]`),
+    ).not.toBeNull();
+
+    // Switching channelId resets the keep-alive pool immediately.
+    fireEvent.click(view.getByRole("button", { name: "Switch channel" }));
+    await waitFor(() => {
+      expect(
+        document.querySelectorAll('[data-slot="artifact-tab-instance"]').length,
+      ).toBe(0);
+    });
+  });
+});
