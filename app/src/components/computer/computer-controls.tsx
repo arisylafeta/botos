@@ -11,15 +11,20 @@ export function ComputerControlButton({
   computerId,
   onTakeControl,
   prominent = false,
+  compact = false,
+  darkSurface = false,
   problemElsewhere = false,
 }: {
   computerId: string;
   onTakeControl?: () => void;
-  /** Take control drawn solid rather than outlined: where it is the one action offered, over the Bot's screen. */
+  /** Take control drawn high-contrast rather than quiet glass: primary action on the viewport. */
   prominent?: boolean;
+  /** Tighter pill sizing for inline 36px browser/terminal chrome bars. */
+  compact?: boolean;
+  /** High-contrast styling for always-dark surfaces (e.g. Terminal footer) in both themes. */
+  darkSurface?: boolean;
   /**
-   * The caller says the problem itself, in its own status line beside this button. The strip over
-   * the Bot's screen is one row tall: a second line under the button covered the screen's own words.
+   * The caller says the problem itself, in its own status line beside this button.
    */
   problemElsewhere?: boolean;
 }) {
@@ -28,27 +33,43 @@ export function ComputerControlButton({
   // Someone else's wheel is not the person's to hand back, and not theirs to take from under them either.
   const human = control?.holder === "human" && !someoneElse;
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex shrink-0 flex-col items-start gap-1">
       <Button
-        size="sm"
-        variant={human || prominent ? "default" : "outline"}
-        disabled={busy || !control || control.transitioning || someoneElse}
         aria-busy={busy || control?.transitioning}
+        className={cn(
+          "rounded-full font-medium",
+          compact ? "h-6.5 px-2.5 text-[11.5px]" : "h-7.5 px-3 text-xs",
+          human
+            ? "border-warning/30 bg-warning/15 text-warning hover:bg-warning/25"
+            : darkSurface
+              ? "border-white/15 bg-white/10 text-white hover:bg-white/16 hover:text-white"
+              : !prominent &&
+                "border-foreground/12 bg-foreground/[0.04] text-foreground hover:bg-foreground/[0.08]",
+        )}
+        disabled={busy || !control || control.transitioning || someoneElse}
         onClick={async () => {
           if (await change?.(human ? "release" : "take")) {
             if (!human) onTakeControl?.();
           }
         }}
+        size="sm"
+        variant={human ? "outline" : prominent ? "default" : "outline"}
       >
         {human ? "Hand back" : "Take control"}
       </Button>
-      {control?.transitioning ? (
-        <span className="text-xs text-muted-foreground" role="status">
+      {control?.transitioning && !problemElsewhere ? (
+        <span className="text-muted-foreground text-xs" role="status">
           Finishing the current action…
         </span>
       ) : null}
       {problem && !problemElsewhere ? (
-        <span className="max-w-64 text-xs text-destructive" role="alert">
+        <span
+          className={cn(
+            "max-w-64 text-xs",
+            darkSurface ? "text-red-400" : "text-destructive",
+          )}
+          role="alert"
+        >
           {problem}
         </span>
       ) : null}

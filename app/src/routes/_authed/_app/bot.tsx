@@ -5,7 +5,12 @@ import {
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import {
   ARTIFACT_PANEL_DEFAULT_WIDTH,
@@ -13,7 +18,6 @@ import {
   ARTIFACT_PANEL_MIN_WIDTH,
   ARTIFACT_PANEL_WIDTH_STORAGE_KEY,
   ArtifactPane,
-  SCREEN_PANEL_WIDTH,
 } from "@/components/artifacts/artifact-pane";
 import type { SendToChannelFn } from "@/components/artifacts/widget-bridge";
 import { ChannelAvatar } from "@/components/channels/avatar";
@@ -48,7 +52,11 @@ import { organizationId } from "@/lib/api/request";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { channelKeys } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
-import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
+import {
+  followedView,
+  subscribeToViews,
+  useOpenComputerOnRequest,
+} from "@/lib/computers/panel-view";
 import { useActiveBot } from "@/lib/copilot/active-bot";
 import { useBotThread } from "@/lib/copilot/bot-thread";
 import { useNoBotComputers } from "@/lib/deployment/queries";
@@ -58,11 +66,21 @@ export const Route = createFileRoute("/_authed/_app/bot")({
   component: RouteComponent,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { agent?: string; watch?: boolean; artifact?: string } => {
+  ): {
+    agent?: string;
+    watch?: boolean;
+    view?: "browser" | "terminal";
+    artifact?: string;
+  } => {
     const artifactEntry = searchTextEntry("artifact", search.artifact);
+    const view =
+      search.view === "terminal" || search.view === "browser"
+        ? search.view
+        : undefined;
     return {
       ...searchTextEntry("agent", search.agent),
       ...(search.watch === true ? { watch: true } : {}),
+      ...(view ? { view } : {}),
       ...(artifactEntry.artifact?.trim()
         ? { artifact: artifactEntry.artifact.trim() }
         : {}),
@@ -197,12 +215,19 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   const pinnedArtifacts = currentChannelId
     ? (pinnedArtifactsQuery.data ?? [])
     : [];
-  const { watch, artifact } = Route.useSearch();
+  const { watch, view, artifact } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   const activeArtifactId = artifact?.trim() ? artifact.trim() : null;
   const isArtifactOpen = activeArtifactId !== null;
   const isWatching = watch === true;
+  const followed = useSyncExternalStore(
+    subscribeToViews,
+    () => (agentId ? followedView(agentId) : undefined),
+    () => (agentId ? followedView(agentId) : undefined),
+  );
+  const activeComputerTab: "browser" | "terminal" =
+    view ?? (followed === "terminal" ? "terminal" : "browser");
   const isArtifactPaneOpen = isArtifactOpen || isWatching;
 
   // Channel-bound sender for `supabots.send()` — strictly tied to this open Bot channel's live chat.
@@ -243,6 +268,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
         search: (previous) => ({
           ...previous,
           watch: undefined,
+          view: undefined,
           artifact: undefined,
         }),
       }),
@@ -250,11 +276,12 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   );
 
   const showComputer = useCallback(
-    (open: boolean) =>
+    (open: boolean, nextView?: "browser" | "terminal") =>
       navigate({
         search: (previous) => ({
           ...previous,
           watch: open ? true : undefined,
+          view: open ? nextView : undefined,
           artifact: undefined,
         }),
       }),
@@ -267,6 +294,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
         search: (previous) => ({
           ...previous,
           watch: undefined,
+          view: undefined,
           artifact: artifactId,
         }),
       }),
@@ -285,25 +313,34 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
     startNew();
   }, [activeArtifactId, navigate, startNew]);
 
-  useOpenComputerOnRequest(agentId, () => {
-    void showComputer(true);
+  useOpenComputerOnRequest(agentId, (requestedView) => {
+    void showComputer(
+      true,
+      requestedView === "terminal" ? "terminal" : "browser",
+    );
   });
   const noComputers = useNoBotComputers() === true;
 
   return (
     <DetailPanel
-      accessibleTitle={isArtifactOpen ? "Artifacts" : "Computer"}
-      detailWidth={
-        isArtifactOpen ? ARTIFACT_PANEL_DEFAULT_WIDTH : SCREEN_PANEL_WIDTH
+      accessibleTitle={
+        isArtifactOpen
+          ? "Artifacts"
+          : activeComputerTab === "terminal"
+            ? "Terminal"
+            : "Browser"
       }
+      detailWidth={ARTIFACT_PANEL_DEFAULT_WIDTH}
       fillHeight={isArtifactPaneOpen}
       hideHeader={isArtifactPaneOpen}
       maxWidth={ARTIFACT_PANEL_MAX_WIDTH}
       minWidth={ARTIFACT_PANEL_MIN_WIDTH}
       onClose={() => void closePane()}
       open={isArtifactPaneOpen}
-      resizable={isArtifactOpen}
-      storageKey={isArtifactOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined}
+      resizable={isArtifactPaneOpen}
+      storageKey={
+        isArtifactPaneOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined
+      }
       waiting={threadId ? <ConversationApprovals threadId={threadId} /> : null}
       detail={
         isArtifactPaneOpen ? (
@@ -311,14 +348,15 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             activeTab={
               activeArtifactId
                 ? { kind: "artifact", artifactId: activeArtifactId }
-                : { kind: "computer" }
+                : { kind: activeComputerTab }
             }
             agentId={agentId}
             channelId={currentChannelId ?? ""}
             channelName={name}
             onClose={() => void closePane()}
             onSelectArtifact={(id) => void openArtifact(id)}
-            onSelectComputer={() => void showComputer(true)}
+            onSelectBrowser={() => void showComputer(true, "browser")}
+            onSelectTerminal={() => void showComputer(true, "terminal")}
             pinnedArtifacts={pinnedArtifacts}
             sendToChannel={sendToCurrentChannel}
           />
@@ -360,7 +398,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                 computerId={agentId}
                 noComputers={noComputers}
                 open={isWatching}
-                onOpenChange={(next) => void showComputer(next)}
+                onOpenChange={(next) => void showComputer(next, view)}
               />
               <Button onClick={handleStartNew} size="sm" variant="secondary">
                 <IconPlus data-icon="inline-start" />
