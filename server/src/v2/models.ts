@@ -12,9 +12,11 @@ import {
 type V1ConnectionRow = {
   serverId: string;
   holder?: string;
+  connected?: boolean;
   connectedAt?: string | null;
   connectedBy?: string | null;
   accountName?: string | null;
+  displayName?: string | null;
   revoked?: boolean;
   scope?: string | null;
   verified?: boolean;
@@ -25,6 +27,201 @@ type V1ConnectionRow = {
   canAddAccount?: boolean;
   [key: string]: unknown;
 };
+
+function isSharedHolder(row: V1ConnectionRow): boolean {
+  return row.holder === "shared" || row.holder === "deployment";
+}
+
+function buildReturnToQuery(
+  body: Record<string, unknown> | null,
+  opts: { allowAnother?: boolean } = {},
+): URLSearchParams {
+  const query = new URLSearchParams();
+  const returnTo = body?.returnTo;
+  if (returnTo === "desktop") {
+    query.set("from", "desktop");
+  } else if (returnTo === "apps") {
+    query.set("returnTo", "admin");
+  } else if (returnTo === "connections") {
+    query.set("returnTo", "settings");
+  }
+  if (opts.allowAnother && body?.anotherAccount === true) {
+    query.set("another", "1");
+  }
+  return query;
+}
+
+/**
+ * Translates v1 `POST /api/plugins/servers/:id/connect` payloads into the v2
+ * `ConnectionStart` discriminated union (`next: "consent" | "form" | "connected"`).
+ * Without this, `{ authorizationUrl }` arrives without `next: "consent"` and the
+ * frontend falls through to treating OAuth apps (e.g. GitHub) as key-only apps.
+ */
+function mapConnectStartPayload(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") return raw;
+  if (
+    raw.next === "consent" ||
+    raw.next === "form" ||
+    raw.next === "connected"
+  ) {
+    return raw;
+  }
+  if (typeof raw.authorizationUrl === "string") {
+    return {
+      next: "consent" as const,
+      authorizationUrl: raw.authorizationUrl,
+    };
+  }
+  if (Array.isArray(raw.fields)) {
+    const fields = raw.fields.map((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        return entry;
+      }
+      const field = entry as Record<string, unknown>;
+      return {
+        ...field,
+        default: typeof field.default === "string" ? field.default : null,
+      };
+    });
+    const rawGuide = raw.guide;
+    const guide =
+      rawGuide && typeof rawGuide === "object" && !Array.isArray(rawGuide)
+        ? {
+            steps:
+              typeof (rawGuide as Record<string, unknown>).steps === "string"
+                ? ((rawGuide as Record<string, unknown>).steps as string)
+                : "",
+            url:
+              typeof (rawGuide as Record<string, unknown>).url === "string"
+                ? ((rawGuide as Record<string, unknown>).url as string)
+                : null,
+          }
+        : null;
+    return {
+      next: "form" as const,
+      fields,
+      guide,
+    };
+  }
+  if (raw.connected === true) {
+    return {
+      next: "connected" as const,
+      verified: typeof raw.verified === "boolean" ? raw.verified : null,
+      checkedAction:
+        typeof raw.checkedAction === "string"
+          ? raw.checkedAction
+          : typeof raw.probe === "string"
+            ? raw.probe
+            : null,
+    };
+  }
+  return raw;
+}
+
+function mapDisconnectPreview(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") {
+    return { alsoEnds: [], uncheckedCount: 0 };
+  }
+  return {
+    alsoEnds: Array.isArray(raw.alsoEnds)
+      ? raw.alsoEnds
+      : Array.isArray(raw.siblings)
+        ? raw.siblings
+        : [],
+    uncheckedCount:
+      typeof raw.uncheckedCount === "number"
+        ? raw.uncheckedCount
+        : typeof raw.unanswered === "number"
+          ? raw.unanswered
+          : 0,
+  };
+}
+
+function mapActionAuthorization(entry: unknown): unknown {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+    return entry;
+  }
+  const record = entry as Record<string, unknown>;
+  if (record.state === "needs-operator") {
+    return { ...record, state: "needs-admin" };
+  }
+  return record;
+}
+
+function mapActionAuthorizations(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") {
+    return {
+      readable: false,
+      reason:
+        "Couldn't read what this account allows right now. Try again in a moment.",
+      actions: [],
+    };
+  }
+  const actions = Array.isArray(raw.actions)
+    ? raw.actions.map(mapActionAuthorization)
+    : [];
+  if (typeof raw.readable === "boolean") {
+    return {
+      readable: raw.readable,
+      reason: typeof raw.reason === "string" ? raw.reason : null,
+      actions,
+    };
+  }
+  if (actions.length === 1) {
+    const only = actions[0] as Record<string, unknown> | undefined;
+    if (
+      only &&
+      only.state === "unknown" &&
+      typeof only.action === "string" &&
+      !only.action.includes(".")
+    ) {
+      return {
+        readable: false,
+        reason:
+          typeof only.reason === "string"
+            ? only.reason
+            : "Couldn't read what this account allows right now. Try again in a moment.",
+        actions: [],
+      };
+    }
+  }
+  return {
+    readable: true,
+    reason: null,
+    actions,
+  };
+}
+
+function mapAccountDisconnectPayload(raw: Record<string, unknown> | null) {
+  if (!raw || typeof raw !== "object") {
+    return { remaining: 0, connectionEnded: true, revocationRequested: false };
+  }
+  const revocationRequested =
+    typeof raw.revocationRequested === "boolean"
+      ? raw.revocationRequested
+      : typeof raw.vendorRevocationRequested === "boolean"
+        ? raw.vendorRevocationRequested
+        : typeof raw.remaining === "number";
+  if (typeof raw.connectionEnded === "boolean") {
+    return {
+      remaining: typeof raw.remaining === "number" ? raw.remaining : 0,
+      connectionEnded: raw.connectionEnded,
+      revocationRequested,
+    };
+  }
+  if (typeof raw.remaining === "number") {
+    return {
+      remaining: raw.remaining,
+      connectionEnded: raw.remaining === 0,
+      revocationRequested,
+    };
+  }
+  return {
+    remaining: 0,
+    connectionEnded: true,
+    revocationRequested,
+  };
+}
 
 function mapConnectionCheck(row: V1ConnectionRow) {
   if (row.check && typeof row.check === "object") return row.check;
@@ -89,10 +286,15 @@ function mapSharedConnection(appId: string, row: V1ConnectionRow | undefined) {
   }
   return {
     appId: row.serverId,
-    connected: !row.revoked && Boolean(row.connectedAt),
+    connected:
+      typeof row.connected === "boolean"
+        ? row.connected
+        : !row.revoked && Boolean(row.connectedAt),
     connectedAt: row.connectedAt ?? null,
     connectedBy: row.connectedBy ?? null,
-    accountName: row.accountName ?? null,
+    accountName:
+      row.accountName ??
+      (typeof row.displayName === "string" ? row.displayName : null),
     check: mapConnectionCheck(row),
   };
 }
@@ -233,7 +435,7 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     );
     if (!res.ok) return res.response;
     const personal = (res.data?.connections ?? [])
-      .filter((row) => row.holder !== "shared")
+      .filter((row) => !isSharedHolder(row))
       .map(mapPersonConnection);
     return c.json({
       connections: personal,
@@ -255,7 +457,7 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     );
     if (!res.ok) return res.response;
     const found = (res.data?.connections ?? []).find(
-      (row) => row.holder !== "shared" && row.serverId === appId,
+      (row) => !isSharedHolder(row) && row.serverId === appId,
     );
     if (!found) {
       return problem(c, 404, "Connection not found.", {
@@ -272,15 +474,28 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     });
     if (!resolved.ok) return resolved.response;
     const appId = c.req.param("appId");
-    const body = await c.req.json().catch(() => undefined);
-    const res = await delegateV1Json(
+    const rawBody = await c.req.json().catch(() => null);
+    const body =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>)
+        : null;
+    const query = buildReturnToQuery(body, { allowAnother: true });
+    const v1Body =
+      body && "values" in body && body.values !== undefined
+        ? { values: body.values }
+        : undefined;
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connect`,
-      { method: "POST", ...(body !== undefined ? { body } : {}) },
+      {
+        method: "POST",
+        ...(query.size > 0 ? { query } : {}),
+        ...(v1Body !== undefined ? { body: v1Body } : {}),
+      },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(mapConnectStartPayload(res.data));
   });
 
   // POST /people/:personId/connections/:appId/confirm
@@ -344,13 +559,13 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
       });
       if (!resolved.ok) return resolved.response;
       const appId = c.req.param("appId");
-      const res = await delegateV1Json(
+      const res = await delegateV1Json<Record<string, unknown>>(
         c,
         deps,
         `/api/plugins/servers/${encodeURIComponent(appId)}/connection/siblings`,
       );
       if (!res.ok) return res.response;
-      return c.json(res.data);
+      return c.json(mapDisconnectPreview(res.data));
     },
   );
 
@@ -363,13 +578,13 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
       });
       if (!resolved.ok) return resolved.response;
       const appId = c.req.param("appId");
-      const res = await delegateV1Json(
+      const res = await delegateV1Json<Record<string, unknown>>(
         c,
         deps,
         `/api/plugins/servers/${encodeURIComponent(appId)}/grants`,
       );
       if (!res.ok) return res.response;
-      return c.json(res.data);
+      return c.json(mapActionAuthorizations(res.data));
     },
   );
 
@@ -380,12 +595,22 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     });
     if (!resolved.ok) return resolved.response;
     const appId = c.req.param("appId");
-    const body = await c.req.json().catch(() => null);
+    const rawBody = await c.req.json().catch(() => null);
+    const body =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>)
+        : null;
+    const query = buildReturnToQuery(body);
+    const v1Body = body && "action" in body ? { action: body.action } : rawBody;
     const res = await delegateV1Json(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/authorize`,
-      { method: "POST", body },
+      {
+        method: "POST",
+        ...(query.size > 0 ? { query } : {}),
+        body: v1Body,
+      },
     );
     if (!res.ok) return res.response;
     return c.json(res.data);
@@ -441,14 +666,14 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
       if (!resolved.ok) return resolved.response;
       const appId = c.req.param("appId");
       const accountId = c.req.param("accountId");
-      const res = await delegateV1Json(
+      const res = await delegateV1Json<Record<string, unknown>>(
         c,
         deps,
         `/api/plugins/servers/${encodeURIComponent(appId)}/accounts/${encodeURIComponent(accountId)}`,
         { method: "DELETE" },
       );
       if (!res.ok) return res.response;
-      return c.json(res.data ?? { disconnected: true });
+      return c.json(mapAccountDisconnectPayload(res.data));
     },
   );
 
@@ -464,7 +689,7 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
     );
     if (!res.ok) return res.response;
     const found = (res.data?.connections ?? []).find(
-      (row) => row.holder === "shared" && row.serverId === appId,
+      (row) => isSharedHolder(row) && row.serverId === appId,
     );
     return c.json(mapSharedConnection(appId, found));
   });
@@ -472,15 +697,28 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
   // POST /apps/:appId/shared-connection/connect
   routes.post("/apps/:appId/shared-connection/connect", async (c) => {
     const appId = c.req.param("appId");
-    const body = await c.req.json().catch(() => undefined);
-    const res = await delegateV1Json(
+    const rawBody = await c.req.json().catch(() => null);
+    const body =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>)
+        : null;
+    const query = buildReturnToQuery(body);
+    const v1Body =
+      body && "values" in body && body.values !== undefined
+        ? { values: body.values }
+        : undefined;
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/connect`,
-      { method: "POST", ...(body !== undefined ? { body } : {}) },
+      {
+        method: "POST",
+        ...(query.size > 0 ? { query } : {}),
+        ...(v1Body !== undefined ? { body: v1Body } : {}),
+      },
     );
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(mapConnectStartPayload(res.data));
   });
 
   // POST /apps/:appId/shared-connection/confirm
@@ -526,24 +764,34 @@ export function createV2ModelAndConnectionRoutes(deps: V2Deps) {
   // GET /apps/:appId/shared-connection/authorizations
   routes.get("/apps/:appId/shared-connection/authorizations", async (c) => {
     const appId = c.req.param("appId");
-    const res = await delegateV1Json(
+    const res = await delegateV1Json<Record<string, unknown>>(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/grants`,
     );
     if (!res.ok) return res.response;
-    return c.json(res.data);
+    return c.json(mapActionAuthorizations(res.data));
   });
 
   // POST /apps/:appId/shared-connection/authorize
   routes.post("/apps/:appId/shared-connection/authorize", async (c) => {
     const appId = c.req.param("appId");
-    const body = await c.req.json().catch(() => null);
+    const rawBody = await c.req.json().catch(() => null);
+    const body =
+      rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+        ? (rawBody as Record<string, unknown>)
+        : null;
+    const query = buildReturnToQuery(body);
+    const v1Body = body && "action" in body ? { action: body.action } : rawBody;
     const res = await delegateV1Json(
       c,
       deps,
       `/api/plugins/servers/${encodeURIComponent(appId)}/authorize`,
-      { method: "POST", body },
+      {
+        method: "POST",
+        ...(query.size > 0 ? { query } : {}),
+        body: v1Body,
+      },
     );
     if (!res.ok) return res.response;
     return c.json(res.data);
