@@ -5,6 +5,10 @@ import {
   QuestionNotice,
   type WaitingQuestion,
 } from "@/components/approvals/question-notice";
+import {
+  ScrollToBottomButton,
+  useChatAutoScroll,
+} from "@/components/chat/scroll-to-bottom-button";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
@@ -116,11 +120,16 @@ export function GroupChat({ channelId }: { channelId: string }) {
    * And it followed every new line unconditionally, pulling somebody reading an earlier answer back
    * down each time a Bot spoke; `atBottom` is where the reader was at their last scroll.
    */
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const atBottom = useRef(true);
-  const pinToBottom = useCallback(() => {
-    atBottom.current = true;
-  }, []);
+  const {
+    scrollerRef: viewportRef,
+    stickToBottomRef: atBottom,
+    showScrollButton,
+    setScrollerNode,
+    setContentNode,
+    pinToBottom,
+    scrollToBottom,
+    scrollerProps,
+  } = useChatAutoScroll({ followThreshold: 80 });
   useScrollToBottomOnKeyboard(viewportRef, pinToBottom);
   // Once per mount, which is once per channel: the route keys `GroupChat` on its channel id.
   const landed = useRef(false);
@@ -137,11 +146,10 @@ export function GroupChat({ channelId }: { channelId: string }) {
         newestIsMine,
       })
     ) {
-      element.scrollTop = element.scrollHeight;
+      pinToBottom();
       landed.current = true;
-      atBottom.current = true;
     }
-  }, [lastKey, newestIsMine]);
+  }, [lastKey, newestIsMine, viewportRef, atBottom, pinToBottom]);
 
   // The composer docked from the first frame, so it never pops in under the transcript.
   if (group.isPending) return <TranscriptSkeleton channelId={channelId} />;
@@ -160,44 +168,50 @@ export function GroupChat({ channelId }: { channelId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div
-        className={cn("min-h-0 flex-1 overflow-y-auto", TRANSCRIPT_FADE)}
-        onScroll={(event) => {
-          atBottom.current = isNearBottom(event.currentTarget);
-        }}
-        ref={viewportRef}
-      >
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <div
-          className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6"
-          data-transcript-column
+          className={cn("min-h-0 flex-1 overflow-y-auto", TRANSCRIPT_FADE)}
+          data-slot="group-chat-scroller"
+          {...scrollerProps}
+          ref={setScrollerNode}
         >
-          {messages.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Say something to {bots.map((bot) => bot.name).join(" and ")}.
-              Every Bot answers in turn; start with @Name to ask just one.
-            </p>
-          ) : null}
-          {messages.map((message) => (
-            <GroupLine
-              key={message.id}
-              message={message}
-              name={
-                message.agentId
-                  ? (names.get(message.agentId) ?? "A Bot no longer here")
-                  : message.ownerUserId === me?.id
-                    ? "You"
-                    : // Only the people still in it are named: someone taken out is no longer the reader's to see.
-                      people.get(message.ownerUserId) || "Someone who left"
-              }
-              answeredBy={
-                message.answeredBy
-                  ? (names.get(message.answeredBy) ?? "another Bot")
-                  : undefined
-              }
-              mine={message.ownerUserId === me?.id}
-            />
-          ))}
+          <div
+            className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6"
+            data-transcript-column
+            ref={setContentNode}
+          >
+            {messages.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Say something to {bots.map((bot) => bot.name).join(" and ")}.
+                Every Bot answers in turn; start with @Name to ask just one.
+              </p>
+            ) : null}
+            {messages.map((message) => (
+              <GroupLine
+                key={message.id}
+                message={message}
+                name={
+                  message.agentId
+                    ? (names.get(message.agentId) ?? "A Bot no longer here")
+                    : message.ownerUserId === me?.id
+                      ? "You"
+                      : // Only the people still in it are named: someone taken out is no longer the reader's to see.
+                        people.get(message.ownerUserId) || "Someone who left"
+                }
+                answeredBy={
+                  message.answeredBy
+                    ? (names.get(message.answeredBy) ?? "another Bot")
+                    : undefined
+                }
+                mine={message.ownerUserId === me?.id}
+              />
+            ))}
+          </div>
         </div>
+        <ScrollToBottomButton
+          onClick={scrollToBottom}
+          visible={showScrollButton}
+        />
       </div>
       {/* The same column and the same compact composer as a conversation with one Bot. */}
       <div className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))] max-md:[[data-keyboard-open]_&]:pb-2">
