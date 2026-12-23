@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ARTIFACT_ICON_NAMES,
+  normalizeArtifactIconName,
+} from "@openbot/shared/artifact-icons";
+import {
   ArtifactSubscriberLimitError,
   createArtifactEventHub,
   MAX_ARTIFACT_SUBSCRIBERS,
@@ -14,6 +18,7 @@ import {
   verifyArtifactFrameSignature,
 } from "../../src/artifacts/frame";
 import {
+  type ArtifactStore,
   ArtifactValidationError,
   applyExactOnceEdits,
   extractSchemaScalarFields,
@@ -21,6 +26,7 @@ import {
   validateAndSanitizeJson,
   validatePlainJsonObject,
 } from "../../src/artifacts/store";
+import { createArtifactTools } from "../../src/artifacts/tools";
 
 describe("artifacts prototype guard & JSON validation", () => {
   test("rejects __proto__, constructor, and prototype at every object and array depth", () => {
@@ -355,5 +361,102 @@ describe("ArtifactEventHub", () => {
 
     for (const unsub of unsubs) unsub();
     expect(hub.subscriberCount("art_cap")).toBe(0);
+  });
+});
+
+describe("artifact_create flat icon schema and normalization", () => {
+  test("documents curated flat icon slugs without instructing emojis and normalizes emoji/invalid icons to null", async () => {
+    const capturedIcons: Array<string | null | undefined> = [];
+    const stubStore = {
+      async createArtifact(_scope, input) {
+        capturedIcons.push(input.icon);
+        return {
+          id: "art_icon_test",
+          organizationId: "org_1",
+          ownerUserId: "user_1",
+          originChannelId: "chan_1",
+          originBotId: "bot_1",
+          kind: input.kind,
+          title: input.title,
+          icon: normalizeArtifactIconName(input.icon),
+          visibility: input.visibility ?? "private",
+          latestVersion: 1,
+          version: 1,
+          sourceText: input.sourceText,
+          state: {},
+          stateRevision: 0,
+          errors: [],
+          errorCount: 0,
+          collections: [],
+          archivedAt: null,
+          createdAt: "2026-12-23T00:00:00.000Z",
+          updatedAt: "2026-12-23T00:00:00.000Z",
+        };
+      },
+    } as unknown as ArtifactStore;
+
+    const tools = createArtifactTools({
+      store: stubStore,
+      scope: { organizationId: "org_1", actorUserId: "user_1" },
+      channelId: "chan_1",
+      botId: "bot_1",
+    });
+    const createTool = tools.find(
+      (t) => t.definition.name === "artifact_create",
+    );
+    expect(createTool).toBeDefined();
+    if (!createTool) return;
+
+    const params = createTool.definition.parameters as {
+      properties?: { icon?: { description?: string } };
+    };
+    const iconDesc = params.properties?.icon?.description ?? "";
+    expect(iconDesc).toContain("never pass emojis");
+    for (const slug of ARTIFACT_ICON_NAMES) {
+      expect(iconDesc).toContain(slug);
+    }
+
+    const ctx = {
+      toolCallId: "tc-icon-1",
+      signal: new AbortController().signal,
+    };
+
+    const validRes = (await createTool.execute(
+      {
+        kind: "widget",
+        title: "Metrics",
+        icon: "  Chart-Line ",
+        sourceText: "<h1>Metrics</h1>",
+      },
+      ctx,
+    )) as { ok: true; artifact: { icon: string | null } };
+    expect(validRes.ok).toBe(true);
+    expect(validRes.artifact.icon).toBe("chart-line");
+
+    const emojiRes = (await createTool.execute(
+      {
+        kind: "widget",
+        title: "Legacy Emoji",
+        icon: "📊",
+        sourceText: "<h1>Legacy</h1>",
+      },
+      ctx,
+    )) as { ok: true; artifact: { icon: string | null } };
+    expect(emojiRes.ok).toBe(true);
+    expect(emojiRes.artifact.icon).toBeNull();
+
+    const unknownRes = (await createTool.execute(
+      {
+        kind: "widget",
+        title: "Unknown Slug",
+        icon: "rocket-ship",
+        sourceText: "<h1>Unknown</h1>",
+      },
+      ctx,
+    )) as { ok: true; artifact: { icon: string | null } };
+    expect(unknownRes.ok).toBe(true);
+    expect(unknownRes.artifact.icon).toBeNull();
+
+    expect(capturedIcons).toEqual(["chart-line", null, null]);
   });
 });

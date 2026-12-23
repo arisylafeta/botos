@@ -1,13 +1,10 @@
 import {
   IconAlertCircle,
-  IconAppWindow,
-  IconFileText,
   IconLayoutSidebarRightExpand,
-  IconPencil,
-  IconTable,
 } from "@tabler/icons-react";
 import { SecondaryGlassButton } from "@/components/liquid";
 import type { ArtifactKind } from "@/lib/artifacts";
+import { ArtifactIcon } from "./artifact-icon";
 
 export type ArtifactToolPartLike = {
   type: string;
@@ -115,17 +112,7 @@ export function ArtifactKindIcon({
   kind: ArtifactKind;
   className?: string;
 }) {
-  if (kind === "doc") {
-    return (
-      <IconFileText aria-hidden="true" className={className} stroke={1.75} />
-    );
-  }
-  if (kind === "sheet") {
-    return <IconTable aria-hidden="true" className={className} stroke={1.75} />;
-  }
-  return (
-    <IconAppWindow aria-hidden="true" className={className} stroke={1.75} />
-  );
+  return <ArtifactIcon className={className} kind={kind} stroke={1.75} />;
 }
 
 /**
@@ -207,6 +194,7 @@ export function ArtifactCreateCard({
 
   const artifactId = asString(outputArtifact.id);
   const kind = normalizeKind(outputArtifact.kind ?? input.kind);
+  const icon = asString(outputArtifact.icon) || asString(input.icon) || null;
   const title =
     asString(outputArtifact.title) ||
     asString(input.title) ||
@@ -238,7 +226,12 @@ export function ArtifactCreateCard({
           {failed ? (
             <IconAlertCircle aria-hidden="true" className="size-4" />
           ) : (
-            <ArtifactKindIcon className="size-4" kind={kind} />
+            <ArtifactIcon
+              className="size-4"
+              icon={icon}
+              kind={kind}
+              stroke={1.75}
+            />
           )}
         </div>
         <div className="min-w-0">
@@ -311,6 +304,8 @@ export function ArtifactEditCard({
     (part.state === "output-available" && output.ok === false);
 
   const artifactId = asString(output.artifactId) || asString(input.artifactId);
+  const kind = normalizeKind(output.kind ?? input.kind);
+  const icon = asString(output.icon) || asString(input.icon) || null;
   const version =
     typeof output.version === "number" ? output.version : undefined;
   const editCount = Array.isArray(input.edits) ? input.edits.length : 0;
@@ -339,9 +334,10 @@ export function ArtifactEditCard({
             stroke={1.75}
           />
         ) : (
-          <IconPencil
-            aria-hidden="true"
+          <ArtifactIcon
             className="size-3.5 shrink-0"
+            icon={icon}
+            kind={kind}
             stroke={1.75}
           />
         )}

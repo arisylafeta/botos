@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normalizeArtifactIconName } from "@openbot/shared/artifact-icons";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import {
@@ -588,6 +589,8 @@ export type ArtifactStore = {
     input: { sourceText: string } | { edits: ArtifactEditPatch[] },
   ) => Promise<{
     artifactId: string;
+    kind: ArtifactKind;
+    icon: string | null;
     version: number;
     sourceText: string;
     updatedAt: string;
@@ -758,7 +761,7 @@ export function createArtifactStore(database: Database): ArtifactStore {
         input.icon === undefined || input.icon === null
           ? null
           : typeof input.icon === "string"
-            ? input.icon.trim().slice(0, 64) || null
+            ? normalizeArtifactIconName(input.icon)
             : (() => {
                 throw new ArtifactValidationError("Icon must be a string.");
               })();
@@ -995,7 +998,7 @@ export function createArtifactStore(database: Database): ArtifactStore {
           if (input.icon === null) {
             updates.icon = null;
           } else if (typeof input.icon === "string") {
-            updates.icon = input.icon.trim().slice(0, 64) || null;
+            updates.icon = normalizeArtifactIconName(input.icon);
           } else {
             throw new ArtifactValidationError("Icon must be a string or null.");
           }
@@ -1090,6 +1093,8 @@ export function createArtifactStore(database: Database): ArtifactStore {
 
         return {
           artifactId,
+          kind: artifact.kind as ArtifactKind,
+          icon: normalizeArtifactIconName(artifact.icon),
           version: nextVersion,
           sourceText: nextSource,
           updatedAt: now.toISOString(),

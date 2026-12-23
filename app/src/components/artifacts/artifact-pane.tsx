@@ -10,7 +10,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
-import { GlassIconButton, ShimmerBar } from "@/components/liquid";
+import { ShimmerBar } from "@/components/liquid";
 import {
   Select,
   SelectContent,
@@ -31,7 +31,7 @@ import {
 } from "@/lib/artifacts";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { cn } from "@/lib/utils";
-import { ArtifactKindIcon } from "./artifact-chat-card";
+import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
 import type { SendToChannelFn } from "./widget-bridge";
 
@@ -58,6 +58,18 @@ export type ArtifactPaneProps = {
   sendToChannel?: SendToChannelFn;
 };
 
+const TAB_BASE_CLASS =
+  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-[13px] leading-5 outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
+
+const TAB_ACTIVE_CLASS =
+  "bg-foreground/[0.11] px-3 py-1 font-medium text-foreground";
+
+const TAB_INACTIVE_CLASS =
+  "px-2.5 py-1 font-normal text-muted-foreground hover:text-foreground/90";
+
+const QUIET_ICON_BUTTON_CLASS =
+  "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40";
+
 /**
  * Top tab strip for the unified Artifact Pane:
  * - Always offers the Computer tab (when the channel has a Bot) preserving existing
@@ -82,12 +94,12 @@ export function ArtifactPaneHeader({
 }) {
   return (
     <div
-      className="flex h-12 shrink-0 items-center justify-between gap-2 border-sidebar-border/60 border-b pr-2 pl-3"
+      className="flex h-11 shrink-0 items-center justify-between gap-2 border-sidebar-border/60 border-b pr-2 pl-2.5"
       data-slot="detail-pane-header"
     >
       <div
         aria-label="Artifact pane tabs"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-slot="detail-pane-title"
         role="tablist"
       >
@@ -95,10 +107,10 @@ export function ArtifactPaneHeader({
           <button
             aria-selected={activeTab.kind === "computer"}
             className={cn(
-              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 font-medium text-[13px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+              TAB_BASE_CLASS,
               activeTab.kind === "computer"
-                ? "bg-surface-selected text-foreground"
-                : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                ? TAB_ACTIVE_CLASS
+                : TAB_INACTIVE_CLASS,
             )}
             onClick={onSelectComputer}
             role="tab"
@@ -106,7 +118,7 @@ export function ArtifactPaneHeader({
           >
             <IconDeviceDesktop
               aria-hidden="true"
-              className="size-3.5 shrink-0"
+              className="size-[15px] shrink-0"
               stroke={1.75}
             />
             <span>Computer</span>
@@ -120,10 +132,9 @@ export function ArtifactPaneHeader({
             <button
               aria-selected={selected}
               className={cn(
-                "inline-flex h-8 max-w-[11rem] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 font-medium text-[13px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
-                selected
-                  ? "bg-surface-selected text-foreground"
-                  : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
+                TAB_BASE_CLASS,
+                "max-w-[11.5rem]",
+                selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS,
               )}
               key={item.id}
               onClick={() => onSelectArtifact(item.id)}
@@ -131,30 +142,26 @@ export function ArtifactPaneHeader({
               title={item.title}
               type="button"
             >
-              {item.icon ? (
-                <span
-                  aria-hidden="true"
-                  className="shrink-0 text-xs leading-none"
-                >
-                  {item.icon}
-                </span>
-              ) : (
-                <ArtifactKindIcon
-                  className="size-3.5 shrink-0"
-                  kind={item.kind}
-                />
-              )}
+              <ArtifactIcon
+                className="size-[15px] shrink-0"
+                icon={item.icon}
+                kind={item.kind}
+                stroke={1.75}
+              />
               <span className="truncate">{item.title}</span>
             </button>
           );
         })}
       </div>
 
-      <GlassIconButton
+      <button
         aria-label="Close artifact pane"
-        icon={<IconX className="size-4" stroke={1.75} />}
+        className={QUIET_ICON_BUTTON_CLASS}
         onClick={onClose}
-      />
+        type="button"
+      >
+        <IconX aria-hidden="true" className="size-4" stroke={1.75} />
+      </button>
     </div>
   );
 }
@@ -420,10 +427,10 @@ export function ArtifactPane({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Artifact Controls Bar */}
           <div
-            className="flex h-11 shrink-0 items-center justify-between gap-2 border-sidebar-border/60 border-b px-3"
+            className="flex h-10 shrink-0 items-center justify-between gap-2 border-sidebar-border/50 border-b px-2.5"
             data-slot="artifact-pane-controls"
           >
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex min-w-0 items-center gap-1">
               <Select
                 onValueChange={(value) => {
                   if (!value || !activeArtifactId) return;
@@ -439,9 +446,9 @@ export function ArtifactPane({
               >
                 <SelectTrigger
                   aria-label="Artifact version"
-                  className="h-7 gap-1 px-2.5 text-xs tabular-nums"
+                  className="h-7 gap-1 px-2 text-xs tabular-nums"
                   size="sm"
-                  variant="pill"
+                  variant="ghost"
                 >
                   <SelectValue>
                     <span className="tabular-nums">v{displayedVersion}</span>
@@ -470,7 +477,7 @@ export function ArtifactPane({
                         : "Visibility: Private. Click to share with workspace."
                     }
                     className={cn(
-                      "liquid-btn-glass liquid-press inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 font-medium text-xs outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50",
+                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 font-medium text-xs outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50",
                       snapshot.visibility === "workspace"
                         ? "text-foreground"
                         : "text-muted-foreground hover:text-foreground",
@@ -506,7 +513,7 @@ export function ArtifactPane({
                     )}
                   </button>
                 ) : (
-                  <span className="inline-flex h-7 items-center gap-1 rounded-full bg-foreground/[0.05] px-2.5 font-medium text-muted-foreground text-xs">
+                  <span className="inline-flex h-7 items-center gap-1.5 rounded-full px-2 font-medium text-muted-foreground text-xs">
                     {snapshot.visibility === "workspace" ? (
                       <>
                         <IconUsers
@@ -531,30 +538,48 @@ export function ArtifactPane({
               ) : null}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1">
-              <GlassIconButton
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
                 aria-label="Reload artifact"
-                icon={<IconRefresh className="size-3.5" stroke={1.75} />}
+                className={QUIET_ICON_BUTTON_CLASS}
                 onClick={handleRefresh}
-                size="sm"
-              />
+                type="button"
+              >
+                <IconRefresh
+                  aria-hidden="true"
+                  className="size-[15px]"
+                  stroke={1.75}
+                />
+              </button>
               {channelId ? (
                 isPinned ? (
-                  <GlassIconButton
+                  <button
                     aria-label="Unpin tab"
+                    className={QUIET_ICON_BUTTON_CLASS}
                     disabled={unpinMutation.isPending}
-                    icon={<IconPinnedOff className="size-3.5" stroke={1.75} />}
                     onClick={() => unpinMutation.mutate()}
-                    size="sm"
-                  />
+                    type="button"
+                  >
+                    <IconPinnedOff
+                      aria-hidden="true"
+                      className="size-[15px]"
+                      stroke={1.75}
+                    />
+                  </button>
                 ) : (
-                  <GlassIconButton
+                  <button
                     aria-label="Pin tab to channel"
+                    className={QUIET_ICON_BUTTON_CLASS}
                     disabled={pinMutation.isPending}
-                    icon={<IconPin className="size-3.5" stroke={1.75} />}
                     onClick={() => pinMutation.mutate()}
-                    size="sm"
-                  />
+                    type="button"
+                  >
+                    <IconPin
+                      aria-hidden="true"
+                      className="size-[15px]"
+                      stroke={1.75}
+                    />
+                  </button>
                 )
               ) : null}
             </div>

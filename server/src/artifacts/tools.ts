@@ -1,3 +1,7 @@
+import {
+  ARTIFACT_ICON_NAMES,
+  normalizeArtifactIconName,
+} from "@openbot/shared/artifact-icons";
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import { z } from "zod";
 import { withUntrustedNotice } from "../untrusted-content";
@@ -23,7 +27,13 @@ const artifactCreateSchema = z.object({
     .enum(["widget", "doc", "sheet"])
     .describe('Artifact kind: "widget" (HTML/JS app), "doc", or "sheet".'),
   title: z.string().min(1).max(200).describe("Short display title."),
-  icon: z.string().max(64).optional().describe("Optional emoji or icon name."),
+  icon: z
+    .string()
+    .max(64)
+    .optional()
+    .describe(
+      `Optional flat icon slug (never pass emojis). Allowed values: ${ARTIFACT_ICON_NAMES.join(", ")}. Unknown or omitted values fall back to the default flat icon for the artifact kind.`,
+    ),
   visibility: z
     .enum(["private", "workspace"])
     .optional()
@@ -225,7 +235,7 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
           const artifact = await store.createArtifact(scope, {
             kind: data.kind,
             title: data.title,
-            icon: data.icon ?? null,
+            icon: normalizeArtifactIconName(data.icon),
             visibility: data.visibility ?? "private",
             sourceText: data.sourceText,
             ...(data.state !== undefined ? { state: data.state } : {}),
@@ -250,6 +260,7 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
               id: artifact.id,
               kind: artifact.kind,
               title: artifact.title,
+              icon: artifact.icon,
               visibility: artifact.visibility,
               version: artifact.version,
               stateRevision: artifact.stateRevision,
@@ -299,6 +310,8 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
           return {
             ok: true,
             artifactId: updated.artifactId,
+            kind: updated.kind,
+            icon: updated.icon,
             version: updated.version,
             updatedAt: updated.updatedAt,
           };

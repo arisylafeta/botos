@@ -242,4 +242,115 @@ describe("artifact tool-part parsing and inline cards", () => {
     fireEvent.click(view.getByRole("button", { name: /^Open$/i }));
     expect(opened).toEqual(["art_98871a6ee0814e03b130c3831fce64c1"]);
   });
+
+  test("ArtifactCreateCard and ArtifactEditCard render flat Tabler icons and fall back from legacy emojis to code", () => {
+    const createValid = render(
+      <ArtifactCreateCard
+        part={{
+          type: "tool-artifact_create",
+          toolCallId: "toolu_icon_valid",
+          state: "output-available",
+          input: {
+            kind: "widget",
+            title: "Pipeline",
+            icon: "kanban",
+          },
+          output: {
+            ok: true,
+            artifact: {
+              ...STOKI_CREATE_OUTPUT.artifact,
+              title: "Pipeline",
+              icon: "kanban",
+            },
+          },
+        }}
+      />,
+    );
+    expect(
+      createValid.container
+        .querySelector("svg[data-artifact-icon]")
+        ?.getAttribute("data-artifact-icon"),
+    ).toBe("kanban");
+    createValid.unmount();
+
+    const createEmoji = render(
+      <ArtifactCreateCard
+        part={{
+          type: "tool-artifact_create",
+          toolCallId: "toolu_icon_emoji",
+          state: "output-available",
+          input: {
+            kind: "widget",
+            title: "Legacy Emoji Widget",
+            icon: "📊",
+          },
+          output: {
+            ok: true,
+            artifact: {
+              ...STOKI_CREATE_OUTPUT.artifact,
+              title: "Legacy Emoji Widget",
+              icon: "📊",
+            },
+          },
+        }}
+      />,
+    );
+    expect(
+      createEmoji.container
+        .querySelector("svg[data-artifact-icon]")
+        ?.getAttribute("data-artifact-icon"),
+    ).toBe("code");
+    expect(createEmoji.container.textContent).not.toContain("📊");
+    createEmoji.unmount();
+
+    const editWithIcon = render(
+      <ArtifactEditCard
+        part={{
+          type: "tool-artifact_edit",
+          toolCallId: "toolu_edit_icon",
+          state: "output-available",
+          input: {
+            artifactId: "art_98871a6ee0814e03b130c3831fce64c1",
+            edits: [{ old: "a", new: "b" }],
+          },
+          output: {
+            ...STOKI_EDIT_OUTPUT,
+            kind: "widget",
+            icon: "chart-line",
+          },
+        }}
+      />,
+    );
+    expect(
+      editWithIcon.container
+        .querySelector("svg[data-artifact-icon]")
+        ?.getAttribute("data-artifact-icon"),
+    ).toBe("chart-line");
+    editWithIcon.unmount();
+
+    const editFallback = render(
+      <ArtifactEditCard
+        part={{
+          type: "tool-artifact_edit",
+          toolCallId: "toolu_edit_emoji",
+          state: "output-available",
+          input: {
+            artifactId: "art_98871a6ee0814e03b130c3831fce64c1",
+            edits: [{ old: "a", new: "b" }],
+          },
+          output: {
+            ...STOKI_EDIT_OUTPUT,
+            kind: "widget",
+            icon: "📊",
+          },
+        }}
+      />,
+    );
+    expect(
+      editFallback.container
+        .querySelector("svg[data-artifact-icon]")
+        ?.getAttribute("data-artifact-icon"),
+    ).toBe("code");
+    expect(editFallback.container.textContent).not.toContain("📊");
+  });
 });
