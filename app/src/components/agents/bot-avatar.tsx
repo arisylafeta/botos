@@ -23,6 +23,8 @@ export type BotOSAvatarProps = {
   working?: boolean;
   typing?: boolean;
   active?: boolean;
+  /** Play the pure dancing loop (`dancing`) when working, never morphing into 3 dots (used in sidebar). */
+  danceOnly?: boolean;
   agentStatus?: AgentStatus;
   className?: string;
   style?: CSSProperties;
@@ -70,6 +72,7 @@ export function BotOSAvatar({
   working,
   typing,
   active,
+  danceOnly = false,
   agentStatus,
   className,
   style,
@@ -86,7 +89,11 @@ export function BotOSAvatar({
       (agentStatus !== undefined && agentStatus !== "idle"),
   );
   const resolvedStatus: AgentStatus =
-    agentStatus ?? (isWorking ? "working" : "idle");
+    danceOnly &&
+    isWorking &&
+    (agentStatus === undefined || agentStatus === "working")
+      ? "dancing"
+      : (agentStatus ?? (isWorking ? "working" : "idle"));
   const isSmallIdle = !isWorking && size < LIVE_MIN_SIZE;
   const effectiveFrozenAt =
     frozenAt !== undefined ? frozenAt : isSmallIdle && !hovered ? 0 : undefined;

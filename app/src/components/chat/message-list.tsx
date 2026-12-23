@@ -441,7 +441,7 @@ export function MessageList({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        className="chat-fade-top chat-fade-bottom min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
+        className="chat-fade-top chat-fade-bottom no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
         data-slot="message-list-scroller"
         {...scrollerProps}
         ref={setScrollerNode}

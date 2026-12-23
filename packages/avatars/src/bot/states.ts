@@ -204,11 +204,13 @@ export interface StateDef {
   pose(local: number): Pose;
 }
 
-/** Onde de pulsation qui parcourt les trois points de gauche a droite. */
+/** Traveling vertical wave & scale pulse across the three dots (left → middle → right). */
 function dotPulse(t: number, index: number): number {
-  const p = ((((t - index * 0.5) / 1.5) % 1) + 1) % 1;
-  const k = p < 0.5 ? 0.5 - 0.5 * Math.cos(p * TAU) : 0;
-  return clamp(k * 2);
+  const period = 0.9;
+  const stagger = 0.16;
+  const p = ((((t - index * stagger) / period) % 1) + 1) % 1;
+  const wave = p < 0.56 ? Math.sin((p / 0.56) * Math.PI) : 0;
+  return clamp(wave * wave);
 }
 
 /**
@@ -319,27 +321,30 @@ export const STATES: StateDef[] = [
 
   {
     id: "thinking",
-    duration: 2.6,
+    duration: 1.8,
     morph: 0.4,
     baseFace: false,
     baseBody: false,
     blinkIn: true,
     pose: (t) => {
       const mid = dotPulse(t, 1);
-      // Les points lateraux sortent des flancs de la boule : dans la video ils
-      // restent fusionnes avec elle 1-2 frames avant de se detacher.
-      const emerge = 0.3 + 0.7 * easings.easeOutCubic(clamp(t / 0.3));
+      // Lateral dots emerge smoothly from the contracting body's flanks.
+      const emerge = 0.3 + 0.7 * easings.easeOutCubic(clamp(t / 0.28));
+      const hopAmp = 0.17 * emerge;
       return base({
-        // la boule DEVIENT le point du milieu : le morph reste continu
-        sil: circle(DOT_R * (1 + (DOT_PEAK - 1) * mid), { cx: DOT_X[1] ?? 0 }),
+        // The body morphs seamlessly into the middle dot, riding the same traveling wave.
+        sil: circle(DOT_R * (0.94 + (DOT_PEAK - 0.88) * mid), {
+          cx: DOT_X[1] ?? 0,
+          cy: -hopAmp * mid,
+        }),
         eyeAlpha: 0,
         dots: [0, 2].map((i) => {
           const k = dotPulse(t, i);
           return {
             x: (DOT_X[i] ?? 0) * emerge,
-            y: 0,
-            r: DOT_R * (1 + (DOT_PEAK - 1) * k),
-            opacity: 0.55 + 0.45 * k,
+            y: -hopAmp * k,
+            r: DOT_R * (0.94 + (DOT_PEAK - 0.88) * k),
+            opacity: 0.72 + 0.28 * k,
           };
         }),
       });

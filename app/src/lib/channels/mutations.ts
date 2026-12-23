@@ -14,6 +14,7 @@ import {
 import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { botLifecycleKeys } from "@/lib/bot-lifecycle/queries";
 import { settingsKeys } from "@/lib/settings/queries";
+import { setLocalChannelBusy } from "./local-busy";
 import {
   type AgentChannel,
   type ChannelPage,
@@ -79,13 +80,40 @@ export function recordChannelActivityMutationOptions() {
   });
 }
 
+/** Patch `busy` in place on any cached roster or search page without disturbing order or previews. */
+function patchChannelBusyInCache(
+  queryClient: QueryClient,
+  channelId: string,
+  busy: boolean,
+): void {
+  const patchBusy = (
+    data: InfiniteData<ChannelPage> | undefined,
+  ): InfiniteData<ChannelPage> | undefined => {
+    if (!data) return data;
+    let changed = false;
+    const pages = data.pages.map((page) => {
+      const idx = page.channels.findIndex((row) => row.id === channelId);
+      if (idx === -1) return page;
+      const previous = page.channels[idx];
+      if (!previous || (previous.busy ?? false) === busy) return page;
+      changed = true;
+      const channels = page.channels.slice();
+      channels[idx] = { ...previous, busy };
+      return { ...page, channels };
+    });
+    return changed ? { ...data, pages } : data;
+  };
+  queryClient.setQueryData(channelKeys.list(), patchBusy);
+  queryClient.setQueriesData({ queryKey: channelKeys.searches() }, patchBusy);
+}
+
 /**
  * Tell the roster this channel is (or is no longer) running a turn.
  *
- * Fire-and-forget, like recorded activity: a working indicator that fails to appear or to clear is
- * worth nothing next to the run itself, and a person is never shown an error for it. The server
- * broadcasts it to the channel's members, so the row shows a working dot even on a tab that has
- * navigated elsewhere.
+ * Updates the in-tab local busy store and React Query roster/search caches immediately so the
+ * sidebar avatar starts dancing on the exact frame streaming begins (even if the WebSocket is
+ * slow, reconnecting, or a roster refetch lands mid-turn), then broadcasts best-effort to the
+ * server so other tabs and devices mirror it too.
  *
  * A plain function, not a mutation handle: the turn it reports on outlives the screen that started
  * it, and `mutate` on an unmounted component is a no-op.
@@ -93,7 +121,18 @@ export function recordChannelActivityMutationOptions() {
 export async function setChannelBusy(variables: {
   channelId: string;
   busy: boolean;
+  queryClient?: QueryClient;
+  /** Sole Bot id for direct 1:1 chats, so `/bot` rows light up even before the roster lists the channel. */
+  agentId?: string;
 }) {
+  setLocalChannelBusy(variables.channelId, variables.busy, variables.agentId);
+  if (variables.queryClient) {
+    patchChannelBusyInCache(
+      variables.queryClient,
+      variables.channelId,
+      variables.busy,
+    );
+  }
   // Best effort: a lost signal is corrected by the next one.
   await signalConversationBusy(
     organizationId(),

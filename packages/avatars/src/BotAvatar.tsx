@@ -138,7 +138,7 @@ export type BotAvatarProps = {
   darkModeGlasses?: boolean;
 
   /**
-   * High-level BotOS agent lifecycle status (`"idle" | "thinking" | "working" | "speaking" | "error" | "sleeping"`).
+   * High-level BotOS agent lifecycle status (`"idle" | "thinking" | "working" | "dancing" | "speaking" | "error" | "sleeping"`).
    * Automatically maps to a live animation cycle when `cycle` is not explicitly passed.
    */
   agentStatus?: AgentStatus;
@@ -360,13 +360,13 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       cycle: cycleProp,
       follow = false,
       gaze = null,
-      block: blockProp = 0,
+      block: blockProp,
       onBlockChange,
       state: stateProp,
       onStateChange,
       playing: playingProp,
       onPlayingChange: _onPlayingChange,
-      elapsed: elapsedProp = 0,
+      elapsed: elapsedProp,
       onElapsedChange,
       className,
       style,
@@ -428,11 +428,12 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       turnSince: 0,
       gazeSince: 0,
       scripted: false,
-      block: blockProp,
+      block: blockProp ?? 0,
+      blockProp,
       state: effectiveState,
       stateProp,
       playing: effectivePlaying,
-      elapsed: elapsedProp,
+      elapsed: elapsedProp ?? 0,
       cycle,
       follow,
       gaze,
@@ -446,10 +447,15 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       onElapsedChange,
     });
 
-    clockRef.current.block = blockProp;
+    clockRef.current.blockProp = blockProp;
+    if (blockProp !== undefined) {
+      clockRef.current.block = blockProp;
+    }
     clockRef.current.stateProp = stateProp;
     clockRef.current.playing = effectivePlaying;
-    clockRef.current.elapsed = elapsedProp;
+    if (elapsedProp !== undefined) {
+      clockRef.current.elapsed = elapsedProp;
+    }
     clockRef.current.cycle = cycle;
     clockRef.current.follow = follow;
     clockRef.current.gaze = gaze;
@@ -647,8 +653,9 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       c.scripted = false;
     }, [gaze]);
 
-    // External block cursor
+    // External block cursor (controlled mode only)
     useLayoutEffect(() => {
+      if (blockProp === undefined) return;
       const c = clockRef.current;
       const from = c.pendingOffset;
       c.pendingOffset = 0;
@@ -674,12 +681,20 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
     }, [effectivePlaying, ctrl]);
 
     // Cycle changed
+    const prevCycleRef = useRef(cycle);
     useLayoutEffect(() => {
       const c = clockRef.current;
       const engine = engineRef.current;
       const blocks = cycle;
+      const cycleChanged = prevCycleRef.current !== cycle;
+      prevCycleRef.current = cycle;
       if (!blocks.length || !engine) {
         c.nextAt = Infinity;
+        return;
+      }
+      if (cycleChanged && c.blockProp === undefined) {
+        ctrl.goToBlock(0);
+        ctrl.redrawStatic();
         return;
       }
       const i = Math.min(c.block, blocks.length - 1);
@@ -787,6 +802,7 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       c.raf = requestAnimationFrame(tick);
       return () => {
         cancelAnimationFrame(c.raf);
+        c.last = 0;
         ctrl.detach();
       };
     }, [isStatic, ctrl]);

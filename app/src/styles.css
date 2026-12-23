@@ -544,6 +544,15 @@ a,
   overscroll-behavior-y: contain;
 }
 
+/* Hide visible scrollbars cleanly across Firefox, Safari, and Chrome while preserving scrolling. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /*
  * ── SOFTWARE KEYBOARD ────────────────────────────────────────────────────────────────────────────
  *

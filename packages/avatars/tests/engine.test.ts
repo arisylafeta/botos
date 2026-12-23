@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { blockAt, totalDuration } from "../src/bot/cycles";
 import { blend, closedPath, toPoints } from "../src/bot/shape";
 import {
   type AgentStatus,
@@ -124,6 +125,105 @@ describe("BotEngine — 14 measured animation states & radial morphing", () => {
     expect(Math.max(...sys) - Math.min(...sys)).toBeGreaterThan(0.12);
     expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(10);
   });
+
+  test("working Option A cycle starts dancing, morphs into 3 wave-hopping dots, and transitions BACK to dancing", () => {
+    const cycle = statusToCycle("working");
+    const total = totalDuration(cycle);
+    expect(cycle.map((b) => b.state)).toEqual(["busy", "thinking"]);
+
+    const engine = new BotEngine(RAYON, cycle[0]!.state);
+    let currentBlock = 0;
+
+    const sampleAt = (t: number) => {
+      const { index } = blockAt(cycle, t);
+      if (index !== currentBlock) {
+        engine.setState(cycle[index]!.state, t);
+        currentBlock = index;
+      }
+      return engine.sample(t);
+    };
+
+    const maxEyeAlpha = (frame: ReturnType<BotEngine["sample"]>) =>
+      frame.eyes.reduce((best, eye) => Math.max(best, eye.alpha), 0);
+
+    // Phase 1: Dancing bot (0 .. 4.4s)
+    const dancingStart = sampleAt(1.0);
+    expect(engine.state).toBe("busy");
+    expect(dancingStart.eyes.length).toBe(2);
+    expect(maxEyeAlpha(dancingStart)).toBeGreaterThan(0.5);
+    expect(dancingStart.dots.length).toBe(0);
+
+    // Phase 2: Transition into 3 lively wave-hopping dots (4.4 .. 6.2s)
+    const dotsEnter = sampleAt(4.45);
+    expect(engine.state).toBe("thinking");
+    expect(dotsEnter.bodyPath).not.toContain("NaN");
+
+    // Sample across the settled 3-dot window (after the 0.4s morph)
+    const dotSamples = [5.0, 5.15, 5.3, 5.45, 5.6, 5.75, 5.9].map((t) =>
+      sampleAt(t),
+    );
+    for (const frame of dotSamples) {
+      expect(maxEyeAlpha(frame)).toBeLessThan(0.1);
+      // 2 outer dots + middle body dot = 3 dots
+      expect(frame.dots.length).toBe(2);
+    }
+    // Verify lively vertical wave hop and scale pulse (not flat static y=0)
+    const midYs = dotSamples.map((f) => f.silhouette.cy);
+    const leftYs = dotSamples.map((f) => f.dots[0]!.y);
+    const rightRs = dotSamples.map((f) => f.dots[1]!.r);
+    expect(Math.max(...midYs) - Math.min(...midYs)).toBeGreaterThan(0.08);
+    expect(Math.max(...leftYs) - Math.min(...leftYs)).toBeGreaterThan(8);
+    expect(Math.max(...rightRs) - Math.min(...rightRs)).toBeGreaterThan(3);
+
+    // Phase 3: Transition BACK to dancing bot (after t = total = 6.2s)
+    sampleAt(total + 0.05);
+    expect(engine.state).toBe("busy");
+    const backToDancing = sampleAt(total + 0.7);
+    expect(engine.state).toBe("busy");
+    expect(backToDancing.eyes.length).toBe(2);
+    expect(maxEyeAlpha(backToDancing)).toBeGreaterThan(0.5);
+    expect(backToDancing.dots.length).toBe(0);
+
+    // Phase 4: Second cycle morphs into 3 dots again cleanly
+    sampleAt(total + 4.45);
+    expect(engine.state).toBe("thinking");
+    const secondDots = sampleAt(total + 5.2);
+    expect(maxEyeAlpha(secondDots)).toBeLessThan(0.1);
+    expect(secondDots.dots.length).toBe(2);
+  });
+
+  test("sidebar dancing mode stays dancing with visible eyes, bounce/tilt, and NEVER turns into 3 dots", () => {
+    const cycle = statusToCycle("dancing");
+    expect(cycle.map((b) => b.state)).toEqual(["busy"]);
+
+    const engine = new BotEngine(RAYON, cycle[0]!.state);
+    let currentBlock = 0;
+    const ys: number[] = [];
+    const rots: number[] = [];
+
+    // Step across 15 seconds (multiple full cycle durations)
+    for (let t = 0; t <= 15; t += 0.25) {
+      const { index } = blockAt(cycle, t);
+      if (index !== currentBlock) {
+        engine.setState(cycle[index]!.state, t);
+        currentBlock = index;
+      }
+      const frame = engine.sample(t);
+      const maxAlpha = frame.eyes.reduce(
+        (best, eye) => Math.max(best, eye.alpha),
+        0,
+      );
+      expect(engine.state).toBe("busy");
+      expect(frame.eyes.length).toBe(2);
+      expect(maxAlpha).toBeGreaterThan(0.5);
+      expect(frame.dots.length).toBe(0);
+      ys.push(frame.silhouette.cy);
+      rots.push(frame.silhouette.rot);
+    }
+
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.12);
+    expect(Math.max(...rots) - Math.min(...rots)).toBeGreaterThan(0.15);
+  });
 });
 
 describe("BotAvatar — direct layered SVG rendering & invariants", () => {
@@ -215,6 +315,7 @@ describe("BotAvatar — direct layered SVG rendering & invariants", () => {
       "idle",
       "thinking",
       "working",
+      "dancing",
       "speaking",
       "error",
       "sleeping",

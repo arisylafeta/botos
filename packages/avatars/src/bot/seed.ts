@@ -20,6 +20,7 @@ export type AgentStatus =
   | "idle"
   | "thinking"
   | "working"
+  | "dancing"
   | "speaking"
   | "error"
   | "sleeping";
@@ -165,9 +166,11 @@ function block(state: StateId, seconds: number): Block {
  *
  * - `idle`: one long resting block; breathing, drift and natural blinks come from the
  *   engine's liveliness, so no scripted wink interrupts it
- * - `working`: upbeat two-step dance (`busy`) that smoothly morphs into 3 pulsing dots
- *   (`thinking`) and morphs back into the dancing bot
- * - `thinking`: curious upward/sideways ponder (`ponder`) morphing into 3 pulsing dots
+ * - `working`: mostly lively dancing bot (`busy`, 4.4s) that briefly morphs into 3 lively
+ *   wave-hopping dots (`thinking`, 1.8s) and smoothly morphs back into the dancing bot
+ * - `dancing`: pure continuous dancing bot (`busy`) with zero 3-dot morph — keeps the bot's
+ *   face and shape recognizable at all times (used in the sidebar)
+ * - `thinking`: curious upward/sideways ponder (`ponder`) morphing into 3 wave-hopping dots
  *   (`thinking`) and back
  * - `speaking`: expressive happy/attentive rhythm (`play` / `wink` / `wide`)
  * - `error`: brief surprised/alert state (`alert` / `wide`)
@@ -176,9 +179,11 @@ function block(state: StateId, seconds: number): Block {
 export function statusToCycle(status: AgentStatus): Block[] {
   switch (status) {
     case "working":
-      return [block("busy", 3.6), block("thinking", 2.6)];
+      return [block("busy", 4.4), block("thinking", 1.8)];
+    case "dancing":
+      return [block("busy", 5.8)];
     case "thinking":
-      return [block("ponder", 2.8), block("thinking", 2.6)];
+      return [block("ponder", 2.8), block("thinking", 1.8)];
     case "speaking":
       return [block("play", 2.0), block("wink", 1.4), block("wide", 1.4)];
     case "error":
