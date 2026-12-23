@@ -565,6 +565,7 @@ function buildSystemPrompt(
     toolGuidance?: string;
     canRequestAppConnect?: boolean;
     hasDiscover?: boolean;
+    hasArtifactTools?: boolean;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -588,7 +589,11 @@ function buildSystemPrompt(
       }),
     );
   }
-  sections.push(...promptSection("artifact_design", ARTIFACT_DESIGN_GUIDANCE));
+  if (options?.hasArtifactTools) {
+    sections.push(
+      ...promptSection("artifact_design", ARTIFACT_DESIGN_GUIDANCE),
+    );
+  }
   if (options?.toolGuidance?.trim()) {
     sections.push(...promptSection("apps", options.toolGuidance));
   }
@@ -860,6 +865,11 @@ export async function buildAgents(
               const canRequestAppConnect = (input.tools ?? []).some(
                 (tool) => tool.name === REQUEST_APP_CONNECT_TOOL,
               );
+              const hasArtifactTools = (input.tools ?? []).some(
+                (tool) =>
+                  tool.name === "artifact_create" ||
+                  tool.name === "artifact_edit",
+              );
               const hasDiscover = resolvedTurnTools.some(
                 (tool) => tool.name === DISCOVER_APPS_TOOL,
               );
@@ -906,6 +916,7 @@ export async function buildAgents(
                     toolGuidance,
                     canRequestAppConnect,
                     hasDiscover,
+                    hasArtifactTools,
                   },
                 ),
                 tools: buildPiTools(fittedTools),

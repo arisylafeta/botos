@@ -1,10 +1,11 @@
 # Artifact design
 
-Follow this for every widget you create or edit. A request for a specific look, or a reference the
+Follow this for every widget you make with `artifact_create` or `artifact_edit` (`kind: "widget"`). A request for a specific look, or a reference the
 person gives, wins over these defaults. When they give a reference or a library, read its real
 source and port its tokens, sizes and motion; do not imitate it from memory or a screenshot.
 
 ## Where a widget runs
+- `window.supabots` exists only in artifact widgets, never in `generateSandboxedUi`.
 - A sandboxed iframe in a side pane that can be about 360px wide or very wide, and any height.
 - No network: no CDN, web font, remote image or fetch. Plain HTML, CSS, JS and inline SVG only.
   React and Tailwind do not run; port them by hand.
@@ -67,6 +68,7 @@ button{border:0;background:none;cursor:pointer;border-radius:999px;padding:5px 1
 .bar,.row{background:var(--surface);box-shadow:var(--card);border-radius:22px}
 .bar{display:flex;padding:6px 6px 6px 16px;gap:8px}
 .bar input{flex:1;min-width:0;border:0;background:none;outline:0}
+.bar:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .primary{background:var(--accent);color:#fff}
 .row{overflow:hidden;animation:up .4s cubic-bezier(.23,1,.32,1) both}
 .row>button{display:flex;width:100%;gap:10px;padding:11px 14px;text-align:left;border-radius:0}
@@ -74,10 +76,10 @@ button{border:0;background:none;cursor:pointer;border-radius:999px;padding:5px 1
 .row>button small,.note{color:var(--ink2)}
 .row.open{border-radius:14px}
 .body{padding:0 14px 10px;display:flex;justify-content:flex-end;gap:6px}
+.body[hidden]{display:none}
 .note{text-align:center;padding:20px}.note:empty{display:none}
 @keyframes up{from{opacity:0;transform:translateY(8px)}}
 @media(min-width:720px){body{padding:24px}main{max-width:640px}}
-@media(pointer:coarse){button{min-height:44px}input{font-size:16px}}
 @media(pointer:coarse){button{min-height:44px}input{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -91,16 +93,24 @@ let items=[],open=null;
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const say=t=>$("#msg").textContent=t;
 async function run(work){try{await work();await load()}catch(e){if(e.code==="CONFLICT"){await load();say("Changed elsewhere. Try again.")}else say("Not saved: "+e.message)}}
-async function load(){try{items=(await db.list("items",{limit:200,order:"asc"})).records;draw()}catch(e){say("Could not load: "+e.message)}}
-function draw(){list.replaceChildren(...items.map(item=>{
-  const row=el("article","row"+(open===item.id?" open":""));row.style.marginBottom="8px";
-  const head=el("button");head.setAttribute("aria-expanded",open===item.id);
-  head.append(el("span",null,item.data.title),el("small",null,item.data.done?"Done":"Open"));
-  head.onclick=()=>{open=open===item.id?null:item.id;draw()};row.append(head);
-  if(open===item.id){const body=el("div","body"),go=el("button","primary",item.data.done?"Reopen":"Mark done");
-    go.onclick=()=>run(()=>db.update("items",item.id,{done:!item.data.done},item.revision,{merge:true}));
-    body.append(go);row.append(body)}
-  return row}));say(items.length?"":"Nothing here yet. Add the first item above.")}
+async function load(){try{const all=[];let cursor;
+  do{const page=await db.list("items",{limit:200,sort:"created_at",order:"asc",cursor});all.push(...page.records);cursor=page.nextCursor}while(cursor);
+  items=all;draw()}catch(e){say("Could not load: "+e.message)}}
+const rows=new Map();
+function makeRow(id){
+  const row=el("article","row"),head=el("button"),title=el("span"),status=el("small"),body=el("div","body"),go=el("button","primary");
+  row.style.marginBottom="8px";head.append(title,status);body.append(go);row.append(head,body);
+  head.onclick=()=>{open=open===id?null:id;draw()};
+  go.onclick=()=>{const item=items.find(i=>i.id===id);run(()=>db.update("items",id,{done:!item.data.done},item.revision,{merge:true}))};
+  return {row,head,title,status,body,go}}
+function draw(){
+  for(const [id,r] of rows)if(!items.some(i=>i.id===id)){r.row.remove();rows.delete(id)}
+  items.forEach((item,n)=>{let r=rows.get(item.id);if(!r){r=makeRow(item.id);rows.set(item.id,r)}
+    r.title.textContent=item.data.title;r.status.textContent=item.data.done?"Done":"Open";
+    r.go.textContent=item.data.done?"Reopen":"Mark done";r.body.hidden=open!==item.id;
+    r.row.classList.toggle("open",open===item.id);r.head.setAttribute("aria-expanded",open===item.id);
+    if(list.children[n]!==r.row)list.insertBefore(r.row,list.children[n]||null)});
+  say(items.length?"":"Nothing here yet. Add the first item above.")}
 function add(){const title=$("#new").value.trim();if(!title)return;run(async()=>{await db.insert("items",{title,done:false});$("#new").value=""})}
 $("#add").onclick=add;$("#new").onkeydown=e=>{if(e.key==="Enter")add()};
 db.subscribe("items",load);load();
