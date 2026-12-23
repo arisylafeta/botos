@@ -459,4 +459,50 @@ describe("AiModelsSettings", () => {
     expect(baseUrlInput.value).toBe("https://api.groq.com/openai/v1");
     expect(modelInput.value).toBe("llama-3.3-70b-versatile");
   });
+
+  it("formats connected OAuth provider cards concisely without a redundant Connected pill", () => {
+    const settings = buildSettings({ vaultProviders: [], envProviders: [] });
+    const view = renderWithQuery(
+      <AiModelsSettings
+        oauthStatus={{
+          canEdit: true,
+          providers: {
+            google: {
+              configured: true,
+              connected: true,
+              email: "ari.sylafeta@gmail.com",
+            },
+            openrouter: { configured: true, connected: true },
+            "github-copilot": { configured: true, connected: false },
+            "openai-codex": { configured: true, connected: false },
+            anthropic: { configured: true, connected: false },
+          },
+        }}
+        settings={settings}
+      />,
+    );
+
+    const googleCard = view.container.querySelector(
+      '[data-provider-card="google"]',
+    ) as HTMLElement;
+    expect(googleCard.querySelector("p")?.textContent).toBe(
+      "OAuth · ari.sylafeta@gmail.com",
+    );
+    // No visible redundant "Connected" pill (only the sr-only StatusDot text remains).
+    expect(
+      Array.from(googleCard.querySelectorAll("span")).some(
+        (el) => el.textContent === "Connected",
+      ),
+    ).toBe(false);
+
+    const openrouterCard = view.container.querySelector(
+      '[data-pi-provider-card="openrouter"]',
+    ) as HTMLElement;
+    expect(openrouterCard.querySelector("p")?.textContent).toBe("OAuth");
+    expect(
+      Array.from(openrouterCard.querySelectorAll("span")).some(
+        (el) => el.textContent === "Connected",
+      ),
+    ).toBe(false);
+  });
 });

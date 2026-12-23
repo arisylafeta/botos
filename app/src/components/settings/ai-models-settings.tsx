@@ -696,15 +696,13 @@ function ProvidersTab({
               "api-key",
             ];
             const oauth = coreOAuthFor(provider.id);
-            const oauthId = CORE_OAUTH_PROVIDER_MAP[provider.id];
             const isConnected = provider.connected || Boolean(oauth?.connected);
             const actionLabel = keyActionLabel(provider, oauth);
-            const oauthLine =
-              oauth?.connected && oauthId
-                ? oauth.email
-                  ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
-                  : OAUTH_CONNECTED_LABEL[oauthId]
-                : null;
+            const oauthLine = oauth?.connected
+              ? oauth.email
+                ? `OAuth · ${oauth.email}`
+                : "OAuth"
+              : null;
             return (
               <div
                 className={PROVIDER_CARD}
@@ -736,17 +734,11 @@ function ProvidersTab({
                         ))
                       )}
                     </p>
-                    <span
-                      className={cn(
-                        AUTH_BADGE,
-                        isConnected &&
-                          "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300",
-                      )}
-                    >
-                      {isConnected
-                        ? "Connected"
-                        : authModeBadgeLabel(authModes, oauthEnabled)}
-                    </span>
+                    {!isConnected ? (
+                      <span className={AUTH_BADGE}>
+                        {authModeBadgeLabel(authModes, oauthEnabled)}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -838,23 +830,21 @@ function ProvidersTab({
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                       <p className="truncate text-[12px] text-muted-foreground leading-4">
-                        {spec.modelSummary}
+                        {isOAuthConnected
+                          ? piOAuth?.email
+                            ? `OAuth · ${piOAuth.email}`
+                            : "OAuth"
+                          : spec.modelSummary}
                       </p>
-                      <span
-                        className={cn(
-                          AUTH_BADGE,
-                          isActive &&
-                            "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300",
-                        )}
-                      >
-                        {isActive
-                          ? "Connected"
-                          : canSwitchDirect || hasOAuthAction
+                      {!isActive ? (
+                        <span className={AUTH_BADGE}>
+                          {canSwitchDirect || hasOAuthAction
                             ? authModeBadgeLabel(spec.authModes, oauthEnabled)
                             : spec.authModes.includes("local")
                               ? "Local"
                               : "Via env"}
-                      </span>
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 
