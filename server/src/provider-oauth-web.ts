@@ -62,13 +62,29 @@ export const PI_RELAY_PROVIDER_IDS = [
 ] as const;
 export type PiRelayProviderId = (typeof PI_RELAY_PROVIDER_IDS)[number];
 
-/** Exact Google Gemini OAuth scopes matching Desktop (`provider_oauth.rs`) plus `openid email`. */
+/**
+ * Official Google Gemini OAuth scopes (`https://ai.google.dev/gemini-api/docs/oauth`) matching
+ * Desktop (`provider_oauth.rs`) plus `openid email` for connected-account display.
+ */
 export const GOOGLE_WEB_OAUTH_SCOPES = [
   "https://www.googleapis.com/auth/generative-language.retriever",
   "https://www.googleapis.com/auth/cloud-platform",
   "openid",
   "email",
 ] as const;
+
+const GOOGLE_GEMINI_REQUIRED_ANY_SCOPES: ReadonlySet<string> = new Set([
+  "https://www.googleapis.com/auth/cloud-platform",
+  "https://www.googleapis.com/auth/generative-language.retriever",
+  "https://www.googleapis.com/auth/generative-language",
+]);
+
+/** Returns true when Google's granted `scope` string includes Gemini/Cloud API access. */
+export function hasRequiredGoogleGeminiScope(rawScope: string): boolean {
+  return rawScope
+    .split(/\s+/)
+    .some((scope) => GOOGLE_GEMINI_REQUIRED_ANY_SCOPES.has(scope));
+}
 
 export const PROVIDER_OAUTH_COMPLETE_MESSAGE_TYPE =
   "supabots:provider-oauth-complete";
@@ -788,7 +804,10 @@ export function createWebProviderOAuthService(
           if (live.secret.provider === "google") {
             email = live.secret.email ?? email;
             expiresAt = new Date(live.secret.expiresAt).toISOString();
-            quotaProject = live.secret.quotaProject ?? quotaProject;
+            quotaProject =
+              live.secret.quotaProject ??
+              quotaProject ??
+              resolveGoogleOAuthClient(env)?.quotaProject;
           } else if (
             "kind" in live.secret &&
             live.secret.kind === "pi_oauth" &&
@@ -1449,6 +1468,18 @@ export function createWebProviderOAuthService(
       };
     }
 
+    if (
+      tokens.scope !== undefined &&
+      !hasRequiredGoogleGeminiScope(tokens.scope)
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "Google authorization did not grant Gemini API access. Please reconnect and approve the requested permissions.",
+      };
+    }
+
     const email =
       extractEmailFromIdToken(tokens.id_token) ??
       (await fetchGoogleUserEmail(tokens.access_token));
@@ -1668,6 +1699,9 @@ export function createWebProviderOAuthService(
     // Google Gemini OAuth token refresh
     if (secret.provider !== "google") return null;
 
+    const configuredQuotaProject = resolveGoogleOAuthClient(env)?.quotaProject;
+    const resolvedQuotaProject = secret.quotaProject ?? configuredQuotaProject;
+
     const needsRefresh =
       resolveOptions?.forceRefresh === true ||
       secret.expiresAt <= now() + REFRESH_LEEWAY_MS;
@@ -1677,7 +1711,7 @@ export function createWebProviderOAuthService(
         accessToken: secret.accessToken,
         expiresAt: secret.expiresAt,
         ...(secret.email ? { email: secret.email } : {}),
-        ...(secret.quotaProject ? { quotaProject: secret.quotaProject } : {}),
+        ...(resolvedQuotaProject ? { quotaProject: resolvedQuotaProject } : {}),
       };
     }
 
@@ -1691,6 +1725,8 @@ export function createWebProviderOAuthService(
     const work = (async (): Promise<ResolvedWebOAuthToken | null> => {
       const latest = await readLiveSecret("google");
       if (latest?.secret.provider !== "google") return null;
+      const latestQuotaProject =
+        latest.secret.quotaProject ?? configuredQuotaProject;
       if (
         (!resolveOptions?.forceRefresh &&
           latest.secret.expiresAt > now() + REFRESH_LEEWAY_MS) ||
@@ -1702,9 +1738,7 @@ export function createWebProviderOAuthService(
           accessToken: latest.secret.accessToken,
           expiresAt: latest.secret.expiresAt,
           ...(latest.secret.email ? { email: latest.secret.email } : {}),
-          ...(latest.secret.quotaProject
-            ? { quotaProject: latest.secret.quotaProject }
-            : {}),
+          ...(latestQuotaProject ? { quotaProject: latestQuotaProject } : {}),
         };
       }
 
@@ -1753,12 +1787,15 @@ export function createWebProviderOAuthService(
         );
       }
 
+      const nextQuotaProject =
+        latest.secret.quotaProject ?? client.quotaProject;
       const nextSecret: StoredWebOAuthSecret = {
         ...latest.secret,
         accessToken: refreshed.access_token,
         refreshToken: refreshed.refresh_token ?? latest.secret.refreshToken,
         expiresAt: now() + (refreshed.expires_in ?? 3600) * 1000,
         ...(refreshed.scope ? { scope: refreshed.scope } : {}),
+        ...(nextQuotaProject ? { quotaProject: nextQuotaProject } : {}),
       };
 
       const encryptedNext = await encryptSecret(

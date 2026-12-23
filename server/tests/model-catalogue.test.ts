@@ -1763,7 +1763,7 @@ describe("multi-provider catalogue across all connected providers", () => {
     });
   });
 
-  test("falls back cleanly to pi-ai's built-in catalog on transient 5xx while treating 401/403 as disconnected", async () => {
+  test("falls back cleanly to pi-ai's built-in catalog on transient 5xx while treating 401 as disconnected", async () => {
     const { fetcher, set } = web({
       "https://api.openai.com/v1/models": openAIListing(["gpt-5", "gpt-4.1"]),
       "https://api.anthropic.com/v1/models?limit=1000": new Response(
@@ -1841,6 +1841,132 @@ describe("multi-provider catalogue across all connected providers", () => {
     expect(
       (await catalogue.read()).models.filter((m) => m.provider === "anthropic"),
     ).toEqual([]);
+  });
+
+  test("surfaces Google Gemini models from pi-ai catalog when Google OAuth live /v1beta/models returns 403 (secondary provider) and logs sanitized reason", async () => {
+    const logged: string[] = [];
+    const leakedToken = "ya29.a0AfB_secret_token_never_log_1234567890";
+    const { fetcher } = web({
+      "https://api.openai.com/v1/models": openAIListing(["gpt-5", "gpt-4.1"]),
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000":
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              status: "PERMISSION_DENIED",
+              message: `Generative Language API has not been used in project 12345 before or it is disabled (token ${leakedToken}).`,
+              details: [
+                {
+                  "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                  reason: "SERVICE_DISABLED",
+                  domain: "googleapis.com",
+                },
+              ],
+            },
+          }),
+          {
+            status: 403,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "openai", defaultModel: "gpt-5" },
+      apiKey: async () => "sk-openai-primary",
+      webOAuthToken: async (p) =>
+        p === "google" ? { accessToken: leakedToken } : null,
+      environment: {},
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: (line) => {
+        logged.push(line);
+      },
+    });
+
+    const read = await catalogue.read();
+    const googleModels = read.models.filter((m) => m.provider === "google");
+    expect(googleModels.length).toBeGreaterThan(0);
+    expect(googleModels.some((m) => m.id === "google/gemini-2.5-pro")).toBe(
+      true,
+    );
+    expect(googleModels.some((m) => m.id === "google/gemini-2.5-flash")).toBe(
+      true,
+    );
+    expect(googleModels.every((m) => m.providerLabel === "Google Gemini")).toBe(
+      true,
+    );
+    expect(await catalogue.allows("google/gemini-2.5-pro")).toBe(true);
+
+    const parsedLogs = logged.map((line) => JSON.parse(line));
+    const googleLog = parsedLogs.find(
+      (entry) =>
+        entry.type === "model-list-unreadable" && entry.source === "google",
+    );
+    expect(googleLog).toMatchObject({
+      type: "model-list-unreadable",
+      source: "google",
+      status: 403,
+      reason: "SERVICE_DISABLED",
+    });
+    expect(String(googleLog.detail)).toContain(
+      "Generative Language API has not been used",
+    );
+    expect(logged.join("\n")).not.toContain(leakedToken);
+  });
+
+  test("surfaces Google Gemini models from pi-ai catalog when Google OAuth is primary and live /v1beta/models returns 403", async () => {
+    const logged: string[] = [];
+    const { fetcher } = web({
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000":
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              status: "PERMISSION_DENIED",
+              message: "Request had insufficient authentication scopes.",
+              details: [
+                {
+                  "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                  reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+                },
+              ],
+            },
+          }),
+          {
+            status: 403,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "google", defaultModel: "gemini-2.5-flash" },
+      apiKey: async () => null,
+      webOAuthToken: async (p) =>
+        p === "google" ? { accessToken: "ya29.google-primary-403" } : null,
+      environment: {},
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: (line) => {
+        logged.push(line);
+      },
+    });
+
+    const read = await catalogue.read();
+    expect(read.choosable).toBe(true);
+    expect(read.models.some((m) => m.id === "gemini-2.5-pro")).toBe(true);
+    expect(read.models.some((m) => m.id === "gemini-2.5-flash")).toBe(true);
+
+    const parsedLogs = logged.map((line) => JSON.parse(line));
+    expect(
+      parsedLogs.find((entry) => entry.type === "model-list-unreadable"),
+    ).toMatchObject({
+      type: "model-list-unreadable",
+      source: "google",
+      status: 403,
+      reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+    });
   });
 
   test("B4: does not send OPENAI_API_KEY to api.openai.com when OPENAI_BASE_URL points to a non-OpenAI host", async () => {

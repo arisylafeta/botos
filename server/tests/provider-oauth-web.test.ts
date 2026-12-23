@@ -20,6 +20,7 @@ import {
   createWebProviderOAuthRoutes,
   createWebProviderOAuthService,
   GOOGLE_WEB_OAUTH_SCOPES,
+  hasRequiredGoogleGeminiScope,
   PROVIDER_OAUTH_BROADCAST_CHANNEL,
   PROVIDER_OAUTH_COMPLETE_MESSAGE_TYPE,
   pkceChallengeS256,
@@ -563,6 +564,114 @@ describe("Web-native Model Provider OAuth — Google Gemini", () => {
     );
     expect(decrypted.accessToken).toBe("ya29.refreshed-token-1");
     expect(decrypted.refreshToken).toBe("1//refresh-token-v1");
+  });
+
+  test("requests official Google Gemini OAuth scopes in authorization URL and rejects callbacks missing Gemini scopes", async () => {
+    expect(
+      hasRequiredGoogleGeminiScope(
+        "openid email https://www.googleapis.com/auth/cloud-platform",
+      ),
+    ).toBe(true);
+    expect(
+      hasRequiredGoogleGeminiScope(
+        "openid email https://www.googleapis.com/auth/generative-language.retriever",
+      ),
+    ).toBe(true);
+    expect(hasRequiredGoogleGeminiScope("openid email")).toBe(false);
+
+    const h = buildTestHarness({
+      fetch: async (input) => {
+        if (String(input) === "https://oauth2.googleapis.com/token") {
+          return Response.json({
+            access_token: "ya29.only-openid-token",
+            refresh_token: "1//only-openid-refresh",
+            expires_in: 3600,
+            token_type: "Bearer",
+            // User unchecked Gemini / Cloud Platform scopes on Google's granular consent screen
+            scope: "openid email",
+          });
+        }
+        throw new Error(`Unexpected fetch: ${String(input)}`);
+      },
+    });
+
+    const startRes = await h.app.request("/api/providers/oauth/google/start", {
+      method: "POST",
+      headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
+    });
+    expect(startRes.status).toBe(200);
+    const { authorizationUrl } = (await startRes.json()) as {
+      authorizationUrl: string;
+    };
+    const parsed = new URL(authorizationUrl);
+    const requestedScopes = (parsed.searchParams.get("scope") ?? "").split(
+      /\s+/,
+    );
+    expect(requestedScopes).toContain(
+      "https://www.googleapis.com/auth/generative-language.retriever",
+    );
+    expect(requestedScopes).toContain(
+      "https://www.googleapis.com/auth/cloud-platform",
+    );
+    expect(requestedScopes).toContain("openid");
+    expect(requestedScopes).toContain("email");
+
+    const state = parsed.searchParams.get("state")!;
+    const cbRes = await h.app.request(
+      `/api/providers/oauth/google/callback?code=c-missing-scope&state=${encodeURIComponent(state)}`,
+    );
+    expect(cbRes.status).toBe(400);
+    expect(await cbRes.text()).toContain("did not grant Gemini API access");
+    expect(h.rows).toHaveLength(0);
+  });
+
+  test("falls back to current env quotaProject for existing Google OAuth tokens without requiring reconnect", async () => {
+    const env: Record<string, string | undefined> = {
+      GOOGLE_OAUTH_CLIENT_ID: "shared-id",
+      GOOGLE_OAUTH_CLIENT_SECRET: "shared-secret",
+    };
+    const h = buildTestHarness({
+      env,
+      fetch: async (input) => {
+        if (String(input) === "https://oauth2.googleapis.com/token") {
+          return Response.json({
+            access_token: "ya29.no-quota-initially",
+            refresh_token: "1//refresh-no-quota",
+            expires_in: 3600,
+            token_type: "Bearer",
+            scope: GOOGLE_WEB_OAUTH_SCOPES.join(" "),
+          });
+        }
+        throw new Error(`Unexpected fetch: ${String(input)}`);
+      },
+    });
+
+    const startRes = await h.app.request("/api/providers/oauth/google/start", {
+      method: "POST",
+      headers: { [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE },
+    });
+    const state = new URL(
+      ((await startRes.json()) as { authorizationUrl: string })
+        .authorizationUrl,
+    ).searchParams.get("state")!;
+    const cbRes = await h.app.request(
+      `/api/providers/oauth/google/callback?code=c-no-quota&state=${encodeURIComponent(state)}`,
+    );
+    expect(cbRes.status).toBe(200);
+    expect((await h.service.resolveAccessToken("google"))?.quotaProject).toBe(
+      undefined,
+    );
+
+    // Operator configures quota project later — takes effect without reconnect.
+    env.SUPABOTS_GOOGLE_MODEL_OAUTH_QUOTA_PROJECT = "late-gcp-project";
+    expect((await h.service.resolveAccessToken("google"))?.quotaProject).toBe(
+      "late-gcp-project",
+    );
+    const statusRes = await h.app.request("/api/providers/oauth/status");
+    const statusBody = (await statusRes.json()) as {
+      providers: { google: { quotaProject?: string } };
+    };
+    expect(statusBody.providers.google.quotaProject).toBe("late-gcp-project");
   });
 });
 

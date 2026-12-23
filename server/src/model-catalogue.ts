@@ -27,6 +27,7 @@
  * Never throws: a listing that cannot be read leaves the deployment's own model and nothing to pick.
  */
 import { getModels, type KnownProvider } from "@mariozechner/pi-ai";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { RuntimeModel } from "./agent-builder";
 import { type AppVariables, requireAdmin } from "./auth/guards";
@@ -1218,6 +1219,113 @@ function envCredentialForProvider(
   }
 }
 
+const MAX_ERROR_BODY_BYTES = 4_096;
+const MAX_ERROR_DETAIL_CHARS = 240;
+const MAX_ERROR_REASON_CHARS = 80;
+
+/**
+ * Reads a bounded, secret-redacted error summary from a failed `/models` response so logs capture
+ * actionable diagnostics (such as Google's `SERVICE_DISABLED` or `ACCESS_TOKEN_SCOPE_INSUFFICIENT`)
+ * without ever buffering unbounded bodies or leaking tokens/headers.
+ */
+async function readListingErrorSummary(
+  response: Response,
+): Promise<{ reason?: string; detail?: string }> {
+  let rawText = "";
+  try {
+    if (!response.body) return {};
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (total < MAX_ERROR_BODY_BYTES) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        const remaining = MAX_ERROR_BODY_BYTES - total;
+        chunks.push(
+          value.byteLength > remaining ? value.subarray(0, remaining) : value,
+        );
+        total += Math.min(value.byteLength, remaining);
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    rawText = new TextDecoder().decode(merged).trim();
+  } catch {
+    return {};
+  }
+
+  if (!rawText) return {};
+
+  const cleanText = (value: string, maxChars: number): string | undefined => {
+    const collapsed = sanitizeRunError(value).replace(/\s+/g, " ").trim();
+    if (!collapsed || collapsed === "Unknown error") return undefined;
+    return collapsed.length > maxChars
+      ? `${collapsed.slice(0, maxChars - 1)}…`
+      : collapsed;
+  };
+
+  try {
+    const parsed = JSON.parse(rawText) as Record<string, unknown>;
+    const errObj =
+      parsed.error && typeof parsed.error === "object"
+        ? (parsed.error as Record<string, unknown>)
+        : undefined;
+    const details = Array.isArray(errObj?.details) ? errObj.details : [];
+    const googleDetailReason = details.find(
+      (item): item is { reason: string } =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as { reason?: unknown }).reason === "string" &&
+        Boolean((item as { reason: string }).reason.trim()),
+    )?.reason;
+
+    const rawReason =
+      googleDetailReason ??
+      (typeof errObj?.status === "string" && errObj.status.trim()
+        ? errObj.status
+        : undefined) ??
+      (typeof errObj?.type === "string" && errObj.type.trim()
+        ? errObj.type
+        : undefined) ??
+      (typeof errObj?.code === "string" && errObj.code.trim()
+        ? errObj.code
+        : undefined) ??
+      (typeof parsed.error === "string" && parsed.error.trim()
+        ? parsed.error
+        : undefined);
+    const rawDetail =
+      (typeof errObj?.message === "string" && errObj.message.trim()
+        ? errObj.message
+        : undefined) ??
+      (typeof parsed.message === "string" && parsed.message.trim()
+        ? parsed.message
+        : undefined);
+
+    const reason = rawReason
+      ? cleanText(rawReason, MAX_ERROR_REASON_CHARS)
+      : undefined;
+    const detail = rawDetail
+      ? cleanText(rawDetail, MAX_ERROR_DETAIL_CHARS)
+      : undefined;
+    return {
+      ...(reason ? { reason } : {}),
+      ...(detail ? { detail } : {}),
+    };
+  } catch {
+    // Skip raw HTML error pages; log concise plain-text provider messages safely.
+    if (rawText.startsWith("<")) return {};
+    const detail = cleanText(rawText, MAX_ERROR_DETAIL_CHARS);
+    return detail ? { detail } : {};
+  }
+}
+
 export function createModelCatalogue(options: {
   model: RuntimeModel;
   /** The deployment's model key, resolved per read so a rotated credential is used next time. */
@@ -1366,17 +1474,20 @@ export function createModelCatalogue(options: {
         signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
       });
       if (!response.ok) {
-        await response.body?.cancel();
+        const errorSummary = await readListingErrorSummary(response);
         log(
           JSON.stringify({
             type: "model-list-unreadable",
             source,
             status: response.status,
+            ...errorSummary,
           }),
         );
-        // M5: Treat 401/403 as invalid/revoked auth rather than falling back to static models.
-        const isAuthRejected =
-          response.status === 401 || response.status === 403;
+        // Treat 401 as invalid/revoked auth rather than falling back to static models.
+        // A 403 means the credential is authenticated but forbidden from listing `/models`
+        // (e.g. Google OAuth quota-project/API restriction or scoped token), so connected
+        // providers still fall back to pi-ai's curated catalog.
+        const isAuthRejected = response.status === 401;
         if (
           !isAuthRejected &&
           (usedWebOAuth ||
@@ -1473,8 +1584,9 @@ export function createModelCatalogue(options: {
           return null;
         }
 
-        // 2. Fetch live `/models` when supported; treat 401/403 as disconnected and preserve
-        //    last good entries (or fall back to pi-ai's catalog) on transient 5xx/network faults.
+        // 2. Fetch live `/models` when supported; treat 401 as disconnected/revoked, and preserve
+        //    last good entries (or fall back to pi-ai's catalog) on 403 listing restrictions or
+        //    transient 5xx/network faults.
         const asked = secondaryListingRequest(
           candidate,
           credential,
@@ -1494,15 +1606,16 @@ export function createModelCatalogue(options: {
                 return { provider: candidate, entries: parsed };
               }
             } else {
-              await response.body?.cancel();
+              const errorSummary = await readListingErrorSummary(response);
               log(
                 JSON.stringify({
                   type: "model-list-unreadable",
                   source: sourceForProvider(candidate),
                   status: response.status,
+                  ...errorSummary,
                 }),
               );
-              if (response.status === 401 || response.status === 403) {
+              if (response.status === 401) {
                 lastGoodSecondary.delete(candidate);
                 return null;
               }
