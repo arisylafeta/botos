@@ -1,3 +1,7 @@
+import {
+  type BotAvatarDesign,
+  parseBotAvatarDesignInput,
+} from "@openbot/shared/bot-avatar-design";
 import { declaredHarness } from "@openbot/shared/harnesses";
 import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
@@ -47,6 +51,7 @@ type AgentInputObject = {
   voice?: unknown;
   imageProvider?: unknown;
   imageModel?: unknown;
+  avatarDesign?: unknown;
 };
 
 /**
@@ -184,6 +189,10 @@ export function parseAgentInput(
   const imageSettings = parseBotImageSettings(input);
   if (!imageSettings.ok) return imageSettings;
 
+  // Optional custom avatar design, persisted centrally so every device renders the same Bot.
+  const avatarDesign = parseBotAvatarDesignInput(input.avatarDesign);
+  if (!avatarDesign.ok) return avatarDesign;
+
   return {
     ok: true,
     value: {
@@ -198,6 +207,50 @@ export function parseAgentInput(
       ...(harness === undefined ? {} : { harness }),
       ...voiceSettings.value,
       ...imageSettings.value,
+      ...(avatarDesign.value === undefined
+        ? {}
+        : { avatarDesign: avatarDesign.value }),
+    },
+  };
+}
+
+function parseAvatarUpdateInput(input: unknown):
+  | {
+      ok: true;
+      value: { avatarDesign: BotAvatarDesign | null; onlyIfUnset: boolean };
+    }
+  | { ok: false; error: string } {
+  if (!isAgentInputObject(input)) {
+    return { ok: false, error: "Avatar update input must be a JSON object." };
+  }
+  const record = input as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "avatarDesign" && key !== "onlyIfUnset") {
+      return {
+        ok: false,
+        error: `Unknown field "${key}" in avatar update payload.`,
+      };
+    }
+  }
+  if (!("avatarDesign" in record) || record.avatarDesign === undefined) {
+    return {
+      ok: false,
+      error: "avatarDesign is required (valid avatar design object or null).",
+    };
+  }
+  const parsedDesign = parseBotAvatarDesignInput(record.avatarDesign);
+  if (!parsedDesign.ok) return parsedDesign;
+  if (
+    record.onlyIfUnset !== undefined &&
+    typeof record.onlyIfUnset !== "boolean"
+  ) {
+    return { ok: false, error: "onlyIfUnset must be true or false." };
+  }
+  return {
+    ok: true,
+    value: {
+      avatarDesign: parsedDesign.value ?? null,
+      onlyIfUnset: record.onlyIfUnset === true,
     },
   };
 }
@@ -838,6 +891,36 @@ export function createAgentRoutes(
     }
   });
 
+  routes.patch("/:agentId/avatar", requireUser, async (context) => {
+    const agentId = context.req.param("agentId");
+    if (!agentId.trim()) {
+      return context.json({ error: "A Bot id is required." }, 400);
+    }
+    const parsed = parseAvatarUpdateInput(
+      await context.req.json().catch(() => null),
+    );
+    if (!parsed.ok) return context.json({ error: parsed.error }, 400);
+
+    try {
+      const agent = await store.updateAvatarDesign(
+        context.var.actor,
+        agentId,
+        parsed.value.avatarDesign,
+        { onlyIfUnset: parsed.value.onlyIfUnset },
+      );
+      await record(context, "bot.updated", agent.id, {
+        name: agent.name,
+        visibility: agent.visibility,
+        avatarUpdated: true,
+      });
+      return context.json({
+        agent: await dtoOf(context.var.actor, agent),
+      });
+    } catch (error) {
+      return mapStoreError(context, error);
+    }
+  });
+
   routes.post("/:agentId/duplicate", requireUser, async (context) => {
     if (!context.req.param("agentId").trim()) {
       return context.json({ error: "A Bot id is required." }, 400);
@@ -1039,6 +1122,7 @@ function agentDto(actor: AgentActor, agent: AgentProfile) {
     title: agent.title,
     roleDescription: agent.roleDescription,
     avatarSeed: agent.avatarSeed,
+    avatarDesign: agent.avatarDesign ?? null,
     visibility: agent.visibility,
     hidden: agent.hidden,
     pinned: agent.pinned,

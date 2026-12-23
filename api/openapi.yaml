@@ -13481,6 +13481,53 @@ paths:
           $ref: '#/components/responses/ServerError'
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /api/v2/organizations/{organizationId}/bots/{botId}/avatar:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/BotId'
+    patch:
+      tags:
+        - Bots
+      operationId: updateBotAvatar
+      summary: Change a Bot's avatar design
+      description: Update only the Bot's persisted avatarDesign without touching its name, instructions, visibility, endpoint, or credentials. Setting onlyIfUnset to true guards the write with WHERE avatar_design IS NULL so legacy browser backfills never overwrite a newer avatar design.
+      security:
+        - webSession: []
+        - appOAuth:
+            - bots:write
+        - apiKey: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBotAvatarRequest'
+      responses:
+        '200':
+          description: The Bot with its current avatarDesign.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotResponse'
+        '400':
+          $ref: '#/components/responses/InvalidBot'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/BotForbidden'
+        '404':
+          $ref: '#/components/responses/BotNotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyConflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
   /api/v2/organizations/{organizationId}/bots/{botId}/duplicate:
     parameters:
       - $ref: '#/components/parameters/OrganizationId'
@@ -21099,6 +21146,11 @@ components:
         avatarSeed:
           type: string
           description: The seed its avatar is drawn from.
+        avatarDesign:
+          description: Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
         visibility:
           $ref: '#/components/schemas/BotVisibility'
         hidden:
@@ -21307,6 +21359,11 @@ components:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
           $ref: '#/components/schemas/BotInstructions'
+        avatarDesign:
+          description: Optional custom avatar design. Absent leaves it unchanged; null resets to the seed-derived default.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
     CreateBotRequest:
       description: 'A new Bot: a Bot''s fields, and the framework it is built on. One closed object, not BotFields with harness added in an allOf, because each closed part of an allOf would refuse the other''s fields.'
       type: object
@@ -21333,6 +21390,11 @@ components:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
           $ref: '#/components/schemas/BotInstructions'
+        avatarDesign:
+          description: Optional custom avatar design. Absent or null uses the seed-derived default.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
         harness:
           type: string
           description: 'The framework an agent somebody runs themselves is built on, by its id in OpenBot''s harness list (shared/harnesses.json), which the server checks every create against. Empty means none was named, as for an agent somebody already runs. "byo-url" is not one: it names no framework. Kept only with an endpoint, with one exception: "langgraph-ts" sent with no endpoint asks for a Bot that runs inside OpenBot on OpenBot''s own LangGraph (TypeScript) engine, which is what the New Bot sheet sends. The deployment decides what each run uses: a Claude plan keeps the Claude Agent SDK engine, and an administrator may switch new Bots back to the built-in agent.'
@@ -21352,10 +21414,102 @@ components:
             - ag2
             - langroid
             - mastra
+    BotAvatarDesign:
+      type: object
+      additionalProperties: false
+      description: Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.
+      required:
+        - shape
+        - color
+        - finish
+        - eyewear
+        - topper
+      properties:
+        shape:
+          type: string
+          description: Silhouette shape of the Bot avatar.
+          enum:
+            - squircle
+            - dome
+            - hexagon
+            - diamond
+            - cloud
+            - circle
+            - galet
+            - triangle
+            - goutte
+            - capsule
+            - star
+            - clover
+            - x-mark
+            - candle
+        color:
+          type: string
+          description: Body color token of the Bot avatar.
+          enum:
+            - cream
+            - mint
+            - apricot
+            - lilac
+            - sky
+            - butter
+            - coral
+            - ink
+            - bull
+            - bear
+            - cobalt
+            - amber
+            - magenta
+            - violet
+            - teal
+            - slate
+        finish:
+          type: string
+          description: Surface finish of the Bot avatar.
+          enum:
+            - matte-3d
+            - flat
+        eyewear:
+          type: string
+          description: Eyewear accessory worn by the Bot avatar.
+          enum:
+            - none
+            - shades
+            - round-glasses
+            - square-glasses
+            - visor
+            - dollar-glasses
+        topper:
+          type: string
+          description: Head topper accessory worn by the Bot avatar.
+          enum:
+            - none
+            - beanie
+            - crown
+            - halo
+            - sprout
+            - headphones
+            - tuft
+            - antenna
     UpdateBotRequest:
       description: A Bot's fields after the change.
       allOf:
         - $ref: '#/components/schemas/BotFields'
+    UpdateBotAvatarRequest:
+      type: object
+      additionalProperties: false
+      description: Design-only avatar update payload. Send null to reset to the seed-derived default.
+      required:
+        - avatarDesign
+      properties:
+        avatarDesign:
+          description: New avatar design, or null to reset.
+          oneOf:
+            - $ref: '#/components/schemas/BotAvatarDesign'
+            - type: 'null'
+        onlyIfUnset:
+          type: boolean
+          description: When true, writes avatarDesign only if the Bot currently has no persisted avatarDesign.
     AuditFilterText:
       type: string
       maxLength: 4096

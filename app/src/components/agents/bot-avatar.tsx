@@ -18,6 +18,8 @@ export const LIVE_MIN_SIZE = 40;
 
 export type BotOSAvatarProps = {
   seed: string;
+  /** Optional Bot ID for direct avatar style lookup, preventing cross-Bot bleed on shared seeds. */
+  botId?: string;
   name?: string;
   size?: number;
   working?: boolean;
@@ -67,6 +69,7 @@ export function useBotAvatarColor(seed: string): string {
  */
 export function BotOSAvatar({
   seed,
+  botId,
   name,
   size = 32,
   working,
@@ -99,7 +102,7 @@ export function BotOSAvatar({
     frozenAt !== undefined ? frozenAt : isSmallIdle && !hovered ? 0 : undefined;
 
   const derived = useMemo(() => avatarFromSeed(seed), [seed]);
-  const savedStyle = useBotAvatarStyle(seed);
+  const savedStyle = useBotAvatarStyle(botId ?? seed, seed);
   const christmas = useAtmosphere().agentAccessory === "santa-hat";
 
   return (

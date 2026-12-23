@@ -4,11 +4,13 @@ import { BotOrb } from "@/components/agents/bot-orb";
 
 /** A Bot's avatar rendered via `BotOSAvatar` across all skins. */
 export function AbstractAvatar({
+  botId,
   name,
   seed,
   size = 40,
   working = false,
 }: {
+  botId?: string;
   name: string;
   seed: string;
   size?: number;
@@ -34,7 +36,13 @@ export function AbstractAvatar({
     >
       {/* The drawing carries its own role; hidden so the coworker is announced once, by name. */}
       <span aria-hidden="true" className="contents">
-        <BotOSAvatar name={name} seed={seed} size={size} working={working} />
+        <BotOSAvatar
+          botId={botId}
+          name={name}
+          seed={seed}
+          size={size}
+          working={working}
+        />
       </span>
     </span>
   );

@@ -39,6 +39,7 @@ export const agentProfiles = pgTable(
     title: text("title").notNull(),
     roleDescription: text("role_description").notNull(),
     avatarSeed: text("avatar_seed").notNull(),
+    avatarDesign: jsonb("avatar_design"),
     visibility: agentVisibility("visibility").notNull(),
     /*
      * A computer of its own rather than its owner's.

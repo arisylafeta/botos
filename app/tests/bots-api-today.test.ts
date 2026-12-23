@@ -11,6 +11,7 @@ import {
   getBot,
   listBots,
   updateBot,
+  updateBotAvatar,
 } from "../src/lib/api/generated/bots/bots";
 import {
   CreateBotResponse,
@@ -109,6 +110,14 @@ function today() {
         roleDescription: input.roleDescription,
         visibility: input.visibility,
       });
+      return row;
+    },
+    updateAvatarDesign: async (_actor, id, avatarDesign, options) => {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row) throw new Error("missing");
+      if (!options?.onlyIfUnset || row.avatarDesign == null) {
+        row.avatarDesign = avatarDesign;
+      }
       return row;
     },
     duplicate: async () => {
@@ -255,18 +264,38 @@ test("one Bot, a new one, a changed one and a deleted one all match the spec", a
   expect(changed.bot.name).toBe("Expense Review Desk");
   expect(changed.sharedApps).toEqual({ approved: [], needsApproval: [] });
 
+  const styled = await updateBotAvatar(
+    organizationId(),
+    "agent_new",
+    {
+      avatarDesign: {
+        shape: "star",
+        color: "bull",
+        finish: "flat",
+        eyewear: "visor",
+        topper: "crown",
+      },
+    },
+    key(),
+  );
+  expect(GetBotResponse.parse(styled)).toEqual(styled);
+  onlySpecFields(styled.bot, BOT_SCHEMA);
+  expect(styled.bot.avatarDesign?.shape).toBe("star");
+
   expect(await deleteBot(organizationId(), "agent_new", key())).toBeUndefined();
 
   expect(sent).toEqual([
     "GET /api/v2/organizations/default/bots/agent_own",
     "POST /api/v2/organizations/default/bots",
     "PATCH /api/v2/organizations/default/bots/agent_new",
+    "PATCH /api/v2/organizations/default/bots/agent_new/avatar",
     "DELETE /api/v2/organizations/default/bots/agent_new",
   ]);
   expect(delegated).toEqual([
     "GET /api/agents/agent_own",
     "POST /api/agents",
     "PATCH /api/agents/agent_new",
+    "PATCH /api/agents/agent_new/avatar",
     "DELETE /api/agents/agent_new",
   ]);
 });

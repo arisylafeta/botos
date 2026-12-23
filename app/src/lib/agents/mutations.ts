@@ -10,12 +10,17 @@ import {
   unhideBot,
   unpinBot,
   updateBot,
+  updateBotAvatar,
 } from "@/lib/api/generated/bots/bots";
-import type { CreateBotRequest } from "@/lib/api/generated/model";
+import type {
+  CreateBotRequest,
+  UpdateBotAvatarRequest,
+} from "@/lib/api/generated/model";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { botAgentKeys } from "@/lib/bot-agents/queries";
 import { channelKeys } from "@/lib/channels/queries";
 import { grantPlugin, revokePlugin } from "@/lib/plugins/mutations";
+import { syncBotAvatarsFromServer } from "@/lib/settings/bot-avatars";
 import { type AgentProfile, agentKeys } from "./queries";
 
 /**
@@ -40,12 +45,13 @@ function invalidateAgents(queryClient: QueryClient) {
 
 export function createAgentMutationOptions(queryClient: QueryClient) {
   return mutationOptions({
-    mutationFn: async (input: AgentInput): Promise<AgentProfile> =>
-      (
-        await createBot(organizationId(), input, once(), {
-          fallback: FALLBACK,
-        })
-      ).bot,
+    mutationFn: async (input: AgentInput): Promise<AgentProfile> => {
+      const { bot } = await createBot(organizationId(), input, once(), {
+        fallback: FALLBACK,
+      });
+      syncBotAvatarsFromServer([bot]);
+      return bot;
+    },
     onSuccess: () => invalidateAgents(queryClient),
   });
 }
@@ -55,22 +61,50 @@ export function updateAgentMutationOptions(queryClient: QueryClient) {
     mutationFn: async (variables: {
       agentId: string;
       input: AgentInput;
-    }): Promise<AgentProfile> =>
-      (
-        await updateBot(
-          organizationId(),
-          variables.agentId,
-          variables.input,
-          once(),
-          { fallback: FALLBACK },
-        )
-      ).bot,
+    }): Promise<AgentProfile> => {
+      const { bot } = await updateBot(
+        organizationId(),
+        variables.agentId,
+        variables.input,
+        once(),
+        { fallback: FALLBACK },
+      );
+      syncBotAvatarsFromServer([bot]);
+      return bot;
+    },
     // A conversation is called by its Bot's name, so a rename shows in the sidebar and the header.
     onSuccess: () =>
       Promise.all([
         invalidateAgents(queryClient),
         queryClient.invalidateQueries({ queryKey: channelKeys.all }),
       ]),
+  });
+}
+
+/**
+ * Design-only Bot avatar save, strictly serialized per Bot via TanStack Query's mutation `scope`
+ * so rapid swatch clicks execute in FIFO order and never touch other profile fields.
+ */
+export function updateBotAvatarMutationOptions(
+  queryClient: QueryClient,
+  agentId: string,
+) {
+  return mutationOptions({
+    scope: { id: `bot-avatar:${agentId}` },
+    mutationFn: async (
+      input: UpdateBotAvatarRequest,
+    ): Promise<AgentProfile> => {
+      const { bot } = await updateBotAvatar(
+        organizationId(),
+        agentId,
+        input,
+        once(),
+        { fallback: FALLBACK },
+      );
+      syncBotAvatarsFromServer([bot]);
+      return bot;
+    },
+    onSuccess: () => invalidateAgents(queryClient),
   });
 }
 

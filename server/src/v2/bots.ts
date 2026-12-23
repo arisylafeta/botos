@@ -104,6 +104,20 @@ export function createV2BotRoutes(deps: V2Deps) {
     });
   });
 
+  // PATCH /bots/:botId/avatar
+  routes.patch("/bots/:botId/avatar", async (c) => {
+    const botId = c.req.param("botId");
+    const body = await c.req.json().catch(() => null);
+    const res = await delegateV1Json<{ agent: unknown }>(
+      c,
+      deps,
+      `/api/agents/${encodeURIComponent(botId)}/avatar`,
+      { method: "PATCH", body },
+    );
+    if (!res.ok) return res.response;
+    return c.json({ bot: res.data.agent });
+  });
+
   // DELETE /bots/:botId
   routes.delete("/bots/:botId", async (c) => {
     const botId = c.req.param("botId");

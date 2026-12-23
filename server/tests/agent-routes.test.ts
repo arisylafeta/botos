@@ -80,6 +80,16 @@ function fakeStore(
       calls.push(["update", receivedActor, id, input]);
       return profile({ id, ...input });
     },
+    async updateAvatarDesign(receivedActor, id, avatarDesign, options) {
+      calls.push([
+        "updateAvatarDesign",
+        receivedActor,
+        id,
+        avatarDesign,
+        options,
+      ]);
+      return profile({ id, avatarDesign });
+    },
     async duplicate(receivedActor, id) {
       calls.push(["duplicate", receivedActor, id]);
       return profile({ id: `${id}-copy`, visibility: "private" });
@@ -486,6 +496,7 @@ describe("agent lifecycle routes", () => {
           title: validInput.title,
           roleDescription: validInput.roleDescription,
           avatarSeed: "expense-manager",
+          avatarDesign: null,
           assignedToMe: false,
           visibility: "private",
           hidden: false,
@@ -509,6 +520,7 @@ describe("agent lifecycle routes", () => {
           title: validInput.title,
           roleDescription: validInput.roleDescription,
           avatarSeed: "expense-manager",
+          avatarDesign: null,
           assignedToMe: false,
           visibility: "private",
           hidden: false,
@@ -532,6 +544,7 @@ describe("agent lifecycle routes", () => {
           title: validInput.title,
           roleDescription: validInput.roleDescription,
           avatarSeed: "expense-manager",
+          avatarDesign: null,
           assignedToMe: false,
           visibility: "public",
           hidden: false,

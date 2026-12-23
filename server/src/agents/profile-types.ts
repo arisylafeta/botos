@@ -1,3 +1,4 @@
+import type { BotAvatarDesign } from "@openbot/shared/bot-avatar-design";
 import type { ImageProviderId } from "@openbot/shared/provider-registry";
 
 export type AgentVisibility = "public" | "private";
@@ -13,6 +14,8 @@ export type AgentProfile = {
   title: string;
   roleDescription: string;
   avatarSeed: string;
+  /** Persisted custom avatar design, or null to derive deterministically from `avatarSeed`. */
+  avatarDesign?: BotAvatarDesign | null;
   visibility: AgentVisibility;
   ownerUserId: string | null;
   systemOwned: boolean;
@@ -114,4 +117,6 @@ export type CreateAgentInput = Pick<
   imageProvider?: ImageProviderId | null;
   /** Image model override. Absent leaves it as it is; null clears to workspace/provider default. */
   imageModel?: string | null;
+  /** Custom avatar design. Absent leaves it as it is; null clears to the seed-derived default. */
+  avatarDesign?: BotAvatarDesign | null;
 };

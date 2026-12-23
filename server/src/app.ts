@@ -13,7 +13,10 @@ import {
   createEnterpriseAdminRoutes,
   createProactiveAdminRoutes,
 } from "./admin/routes";
-import { createBotAvatarRoutes } from "./agents/avatar-png";
+import {
+  createBotAvatarRoutes,
+  type ResolvedBotAvatar,
+} from "./agents/avatar-png";
 import {
   authoriseAgentCall,
   parseAgentToolCallInput,
@@ -604,7 +607,8 @@ export function createApp(
      * Signed PNG bloub avatar endpoint (`/api/bots/:botId/avatar.png`).
      */
     botAvatar?: {
-      resolveAvatarSeed: (botId: string) => Promise<string | null>;
+      resolveAvatar?: (botId: string) => Promise<ResolvedBotAvatar | null>;
+      resolveAvatarSeed?: (botId: string) => Promise<string | null>;
     };
     /**
      * PWA Web Push config, subscription management, and test push (`/api/push/*`).
@@ -2038,6 +2042,7 @@ export function createApp(
       createBotAvatarRoutes({
         secret: config.auth?.secret ?? config.keyEncryptionKey,
         requireUser,
+        resolveAvatar: coworker.botAvatar.resolveAvatar,
         resolveAvatarSeed: coworker.botAvatar.resolveAvatarSeed,
       }),
     );

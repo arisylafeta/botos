@@ -49,6 +49,7 @@ import { profileUpdateInput } from "@/lib/agents/form";
 import {
   type AgentInput,
   updateAgentMutationOptions,
+  updateBotAvatarMutationOptions,
 } from "@/lib/agents/mutations";
 import {
   agentQueryOptions,
@@ -66,6 +67,7 @@ import { setRoutineEnabledMutationOptions } from "@/lib/routines/mutations";
 import { routinesQueryOptions } from "@/lib/routines/queries";
 import {
   type BotAvatarDesign,
+  beginBotAvatarSave,
   saveBotAvatarStyle,
   useBotAvatarStyle,
 } from "@/lib/settings/bot-avatars";
@@ -181,17 +183,41 @@ export function AgentProfile({
 
 /** The Bot's face, name and subtitle. The face opens the avatar designer. */
 function Hero({ profile }: { profile: Bot }) {
-  const saved = useBotAvatarStyle(profile.avatarSeed);
+  const updateAvatar = useMutation(
+    updateBotAvatarMutationOptions(queryClient, profile.id),
+  );
+  const saved = useBotAvatarStyle(profile.id, profile.avatarSeed);
   const derived = useMemo(
     () => avatarFromSeed(profile.avatarSeed),
     [profile.avatarSeed],
   );
-  const design: BotAvatarDesign = saved ?? {
-    shape: derived.shape as BotAvatarDesign["shape"],
-    color: derived.color as BotAvatarDesign["color"],
-    finish: "flat",
-    eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
-    topper: derived.topper as BotAvatarDesign["topper"],
+  const design: BotAvatarDesign = saved ??
+    profile.avatarDesign ?? {
+      shape: derived.shape as BotAvatarDesign["shape"],
+      color: derived.color as BotAvatarDesign["color"],
+      finish: "flat",
+      eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
+      topper: derived.topper as BotAvatarDesign["topper"],
+    };
+
+  const handleAvatarChange = (next: BotAvatarDesign) => {
+    if (!profile.canManage) {
+      saveBotAvatarStyle(profile.id, next);
+      return;
+    }
+    const finish = beginBotAvatarSave(profile.id, next);
+    let serverDesign: BotAvatarDesign | null | undefined;
+    void updateAvatar
+      .mutateAsync({ avatarDesign: next })
+      .then((updated) => {
+        serverDesign = updated.avatarDesign;
+      })
+      .catch(() => {
+        // Reconcile pending count cleanly in finally; server state remains authoritative.
+      })
+      .finally(() => {
+        finish(serverDesign);
+      });
   };
 
   return (
@@ -207,6 +233,7 @@ function Hero({ profile }: { profile: Bot }) {
           type="button"
         >
           <AbstractAvatar
+            botId={profile.id}
             name={profile.name}
             seed={profile.avatarSeed}
             size={72}
@@ -226,7 +253,7 @@ function Hero({ profile }: { profile: Bot }) {
           sideOffset={10}
         >
           <BotAvatarDesigner
-            onChange={(next) => saveBotAvatarStyle(profile.avatarSeed, next)}
+            onChange={handleAvatarChange}
             title={
               <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
                 Avatar

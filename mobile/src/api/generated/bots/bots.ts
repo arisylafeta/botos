@@ -19,6 +19,7 @@ import type {
   ListBotAttentionParams,
   ListBotsParams,
   StopBotHandoffRequest,
+  UpdateBotAvatarRequest,
   UpdateBotRequest,
   UpdateBotResponse,
 } from "../model";
@@ -234,6 +235,55 @@ export const testBotConnection = async (
       body: JSON.stringify(botConnectionTestRequest),
     },
   );
+};
+
+export const getUpdateBotAvatarUrl = (
+  organizationId: string,
+  botId: string,
+) => {
+  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/avatar`;
+};
+
+/**
+ * Update only the Bot's persisted avatarDesign without touching its name, instructions, visibility, endpoint, or credentials. Setting onlyIfUnset to true guards the write with WHERE avatar_design IS NULL so legacy browser backfills never overwrite a newer avatar design.
+ * @summary Change a Bot's avatar design
+ */
+export const updateBotAvatar = async (
+  organizationId: string,
+  botId: string,
+  updateBotAvatarRequest: UpdateBotAvatarRequest,
+  options?: Parameters<typeof apiRequest>[1],
+): Promise<BotResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return apiRequest<BotResponse>(getUpdateBotAvatarUrl(organizationId, botId), {
+    ...options,
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(updateBotAvatarRequest),
+  });
 };
 
 export const getDuplicateBotUrl = (organizationId: string, botId: string) => {

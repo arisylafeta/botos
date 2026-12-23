@@ -1,3 +1,4 @@
+import type { BotAvatarDesign } from "@openbot/shared/bot-avatar-design";
 import { z } from "zod";
 import type { AgentProfile } from "./queries";
 
@@ -91,15 +92,21 @@ export function agentInputFrom(values: AgentFormValues) {
  */
 export function profileUpdateInput(
   profile: AgentProfile,
-  patch: Partial<AgentFormValues>,
+  patch: Partial<AgentFormValues> & {
+    avatarDesign?: BotAvatarDesign | null;
+  },
 ) {
-  return agentInputFrom({
-    name: profile.name,
-    title: profile.title,
-    roleDescription: profile.roleDescription,
-    visibility: profile.visibility,
-    endpoint: profile.builtIn ? "" : (profile.endpoint ?? ""),
-    authValue: "",
-    ...patch,
-  });
+  const { avatarDesign, ...formPatch } = patch;
+  return {
+    ...agentInputFrom({
+      name: profile.name,
+      title: profile.title,
+      roleDescription: profile.roleDescription,
+      visibility: profile.visibility,
+      endpoint: profile.builtIn ? "" : (profile.endpoint ?? ""),
+      authValue: "",
+      ...formPatch,
+    }),
+    ...(avatarDesign === undefined ? {} : { avatarDesign }),
+  };
 }

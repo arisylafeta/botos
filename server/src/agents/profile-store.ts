@@ -1,3 +1,8 @@
+import {
+  type BotAvatarDesign,
+  deriveSeededBotAvatarDesign,
+  parseStoredBotAvatarDesign,
+} from "@openbot/shared/bot-avatar-design";
 import { declaredHarness } from "@openbot/shared/harnesses";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { capabilityRefusal } from "../admin/capabilities";
@@ -26,6 +31,11 @@ import {
   sameToken,
 } from "./callback-token";
 import { frameworkOf } from "./framework";
+import {
+  applyBotImageSettings,
+  botImageConfigurationOf,
+  botImageSettingsOf,
+} from "./image-settings";
 import { mayIsolate } from "./isolation";
 import { canManageAgent } from "./profile-policy";
 import type {
@@ -33,11 +43,6 @@ import type {
   AgentProfile,
   CreateAgentInput,
 } from "./profile-types";
-import {
-  applyBotImageSettings,
-  botImageConfigurationOf,
-  botImageSettingsOf,
-} from "./image-settings";
 import {
   applyVoiceSettings,
   voiceConfigurationOf,
@@ -88,6 +93,17 @@ export type AgentProfileStore = {
     actor: AgentActor,
     id: string,
     input: CreateAgentInput,
+  ): Promise<AgentProfile>;
+  /**
+   * Update only `agent_profiles.avatar_design` without touching name, instructions, visibility,
+   * endpoint, or credentials. When `onlyIfUnset` is true, guards the write with
+   * `WHERE avatar_design IS NULL` so legacy browser backfills never overwrite a newer design.
+   */
+  updateAvatarDesign(
+    actor: AgentActor,
+    id: string,
+    avatarDesign: BotAvatarDesign | null,
+    options?: { onlyIfUnset?: boolean },
   ): Promise<AgentProfile>;
   duplicate(actor: AgentActor, id: string): Promise<AgentProfile>;
   setHidden(actor: AgentActor, id: string, hidden: boolean): Promise<void>;
@@ -214,6 +230,7 @@ const joinedProjection = {
   title: agentProfiles.title,
   roleDescription: agentProfiles.roleDescription,
   avatarSeed: agentProfiles.avatarSeed,
+  avatarDesign: agentProfiles.avatarDesign,
   visibility: agentProfiles.visibility,
   ownerUserId: agentProfiles.ownerUserId,
   packageId: deploymentPackages.id,
@@ -268,6 +285,7 @@ function mapProfile(
     title: row.title,
     roleDescription: row.roleDescription,
     avatarSeed: row.avatarSeed,
+    avatarDesign: parseStoredBotAvatarDesign(row.avatarDesign),
     visibility: row.visibility,
     ownerUserId: row.ownerUserId,
     // Fresh personal starters are editable defaults, even though the package seeded them.
@@ -669,6 +687,7 @@ export function createAgentProfileStore(
           title: input.title,
           roleDescription: input.roleDescription,
           avatarSeed: id,
+          avatarDesign: input.avatarDesign ?? null,
           visibility: input.visibility,
           isolated: input.isolated === true,
         });
@@ -822,9 +841,42 @@ export function createAgentProfileStore(
               ...(input.isolated === undefined
                 ? {}
                 : { isolated: input.isolated }),
+              // Absent leaves it alone; null clears to seed-derived default.
+              ...(input.avatarDesign === undefined
+                ? {}
+                : { avatarDesign: input.avatarDesign }),
               updatedAt,
             })
             .where(eq(agentProfiles.agentId, id));
+
+          const updated = await findAccessibleProfile(transaction, actor, id);
+          if (!updated) throw new AgentNotFoundError(id);
+          return updated;
+        },
+        { isolationLevel: "read committed" },
+      );
+    },
+
+    async updateAvatarDesign(actor, id, avatarDesign, options) {
+      return database.transaction(
+        async (transaction) => {
+          await lockProfileMutationRows(transaction, id);
+          const profile = await findAccessibleProfile(transaction, actor, id);
+          if (!profile) throw new AgentNotFoundError(id);
+          requireManageable(actor, profile);
+
+          const updatedAt = new Date();
+          const whereClause = options?.onlyIfUnset
+            ? and(
+                eq(agentProfiles.agentId, id),
+                isNull(agentProfiles.avatarDesign),
+              )
+            : eq(agentProfiles.agentId, id);
+
+          await transaction
+            .update(agentProfiles)
+            .set({ avatarDesign, updatedAt })
+            .where(whereClause);
 
           const updated = await findAccessibleProfile(transaction, actor, id);
           if (!updated) throw new AgentNotFoundError(id);
@@ -875,12 +927,15 @@ export function createAgentProfileStore(
           type: run.type,
           configuration: run.configuration,
         });
+        const copiedDesign =
+          source.avatarDesign ?? deriveSeededBotAvatarDesign(source.avatarSeed);
         await transaction.insert(agentProfiles).values({
           agentId: duplicateId,
           ownerUserId: actor.id,
           title: source.title,
           roleDescription: source.roleDescription,
-          avatarSeed: source.avatarSeed,
+          avatarSeed: duplicateId,
+          avatarDesign: copiedDesign,
           visibility: "private",
           isolated: source.isolated && mayKeepIsolated,
         });
