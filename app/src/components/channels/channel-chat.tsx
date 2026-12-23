@@ -1,3 +1,4 @@
+import { handedOffBy } from "@openbot/shared/handoff-markers";
 import {
   type InfiniteData,
   useMutation,
@@ -364,6 +365,28 @@ export function ChannelChat({
     [agentProfiles, queryClient],
   );
 
+  const handleRetryMessage = useCallback(
+    (assistantMessageId: string) => {
+      if (!channel.active || chat.isStreaming) return;
+      const idx = chat.messages.findIndex((m) => m.id === assistantMessageId);
+      if (idx <= 0) return;
+      for (let i = idx - 1; i >= 0; i -= 1) {
+        const candidate = chat.messages[i];
+        if (candidate?.role !== "user") continue;
+        if (handedOffBy(candidate.id)) continue;
+        const prompt = candidate.parts
+          .map((p) => (p.type === "text" ? p.text.trim() : ""))
+          .filter(Boolean)
+          .join("\n");
+        if (prompt) {
+          void sendText(prompt).catch(() => undefined);
+          return;
+        }
+      }
+    },
+    [channel.active, chat.isStreaming, chat.messages, sendText],
+  );
+
   return (
     <ConversationProvider ask={askFromComponent} threadId={channel.threadId}>
       <div
@@ -411,6 +434,7 @@ export function ChannelChat({
             </>
           }
           onOpenArtifact={onOpenArtifact}
+          onRetryMessage={channel.active ? handleRetryMessage : undefined}
           onSubmitToolOutput={chat.submitToolOutput}
           workingExtra={
             <ChannelWorkRows
