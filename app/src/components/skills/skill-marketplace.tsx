@@ -8,17 +8,16 @@ import {
 } from "@openbot/shared/skill-scanner";
 import {
   IconAlertTriangle,
-  IconBook,
   IconBrandGithub,
   IconCheck,
   IconExternalLink,
-  IconPackage,
   IconShieldCheck,
   IconShieldOff,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { AppIcon } from "@/components/connections/app-icon";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
@@ -46,7 +45,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
@@ -68,10 +66,8 @@ type PreviewTarget =
       title: string;
       summary: string;
       instructions: string;
-      githubUrl: string;
-      author: string;
-      category?: string;
-      recommendedTools?: string[];
+      githubUrl?: string;
+      vendor?: string;
       scan: SkillScanReport;
     }
   | {
@@ -83,10 +79,10 @@ type PreviewTarget =
 
 function ScanBadge({
   scan,
-  source = "catalog",
+  source,
 }: {
   scan: SkillScanReport;
-  source?: "catalog" | "github";
+  source: "catalog" | "github";
 }) {
   if (scan.status === "blocked") {
     return (
@@ -102,9 +98,16 @@ function ScanBadge({
       </StatusPill>
     );
   }
+  if (source === "github") {
+    return (
+      <StatusPill dot tone="neutral">
+        No known issues found
+      </StatusPill>
+    );
+  }
   return (
     <StatusPill dot tone="success">
-      {source === "github" ? "No known issues found" : "Verified safe"}
+      Verified safe
     </StatusPill>
   );
 }
@@ -129,8 +132,8 @@ export function SkillMarketplace() {
   const { data: agents } = useQuery(agentListQueryOptions());
 
   const [query, setQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [showGitHubImport, setShowGitHubImport] = useState(false);
+  const [selectedFilter, setSelectedFilter] = useState<string>("all");
+  const [githubDialogOpen, setGithubDialogOpen] = useState(false);
   const [githubUrl, setGithubUrl] = useState("");
   const [githubError, setGithubError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -142,31 +145,10 @@ export function SkillMarketplace() {
   const [overwriteConflict, setOverwriteConflict] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installingPack, setInstallingPack] = useState(false);
+  const githubFetchSeqRef = useRef(0);
 
   const fetchGitHub = useMutation({
     ...fetchGitHubSkillMutationOptions(),
-    onError: (error: Error) => {
-      setGithubError(error.message);
-    },
-    onSuccess: (data) => {
-      setGithubError(null);
-      setInstallError(null);
-      setSelectedBotIds([]);
-      setAcknowledgeWarnings(false);
-      setConfirmOverwrite(false);
-      setOverwriteConflict(false);
-      setPreview({
-        kind: "skill",
-        source: "github",
-        slug: data.slug,
-        title: data.title,
-        summary: data.summary,
-        instructions: data.instructions,
-        githubUrl: data.githubUrl,
-        author: "GitHub import",
-        scan: data.scan,
-      });
-    },
   });
 
   const installSkill = useMutation({
@@ -187,7 +169,11 @@ export function SkillMarketplace() {
     const all = marketplace.data?.skills ?? [];
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter((skill) => {
-      if (selectedCategory !== "all" && skill.category !== selectedCategory) {
+      if (
+        selectedFilter !== "all" &&
+        selectedFilter !== "packs" &&
+        skill.category !== selectedFilter
+      ) {
         return false;
       }
       if (tokens.length === 0) return true;
@@ -196,20 +182,25 @@ export function SkillMarketplace() {
         skill.title,
         skill.summary,
         skill.category,
+        skill.author,
         ...(skill.recommendedTools ?? []),
       ]
         .join(" ")
         .toLowerCase();
       return tokens.every((token) => haystack.includes(token));
     });
-  }, [marketplace.data?.skills, query, selectedCategory]);
+  }, [marketplace.data?.skills, query, selectedFilter]);
 
   const filteredPacks = useMemo(() => {
     const allPacks = marketplace.data?.packs ?? [];
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matchedPackIds = new Set(filteredSkills.map((s) => s.packId));
     return allPacks.filter((pack) => {
-      if (selectedCategory !== "all" && pack.category !== selectedCategory) {
+      if (
+        selectedFilter !== "all" &&
+        selectedFilter !== "packs" &&
+        pack.category !== selectedFilter
+      ) {
         return false;
       }
       if (tokens.length === 0) return true;
@@ -218,7 +209,7 @@ export function SkillMarketplace() {
         `${pack.title} ${pack.summary} ${pack.category}`.toLowerCase();
       return tokens.every((token) => haystack.includes(token));
     });
-  }, [marketplace.data?.packs, filteredSkills, query, selectedCategory]);
+  }, [marketplace.data?.packs, filteredSkills, query, selectedFilter]);
 
   const openSkillPreview = (skill: SkillMarketplaceEntry) => {
     setInstallError(null);
@@ -234,9 +225,7 @@ export function SkillMarketplace() {
       summary: skill.summary,
       instructions: skill.instructions,
       githubUrl: skill.githubUrl,
-      author: skill.author,
-      category: skill.category,
-      recommendedTools: skill.recommendedTools,
+      vendor: skill.vendor,
       scan: scanSkillContent(
         `${skill.title}\n${skill.summary}\n${skill.instructions}`,
       ),
@@ -272,11 +261,7 @@ export function SkillMarketplace() {
     ownedBots.length > 0 && selectedBotIds.length === ownedBots.length;
 
   const toggleSelectAllBots = () => {
-    if (allBotsSelected) {
-      setSelectedBotIds([]);
-    } else {
-      setSelectedBotIds(ownedBots.map((bot) => bot.id));
-    }
+    setSelectedBotIds(allBotsSelected ? [] : ownedBots.map((bot) => bot.id));
   };
 
   const previewNeedsOverwrite = Boolean(
@@ -334,6 +319,8 @@ export function SkillMarketplace() {
           summary: skill.summary,
           instructions: skill.instructions,
           botIds: selectedBotIds,
+          acknowledgeWarnings:
+            preview.scan.status === "warning" ? acknowledgeWarnings : undefined,
           overwrite:
             installedSet.has(skill.slug) || confirmOverwrite ? true : undefined,
         });
@@ -363,24 +350,39 @@ export function SkillMarketplace() {
 
   if (marketplace.isPending) {
     return (
-      <PageSection title="Skill Marketplace">
-        <LoadingRows label="Loading Skill Marketplace" rows={4} />
+      <PageSection title="Discover">
+        <LoadingRows label="Loading official skills" rows={4} />
       </PageSection>
     );
   }
 
   if (marketplace.isError || !marketplace.data) {
     return (
-      <InlineNotice
-        onRetry={() => void marketplace.refetch()}
-        retrying={marketplace.isFetching}
-      >
-        Couldn't load the Skill Marketplace. Try again in a moment.
-      </InlineNotice>
+      <PageSection title="Discover">
+        <InlineNotice
+          onRetry={() => void marketplace.refetch()}
+          retrying={marketplace.isFetching}
+        >
+          Couldn't load the Skill Marketplace. Try again in a moment.
+        </InlineNotice>
+      </PageSection>
     );
   }
 
-  const categories = marketplace.data.categories;
+  const filterChips = [
+    { value: "all", label: "All" },
+    { value: "packs", label: "Packs" },
+    ...marketplace.data.categories.map((category) => ({
+      value: category,
+      label: category,
+    })),
+  ];
+
+  const showPacks =
+    (selectedFilter === "all" || selectedFilter === "packs") &&
+    filteredPacks.length > 0;
+  const showSkills = selectedFilter !== "packs";
+
   const installDisabled =
     !preview ||
     preview.scan.status === "blocked" ||
@@ -395,124 +397,65 @@ export function SkillMarketplace() {
         <InlineNotice tone="success">{statusMessage}</InlineNotice>
       ) : null}
 
-      {/* Search + GitHub import action bar */}
+      {/* Clean, responsive toolbar: search + GitHub import modal trigger + vendor filter chips */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <SearchField
             aria-label="Search marketplace skills"
-            className="min-w-56 flex-1"
+            className="sm:flex-1"
             onValueChange={setQuery}
-            placeholder="Search skills, packs, or workflows…"
+            placeholder="Search official skills or packs…"
             value={query}
           />
           <Button
-            aria-expanded={showGitHubImport}
+            className="max-sm:w-full"
             onClick={() => {
-              setShowGitHubImport((open) => !open);
               setGithubError(null);
+              setGithubDialogOpen(true);
             }}
             size="sm"
             type="button"
-            variant={showGitHubImport ? "secondary" : "outline"}
+            variant="outline"
           >
             <IconBrandGithub
               aria-hidden="true"
               className="size-4"
               stroke={1.75}
             />
-            Import from GitHub URL
+            Import from GitHub
           </Button>
         </div>
 
-        {/* Category pills */}
         <fieldset
           aria-label="Filter by category"
           className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
         >
-          <button
-            aria-pressed={selectedCategory === "all"}
-            className={cn(
-              "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
-              selectedCategory === "all"
-                ? "border-transparent bg-foreground text-background shadow-xs"
-                : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
-            )}
-            onClick={() => setSelectedCategory("all")}
-            type="button"
-          >
-            All
-          </button>
-          {categories.map((category) => (
-            <button
-              aria-pressed={selectedCategory === category}
-              className={cn(
-                "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
-                selectedCategory === category
-                  ? "border-transparent bg-foreground text-background shadow-xs"
-                  : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
-              )}
-              key={category}
-              onClick={() => setSelectedCategory(category)}
-              type="button"
-            >
-              {category}
-            </button>
-          ))}
+          {filterChips.map((chip) => {
+            const active = selectedFilter === chip.value;
+            return (
+              <button
+                aria-pressed={active}
+                className={cn(
+                  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+                  active
+                    ? "border-transparent bg-foreground text-background shadow-xs"
+                    : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                )}
+                key={chip.value}
+                onClick={() => setSelectedFilter(chip.value)}
+                type="button"
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </fieldset>
       </div>
 
-      {/* GitHub SKILL.md import panel */}
-      {showGitHubImport ? (
-        <div
-          className={cn(
-            SURFACE_CARD_CLASSES.static,
-            "flex flex-col gap-3.5 p-4",
-          )}
-          data-slot="github-import-panel"
-        >
-          <InlineNotice
-            title="External GitHub skills are not maintained by Supabots."
-            tone="warning"
-          >
-            Every imported SKILL.md file is checked by our static security
-            scanner before you can install it. Always review the full
-            instructions before adding an external skill to your Bots.
-          </InlineNotice>
-
-          <form
-            className="flex flex-wrap items-center gap-2.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!githubUrl.trim()) return;
-              setGithubError(null);
-              fetchGitHub.mutate(githubUrl.trim());
-            }}
-          >
-            <Input
-              aria-label="GitHub SKILL.md URL"
-              className="h-9 min-w-64 flex-1"
-              onChange={(event) => setGithubUrl(event.target.value)}
-              placeholder="https://github.com/owner/repo/blob/main/SKILL.md"
-              type="url"
-              value={githubUrl}
-            />
-            <PrimaryButton
-              disabled={!githubUrl.trim() || fetchGitHub.isPending}
-              size="sm"
-              type="submit"
-            >
-              {fetchGitHub.isPending ? "Scanning…" : "Fetch & preview"}
-            </PrimaryButton>
-          </form>
-
-          {githubError ? <InlineNotice>{githubError}</InlineNotice> : null}
-        </div>
-      ) : null}
-
-      {/* Skill Packs highlight row */}
-      {filteredPacks.length > 0 ? (
+      {/* Skill Packs (neutral frosted cards with actual vendor logos) */}
+      {showPacks ? (
         <PageSection
-          description="Curated bundles of verified instructions you can install in one step."
+          description="Curated bundles of official skills you can install in one step."
           descriptionAsTooltip
           title="Skill packs"
         >
@@ -528,35 +471,24 @@ export function SkillMarketplace() {
                 <div
                   className={cn(
                     SURFACE_CARD_CLASSES.static,
-                    "group/pack flex flex-col justify-between gap-3.5 p-4 transition-[border-color,background-color,box-shadow] duration-fast ease-out hover:border-border/80",
+                    "flex flex-col justify-between gap-3 p-4 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
                   )}
                   data-pack-card={pack.id}
                   key={pack.id}
                 >
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-foreground/[0.06] text-foreground/80 ring-1 ring-border/40">
-                          <IconPackage
-                            aria-hidden="true"
-                            className="size-4"
-                            stroke={1.75}
-                          />
-                        </span>
-                        <h3 className="truncate font-semibold text-[14px] text-foreground tracking-[-0.01em]">
-                          {pack.title}
-                        </h3>
-                      </div>
-                      <StatusPill className="shrink-0" tone="neutral">
-                        {pack.category}
-                      </StatusPill>
+                  <div className="flex items-start gap-3">
+                    <AppIcon appKey={pack.vendor} name={pack.category} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate font-semibold text-[14px] text-foreground tracking-[-0.01em]">
+                        {pack.title}
+                      </h3>
+                      <p className="mt-0.5 line-clamp-2 text-pretty text-muted-foreground text-xs leading-relaxed">
+                        {pack.summary}
+                      </p>
                     </div>
-                    <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
-                      {pack.summary}
-                    </p>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-border/35 border-t pt-3">
+                  <div className="flex items-center justify-between gap-2 border-border/35 border-t pt-2.5">
                     <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs tabular-nums">
                       {allInstalled ? (
                         <span
@@ -575,7 +507,7 @@ export function SkillMarketplace() {
                       type="button"
                       variant={allInstalled ? "outline" : "secondary"}
                     >
-                      {allInstalled ? "Manage pack" : "Install pack"}
+                      {allInstalled ? "Manage" : "Install"}
                     </Button>
                   </div>
                 </div>
@@ -585,105 +517,155 @@ export function SkillMarketplace() {
         </PageSection>
       ) : null}
 
-      {/* Individual verified skills */}
-      <PageSection
-        description="Verified instructions that work with the tools your Bots already hold."
-        descriptionAsTooltip
-        title="Verified skills"
-      >
-        {filteredSkills.length === 0 ? (
-          <div
-            className={cn(
-              SURFACE_CARD_CLASSES.static,
-              "px-4 py-10 text-center text-muted-foreground text-sm",
-            )}
-          >
-            No marketplace skills match that filter. Try clearing your search or
-            importing a SKILL.md from GitHub.
-          </div>
-        ) : (
-          <PageRows>
-            {filteredSkills.map((skill, index) => {
-              const installed = installedSet.has(skill.slug);
-              return (
-                <div data-skill-row={skill.slug} key={skill.slug}>
-                  <Item
-                    className="transition-colors duration-fast ease-out hover:bg-surface-hover/50"
-                    size="sm"
-                  >
-                    <ItemMedia variant="icon">
-                      <IconBook stroke={1.75} />
-                    </ItemMedia>
-                    <ItemContent className="min-w-0">
-                      <ItemTitle className="flex-wrap gap-y-1">
-                        <span>{skill.title}</span>
-                        <StatusPill tone="neutral">{skill.category}</StatusPill>
-                        {installed ? (
-                          <StatusPill tone="success">
-                            <IconCheck
-                              aria-hidden="true"
-                              className="size-3"
-                              stroke={2}
-                            />
-                            Installed
-                          </StatusPill>
-                        ) : null}
-                      </ItemTitle>
-                      <ItemDescription>{skill.summary}</ItemDescription>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-xs">
-                        <a
-                          className="inline-flex items-center gap-1 transition-colors hover:text-foreground hover:underline"
-                          href={skill.githubUrl}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <IconBrandGithub
-                            aria-hidden="true"
-                            className="size-3.5"
-                            stroke={1.75}
-                          />
-                          Source
-                          <IconExternalLink
-                            aria-hidden="true"
-                            className="size-3"
-                            stroke={1.75}
-                          />
-                        </a>
-                        {skill.recommendedTools &&
-                        skill.recommendedTools.length > 0 ? (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              className="text-muted-foreground/45"
-                            >
-                              ·
-                            </span>
-                            <span>
-                              Works well with:{" "}
-                              {skill.recommendedTools.join(", ")}
-                            </span>
-                          </>
-                        ) : null}
-                      </div>
-                    </ItemContent>
-                    <ItemActions>
-                      <Button
-                        onClick={() => openSkillPreview(skill)}
+      {/* Official Skills list (clean neutral rows with actual vendor logos) */}
+      {showSkills ? (
+        <PageSection
+          description="Official skills adapted from verified repositories."
+          descriptionAsTooltip
+          title="Official skills"
+        >
+          {filteredSkills.length === 0 ? (
+            <div
+              className={cn(
+                SURFACE_CARD_CLASSES.static,
+                "px-4 py-10 text-center text-muted-foreground text-sm",
+              )}
+            >
+              No skills match that filter. Try clearing your search or importing
+              a SKILL.md from GitHub.
+            </div>
+          ) : (
+            <PageRows>
+              {filteredSkills.map((skill, index) => {
+                const installed = installedSet.has(skill.slug);
+                return (
+                  <div data-skill-row={skill.slug} key={skill.slug}>
+                    <Item
+                      className="transition-colors duration-fast ease-out hover:bg-surface-hover/50"
+                      size="sm"
+                    >
+                      <AppIcon
+                        appKey={skill.vendor}
+                        name={skill.author}
                         size="sm"
-                        type="button"
-                        variant={installed ? "outline" : "secondary"}
-                      >
-                        {installed ? "Reinstall" : "Install"}
-                      </Button>
-                    </ItemActions>
-                  </Item>
-                  {index !== filteredSkills.length - 1 ? <Separator /> : null}
-                </div>
-              );
-            })}
-          </PageRows>
-        )}
-      </PageSection>
+                      />
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="flex-wrap gap-y-1">
+                          <span>{skill.title}</span>
+                          {installed ? (
+                            <StatusPill tone="success">
+                              <IconCheck
+                                aria-hidden="true"
+                                className="size-3"
+                                stroke={2}
+                              />
+                              Installed
+                            </StatusPill>
+                          ) : null}
+                        </ItemTitle>
+                        <ItemDescription className="line-clamp-1">
+                          {skill.summary}
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          onClick={() => openSkillPreview(skill)}
+                          size="sm"
+                          type="button"
+                          variant={installed ? "outline" : "secondary"}
+                        >
+                          {installed ? "Reinstall" : "Install"}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                    {index !== filteredSkills.length - 1 ? <Separator /> : null}
+                  </div>
+                );
+              })}
+            </PageRows>
+          )}
+        </PageSection>
+      ) : null}
+
+      {/* Compact GitHub Import Dialog */}
+      <Dialog
+        onOpenChange={(open) => {
+          setGithubDialogOpen(open);
+          if (!open) {
+            githubFetchSeqRef.current += 1;
+            fetchGitHub.reset();
+            setGithubError(null);
+          }
+        }}
+        open={githubDialogOpen}
+      >
+        <DialogContent className="max-w-lg" data-slot="github-import-dialog">
+          <DialogHeader>
+            <DialogTitle>Import from GitHub</DialogTitle>
+            <DialogDescription>
+              External GitHub skills are not maintained by Supabots. Every
+              SKILL.md is scanned before you can install it.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="github-skill-import-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!githubUrl.trim()) return;
+              setGithubError(null);
+              const seq = ++githubFetchSeqRef.current;
+              fetchGitHub.mutate(githubUrl.trim(), {
+                onError: (error: Error) => {
+                  if (githubFetchSeqRef.current !== seq) return;
+                  setGithubError(error.message);
+                },
+                onSuccess: (data) => {
+                  if (githubFetchSeqRef.current !== seq) return;
+                  setGithubError(null);
+                  setGithubDialogOpen(false);
+                  setInstallError(null);
+                  setSelectedBotIds([]);
+                  setAcknowledgeWarnings(false);
+                  setConfirmOverwrite(false);
+                  setOverwriteConflict(false);
+                  setPreview({
+                    kind: "skill",
+                    source: "github",
+                    slug: data.slug,
+                    title: data.title,
+                    summary: data.summary,
+                    instructions: data.instructions,
+                    githubUrl: data.githubUrl,
+                    scan: data.scan,
+                  });
+                },
+              });
+            }}
+          >
+            <DialogBody>
+              <Input
+                aria-label="GitHub SKILL.md URL"
+                className="h-9 w-full"
+                onChange={(event) => setGithubUrl(event.target.value)}
+                placeholder="https://github.com/owner/repo/blob/main/SKILL.md"
+                type="url"
+                value={githubUrl}
+              />
+              {githubError ? <InlineNotice>{githubError}</InlineNotice> : null}
+            </DialogBody>
+            <DialogFooter>
+              <DialogCancel />
+              <PrimaryButton
+                disabled={!githubUrl.trim() || fetchGitHub.isPending}
+                size="sm"
+                type="submit"
+              >
+                {fetchGitHub.isPending ? "Scanning…" : "Fetch & preview"}
+              </PrimaryButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Install & Preview Dialog */}
       <Dialog
@@ -691,6 +673,8 @@ export function SkillMarketplace() {
           if (!open) {
             setPreview(null);
             setInstallError(null);
+            setConfirmOverwrite(false);
+            setOverwriteConflict(false);
           }
         }}
         open={preview !== null}
@@ -720,46 +704,38 @@ export function SkillMarketplace() {
               </DialogHeader>
 
               <DialogBody>
-                {/* Source & metadata */}
                 {preview.kind === "skill" ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-xs">
                     <span>
-                      Slug:{" "}
+                      Command:{" "}
                       <code className="rounded bg-inset px-1.5 py-0.5 font-mono text-foreground">
                         /{preview.slug}
                       </code>
                     </span>
-                    <a
-                      className="inline-flex items-center gap-1 text-foreground hover:underline"
-                      href={preview.githubUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <IconBrandGithub
-                        aria-hidden="true"
-                        className="size-3.5"
-                        stroke={1.75}
-                      />
-                      View on GitHub
-                      <IconExternalLink
-                        aria-hidden="true"
-                        className="size-3"
-                        stroke={1.75}
-                      />
-                    </a>
+                    {preview.githubUrl ? (
+                      <a
+                        className="inline-flex items-center gap-1 text-foreground hover:underline"
+                        href={preview.githubUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <IconBrandGithub
+                          aria-hidden="true"
+                          className="size-3.5"
+                          stroke={1.75}
+                        />
+                        View on GitHub
+                        <IconExternalLink
+                          aria-hidden="true"
+                          className="size-3"
+                          stroke={1.75}
+                        />
+                      </a>
+                    ) : null}
                   </div>
                 ) : null}
 
-                {/* External source caution */}
-                {preview.kind === "skill" && preview.source === "github" ? (
-                  <InlineNotice title="External GitHub skill." tone="warning">
-                    Read the instructions below carefully before installing.
-                    Skills only guide your Bots and never grant new app tools on
-                    their own.
-                  </InlineNotice>
-                ) : null}
-
-                {/* Security scan details */}
+                {/* Security scan status */}
                 {preview.scan.status === "blocked" ? (
                   <div
                     className="flex flex-col gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs"
@@ -835,6 +811,19 @@ export function SkillMarketplace() {
                       </span>
                     </label>
                   </div>
+                ) : preview.kind === "skill" && preview.source === "github" ? (
+                  <div
+                    className="flex items-center gap-2 rounded-xl border border-border/50 bg-inset/75 px-3.5 py-2.5 text-foreground text-xs"
+                    data-scan-status="safe"
+                  >
+                    <IconShieldCheck
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                      stroke={1.75}
+                    />
+                    Static scan found no known issues. Review the instructions
+                    below before installing.
+                  </div>
                 ) : (
                   <div
                     className="flex items-center gap-2 rounded-xl border border-success/25 bg-success/8 px-3.5 py-2.5 text-foreground text-xs"
@@ -845,9 +834,8 @@ export function SkillMarketplace() {
                       className="size-4 shrink-0 text-success"
                       stroke={1.75}
                     />
-                    {preview.kind === "skill" && preview.source === "github"
-                      ? "Static scan found no known issues. Still review the full instructions before installing."
-                      : "Static security scan passed with zero issues."}
+                    Verified by Supabots — static security scan passed with zero
+                    issues.
                   </div>
                 )}
 
@@ -856,13 +844,13 @@ export function SkillMarketplace() {
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-muted-foreground text-xs">
-                        SKILL.md instructions
+                        Instructions
                       </span>
                       <span className="text-muted-foreground/75 text-xs tabular-nums">
                         {preview.instructions.split("\n").length} lines
                       </span>
                     </div>
-                    <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/50 bg-inset/75 p-3.5 font-mono text-[12px] text-foreground leading-relaxed">
+                    <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap rounded-xl border border-border/50 bg-inset/75 p-3.5 font-mono text-[12px] text-foreground leading-relaxed">
                       {preview.instructions}
                     </pre>
                   </div>
@@ -904,7 +892,30 @@ export function SkillMarketplace() {
                   </div>
                 )}
 
-                {/* Bot Picker (unchecked by default + 1-click Select all toggle) */}
+                {/* Overwrite confirmation */}
+                {previewNeedsOverwrite ? (
+                  <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs">
+                    <label
+                      className="flex cursor-pointer items-start gap-2 font-medium text-foreground"
+                      htmlFor="skill-confirm-overwrite"
+                    >
+                      <Checkbox
+                        checked={confirmOverwrite}
+                        id="skill-confirm-overwrite"
+                        onCheckedChange={(checked) =>
+                          setConfirmOverwrite(checked === true)
+                        }
+                      />
+                      <span>
+                        {preview.kind === "pack"
+                          ? "Replace existing installed skills in this pack"
+                          : "Replace existing installed skill"}
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
+
+                {/* Bot Picker */}
                 <div className="flex flex-col gap-2" data-slot="bot-picker">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -931,8 +942,8 @@ export function SkillMarketplace() {
 
                   {ownedBots.length === 0 ? (
                     <p className="rounded-xl border border-border/50 bg-inset/75 px-3.5 py-2.5 text-muted-foreground text-xs">
-                      You don't own any Bots yet. Installing will save this
-                      skill to your library so you can assign it later.
+                      You don't own any Bots yet. Installing saves this skill to
+                      your library so you can assign it later.
                     </p>
                   ) : (
                     <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border/50 bg-inset/75 p-2">
@@ -967,44 +978,6 @@ export function SkillMarketplace() {
                     </div>
                   )}
                 </div>
-
-                {previewNeedsOverwrite ? (
-                  <div
-                    className="flex flex-col gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs"
-                    data-slot="overwrite-confirm"
-                  >
-                    <div className="flex items-center gap-2 font-medium text-foreground">
-                      <IconAlertTriangle
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-warning"
-                        stroke={1.75}
-                      />
-                      {preview.kind === "pack"
-                        ? "One or more skills in this pack are already installed."
-                        : `“/${preview.slug}” is already installed.`}
-                    </div>
-                    <p className="text-muted-foreground leading-relaxed">
-                      Replacing an installed skill updates its instructions for
-                      any Bots that already hold it.
-                    </p>
-                    <label
-                      className="flex cursor-pointer items-start gap-2 pt-0.5 font-medium text-foreground"
-                      htmlFor="skill-confirm-overwrite"
-                    >
-                      <Checkbox
-                        checked={confirmOverwrite}
-                        id="skill-confirm-overwrite"
-                        onCheckedChange={(checked) =>
-                          setConfirmOverwrite(checked === true)
-                        }
-                      />
-                      <span>
-                        Replace existing installed{" "}
-                        {preview.kind === "pack" ? "skills" : "skill"}
-                      </span>
-                    </label>
-                  </div>
-                ) : null}
 
                 {installError ? (
                   <InlineNotice>{installError}</InlineNotice>

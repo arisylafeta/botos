@@ -1,18 +1,13 @@
 import {
   IconBook,
-  IconChalkboardTeacher,
   IconChevronRight,
   IconDots,
   IconPlus,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { TEACH_A_BOT } from "@/components/browser/browser-nav-item";
-import {
-  InlineNotice,
-  StatusPill,
-} from "@/components/connections/liquid-parts";
+import { Fragment, useState } from "react";
+import { InlineNotice } from "@/components/connections/liquid-parts";
 import { DetailPanel } from "@/components/layout/detail-panel";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
@@ -20,10 +15,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { StaggerItem } from "@/components/layout/stagger";
-import { PrimaryButton, SegmentedTabs, useConfirm } from "@/components/liquid";
-import { LearningReview } from "@/components/settings/learning-review";
-import { LearningSharing } from "@/components/settings/learning-sharing";
+import { PrimaryButton, useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -45,35 +37,23 @@ import { grantRoster } from "@/lib/agents/grant-roster";
 import { grantSummary } from "@/lib/agents/grant-summary";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
-import { browserStateQueryOptions } from "@/lib/browser/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { personalLearningQueryOptions } from "@/lib/learning/queries";
 import { useManagePaths } from "@/lib/manage-paths";
 import { removeSkillMutationOptions } from "@/lib/skills/mutations";
 import { type Skill, skillListQueryOptions } from "@/lib/skills/queries";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { EditSkill } from "./edit-skill";
 import { NewSkill } from "./new-skill";
 import { SkillMarketplace } from "./skill-marketplace";
 
-/** The page's sections, as views of it: everything, or one part on its own. */
-type SkillsView = "all" | "yours" | "marketplace" | "workspace" | "proposed";
-
 /**
- * Skills: the one page, for every Bot, that answers "what does it know how to do?", in the main
- * menu. It was Capabilities → Skills, Settings → Skills, and Settings → Learning.
+ * Skills: one clean, uncluttered page for what your Bots know how to do.
  *
- * 1. Your skills: one list of the skills that are yours, each marked with how it was made. Skills
- *    you wrote open the side panel; in the personal edition the skills written for every Bot open
- *    their own page with a switch per Bot (`/skills/$slug`); learned ones open their dialog
- *    and keep the team edition's sharing switches (`LearningSharing`).
- * 2. Workspace skills, team edition only: the admin's, read-only.
- * 3. Waiting for your review: what OpenBot proposes, with Learn now and automatic approval.
- * 4. Teach a Bot: one row to the recording page, where OpenBot can run a browser for you.
- *
- * Writing and editing a skill you own is a search parameter, as it was on Capabilities, so the list
- * stays behind the panel and the form is linkable and closed by Back.
+ * 1. Installed skills (top, compact): merges your own skills and workspace skills into a single
+ *    scannable list while preserving owner/admin boundaries (non-admin workspace skills stay
+ *    read-only; personal edition skills link to their per-Bot switch page).
+ * 2. Discover (directly below, not hidden behind tabs): curated official skills with real vendor
+ *    logos and a compact GitHub import modal.
  */
 export function SkillsSettingsPage({
   creating,
@@ -90,9 +70,7 @@ export function SkillsSettingsPage({
   const me = useQuery(currentUserQueryOptions());
   const { data: agents } = useQuery(agentListQueryOptions());
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true));
-  const browser = useQuery(browserStateQueryOptions());
   const capabilities = useQuery(deploymentCapabilitiesQueryOptions());
-  const sharing = useQuery(personalLearningQueryOptions());
   const [error, setError] = useState<string | null>(null);
   const removeSkill = useMutation({
     ...removeSkillMutationOptions(queryClient),
@@ -100,32 +78,23 @@ export function SkillsSettingsPage({
     onSuccess: () => setError(null),
   });
 
-  // One alert for the whole list, so no row carries a glass pane of its own.
   const { confirm, dialog } = useConfirm();
-  const [view, setView] = useState<SkillsView>("all");
 
-  // Creating wins if both are somehow set: it is the more recent intent.
   const showCreate = creating;
   const showEdit = !showCreate && editing !== undefined;
   const loaded = !skillList.isPending && !me.isPending;
-  /** Both reads answered, so `written` is the whole truth and an empty list means none. */
   const writtenKnown = skillList.data !== undefined && me.data !== undefined;
   const skills = skillList.data ?? [];
-  /*
-   * The server has already left out skills this person may not see. Theirs are the ones they own;
-   * the ownerless ones are written for every Bot: the admin's in the team edition, and in the
-   * personal edition the one person's too.
-   */
   const mine = skills.filter((skill) => skill.ownerUserId === me.data?.id);
   const everyBot = skills.filter((skill) => skill.ownerUserId === null);
 
   const editSkill = (skill: Skill) =>
     navigate({ to: "/skills", search: { edit: skill.slug } });
 
-  const writtenRow = (skill: Skill) => (
-    // The row opens the skill; its menu sits beside that link, not inside it.
+  const ownSkillRow = (skill: Skill) => (
     <Item
       className="transition-colors duration-fast ease-out has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover"
+      key={skill.id}
       size="sm"
     >
       <Link
@@ -135,16 +104,14 @@ export function SkillsSettingsPage({
         to="/skills"
       >
         <ItemMedia variant="icon">
-          <IconBook />
+          <IconBook stroke={1.75} />
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="flex-wrap gap-y-1">
-            {skill.title}
-            <StatusPill>Written</StatusPill>
-          </ItemTitle>
-          {/* What it is for, not its command: the `/` menu finds a skill by its name. */}
+          <ItemTitle>{skill.title}</ItemTitle>
           {skill.summary ? (
-            <ItemDescription>{skill.summary}</ItemDescription>
+            <ItemDescription className="line-clamp-1">
+              {skill.summary}
+            </ItemDescription>
           ) : null}
         </ItemContent>
       </Link>
@@ -158,7 +125,7 @@ export function SkillsSettingsPage({
                 size="icon-sm"
                 variant="ghost"
               >
-                <IconDots />
+                <IconDots stroke={1.75} />
               </Button>
             }
           />
@@ -167,7 +134,6 @@ export function SkillsSettingsPage({
               <DropdownMenuItem onClick={() => editSkill(skill)}>
                 Edit
               </DropdownMenuItem>
-              {/* No undo, so the alert names the skill it deletes and asks first. */}
               <DropdownMenuItem
                 disabled={removeSkill.isPending}
                 onClick={async () => {
@@ -193,8 +159,7 @@ export function SkillsSettingsPage({
     </Item>
   );
 
-  /** A personal-edition skill written for every Bot: it opens its own page, with a switch per Bot. */
-  const everyBotRow = (skill: Skill) => {
+  const personalEveryBotRow = (skill: Skill) => {
     const bots = grantRoster({
       roster: agents ?? [],
       hidden: hiddenAgents ?? [],
@@ -202,53 +167,81 @@ export function SkillsSettingsPage({
     });
     const held = bots.filter((bot) => skill.grantedTo.includes(bot.id)).length;
     return (
-      // A real link with no children: children passed to `render` replace the row's own.
-      <Item render={<Link {...paths.skill(skill.slug)} />} size="sm">
+      <Item
+        key={skill.id}
+        render={<Link {...paths.skill(skill.slug)} />}
+        size="sm"
+      >
         <ItemMedia variant="icon">
-          <IconBook />
+          <IconBook stroke={1.75} />
         </ItemMedia>
-        <ItemContent>
-          <ItemTitle className="flex-wrap gap-y-1">
-            {skill.title}
-            <StatusPill>Written</StatusPill>
-          </ItemTitle>
+        <ItemContent className="min-w-0">
+          <ItemTitle>{skill.title}</ItemTitle>
           {skill.summary ? (
-            <ItemDescription>{skill.summary}</ItemDescription>
+            <ItemDescription className="line-clamp-1">
+              {skill.summary}
+            </ItemDescription>
           ) : null}
         </ItemContent>
         <ItemActions>
           <span className="text-muted-foreground text-xs tabular-nums max-sm:hidden">
             {grantSummary(held, bots.length)}
           </span>
-          <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+          <IconChevronRight
+            className="size-4 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
         </ItemActions>
       </Item>
     );
   };
 
-  const written = writtenKnown
-    ? [...mine.map(writtenRow), ...(personal ? everyBot.map(everyBotRow) : [])]
+  /** Team workspace skills: read-only for non-admin members (no Edit/Delete menu). */
+  const teamWorkspaceRow = (skill: Skill) => (
+    <Item key={skill.id} size="sm">
+      <ItemMedia variant="icon">
+        <IconBook stroke={1.75} />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle>{skill.title}</ItemTitle>
+        {skill.summary ? (
+          <ItemDescription className="line-clamp-1">
+            {skill.summary}
+          </ItemDescription>
+        ) : null}
+      </ItemContent>
+      <ItemActions>
+        <span className="text-muted-foreground text-xs max-sm:hidden">
+          Workspace
+        </span>
+      </ItemActions>
+    </Item>
+  );
+
+  const installedRows = writtenKnown
+    ? [
+        ...mine.map(ownSkillRow),
+        ...(personal
+          ? everyBot.map(personalEveryBotRow)
+          : everyBot.map(teamWorkspaceRow)),
+      ]
     : [];
 
   const newSkill =
-    // The personal edition's skills each have a switch per Bot, so a new one is written
-    // on the page that leads to those switches. Elsewhere a person's own skill is
-    // written in the panel beside the list. While that panel is open its Save is the
-    // view's one bold action, so this steps back to a plain button.
     showCreate || showEdit ? (
       <Button
         render={<Link search={{ new: true }} to="/skills" />}
         size="sm"
         variant="secondary"
       >
-        <IconPlus />
+        <IconPlus stroke={1.75} />
         New skill
       </Button>
     ) : (
       <PrimaryButton
         asChild
         className="shrink-0 font-medium"
-        icon={<IconPlus aria-hidden="true" />}
+        icon={<IconPlus aria-hidden="true" stroke={1.75} />}
         iconPosition="start"
         size="sm"
       >
@@ -262,120 +255,7 @@ export function SkillsSettingsPage({
       </PrimaryButton>
     );
 
-  /*
-   * `LearningSharing` draws nothing until it knows the edition and has one of its two reads. The
-   * same reads are asked for here (one request each, from the cache), so that gap is the list's
-   * shape in shimmer rather than a page with only its title.
-   */
-  const nothingYet =
-    capabilities.isPending || (sharing.isPending && !writtenKnown);
-
-  const hasWorkspace = !personal && everyBot.length > 0;
-  /*
-   * The sections are sibling views of the one page once it is read. Everything is the default, so
-   * nothing a person could see before is a press away now.
-   */
-  const views: { value: SkillsView; label: string }[] = [
-    { value: "all", label: "All" },
-    { value: "yours", label: "Yours" },
-    { value: "marketplace", label: "Marketplace" },
-    ...(hasWorkspace
-      ? [{ value: "workspace" as const, label: "Workspace" }]
-      : []),
-    { value: "proposed", label: "Proposed" },
-  ];
-  const showViews = writtenKnown && !nothingYet;
-  // A view that went away (the last workspace skill was removed) falls back to everything.
-  const shownView =
-    showViews && views.some((each) => each.value === view) ? view : "all";
-  const shows = (section: Exclude<SkillsView, "all" | "marketplace">) =>
-    shownView === "all" || shownView === section;
-
-  const sections =
-    shownView === "marketplace" ? (
-      <SkillMarketplace />
-    ) : (
-      <>
-        {error ? <InlineNotice>{error}</InlineNotice> : null}
-        {loaded && !writtenKnown ? (
-          <InlineNotice
-            className={error ? "mt-3" : undefined}
-            onRetry={() => {
-              void skillList.refetch();
-              void me.refetch();
-            }}
-            retrying={skillList.isFetching || me.isFetching}
-          >
-            Couldn't load the skills you wrote. Try again in a moment.
-          </InlineNotice>
-        ) : null}
-
-        {nothingYet && !(loaded && !writtenKnown) ? (
-          <PageSection title="Your skills">
-            <LoadingRows label="Loading your skills" rows={2} />
-          </PageSection>
-        ) : null}
-        {shows("yours") ? (
-          <LearningSharing written={written} writtenKnown={writtenKnown} />
-        ) : null}
-
-        {/*
-         * No menu on these rows: a workspace skill is the admin's, and the person reading this can't
-         * edit it, delete it or choose which Bots carry it. Hidden when there are none.
-         */}
-        {hasWorkspace && shows("workspace") ? (
-          <PageSection
-            descriptionAsTooltip
-            description="An admin writes these for everyone and picks which Bots use them."
-            title="Workspace skills"
-          >
-            <PageRows>
-              {everyBot.map((skill, index) => (
-                <StaggerItem index={index} key={skill.id}>
-                  <Item size="sm">
-                    <ItemMedia variant="icon">
-                      <IconBook />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{skill.title}</ItemTitle>
-                      {skill.summary ? (
-                        <ItemDescription>{skill.summary}</ItemDescription>
-                      ) : null}
-                    </ItemContent>
-                  </Item>
-                  {index !== everyBot.length - 1 && <Separator />}
-                </StaggerItem>
-              ))}
-            </PageRows>
-          </PageSection>
-        ) : null}
-
-        {shows("proposed") ? <LearningReview /> : null}
-
-        {/* Only where Supabots can run a browser for this person. */}
-        {browser.data?.available && shows("yours") ? (
-          <PageSection title={TEACH_A_BOT}>
-            <PageRows>
-              <Item render={<Link to="/browser" />} size="sm">
-                <ItemMedia variant="icon">
-                  <IconChalkboardTeacher />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Record a task</ItemTitle>
-                  <ItemDescription>
-                    Show a Bot a task once in your browser, and Supabots turns
-                    the steps into a skill.
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </ItemActions>
-              </Item>
-            </PageRows>
-          </PageSection>
-        ) : null}
-      </>
-    );
+  const loadingInstalled = capabilities.isPending || !loaded;
 
   return (
     <DetailPanel
@@ -392,29 +272,42 @@ export function SkillsSettingsPage({
       <PageShell
         action={newSkill}
         className="@container"
-        description="How your Bots do a task your way."
-        info="Write a skill, teach a Bot by showing it, or review what Supabots proposes."
+        description="Reusable instructions your Bots can run."
         width="wide"
         title="Skills"
       >
-        {showViews ? (
-          <SegmentedTabs
-            aria-label="Which skills to show"
-            className="self-start"
-            onValueChange={setView}
-            options={views}
-            value={shownView}
-          />
-        ) : null}
-        {/* With the views above it, the first section sits closer: they are its filter. */}
-        {/* One wrapper either way, so the sections don't mount again when the views arrive. */}
-        <div
-          className={cn(
-            showViews ? "mt-6" : "mt-8",
-            "[&>section:first-child]:mt-0",
-          )}
-        >
-          {sections}
+        <div className="flex flex-col gap-8">
+          {error ? <InlineNotice>{error}</InlineNotice> : null}
+          {loaded && !writtenKnown ? (
+            <InlineNotice
+              onRetry={() => {
+                void skillList.refetch();
+                void me.refetch();
+              }}
+              retrying={skillList.isFetching || me.isFetching}
+            >
+              Couldn't load your installed skills. Try again in a moment.
+            </InlineNotice>
+          ) : null}
+
+          {loadingInstalled && !(loaded && !writtenKnown) ? (
+            <PageSection title="Installed">
+              <LoadingRows label="Loading installed skills" rows={2} />
+            </PageSection>
+          ) : installedRows.length > 0 ? (
+            <PageSection title="Installed">
+              <PageRows>
+                {installedRows.map((row, index) => (
+                  <Fragment key={row.key}>
+                    {row}
+                    {index !== installedRows.length - 1 ? <Separator /> : null}
+                  </Fragment>
+                ))}
+              </PageRows>
+            </PageSection>
+          ) : null}
+
+          <SkillMarketplace />
         </div>
         {dialog}
       </PageShell>

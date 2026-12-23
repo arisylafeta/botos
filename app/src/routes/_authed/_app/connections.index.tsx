@@ -56,6 +56,8 @@ import {
   type DirectoryApp,
   directorySlug,
 } from "@/lib/apps/queries";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { brandSlug } from "@/lib/connections/brand-logos";
 import { useConnectApp } from "@/lib/connections/connect-app";
 import {
@@ -290,6 +292,9 @@ function RouteComponent() {
   }, [outcome, authorized, linked, navigate]);
   const [search, setSearch] = React.useState("");
   const [show, setShow] = React.useState<ShowFilter>("all");
+  const [directoryCategory, setDirectoryCategory] =
+    React.useState<string>("popular");
+  const me = useQuery(currentUserQueryOptions());
   const apps = useQuery(appsQueryOptions());
   const catalogue = useQuery(catalogueQueryOptions());
   const setup = useQuery(appSetupQueryOptions());
@@ -338,6 +343,7 @@ function RouteComponent() {
   /** Undefined until it answers, and on a failed read: neither edition's guidance is assumed. */
   const edition = capabilities.data?.edition;
   const personal = edition === "personal";
+  const canBrowseDirectory = personal || isOrganizationAdmin(me.data?.role);
   const connectApp = useConnectApp();
   const paths = useManagePaths();
   const provider = directoryProvider(setup.data);
@@ -396,11 +402,12 @@ function RouteComponent() {
   const builtIns = matching.filter((row) => !isYours(row));
 
   /*
-   * THE BROKER'S DIRECTORY, ON THIS PAGE. Popular apps with no search, and every app that matches
-   * one, so "linear" or "stripe" is one keystroke away rather than one more page. Personal only:
-   * in the team edition adding an app is an admin's act, on Admin's own directory page.
+   * THE BROKER'S DIRECTORY, ON THIS PAGE. Available to Personal owners and Team admins:
+   * Popular apps (or filtered by category) with no search, and live search across all apps.
+   * Non-admin Team members never hit the admin directory endpoint.
    */
-  const directoryOn = personal && setup.data?.directoryAvailable === true;
+  const directoryOn =
+    canBrowseDirectory && setup.data?.directoryAvailable === true;
   const directory = useQuery({
     ...cachedDirectoryQueryOptions(),
     enabled: directoryOn,
@@ -440,6 +447,40 @@ function RouteComponent() {
   const popular = popularApps(offered);
   const directoryHits = searchDirectory(offered, query);
   const shownHits = directoryHits.slice(0, DIRECTORY_HITS);
+  const directoryCategories = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entry of offered) {
+      for (const raw of entry.categories ?? []) {
+        const label = raw.trim();
+        if (!label) continue;
+        counts.set(label, (counts.get(label) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([name]) => name);
+  }, [offered]);
+  const activeDirectoryCategory =
+    directoryCategory === "popular" ||
+    directoryCategory === "all" ||
+    directoryCategories.includes(directoryCategory)
+      ? directoryCategory
+      : "popular";
+  const browseEntries =
+    activeDirectoryCategory === "popular"
+      ? popular.length > 0
+        ? popular
+        : offered.slice(0, DIRECTORY_HITS)
+      : activeDirectoryCategory === "all"
+        ? offered.slice(0, DIRECTORY_HITS)
+        : offered
+            .filter((entry) =>
+              (entry.categories ?? []).some(
+                (c) => c.trim() === activeDirectoryCategory,
+              ),
+            )
+            .slice(0, DIRECTORY_HITS);
   const directoryLink = paths.brokerDirectory(provider);
   const directoryCount = directory.data?.length ?? 0;
 
@@ -454,14 +495,18 @@ function RouteComponent() {
     providers.isPending ||
     // Which rows there are depends on the edition, so the team list never flashes before the personal one.
     capabilities.isPending;
-  const ready = !loading && !appsError && !connections.error && rows.length > 0;
+  const ready =
+    !loading &&
+    !appsError &&
+    !connections.error &&
+    (rows.length > 0 || directoryOn);
   const nothingFound =
     query !== "" &&
     matching.length === 0 &&
     (!directoryOn || (directoryHits.length === 0 && !directory.isPending));
   /* Composio isn't set up: one quiet card saying what it would add, in place of the grid. */
   const directoryOff =
-    ready && personal && setup.data?.directoryAvailable === false;
+    ready && canBrowseDirectory && setup.data?.directoryAvailable === false;
   /*
    * Set up, and the vendor refused the read — most often a key it no longer accepts. Said in the
    * setup card's calm voice with the vendor's own sentence under it, not as a red alert over a
@@ -586,7 +631,7 @@ function RouteComponent() {
                 ? "Couldn't load your connections. Try again, or check Setup if it keeps happening."
                 : "Couldn't load your connections. Try again."}
           </InlineNotice>
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && !directoryOn ? (
           <PageEmpty
             action={
               edition === "personal" ? (
@@ -650,7 +695,7 @@ function RouteComponent() {
               <PageEmpty icon={IconSearch} title="No matches">
                 Nothing matches “{search.trim()}”.
               </PageEmpty>
-            ) : !personal && matching.length === 0 ? (
+            ) : !personal && matching.length === 0 && !directoryOn ? (
               <PageEmpty
                 icon={IconPlug}
                 title={
@@ -663,7 +708,7 @@ function RouteComponent() {
                   ? "Apps you connect show up here."
                   : "Every app here is already connected."}
               </PageEmpty>
-            ) : personal ? null : (
+            ) : personal || matching.length === 0 ? null : (
               <ConnectionGrid connectApp={connectApp} rows={matching} />
             )}
           </>
@@ -714,13 +759,43 @@ function RouteComponent() {
               <IconChevronRight aria-hidden="true" className="size-3.5" />
             </Link>
           }
-          title={query ? "App directory" : "Popular apps"}
+          title={query ? "App directory" : "Apps marketplace"}
         >
+          {!query && directoryCategories.length > 0 ? (
+            <fieldset
+              aria-label="Filter apps by category"
+              className="m-0 mb-3 flex flex-wrap items-center gap-1.5 border-0 p-0"
+            >
+              {["popular", "all", ...directoryCategories].map((cat) => {
+                const active = activeDirectoryCategory === cat;
+                return (
+                  <button
+                    aria-pressed={active}
+                    className={cn(
+                      "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+                      active
+                        ? "border-transparent bg-foreground text-background shadow-xs"
+                        : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                    )}
+                    key={cat}
+                    onClick={() => setDirectoryCategory(cat)}
+                    type="button"
+                  >
+                    {cat === "popular"
+                      ? "Popular"
+                      : cat === "all"
+                        ? "All"
+                        : cat}
+                  </button>
+                );
+              })}
+            </fieldset>
+          ) : null}
           {directory.isPending ? (
             <DirectoryLoading />
           ) : (
             <div className={GRID}>
-              {(query ? shownHits : popular).map((entry) => (
+              {(query ? shownHits : browseEntries).map((entry) => (
                 <DirectoryCard
                   add={directoryAdd}
                   entry={entry}
@@ -802,8 +877,8 @@ const CARD = cn(
   "flex min-h-[60px] min-w-0 items-center gap-3 px-3 py-2.5",
 );
 
-/** The press on a card: a small glass pill, App Store's "Get". */
-const CARD_BUTTON = "h-7 min-w-[60px] px-3 text-[12px]";
+/** The press on a card: a small glass pill, App Store's "Get", touch-friendly on phones. */
+const CARD_BUTTON = "h-7 min-w-[60px] px-3 text-[12px] max-sm:h-8";
 
 function Chevron() {
   return (

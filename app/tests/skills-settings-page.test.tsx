@@ -11,9 +11,7 @@ import {
 import { cleanup, render, within } from "@testing-library/react";
 import { SkillsSettingsPage } from "@/components/skills/skills-settings-page";
 import { authKeys } from "@/lib/auth/queries";
-import { browserKeys } from "@/lib/browser/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
-import { learningKeys } from "@/lib/learning/queries";
 import { type Skill, skillKeys } from "@/lib/skills/queries";
 import { Route as CapabilitiesRoute } from "@/routes/_authed/_app/capabilities.index";
 import { Route as CapabilitiesMemoryRoute } from "@/routes/_authed/_app/capabilities.memory";
@@ -22,8 +20,8 @@ import { Route as LearningRoute } from "@/routes/_authed/settings/learning";
 import { settleReactWork } from "./settle-react-work";
 
 /**
- * Skills: the one page for "what does it know how to do?". The skills you wrote and the
- * ones your Bots learned are one list, each marked with how it was made.
+ * Simplified Skills page: Installed (merged Yours + Workspace with preserved owner/admin boundaries)
+ * above Discover, with zero tab clutter or Learning noise.
  */
 
 beforeAll(() => GlobalRegistrator.register());
@@ -54,22 +52,9 @@ const skill = (
   usableOnYourBots: ownerUserId !== null,
 });
 
-const refundOrder = {
-  name: "refund-order",
-  description: "Refunds an order.",
-  open: false,
-  approvedBy: null,
-  sharing: "none",
-};
-
 function draw(
   edition: "team" | "personal",
-  {
-    browser = false,
-    learning = true,
-    written = true,
-    learned = [refundOrder] as unknown[],
-  } = {},
+  { written = true }: { written?: boolean } = {},
 ) {
   global.fetch = (async () =>
     Response.json({}, { status: 404 })) as unknown as typeof fetch;
@@ -94,20 +79,6 @@ function draw(
       skill("onboarding", "Onboarding", null),
     ]);
   }
-  if (learning) {
-    client.setQueryData(learningKeys.personal, {
-      mode: "closed",
-      sharingAllowed: true,
-      skills: learned,
-    });
-  }
-  client.setQueryData(learningKeys.review, {
-    canReview: true,
-    autoApprove: null,
-    approved: 0,
-    spaces: [],
-  });
-  client.setQueryData(browserKeys.state, { available: browser });
   const root = createRootRoute();
   const page = createRoute({
     path: "/skills",
@@ -125,108 +96,46 @@ function draw(
   );
 }
 
-/** The card of rows under a section heading. */
-/** A row's title line: the words (in their own truncating span) and the mark beside them. */
-function titleLine(words: HTMLElement) {
-  return words.closest("[data-slot=item-title]") as HTMLElement;
-}
-
 function section(view: ReturnType<typeof draw>, heading: string) {
   const title = view.getByRole("heading", { name: heading });
   return title.closest("section") as HTMLElement;
 }
 
-test("your written and learned skills are one list, each marked with how it was made", async () => {
+test("team edition merges your skills and read-only workspace skills into one Installed list with no tab bar", async () => {
   const view = draw("team");
   await view.findByRole("heading", { name: "Skills" });
-  const yours = section(view, "Your skills");
-  const written = within(yours).getByText("Weekly report");
-  expect(titleLine(written).textContent).toContain("Written");
-  const learned = within(yours).getByText("Refund order");
-  expect(titleLine(learned).textContent).toContain("Learned");
-  // The admin's skill is not yours: it is under Workspace skills, unmarked and read-only.
-  expect(within(yours).queryByText("Onboarding")).toBeNull();
-  const workspace = section(view, "Workspace skills");
-  expect(within(workspace).getByText("Onboarding")).toBeTruthy();
+  expect(view.queryByRole("radiogroup")).toBeNull();
+  const installed = section(view, "Installed");
+  expect(within(installed).getByText("Weekly report")).toBeTruthy();
+  expect(within(installed).getByText("Onboarding")).toBeTruthy();
+  // Own skill has More menu; workspace skill is read-only for non-admin
+  expect(
+    within(installed).getByRole("button", { name: "More for Weekly report" }),
+  ).toBeTruthy();
+  expect(
+    within(installed).queryByRole("button", { name: "More for Onboarding" }),
+  ).toBeNull();
 });
 
-test("in the personal edition, the skills written for every Bot are yours too, and open their own page", async () => {
+test("in the personal edition, every-Bot skills open their own per-Bot page", async () => {
   const view = draw("personal");
   await view.findByRole("heading", { name: "Skills" });
-  const yours = section(view, "Your skills");
-  const everyBot = within(yours).getByText("Onboarding");
-  expect(titleLine(everyBot).textContent).toContain("Written");
+  const installed = section(view, "Installed");
+  const everyBot = within(installed).getByText("Onboarding");
   expect(everyBot.closest("a")?.getAttribute("href")).toBe(
     "/skills/onboarding",
   );
-  expect(view.queryByRole("heading", { name: "Workspace skills" })).toBeNull();
 });
 
-test("New skill opens the side panel, and Teach a Bot is a row where a browser can run", async () => {
-  const view = draw("team", { browser: true });
-  await view.findByRole("heading", { name: "Skills" });
-  expect(view.getByText("New skill").closest("a")?.getAttribute("href")).toBe(
-    "/skills?new=true",
-  );
-  const teach = section(view, "Teach a Bot");
-  expect(
-    within(teach).getByText("Record a task").closest("a")?.getAttribute("href"),
-  ).toBe("/browser");
-});
-
-test("in the personal edition, New skill opens the form whose skill has a switch per Bot", async () => {
-  const view = draw("personal");
-  await view.findByRole("heading", { name: "Skills" });
-  expect(view.getByText("New skill").closest("a")?.getAttribute("href")).toBe(
-    "/skills/new",
-  );
-});
-
-test("no Teach a Bot row where OpenBot can't run a browser for you", async () => {
-  const view = draw("team");
-  await view.findByRole("heading", { name: "Skills" });
-  expect(view.queryByRole("heading", { name: "Teach a Bot" })).toBeNull();
-});
-
-test("the skills you wrote and New skill stay when Learning can't be read", async () => {
-  const view = draw("team", { learning: false });
-  await view.findByRole("heading", { name: "Skills" });
-  await view.findByText(
-    "Couldn't load your Learning settings. Try again in a moment.",
-  );
-  const yours = section(view, "Your skills");
-  expect(within(yours).getByText("Weekly report")).toBeTruthy();
-  expect(view.getByText("New skill")).toBeTruthy();
-  expect(view.queryByText(/No skills yet/)).toBeNull();
-});
-
-test("in the personal edition too, the skills you wrote and New skill stay when Learning can't be read", async () => {
-  const view = draw("personal", { learning: false });
-  await view.findByRole("heading", { name: "Skills" });
-  await view.findByText(
-    "Couldn't load your Learning settings. Try again in a moment.",
-  );
-  const yours = section(view, "Your skills");
-  expect(within(yours).getByText("Weekly report")).toBeTruthy();
-  expect(within(yours).getByText("Onboarding")).toBeTruthy();
-  expect(view.getByText("New skill")).toBeTruthy();
-  expect(view.queryByText(/No skills yet/)).toBeNull();
-});
-
-test("no empty state when the skills you wrote couldn't be read", async () => {
-  const view = draw("team", { written: false });
-  await view.findByText(
-    "Couldn't load the skills you wrote. Try again in a moment.",
-  );
-  const yours = section(view, "Your skills");
-  expect(within(yours).getByText("Refund order")).toBeTruthy();
+test("New skill opens the side panel in team edition and /skills/new in personal edition", async () => {
+  const team = draw("team");
+  const teamLink = await team.findByRole("link", { name: "New skill" });
+  expect(teamLink.getAttribute("href")).toBe("/skills?new=true");
   cleanup();
 
-  const empty = draw("team", { written: false, learned: [] });
-  await empty.findByText(
-    "Couldn't load the skills you wrote. Try again in a moment.",
-  );
-  expect(empty.queryByText(/No skills yet/)).toBeNull();
+  const personal = draw("personal");
+  const personalLink = await personal.findByRole("link", { name: "New skill" });
+  expect(personalLink.getAttribute("href")).toBe("/skills/new");
 });
 
 function redirectOf(

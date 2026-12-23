@@ -20,6 +20,9 @@ const BRAND_DOMAINS: ReadonlyMap<string, string> = new Map([
   ["exasearch", "exa.ai"],
   ["firecrawl", "firecrawl.dev"],
   ["github", "github.com"],
+  ["supabase", "supabase.com"],
+  ["anthropic", "anthropic.com"],
+  ["vercel", "vercel.com"],
   ["gmail", "mail.google.com"],
   ["googlecalendar", "calendar.google.com"],
   ["googledrive", "drive.google.com"],
@@ -101,6 +104,8 @@ const DARK_MARKS = new Set([
   "twitter",
   "parallel",
   "parallelsearch",
+  "anthropic",
+  "vercel",
 ]);
 
 export function isDarkMark(...names: (string | null | undefined)[]): boolean {
