@@ -22,21 +22,22 @@ const PROFILE_SAMPLES = 64;
 const RAYON = 100;
 const DEMI_VIEWBOX = 158;
 const TAU = Math.PI * 2;
-const EYE_SPLIT = 15.46;
-const EYE_W = 0.186;
-const EYE_H = 0.412;
-const DARK_INK = "#141418";
+const EYE_SPLIT = 15.2;
+const EYE_W = 0.195;
+const EYE_H = 0.385;
+const MAX_EYE_ROLL = 8;
+const MAX_EYE_TILT = 12;
+const DARK_INK = "#14151D";
 const LIGHT_INK = "#fafafa";
 
 type Point = { x: number; y: number };
 type Vec3 = [number, number, number];
 type HeadGaze = { yaw: number; pitch: number; roll: number };
 type EyeCfg = { w: number; h: number; tilt: number; open: number };
-type FaceStyleId = "oval" | "kaomoji" | "terminal" | "glossy";
 type ExpressionId = "neutre" | "attentif" | "curieux";
 type ShapeId = "squircle" | "dome" | "hexagon" | "diamond" | "cloud" | "circle";
 
-const REST_GAZE: HeadGaze = { yaw: 28.49, pitch: 28.62, roll: -13 };
+const REST_GAZE: HeadGaze = { yaw: 4, pitch: 4, roll: -1.5 };
 
 const ANGLES = Array.from(
   { length: PROFILE_SAMPLES },
@@ -195,13 +196,6 @@ const SEED_COLORS: readonly string[] = [
   "#FFAD99", // coral
 ];
 
-const FACE_STYLES: readonly FaceStyleId[] = [
-  "oval",
-  "kaomoji",
-  "terminal",
-  "glossy",
-];
-
 const EXPRESSION_POOL: readonly ExpressionId[] = [
   "neutre",
   "neutre",
@@ -222,19 +216,19 @@ const EXPRESSIONS: Record<
     ],
   },
   attentif: {
-    gaze: { yaw: 4, pitch: 5, roll: -4 },
-    split: 16,
+    gaze: { yaw: 2, pitch: 4, roll: -1 },
+    split: 15.2,
     eyes: [
-      { w: 0.21, h: 0.44, tilt: 0, open: 1 },
-      { w: 0.21, h: 0.44, tilt: 0, open: 1 },
+      { w: 0.2, h: 0.39, tilt: 0, open: 1 },
+      { w: 0.2, h: 0.39, tilt: 0, open: 1 },
     ],
   },
   curieux: {
-    gaze: { yaw: 16, pitch: -9, roll: -15 },
-    split: 16.5,
+    gaze: { yaw: 7, pitch: 2, roll: -3 },
+    split: 15.2,
     eyes: [
-      { w: 0.24, h: 0.46, tilt: -8, open: 1 },
-      { w: 0.2, h: 0.38, tilt: -8, open: 1 },
+      { w: 0.2, h: 0.39, tilt: 0, open: 1 },
+      { w: 0.2, h: 0.39, tilt: 0, open: 1 },
     ],
   },
 };
@@ -305,10 +299,29 @@ function spin(u: Vec3, v: Vec3, angle: number): [Vec3, Vec3] {
   ];
 }
 
+function faceScaleForRadii(radii: readonly number[]): {
+  posScale: number;
+  sizeScale: number;
+} {
+  let minR = Infinity;
+  for (let i = 0; i < radii.length; i++) {
+    const r = radii[i];
+    if (r !== undefined && r < minR) minR = r;
+  }
+  if (!Number.isFinite(minR) || minR <= 0) {
+    return { posScale: 0, sizeScale: 0 };
+  }
+  return {
+    posScale: clamp(minR / 0.84, 0.15, 1),
+    sizeScale: clamp(minR / 0.78, 0.15, 1),
+  };
+}
+
 function projectEyes(
   gaze: HeadGaze,
   split: number,
   configs: [EyeCfg, EyeCfg],
+  radii: readonly number[],
 ): Array<{
   x: number;
   y: number;
@@ -324,20 +337,32 @@ function projectEyes(
   [down, f] = spin(down, f, deg(gaze.pitch));
   [right, down] = spin(right, down, deg(gaze.roll));
 
+  const { posScale, sizeScale } = faceScaleForRadii(radii);
+  const rollRad = deg(clamp(gaze.roll, -MAX_EYE_ROLL, MAX_EYE_ROLL));
+  const cr = Math.cos(rollRad);
+  const sr = Math.sin(rollRad);
+  const sy = clamp(Math.hypot(down[0], down[1]), 0.88, 1);
+
   return ([-1, 1] as const).map((side, idx) => {
     const [ef, er] = spin(f, right, deg(split * side));
     const cfg = configs[idx] ?? configs[0];
-    const w = cfg.w * RAYON;
-    const h = cfg.h * RAYON;
-    const x = ef[0] * RAYON;
-    const y = ef[1] * RAYON;
-    const tRad = deg(cfg.tilt);
+    const sx = clamp(Math.hypot(er[0], er[1]), 0.84, 1);
+    const ea = cr * sx;
+    const eb = sr * sx;
+    const ec = -sr * sy;
+    const ed = cr * sy;
+
+    const w = cfg.w * RAYON * sizeScale;
+    const h = cfg.h * RAYON * sizeScale;
+    const x = ef[0] * RAYON * posScale;
+    const y = ef[1] * RAYON * posScale;
+    const tRad = deg(clamp(cfg.tilt, -MAX_EYE_TILT, MAX_EYE_TILT));
     const tc = Math.cos(tRad);
     const ts = Math.sin(tRad);
-    const a = er[0] * tc + down[0] * ts;
-    const b = er[1] * tc + down[1] * ts;
-    const c = down[0] * tc - er[0] * ts;
-    const d = down[1] * tc - er[1] * ts;
+    const a = ea * tc + ec * ts;
+    const b = eb * tc + ed * ts;
+    const c = -ea * ts + ec * tc;
+    const d = -eb * ts + ed * tc;
     return {
       x,
       y,
@@ -359,11 +384,11 @@ export function renderFlatBloubSvg(
 
   const shape = SEED_SHAPES[h1 % SEED_SHAPES.length] ?? "circle";
   const color = SEED_COLORS[(h1 >>> 8) % SEED_COLORS.length] ?? "#B4C8FF";
-  const faceStyle = FACE_STYLES[h2 % FACE_STYLES.length] ?? "oval";
   const expressionId =
     EXPRESSION_POOL[(h2 >>> 12) % EXPRESSION_POOL.length] ?? "neutre";
   const expression = EXPRESSIONS[expressionId];
   const ink = contrastInkForColor(color);
+  const isDarkEye = ink === DARK_INK;
 
   const radii = SHAPE_PROFILES[shape];
   const bodyPoints: Point[] = radii.map((rad, i) => ({
@@ -371,76 +396,28 @@ export function renderFlatBloubSvg(
     y: rad * (SIN[i] ?? 0) * RAYON,
   }));
   const bodyPath = closedPath(bodyPoints);
-  const eyes = projectEyes(expression.gaze, expression.split, expression.eyes);
+  const eyes = projectEyes(
+    expression.gaze,
+    expression.split,
+    expression.eyes,
+    radii,
+  );
 
-  let faceSvg: string;
-  if (faceStyle === "glossy") {
-    faceSvg = eyes
-      .map((eye) => {
-        const wideW = eye.w * 1.16;
-        const catchR = clamp(Math.min(wideW, eye.h) * 0.23, 2.0, 7.0);
-        return (
-          `<g transform="${eye.matrix}">` +
-          `<path d="${capsulePath(wideW, eye.h)}" fill="${ink}"/>` +
-          `<circle cx="${r2(wideW * 0.17)}" cy="${r2(-eye.h * 0.21)}" r="${r2(catchR)}" fill="#ffffff"/>` +
-          `<circle cx="${r2(-wideW * 0.15)}" cy="${r2(eye.h * 0.18)}" r="${r2(catchR * 0.44)}" fill="#ffffff" opacity="0.62"/>` +
-          `</g>`
-        );
-      })
-      .join("");
-  } else if (faceStyle === "kaomoji" || faceStyle === "terminal") {
-    const strokeW = clamp(RAYON * 0.056, 4.2, 7.2);
-    const eyeNodes = eyes
-      .map((eye) => {
-        const rx = clamp(eye.w * 0.62, RAYON * 0.1, RAYON * 0.22);
-        const ry = clamp(eye.h * 0.26, RAYON * 0.04, RAYON * 0.12);
-        const d = `M ${r2(-rx)} ${r2(ry * 0.55)} Q 0 ${r2(-ry * 1.15)} ${r2(rx)} ${r2(ry * 0.55)}`;
-        return `<path d="${d}" transform="${eye.matrix}" fill="none" stroke="${ink}" stroke-width="${r2(strokeW)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      })
-      .join("");
-
-    const [e0, e1] = eyes;
-    let mark = "";
-    if (e0 && e1) {
-      const left = e0.x <= e1.x ? e0 : e1;
-      const right = e0.x <= e1.x ? e1 : e0;
-      const dx = right.x - left.x;
-      const dy = right.y - left.y;
-      const span = Math.max(Math.hypot(dx, dy), 18);
-      const rad =
-        Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : deg(expression.gaze.roll);
-      const angleDeg = (rad * 180) / Math.PI;
-      const downX = -Math.sin(rad);
-      const downY = Math.cos(rad);
-      const drop = clamp(
-        span * (faceStyle === "kaomoji" ? 0.34 : 0.36),
-        12,
-        23,
+  // Standardized Supabots pill eyes with clean upper-left `#FFFFFF` twinkle catchlight
+  const faceSvg = eyes
+    .map((eye) => {
+      const catchR = clamp(Math.min(eye.w, eye.h) * 0.21, 2.0, 5.2);
+      const glint = isDarkEye
+        ? `<circle cx="${r2(-eye.w * 0.15)}" cy="${r2(-eye.h * 0.19)}" r="${r2(catchR)}" fill="#FFFFFF"/>`
+        : "";
+      return (
+        `<g transform="${eye.matrix}">` +
+        `<path d="${capsulePath(eye.w, eye.h)}" fill="${ink}"/>` +
+        glint +
+        `</g>`
       );
-      const cx = (left.x + right.x) / 2 + downX * drop;
-      const cy = (left.y + right.y) / 2 + downY * drop;
-      if (faceStyle === "kaomoji") {
-        const mw = clamp(span * 0.22, 7.5, 15);
-        const mh = mw * 0.56;
-        const mStroke = clamp(mw * 0.34, 3.2, 5.2);
-        const d = `M ${r2(-mw)} ${r2(-mh * 0.25)} Q ${r2(-mw * 0.5)} ${r2(mh)} 0 ${r2(-mh * 0.1)} Q ${r2(mw * 0.5)} ${r2(mh)} ${r2(mw)} ${r2(-mh * 0.25)}`;
-        mark = `<path d="${d}" transform="translate(${r2(cx)} ${r2(cy)}) rotate(${r2(angleDeg)})" fill="none" stroke="${ink}" stroke-width="${r2(mStroke)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      } else {
-        const u = clamp(span * 0.18, 6.2, 12.5);
-        const pStroke = clamp(u * 0.38, 3.0, 4.8);
-        const d = `M ${r2(-u * 1.05)} ${r2(-u * 0.48)} L ${r2(-u * 0.22)} 0 L ${r2(-u * 1.05)} ${r2(u * 0.48)} M ${r2(u * 0.12)} ${r2(u * 0.48)} L ${r2(u * 1.1)} ${r2(u * 0.48)}`;
-        mark = `<path d="${d}" transform="translate(${r2(cx)} ${r2(cy)}) rotate(${r2(angleDeg)})" fill="none" stroke="${ink}" stroke-width="${r2(pStroke)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      }
-    }
-    faceSvg = eyeNodes + mark;
-  } else {
-    faceSvg = eyes
-      .map(
-        (eye) =>
-          `<path d="${capsulePath(eye.w, eye.h)}" transform="${eye.matrix}" fill="${ink}"/>`,
-      )
-      .join("");
-  }
+    })
+    .join("");
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-DEMI_VIEWBOX} ${-DEMI_VIEWBOX} ${DEMI_VIEWBOX * 2} ${DEMI_VIEWBOX * 2}">` +
@@ -458,7 +435,7 @@ export function clearBotAvatarCache(): void {
 
 function avatarConfigHash(seed: string): string {
   return createHash("sha256")
-    .update(`bloub-flat-v1\0${seed}`)
+    .update(`bloub-flat-v2\0${seed}`)
     .digest("hex")
     .slice(0, 16);
 }

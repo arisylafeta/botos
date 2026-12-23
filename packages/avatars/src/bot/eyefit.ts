@@ -39,8 +39,9 @@
  */
 
 import { type BotExpression, EXPRESSIONS } from "./expressions";
-import { eyePoses } from "./face";
-import { type Point, radiusAtAngle, toPoints } from "./shape";
+import { eyePoses, faceScaleForRadii, MAX_EYE_TILT } from "./face";
+import { clamp } from "./math";
+import { type Point, toPoints } from "./shape";
 import { SHAPES } from "./skins";
 import { type Pose, STATES, type StateDef, type StateId } from "./states";
 
@@ -109,17 +110,20 @@ interface Empreinte {
  */
 function empreintes(
   visage: Visage,
-  sil: Pose["sil"],
+  _sil: Pose["sil"],
   radii: number[],
 ): Empreinte[] {
   const out: Empreinte[] = [];
+  const { posScale, sizeScale } = faceScaleForRadii(radii);
+  if (sizeScale <= 0) return out;
   const poses = eyePoses(visage.gaze, R, visage.split);
   for (let i = 0; i < 2; i++) {
     const e = poses[i];
     if (!e || e.depth <= 0.02) continue;
     const cfg = visage.eyes[i];
     if (!cfg) continue;
-    const phi = ((cfg.tilt ?? 0) * Math.PI) / 180;
+    const clampedTilt = clamp(cfg.tilt ?? 0, -MAX_EYE_TILT, MAX_EYE_TILT);
+    const phi = (clampedTilt * Math.PI) / 180;
     const cp = Math.cos(phi);
     const sp = Math.sin(phi);
     const ax = e.a * cp + e.c * sp;
@@ -127,17 +131,15 @@ function empreintes(
     const cx = -e.a * sp + e.c * cp;
     const cy = -e.b * sp + e.d * cp;
 
-    const hw = Math.max(cfg.w * R, 0.01) / 2;
-    const hh = Math.max(cfg.h * R, 0.01) / 2;
+    const hw = Math.max(cfg.w * R * sizeScale, 0.01) / 2;
+    const hh = Math.max(cfg.h * R * sizeScale, 0.01) / 2;
     const r = Math.min(hw, hh);
     // l'axe est celui de la plus grande dimension
     const long = hh > hw;
     const demi = long ? hh - r : hw - r;
-    // le prorata du rayon local, exactement comme le fait le moteur
-    const fit = radiusAtAngle(radii, Math.atan2(e.y, e.x) - sil.rot);
     out.push({
-      x: e.x * fit,
-      y: e.y * fit,
+      x: e.x * posScale,
+      y: e.y * posScale,
       ax: (long ? cx : ax) * demi,
       ay: (long ? cy : ay) * demi,
       r,

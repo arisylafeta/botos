@@ -20,14 +20,20 @@ import { capsulePath } from "./shape";
 
 type Vec3 = [number, number, number];
 
-/** Demi-ecart des yeux sur la sphere, en degres (separation totale ~31deg). */
-export const EYE_SPLIT = 15.46;
+/** Demi-ecart des yeux sur la sphere, en degres (separation totale ~30deg). */
+export const EYE_SPLIT = 15.2;
 /** Taille de l'oeil au repos, en unites de rayon de boule. */
-export const EYE_W = 0.186;
-export const EYE_H = 0.412;
+export const EYE_W = 0.195;
+export const EYE_H = 0.385;
 
-/** Orientation de tete au repos, ajustee sur les frames de reference. */
-export const REST_GAZE: HeadGaze = { yaw: 28.49, pitch: 28.62, roll: -13 };
+/** Maximum individual eye tilt in degrees so eyes never look crooked or deformed. */
+export const MAX_EYE_TILT = 12;
+
+/** Maximum head roll in degrees reflected in eye orientation (keeps pills crisp and upright). */
+const MAX_EYE_ROLL = 8;
+
+/** Crisp, gently expressive resting gaze matching the Supabots brand aesthetic. */
+export const REST_GAZE: HeadGaze = { yaw: 4, pitch: 4, roll: -1.5 };
 
 export interface EyePose {
   x: number;
@@ -63,9 +69,38 @@ function spin(u: Vec3, v: Vec3, angle: number): [Vec3, Vec3] {
 }
 
 /**
+ * Uniform face position and eye-size scaling derived from a silhouette's inscribed radius.
+ *
+ * Scaling both eyes by the same scalar prevents asymmetric height/spacing distortion on
+ * narrow or notched silhouettes (e.g. `candle`, `x-mark`, `goutte`, `triangle`, `capsule`)
+ * while guaranteeing comfortable interior padding at every thumbnail size.
+ */
+export function faceScaleForRadii(radii: readonly number[]): {
+  posScale: number;
+  sizeScale: number;
+} {
+  let minR = Infinity;
+  for (let i = 0; i < radii.length; i++) {
+    const r = radii[i];
+    if (r !== undefined && r < minR) minR = r;
+  }
+  if (!Number.isFinite(minR) || minR <= 0) {
+    return { posScale: 0, sizeScale: 0 };
+  }
+  return {
+    posScale: clamp(minR / 0.84, 0.15, 1),
+    sizeScale: clamp(minR / 0.78, 0.15, 1),
+  };
+}
+
+/**
  * Repere de la tete puis des deux yeux.
  * Repere ecran : x a droite, y vers le bas, z vers le spectateur.
  * L'indice 0 est l'oeil interieur, l'indice 1 l'oeil exterieur.
+ *
+ * Eye centers still travel on the sphere for lively 3D gaze, while each eye's 2x2 basis
+ * stays strictly orthogonal (gentle clamped roll + subtle perspective foreshortening, zero
+ * 2D parallelogram shear) so pills stay crisp and consistent across every gaze angle.
  */
 export function eyePoses(
   gaze: HeadGaze,
@@ -83,15 +118,21 @@ export function eyePoses(
   // roulis : la tete penche dans son propre plan
   [right, down] = spin(right, down, deg(gaze.roll));
 
+  const rollRad = deg(clamp(gaze.roll, -MAX_EYE_ROLL, MAX_EYE_ROLL));
+  const cr = Math.cos(rollRad);
+  const sr = Math.sin(rollRad);
+  const sy = clamp(Math.hypot(down[0], down[1]), 0.88, 1);
+
   const build = (side: number): EyePose => {
     const [ef, er] = spin(f, right, deg(split * side));
+    const sx = clamp(Math.hypot(er[0], er[1]), 0.84, 1);
     return {
       x: ef[0] * scale,
       y: ef[1] * scale,
-      a: er[0],
-      b: er[1],
-      c: down[0],
-      d: down[1],
+      a: cr * sx,
+      b: sr * sx,
+      c: -sr * sy,
+      d: cr * sy,
       depth: ef[2],
     };
   };
@@ -292,19 +333,66 @@ function renderCurvedEye(
   });
 }
 
-/** Glossy wide eye with crisp upper-right white catchlight dot (fades on blink). */
+/** Returns true when `inkColor` is dark enough for a white catchlight to contrast cleanly. */
+function isDarkInk(hex: string): boolean {
+  const clean = hex.startsWith("#") ? hex.slice(1) : hex;
+  if (clean.length !== 6) return true;
+  const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return true;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.55;
+}
+
+/** Crisp Supabots pill eye with clean upper-left `#FFFFFF` twinkle catchlight (fades on blink). */
+function renderPillEye(
+  eye: RenderedEye,
+  index: number,
+  inkColor: string,
+): ReactNode {
+  const showCatchlight =
+    eye.open > 0.35 && eye.h >= eye.w * 0.75 && isDarkInk(inkColor);
+  const catchR = clamp(Math.min(eye.w, eye.h) * 0.21, 2.0, 5.2);
+  const cx = -eye.w * 0.15;
+  const cy = -eye.h * 0.19;
+
+  return createElement(
+    "g",
+    {
+      key: `eye-${index}`,
+      transform: eye.matrix,
+      opacity: eye.alpha,
+    },
+    createElement("path", {
+      d: eye.d,
+      fill: inkColor,
+    }),
+    showCatchlight
+      ? createElement("circle", {
+          "data-part": "catchlight",
+          cx: r2(cx),
+          cy: r2(cy),
+          r: r2(catchR),
+          fill: "#FFFFFF",
+        })
+      : null,
+  );
+}
+
+/** Glossy wide eye with crisp upper-left white catchlight dot (fades on blink). */
 function renderGlossyEye(
   eye: RenderedEye,
   index: number,
   inkColor: string,
   simplify: boolean,
 ): ReactNode {
-  const wideW = eye.w * 1.16;
+  const wideW = eye.w * 1.06;
   const d = capsulePath(wideW, eye.h);
-  const showCatchlight = eye.open > 0.32;
-  const catchR = clamp(Math.min(wideW, eye.h) * 0.23, 2.0, 7.0);
-  const cx = wideW * 0.17;
-  const cy = -eye.h * 0.21;
+  const showCatchlight =
+    eye.open > 0.35 && eye.h >= wideW * 0.7 && isDarkInk(inkColor);
+  const catchR = clamp(Math.min(wideW, eye.h) * 0.22, 2.0, 5.6);
+  const cx = -wideW * 0.15;
+  const cy = -eye.h * 0.19;
 
   return createElement(
     "g",
@@ -323,16 +411,16 @@ function renderGlossyEye(
           cx: r2(cx),
           cy: r2(cy),
           r: r2(catchR),
-          fill: "#ffffff",
+          fill: "#FFFFFF",
         })
       : null,
     showCatchlight && !simplify
       ? createElement("circle", {
           "data-part": "catchlight-secondary",
-          cx: r2(-wideW * 0.15),
+          cx: r2(wideW * 0.15),
           cy: r2(eye.h * 0.18),
-          r: r2(catchR * 0.44),
-          fill: "#ffffff",
+          r: r2(catchR * 0.42),
+          fill: "#FFFFFF",
           opacity: 0.62,
         })
       : null,
@@ -443,18 +531,10 @@ export function renderFaceLayer(props: FaceLayerProps): ReactNode {
     );
   }
 
-  // Default: 'oval'
+  // Default: 'oval' — crisp Supabots pill eyes with clean white twinkle catchlight
   return createElement(
     "g",
     { "data-layer": "face", "data-face-style": "oval" },
-    frame.eyes.map((eye, i) =>
-      createElement("path", {
-        key: i,
-        d: eye.d,
-        transform: eye.matrix,
-        opacity: eye.alpha,
-        fill: inkColor,
-      }),
-    ),
+    frame.eyes.map((eye, i) => renderPillEye(eye, i, inkColor)),
   );
 }

@@ -267,20 +267,17 @@ export const STATES: StateDef[] = [
       const look = dwell(t, 4.6);
       // short focus beat each time the glance settles on one side
       const focus = Math.max(0, Math.abs(look) - 0.85) / 0.15;
-      const h = 0.43 - 0.06 * focus;
+      const h = 0.385 - 0.045 * focus;
       return base({
         sil: circle(1, { sx: b.sx, sy: b.sy }),
         offY: b.offY,
         gaze: {
-          yaw: 12 + 24 * look,
-          pitch: 6 + 7 * dwell(t + 1.3, 6.9),
-          roll: -9 + 6 * look,
+          yaw: 4 + 14 * look,
+          pitch: 4 + 5 * dwell(t + 1.3, 6.9),
+          roll: -2 + 3 * look,
         },
-        split: 16,
-        eyes: [
-          { w: 0.2, h, open: 1, tilt: -2 },
-          { w: 0.2, h, open: 1, tilt: 2 },
-        ],
+        split: 15.2,
+        eyes: pair(0.195, h),
       });
     },
   },
@@ -303,12 +300,12 @@ export const STATES: StateDef[] = [
         sil: circle(1, { sx: b.sx, sy: b.sy }),
         offY: b.offY,
         gaze: {
-          yaw: 30 + 12 * drift,
-          pitch: 34 + 5 * dwell(t + 2.1, 7.4),
-          roll: -15 + 3 * drift,
+          yaw: 12 + 8 * drift,
+          pitch: 12 + 4 * dwell(t + 2.1, 7.4),
+          roll: -4 + 2 * drift,
         },
         split: 15,
-        eyes: pair(0.19, 0.37),
+        eyes: pair(0.19, 0.36),
       });
     },
   },
@@ -351,13 +348,11 @@ export const STATES: StateDef[] = [
     baseBody: true,
     pose: () =>
       base({
-        gaze: { yaw: -5.37, pitch: 4.55, roll: 6.7 },
-        split: 16.25,
-        // L'oeil ferme n'est pas l'oeil ouvert ecrase : c'est un tiret
-        // horizontal PLUS LARGE que l'oeil ouvert (0.447 contre 0.236).
+        gaze: { yaw: -3, pitch: 3, roll: 3 },
+        split: 15.5,
         eyes: [
-          { w: 0.236, h: 0.464, open: 1 },
-          { w: 0.447, h: 0.089, open: 1 },
+          { w: 0.205, h: 0.395, open: 1 },
+          { w: 0.29, h: 0.08, open: 1 },
         ],
       }),
   },
@@ -371,9 +366,9 @@ export const STATES: StateDef[] = [
     baseBody: true,
     pose: () =>
       base({
-        gaze: { yaw: 6.92, pitch: -21.96, roll: 11.6 },
-        split: 18.43,
-        eyes: pair(0.356, 0.875),
+        gaze: { yaw: 4, pitch: -4, roll: 2 },
+        split: 16.5,
+        eyes: pair(0.25, 0.45),
       }),
   },
 
@@ -428,9 +423,9 @@ export const STATES: StateDef[] = [
       const a = (NOTIF_ANGLE * Math.PI) / 180;
       return base({
         // le regard part a l'oppose de la pastille
-        gaze: { yaw: -21.94, pitch: -5.82, roll: -12.2 },
-        split: 18.89,
-        eyes: pair(0.505, 0.498),
+        gaze: { yaw: -12, pitch: -2, roll: -4 },
+        split: 16.5,
+        eyes: pair(0.26, 0.41),
         notif: {
           x: Math.cos(a) * NOTIF_DIST,
           y: Math.sin(a) * NOTIF_DIST,
@@ -481,10 +476,10 @@ export const STATES: StateDef[] = [
     pose: () =>
       base({
         sil: silhouette("egg"),
-        gaze: { yaw: 19.97, pitch: 26.01, roll: -17.1 },
+        gaze: { yaw: 10, pitch: 10, roll: -4 },
         // les yeux se resserrent comme le corps
-        split: 11.07,
-        eyes: pair(0.164, 0.385),
+        split: 12,
+        eyes: pair(0.18, 0.36),
       }),
   },
 
@@ -498,9 +493,9 @@ export const STATES: StateDef[] = [
     pose: () =>
       base({
         sil: silhouette("hexagon"),
-        gaze: { yaw: 23.11, pitch: 24.42, roll: -13.3 },
-        split: 13.37,
-        eyes: pair(0.177, 0.411),
+        gaze: { yaw: 10, pitch: 10, roll: -3 },
+        split: 14,
+        eyes: pair(0.19, 0.38),
       }),
   },
 
@@ -516,9 +511,9 @@ export const STATES: StateDef[] = [
       const fade = clamp(t / 0.35) * clamp((2.2 - t) / 0.5);
       return base({
         sil: spinningTriangle(0),
-        gaze: { yaw: 12, pitch: -8, roll: -6 },
+        gaze: { yaw: 8, pitch: -4, roll: -3 },
         split: 15,
-        eyes: pair(0.18, 0.34),
+        eyes: pair(0.19, 0.35),
         // le bouquet balaie de la droite vers la gauche par-dessus le triangle
         arcs: SWOOSH.map((s, i) => ({
           id: `sw${i}`,
@@ -561,10 +556,10 @@ export const STATES: StateDef[] = [
         // les yeux filent autour de la sphere ~3x plus vite que la silhouette
         gaze: {
           yaw: REST_GAZE.yaw + Math.sin(t * 6.5) * 65 * (1 - back),
-          pitch: -4 + back * 32,
-          roll: -13,
+          pitch: -2 + back * 7,
+          roll: -4,
         },
-        eyes: pair(0.18, 0.34 + back * 0.07),
+        eyes: pair(0.19, 0.35 + back * 0.035),
         // les anneaux entrent un par un sur 0.8 s
         arcs: RINGS.map((s, i) => ({
           id: `rg${i}`,

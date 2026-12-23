@@ -1,7 +1,14 @@
 import { type ArcRender, arcRender, type DotRender } from "./decor";
 import { type BotExpression, blendExpression } from "./expressions";
 import { decalageDesYeux } from "./eyefit";
-import { blinkScale, eyePoses, type HeadGaze, liveliness } from "./face";
+import {
+  blinkScale,
+  eyePoses,
+  faceScaleForRadii,
+  type HeadGaze,
+  liveliness,
+  MAX_EYE_TILT,
+} from "./face";
 import { clamp, easings, lerp, r2 } from "./math";
 import {
   blend,
@@ -582,25 +589,23 @@ export class BotEngine {
     const bodyPath = closedPath(toPoints(sil, R, this.pts));
 
     // --- yeux -------------------------------------------------------------
-    // Les yeux vivent sur une sphere de rayon 1 ; des que la silhouette n'est
-    // plus un cercle, on les ramene au prorata du rayon reel dans leur
-    // direction, sinon ils debordent et le masque les coupe.
+    // Uniform face scaling based on the silhouette's inscribed radius keeps both eyes
+    // level, symmetrically spaced, and comfortably padded inside narrow silhouettes
+    // (such as `candle`, `x-mark`, `goutte`, `triangle`, and `capsule`).
     const bodyRadius = (x: number, y: number) =>
       radiusAtAngle(pose.sil.radii, Math.atan2(y, x) - sil.rot);
+    const { posScale, sizeScale } = faceScaleForRadii(pose.sil.radii);
 
     const eyes: RenderedEye[] = [];
-    if (pose.eyeAlpha > 0.01) {
+    if (pose.eyeAlpha > 0.01 && sizeScale > 0) {
       const poses = eyePoses(gaze, R, pose.split);
       for (let i = 0; i < 2; i++) {
         const e = poses[i];
         if (!e || e.depth <= 0.02) continue;
         const cfg = pose.eyes[i];
         if (!cfg) continue;
-        const fit = bodyRadius(e.x, e.y);
-        // Inclinaison propre de l'oeil : on compose le repere tangent avec une
-        // rotation dans le plan de l'oeil (Basis x Rot). C'est ce qui permet des
-        // inclinaisons en miroir entre les deux yeux.
-        const phi = ((cfg.tilt ?? 0) * Math.PI) / 180;
+        const clampedTilt = clamp(cfg.tilt ?? 0, -MAX_EYE_TILT, MAX_EYE_TILT);
+        const phi = (clampedTilt * Math.PI) / 180;
         const cp = Math.cos(phi);
         const sp = Math.sin(phi);
         const ax = e.a * cp + e.c * sp;
@@ -610,18 +615,20 @@ export class BotEngine {
         // Le clignement s'applique APRES tout ca : c'est un ecrasement vertical
         // a l'ecran, pas le long de l'axe de la gelule.
         const k = blinkScale(Math.min(lid, cfg.open));
-        const ex = e.x * fit + (offX + decalage.x) * R;
-        const ey = e.y * fit + (offY + decalage.y) * R;
+        const ex = e.x * posScale + (offX + decalage.x) * R;
+        const ey = e.y * posScale + (offY + decalage.y) * R;
+        const ew = cfg.w * R * sizeScale;
+        const eh = cfg.h * R * sizeScale;
         eyes.push({
-          d: capsulePath(cfg.w * R, cfg.h * R),
+          d: capsulePath(ew, eh),
           matrix: `matrix(${r2(ax)},${r2(ay * k)},${r2(cx2)},${r2(cy2 * k)},${r2(ex)},${r2(ey)})`,
           alpha: pose.eyeAlpha * clamp(e.depth / 0.12),
           x: ex,
           y: ey,
-          w: cfg.w * R,
-          h: cfg.h * R,
+          w: ew,
+          h: eh,
           open: k,
-          tilt: cfg.tilt ?? 0,
+          tilt: clampedTilt,
           depth: e.depth,
           side: i === 0 ? -1 : 1,
         });

@@ -43,9 +43,9 @@ export function lookTarget({ nx, ny, tour, pointer }: Aim): Look {
 }
 
 /** Yaw range of the in-app cursor follow, in degrees at the edge of the window. */
-export const FOLLOW_YAW = 34;
+export const FOLLOW_YAW = 24;
 /** Pitch range of the in-app cursor follow, in degrees. */
-export const FOLLOW_PITCH = 18;
+export const FOLLOW_PITCH = 14;
 /**
  * Share of the follow that stays with the bot's own resting gaze, so a bot
  * watching the cursor still looks like itself (its signature head tilt and

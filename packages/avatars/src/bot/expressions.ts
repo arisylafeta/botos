@@ -63,7 +63,7 @@ const pair = (w: number, h: number, tilt = 0, open = 1): [EyeCfg, EyeCfg] => [
 
 export const EXPRESSIONS: BotExpression[] = [
   {
-    // la pose relevée image par image sur la vidéo de référence
+    // Crisp, friendly Supabots resting expression
     id: "neutre",
     gaze: { ...REST_GAZE },
     split: EYE_SPLIT,
@@ -71,104 +71,101 @@ export const EXPRESSIONS: BotExpression[] = [
   },
   {
     id: "attentif",
-    gaze: { yaw: 4, pitch: 5, roll: -4 },
-    split: 16,
-    eyes: pair(0.21, 0.44),
+    gaze: { yaw: 2, pitch: 4, roll: -1 },
+    split: 15.2,
+    eyes: pair(0.2, 0.39),
   },
   {
     id: "surpris",
-    gaze: { yaw: 3, pitch: -3, roll: 0 },
-    split: 19,
-    eyes: pair(0.45, 0.47),
+    gaze: { yaw: 2, pitch: 4, roll: 0 },
+    split: 16.5,
+    eyes: pair(0.26, 0.42),
   },
   {
     id: "excite",
-    gaze: { yaw: 6, pitch: -14, roll: 0 },
-    split: 19.5,
-    eyes: pair(0.4, 0.56, -10),
+    gaze: { yaw: 4, pitch: 6, roll: -2 },
+    split: 16.5,
+    eyes: pair(0.24, 0.42),
   },
   {
-    // yeux plissés en arc : les hauts convergent légèrement
+    // Gentle happy eyes with subtle upward warmth
     id: "heureux",
-    gaze: { yaw: 5, pitch: 9, roll: 0 },
-    split: 17,
-    eyes: pair(0.27, 0.17, 14),
+    gaze: { yaw: 4, pitch: 7, roll: -2 },
+    split: 15.5,
+    eyes: pair(0.21, 0.32, 4),
   },
   {
     id: "hilare",
-    gaze: { yaw: 4, pitch: 14, roll: 0 },
-    split: 18,
-    eyes: pair(0.34, 0.13, 20),
-  },
-  {
-    // hauts des yeux qui convergent fort vers le centre + yeux étrécis
-    id: "colere",
-    gaze: { yaw: 3, pitch: 7, roll: 0 },
-    split: 17,
-    eyes: pair(0.34, 0.15, 30),
-  },
-  {
-    // l'inverse : les hauts divergent, et le regard tombe
-    id: "triste",
-    gaze: { yaw: 3, pitch: -13, roll: 0 },
+    gaze: { yaw: 3, pitch: 9, roll: 0 },
     split: 16,
-    eyes: pair(0.22, 0.4, -28),
+    eyes: pair(0.24, 0.16, 6),
+  },
+  {
+    // Determined inward tilt, kept balanced and readable
+    id: "colere",
+    gaze: { yaw: 3, pitch: 4, roll: 0 },
+    split: 15.5,
+    eyes: pair(0.24, 0.2, 10),
+  },
+  {
+    // Soft downward gaze and gentle outward tilt
+    id: "triste",
+    gaze: { yaw: 2, pitch: -8, roll: 0 },
+    split: 15,
+    eyes: pair(0.195, 0.36, -10),
   },
   {
     id: "effraye",
-    gaze: { yaw: 2, pitch: -20, roll: 0 },
-    split: 20.5,
-    eyes: pair(0.4, 0.6),
+    gaze: { yaw: 2, pitch: -8, roll: 0 },
+    split: 17,
+    eyes: pair(0.26, 0.43),
   },
   {
-    // un œil franchement plus fermé que l'autre
+    // One eye softly narrowed
     id: "mefiant",
-    gaze: { yaw: 12, pitch: 6, roll: -6 },
-    split: 16,
-    eyes: [eye(0.21, 0.4), eye(0.22, 0.15)],
+    gaze: { yaw: 8, pitch: 3, roll: -3 },
+    split: 15.2,
+    eyes: [eye(0.195, 0.38), eye(0.205, 0.2)],
   },
   {
-    // asymétrique sur les deux axes : tailles ET inclinaisons dépareillées.
-    // L'œil plissé est volontairement plat (rapport 1,6) : à un rapport proche
-    // de 1 il serait rond, et son inclinaison ne se verrait pas.
+    // Subtle asymmetric gaze without crooked distortion
     id: "confus",
-    gaze: { yaw: -14, pitch: 3, roll: 8 },
-    split: 16.5,
-    eyes: [eye(0.2, 0.44, -18), eye(0.28, 0.17, 14)],
+    gaze: { yaw: -8, pitch: 2, roll: 4 },
+    split: 15.5,
+    eyes: [eye(0.195, 0.39, -4), eye(0.215, 0.24, 4)],
   },
   {
-    // la tête penche : c'est le roulis qui porte la curiosité
+    // Gentle head tilt carries curiosity while keeping eyes symmetrical and crisp
     id: "curieux",
-    gaze: { yaw: 16, pitch: -9, roll: -15 },
-    split: 16.5,
-    eyes: [eye(0.24, 0.46, -8), eye(0.2, 0.38, -8)],
+    gaze: { yaw: 7, pitch: 2, roll: -3 },
+    split: 15.2,
+    eyes: pair(0.2, 0.39),
   },
   {
     id: "fier",
-    gaze: { yaw: 5, pitch: 17, roll: 0 },
-    split: 17,
-    eyes: pair(0.3, 0.15, 18),
+    gaze: { yaw: 4, pitch: 8, roll: -2 },
+    split: 15.5,
+    eyes: pair(0.21, 0.3, 4),
   },
   {
     id: "timide",
-    gaze: { yaw: -19, pitch: -14, roll: -7 },
-    split: 14,
-    eyes: pair(0.17, 0.3),
+    gaze: { yaw: -10, pitch: -4, roll: -3 },
+    split: 14.5,
+    eyes: pair(0.18, 0.34),
   },
   {
-    // fentes horizontales et regard qui part sur le côté
+    // Cool half-lidded look to the side
     id: "blase",
-    gaze: { yaw: -22, pitch: 2, roll: 0 },
-    split: 16,
-    eyes: pair(0.3, 0.12),
+    gaze: { yaw: -10, pitch: 2, roll: 0 },
+    split: 15.2,
+    eyes: pair(0.23, 0.16),
   },
   {
-    // paupières à moitié tombées : on passe par `open`, donc l'écrasement
-    // vertical à l'écran, le même mécanisme que le clignement
+    // Half-closed sleepy lids via `open`
     id: "somnolent",
-    gaze: { yaw: 6, pitch: -9, roll: -3 },
-    split: 16,
-    eyes: pair(0.2, 0.42, 0, 0.42),
+    gaze: { yaw: 4, pitch: -5, roll: -2 },
+    split: 15.2,
+    eyes: pair(0.195, 0.38, 0, 0.45),
   },
 ];
 

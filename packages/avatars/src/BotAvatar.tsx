@@ -261,7 +261,7 @@ const SCRIPT_MORPH = 1 / 60;
  */
 const FOLLOW_MORPH = 0.8;
 
-const DARK_INK = "#141418";
+const DARK_INK = "#14151D";
 const LIGHT_INK = "#fafafa";
 
 /**

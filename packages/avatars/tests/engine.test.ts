@@ -138,19 +138,22 @@ describe("BotAvatar — direct layered SVG rendering & invariants", () => {
 
   test("uses contrasting face ink directly on body (dark ink on light body, light ink on dark body)", () => {
     expect(contrastInkForColor("#0a0a0c")).toBe("#fafafa");
-    expect(contrastInkForColor("#f1efe9")).toBe("#141418");
+    expect(contrastInkForColor("#f1efe9")).toBe("#14151D");
 
     const darkBodyHtml = renderToStaticMarkup(
       createElement(BotAvatar, { color: "encre", frozenAt: 0 }),
     );
     expect(darkBodyHtml).toContain('data-layer="face"');
     expect(darkBodyHtml).toContain('fill="#fafafa"');
+    expect(darkBodyHtml).not.toContain('data-part="catchlight"');
 
     const lightBodyHtml = renderToStaticMarkup(
       createElement(BotAvatar, { color: "creme", frozenAt: 0 }),
     );
     expect(lightBodyHtml).toContain('data-layer="face"');
-    expect(lightBodyHtml).toContain('fill="#141418"');
+    expect(lightBodyHtml).toContain('fill="#14151D"');
+    expect(lightBodyHtml).toContain('data-part="catchlight"');
+    expect(lightBodyHtml).toContain('fill="#FFFFFF"');
   });
 
   test("scopes SVG <defs> IDs uniquely with React useId() across multiple instances", () => {

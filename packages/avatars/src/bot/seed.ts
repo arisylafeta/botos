@@ -1,7 +1,7 @@
 import type { EyewearId, TopperId } from "./accessories";
 import { type Block, clampDuration } from "./cycles";
 import { DEFAULT_EXPRESSION, type ExpressionId } from "./expressions";
-import { FACE_STYLES, type FaceStyleId } from "./face";
+import { DEFAULT_FACE_STYLE, type FaceStyleId } from "./face";
 import type { FinishId } from "./finishes";
 import {
   COLOR_BY_ID,
@@ -133,7 +133,8 @@ export function avatarFromSeed(
   const shape = shapePool[h1 % shapePool.length] ?? (DEFAULT_SHAPE as ShapeId);
   const color =
     colorPool[(h1 >>> 8) % colorPool.length] ?? (DEFAULT_COLOR as ColorId);
-  const faceStyle = FACE_STYLES[h2 % FACE_STYLES.length] ?? "oval";
+  // Every seeded Bot shares the consistent Supabots pill + twinkle eye style.
+  const faceStyle: FaceStyleId = DEFAULT_FACE_STYLE;
   const topper = TOPPER_POOL[(h2 >>> 6) % TOPPER_POOL.length] ?? "none";
   const expression =
     EXPRESSION_POOL[(h2 >>> 12) % EXPRESSION_POOL.length] ??
