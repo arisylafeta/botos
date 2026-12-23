@@ -748,7 +748,7 @@ function RouteComponent() {
         <PageSection
           action={
             <Link
-              className="liquid-focus inline-flex items-center gap-0.5 rounded-full font-medium text-[12px] text-[color-mix(in_oklch,var(--ring)_80%,var(--foreground))] hover:underline"
+              className="liquid-focus inline-flex h-7 items-center gap-1 rounded-full bg-foreground px-3 font-medium text-[12px] text-background shadow-xs transition-[opacity,transform] duration-fast ease-out hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100"
               {...directoryLink}
             >
               {query && directoryHits.length > shownHits.length
@@ -756,7 +756,11 @@ function RouteComponent() {
                 : directoryCount > 0
                   ? `Browse all ${directoryCount.toLocaleString()}`
                   : "Browse all"}
-              <IconChevronRight aria-hidden="true" className="size-3.5" />
+              <IconChevronRight
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={2}
+              />
             </Link>
           }
           title={query ? "App directory" : "Apps marketplace"}
@@ -764,7 +768,7 @@ function RouteComponent() {
           {!query && directoryCategories.length > 0 ? (
             <fieldset
               aria-label="Filter apps by category"
-              className="m-0 mb-3 flex flex-wrap items-center gap-1.5 border-0 p-0"
+              className="m-0 mt-1.5 mb-4 flex flex-wrap items-center gap-1.5 border-0 p-0"
             >
               {["popular", "all", ...directoryCategories].map((cat) => {
                 const active = activeDirectoryCategory === cat;
