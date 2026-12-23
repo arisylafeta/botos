@@ -6,6 +6,8 @@
  * - Remote AG-UI and Mastra Bots keep their `AbstractAgent` transport seam.
  * - No `CopilotRuntime`, no `BuiltInAgentWithSaneHistory`, no `IntelligenceAgentRunner`.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { type AbstractAgent, EventType, HttpAgent } from "@ag-ui/client";
 import {
   appConnectionsGuidance,
@@ -544,6 +546,12 @@ export function fitTurnTools(input: {
   };
 }
 
+/** How every built-in Bot designs artifact widgets. Edit the Markdown file, not this. */
+const ARTIFACT_DESIGN_GUIDANCE = readFileSync(
+  join(import.meta.dir, "artifacts", "artifact-design.md"),
+  "utf8",
+).trim();
+
 function buildSystemPrompt(
   agent: RegisteredBuiltInAgent,
   runModel: RuntimeModel,
@@ -580,6 +588,7 @@ function buildSystemPrompt(
       }),
     );
   }
+  sections.push(...promptSection("artifact_design", ARTIFACT_DESIGN_GUIDANCE));
   if (options?.toolGuidance?.trim()) {
     sections.push(...promptSection("apps", options.toolGuidance));
   }
