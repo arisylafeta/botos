@@ -4,31 +4,22 @@ import { Button } from "@/components/ui/button";
 import { attachmentAddress } from "@/lib/channels/attachments";
 import { fileSize, kindLabel, type SentFile } from "@/lib/computers/sent-file";
 import {
-  AttachmentLightbox,
+  ImageAttachmentBubble,
   unavailableSentence,
   useDocumentIsGone,
 } from "./attachment-view";
 import { FileTypeIcon } from "./file-icon";
 
 /**
- * A file a Bot sent from its computer, as it sits in the conversation.
+ * A file sent in a conversation (from a person or from a Bot's computer).
  *
- * WHAT IT IS FOR. The Bot made something for the person (a chart, a report, a spreadsheet's CSV, a
- * PDF) and the person wants the thing itself, not a sentence saying where it is on a computer they
- * cannot open. So the card is the file: its name, its kind and size, a Download button, and for a
- * picture the picture itself, opening full size in the same lightbox the person's own pictures use.
+ * Image attachments render as a clean rounded preview bubble ({@link ImageAttachmentBubble}) with
+ * click-to-enlarge lightbox and a subtle hover-only download icon — no filename/bytes metadata
+ * clutter. Non-image files (PDF, CSV, Office docs, archives, etc.) render as a card showing the
+ * file's icon, name, kind/size, and a Download button.
  *
- * Drawn from the tool call's answer alone, so a reopened conversation draws the same card, and read
- * from the conversation's own attachment address, so every member of the conversation can open it
- * and nobody else can. The server serves it with the type it found in the bytes; only a picture
- * opens in the page, everything else downloads.
- *
- * The person's own files draw as tiles in a row under their message. This is one file in the Bot's
- * answer, so it is one card the width of the column (up to a comfortable reading width), with the
- * same border, fill and corners as those tiles.
- *
- * COMPACT, for a list (an approval of a reply that carries the file): no margin and no picture
- * across the card, the picture shrunk into the icon's place, still opening full size.
+ * COMPACT omits outer vertical margin (for flex rows and approval lists) and hides the "Download"
+ * text label on narrow screens for non-image file cards.
  */
 export function SentFileCard({
   file,
@@ -54,38 +45,28 @@ export function SentFileCard({
     );
   }
 
+  if (picture) {
+    return (
+      <ImageAttachmentBubble
+        alt={file.name}
+        className={compact ? undefined : "my-2"}
+        filename={file.name}
+        onError={() => setFailedToLoad(true)}
+        url={address}
+      />
+    );
+  }
+
   return (
     <figure
       aria-label={`File from the Bot: ${file.name}`}
       className={`${compact ? "" : "my-2 "}flex w-full max-w-sm flex-col overflow-hidden liquid-card rounded-card`}
+      data-slot="sent-file-card"
     >
-      {picture && !compact ? (
-        <AttachmentLightbox filename={file.name} url={address}>
-          <img
-            alt={file.name}
-            className="max-h-64 w-full bg-muted object-contain"
-            onError={() => setFailedToLoad(true)}
-            src={address}
-          />
-        </AttachmentLightbox>
-      ) : null}
-      <figcaption
-        className={`flex items-center gap-3 p-3 ${picture && !compact ? "border-border border-t" : ""}`}
-      >
-        {picture && compact ? (
-          <AttachmentLightbox filename={file.name} url={address}>
-            <img
-              alt={file.name}
-              className="size-10 shrink-0 rounded-lg border border-border bg-muted object-cover"
-              onError={() => setFailedToLoad(true)}
-              src={address}
-            />
-          </AttachmentLightbox>
-        ) : (
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-background text-muted-foreground">
-            <FileTypeIcon className="size-5" mimeType={file.mimeType} />
-          </span>
-        )}
+      <figcaption className="flex items-center gap-3 p-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-background text-muted-foreground">
+          <FileTypeIcon className="size-5" mimeType={file.mimeType} />
+        </span>
         <span className="min-w-0 flex-1">
           {/* `title` because a long name is cut, not wrapped, in the narrow column. */}
           <span
