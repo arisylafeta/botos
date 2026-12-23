@@ -63,7 +63,13 @@ export function ComputerControlButton({
         </span>
       ) : null}
       {problem && !problemElsewhere ? (
-        <span className="max-w-64 text-destructive text-xs" role="alert">
+        <span
+          className={cn(
+            "max-w-64 text-xs",
+            darkSurface ? "text-red-400" : "text-destructive",
+          )}
+          role="alert"
+        >
           {problem}
         </span>
       ) : null}

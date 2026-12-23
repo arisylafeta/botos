@@ -115,7 +115,6 @@ export function ComputerTerminal({
           computerId={computerId}
           darkSurface
           onTakeControl={() => terminal.current?.focus()}
-          problemElsewhere
         />
       </figcaption>
     </figure>

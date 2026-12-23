@@ -1116,7 +1116,6 @@ export function ComputerView({
               compact
               computerId={computerId}
               onTakeControl={openExpanded}
-              problemElsewhere
             />
           </div>
         ) : null}
@@ -1225,11 +1224,7 @@ export function ComputerView({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {settled ? null : (
-                    <ComputerControlButton
-                      compact
-                      computerId={computerId}
-                      problemElsewhere
-                    />
+                    <ComputerControlButton compact computerId={computerId} />
                   )}
                   <GlassIconButton
                     aria-label="Close the Bot's screen"

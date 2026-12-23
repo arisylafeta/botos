@@ -2,7 +2,7 @@ import { IconLayoutSidebarRight, IconUpload } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { AgentProfile } from "@/components/agents/agent-profile";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
@@ -42,7 +42,11 @@ import {
   listedChannel,
 } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
-import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
+import {
+  followedView,
+  subscribeToViews,
+  useOpenComputerOnRequest,
+} from "@/lib/computers/panel-view";
 import { useConnectionLost } from "@/lib/desktop/connection-lost";
 import { EASE_OUT } from "@/lib/motion";
 import { useOrganizationChoices } from "@/lib/organizations/queries";
@@ -96,8 +100,6 @@ function RouteComponent() {
   const isSettingsOpen = settings === true;
   const prefersReducedMotion = useReducedMotion();
   const isWatching = watch === true;
-  const activeComputerTab: "browser" | "terminal" =
-    view === "terminal" ? "terminal" : "browser";
   const activeArtifactId = artifact ?? null;
   const isArtifactOpen = activeArtifactId !== null;
   const isArtifactPaneOpen = isArtifactOpen || isWatching;
@@ -109,6 +111,13 @@ function RouteComponent() {
   const isShowingDetails = details === true && task !== undefined;
   /** Channel routing currently supports one coworker. */
   const agentId = channel.data?.agentIds[0];
+  const followed = useSyncExternalStore(
+    subscribeToViews,
+    () => (agentId ? followedView(agentId) : undefined),
+    () => (agentId ? followedView(agentId) : undefined),
+  );
+  const activeComputerTab: "browser" | "terminal" =
+    view ?? (followed === "terminal" ? "terminal" : "browser");
   const agents = useQuery(agentListQueryOptions());
   const activeBot = agentId
     ? agents.data?.find((profile) => profile.id === agentId)
@@ -157,10 +166,17 @@ function RouteComponent() {
           details: undefined,
           artifact: undefined,
           watch: true,
+          view: "browser",
         }),
       }),
     close: () =>
-      navigate({ search: (previous) => ({ ...previous, watch: undefined }) }),
+      navigate({
+        search: (previous) => ({
+          ...previous,
+          watch: undefined,
+          view: undefined,
+        }),
+      }),
   });
 
   // A command in the chat clicked opens the Terminal tab directly.

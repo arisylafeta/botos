@@ -262,9 +262,11 @@ describe.skipIf(!asked)("Record in a Bot's full-size screen", () => {
           expect(control.left).toBeGreaterThanOrEqual(0);
           expect(control.right).toBeLessThanOrEqual(at.window.width);
         }
-        // Under the page, which is above them and still a screen to work in: never under 200px tall, and at least
-        // half the window's width wherever the window is tall enough to give it that.
-        expect(at.screen.bottom).toBeLessThanOrEqual(at.wheel.top);
+        // Hand back sits in the top header above the screen; Record sits under the page, which stays
+        // a screen to work in: never under 200px tall, and at least half the window's width wherever
+        // the window is tall enough to give it that.
+        expect(at.wheel.bottom).toBeLessThanOrEqual(at.screen.top);
+        expect(at.screen.bottom).toBeLessThanOrEqual(at.record.top);
         expect(at.screen.height).toBeGreaterThanOrEqual(200);
         if (window.height >= 800)
           expect(at.screen.width).toBeGreaterThanOrEqual(

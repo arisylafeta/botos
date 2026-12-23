@@ -144,6 +144,16 @@ function LiveComputerPanel({
   const latestAt = entries[entries.length - 1]?.at;
   const [activityOpen, setActivityOpen] = useState(false);
 
+  // Lazily mount Terminal on first visit, then keep it mounted across Browser ↔ Terminal switches
+  // so xterm's buffer and WebSocket stay alive instead of disposing on tab switch.
+  const [mountedTerminalFor, setMountedTerminalFor] = useState<string | null>(
+    () => (view === "terminal" ? agentId : null),
+  );
+  if (view === "terminal" && mountedTerminalFor !== agentId) {
+    setMountedTerminalFor(agentId);
+  }
+  const terminalMounted = mountedTerminalFor === agentId;
+
   return (
     <section
       aria-label="Computer sidebar"
@@ -166,7 +176,7 @@ function LiveComputerPanel({
         <section
           aria-label="Screen"
           className={cn(
-            "min-h-0",
+            "shrink-0",
             view === "screen" ? "flex flex-col" : "hidden",
           )}
           hidden={view !== "screen"}
@@ -180,10 +190,14 @@ function LiveComputerPanel({
           />
         </section>
 
-        {view === "terminal" ? (
+        {terminalMounted ? (
           <section
             aria-label="Terminal"
-            className="liquid-fade-in flex min-h-0 flex-1 flex-col"
+            className={cn(
+              "liquid-fade-in min-h-0 flex-1 flex-col",
+              view === "terminal" ? "flex" : "hidden",
+            )}
+            hidden={view !== "terminal"}
           >
             <Suspense
               fallback={
@@ -195,7 +209,7 @@ function LiveComputerPanel({
                 </div>
               }
             >
-              <ComputerTerminal computerId={agentId} />
+              <ComputerTerminal computerId={agentId} key={agentId} />
             </Suspense>
           </section>
         ) : null}

@@ -5,7 +5,12 @@ import {
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { ConversationApprovals } from "@/components/approvals/inline-approval";
 import {
   ARTIFACT_PANEL_DEFAULT_WIDTH,
@@ -47,7 +52,11 @@ import { organizationId } from "@/lib/api/request";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
 import { channelKeys } from "@/lib/channels/queries";
 import { ClientError } from "@/lib/client";
-import { useOpenComputerOnRequest } from "@/lib/computers/panel-view";
+import {
+  followedView,
+  subscribeToViews,
+  useOpenComputerOnRequest,
+} from "@/lib/computers/panel-view";
 import { useActiveBot } from "@/lib/copilot/active-bot";
 import { useBotThread } from "@/lib/copilot/bot-thread";
 import { useNoBotComputers } from "@/lib/deployment/queries";
@@ -212,8 +221,13 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   const activeArtifactId = artifact?.trim() ? artifact.trim() : null;
   const isArtifactOpen = activeArtifactId !== null;
   const isWatching = watch === true;
+  const followed = useSyncExternalStore(
+    subscribeToViews,
+    () => (agentId ? followedView(agentId) : undefined),
+    () => (agentId ? followedView(agentId) : undefined),
+  );
   const activeComputerTab: "browser" | "terminal" =
-    view === "terminal" ? "terminal" : "browser";
+    view ?? (followed === "terminal" ? "terminal" : "browser");
   const isArtifactPaneOpen = isArtifactOpen || isWatching;
 
   // Channel-bound sender for `supabots.send()` — strictly tied to this open Bot channel's live chat.
@@ -384,7 +398,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                 computerId={agentId}
                 noComputers={noComputers}
                 open={isWatching}
-                onOpenChange={(next) => void showComputer(next)}
+                onOpenChange={(next) => void showComputer(next, view)}
               />
               <Button onClick={handleStartNew} size="sm" variant="secondary">
                 <IconPlus data-icon="inline-start" />

@@ -1,7 +1,7 @@
 /**
  * Compact, uniform Activity log shown in the docked collapsible tray beneath the Browser or
- * Terminal viewport. Keeps scannable 32px rows with expandable output and a direct jump to Terminal
- * instead of nesting heavy full-size cards inside the side pane.
+ * Terminal viewport. Keeps scannable 32px rows with expandable output and a direct jump to Terminal,
+ * while always surfacing failure/refusal reasons, saved sizes, and approval decisions inline.
  */
 import { ownToolLabel } from "@openbot/shared/tool-name";
 import {
@@ -96,6 +96,42 @@ function statusPillOf(
   return null;
 }
 
+/**
+ * Short summary shown directly beneath a collapsed row so failure reasons, saved sizes, and
+ * human-completed notices are never hidden behind a click.
+ */
+function inlineSummaryOf(
+  entry: ComputerActivity,
+  notDone: boolean,
+): { text: string; negative: boolean } | null {
+  if (entry.kind === "command") return null;
+  if (entry.refused === true) {
+    return {
+      text: entry.output || "A boundary refused it.",
+      negative: true,
+    };
+  }
+  if (notDone || (entry.kind === "browser" && entry.failed === true)) {
+    return {
+      text: entry.output || "It did not work.",
+      negative: true,
+    };
+  }
+  if (entry.doneByPerson === true) {
+    return {
+      text: entry.output || "You did it yourself.",
+      negative: false,
+    };
+  }
+  if (entry.kind === "write_file" && entry.output) {
+    return { text: entry.output, negative: false };
+  }
+  if (entry.kind === "browser" && entry.output) {
+    return { text: entry.output, negative: false };
+  }
+  return null;
+}
+
 function ActivityRow({
   computerId,
   entry,
@@ -104,22 +140,23 @@ function ActivityRow({
   entry: ComputerActivity;
 }) {
   const isCommand = entry.kind === "command";
-  const hasDetail = Boolean(
-    entry.output || entry.allowed || entry.doneByPerson || isCommand,
-  );
-  const [expanded, setExpanded] = useState(false);
-
-  const Icon =
-    entry.kind === "browser"
-      ? BROWSER_ICONS[entry.step ?? "computer_navigate"]
-      : ICONS[entry.kind];
-
   const notDone = entry.failed === true && !isCommand;
   const failed =
     entry.refused === true ||
     notDone ||
     entry.failed === true ||
     (typeof entry.exitCode === "number" && entry.exitCode !== 0);
+
+  const inlineSummary = inlineSummaryOf(entry, notDone);
+  // Expandable detail is for commands and non-inline file reads/listings with output.
+  const hasExpandableDetail =
+    isCommand || (!inlineSummary && Boolean(entry.output));
+  const [expanded, setExpanded] = useState(false);
+
+  const Icon =
+    entry.kind === "browser"
+      ? BROWSER_ICONS[entry.step ?? "computer_navigate"]
+      : ICONS[entry.kind];
 
   const verb = entry.declined
     ? "Declined"
@@ -130,6 +167,12 @@ function ActivityRow({
         : LABELS[entry.kind];
 
   const pill = statusPillOf(entry);
+  const commandRan =
+    isCommand &&
+    entry.refused !== true &&
+    entry.declined !== true &&
+    entry.doneByPerson !== true &&
+    entry.failed !== true;
 
   const rowInner = (
     <>
@@ -171,7 +214,7 @@ function ActivityRow({
           {timeOf(entry.at)}
         </time>
       )}
-      {hasDetail ? (
+      {hasExpandableDetail ? (
         <IconChevronRight
           aria-hidden="true"
           className={cn(
@@ -186,7 +229,7 @@ function ActivityRow({
 
   return (
     <li className="min-w-0">
-      {hasDetail ? (
+      {hasExpandableDetail ? (
         <button
           aria-expanded={expanded}
           className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left outline-none transition-colors hover:bg-foreground/[0.045] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)"
@@ -201,7 +244,21 @@ function ActivityRow({
         </div>
       )}
 
-      {expanded ? (
+      {/* Always-visible inline summary for failures, refusals, saved sizes, and approval notes. */}
+      {inlineSummary ? (
+        <p
+          className={cn(
+            "break-words pb-1 pl-7 text-xs",
+            inlineSummary.negative
+              ? "text-destructive"
+              : "text-muted-foreground",
+          )}
+        >
+          {inlineSummary.text}
+        </p>
+      ) : null}
+
+      {expanded && hasExpandableDetail ? (
         <div className="mt-1 mb-1.5 ml-5 space-y-1.5">
           {isCommand ? (
             <div
@@ -226,7 +283,11 @@ function ActivityRow({
               {entry.output ? (
                 <pre
                   className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]"
-                  style={{ color: TERMINAL_TEXT.foreground }}
+                  style={{
+                    color: commandRan
+                      ? TERMINAL_TEXT.foreground
+                      : TERMINAL_TEXT.muted,
+                  }}
                 >
                   {entry.output}
                 </pre>
@@ -237,14 +298,36 @@ function ActivityRow({
                 >
                   You did it yourself.
                 </p>
-              ) : (
+              ) : entry.refused ? (
+                <p
+                  className="mt-1 text-[11px]"
+                  style={{ color: TERMINAL_TEXT.muted }}
+                >
+                  A boundary refused it.
+                </p>
+              ) : entry.declined ? (
+                <p
+                  className="mt-1 text-[11px]"
+                  style={{ color: TERMINAL_TEXT.muted }}
+                >
+                  You declined it.
+                </p>
+              ) : commandRan ? (
                 <p
                   className="mt-1 text-[11px] italic"
                   style={{ color: TERMINAL_TEXT.muted }}
                 >
                   It printed nothing.
                 </p>
-              )}
+              ) : null}
+              {entry.truncated ? (
+                <p
+                  className="mt-1.5 text-[11px]"
+                  style={{ color: TERMINAL_TEXT.muted }}
+                >
+                  Long output. This is the end of it.
+                </p>
+              ) : null}
               <div className="mt-2 flex items-center justify-between gap-2 border-white/[0.08] border-t pt-1.5">
                 <span
                   className="text-[11px] tabular-nums"
@@ -270,27 +353,6 @@ function ActivityRow({
                 </button>
               </div>
             </div>
-          ) : entry.refused === true ? (
-            <p className="text-destructive text-xs">
-              {entry.output || "A boundary refused it."}
-            </p>
-          ) : notDone ? (
-            <p className="text-destructive text-xs">
-              {entry.output || "It did not work."}
-            </p>
-          ) : entry.doneByPerson === true ? (
-            <p className="text-muted-foreground text-xs">
-              {entry.output || "You did it yourself."}
-            </p>
-          ) : entry.kind === "browser" ? (
-            <p
-              className={cn(
-                "break-words text-xs",
-                failed ? "text-destructive" : "text-muted-foreground",
-              )}
-            >
-              {entry.output}
-            </p>
           ) : (
             <div className="max-h-40 overflow-auto rounded-lg bg-foreground/[0.03] p-2">
               <CommandOutput
@@ -303,12 +365,13 @@ function ActivityRow({
               />
             </div>
           )}
-          {entry.allowed ? (
-            <p className="text-muted-foreground text-[11.5px]">
-              {ALLOWED[entry.allowed]}
-            </p>
-          ) : null}
         </div>
+      ) : null}
+
+      {entry.allowed ? (
+        <p className="pb-1 pl-7 text-[11.5px] text-muted-foreground">
+          {ALLOWED[entry.allowed]}
+        </p>
       ) : null}
     </li>
   );
