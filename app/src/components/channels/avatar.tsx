@@ -12,8 +12,9 @@ import { agentListQueryOptions } from "@/lib/agents/queries";
  * `size-full` opts the generated SVG out of ancestor icon selectors such as
  * `[&_svg:not([class*='size-'])]:size-4`.
  *
- * `typing` puts the BotOS avatar into its live `working` animation so the Bot itself dances and
- * bounces playfully in the roster without dot overlays or layout shift.
+ * `typing` puts the BotOS avatar into its live `dancing` animation so the Bot itself dances and
+ * bounces playfully in the roster while keeping its face/shape recognizable (never morphing into
+ * 3 dots) and without dot overlays or layout shift.
  *
  * Each Bot is drawn from its `avatarSeed`, as `AbstractAvatar` draws it, so a Bot keeps the same
  * identity everywhere. The faces are hidden from screen readers: the row beside the avatar names
@@ -122,7 +123,8 @@ function BotFace({
         />
       ) : (
         <BotOSAvatar
-          agentStatus={working ? "working" : "idle"}
+          agentStatus={working ? "dancing" : "idle"}
+          danceOnly
           name={name}
           seed={seed}
           size={size}

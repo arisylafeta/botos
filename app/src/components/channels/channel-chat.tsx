@@ -131,12 +131,25 @@ export function ChannelChat({
     },
   });
 
+  const directAgentId =
+    channel.agentIds.length === 1 ? runtimeAgentId : undefined;
   useEffect(() => {
-    void setChannelBusy({ channelId: channel.id, busy: chat.isStreaming });
+    if (!chat.isStreaming) return;
+    void setChannelBusy({
+      channelId: channel.id,
+      busy: true,
+      queryClient,
+      agentId: directAgentId,
+    });
     return () => {
-      void setChannelBusy({ channelId: channel.id, busy: false });
+      void setChannelBusy({
+        channelId: channel.id,
+        busy: false,
+        queryClient,
+        agentId: directAgentId,
+      });
     };
-  }, [channel.id, chat.isStreaming]);
+  }, [channel.id, directAgentId, chat.isStreaming, queryClient]);
 
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {

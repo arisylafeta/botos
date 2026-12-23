@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
+import { BotAvatar } from "supabots-avatars";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import { BotWorkingStrip } from "@/components/channels/bot-working-strip";
 import { saveBackdrop } from "@/lib/settings/backdrop";
 import {
   getBotAvatarStyle,
@@ -44,6 +46,100 @@ test("BotOSAvatar enters live working mode with overflow-visible for sidebar and
   const svg = wrapper?.querySelector("svg");
   expect(svg).not.toBeNull();
   expect(svg?.getAttribute("class")).toContain("overflow-visible");
+});
+
+test("BotOSAvatar danceOnly maps working to pure dancing status for the sidebar", () => {
+  const view = render(
+    <BotOSAvatar
+      danceOnly
+      name="Knowledge"
+      seed="knowledge"
+      size={32}
+      working
+    />,
+  );
+  expect(
+    view.container.querySelector('[data-agent-status="dancing"]'),
+  ).not.toBeNull();
+});
+
+test("uncontrolled BotAvatar working mode advances busy -> thinking -> busy across a full cycle and never gets stuck on 3 dots", () => {
+  const originalRaf = globalThis.requestAnimationFrame;
+  const originalCancel = globalThis.cancelAnimationFrame;
+  const queue = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    const id = nextId++;
+    queue.set(id, cb);
+    return id;
+  }) as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = ((id: number) => {
+    queue.delete(id);
+  }) as typeof cancelAnimationFrame;
+
+  const statesSeen: string[] = [];
+  const stepFrames = (fromMs: number, toMs: number, stepMs = 50) => {
+    for (let ms = fromMs; ms <= toMs; ms += stepMs) {
+      const pending = [...queue.entries()];
+      queue.clear();
+      for (const [, cb] of pending) {
+        cb(ms);
+      }
+    }
+  };
+
+  try {
+    const view = render(
+      <BotAvatar
+        agentStatus="working"
+        onStateChange={(state) => statesSeen.push(state)}
+        reducedMotion={false}
+        size={28}
+      />,
+    );
+
+    // Advance 0 -> 12s in 50ms steps (each frame <= 64ms clamp in BotAvatar)
+    act(() => {
+      stepFrames(0, 12000, 50);
+    });
+
+    // Deduplicate initial mount apply calls; verify actual state transitions across cycles:
+    // busy (0..4.4s) -> thinking (4.4..6.2s) -> busy (6.2..10.6s) -> thinking (10.6s+)
+    const transitions = statesSeen.filter(
+      (state, idx) => idx === 0 || state !== statesSeen[idx - 1],
+    );
+    expect(transitions.slice(0, 4)).toEqual([
+      "busy",
+      "thinking",
+      "busy",
+      "thinking",
+    ]);
+
+    // And during a BotWorkingStrip label change, the avatar stays mounted without resetting!
+    view.unmount();
+    const stripView = render(
+      <BotWorkingStrip
+        avatarSeed="knowledge"
+        label="Thinking"
+        name="Knowledge"
+        status="working"
+      />,
+    );
+    const svgBefore = stripView.container.querySelector("svg");
+    stripView.rerender(
+      <BotWorkingStrip
+        avatarSeed="knowledge"
+        label="Searching the web · Bitcoin"
+        name="Knowledge"
+        status="working"
+      />,
+    );
+    const svgAfter = stripView.container.querySelector("svg");
+    expect(svgAfter).toBe(svgBefore);
+  } finally {
+    globalThis.requestAnimationFrame = originalRaf;
+    globalThis.cancelAnimationFrame = originalCancel;
+  }
 });
 
 test("BotOSAvatar never forces shades in dark mode, so the bot's own eyes stay visible", () => {
