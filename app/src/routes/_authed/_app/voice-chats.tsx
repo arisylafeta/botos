@@ -203,6 +203,7 @@ function CallAvatar({ call }: { call: Call }) {
   if (call.botAvatarSeed)
     return (
       <BotOSAvatar
+        botId={call.botId ?? undefined}
         className="shrink-0"
         name={nameOf(call)}
         seed={call.botAvatarSeed}
@@ -455,7 +456,12 @@ function BotFilter({
             type="button"
           >
             {call.botAvatarSeed ? (
-              <BotOSAvatar name={name} seed={call.botAvatarSeed} size={20} />
+              <BotOSAvatar
+                botId={call.botId ?? undefined}
+                name={name}
+                seed={call.botAvatarSeed}
+                size={20}
+              />
             ) : (
               <span className="flex size-5 items-center justify-center rounded-full bg-foreground/[0.06]">
                 <IconWaveform className="size-3" />

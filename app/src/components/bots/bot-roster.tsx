@@ -215,7 +215,13 @@ function BotRow({
       size="sm"
     >
       <ItemMedia>
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+        <AbstractAvatar
+          avatarDesign={agent.avatarDesign}
+          botId={agent.id}
+          name={agent.name}
+          seed={agent.avatarSeed}
+          size={32}
+        />
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="w-full" title={agent.name}>

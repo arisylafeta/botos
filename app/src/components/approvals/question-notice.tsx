@@ -229,11 +229,13 @@ function QuestionParts({
  */
 export function QuestionNotice({
   question,
+  botId,
   botName,
   avatarSeed,
   onAnswered,
 }: {
   question: WaitingQuestion;
+  botId?: string;
   botName: string;
   avatarSeed: string;
   onAnswered: (answer: string) => Promise<void>;
@@ -247,7 +249,7 @@ export function QuestionNotice({
       aria-label={`${botName} is waiting on your answer`}
       className="flex gap-2.5 px-3 pt-2.5 pb-2"
     >
-      <BotOrb name={botName} seed={avatarSeed} size={20} />
+      <BotOrb botId={botId} name={botName} seed={avatarSeed} size={20} />
       <div className="-m-1 flex max-h-80 min-w-0 flex-1 flex-col gap-1 overflow-y-auto p-1">
         <p className="text-muted-foreground text-xs">
           <span className="font-medium text-foreground">{botName}</span> is

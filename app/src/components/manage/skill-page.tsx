@@ -165,6 +165,7 @@ export function SkillPage({ slug }: { slug: string }) {
                   <Item size="sm">
                     <ItemMedia>
                       <AbstractAvatar
+                        botId={bot.id}
                         name={bot.name}
                         seed={bot.avatarSeed}
                         size={28}

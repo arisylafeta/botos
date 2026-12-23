@@ -32,7 +32,13 @@ export function AgentCard({
        */
       <div className={cn(CARD, "flex h-16 min-w-0 items-center gap-3 px-3")}>
         <div aria-hidden="true" className="flex shrink-0">
-          <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+          <AbstractAvatar
+            avatarDesign={agent.avatarDesign}
+            botId={agent.id}
+            name={agent.name}
+            seed={agent.avatarSeed}
+            size={32}
+          />
         </div>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-medium" title={agent.name}>
@@ -57,7 +63,13 @@ export function AgentCard({
       )}
     >
       <div aria-hidden="true" className="mb-1 flex shrink-0">
-        <AbstractAvatar name={agent.name} seed={agent.avatarSeed} size={32} />
+        <AbstractAvatar
+          avatarDesign={agent.avatarDesign}
+          botId={agent.id}
+          name={agent.name}
+          seed={agent.avatarSeed}
+          size={32}
+        />
       </div>
       <div className="flex min-w-0 flex-col gap-1">
         <span

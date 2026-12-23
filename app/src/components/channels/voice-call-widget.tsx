@@ -22,6 +22,7 @@ import { LiveWaveform } from "@/components/ui/live-waveform";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
+import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 import type { useVoiceCall } from "@/lib/voice/use-voice-call";
 import { queryClient } from "@/query-client";
@@ -30,11 +31,15 @@ export function VoiceCallWidget({
   call,
   name,
   avatarSeed,
+  botId,
+  avatarDesign,
   taskRunning,
 }: {
   call: ReturnType<typeof useVoiceCall>;
   name: string;
   avatarSeed: string;
+  botId?: string;
+  avatarDesign?: BotAvatarDesign | null;
   taskRunning: boolean;
 }) {
   const { state, session, minimized, setMinimized } = call;
@@ -109,7 +114,13 @@ export function VoiceCallWidget({
       </div>
       {minimized ? (
         <div className="flex items-center gap-3">
-          <AbstractAvatar name={name} seed={avatarSeed} size={32} />
+          <AbstractAvatar
+            avatarDesign={avatarDesign}
+            botId={botId}
+            name={name}
+            seed={avatarSeed}
+            size={32}
+          />
           <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
           {/* On a phone each control is a 44px thumb target, and mute is a tap away without expanding. */}
           <Button
@@ -166,7 +177,13 @@ export function VoiceCallWidget({
                 state.speaking && "ring-primary/40",
               )}
             >
-              <AbstractAvatar name={name} seed={avatarSeed} size={40} />
+              <AbstractAvatar
+                avatarDesign={avatarDesign}
+                botId={botId}
+                name={name}
+                seed={avatarSeed}
+                size={40}
+              />
             </div>
             <div className="min-w-0 flex-1">
               {connecting ? (

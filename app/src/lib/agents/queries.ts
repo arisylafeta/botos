@@ -16,7 +16,7 @@ import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { ClientError } from "@/lib/client";
 import {
   type BotAvatarDesign,
-  consumeLegacyBotAvatarKeys,
+  completeLegacyBotAvatarMigration,
   syncBotAvatarsFromServer,
 } from "@/lib/settings/bot-avatars";
 
@@ -84,11 +84,18 @@ function migrateLegacyBotAvatar(
     { "Idempotency-Key": idempotencyKey() },
   )
     .then((response) => {
-      consumeLegacyBotAvatarKeys([bot.id, bot.avatarSeed]);
+      completeLegacyBotAvatarMigration(bot.id, "succeeded");
       syncBotAvatarsFromServer([response.bot]);
     })
-    .catch(() => {
-      // Best-effort 1-time migration from legacy browser storage; leave v1 intact on error.
+    .catch((error: unknown) => {
+      const permanent =
+        error instanceof ClientError &&
+        error.status >= 400 &&
+        error.status < 500;
+      completeLegacyBotAvatarMigration(
+        bot.id,
+        permanent ? "rejected" : "retryable",
+      );
     });
 }
 
@@ -129,6 +136,9 @@ export function agentListQueryOptions(
   return queryOptions({
     queryKey: agentKeys.list(hidden, scope),
     queryFn: (): Promise<AgentProfile[]> => everyBot(hidden, scope),
+    // Refetch when returning to an already-open tab/PWA so avatar & profile changes made on
+    // another device sync automatically once stale.
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -142,6 +152,7 @@ export function agentQueryOptions(agentId: string) {
       syncBotAvatarsFromServer([bot], migrateLegacyBotAvatar);
       return bot;
     },
+    refetchOnWindowFocus: true,
   });
 }
 

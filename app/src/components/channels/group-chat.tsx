@@ -242,6 +242,7 @@ export function GroupChat({ channelId }: { channelId: string }) {
           <ComposerDrawer>
             <QuestionNotice
               avatarSeed={asker?.avatarSeed || (askerId ?? question.id)}
+              botId={askerId ?? undefined}
               botName={
                 (askerId && names.get(askerId)) || asker?.name || "A Bot"
               }

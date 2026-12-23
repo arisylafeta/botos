@@ -6,6 +6,7 @@ import {
   stripTrailingEllipsis,
   ThinkingIndicator,
 } from "@/components/channels/thinking-indicator";
+import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 
 export type BotWorkingStatus = "thinking" | "working" | "tool";
@@ -50,6 +51,8 @@ export function workingStepOf(messages: readonly Message[]): BotWorkingStep {
 
 export type BotWorkingStripProps = {
   avatarSeed: string;
+  botId?: string;
+  avatarDesign?: BotAvatarDesign | null;
   name: string;
   status: BotWorkingStatus;
   label: string;
@@ -65,6 +68,8 @@ export type BotWorkingStripProps = {
  */
 export function BotWorkingStrip({
   avatarSeed,
+  botId,
+  avatarDesign,
   name,
   label,
   hideLabel = false,
@@ -82,7 +87,13 @@ export function BotWorkingStrip({
       role="status"
     >
       <span aria-hidden className="contents">
-        <BotOSAvatar agentStatus="working" seed={avatarSeed} size={28} />
+        <BotOSAvatar
+          agentStatus="working"
+          avatarDesign={avatarDesign}
+          botId={botId}
+          seed={avatarSeed}
+          size={28}
+        />
       </span>
       {hideLabel ? (
         <span className="sr-only">{`${name}: ${words}`}</span>
@@ -104,11 +115,15 @@ export function BotWorkingStrip({
 export function BotWorkingStripSlot({
   step,
   avatarSeed,
+  botId,
+  avatarDesign,
   name,
   scrim = false,
 }: {
   step: BotWorkingStep | null;
   avatarSeed: string;
+  botId?: string;
+  avatarDesign?: BotAvatarDesign | null;
   name: string;
   /** Veil what scrolls behind the strip, for a transcript passing under it. */
   scrim?: boolean;
@@ -126,7 +141,9 @@ export function BotWorkingStripSlot({
             transition={{ type: "spring", duration: 0.32, bounce: 0 }}
           >
             <BotWorkingStrip
+              avatarDesign={avatarDesign}
               avatarSeed={avatarSeed}
+              botId={botId}
               className={
                 scrim
                   ? "bg-background/85 backdrop-blur-sm [mask-image:linear-gradient(to_bottom,transparent,black_8px)]"

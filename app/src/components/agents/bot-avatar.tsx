@@ -8,6 +8,7 @@ import {
 import { useThemeKey } from "@/components/states/use-theme-key";
 import { useAtmosphere } from "@/lib/settings/backdrop";
 import {
+  type BotAvatarDesign,
   getBotAvatarStyle,
   useBotAvatarStyle,
 } from "@/lib/settings/bot-avatars";
@@ -20,6 +21,8 @@ export type BotOSAvatarProps = {
   seed: string;
   /** Optional Bot ID for direct avatar style lookup, preventing cross-Bot bleed on shared seeds. */
   botId?: string;
+  /** Optional canonical server `avatarDesign` from the Bot record (`null` = seeded default). */
+  avatarDesign?: BotAvatarDesign | null;
   name?: string;
   size?: number;
   working?: boolean;
@@ -38,16 +41,27 @@ function colorHex(color: string): string {
 }
 
 /** Resolve the primary hex color for a seeded BotOS avatar. */
-export function botAvatarColor(seed: string): string {
-  return colorHex(getBotAvatarStyle(seed)?.color ?? avatarFromSeed(seed).color);
+export function botAvatarColor(
+  seed: string,
+  botId?: string,
+  avatarDesign?: BotAvatarDesign | null,
+): string {
+  return colorHex(
+    getBotAvatarStyle(botId ?? seed, seed, avatarDesign)?.color ??
+      avatarFromSeed(seed).color,
+  );
 }
 
 /**
  * `botAvatarColor`, kept current: re-renders when the person restyles the Bot's avatar, so
  * anything tinted in the Bot's colour follows the avatar it sits beside.
  */
-export function useBotAvatarColor(seed: string): string {
-  const saved = useBotAvatarStyle(seed);
+export function useBotAvatarColor(
+  seed: string,
+  botId?: string,
+  avatarDesign?: BotAvatarDesign | null,
+): string {
+  const saved = useBotAvatarStyle(botId ?? seed, seed, avatarDesign);
   const derived = useMemo(() => avatarFromSeed(seed).color, [seed]);
   return colorHex(saved?.color ?? derived);
 }
@@ -70,6 +84,7 @@ export function useBotAvatarColor(seed: string): string {
 export function BotOSAvatar({
   seed,
   botId,
+  avatarDesign,
   name,
   size = 32,
   working,
@@ -102,7 +117,7 @@ export function BotOSAvatar({
     frozenAt !== undefined ? frozenAt : isSmallIdle && !hovered ? 0 : undefined;
 
   const derived = useMemo(() => avatarFromSeed(seed), [seed]);
-  const savedStyle = useBotAvatarStyle(botId ?? seed, seed);
+  const savedStyle = useBotAvatarStyle(botId ?? seed, seed, avatarDesign);
   const christmas = useAtmosphere().agentAccessory === "santa-hat";
 
   return (

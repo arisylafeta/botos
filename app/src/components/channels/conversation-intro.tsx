@@ -3,6 +3,7 @@ import { BotOrb } from "@/components/agents/bot-orb";
 import { ShimmerBar } from "@/components/liquid";
 import { shownSubtitle } from "@/lib/agents/subtitle";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
+import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 
 /**
  * Room for the orb's halo inside the transcript's scroller, which cuts whatever reaches past its
@@ -31,6 +32,7 @@ export function ConversationIntro({
     title?: string | null;
     roleDescription?: string | null;
     avatarSeed?: string | null;
+    avatarDesign?: BotAvatarDesign | null;
     visibility: "public" | "private";
   };
 }) {
@@ -47,6 +49,8 @@ export function ConversationIntro({
       <div className="relative isolate grid shrink-0 place-items-center">
         <div aria-hidden className="orb-pattern" />
         <BotOrb
+          avatarDesign={agent.avatarDesign}
+          botId={agent.id}
           name={agent.name}
           seed={agent.avatarSeed || agent.id}
           size={96}

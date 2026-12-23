@@ -68,7 +68,6 @@ import { routinesQueryOptions } from "@/lib/routines/queries";
 import {
   type BotAvatarDesign,
   beginBotAvatarSave,
-  saveBotAvatarStyle,
   useBotAvatarStyle,
 } from "@/lib/settings/bot-avatars";
 import { saveBotModel, useBotModel } from "@/lib/settings/bot-models";
@@ -186,23 +185,27 @@ function Hero({ profile }: { profile: Bot }) {
   const updateAvatar = useMutation(
     updateBotAvatarMutationOptions(queryClient, profile.id),
   );
-  const saved = useBotAvatarStyle(profile.id, profile.avatarSeed);
+  const saved = useBotAvatarStyle(
+    profile.id,
+    profile.avatarSeed,
+    profile.avatarDesign,
+  );
   const derived = useMemo(
     () => avatarFromSeed(profile.avatarSeed),
     [profile.avatarSeed],
   );
-  const design: BotAvatarDesign = saved ??
-    profile.avatarDesign ?? {
-      shape: derived.shape as BotAvatarDesign["shape"],
-      color: derived.color as BotAvatarDesign["color"],
-      finish: "flat",
-      eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
-      topper: derived.topper as BotAvatarDesign["topper"],
-    };
+  const design: BotAvatarDesign = saved ?? {
+    shape: derived.shape as BotAvatarDesign["shape"],
+    color: derived.color as BotAvatarDesign["color"],
+    finish: "flat",
+    eyewear: derived.eyewear as BotAvatarDesign["eyewear"],
+    topper: derived.topper as BotAvatarDesign["topper"],
+  };
 
   const handleAvatarChange = (next: BotAvatarDesign) => {
+    // Non-manageable Bots (e.g. system-owned or another user's public Bot) are read-only so
+    // browser-only localStorage edits can never diverge from Postgres across devices.
     if (!profile.canManage) {
-      saveBotAvatarStyle(profile.id, next);
       return;
     }
     const finish = beginBotAvatarSave(profile.id, next);
@@ -222,47 +225,60 @@ function Hero({ profile }: { profile: Bot }) {
 
   return (
     <header className="flex flex-col items-center gap-3 text-center">
-      <Popover>
-        <PopoverTrigger
-          aria-label="Customize avatar"
-          className={cn(
-            LIQUID_FOCUS,
-            "group/avatar relative grid size-[72px] shrink-0 place-items-center rounded-full",
-            "transition-transform duration-150 ease-out hover:scale-[1.03] active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:scale-100",
-          )}
-          type="button"
-        >
+      {profile.canManage ? (
+        <Popover>
+          <PopoverTrigger
+            aria-label="Customize avatar"
+            className={cn(
+              LIQUID_FOCUS,
+              "group/avatar relative grid size-[72px] shrink-0 place-items-center rounded-full",
+              "transition-transform duration-150 ease-out hover:scale-[1.03] active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:scale-100",
+            )}
+            type="button"
+          >
+            <AbstractAvatar
+              avatarDesign={profile.avatarDesign}
+              botId={profile.id}
+              name={profile.name}
+              seed={profile.avatarSeed}
+              size={72}
+            />
+            {/* The pencil says it can be pressed; it sits on the popover colour so it reads on any face. */}
+            <span
+              aria-hidden
+              className="absolute right-0.5 bottom-0.5 grid size-5 place-items-center rounded-full bg-popover text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_12%,transparent),0_1px_3px_rgb(0_0_0/0.18)] transition-colors group-hover/avatar:text-foreground"
+            >
+              <IconPencil className="size-2.5" stroke={2.25} />
+            </span>
+          </PopoverTrigger>
+          <PopoverContent
+            align="center"
+            className="w-[288px] gap-0 rounded-[18px] p-2.5"
+            side="bottom"
+            sideOffset={10}
+          >
+            <BotAvatarDesigner
+              onChange={handleAvatarChange}
+              title={
+                <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
+                  Avatar
+                </PopoverTitle>
+              }
+              value={design}
+            />
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <div className="relative grid size-[72px] shrink-0 place-items-center rounded-full">
           <AbstractAvatar
+            avatarDesign={profile.avatarDesign}
             botId={profile.id}
             name={profile.name}
             seed={profile.avatarSeed}
             size={72}
           />
-          {/* The pencil says it can be pressed; it sits on the popover colour so it reads on any face. */}
-          <span
-            aria-hidden
-            className="absolute right-0.5 bottom-0.5 grid size-5 place-items-center rounded-full bg-popover text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_12%,transparent),0_1px_3px_rgb(0_0_0/0.18)] transition-colors group-hover/avatar:text-foreground"
-          >
-            <IconPencil className="size-2.5" stroke={2.25} />
-          </span>
-        </PopoverTrigger>
-        <PopoverContent
-          align="center"
-          className="w-[288px] gap-0 rounded-[18px] p-2.5"
-          side="bottom"
-          sideOffset={10}
-        >
-          <BotAvatarDesigner
-            onChange={handleAvatarChange}
-            title={
-              <PopoverTitle className="truncate px-1 font-medium text-[12.5px] text-muted-foreground">
-                Avatar
-              </PopoverTitle>
-            }
-            value={design}
-          />
-        </PopoverContent>
-      </Popover>
+        </div>
+      )}
 
       <div className="flex w-full flex-col items-center gap-0.5">
         <h1 className="w-full text-balance break-words font-semibold text-[18px] leading-[24px] tracking-[-0.018em]">

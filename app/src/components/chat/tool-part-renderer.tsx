@@ -1005,6 +1005,7 @@ export function ToolPartRenderer({
         >
           {resolved ? (
             <AbstractAvatar
+              botId={resolved.id}
               name={targetName}
               seed={resolved.avatarSeed}
               size={16}

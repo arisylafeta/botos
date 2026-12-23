@@ -261,7 +261,12 @@ function BotGroup({
       data-needs-you-bot={botId}
     >
       <div className="flex min-w-0 items-center gap-2 px-3 pt-2 pb-1">
-        <BotOrb name={name} seed={bot?.avatarSeed || botId} size={22} />
+        <BotOrb
+          botId={botId}
+          name={name}
+          seed={bot?.avatarSeed || botId}
+          size={22}
+        />
         <span className="shrink-0 font-medium text-sm">{name}</span>
         <span className="truncate text-muted-foreground text-xs" title={note}>
           · {note}

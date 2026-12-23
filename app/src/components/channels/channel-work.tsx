@@ -38,6 +38,7 @@ export function ChannelWorkRows({
             // the same face every time.
             media={
               <AbstractAvatar
+                botId={entry.botId}
                 name={name ?? "Bot"}
                 seed={known?.avatarSeed ?? entry.botId}
                 size={20}

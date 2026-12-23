@@ -1709,6 +1709,7 @@ export function PluginPage({
                     >
                       <ItemMedia>
                         <AbstractAvatar
+                          botId={bot.id}
                           name={bot.name}
                           seed={bot.avatarSeed}
                           size={28}

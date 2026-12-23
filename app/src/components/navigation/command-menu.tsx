@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
+import { settingsSidebarItems } from "@/components/settings/settings-sidebar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +21,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { untitledLine } from "@/lib/channels/label";
 import {
   type ChannelSummary,
@@ -27,13 +30,10 @@ import {
   channelSearchInfiniteQueryOptions,
   isChannelSearchable,
 } from "@/lib/channels/queries";
+import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { formatHotkey, getHotkey } from "@/lib/hotkeys/hotkeys";
 import { useHotkey } from "@/lib/hotkeys/use-hotkey";
 import { useNavigationItems } from "@/lib/navigation";
-import { settingsSidebarItems } from "@/components/settings/settings-sidebar";
-import { currentUserQueryOptions } from "@/lib/auth/queries";
-import { isOrganizationAdmin } from "@/lib/auth/roles";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { mayOpenSetup } from "@/lib/setup/queries";
 import { cn } from "@/lib/utils";
 
@@ -226,7 +226,13 @@ function CommandMenuBody({ onClose }: { onClose: () => void }) {
       label: bot.name,
       icon: ({ className }: { className?: string }) => (
         <span className={cn("contents", className)}>
-          <AbstractAvatar name={bot.name} seed={bot.avatarSeed} size={16} />
+          <AbstractAvatar
+            avatarDesign={bot.avatarDesign}
+            botId={bot.id}
+            name={bot.name}
+            seed={bot.avatarSeed}
+            size={16}
+          />
         </span>
       ),
       go: go(

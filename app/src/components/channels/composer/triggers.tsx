@@ -80,6 +80,7 @@ export function agentTrigger(agents: readonly AgentOption[]): TriggerConfig {
           icon: (
             <span aria-hidden="true" className="contents">
               <AbstractAvatar
+                botId={agent.id}
                 name={agent.name}
                 seed={agent.avatarSeed}
                 size={28}
