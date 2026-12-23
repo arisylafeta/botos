@@ -1,13 +1,6 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
 import { IconChevronRight } from "@tabler/icons-react";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { BOT_PROSE, MINE_BUBBLE } from "@/components/channels/bubble-styles";
 import { SentFileCard } from "@/components/channels/sent-file-card";
@@ -27,6 +20,10 @@ import {
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
+import {
+  ScrollToBottomButton,
+  useChatAutoScroll,
+} from "./scroll-to-bottom-button";
 import {
   describeToolActivity,
   isFoldableToolPart,
@@ -378,43 +375,63 @@ export function MessageList({
   onSubmitToolOutput,
   onOpenArtifact,
 }: MessageListProps) {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const stickToBottomRef = useRef(true);
-  const pinToBottom = useCallback(() => {
-    stickToBottomRef.current = true;
-  }, []);
+  const {
+    scrollerRef,
+    showScrollButton,
+    setScrollerNode,
+    setContentNode,
+    pinToBottom,
+    followIfPinned,
+    hideScrollButton,
+    scrollToBottom,
+    scrollerProps,
+  } = useChatAutoScroll();
   useScrollToBottomOnKeyboard(scrollerRef, pinToBottom);
 
-  const handleScroll = () => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distance < 120;
-  };
-
-  const lastMessageId = messages.at(-1)?.id;
-  const lastMessagePartCount = messages.at(-1)?.parts.length ?? 0;
+  const lastMessage = messages.at(-1);
+  const lastMessageId = lastMessage?.id;
+  const lastMessageRole = lastMessage?.role;
+  const lastMessagePartCount = lastMessage?.parts.length ?? 0;
   const hasLiveVoice = Boolean(liveVoiceTurns);
+  const prevLastMessageIdRef = useRef<string | undefined>(lastMessageId);
+
   useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    const el = scrollerRef.current;
-    if (!el) return;
+    const isNewUserMessage =
+      lastMessageRole === "user" &&
+      lastMessageId !== undefined &&
+      lastMessageId !== prevLastMessageIdRef.current;
+    prevLastMessageIdRef.current = lastMessageId;
+
+    if (messages.length === 0 && !hasLiveVoice) {
+      hideScrollButton();
+      return;
+    }
+
+    if (isNewUserMessage) {
+      pinToBottom();
+      return;
+    }
+
     // Touching latest message metadata/stream state ensures scrolling tracks new chunks.
     if (
-      messages.length >= 0 ||
+      messages.length > 0 ||
       isStreaming ||
       lastMessageId ||
       lastMessagePartCount >= 0 ||
       hasLiveVoice
     ) {
-      el.scrollTop = el.scrollHeight;
+      followIfPinned();
     }
   }, [
     messages.length,
     isStreaming,
     lastMessageId,
+    lastMessageRole,
     lastMessagePartCount,
     hasLiveVoice,
+    pinToBottom,
+    followIfPinned,
+    hideScrollButton,
   ]);
 
   // Keep the Bot's intro mounted above the transcript (matching `start.$startId.tsx` and
@@ -422,189 +439,200 @@ export function MessageList({
   const showIntro = !loading && !liveVoiceTurns;
 
   return (
-    <div
-      className="chat-fade-top chat-fade-bottom min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
-      onScroll={handleScroll}
-      ref={scrollerRef}
-    >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-12">
-        {notice}
-        {showIntro && intro ? <div className="pt-8">{intro}</div> : null}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        className="chat-fade-top chat-fade-bottom min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6"
+        data-slot="message-list-scroller"
+        {...scrollerProps}
+        ref={setScrollerNode}
+      >
+        <div
+          className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-12"
+          ref={setContentNode}
+        >
+          {notice}
+          {showIntro && intro ? <div className="pt-8">{intro}</div> : null}
 
-        {loading && messages.length === 0 ? (
-          <div className="flex flex-col gap-4 py-8">
-            <div className="liquid-shimmer-text h-4 w-40 rounded-full bg-muted/60" />
-            <div className="liquid-shimmer-text h-4 w-72 rounded-full bg-muted/40" />
-          </div>
-        ) : null}
+          {loading && messages.length === 0 ? (
+            <div className="flex flex-col gap-4 py-8">
+              <div className="liquid-shimmer-text h-4 w-40 rounded-full bg-muted/60" />
+              <div className="liquid-shimmer-text h-4 w-72 rounded-full bg-muted/40" />
+            </div>
+          ) : null}
 
-        {messages.map((message, idx) => {
-          const isLast = idx === messages.length - 1;
-          const runId =
-            message.metadata?.runId ?? (isLast ? activeRunId : undefined);
-          if (message.role === "user") {
-            const textParts = message.parts.filter((p) => p.type === "text");
-            const fileParts = message.parts.filter((p) => p.type === "file");
-            const senderBotId = handedOffBy(message.id);
-            if (senderBotId) {
-              const sender = botOf?.(senderBotId);
-              const senderName = sender?.name ?? senderBotId;
-              const senderSeed = sender?.avatarSeed ?? senderBotId;
-              return (
-                <MessageRow
-                  align="start"
-                  data-handoff-from={senderBotId}
-                  key={message.id}
-                >
-                  <MessageContent className="flex max-w-[min(100%,40rem)] flex-col items-start gap-2">
-                    <div className="w-full rounded-card border border-hairline bg-muted/35 px-3.5 py-2.5">
-                      <div
-                        className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
-                        data-slot="message-header"
-                      >
-                        <AbstractAvatar
-                          name={senderName}
-                          seed={senderSeed}
-                          size={18}
-                        />
-                        {sender?.href ? (
-                          <a
-                            className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-background"
-                            href={sender.href}
-                          >
-                            From {senderName}
-                          </a>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground">
-                            From {senderName}
-                          </span>
-                        )}
+          {messages.map((message, idx) => {
+            const isLast = idx === messages.length - 1;
+            const runId =
+              message.metadata?.runId ?? (isLast ? activeRunId : undefined);
+            if (message.role === "user") {
+              const textParts = message.parts.filter((p) => p.type === "text");
+              const fileParts = message.parts.filter((p) => p.type === "file");
+              const senderBotId = handedOffBy(message.id);
+              if (senderBotId) {
+                const sender = botOf?.(senderBotId);
+                const senderName = sender?.name ?? senderBotId;
+                const senderSeed = sender?.avatarSeed ?? senderBotId;
+                return (
+                  <MessageRow
+                    align="start"
+                    data-handoff-from={senderBotId}
+                    key={message.id}
+                  >
+                    <MessageContent className="flex max-w-[min(100%,40rem)] flex-col items-start gap-2">
+                      <div className="w-full rounded-card border border-hairline bg-muted/35 px-3.5 py-2.5">
+                        <div
+                          className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
+                          data-slot="message-header"
+                        >
+                          <AbstractAvatar
+                            name={senderName}
+                            seed={senderSeed}
+                            size={18}
+                          />
+                          {sender?.href ? (
+                            <a
+                              className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground transition-colors hover:bg-background"
+                              href={sender.href}
+                            >
+                              From {senderName}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center rounded-full border border-hairline bg-background/70 px-2 py-0.5 font-medium text-foreground">
+                              From {senderName}
+                            </span>
+                          )}
+                        </div>
+                        {textParts.length > 0 ? (
+                          <div className="whitespace-pre-wrap text-foreground text-sm leading-relaxed">
+                            {textParts.map((part) => part.text).join("\n")}
+                          </div>
+                        ) : null}
+                        {fileParts.length > 0 ? (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {fileParts.map((file) => (
+                              <SentFileCard
+                                compact
+                                file={{
+                                  attachmentId: `${message.id}-${file.url}`,
+                                  name: file.filename ?? "Attachment",
+                                  url: file.url,
+                                  mimeType: file.mediaType,
+                                  sizeBytes: 0,
+                                }}
+                                key={`${message.id}-${file.url}`}
+                              />
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      {textParts.length > 0 ? (
-                        <div className="whitespace-pre-wrap text-foreground text-sm leading-relaxed">
-                          {textParts.map((part) => part.text).join("\n")}
-                        </div>
-                      ) : null}
-                      {fileParts.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {fileParts.map((file) => (
-                            <SentFileCard
-                              compact
-                              file={{
-                                attachmentId: `${message.id}-${file.url}`,
-                                name: file.filename ?? "Attachment",
-                                url: file.url,
-                                mimeType: file.mediaType,
-                                sizeBytes: 0,
-                              }}
-                              key={`${message.id}-${file.url}`}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
+                    </MessageContent>
+                  </MessageRow>
+                );
+              }
+              return (
+                <MessageRow align="end" key={message.id}>
+                  <MessageContent className="flex flex-col items-end gap-2">
+                    {fileParts.length > 0 ? (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {fileParts.map((file) => (
+                          <SentFileCard
+                            compact
+                            file={{
+                              attachmentId: `${message.id}-${file.url}`,
+                              name: file.filename ?? "Attachment",
+                              url: file.url,
+                              mimeType: file.mediaType,
+                              sizeBytes: 0,
+                            }}
+                            key={`${message.id}-${file.url}`}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    {textParts.length > 0 ? (
+                      <Bubble align="end" variant="muted">
+                        <BubbleContent className={MINE_BUBBLE}>
+                          <span className="whitespace-pre-wrap">
+                            {textParts.map((part) => part.text).join("\n")}
+                          </span>
+                        </BubbleContent>
+                      </Bubble>
+                    ) : null}
                   </MessageContent>
                 </MessageRow>
               );
             }
+
+            if (message.role === "system") return null;
+
+            const answererBotId = answeredBy(message.id);
+            const answerer = answererBotId ? botOf?.(answererBotId) : undefined;
+            const answererName = answerer?.name ?? answererBotId ?? "";
+            const answererSeed = answerer?.avatarSeed ?? answererBotId ?? "";
+
             return (
-              <MessageRow align="end" key={message.id}>
-                <MessageContent className="flex flex-col items-end gap-2">
-                  {fileParts.length > 0 ? (
-                    <div className="flex flex-wrap justify-end gap-2">
-                      {fileParts.map((file) => (
-                        <SentFileCard
-                          compact
-                          file={{
-                            attachmentId: `${message.id}-${file.url}`,
-                            name: file.filename ?? "Attachment",
-                            url: file.url,
-                            mimeType: file.mediaType,
-                            sizeBytes: 0,
-                          }}
-                          key={`${message.id}-${file.url}`}
-                        />
-                      ))}
+              <MessageRow
+                align="start"
+                {...(answererBotId ? { "data-speaker": answererBotId } : {})}
+                key={message.id}
+              >
+                <MessageContent className="w-full min-w-0">
+                  {answererBotId ? (
+                    <div
+                      className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
+                      data-slot="message-header"
+                    >
+                      <AbstractAvatar
+                        name={answererName}
+                        seed={answererSeed}
+                        size={20}
+                      />
+                      {answerer?.href ? (
+                        <a
+                          className="font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground/60"
+                          href={answerer.href}
+                        >
+                          Answered by {answererName}
+                        </a>
+                      ) : (
+                        <span className="font-medium text-foreground">
+                          Answered by {answererName}
+                        </span>
+                      )}
                     </div>
                   ) : null}
-                  {textParts.length > 0 ? (
-                    <Bubble align="end" variant="muted">
-                      <BubbleContent className={MINE_BUBBLE}>
-                        <span className="whitespace-pre-wrap">
-                          {textParts.map((part) => part.text).join("\n")}
-                        </span>
-                      </BubbleContent>
-                    </Bubble>
-                  ) : null}
+                  <AssistantParts
+                    agentId={agentId}
+                    botOf={botOf}
+                    computerId={computerId}
+                    isLastMessage={isLast}
+                    live={isStreaming && isLast}
+                    message={message}
+                    onOpenArtifact={onOpenArtifact}
+                    onSubmitToolOutput={onSubmitToolOutput}
+                    runId={runId}
+                  />
                 </MessageContent>
               </MessageRow>
             );
-          }
+          })}
 
-          if (message.role === "system") return null;
+          {liveVoiceTurns}
 
-          const answererBotId = answeredBy(message.id);
-          const answerer = answererBotId ? botOf?.(answererBotId) : undefined;
-          const answererName = answerer?.name ?? answererBotId ?? "";
-          const answererSeed = answerer?.avatarSeed ?? answererBotId ?? "";
+          {isStreaming ? null : workingExtra}
 
-          return (
-            <MessageRow
-              align="start"
-              {...(answererBotId ? { "data-speaker": answererBotId } : {})}
-              key={message.id}
-            >
-              <MessageContent className="w-full min-w-0">
-                {answererBotId ? (
-                  <div
-                    className="mb-1.5 flex items-center gap-2 text-muted-foreground text-xs"
-                    data-slot="message-header"
-                  >
-                    <AbstractAvatar
-                      name={answererName}
-                      seed={answererSeed}
-                      size={20}
-                    />
-                    {answerer?.href ? (
-                      <a
-                        className="font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground/60"
-                        href={answerer.href}
-                      >
-                        Answered by {answererName}
-                      </a>
-                    ) : (
-                      <span className="font-medium text-foreground">
-                        Answered by {answererName}
-                      </span>
-                    )}
-                  </div>
-                ) : null}
-                <AssistantParts
-                  agentId={agentId}
-                  botOf={botOf}
-                  computerId={computerId}
-                  isLastMessage={isLast}
-                  live={isStreaming && isLast}
-                  message={message}
-                  onOpenArtifact={onOpenArtifact}
-                  onSubmitToolOutput={onSubmitToolOutput}
-                  runId={runId}
-                />
-              </MessageContent>
-            </MessageRow>
-          );
-        })}
-
-        {liveVoiceTurns}
-
-        {isStreaming ? null : workingExtra}
-
-        {error ? (
-          <p className="text-destructive text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
       </div>
+      <ScrollToBottomButton
+        className={isStreaming ? "bottom-11" : undefined}
+        onClick={scrollToBottom}
+        visible={showScrollButton}
+      />
     </div>
   );
 }
