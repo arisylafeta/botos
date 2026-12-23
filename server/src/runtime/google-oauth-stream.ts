@@ -89,11 +89,24 @@ function isGemini3FlashModel(modelId: string): boolean {
   return /gemini-3(?:\.\d+)?-flash/i.test(modelId);
 }
 
-function supportsMultimodalFunctionResponse(modelId: string): boolean {
-  return /gemini-3/i.test(modelId);
+function isGeminiNextGenModel(modelId: string): boolean {
+  return /^gemini-(?:[4-9]\b|helium\b|(?:pro|flash(?:-lite)?)-latest\b)/i.test(
+    modelId,
+  );
 }
 
-function getDisabledThinkingConfig(modelId: string): Record<string, unknown> {
+function supportsMultimodalFunctionResponse(modelId: string): boolean {
+  const match = /^gemini(?:-live)?-(\d+)/i.exec(modelId);
+  if (match?.[1]) {
+    return Number.parseInt(match[1], 10) >= 3;
+  }
+  return true;
+}
+
+function getDisabledThinkingConfig(
+  modelId: string,
+): Record<string, unknown> | undefined {
+  if (isGeminiNextGenModel(modelId)) return undefined;
   if (isGemini3ProModel(modelId)) return { thinkingLevel: "LOW" };
   if (isGemini3FlashModel(modelId) || isGemma4Model(modelId)) {
     return { thinkingLevel: "MINIMAL" };
@@ -110,6 +123,12 @@ function getThinkingLevel(
   }
   if (isGemma4Model(modelId)) {
     return effort === "minimal" || effort === "low" ? "MINIMAL" : "HIGH";
+  }
+  if (
+    effort === "minimal" &&
+    /^gemini-(?:4\b|pro-latest\b|flash-latest\b|3\.8-flash\b)/i.test(modelId)
+  ) {
+    return "LOW";
   }
   switch (effort) {
     case "minimal":
@@ -285,6 +304,7 @@ function buildGeminiRequestBody(
       if (
         isGemini3ProModel(model.id) ||
         isGemini3FlashModel(model.id) ||
+        isGeminiNextGenModel(model.id) ||
         isGemma4Model(model.id)
       ) {
         thinkingConfig.thinkingLevel = getThinkingLevel(effort, model.id);
@@ -297,7 +317,10 @@ function buildGeminiRequestBody(
       }
       generationConfig.thinkingConfig = thinkingConfig;
     } else {
-      generationConfig.thinkingConfig = getDisabledThinkingConfig(model.id);
+      const disabledConfig = getDisabledThinkingConfig(model.id);
+      if (disabledConfig) {
+        generationConfig.thinkingConfig = disabledConfig;
+      }
     }
   }
 

@@ -848,13 +848,24 @@ export type Capability = {
   efforts?: string[];
   tools?: boolean;
   text?: boolean;
+  nonChat?: boolean;
   released?: number;
 };
 
 /** models.dev's catalogue, by `vendor/id`, for the four vendors a deployment can name directly. */
 export type Capabilities = Map<string, Capability>;
 
-const CAPABILITY_VENDORS = ["openai", "anthropic", "google", "xai"];
+const CAPABILITY_VENDORS = ["openai", "anthropic", "google", "xai"] as const;
+
+const NON_CHAT_MODEL_TYPES = new Set([
+  "embedding",
+  "image",
+  "speech",
+  "audio",
+  "video",
+  "realtime",
+  "rerank",
+]);
 
 /** Reads models.dev's `api.json`. Anything malformed is skipped, never thrown. */
 export function parseCapabilities(body: unknown): Capabilities {
@@ -874,6 +885,9 @@ export function parseCapabilities(body: unknown): Capabilities {
       const outputs = (model.modalities as { output?: unknown } | undefined)
         ?.output;
       const cost = model.cost as { input?: unknown } | undefined;
+      const nonChat =
+        typeof model.type === "string" &&
+        NON_CHAT_MODEL_TYPES.has(model.type.toLowerCase());
       found.set(`${vendor}/${id}`, {
         ...(typeof model.name === "string" ? { name: model.name } : {}),
         ...(typeof model.family === "string" ? { family: model.family } : {}),
@@ -887,6 +901,7 @@ export function parseCapabilities(body: unknown): Capabilities {
           ? { tools: model.tool_call }
           : {}),
         ...(Array.isArray(outputs) ? { text: outputs.includes("text") } : {}),
+        ...(nonChat ? { nonChat: true } : {}),
         ...(typeof model.release_date === "string"
           ? { released: seconds(model.release_date) }
           : {}),
@@ -964,24 +979,152 @@ type Snapshot = {
 };
 
 /**
- * Built-in chat model fallback from `@mariozechner/pi-ai` for a provider whose live `/models`
- * endpoint is unavailable or does not exist (e.g. ChatGPT Codex OAuth, GitHub Copilot, or transient
- * network outage on a secondary provider).
+ * Offline safety net for the latest Google Gemini chat models that postdate
+ * `@mariozechner/pi-ai`'s static catalog. When `models.dev` is reachable its live
+ * entries take precedence; when both Google's `/v1beta/models` listing and
+ * `models.dev` are unavailable, these keep the current Gemini lineup choosable.
  */
-export function piAiFallbackEntries(provider: PiProviderId): Entry[] {
+const GOOGLE_LATEST_FALLBACK_ENTRIES: readonly Entry[] = [
+  {
+    id: "gemini-helium",
+    label: "Gemini Helium",
+    created: seconds("2026-12-18"),
+    family: "gemini",
+    price: 1.5,
+    efforts: ["minimal", "low", "medium", "high", "xhigh"],
+  },
+  {
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+    created: seconds("2026-11-18"),
+    family: "gemini",
+    price: 3,
+    efforts: ["low", "medium", "high", "xhigh"],
+  },
+  {
+    id: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
+    created: seconds("2026-11-12"),
+    family: "gemini",
+    price: 1.5,
+    efforts: ["low", "medium", "high", "xhigh"],
+  },
+  {
+    id: "gemini-4-carbon",
+    label: "Gemini 4 Carbon",
+    created: seconds("2026-11-10"),
+    family: "gemini",
+    price: 4,
+    efforts: ["low", "medium", "high"],
+  },
+  {
+    id: "gemini-4-argon",
+    label: "Gemini 4 Argon",
+    created: seconds("2026-10-13"),
+    family: "gemini",
+    price: 4,
+    efforts: ["low", "medium", "high"],
+  },
+  {
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash",
+    created: seconds("2026-09-02"),
+    family: "gemini-flash",
+    price: 1.5,
+    efforts: ["low", "medium", "high"],
+  },
+  {
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
+    created: seconds("2026-07-21"),
+    family: "gemini-flash-lite",
+    price: 0.3,
+    efforts: ["minimal", "low", "medium", "high"],
+  },
+  {
+    id: "gemini-3.5-flash",
+    label: "Gemini 3.5 Flash",
+    created: seconds("2026-05-19"),
+    family: "gemini-flash",
+    price: 1.5,
+    efforts: ["minimal", "low", "medium", "high"],
+  },
+];
+
+function isCapabilityVendor(
+  provider: PiProviderId,
+): provider is (typeof CAPABILITY_VENDORS)[number] {
+  return (CAPABILITY_VENDORS as readonly string[]).includes(provider);
+}
+
+/**
+ * Built-in chat model fallback for a provider whose live `/models` endpoint is unavailable or does
+ * not exist (e.g. Google OAuth 403 `SERVICE_DISABLED`, ChatGPT Codex OAuth, GitHub Copilot, or
+ * transient network outage on a secondary provider).
+ *
+ * Merges live chat-capable entries from `models.dev` (when fetched) first, followed by the offline
+ * Google safety net and `@mariozechner/pi-ai`'s static catalog, deduplicated by model ID.
+ */
+export function piAiFallbackEntries(
+  provider: PiProviderId,
+  capabilities?: Capabilities,
+): Entry[] {
   if (provider === "ollama") return [];
+
+  const seen = new Set<string>();
+  const entries: Entry[] = [];
+  const allowedId = (id: string): boolean => {
+    if (NEVER_CHAT.test(id)) return false;
+    if (provider === "openai") {
+      return chatModelIds([id], { officialOpenAI: true }).length === 1;
+    }
+    return !VENDOR_NOT_FOR_BOTS.test(id);
+  };
+
+  if (capabilities && isCapabilityVendor(provider)) {
+    const prefix = `${provider}/`;
+    for (const [key, cap] of capabilities) {
+      if (!key.startsWith(prefix)) continue;
+      const id = key.slice(prefix.length);
+      if (!id || seen.has(id)) continue;
+      if (cap.nonChat === true || cap.tools === false || cap.text === false) {
+        continue;
+      }
+      if (!allowedId(id)) continue;
+      seen.add(id);
+      entries.push({
+        id,
+        ...(cap.name ? { label: cap.name } : {}),
+        created: cap.released ?? 0,
+        ...(cap.family ? { family: cap.family } : {}),
+        ...(cap.price !== undefined ? { price: cap.price } : {}),
+        ...(cap.efforts ? { efforts: cap.efforts } : {}),
+      });
+    }
+  }
+
+  if (provider === "google") {
+    for (const entry of GOOGLE_LATEST_FALLBACK_ENTRIES) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      entries.push({ ...entry });
+    }
+  }
+
   try {
     const raw = getModels(provider as KnownProvider);
-    const seen = new Set<string>();
-    const entries: Entry[] = [];
     for (const model of raw) {
       if (!model.id || seen.has(model.id)) continue;
       if (Array.isArray(model.input) && !model.input.includes("text")) continue;
-      if (NEVER_CHAT.test(model.id) || VENDOR_NOT_FOR_BOTS.test(model.id))
-        continue;
+      if (!allowedId(model.id)) continue;
+      const known =
+        capabilities && isCapabilityVendor(provider)
+          ? capabilities.get(`${provider}/${model.id}`)
+          : undefined;
       if (
-        provider === "openai" &&
-        chatModelIds([model.id], { officialOpenAI: true }).length === 0
+        known?.nonChat === true ||
+        known?.tools === false ||
+        known?.text === false
       ) {
         continue;
       }
@@ -996,10 +1139,11 @@ export function piAiFallbackEntries(provider: PiProviderId): Entry[] {
         ...(model.reasoning ? { reasoningFallback: true } : {}),
       });
     }
-    return entries;
   } catch {
-    return [];
+    // Keep any models.dev or static safety-net entries collected above.
   }
+
+  return entries;
 }
 
 function sourceForProvider(provider: PiProviderId): ModelSource {
@@ -1415,7 +1559,12 @@ export function createModelCatalogue(options: {
     return null;
   }
 
-  async function readListing(): Promise<Entry[] | null> {
+  type PrimaryListingResult = {
+    entries: Entry[];
+    fromFallback: boolean;
+  };
+
+  async function readListing(): Promise<PrimaryListingResult | null> {
     let usedWebOAuth = false;
     try {
       let asked: { url: string; headers: Record<string, string> } | null = null;
@@ -1435,8 +1584,7 @@ export function createModelCatalogue(options: {
             environment,
           );
           if (!asked) {
-            const builtIn = piAiFallbackEntries(primaryProvider);
-            return builtIn.length > 0 ? builtIn : null;
+            return { entries: [], fromFallback: true };
           }
         }
       }
@@ -1453,8 +1601,7 @@ export function createModelCatalogue(options: {
           (primaryProvider === "openai-codex" ||
             primaryProvider === "github-copilot")
         ) {
-          const builtIn = piAiFallbackEntries(primaryProvider);
-          return builtIn.length > 0 ? builtIn : null;
+          return { entries: [], fromFallback: true };
         }
         return null;
       }
@@ -1486,19 +1633,21 @@ export function createModelCatalogue(options: {
         // Treat 401 as invalid/revoked auth rather than falling back to static models.
         // A 403 means the credential is authenticated but forbidden from listing `/models`
         // (e.g. Google OAuth quota-project/API restriction or scoped token), so connected
-        // providers still fall back to pi-ai's curated catalog.
+        // providers still fall back to models.dev + pi-ai's curated catalog.
         const isAuthRejected = response.status === 401;
         if (
           !isAuthRejected &&
           (usedWebOAuth ||
             (primaryProvider !== "openai" && primaryProvider !== "anthropic"))
         ) {
-          const builtIn = piAiFallbackEntries(primaryProvider);
-          if (builtIn.length > 0) return builtIn;
+          return { entries: [], fromFallback: true };
         }
         return null;
       }
-      return parseListing(await response.json(), now());
+      return {
+        entries: parseListing(await response.json(), now()),
+        fromFallback: false,
+      };
     } catch (error) {
       log(
         JSON.stringify({
@@ -1512,20 +1661,23 @@ export function createModelCatalogue(options: {
         usedWebOAuth ||
         (primaryProvider !== "openai" && primaryProvider !== "anthropic")
       ) {
-        const builtIn = piAiFallbackEntries(primaryProvider);
-        if (builtIn.length > 0) return builtIn;
+        return { entries: [], fromFallback: true };
       }
       return null;
     }
   }
 
+  type SecondaryListingResult = SecondaryListing & {
+    fromFallback?: boolean;
+  };
+
   /**
    * Discovers every connected provider beyond the single active default provider (via Web OAuth,
    * encrypted Vault API keys, or environment variables) and resolves their listings in parallel.
-   * Each provider is fault-isolated and falls back cleanly to `@mariozechner/pi-ai`'s built-in
-   * model catalog when its live `/models` call fails or is not available.
+   * Each provider is fault-isolated and falls back cleanly to `models.dev` + `@mariozechner/pi-ai`
+   * when its live `/models` call fails or is not available.
    */
-  async function readSecondaryListings(): Promise<SecondaryListing[]> {
+  async function readSecondaryListings(): Promise<SecondaryListingResult[]> {
     const vaultCreds = options.listVaultCredentials
       ? await options.listVaultCredentials().catch(() => [])
       : [];
@@ -1546,100 +1698,101 @@ export function createModelCatalogue(options: {
     const secondaryTimeoutMs = Math.min(options.timeoutMs ?? 6_000, 6_000);
 
     const results = await Promise.all(
-      candidates.map(async (candidate): Promise<SecondaryListing | null> => {
-        // 1. Resolve credential (Web OAuth > Vault API key > Env variable)
-        let credential: SecondaryCredential | null = null;
-        if (isWebOAuthRuntimeProvider(candidate)) {
-          const oauth = await resolveWebOAuth(candidate);
-          if (oauth?.accessToken) {
-            credential = {
-              kind: "oauth",
-              token: oauth.accessToken,
-              quotaProject: oauth.quotaProject,
-              baseUrl: oauth.baseUrl,
-            };
-          }
-        }
-        if (
-          !credential &&
-          options.providerApiKey &&
-          !(
-            candidate === "openai" &&
-            isNonOfficialOpenAIBaseUrl(environment) &&
-            !liveVaultProviders.has("openai")
-          ) &&
-          (!options.listVaultCredentials || liveVaultProviders.has(candidate))
-        ) {
-          const key = await options.providerApiKey(candidate).catch(() => null);
-          if (key?.trim()) {
-            credential = { kind: "api_key", token: key.trim() };
-          }
-        }
-        if (!credential) {
-          credential = envCredentialForProvider(candidate, environment);
-        }
-        if (!credential) {
-          // M5: Provider disconnected or credential revoked — drop any cached entries immediately.
-          lastGoodSecondary.delete(candidate);
-          return null;
-        }
-
-        // 2. Fetch live `/models` when supported; treat 401 as disconnected/revoked, and preserve
-        //    last good entries (or fall back to pi-ai's catalog) on 403 listing restrictions or
-        //    transient 5xx/network faults.
-        const asked = secondaryListingRequest(
-          candidate,
-          credential,
-          environment,
-        );
-        if (asked) {
-          try {
-            const response = await request(asked.url, {
-              headers: asked.headers,
-              redirect: "error",
-              signal: AbortSignal.timeout(secondaryTimeoutMs),
-            });
-            if (response.ok) {
-              const parsed = parseListing(await response.json(), now());
-              if (parsed.length > 0) {
-                lastGoodSecondary.set(candidate, parsed);
-                return { provider: candidate, entries: parsed };
-              }
-            } else {
-              const errorSummary = await readListingErrorSummary(response);
-              log(
-                JSON.stringify({
-                  type: "model-list-unreadable",
-                  source: sourceForProvider(candidate),
-                  status: response.status,
-                  ...errorSummary,
-                }),
-              );
-              if (response.status === 401) {
-                lastGoodSecondary.delete(candidate);
-                return null;
-              }
+      candidates.map(
+        async (candidate): Promise<SecondaryListingResult | null> => {
+          // 1. Resolve credential (Web OAuth > Vault API key > Env variable)
+          let credential: SecondaryCredential | null = null;
+          if (isWebOAuthRuntimeProvider(candidate)) {
+            const oauth = await resolveWebOAuth(candidate);
+            if (oauth?.accessToken) {
+              credential = {
+                kind: "oauth",
+                token: oauth.accessToken,
+                quotaProject: oauth.quotaProject,
+                baseUrl: oauth.baseUrl,
+              };
             }
-          } catch {
-            // Fault-isolated: preserve last good listing or fall back to pi-ai's built-in catalog.
           }
-        }
+          if (
+            !credential &&
+            options.providerApiKey &&
+            !(
+              candidate === "openai" &&
+              isNonOfficialOpenAIBaseUrl(environment) &&
+              !liveVaultProviders.has("openai")
+            ) &&
+            (!options.listVaultCredentials || liveVaultProviders.has(candidate))
+          ) {
+            const key = await options
+              .providerApiKey(candidate)
+              .catch(() => null);
+            if (key?.trim()) {
+              credential = { kind: "api_key", token: key.trim() };
+            }
+          }
+          if (!credential) {
+            credential = envCredentialForProvider(candidate, environment);
+          }
+          if (!credential) {
+            // M5: Provider disconnected or credential revoked — drop any cached entries immediately.
+            lastGoodSecondary.delete(candidate);
+            return null;
+          }
 
-        const cached = lastGoodSecondary.get(candidate);
-        if (cached && cached.length > 0) {
-          return { provider: candidate, entries: cached };
-        }
-        const builtIn = piAiFallbackEntries(candidate);
-        if (builtIn.length > 0) {
-          return { provider: candidate, entries: builtIn };
-        }
-        return null;
-      }),
+          // 2. Fetch live `/models` when supported; treat 401 as disconnected/revoked, and preserve
+          //    last good entries (or fall back to models.dev + pi-ai) on 403 listing restrictions
+          //    or transient 5xx/network faults.
+          const asked = secondaryListingRequest(
+            candidate,
+            credential,
+            environment,
+          );
+          if (asked) {
+            try {
+              const response = await request(asked.url, {
+                headers: asked.headers,
+                redirect: "error",
+                signal: AbortSignal.timeout(secondaryTimeoutMs),
+              });
+              if (response.ok) {
+                const parsed = parseListing(await response.json(), now());
+                if (parsed.length > 0) {
+                  lastGoodSecondary.set(candidate, parsed);
+                  return { provider: candidate, entries: parsed };
+                }
+              } else {
+                const errorSummary = await readListingErrorSummary(response);
+                log(
+                  JSON.stringify({
+                    type: "model-list-unreadable",
+                    source: sourceForProvider(candidate),
+                    status: response.status,
+                    ...errorSummary,
+                  }),
+                );
+                if (response.status === 401) {
+                  lastGoodSecondary.delete(candidate);
+                  return null;
+                }
+              }
+            } catch {
+              // Fault-isolated: preserve last good listing or fall back to models.dev + pi-ai.
+            }
+          }
+
+          const cached = lastGoodSecondary.get(candidate);
+          if (cached && cached.length > 0) {
+            return { provider: candidate, entries: cached };
+          }
+          return { provider: candidate, entries: [], fromFallback: true };
+        },
+      ),
     );
 
     return results.filter(
-      (item): item is SecondaryListing =>
-        item !== null && item.entries.length > 0,
+      (item): item is SecondaryListingResult =>
+        item !== null &&
+        (item.fromFallback === true || item.entries.length > 0),
     );
   }
 
@@ -1674,11 +1827,35 @@ export function createModelCatalogue(options: {
   function refresh(): Promise<void> {
     inFlight ??= (async () => {
       attemptedAt = now();
-      const [entries, secondary] = await Promise.all([
+      const [primaryResult, secondaryRaw] = await Promise.all([
         readListing(),
         readSecondaryListings(),
         readCapabilities(),
       ]);
+      // Resolve fallback catalogs after `readCapabilities()` settles so providers whose live
+      // `/models` endpoint is unavailable immediately inherit the latest chat models from
+      // `models.dev` alongside `@mariozechner/pi-ai` and the offline safety net.
+      const entries = primaryResult
+        ? primaryResult.fromFallback
+          ? (() => {
+              const builtIn = piAiFallbackEntries(
+                primaryProvider,
+                capabilities?.data,
+              );
+              return builtIn.length > 0 ? builtIn : null;
+            })()
+          : primaryResult.entries
+        : null;
+      const secondary: SecondaryListing[] = secondaryRaw
+        .map((item) =>
+          item.fromFallback
+            ? {
+                provider: item.provider,
+                entries: piAiFallbackEntries(item.provider, capabilities?.data),
+              }
+            : { provider: item.provider, entries: item.entries },
+        )
+        .filter((item) => item.entries.length > 0);
       if (entries) {
         primaryListed = true;
         snapshot = { entries, secondary, at: now() };
@@ -1752,7 +1929,10 @@ export function createModelCatalogue(options: {
       (entry.reasoningFallback ? ["low", "medium", "high"] : undefined);
     const created = entry.created || known?.released || 0;
     const chat =
-      entry.chat !== false && known?.tools !== false && known?.text !== false;
+      entry.chat !== false &&
+      known?.nonChat !== true &&
+      known?.tools !== false &&
+      known?.text !== false;
     const usable =
       !entry.retired &&
       chat &&

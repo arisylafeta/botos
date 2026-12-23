@@ -2454,4 +2454,357 @@ describe("multi-provider catalogue across all connected providers", () => {
     expect(revokeRes.status).toBe(200);
     expect(refreshCount).toBe(2);
   });
+
+  test("surfaces latest Dec 2026 Google Gemini models newest-first from models.dev fallback when live /v1beta/models returns 403, excluding non-chat models", async () => {
+    const modelsDevGoogle = {
+      google: {
+        models: {
+          "gemini-helium": {
+            id: "gemini-helium",
+            name: "Gemini Helium",
+            family: "gemini",
+            reasoning: true,
+            reasoning_options: [
+              {
+                type: "effort",
+                values: ["minimal", "low", "medium", "high", "xhigh"],
+              },
+            ],
+            tool_call: true,
+            release_date: "2026-12-18",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 1.5, output: 7.5 },
+          },
+          "gemini-4-neon": {
+            id: "gemini-4-neon",
+            name: "Gemini 4 Neon",
+            family: "gemini",
+            reasoning: true,
+            reasoning_options: [
+              { type: "effort", values: ["low", "medium", "high", "xhigh"] },
+            ],
+            tool_call: true,
+            release_date: "2026-11-18",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 3, output: 15 },
+          },
+          "gemini-4-hydrogen": {
+            id: "gemini-4-hydrogen",
+            name: "Gemini 4 Hydrogen",
+            family: "gemini",
+            reasoning: true,
+            reasoning_options: [
+              { type: "effort", values: ["low", "medium", "high", "xhigh"] },
+            ],
+            tool_call: true,
+            release_date: "2026-11-12",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 1.5, output: 7.5 },
+          },
+          "gemini-4-carbon": {
+            id: "gemini-4-carbon",
+            name: "Gemini 4 Carbon",
+            family: "gemini",
+            reasoning: true,
+            reasoning_options: [
+              { type: "effort", values: ["low", "medium", "high"] },
+            ],
+            tool_call: true,
+            release_date: "2026-11-10",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 4, output: 20 },
+          },
+          "gemini-4-argon": {
+            id: "gemini-4-argon",
+            name: "Gemini 4 Argon",
+            family: "gemini",
+            reasoning: true,
+            reasoning_options: [
+              { type: "effort", values: ["low", "medium", "high"] },
+            ],
+            tool_call: true,
+            release_date: "2026-10-13",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 4, output: 20 },
+          },
+          "gemini-3.8-flash": {
+            id: "gemini-3.8-flash",
+            name: "Gemini 3.8 Flash",
+            family: "gemini-flash",
+            reasoning: true,
+            reasoning_options: [
+              { type: "effort", values: ["low", "medium", "high"] },
+            ],
+            tool_call: true,
+            release_date: "2026-09-02",
+            modalities: { input: ["text", "image"], output: ["text"] },
+            cost: { input: 1.5, output: 7.5 },
+          },
+          "gemini-embedding-2": {
+            id: "gemini-embedding-2",
+            type: "embedding",
+            name: "Gemini Embedding 2",
+            tool_call: false,
+            release_date: "2026-04-22",
+            modalities: { input: ["text"], output: ["text"] },
+          },
+          "gemini-2.5-flash-image": {
+            id: "gemini-2.5-flash-image",
+            type: "image",
+            name: "Nano Banana",
+            tool_call: false,
+            release_date: "2025-10-02",
+            modalities: { input: ["text", "image"], output: ["text", "image"] },
+          },
+          "lyria-3-pro-preview": {
+            id: "lyria-3-pro-preview",
+            name: "Lyria 3 Pro Preview",
+            tool_call: false,
+            release_date: "2026-03-25",
+            modalities: { input: ["text"], output: ["text", "audio"] },
+          },
+          "gemini-3.1-flash-tts-preview": {
+            id: "gemini-3.1-flash-tts-preview",
+            type: "speech",
+            name: "Gemini 3.1 Flash TTS Preview",
+            tool_call: false,
+            release_date: "2026-04-15",
+            modalities: { input: ["text"], output: ["audio"] },
+          },
+          "gemini-3.5-live-translate-preview": {
+            id: "gemini-3.5-live-translate-preview",
+            type: "realtime",
+            name: "Gemini 3.5 Live Translate Preview",
+            tool_call: false,
+            release_date: "2026-06-09",
+            modalities: { input: ["audio"], output: ["audio", "text"] },
+          },
+          "deep-research-preview-04-2026": {
+            id: "deep-research-preview-04-2026",
+            name: "Deep Research Preview",
+            tool_call: true,
+            release_date: "2026-04-21",
+            modalities: { input: ["text"], output: ["text"] },
+          },
+        },
+      },
+    };
+
+    const google403 = new Response(
+      JSON.stringify({
+        error: {
+          code: 403,
+          status: "PERMISSION_DENIED",
+          message: "Generative Language API has not been used.",
+          details: [{ reason: "SERVICE_DISABLED" }],
+        },
+      }),
+      { status: 403, headers: { "content-type": "application/json" } },
+    );
+
+    const { fetcher } = web({
+      "https://api.openai.com/v1/models": openAIListing(["gpt-5"]),
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000":
+        google403,
+      [MODELS_DEV]: modelsDevGoogle,
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "openai", defaultModel: "gpt-5" },
+      apiKey: async () => "sk-openai-primary",
+      webOAuthToken: async (p) =>
+        p === "google" ? { accessToken: "ya29.google-403" } : null,
+      environment: {},
+      fetch: fetcher,
+      log: () => undefined,
+    });
+
+    const read = await catalogue.read();
+    const googleModels = read.models.filter((m) => m.provider === "google");
+    const googleIds = googleModels.map((m) => m.id);
+
+    // Top 6 must be the newest Dec/Nov/Oct/Sep 2026 models in exact newest-first order.
+    expect(googleIds.slice(0, 6)).toEqual([
+      "google/gemini-helium",
+      "google/gemini-4-neon",
+      "google/gemini-4-hydrogen",
+      "google/gemini-4-carbon",
+      "google/gemini-4-argon",
+      "google/gemini-3.8-flash",
+    ]);
+    expect(googleModels[0]).toMatchObject({
+      id: "google/gemini-helium",
+      label: "Gemini Helium",
+      provider: "google",
+      providerLabel: "Google Gemini",
+      vendor: "google",
+      efforts: ["minimal", "low", "medium", "high", "xhigh"],
+    });
+    expect(googleModels[1]).toMatchObject({
+      id: "google/gemini-4-neon",
+      label: "Gemini 4 Neon",
+      efforts: ["low", "medium", "high", "xhigh"],
+    });
+
+    // Non-chat models stay excluded.
+    for (const excluded of [
+      "google/gemini-embedding-2",
+      "google/gemini-2.5-flash-image",
+      "google/lyria-3-pro-preview",
+      "google/gemini-3.1-flash-tts-preview",
+      "google/gemini-3.5-live-translate-preview",
+      "google/deep-research-preview-04-2026",
+    ]) {
+      expect(googleIds).not.toContain(excluded);
+    }
+
+    expect(await catalogue.allows("google/gemini-helium")).toBe(true);
+    expect(
+      await catalogue.choose({ model: "google/gemini-helium", effort: "high" }),
+    ).toEqual({
+      model: "google/gemini-helium",
+      provider: "google",
+      label: "Gemini Helium",
+      effort: "high",
+      listed: true,
+    });
+  });
+
+  test("surfaces latest Google Gemini models newest-first even when both /v1beta/models (403) and models.dev (503) are unavailable", async () => {
+    const { fetcher } = web({
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000":
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              status: "PERMISSION_DENIED",
+              message: "API disabled",
+              details: [{ reason: "SERVICE_DISABLED" }],
+            },
+          }),
+          { status: 403, headers: { "content-type": "application/json" } },
+        ),
+      [MODELS_DEV]: new Response("offline", { status: 503 }),
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "google", defaultModel: "gemini-2.5-flash" },
+      apiKey: async () => null,
+      webOAuthToken: async (p) =>
+        p === "google" ? { accessToken: "ya29.google-offline-test" } : null,
+      environment: {},
+      fetch: fetcher,
+      log: () => undefined,
+    });
+
+    const read = await catalogue.read();
+    const ids = read.models.map((m) => m.id);
+    expect(read.choosable).toBe(true);
+    expect(ids.slice(0, 6)).toEqual([
+      "gemini-helium",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-4-carbon",
+      "gemini-4-argon",
+      "gemini-3.8-flash",
+    ]);
+    for (const excluded of [
+      "gemini-embedding-2",
+      "gemini-2.5-flash-image",
+      "lyria-3-pro-preview",
+      "gemini-3.1-flash-tts-preview",
+    ]) {
+      expect(ids).not.toContain(excluded);
+    }
+  });
+
+  test("selecting google/gemini-helium and google/gemini-4-neon runs end-to-end through buildAgents", async () => {
+    const requestedUrls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      requestedUrls.push(String(input));
+      const sse = `data: ${JSON.stringify({
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [{ text: "hello from next-gen" }],
+            },
+            finishReason: "STOP",
+          },
+        ],
+      })}\n\n`;
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const bot: RegisteredAgent = {
+        id: "bot-gemini-next",
+        name: "GeminiNextBot",
+        type: "built_in",
+        systemPrompt: "Be concise.",
+      };
+      for (const picked of [
+        { model: "google/gemini-helium", expectedId: "gemini-helium" },
+        { model: "google/gemini-4-neon", expectedId: "gemini-4-neon" },
+      ]) {
+        requestedUrls.length = 0;
+        const agents = await buildAgents(
+          [bot],
+          { provider: "openai", defaultModel: "gpt-4.1" },
+          "sk-openai-primary",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          async () => ({
+            model: picked.model,
+            provider: "google",
+            effort: "high",
+            listed: true,
+          }),
+          undefined,
+          undefined,
+          undefined,
+          async (p) =>
+            p === "google" ? { accessToken: "ya29.next-gen-oauth" } : null,
+          async () => null,
+        );
+        const events = await lastValueFrom(
+          agents["bot-gemini-next"]!.run({
+            threadId: `t-${picked.expectedId}`,
+            runId: `r-${picked.expectedId}`,
+            messages: [{ id: "m-1", role: "user", content: "hi" }],
+            tools: [],
+            context: [],
+            state: {},
+            forwardedProps: {},
+          }).pipe(toArray()),
+        );
+        expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
+          true,
+        );
+        expect(requestedUrls[0]).toContain(
+          `/models/${picked.expectedId}:streamGenerateContent?alt=sse`,
+        );
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

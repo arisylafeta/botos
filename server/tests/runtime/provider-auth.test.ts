@@ -11,6 +11,7 @@ import {
   createGoogleOAuthStreamFn,
   defaultPiModelFor,
   normalizePiProvider,
+  omitDisabledThinking,
   PiAgUiAgent,
   PiProviderAuthError,
   parseProviderAndModel,
@@ -973,5 +974,176 @@ describe("Pi provider & OAuth credential resolution", () => {
     );
     expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
     expect(seenReasoning).toBe("xhigh");
+  });
+
+  test("synthesizes runnable Pi google-generative-ai descriptors for new Google models absent from pi-ai's static catalog", async () => {
+    for (const modelId of [
+      "gemini-helium",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-4-carbon",
+      "gemini-4-argon",
+      "gemini-3.8-flash",
+    ]) {
+      const model = resolvePiModel("google", modelId);
+      expect(model).toMatchObject({
+        id: modelId,
+        api: "google-generative-ai",
+        provider: "google",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        reasoning: true,
+        input: ["text", "image"],
+      });
+      expect(model.contextWindow).toBeGreaterThanOrEqual(1_000_000);
+      expect(model.maxTokens).toBeGreaterThanOrEqual(32_768);
+    }
+
+    // Legacy custom Google model IDs without "thinking" remain non-reasoning.
+    expect(resolvePiModel("google", "gemini-2.0-flash-custom").reasoning).toBe(
+      false,
+    );
+
+    // Works seamlessly via both Google API key and Google OAuth auth paths.
+    const viaKey = await resolvePiProviderAuth({
+      model: "google/gemini-helium",
+      env: { GOOGLE_API_KEY: "AIza-helium-key" },
+    });
+    expect(viaKey.provider).toBe("google");
+    expect(viaKey.modelId).toBe("gemini-helium");
+    expect(viaKey.model.api).toBe("google-generative-ai");
+    expect(viaKey.model.reasoning).toBe(true);
+    expect(viaKey.apiKey).toBe("AIza-helium-key");
+
+    const viaOAuth = await resolvePiProviderAuth({
+      model: "google/gemini-4-neon",
+      env: {},
+      resolveWebOAuthToken: async (p) =>
+        p === "google"
+          ? { accessToken: "ya29.neon-oauth", quotaProject: "proj-neon" }
+          : null,
+    });
+    expect(viaOAuth.provider).toBe("google");
+    expect(viaOAuth.modelId).toBe("gemini-4-neon");
+    expect(viaOAuth.model.api).toBe("google-generative-ai");
+    expect(viaOAuth.model.reasoning).toBe(true);
+    expect(viaOAuth.model.headers?.Authorization).toBe(
+      "Bearer ya29.neon-oauth",
+    );
+    expect(viaOAuth.model.headers?.["x-goog-user-project"]).toBe("proj-neon");
+
+    // omitDisabledThinking strips pi-ai's fallback thinkingBudget: 0 on next-gen Google models.
+    const heliumModel = resolvePiModel("google", "gemini-helium");
+    const patched = omitDisabledThinking(
+      {
+        model: "gemini-helium",
+        contents: [],
+        config: {
+          maxOutputTokens: 4096,
+          thinkingConfig: { thinkingBudget: 0 },
+        },
+      },
+      heliumModel,
+    ) as { config?: Record<string, unknown> };
+    expect(patched?.config).toEqual({ maxOutputTokens: 4096 });
+
+    // Legacy Gemini 2.5 keeps thinkingBudget: 0 intact.
+    const flash25 = resolvePiModel("google", "gemini-2.5-flash");
+    expect(
+      omitDisabledThinking(
+        {
+          model: "gemini-2.5-flash",
+          contents: [],
+          config: { thinkingConfig: { thinkingBudget: 0 } },
+        },
+        flash25,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("streamGoogleOAuth uses thinkingLevel and omits disabled thinkingBudget: 0 for gemini-helium and gemini-4-neon", async () => {
+    const originalFetch = globalThis.fetch;
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body ?? "{}")));
+      return new Response(
+        `data: ${JSON.stringify({
+          candidates: [
+            {
+              content: { role: "model", parts: [{ text: "ok" }] },
+              finishReason: "STOP",
+            },
+          ],
+        })}\n\n`,
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const context: Context = {
+      systemPrompt: "Sys",
+      messages: [
+        { role: "user", content: "hello", timestamp: 1 },
+        {
+          role: "toolResult",
+          toolCallId: "tc-next",
+          toolName: "snap",
+          isError: false,
+          timestamp: 2,
+          content: [
+            { type: "text", text: "ok" },
+            { type: "image", data: "aGVsbG8=", mimeType: "image/png" },
+          ],
+        },
+      ],
+    };
+
+    try {
+      const helium = {
+        ...resolvePiModel("google", "gemini-helium"),
+        headers: { Authorization: "Bearer ya29.test" },
+      } as Model<"google-generative-ai">;
+      const neon = {
+        ...resolvePiModel("google", "gemini-4-neon"),
+        headers: { Authorization: "Bearer ya29.test" },
+      } as Model<"google-generative-ai">;
+
+      // Reasoning off -> no thinkingBudget: 0 sent.
+      await streamGoogleOAuth(helium, context).result();
+      expect(
+        (bodies[0]?.generationConfig as Record<string, unknown> | undefined)
+          ?.thinkingConfig,
+      ).toBeUndefined();
+      // Next-gen Gemini embeds tool-result images directly in functionResponse.parts.
+      const contents = bodies[0]?.contents as Array<{
+        parts: Array<{ functionResponse?: { parts?: unknown[] } }>;
+      }>;
+      expect(
+        contents.some((c) =>
+          c.parts.some((p) => (p.functionResponse?.parts?.length ?? 0) > 0),
+        ),
+      ).toBe(true);
+
+      // Reasoning on -> thinkingLevel used instead of thinkingBudget.
+      await streamGoogleOAuth(helium, context, {
+        reasoning: "minimal",
+      }).result();
+      expect(
+        (bodies[1]?.generationConfig as Record<string, unknown> | undefined)
+          ?.thinkingConfig,
+      ).toEqual({ includeThoughts: true, thinkingLevel: "MINIMAL" });
+
+      await streamGoogleOAuth(neon, context, { reasoning: "minimal" }).result();
+      expect(
+        (bodies[2]?.generationConfig as Record<string, unknown> | undefined)
+          ?.thinkingConfig,
+      ).toEqual({ includeThoughts: true, thinkingLevel: "LOW" });
+
+      await streamGoogleOAuth(neon, context, { reasoning: "high" }).result();
+      expect(
+        (bodies[3]?.generationConfig as Record<string, unknown> | undefined)
+          ?.thinkingConfig,
+      ).toEqual({ includeThoughts: true, thinkingLevel: "HIGH" });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

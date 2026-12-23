@@ -77,25 +77,59 @@ export interface ResolvedPiRuntimeConfig {
   webOAuthProvider?: WebOAuthRuntimeProviderId;
 }
 
+function isGeminiNextGenModel(modelId: string): boolean {
+  return /^gemini-(?:[4-9]\b|helium\b|(?:pro|flash(?:-lite)?)-latest\b)/i.test(
+    modelId,
+  );
+}
+
 /**
  * Newer Anthropic models (e.g. claude-sonnet-5-5) reject `thinking: { type: "disabled" }` with
- * HTTP 400. Omitting `thinking` when off lets the API use the model's native default. Shaped as a
- * pi-ai `onPayload` hook, shared by the agent loop and one-shot calls.
+ * HTTP 400, and newer Google Gemini models (Gemini 4 / Helium / `*-latest`) reject pi-ai's
+ * fallback `thinkingConfig: { thinkingBudget: 0 }` when thinking is off. Omitting the disabled
+ * thinking field lets each API use the model's native default. Shaped as a pi-ai `onPayload`
+ * hook, shared by the agent loop and one-shot calls.
  */
 export function omitDisabledThinking(
   payload: unknown,
   model: Model<Api>,
 ): unknown {
+  if (!payload || typeof payload !== "object") {
+    return undefined;
+  }
   if (
     model.api === "anthropic-messages" &&
-    payload &&
-    typeof payload === "object" &&
     "thinking" in payload &&
     (payload as { thinking?: { type?: string } }).thinking?.type === "disabled"
   ) {
     const next = { ...(payload as Record<string, unknown>) };
     delete next.thinking;
     return next;
+  }
+  if (
+    model.api === "google-generative-ai" &&
+    isGeminiNextGenModel(model.id) &&
+    "config" in payload
+  ) {
+    const config = (payload as { config?: unknown }).config;
+    if (config && typeof config === "object" && "thinkingConfig" in config) {
+      const thinkingConfig = (
+        config as {
+          thinkingConfig?: {
+            thinkingBudget?: unknown;
+            includeThoughts?: unknown;
+          };
+        }
+      ).thinkingConfig;
+      if (
+        thinkingConfig?.thinkingBudget === 0 &&
+        thinkingConfig.includeThoughts !== true
+      ) {
+        const nextConfig = { ...(config as Record<string, unknown>) };
+        delete nextConfig.thinkingConfig;
+        return { ...(payload as Record<string, unknown>), config: nextConfig };
+      }
+    }
   }
   return undefined;
 }
@@ -353,17 +387,35 @@ function buildCustomModel(
   }
 
   if (provider === "google") {
+    const template = (() => {
+      try {
+        const models = getModels("google") as Model<Api>[];
+        return (
+          models.find((m) => m.api === "google-generative-ai" && m.reasoning) ??
+          models[0]
+        );
+      } catch {
+        return undefined;
+      }
+    })();
+    const isLegacyNonReasoning =
+      /^gemini-(?:1\.|2\.0)\b|^gemma-[123]\b/i.test(modelId) &&
+      !/thinking/i.test(modelId);
     return {
       id: modelId,
       name: modelId,
       api: "google-generative-ai",
       provider: "google",
-      baseUrl: baseUrl ?? "https://generativelanguage.googleapis.com/v1beta",
-      reasoning: modelId.includes("2.5") || modelId.includes("thinking"),
+      baseUrl:
+        baseUrl?.trim().replace(/\/+$/, "") ||
+        template?.baseUrl ||
+        "https://generativelanguage.googleapis.com/v1beta",
+      ...(template?.headers ? { headers: { ...template.headers } } : {}),
+      reasoning: !isLegacyNonReasoning,
       input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      contextWindow: 1_000_000,
-      maxTokens: 65_536,
+      contextWindow: template?.contextWindow ?? 1_048_576,
+      maxTokens: template?.maxTokens ?? 65_536,
     };
   }
 
