@@ -168,6 +168,7 @@ const KEY_NAME: Record<PiProviderId, string> = {
   openrouter: "OPENROUTER_API_KEY",
   opencode: "OPENCODE_API_KEY",
   "opencode-go": "OPENCODE_GO_API_KEY",
+  xai: "XAI_API_KEY",
   ollama: "OLLAMA_BASE_URL",
 };
 const PROVIDER_NAME: Record<PiProviderId, string> = {
@@ -179,6 +180,7 @@ const PROVIDER_NAME: Record<PiProviderId, string> = {
   openrouter: "OpenRouter",
   opencode: "OpenCode",
   "opencode-go": "OpenCode Go",
+  xai: "xAI",
   ollama: "Ollama",
 };
 const BROKER = {

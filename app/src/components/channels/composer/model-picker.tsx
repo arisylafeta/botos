@@ -7,16 +7,20 @@ import {
   IconCube,
   IconSearch,
 } from "@tabler/icons-react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { Shimmer } from "@/components/liquid";
+import { ProviderLogo } from "@/components/settings/provider-logo";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
+  ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
+  ComboboxGroup,
   ComboboxInput,
   ComboboxItem,
+  ComboboxLabel,
   ComboboxList,
 } from "@/components/ui/combobox";
 import { InputGroupAddon } from "@/components/ui/input-group";
@@ -198,6 +202,78 @@ function ModelPickerPlaceholder({ className }: { className?: string }) {
   );
 }
 
+const PROVIDER_FALLBACK_LABELS: Readonly<Record<string, string>> = {
+  anthropic: "Anthropic",
+  google: "Google Gemini",
+  openai: "OpenAI",
+  "openai-codex": "ChatGPT",
+  openrouter: "OpenRouter",
+  "github-copilot": "GitHub Copilot",
+  opencode: "OpenCode",
+  "opencode-go": "OpenCode Go",
+  xai: "xAI",
+  ollama: "Ollama",
+};
+
+const PROVIDER_DOMAINS: Readonly<Record<string, string>> = {
+  openrouter: "openrouter.ai",
+  "github-copilot": "github.com",
+  opencode: "opencode.ai",
+  "opencode-go": "opencode.ai",
+  ollama: "ollama.com",
+};
+
+type ProviderModelGroup = {
+  value: string;
+  providerId: string;
+  label: string;
+  domain?: string;
+  items: ModelOption[];
+};
+
+/**
+ * Groups models by canonical provider with the active/default provider's section first,
+ * followed by every other connected provider in the order supplied by the server.
+ */
+function groupModelsByProvider(
+  catalogue: ModelCatalogue,
+): ProviderModelGroup[] {
+  const defaultOption = catalogue.models.find(
+    (model) => model.id === catalogue.default,
+  );
+  const primaryProviderId = defaultOption?.provider ?? catalogue.provider;
+  const byProvider = new Map<string, ProviderModelGroup>();
+
+  for (const model of catalogue.models) {
+    const providerId = model.provider ?? catalogue.provider;
+    const existing = byProvider.get(providerId);
+    if (existing) {
+      existing.items.push(model);
+      continue;
+    }
+    const label =
+      model.providerLabel ?? PROVIDER_FALLBACK_LABELS[providerId] ?? providerId;
+    const domain = PROVIDER_DOMAINS[providerId];
+    byProvider.set(providerId, {
+      value: providerId,
+      providerId,
+      label,
+      ...(domain ? { domain } : {}),
+      items: [model],
+    });
+  }
+
+  const ordered: ProviderModelGroup[] = [];
+  const primaryGroup = byProvider.get(primaryProviderId);
+  if (primaryGroup) {
+    ordered.push(primaryGroup);
+  }
+  for (const [key, group] of byProvider) {
+    if (key !== primaryProviderId) ordered.push(group);
+  }
+  return ordered;
+}
+
 function ModelPill({
   catalogue,
   selected,
@@ -215,15 +291,19 @@ function ModelPill({
   const trigger = useRef<HTMLButtonElement>(null);
   /** A model was just picked: the close it asks for puts focus in the message box. */
   const picked = useRef(false);
+  const groups = useMemo(() => groupModelsByProvider(catalogue), [catalogue]);
 
   return (
     <Combobox<ModelOption>
       disabled={disabled}
       filter={(model, typed) =>
-        contains(model.label, typed) || contains(model.id, typed)
+        contains(model.label, typed) ||
+        contains(model.id, typed) ||
+        (model.providerLabel ? contains(model.providerLabel, typed) : false) ||
+        (model.provider ? contains(model.provider, typed) : false)
       }
       isItemEqualToValue={(a, b) => a.id === b.id}
-      items={catalogue.models}
+      items={groups}
       itemToStringLabel={(model) => model.label}
       onValueChange={(model) => {
         if (!model) return;
@@ -278,14 +358,40 @@ function ModelPill({
         <ComboboxEmpty>No models match.</ComboboxEmpty>
         <ComboboxList
           aria-label="Models"
-          className="max-h-[min(20rem,calc(var(--available-height)-3.5rem))]"
+          className="max-h-[min(22rem,calc(var(--available-height)-3.5rem))]"
         >
-          {(model: ModelOption) => (
-            <ComboboxItem key={model.id} value={model}>
-              <ModelMark model={model} />
-              <span className="min-w-0 truncate">{model.label}</span>
-              {model.id === catalogue.default ? <DefaultTag /> : null}
-            </ComboboxItem>
+          {(group: ProviderModelGroup, index: number) => (
+            <ComboboxGroup
+              className={index > 0 ? "mt-1.5" : undefined}
+              data-provider-section={group.providerId}
+              items={group.items}
+              key={group.value}
+            >
+              <ComboboxLabel
+                className={cn(
+                  "flex items-center gap-1.5 px-2 pb-1 font-medium text-[11px] text-muted-foreground",
+                  index > 0 ? "pt-1.5" : "pt-1",
+                )}
+              >
+                <ProviderLogo
+                  className="size-3.5"
+                  domain={group.domain}
+                  name={group.label}
+                  providerId={group.providerId}
+                  size="sm"
+                />
+                <span className="truncate">{group.label}</span>
+              </ComboboxLabel>
+              <ComboboxCollection>
+                {(model: ModelOption) => (
+                  <ComboboxItem key={model.id} value={model}>
+                    <ModelMark model={model} />
+                    <span className="min-w-0 truncate">{model.label}</span>
+                    {model.id === catalogue.default ? <DefaultTag /> : null}
+                  </ComboboxItem>
+                )}
+              </ComboboxCollection>
+            </ComboboxGroup>
           )}
         </ComboboxList>
       </ComboboxContent>

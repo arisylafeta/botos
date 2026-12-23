@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { EventType, type RunAgentInput } from "@ag-ui/client";
 import type { MiddlewareHandler } from "hono";
+import { lastValueFrom, toArray } from "rxjs";
+import {
+  buildAgents,
+  type RegisteredAgent,
+  resolveModelForRun,
+} from "../src/agent-builder";
 import { planModelForEnvironment } from "../src/agents/plan-model";
 import type { AppVariables } from "../src/auth/guards";
 import {
@@ -246,6 +253,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "gpt-6.1-terra")).toEqual({
       id: "gpt-6.1-terra",
       label: "GPT-6.1 Terra",
+      provider: "openai",
+      providerLabel: "OpenAI",
       vendor: "openai",
       efforts: ["none", "low", "medium", "high", "xhigh", "max"],
     });
@@ -260,6 +269,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "gpt-4o")).toEqual({
       id: "gpt-4o",
       label: "GPT-4o",
+      provider: "openai",
+      providerLabel: "OpenAI",
       vendor: "openai",
     });
     // Past its shutdown date in OpenAI's own listing would drop it; image, audio and codex never chat.
@@ -288,6 +299,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "claude-sonnet-5-5")).toEqual({
       id: "claude-sonnet-5-5",
       label: "Claude Sonnet 5.5",
+      provider: "anthropic",
+      providerLabel: "Anthropic",
       vendor: "anthropic",
       efforts: ["low", "medium", "high", "xhigh", "max"],
     });
@@ -301,6 +314,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "claude-haiku-4-5-20251001")).toEqual({
       id: "claude-haiku-4-5-20251001",
       label: "Claude Haiku 4.5",
+      provider: "anthropic",
+      providerLabel: "Anthropic",
       vendor: "anthropic",
     });
     const asked = calls.find((call) => call.url.includes("anthropic.com"));
@@ -326,6 +341,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "gemini-3.8-flash")).toEqual({
       id: "gemini-3.8-flash",
       label: "Gemini 3.8 Flash",
+      provider: "google",
+      providerLabel: "Google Gemini",
       vendor: "google",
       efforts: ["low", "medium", "high"],
     });
@@ -369,6 +386,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "grok-4.7")).toEqual({
       id: "grok-4.7",
       label: "Grok 4.7",
+      provider: "xai",
+      providerLabel: "xAI",
       vendor: "xai",
       efforts: ["low", "medium", "high", "xhigh"],
       defaultEffort: "high",
@@ -667,6 +686,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(read.models[0]).toEqual({
       id: "gpt-7-nova",
       label: "GPT-7 Nova",
+      provider: "openai",
+      providerLabel: "OpenAI",
       vendor: "openai",
     });
     // With no price it cannot be placed in the line, so the default stays where the data puts it.
@@ -695,6 +716,8 @@ describe("the default and the thinking levels, from the providers' own data", ()
     expect(efforts(read, "gpt-6.1-terra")).toEqual({
       id: "gpt-6.1-terra",
       label: "GPT-6.1 Terra",
+      provider: "openai",
+      providerLabel: "OpenAI",
       vendor: "openai",
     });
   });
@@ -1074,9 +1097,27 @@ describe("the catalogue a deployment offers", () => {
       default: "gpt-5.5",
       choosable: true,
       models: [
-        { id: "gpt-6-sol", label: "GPT-6 Sol", vendor: "openai" },
-        { id: "gpt-5.5", label: "GPT-5.5", vendor: "openai" },
-        { id: "gpt-4o", label: "GPT-4o", vendor: "openai" },
+        {
+          id: "gpt-6-sol",
+          label: "GPT-6 Sol",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+        {
+          id: "gpt-5.5",
+          label: "GPT-5.5",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+        {
+          id: "gpt-4o",
+          label: "GPT-4o",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
       ],
     });
     expect(calls[0]?.url).toBe("https://api.openai.com/v1/models");
@@ -1145,15 +1186,25 @@ describe("the catalogue a deployment offers", () => {
     });
 
     expect((await catalogue.read()).models).toEqual([
-      { id: "claude-opus-5-5", label: "Claude Opus 5.5", vendor: "anthropic" },
+      {
+        id: "claude-opus-5-5",
+        label: "Claude Opus 5.5",
+        provider: "anthropic",
+        providerLabel: "Anthropic",
+        vendor: "anthropic",
+      },
       {
         id: "claude-sonnet-5-5",
         label: "Claude Sonnet 5.5",
+        provider: "anthropic",
+        providerLabel: "Anthropic",
         vendor: "anthropic",
       },
       {
         id: "claude-haiku-5-5",
         label: "Claude Haiku 5.5",
+        provider: "anthropic",
+        providerLabel: "Anthropic",
         vendor: "anthropic",
       },
     ]);
@@ -1299,7 +1350,15 @@ describe("the catalogue a deployment offers", () => {
       exposure: "all",
       default: "gpt-5.5",
       choosable: false,
-      models: [{ id: "gpt-5.5", label: "GPT-5.5", vendor: "openai" }],
+      models: [
+        {
+          id: "gpt-5.5",
+          label: "GPT-5.5",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+      ],
     });
     expect(logged.join("\n")).toContain("model-list-unreadable");
     // Never the key.
@@ -1479,9 +1538,27 @@ describe("the catalogue a deployment offers", () => {
       default: "gpt-5.5",
       listed: true,
       models: [
-        { id: "gpt-6-sol", label: "GPT-6 Sol", vendor: "openai" },
-        { id: "gpt-5.5", label: "GPT-5.5", vendor: "openai" },
-        { id: "gpt-4o", label: "GPT-4o", vendor: "openai" },
+        {
+          id: "gpt-6-sol",
+          label: "GPT-6 Sol",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+        {
+          id: "gpt-5.5",
+          label: "GPT-5.5",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+        {
+          id: "gpt-4o",
+          label: "GPT-4o",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
       ],
     });
   });
@@ -1502,7 +1579,15 @@ describe("the catalogue a deployment offers", () => {
       exposure: "all",
       default: "gpt-5.5",
       listed: false,
-      models: [{ id: "gpt-5.5", label: "GPT-5.5", vendor: "openai" }],
+      models: [
+        {
+          id: "gpt-5.5",
+          label: "GPT-5.5",
+          provider: "openai",
+          providerLabel: "OpenAI",
+          vendor: "openai",
+        },
+      ],
     });
   });
 });
@@ -1540,5 +1625,286 @@ describe("GET /api/models/available", () => {
       "/available",
     );
     expect(response.status).toBe(403);
+  });
+});
+
+describe("multi-provider catalogue across all connected providers", () => {
+  test("lists models from Anthropic, Google OAuth, OpenAI, and OpenCode with canonical provider metadata and qualified secondary IDs", async () => {
+    const { fetcher } = web({
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000": {
+        models: [
+          {
+            name: "models/gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-2.5-flash",
+            displayName: "Gemini 2.5 Flash",
+            supportedGenerationMethods: ["generateContent"],
+          },
+        ],
+      },
+      "https://api.anthropic.com/v1/models?limit=1000": {
+        data: [
+          {
+            id: "claude-sonnet-4-5",
+            display_name: "Claude Sonnet 4.5",
+            created_at: "2026-09-01T00:00:00Z",
+            capabilities: {
+              effort: {
+                low: { supported: true },
+                medium: { supported: true },
+                high: { supported: true },
+              },
+            },
+          },
+          {
+            id: "claude-opus-4-5",
+            display_name: "Claude Opus 4.5",
+            created_at: "2026-08-15T00:00:00Z",
+          },
+        ],
+      },
+      "https://api.openai.com/v1/models": openAIListing(["gpt-5", "gpt-4.1"]),
+      "https://opencode.ai/zen/v1/models": openAIListing([
+        "claude-sonnet-4-5",
+        "big-pickle",
+      ]),
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "google", defaultModel: "gemini-2.5-flash" },
+      apiKey: async () => null,
+      webOAuthToken: async (p) =>
+        p === "google"
+          ? { accessToken: "ya29.google-oauth", quotaProject: "gcp-1" }
+          : null,
+      listVaultCredentials: async () => [
+        {
+          id: "cred-anthropic",
+          kind: "model",
+          provider: "anthropic",
+          keyId: "anthropic-api-key",
+          metadata: {},
+          revokedAt: null,
+        },
+      ],
+      providerApiKey: async (p) =>
+        p === "anthropic" ? "sk-ant-api03-vault" : null,
+      environment: {
+        OPENAI_API_KEY: "sk-openai-env",
+        OPENCODE_API_KEY: "oc-env-key",
+      },
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: () => undefined,
+    });
+
+    const read = await catalogue.read();
+    expect(read.choosable).toBe(true);
+    expect(read.provider).toBe("google");
+
+    // Primary provider models come first (unqualified), followed by Anthropic, OpenAI, and OpenCode.
+    const providersInOrder = Array.from(
+      new Set(read.models.map((m) => m.provider)),
+    );
+    expect(providersInOrder).toEqual([
+      "google",
+      "anthropic",
+      "openai",
+      "opencode",
+    ]);
+
+    expect(
+      read.models.find((m) => m.id === "anthropic/claude-sonnet-4-5"),
+    ).toEqual({
+      id: "anthropic/claude-sonnet-4-5",
+      label: "Claude Sonnet 4.5",
+      provider: "anthropic",
+      providerLabel: "Anthropic",
+      vendor: "anthropic",
+      efforts: ["low", "medium", "high"],
+    });
+    expect(read.models.find((m) => m.id === "openai/gpt-5")).toMatchObject({
+      id: "openai/gpt-5",
+      label: "GPT-5",
+      provider: "openai",
+      providerLabel: "OpenAI",
+      vendor: "openai",
+    });
+    expect(
+      read.models.find((m) => m.id === "opencode/claude-sonnet-4-5"),
+    ).toMatchObject({
+      id: "opencode/claude-sonnet-4-5",
+      provider: "opencode",
+      providerLabel: "OpenCode",
+    });
+
+    // Selecting a non-default provider's model resolves with its canonical provider & qualified ID.
+    expect(await catalogue.allows("anthropic/claude-sonnet-4-5")).toBe(true);
+    expect(
+      await catalogue.choose({
+        model: "anthropic/claude-sonnet-4-5",
+        effort: "high",
+      }),
+    ).toEqual({
+      model: "anthropic/claude-sonnet-4-5",
+      provider: "anthropic",
+      label: "Claude Sonnet 4.5",
+      effort: "high",
+      listed: true,
+    });
+  });
+
+  test("falls back cleanly to pi-ai's built-in catalog when a secondary provider's live listing fails without blocking other providers", async () => {
+    const { fetcher } = web({
+      "https://api.openai.com/v1/models": openAIListing(["gpt-5", "gpt-4.1"]),
+      "https://api.anthropic.com/v1/models?limit=1000": new Response(
+        "upstream error",
+        { status: 503 },
+      ),
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000":
+        new Response("unauthorized", { status: 401 }),
+    });
+
+    const catalogue = createModelCatalogue({
+      model: { provider: "openai", defaultModel: "gpt-5" },
+      apiKey: async () => "sk-openai-primary",
+      webOAuthToken: async (p) =>
+        p === "google" ? { accessToken: "ya29.google-oauth" } : null,
+      environment: {
+        CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-claude-env",
+      },
+      fetch: fetcher,
+      capabilitiesUrl: null,
+      log: () => undefined,
+    });
+
+    const read = await catalogue.read();
+    const anthropicModels = read.models.filter(
+      (m) => m.provider === "anthropic",
+    );
+    const googleModels = read.models.filter((m) => m.provider === "google");
+    const openaiModels = read.models.filter((m) => m.provider === "openai");
+
+    expect(openaiModels.length).toBeGreaterThan(0);
+    expect(anthropicModels.length).toBeGreaterThan(0);
+    expect(googleModels.length).toBeGreaterThan(0);
+    expect(anthropicModels.every((m) => m.id.startsWith("anthropic/"))).toBe(
+      true,
+    );
+    expect(googleModels.every((m) => m.id.startsWith("google/"))).toBe(true);
+    expect(anthropicModels[0]?.providerLabel).toBe("Anthropic");
+    expect(googleModels[0]?.providerLabel).toBe("Google Gemini");
+  });
+
+  test("selecting a non-default provider model routes through resolveModelForRun and buildAgents with that provider's own credential", async () => {
+    const resolved = resolveModelForRun(
+      { provider: "openai", defaultModel: "gpt-4.1" },
+      { model: "anthropic/claude-sonnet-4-5", provider: "anthropic" },
+    );
+    expect(resolved.provider).toBe("anthropic");
+    expect(resolved.defaultModel).toBe("claude-sonnet-4-5");
+
+    const parsedOverride = resolveModelForRun(
+      { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
+      { model: "google/gemini-2.5-pro" },
+      {},
+    );
+    expect(parsedOverride.provider).toBe("google");
+    expect(parsedOverride.defaultModel).toBe("gemini-2.5-pro");
+
+    // End-to-end buildAgents run: default provider is openai, picked model is google/gemini-2.5-flash (Web OAuth)
+    const recorded: Array<{ url: string; headers: Record<string, string> }> =
+      [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      const headers: Record<string, string> = {};
+      new Headers(init?.headers).forEach((v, k) => {
+        headers[k.toLowerCase()] = v;
+      });
+      recorded.push({ url, headers });
+      const sse = `data: ${JSON.stringify({
+        candidates: [
+          {
+            content: { role: "model", parts: [{ text: "hello from gemini" }] },
+            finishReason: "STOP",
+          },
+        ],
+      })}\n\n`;
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }) as unknown as typeof fetch;
+
+    try {
+      const bot: RegisteredAgent = {
+        id: "bot-cross",
+        name: "CrossBot",
+        type: "built_in",
+        systemPrompt: "Be concise.",
+      };
+      const agents = await buildAgents(
+        [bot],
+        { provider: "openai", defaultModel: "gpt-4.1" },
+        "sk-openai-must-not-leak",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        async () => ({
+          model: "google/gemini-2.5-flash",
+          provider: "google",
+          label: "Gemini 2.5 Flash",
+          listed: true,
+        }),
+        undefined,
+        undefined,
+        undefined,
+        async (p) =>
+          p === "google" ? { accessToken: "ya29.cross-provider-oauth" } : null,
+        async () => null,
+      );
+      const runInput: RunAgentInput = {
+        threadId: "t-cross",
+        runId: "r-cross",
+        messages: [{ id: "m-1", role: "user", content: "hi" }],
+        tools: [],
+        context: [],
+        state: {},
+        forwardedProps: {},
+      };
+      const events = await lastValueFrom(
+        agents["bot-cross"]!.run(runInput).pipe(toArray()),
+      );
+      expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
+      expect(recorded[0]?.url).toContain("generativelanguage.googleapis.com");
+      expect(recorded[0]?.headers.authorization).toBe(
+        "Bearer ya29.cross-provider-oauth",
+      );
+      expect(JSON.stringify(recorded[0]?.headers)).not.toContain(
+        "sk-openai-must-not-leak",
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

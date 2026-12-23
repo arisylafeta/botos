@@ -935,6 +935,13 @@ export function createApp(
         store: coworker.mediaSettings,
         credentialService,
         auditStore,
+        ...(coworker.models
+          ? {
+              onProviderKeyChanged: () => {
+                void coworker.models?.refresh();
+              },
+            }
+          : {}),
       }),
     );
   }

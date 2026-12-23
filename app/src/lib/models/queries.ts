@@ -15,6 +15,10 @@ import { organizationId } from "@/lib/api/request";
 export type ModelOption = {
   id: string;
   label: string;
+  /** Canonical provider ID serving this model (e.g. `anthropic`, `google`, `openai`, `openrouter`, `opencode`). */
+  provider?: string;
+  /** Human-readable provider section label (e.g. `Anthropic`, `Google Gemini`, `OpenAI`). */
+  providerLabel?: string;
   /** Who makes it, as a brand id for its mark. Absent for a gateway alias that names no vendor. */
   vendor?: string;
   /**
@@ -48,12 +52,12 @@ export type ModelExposure = "all" | "allowed";
 
 export type ModelCatalogue = {
   /** The allowlist's `provider/model` prefix. Not who serves the models; that is `source`. */
-  provider: "openai" | "anthropic";
+  provider: string;
   source: ModelSource;
   exposure: ModelExposure;
   /** What a run uses when nobody picked anything. Always one of `models`. */
   default: string;
-  /** Newest first. */
+  /** Newest first, grouped with the default provider first followed by all other connected providers. */
   models: ModelOption[];
   /** Whether there is anything to pick. False hides the picker. */
   choosable: boolean;
@@ -64,7 +68,7 @@ export type ModelCatalogue = {
  * picks the allowlist from. `listed` is false when the listing could not be read.
  */
 export type AvailableModels = {
-  provider: "openai" | "anthropic";
+  provider: string;
   source: ModelSource;
   exposure: ModelExposure;
   default: string;

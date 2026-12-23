@@ -420,11 +420,18 @@ export function AllowedModelsDialog({
 
   const listed: { name: string; label: string; model?: ModelOption }[] = (
     available.data?.models ?? []
-  ).map((model) => ({
-    name: `${available.data?.provider}/${model.id}`,
-    label: model.label,
-    model,
-  }));
+  ).map((model) => {
+    const modelProvider = model.provider ?? available.data?.provider;
+    const qualified =
+      modelProvider && !model.id.startsWith(`${modelProvider}/`)
+        ? `${modelProvider}/${model.id}`
+        : model.id;
+    return {
+      name: qualified,
+      label: model.label,
+      model,
+    };
+  });
   const listedNames = new Set(listed.map((model) => model.name));
   // The default as the list says it today: the operator's model, or the middle of the line.
   const defaultName = available.data

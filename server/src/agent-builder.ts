@@ -78,6 +78,7 @@ import {
   defaultPiModelFor,
   normalizePiProvider,
   type PiProviderId,
+  parseProviderAndModel,
   type ResolveWebOAuthTokenFn,
 } from "./runtime/provider-auth";
 import { inlineToolImages } from "./tool-images";
@@ -194,6 +195,73 @@ export type TurnToolsForRun = (
 export type HoldsTools = (input: AgentRunInput) => boolean;
 
 export type PickedModel = (input: AgentRunInput) => Promise<RunChoice | null>;
+
+export type ResolveProviderApiKey = (
+  provider: PiProviderId,
+) => Promise<string | null>;
+
+/**
+ * Resolves the effective `RuntimeModel` for a turn given a picked model or `modelOverride`.
+ * Supports provider-qualified model IDs (e.g. `anthropic/claude-sonnet-4-5`, `google/gemini-2.5-pro`,
+ * `openai/gpt-5`, `openrouter/anthropic/claude-sonnet-4.5`) so choosing a model from any connected
+ * provider cleanly switches `provider` and strips the leading `<provider>/` prefix before handing
+ * off to `PiAgUiAgent` → `resolvePiProviderAuth`.
+ */
+export function resolveModelForRun(
+  baseModel: RuntimeModel,
+  override: {
+    model: string;
+    provider?: PiProviderId;
+    effort?: string;
+    label?: string;
+  },
+  environment: Record<string, string | undefined> = process.env,
+): RuntimeModel {
+  const trimmed = override.model.trim();
+  if (override.provider) {
+    const prefix = `${override.provider}/`;
+    const bareModel = trimmed.startsWith(prefix)
+      ? trimmed.slice(prefix.length)
+      : trimmed;
+    return {
+      ...baseModel,
+      provider: override.provider,
+      defaultModel: bareModel || trimmed,
+      ...(override.provider !== baseModel.provider ? { plan: undefined } : {}),
+      ...(override.effort ? { effort: override.effort } : {}),
+      ...(override.label ? { label: override.label } : {}),
+    };
+  }
+
+  const parsed = parseProviderAndModel(trimmed);
+  const isCustomOpenAIGateway =
+    baseModel.provider === "openai" &&
+    Boolean(environment.OPENAI_BASE_URL?.trim());
+  if (
+    parsed.provider &&
+    parsed.modelId &&
+    !(
+      baseModel.provider === "openrouter" && parsed.provider !== "openrouter"
+    ) &&
+    !(isCustomOpenAIGateway && parsed.provider !== "openai")
+  ) {
+    return {
+      ...baseModel,
+      provider: parsed.provider,
+      defaultModel: parsed.modelId,
+      ...(parsed.provider !== baseModel.provider ? { plan: undefined } : {}),
+      ...(override.effort ? { effort: override.effort } : {}),
+      ...(override.label ? { label: override.label } : {}),
+    };
+  }
+
+  return {
+    ...baseModel,
+    defaultModel: trimmed,
+    ...(override.effort ? { effort: override.effort } : {}),
+    ...(override.label ? { label: override.label } : {}),
+  };
+}
 
 export type RecordToolLimitRefusal = (
   botId: string,
@@ -421,6 +489,7 @@ const REFUSING_PROVIDER_LABEL: Record<PiProviderId, string> = {
   openrouter: "OpenRouter",
   opencode: "OpenCode",
   "opencode-go": "OpenCode",
+  xai: "xAI",
   ollama: "Ollama",
 };
 
@@ -782,6 +851,7 @@ export async function buildAgents(
   loadApps?: LoadAppsForBot,
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
+  resolveProviderApiKey?: ResolveProviderApiKey,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -859,13 +929,16 @@ export async function buildAgents(
                 ? await pickedModel(input).catch(() => null)
                 : null;
               const effectiveModel: RuntimeModel = runChoice
-                ? {
-                    ...model,
-                    defaultModel: runChoice.model,
-                    ...(runChoice.effort ? { effort: runChoice.effort } : {}),
-                    ...(runChoice.label ? { label: runChoice.label } : {}),
-                  }
+                ? resolveModelForRun(model, runChoice)
                 : model;
+              const effectiveApiKey =
+                effectiveModel.provider === model.provider
+                  ? apiKey
+                  : resolveProviderApiKey
+                    ? await resolveProviderApiKey(
+                        effectiveModel.provider,
+                      ).catch(() => null)
+                    : null;
               const [handoffTools, dynamicTurnTools, vendors, apps] =
                 await Promise.all([
                   allowsTools && handoff
@@ -923,7 +996,7 @@ export async function buildAgents(
                 agentId: agent.id,
                 provider: effectiveModel.provider,
                 model: effectiveModel.defaultModel,
-                apiKey,
+                apiKey: effectiveApiKey,
                 ...(resolveWebOAuthToken ? { resolveWebOAuthToken } : {}),
                 thinkingLevel: effectiveModel.effort,
                 systemPrompt: buildSystemPrompt(
@@ -1024,6 +1097,7 @@ export async function resolveRuntimeAgents(
   loadApps?: LoadAppsForBot,
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
+  resolveProviderApiKey?: ResolveProviderApiKey,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1065,5 +1139,6 @@ export async function resolveRuntimeAgents(
     loadApps,
     turnTools,
     resolveWebOAuthToken,
+    resolveProviderApiKey,
   );
 }

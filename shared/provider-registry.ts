@@ -121,7 +121,11 @@ export const PROVIDER_REGISTRY: Readonly<
       chat: "claude-sonnet-5-5",
     },
     envVars: {
-      apiKey: ["ANTHROPIC_API_KEY"],
+      apiKey: [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_OAUTH_TOKEN",
+      ],
       baseUrl: ["ANTHROPIC_BASE_URL"],
     },
     vaultKeyId: "anthropic-api-key",

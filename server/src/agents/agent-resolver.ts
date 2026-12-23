@@ -12,7 +12,9 @@ import {
   onOpenBotRunner,
   type PickedModel,
   type RecordToolLimitRefusal,
+  type ResolveProviderApiKey,
   type RuntimeModel,
+  resolveModelForRun,
   resolveRuntimeAgents,
   type SignRun,
   type ToolSelection,
@@ -68,6 +70,7 @@ export type ActorAgentResolverDependencies = {
   loadAgents: LoadAgentsForActor;
   model: RuntimeModel;
   resolveModelApiKey: () => Promise<string | null>;
+  resolveProviderApiKey?: ResolveProviderApiKey;
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
   stallGuard?: StallGuard;
   loadToolsForActor?: (
@@ -165,15 +168,22 @@ export function createActorAgentResolver(
     const runnable = checkIn ? registered.map(onOpenBotRunner) : registered;
     const effectiveModel = context?.modelOverride
       ? {
-          ...deps.model,
-          defaultModel: context.modelOverride,
+          ...resolveModelForRun(deps.model, { model: context.modelOverride }),
           plan: undefined,
         }
       : deps.model;
+    const getApiKeyForRun =
+      effectiveModel.provider === deps.model.provider
+        ? deps.resolveModelApiKey
+        : deps.resolveProviderApiKey
+          ? () =>
+              deps.resolveProviderApiKey?.(effectiveModel.provider) ??
+              Promise.resolve(null)
+          : async () => null;
     return resolveRuntimeAgents(
       () => Promise.resolve(runnable),
       effectiveModel,
-      deps.resolveModelApiKey,
+      getApiKeyForRun,
       deps.stallGuard,
       deps.loadToolsForActor?.(actor.id, context?.initiator),
       deps.signRunForActor?.(actor.id, context?.initiator, context?.depth),
@@ -199,6 +209,7 @@ export function createActorAgentResolver(
       deps.loadAppsForActor?.(actor.id),
       deps.turnToolsForActor?.(actor.id, context?.initiator),
       deps.resolveWebOAuthToken,
+      deps.resolveProviderApiKey,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

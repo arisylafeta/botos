@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const VENDORED_MARK_ID: ReadonlyMap<string, string> = new Map([
   ["anthropic", "anthropic"],
   ["openai", "openai"],
+  ["openai-codex", "openai"],
   ["google", "google-color"],
   ["xai", "xai"],
   ["amazon-bedrock", "aws"],

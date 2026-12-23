@@ -815,3 +815,98 @@ test("picking a model that takes no effort closes the popup", async () => {
   await waitFor(() => expect(writes).toHaveLength(1));
   await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
 });
+
+test("renders provider section headers for all connected providers with the default provider first", async () => {
+  const multiProviderCatalogue: ModelCatalogue = {
+    provider: "google",
+    source: "google",
+    exposure: "all",
+    default: "gemini-2.5-flash",
+    choosable: true,
+    models: [
+      {
+        id: "anthropic/claude-sonnet-4-5",
+        label: "Claude Sonnet 4.5",
+        provider: "anthropic",
+        providerLabel: "Anthropic",
+        vendor: "anthropic",
+        efforts: ["low", "medium", "high"],
+      },
+      {
+        id: "gemini-2.5-flash",
+        label: "Gemini 2.5 Flash",
+        provider: "google",
+        providerLabel: "Google Gemini",
+        vendor: "google",
+        efforts: ["low", "medium", "high"],
+      },
+      {
+        id: "gemini-2.5-pro",
+        label: "Gemini 2.5 Pro",
+        provider: "google",
+        providerLabel: "Google Gemini",
+        vendor: "google",
+      },
+      {
+        id: "openai/gpt-5",
+        label: "GPT-5",
+        provider: "openai",
+        providerLabel: "OpenAI",
+        vendor: "openai",
+      },
+      {
+        id: "opencode/big-pickle",
+        label: "Big Pickle",
+        provider: "opencode",
+        providerLabel: "OpenCode",
+      },
+    ],
+  };
+
+  const picked: Array<{ model: string; effort: string | null }> = [];
+  const view = render(
+    <ModelPicker
+      catalogue={multiProviderCatalogue}
+      onChange={(next) => picked.push(next)}
+      value={{ model: "gemini-2.5-flash", effort: null }}
+    />,
+  );
+  const user = userEvent.setup({ document });
+  await user.click(
+    view.getByRole("combobox", { name: "Model: Gemini 2.5 Flash" }),
+  );
+  const popup = await view.findByRole("dialog");
+
+  const sections = Array.from(
+    popup.querySelectorAll<HTMLElement>("[data-provider-section]"),
+  );
+  // Active/default provider (Google Gemini) always renders first, followed by other connected providers.
+  expect(
+    sections.map((el) => el.getAttribute("data-provider-section")),
+  ).toEqual(["google", "anthropic", "openai", "opencode"]);
+  expect(within(popup).getByText("Google Gemini")).toBeTruthy();
+  expect(within(popup).getByText("Anthropic")).toBeTruthy();
+  expect(within(popup).getByText("OpenAI")).toBeTruthy();
+  expect(within(popup).getByText("OpenCode")).toBeTruthy();
+
+  // Searching by provider name narrows down to that provider's models.
+  await user.type(
+    within(popup).getByPlaceholderText("Search models"),
+    "Anthropic",
+  );
+  await waitFor(() =>
+    expect(
+      within(popup)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Claude Sonnet 4.5"]),
+  );
+
+  // Picking a model from another connected provider passes its provider-qualified ID.
+  await user.click(
+    within(popup).getByRole("option", { name: "Claude Sonnet 4.5" }),
+  );
+  expect(picked).toEqual([
+    { model: "anthropic/claude-sonnet-4-5", effort: null },
+  ]);
+});

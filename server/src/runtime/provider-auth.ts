@@ -16,6 +16,7 @@ export type PiProviderId =
   | "openrouter"
   | "opencode"
   | "opencode-go"
+  | "xai"
   | "ollama";
 
 export type PiAuthMethod = "api_key" | "oauth" | "local";
@@ -111,6 +112,7 @@ const DEFAULT_OPENCODE_BASE_URL = "https://opencode.ai/zen/v1";
 const DEFAULT_OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1";
 const DEFAULT_GITHUB_COPILOT_BASE_URL =
   "https://api.individual.githubcopilot.com";
+const DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1";
 
 const DEFAULT_MODELS: Record<PiProviderId, string> = {
   anthropic: "claude-sonnet-4-5",
@@ -121,6 +123,7 @@ const DEFAULT_MODELS: Record<PiProviderId, string> = {
   openrouter: "anthropic/claude-sonnet-4.5",
   opencode: "claude-sonnet-4-5",
   "opencode-go": "glm-5",
+  xai: "grok-4",
   ollama: "llama3.2",
 };
 
@@ -170,6 +173,10 @@ export function normalizePiProvider(
       return "opencode";
     case "opencode-go":
       return "opencode-go";
+    case "xai":
+    case "x-ai":
+    case "grok":
+      return "xai";
     case "ollama":
     case "local":
     case "openai-compatible":
@@ -282,6 +289,9 @@ function inferProviderFromEnv(
   }
   if (readEnv(env, "OPENCODE_GO_API_KEY")) {
     return "opencode-go";
+  }
+  if (readEnv(env, "XAI_API_KEY")) {
+    return "xai";
   }
   if (readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST")) {
     return "ollama";
@@ -412,6 +422,23 @@ function buildCustomModel(
       input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: 200_000,
+      maxTokens: 16_384,
+    };
+  }
+
+  if (provider === "xai") {
+    return {
+      id: modelId,
+      name: modelId,
+      api: "openai-completions",
+      provider: "xai",
+      baseUrl: baseUrl
+        ? normalizeOpenAICompatibleBaseUrl(baseUrl)
+        : DEFAULT_XAI_BASE_URL,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 131_072,
       maxTokens: 16_384,
     };
   }
@@ -885,6 +912,25 @@ export async function resolvePiProviderAuth(
       throw new PiProviderAuthError(
         provider,
         `OpenCode credentials are not configured. Set ${provider === "opencode-go" ? "OPENCODE_GO_API_KEY or OPENCODE_API_KEY" : "OPENCODE_API_KEY"} (or add an OpenCode key in Settings).`,
+      );
+    }
+  } else if (provider === "xai") {
+    if (explicitKey) {
+      apiKey = explicitKey;
+      authMethod = "api_key";
+      authSource = "explicit";
+    } else {
+      const keyEnv = readEnv(env, "XAI_API_KEY");
+      if (keyEnv) {
+        apiKey = keyEnv.value;
+        authMethod = "api_key";
+        authSource = keyEnv.key;
+      }
+    }
+    if (!apiKey) {
+      throw new PiProviderAuthError(
+        "xai",
+        "xAI credentials are not configured. Set XAI_API_KEY (or add an xAI key in Settings).",
       );
     }
   } else if (provider === "ollama") {

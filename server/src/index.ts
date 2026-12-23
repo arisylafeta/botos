@@ -374,6 +374,7 @@ import {
   createSkillChooser,
   routingModelFor,
 } from "./routing/model";
+import type { PiProviderId } from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
 import { createComputerCheck } from "./setup/computer-check";
@@ -1722,6 +1723,48 @@ const resolveRuntimeModelApiKey = () =>
     environment: process.env,
   });
 
+/**
+ * Resolves a live Vault or environment API key for any connected Pi provider (`anthropic`,
+ * `google`, `openai`, `openrouter`, `opencode`, `opencode-go`, `xai`, `ollama`).
+ */
+const resolveProviderApiKey = async (
+  provider: PiProviderId,
+): Promise<string | null> => {
+  const registryEntry =
+    provider in PROVIDER_REGISTRY
+      ? PROVIDER_REGISTRY[provider as keyof typeof PROVIDER_REGISTRY]
+      : undefined;
+  const vaultKeyId = registryEntry?.vaultKeyId ?? `${provider}-api-key`;
+  const direct = await resolveVaultProviderApiKey({
+    encryptionKey: config.keyEncryptionKey,
+    reader: credentialStore,
+    provider,
+    keyId: vaultKeyId,
+  }).catch(() => null);
+  if (direct) return direct;
+
+  if (
+    provider === runtimeModel.provider &&
+    tenantPackage.model.credentialSecretRef !== vaultKeyId
+  ) {
+    const deploymentKey = await resolveVaultProviderApiKey({
+      encryptionKey: config.keyEncryptionKey,
+      reader: credentialStore,
+      provider,
+      keyId: tenantPackage.model.credentialSecretRef,
+    }).catch(() => null);
+    if (deploymentKey) return deploymentKey;
+  }
+
+  return resolveModelApiKey({
+    encryptionKey: config.keyEncryptionKey,
+    reader: credentialStore,
+    provider,
+    keyId: vaultKeyId,
+    environment: process.env,
+  });
+};
+
 const mediaSettingsStore = createDatabaseMediaSettingsStore(database);
 
 const credentialAdminService = createCredentialAdminService(
@@ -1785,6 +1828,9 @@ const modelCatalogue = createModelCatalogue({
   model: runtimeModel,
   apiKey: resolveRuntimeModelApiKey,
   googleOAuthToken: () => webProviderOAuth.resolveAccessToken("google"),
+  webOAuthToken: (provider) => webProviderOAuth.resolveAccessToken(provider),
+  listVaultCredentials: () => credentialStore.list(),
+  providerApiKey: resolveProviderApiKey,
   ...(config.singleUser
     ? {}
     : {
@@ -2390,6 +2436,7 @@ const actorAgentResolver = createActorAgentResolver({
   loadAgents: loadAgentsForActor,
   model: runtimeModel,
   resolveModelApiKey: resolveRuntimeModelApiKey,
+  resolveProviderApiKey,
   resolveWebOAuthToken: (provider) =>
     webProviderOAuth.resolveAccessToken(provider),
   pickedModelForActor: (actorId, initiator) => (input) =>
