@@ -1,4 +1,5 @@
 import { answeredBy, handedOffBy } from "@openbot/shared/handoff-markers";
+import type { ClassifiedRunError } from "@openbot/shared/run-error";
 import { IconChevronRight } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
@@ -20,6 +21,7 @@ import {
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { useScrollToBottomOnKeyboard } from "@/lib/visual-viewport";
+import { RunErrorCard } from "./run-error-card";
 import {
   ScrollToBottomButton,
   useChatAutoScroll,
@@ -50,6 +52,9 @@ export type MessageListProps = {
   liveVoiceTurns?: ReactNode;
   workingExtra?: ReactNode;
   error?: string | null;
+  onRetry?: () => void | Promise<void>;
+  retrying?: boolean;
+  onLogError?: (details: ClassifiedRunError) => void | Promise<void>;
   onSubmitToolOutput?: (
     payload: SubmitToolOutputPayload,
   ) => Promise<SubmitToolOutputResult>;
@@ -372,6 +377,9 @@ export function MessageList({
   liveVoiceTurns,
   workingExtra,
   error,
+  onRetry,
+  retrying = false,
+  onLogError,
   onSubmitToolOutput,
   onOpenArtifact,
 }: MessageListProps) {
@@ -393,6 +401,7 @@ export function MessageList({
   const lastMessageRole = lastMessage?.role;
   const lastMessagePartCount = lastMessage?.parts.length ?? 0;
   const hasLiveVoice = Boolean(liveVoiceTurns);
+  const hasError = Boolean(error);
   const prevLastMessageIdRef = useRef<string | undefined>(lastMessageId);
 
   useEffect(() => {
@@ -402,7 +411,7 @@ export function MessageList({
       lastMessageId !== prevLastMessageIdRef.current;
     prevLastMessageIdRef.current = lastMessageId;
 
-    if (messages.length === 0 && !hasLiveVoice) {
+    if (messages.length === 0 && !hasLiveVoice && !hasError) {
       hideScrollButton();
       return;
     }
@@ -418,7 +427,8 @@ export function MessageList({
       isStreaming ||
       lastMessageId ||
       lastMessagePartCount >= 0 ||
-      hasLiveVoice
+      hasLiveVoice ||
+      hasError
     ) {
       followIfPinned();
     }
@@ -429,6 +439,7 @@ export function MessageList({
     lastMessageRole,
     lastMessagePartCount,
     hasLiveVoice,
+    hasError,
     pinToBottom,
     followIfPinned,
     hideScrollButton,
@@ -622,9 +633,12 @@ export function MessageList({
           {isStreaming ? null : workingExtra}
 
           {error ? (
-            <p className="text-destructive text-sm" role="alert">
-              {error}
-            </p>
+            <RunErrorCard
+              error={error}
+              onLog={onLogError}
+              onRetry={onRetry}
+              retrying={retrying}
+            />
           ) : null}
         </div>
       </div>

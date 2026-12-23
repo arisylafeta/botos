@@ -115,7 +115,14 @@ export function useChannelChat({
     },
   });
 
-  const { setMessages, resumeStream, sendMessage, stop: stopLocal } = chat;
+  const {
+    setMessages,
+    resumeStream,
+    sendMessage,
+    regenerate,
+    clearError: clearChatError,
+    stop: stopLocal,
+  } = chat;
 
   const refetchMessages = useCallback(
     async (signal?: AbortSignal): Promise<ActiveRunInfo | null> => {
@@ -198,6 +205,26 @@ export function useChannelChat({
     },
     [sendMessage],
   );
+
+  const retry = useCallback(async () => {
+    setActionError(null);
+    setLoadError(null);
+    clearChatError();
+
+    if (chat.messages.length === 0) {
+      await refetchMessages();
+      return;
+    }
+
+    const turn = turnOptionsRef.current?.() ?? {};
+    await regenerate({
+      body: {
+        retry: true,
+        ...(turn.modelOverride ? { modelOverride: turn.modelOverride } : {}),
+        ...(turn.effort ? { effort: turn.effort } : {}),
+      },
+    });
+  }, [clearChatError, chat.messages.length, refetchMessages, regenerate]);
 
   const stop = useCallback(async () => {
     setActionError(null);
@@ -311,9 +338,10 @@ export function useChannelChat({
     clearError: useCallback(() => {
       setActionError(null);
       setLoadError(null);
-      chat.clearError();
-    }, [chat]),
+      clearChatError();
+    }, [clearChatError]),
     send,
+    retry,
     stop,
     submitToolOutput,
     refetchMessages,

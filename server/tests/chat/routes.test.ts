@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../../src/auth/guards";
-import { createChatRoutes } from "../../src/chat/routes";
+import {
+  type ChatRunErrorReportEvent,
+  createChatRoutes,
+} from "../../src/chat/routes";
 import {
   type ChatStore,
   RunAlreadyActiveError,
@@ -21,7 +24,9 @@ function createHarness(options: {
   activeRunConflict?: boolean;
   toolOutputError?: Error;
   initialMessages?: ChannelMessageRecord[];
+  initialRuns?: ChannelRunRecord[];
   onSubmitToolOutput?: (output: unknown) => void;
+  onErrorReport?: (event: ChatRunErrorReportEvent) => void;
   maxChunks?: number;
   markAttachmentsSent?: (input: {
     actorId: string;
@@ -32,7 +37,9 @@ function createHarness(options: {
 }) {
   const authorized = options.authorizedThreads ?? new Set(["t-1"]);
   const messages: ChannelMessageRecord[] = [...(options.initialMessages ?? [])];
-  const runs = new Map<string, ChannelRunRecord>();
+  const runs = new Map<string, ChannelRunRecord>(
+    (options.initialRuns ?? []).map((run) => [run.id, run]),
+  );
   const streamBus = new InMemoryRunHub({ maxChunks: options.maxChunks });
 
   const store: ChatStore = {
@@ -73,6 +80,10 @@ function createHarness(options: {
     },
     heartbeatRun: async () => true,
     appendMessage: async (input) => {
+      if (input.ifNotExists) {
+        const existing = messages.find((m) => m.id === input.id);
+        if (existing) return existing;
+      }
       const msg: ChannelMessageRecord = {
         id: input.id,
         threadId: input.threadId,
@@ -126,6 +137,20 @@ function createHarness(options: {
         },
       };
     },
+    deleteTrailingFailedAssistantMessages: async (threadId) => {
+      let deleted = 0;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const msg = messages[i];
+        if (!msg || msg.threadId !== threadId) continue;
+        if (msg.role !== "assistant") break;
+        const run = msg.runId ? runs.get(msg.runId) : undefined;
+        if (run?.status === "failed") {
+          messages.splice(i, 1);
+          deleted += 1;
+        }
+      }
+      return deleted;
+    },
     sweepStaleRuns: async () => [],
   };
 
@@ -155,6 +180,7 @@ function createHarness(options: {
       workerId: "w-1",
       keepaliveMs: 25,
       markAttachmentsSent: options.markAttachmentsSent,
+      onErrorReport: options.onErrorReport,
       launchTurn: options.onLaunchTurn
         ? (ctx, input) => {
             launched.push({ ctx, input });
@@ -566,5 +592,115 @@ describe("chat routes", () => {
 
     expect(res.status).toBe(400);
     expect(receivedOutputs).toHaveLength(0);
+  });
+
+  test("retry does not duplicate the user message and drops partial failed assistant output", async () => {
+    const failedRun: ChannelRunRecord = {
+      id: "run-failed-1",
+      threadId: "t-1",
+      agentId: "bot-1",
+      actorUserId: "u-1",
+      workerId: "w-1",
+      heartbeatAt: new Date(),
+      status: "failed",
+      error: "429 Too Many Requests",
+      startedAt: new Date(),
+      finishedAt: new Date(),
+    };
+    const { app, messages } = createHarness({
+      initialRuns: [failedRun],
+      initialMessages: [
+        {
+          id: "u-msg-1",
+          threadId: "t-1",
+          runId: "run-failed-1",
+          seq: 1,
+          role: "user",
+          parts: [{ type: "text", text: "Summarize Q4", state: "done" }],
+          createdAt: new Date(),
+        },
+        {
+          id: "a-partial-1",
+          threadId: "t-1",
+          runId: "run-failed-1",
+          seq: 2,
+          role: "assistant",
+          parts: [{ type: "text", text: "Partial...", state: "done" }],
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        retry: true,
+        message: {
+          id: "u-msg-1",
+          parts: [{ type: "text", text: "Summarize Q4", state: "done" }],
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const sse = await res.text();
+    expect(sse).toContain("hi back");
+
+    const userMessages = messages.filter((m) => m.role === "user");
+    const assistantMessages = messages.filter((m) => m.role === "assistant");
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]?.id).toBe("u-msg-1");
+    expect(assistantMessages).toHaveLength(1);
+    expect(assistantMessages[0]?.id).not.toBe("a-partial-1");
+  });
+
+  test("retry persists the user message once if the initial request failed before saving", async () => {
+    const { app, messages } = createHarness({});
+
+    const res = await app.request("/api/chat/t-1", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        retry: true,
+        message: {
+          id: "u-msg-unsaved",
+          parts: [{ type: "text", text: "Hello after offline", state: "done" }],
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(messages[0]?.id).toBe("u-msg-unsaved");
+  });
+
+  test("records user-flagged error report with server-side secret redaction", async () => {
+    const reports: ChatRunErrorReportEvent[] = [];
+    const { app } = createHarness({
+      onErrorReport: (event) => {
+        reports.push(event);
+      },
+    });
+
+    const res = await app.request("/api/chat/t-1/error-report", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-botos-chat": "1" },
+      body: JSON.stringify({
+        channelId: "ch-1",
+        botId: "bot-1",
+        rawMessage: "401 Unauthorized: invalid key sk-proj-secret1234567890",
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { logged: boolean; category: string };
+    expect(json).toEqual({ logged: true, category: "auth" });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.type).toBe("chat-run-error-report");
+    expect(reports[0]?.category).toBe("auth");
+    expect(reports[0]?.message).not.toContain("sk-proj-secret1234567890");
+    expect(reports[0]?.message).toContain("[REDACTED]");
   });
 });

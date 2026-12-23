@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import {
+  classifyRunError,
+  isRunErrorCategory,
+  type RunErrorCategory,
+} from "@openbot/shared/run-error";
 import { createUIMessageStreamResponse, UI_MESSAGE_STREAM_HEADERS } from "ai";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
@@ -41,6 +46,19 @@ import {
 const DEFAULT_SSE_KEEPALIVE_MS = 8_000;
 const sseEncoder = new TextEncoder();
 
+export type ChatRunErrorReportEvent = {
+  type: "chat-run-error-report";
+  reportedByUser: true;
+  actorUserId: string;
+  channelId: string;
+  threadId: string;
+  botId: string | null;
+  runId: string | null;
+  category: RunErrorCategory;
+  summary: string;
+  message: string;
+};
+
 export type ChatRouteDeps = {
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>;
   store: ChatStore;
@@ -57,6 +75,8 @@ export type ChatRouteDeps = {
   }) => Promise<void>;
   /** Optional authoritative app-access inspector used to verify `request_app_connect` outputs server-side. */
   inspectApp?: InspectAppForConnect;
+  /** Optional hook for user-flagged run error analytics reports (defaults to JSON `console.warn`). */
+  onErrorReport?: (event: ChatRunErrorReportEvent) => void;
   /** Optional hook to launch background turn execution (injectable for tests). */
   launchTurn?: (
     ctx: RunContext,
@@ -77,8 +97,18 @@ type PostChatBody = {
     requestId?: string;
     expiresAt?: string;
   };
+  retry?: boolean;
   modelOverride?: string;
   effort?: string;
+};
+
+type ErrorReportBody = {
+  channelId?: string;
+  botId?: string;
+  runId?: string;
+  category?: RunErrorCategory;
+  summary?: string;
+  rawMessage: string;
 };
 
 function parsePostBody(raw: unknown): PostChatBody | null {
@@ -93,6 +123,10 @@ function parsePostBody(raw: unknown): PostChatBody | null {
   if (body.effort !== undefined) {
     if (typeof body.effort !== "string") return null;
     out.effort = body.effort;
+  }
+  if (body.retry !== undefined) {
+    if (typeof body.retry !== "boolean") return null;
+    out.retry = body.retry;
   }
 
   if (body.message !== undefined) {
@@ -140,8 +174,44 @@ function parsePostBody(raw: unknown): PostChatBody | null {
     };
   }
 
-  if (!out.message && !out.toolOutput) return null;
+  if (!out.message && !out.toolOutput && !out.retry) return null;
   return out;
+}
+
+function parseErrorReportBody(raw: unknown): ErrorReportBody | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const body = raw as Record<string, unknown>;
+  const rawMessage =
+    typeof body.rawMessage === "string"
+      ? body.rawMessage
+      : typeof body.message === "string"
+        ? body.message
+        : "";
+  if (!rawMessage.trim()) return null;
+  return {
+    ...(typeof body.channelId === "string" && body.channelId.trim()
+      ? { channelId: body.channelId.trim() }
+      : {}),
+    ...(typeof body.botId === "string" && body.botId.trim()
+      ? { botId: body.botId.trim() }
+      : {}),
+    ...(typeof body.runId === "string" && body.runId.trim()
+      ? { runId: body.runId.trim() }
+      : {}),
+    ...(isRunErrorCategory(body.category) ? { category: body.category } : {}),
+    ...(typeof body.summary === "string" && body.summary.trim()
+      ? { summary: body.summary.trim().slice(0, 200) }
+      : {}),
+    rawMessage,
+  };
+}
+
+function sameMessageParts(
+  a: readonly ChannelMessagePart[],
+  b: readonly ChannelMessagePart[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function createSseReplayResponse(
@@ -433,9 +503,42 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       };
     } else {
       const msg = body.message;
-      if (!msg) {
+      const isRetry = body.retry === true;
+      if (!msg && !isRetry) {
         return context.json({ error: "Invalid chat payload." }, 400);
       }
+
+      if (isRetry) {
+        // Drop any partial assistant rows produced by a prior failed run before re-running.
+        await deps.store.deleteTrailingFailedAssistantMessages?.(threadId);
+      }
+
+      const existingMessages = isRetry
+        ? await deps.store.listMessages(threadId)
+        : [];
+      const userParts: ChannelMessagePart[] | null = msg
+        ? (msg.parts ?? [
+            { type: "text", text: msg.content ?? "", state: "done" },
+          ])
+        : null;
+
+      let shouldPersistUserMessage = Boolean(msg);
+      if (isRetry) {
+        if (msg && userParts) {
+          const matchedById = Boolean(
+            msg.id && existingMessages.some((m) => m.id === msg.id),
+          );
+          const lastExisting = existingMessages.at(-1);
+          const matchedLastUser =
+            !msg.id &&
+            lastExisting?.role === "user" &&
+            sameMessageParts(lastExisting.parts, userParts);
+          shouldPersistUserMessage = !(matchedById || matchedLastUser);
+        } else if (!existingMessages.some((m) => m.role === "user")) {
+          return context.json({ error: "No message to retry." }, 400);
+        }
+      }
+
       let run: Awaited<ReturnType<ChatStore["startRun"]>>;
       try {
         run = await deps.store.startRun({
@@ -452,45 +555,47 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       }
       runId = run.id;
 
-      const userParts: ChannelMessagePart[] = msg.parts ?? [
-        { type: "text", text: msg.content ?? "", state: "done" },
-      ];
-      const attachmentIds = attachmentIdsFromParts(userParts);
-      if (attachmentIds.length > 0 && deps.markAttachmentsSent) {
+      if (shouldPersistUserMessage && msg && userParts) {
+        const attachmentIds = attachmentIdsFromParts(userParts);
+        if (attachmentIds.length > 0 && deps.markAttachmentsSent) {
+          try {
+            await deps.markAttachmentsSent({
+              actorId: context.var.actor.id,
+              threadId,
+              ids: attachmentIds,
+            });
+          } catch (error) {
+            const message =
+              error instanceof Error
+                ? error.message
+                : "Attachments could not be saved.";
+            await deps.store
+              .finishRunCas(runId, "failed", message)
+              .catch(() => {});
+            return context.json({ error: message }, 400);
+          }
+        }
         try {
-          await deps.markAttachmentsSent({
-            actorId: context.var.actor.id,
+          await deps.store.appendMessage({
+            id: msg.id ?? generateId(),
             threadId,
-            ids: attachmentIds,
+            runId,
+            role: "user",
+            parts: userParts,
+            ...(isRetry ? { ifNotExists: true } : {}),
           });
         } catch (error) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : "Attachments could not be saved.";
           await deps.store
-            .finishRunCas(runId, "failed", message)
+            .finishRunCas(
+              runId,
+              "failed",
+              error instanceof Error
+                ? error.message
+                : "Failed to save message.",
+            )
             .catch(() => {});
-          return context.json({ error: message }, 400);
+          throw error;
         }
-      }
-      try {
-        await deps.store.appendMessage({
-          id: msg.id ?? generateId(),
-          threadId,
-          runId,
-          role: "user",
-          parts: userParts,
-        });
-      } catch (error) {
-        await deps.store
-          .finishRunCas(
-            runId,
-            "failed",
-            error instanceof Error ? error.message : "Failed to save message.",
-          )
-          .catch(() => {});
-        throw error;
       }
 
       ctx = {
@@ -602,6 +707,50 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       stopped: Boolean(updated),
       runId: activeRun.id,
       status: updated?.status ?? activeRun.status,
+    });
+  });
+
+  // Record a user-flagged run error for future analytics with server-side secret redaction.
+  app.post("/:threadId/error-report", async (context) => {
+    context.header("Cache-Control", "no-store");
+    const threadId = context.req.param("threadId");
+    const access = await deps.store.resolveThreadAccess(
+      context.var.actor.id,
+      threadId,
+    );
+    if (!access) {
+      return context.json({ error: "Thread not found." }, 404);
+    }
+
+    const rawBody: unknown = await context.req.json().catch(() => null);
+    const body = parseErrorReportBody(rawBody);
+    if (!body) {
+      return context.json({ error: "Invalid error report payload." }, 400);
+    }
+
+    const classified = classifyRunError(body.rawMessage);
+    const event: ChatRunErrorReportEvent = {
+      type: "chat-run-error-report",
+      reportedByUser: true,
+      actorUserId: context.var.actor.id,
+      channelId: body.channelId ?? access.channelId,
+      threadId,
+      botId: body.botId ?? access.agentIds[0] ?? null,
+      runId: body.runId ?? null,
+      category: body.category ?? classified.category,
+      summary: body.summary ?? classified.summary,
+      message: classified.sanitizedMessage,
+    };
+    const emitReport =
+      deps.onErrorReport ??
+      ((report: ChatRunErrorReportEvent) => {
+        console.warn(JSON.stringify(report));
+      });
+    emitReport(event);
+
+    return context.json({
+      logged: true,
+      category: event.category,
     });
   });
 

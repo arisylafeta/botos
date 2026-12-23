@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type RunContext, runChannelTurn } from "../../src/chat/runner";
+import {
+  type ChatRunErrorLogEvent,
+  type RunContext,
+  runChannelTurn,
+} from "../../src/chat/runner";
 import type { ChatStore } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
 import type {
@@ -62,7 +66,7 @@ function createFakeStore() {
     },
     finishRunCas: async (runId, terminalStatus, error) => {
       const existing = runs.get(runId);
-      if (!existing || existing.status !== "running") return null;
+      if (existing?.status !== "running") return null;
       const updated: ChannelRunRecord = {
         ...existing,
         status: terminalStatus,
@@ -279,5 +283,69 @@ describe("runChannelTurn", () => {
     expect(beatsAtFinish).toBeGreaterThanOrEqual(1);
     await Bun.sleep(40);
     expect(fake.getHeartbeats()).toBe(beatsAtFinish);
+  });
+
+  test("logs structured chat-run-error JSON and redacts secrets on turn failure", async () => {
+    const fake = createFakeStore();
+    await fake.store.startRun({
+      threadId: "t-1",
+      agentId: "bot-1",
+      actorUserId: "u-1",
+      workerId: "w-1",
+    });
+    const hub = new InMemoryRunHub();
+    const published: ChatStreamChunk[] = [];
+    hub.registerRun("t-1", "run-1");
+    hub.subscribeWithReplay("t-1", (env) => published.push(env.chunk));
+    const logged: ChatRunErrorLogEvent[] = [];
+
+    const result = await runChannelTurn(
+      { ...chatCtx, modelOverride: "anthropic/claude-sonnet-4" },
+      { runId: "run-1", workerId: "w-1", messages: [] },
+      {
+        store: fake.store,
+        streamBus: hub,
+        logError: (event) => {
+          logged.push(event);
+        },
+        resolveExecution: async () => ({
+          kind: "chunks",
+          provider: "anthropic",
+          model: "claude-sonnet-4",
+          stream: (async function* () {
+            yield {
+              type: "error",
+              errorText:
+                "429 Too Many Requests: Rate limit hit with Bearer sk-ant-secretvalue123456789",
+            };
+          })(),
+        }),
+      },
+    );
+
+    expect(result.status).toBe("failed");
+    expect(result.error).not.toContain("sk-ant-secretvalue123456789");
+    expect(result.error).toContain("[REDACTED]");
+    expect(fake.runs.get("run-1")?.error).not.toContain(
+      "sk-ant-secretvalue123456789",
+    );
+    const errorChunk = published.find((chunk) => chunk.type === "error");
+    expect(
+      errorChunk && "errorText" in errorChunk ? errorChunk.errorText : "",
+    ).not.toContain("sk-ant-secretvalue123456789");
+
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({
+      type: "chat-run-error",
+      category: "rate_limit",
+      summary: "the model provider hit a rate limit",
+      channelId: "ch-1",
+      threadId: "t-1",
+      botId: "bot-1",
+      runId: "run-1",
+      provider: "anthropic",
+      model: "claude-sonnet-4",
+    });
+    expect(logged[0]?.message).not.toContain("sk-ant-secretvalue123456789");
   });
 });

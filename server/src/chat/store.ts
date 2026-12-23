@@ -123,6 +123,8 @@ export interface ChatStore {
   submitToolOutputCas(
     input: SubmitToolOutputInput,
   ): Promise<{ run: ChannelRunRecord; message: ChannelMessageRecord }>;
+  /** Remove trailing assistant messages produced by failed runs before a clean retry. */
+  deleteTrailingFailedAssistantMessages?(threadId: string): Promise<number>;
   sweepStaleRuns(options: SweepStaleRunsOptions): Promise<string[]>;
 }
 
@@ -532,6 +534,48 @@ export function createChatStore(database: Database): ChatStore {
           message: mapMessageRow(updatedMessage),
         };
       });
+    },
+
+    async deleteTrailingFailedAssistantMessages(threadId) {
+      const rows = await database
+        .select({
+          id: channelMessages.id,
+          role: channelMessages.role,
+          runId: channelMessages.runId,
+        })
+        .from(channelMessages)
+        .where(eq(channelMessages.threadId, threadId))
+        .orderBy(desc(channelMessages.seq));
+
+      const trailingAssistant: Array<{ id: string; runId: string }> = [];
+      for (const row of rows) {
+        if (row.role !== "assistant") break;
+        if (row.runId) {
+          trailingAssistant.push({ id: row.id, runId: row.runId });
+        }
+      }
+      if (trailingAssistant.length === 0) return 0;
+
+      const runIds = [...new Set(trailingAssistant.map((item) => item.runId))];
+      const failedRuns = await database
+        .select({ id: channelRuns.id })
+        .from(channelRuns)
+        .where(
+          and(
+            inArray(channelRuns.id, runIds),
+            eq(channelRuns.status, "failed"),
+          ),
+        );
+      const failedRunIds = new Set(failedRuns.map((row) => row.id));
+      const toDelete = trailingAssistant
+        .filter((item) => failedRunIds.has(item.runId))
+        .map((item) => item.id);
+      if (toDelete.length === 0) return 0;
+
+      await database
+        .delete(channelMessages)
+        .where(inArray(channelMessages.id, toDelete));
+      return toDelete.length;
     },
 
     async sweepStaleRuns(options) {

@@ -3857,7 +3857,22 @@ const app = createApp(
                 }
               },
             };
-            return { kind: "ag_ui_events" as const, events };
+            const modelInfo =
+              "getModelInfo" in agent &&
+              typeof (agent as { getModelInfo?: unknown }).getModelInfo ===
+                "function"
+                ? (
+                    agent as {
+                      getModelInfo: () => { provider?: string; model?: string };
+                    }
+                  ).getModelInfo()
+                : undefined;
+            return {
+              kind: "ag_ui_events" as const,
+              events,
+              ...(modelInfo?.provider ? { provider: modelInfo.provider } : {}),
+              ...(modelInfo?.model ? { model: modelInfo.model } : {}),
+            };
           },
         },
       };

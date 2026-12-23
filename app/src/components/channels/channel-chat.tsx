@@ -1,10 +1,11 @@
+import type { ClassifiedRunError } from "@openbot/shared/run-error";
 import {
   type InfiniteData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConversationAllowances } from "@/components/approvals/conversation-allowances";
 import {
   createdArtifactFromToolPart,
@@ -34,6 +35,7 @@ import {
   type ChannelPage,
   channelKeys,
 } from "@/lib/channels/queries";
+import { reportChatRunError } from "@/lib/chat/transport";
 import {
   type ChatFile,
   chatFilesOf,
@@ -151,6 +153,8 @@ export function ChannelChat({
     };
   }, [channel.id, directAgentId, chat.isStreaming, queryClient]);
 
+  const [retrying, setRetrying] = useState(false);
+
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
@@ -158,6 +162,31 @@ export function ChannelChat({
       await chat.send(text, files);
     },
     [channel.active, chat],
+  );
+
+  const handleRetry = useCallback(async () => {
+    if (!channel.active || retrying || chat.isStreaming) return;
+    setRetrying(true);
+    try {
+      await runModelRef.current.beforeSend();
+      await chat.retry();
+    } finally {
+      setRetrying(false);
+    }
+  }, [channel.active, retrying, chat]);
+
+  const handleLogError = useCallback(
+    async (details: ClassifiedRunError) => {
+      await reportChatRunError(channel.threadId, {
+        channelId: channel.id,
+        botId: runtimeAgentId,
+        ...(chat.activeRun?.id ? { runId: chat.activeRun.id } : {}),
+        category: details.category,
+        summary: details.summary,
+        rawMessage: details.sanitizedMessage,
+      });
+    },
+    [channel.id, channel.threadId, runtimeAgentId, chat.activeRun?.id],
   );
 
   // Bind this open channel's sender strictly for live `supabots.send()` calls while mounted,
@@ -410,8 +439,11 @@ export function ChannelChat({
               )}
             </>
           }
+          onLogError={handleLogError}
           onOpenArtifact={onOpenArtifact}
+          onRetry={channel.active ? handleRetry : undefined}
           onSubmitToolOutput={chat.submitToolOutput}
+          retrying={retrying || chat.isStreaming}
           workingExtra={
             <ChannelWorkRows
               botOf={(botId) =>
