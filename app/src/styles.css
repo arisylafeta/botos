@@ -101,19 +101,9 @@
 }
 
 /*
- * Chat thinking indicator: 3x3 chevron wavefront pixel grid + shimmering label
- * (ported from DenchClaw / rebattery-platform LoadingState).
+ * Chat thinking indicator: crisp gradient shimmer sweep across status text
+ * in both light and dark themes.
  */
-@keyframes chat-pixel-on {
-  0%,
-  100% {
-    opacity: 0.12;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 @keyframes chat-shimmer-text {
   0% {
     background-position: 200% 0;
@@ -121,10 +111,6 @@
   100% {
     background-position: -200% 0;
   }
-}
-
-.chat-pixel-cell {
-  animation: chat-pixel-on 650ms ease-in-out infinite;
 }
 
 .chat-shimmer-label {
@@ -143,10 +129,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-pixel-cell {
-    animation: none;
-    opacity: 0.6;
-  }
   .chat-shimmer-label {
     animation: none;
     background-image: none;

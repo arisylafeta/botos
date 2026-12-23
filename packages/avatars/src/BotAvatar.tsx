@@ -754,7 +754,13 @@ export const BotAvatar = forwardRef<BotAvatarHandle, BotAvatarProps>(
       const engine = engineRef.current;
       if (!engine) return;
       if (isStatic) {
-        setFrame(engine.sample(c.frozenAt ?? 0));
+        c.last = 0;
+        const target = c.frozenAt ?? 0;
+        if (c.frozenAt !== undefined && c.clock > target) {
+          c.clock = target;
+          engine.reset(c.state, target);
+        }
+        setFrame(engine.sample(target));
         return;
       }
       ctrl.apply(c.block, c.elapsed);

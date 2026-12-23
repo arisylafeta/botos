@@ -4,7 +4,6 @@ import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import { useBotLook } from "@/components/agents/bot-look";
 import { BotOrb } from "@/components/agents/bot-orb";
 import { agentListQueryOptions } from "@/lib/agents/queries";
-import { cn } from "@/lib/utils";
 
 /**
  * Memoized roster avatar. Row updates usually change preview/timestamp only, and
@@ -13,9 +12,8 @@ import { cn } from "@/lib/utils";
  * `size-full` opts the generated SVG out of ancestor icon selectors such as
  * `[&_svg:not([class*='size-'])]:size-4`.
  *
- * `typing` overlays a working indicator at the bottom-right — three bouncing dots, and puts the
- * BotOS avatar into its live `working` animation so a channel whose agent is mid-turn reads as
- * busy from the roster without moving the row's layout.
+ * `typing` puts the BotOS avatar into its live `working` animation so the Bot itself dances and
+ * bounces playfully in the roster without dot overlays or layout shift.
  *
  * Each Bot is drawn from its `avatarSeed`, as `AbstractAvatar` draws it, so a Bot keeps the same
  * identity everywhere. The faces are hidden from screen readers: the row beside the avatar names
@@ -48,9 +46,12 @@ export const ChannelAvatar = memo(function ChannelAvatar({
     );
 
   return (
-    <div className="relative" style={{ height: size, width: size }}>
+    <div
+      className="relative overflow-visible"
+      data-working={working ? "true" : undefined}
+      style={{ height: size, width: size }}
+    >
       {avatar}
-      {typing ? <TypingBadge /> : null}
     </div>
   );
 });
@@ -120,7 +121,13 @@ function BotFace({
           state={working ? "working" : "idle"}
         />
       ) : (
-        <BotOSAvatar name={name} seed={seed} size={size} working={working} />
+        <BotOSAvatar
+          agentStatus={working ? "working" : "idle"}
+          name={name}
+          seed={seed}
+          size={size}
+          working={working}
+        />
       )}
     </span>
   );
@@ -146,10 +153,10 @@ function GroupFaces({
   const diameter = Math.round(size * layout.diameter);
   const at = layout.at.map(([x, y]) => [x * size, y * size]);
   return (
-    <div className="relative size-full">
+    <div className="relative size-full overflow-visible">
       {shown.map((id, i) => (
         <div
-          className="absolute"
+          className="absolute overflow-visible"
           key={id}
           style={{
             left: at[i][0],
@@ -163,31 +170,5 @@ function GroupFaces({
         </div>
       ))}
     </div>
-  );
-}
-
-/**
- * Three free-floating glass bouncing dots with no background pill. The staggered negative delays
- * start each dot at a different point in the same bounce so the three read as one wave.
- */
-function TypingBadge() {
-  return (
-    <div className="pointer-events-none absolute -bottom-0.5 -right-0.5 z-10 flex items-center gap-[2.5px]">
-      <span className="sr-only">Working…</span>
-      <Dot className="[animation-delay:-0.3s]" />
-      <Dot className="[animation-delay:-0.15s]" />
-      <Dot />
-    </div>
-  );
-}
-
-function Dot({ className }: { className?: string }) {
-  return (
-    <span
-      className={cn(
-        "size-[5px] rounded-full bg-white/70 ring-[0.75px] ring-white/85 backdrop-blur-[3px] shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.95),0_1px_2.5px_rgba(0,0,0,0.28)] dark:bg-white/45 dark:ring-white/55 motion-safe:animate-bounce",
-        className,
-      )}
-    />
   );
 }

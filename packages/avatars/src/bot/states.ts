@@ -250,31 +250,36 @@ export const STATES: StateDef[] = [
 
   {
     /**
-     * Working, in a chat row or on a profile. Not from the reference video: the
-     * bot KEEPS its own body (`baseBody`) so its shape and apparel stay put, and
-     * shows effort through a curious look around its work, a soft rhythmic bob
-     * with squash-and-stretch, and eyes that narrow a touch when it focuses.
-     * Loops seamlessly, so any block length works.
+     * Working, in a chat row, working strip, or profile. The bot KEEPS its own
+     * body (`baseBody`) so its shape and apparel stay put, and shows lively
+     * effort through an upbeat rhythmic bounce with squash-and-stretch, a
+     * playful alternating left-right dance wiggle, and eager eyes scanning its
+     * work. Loops cleanly every 1.44s (two hops = one left-right dance cycle).
      */
     id: "busy",
-    duration: 4.6,
-    morph: 0.5,
+    duration: 5.76,
+    morph: 0.45,
     blinkIn: false,
     baseFace: false,
     baseBody: true,
     pose: (t) => {
-      const b = bob(t, 1.15, 0.03, 0.022);
-      const look = dwell(t, 4.6);
-      // short focus beat each time the glance settles on one side
-      const focus = Math.max(0, Math.abs(look) - 0.85) / 0.15;
-      const h = 0.385 - 0.045 * focus;
+      // Upbeat two-step dance: 0.72s bounce period, 1.44s left-right rock period.
+      const b = bob(t, 0.72, 0.16, 0.085);
+      const dance = Math.sin((t / 1.44) * TAU);
+      const look = dwell(t, 2.88);
+      // Short focus beat each time the glance settles on one side
+      const focus = Math.max(0, Math.abs(look) - 0.82) / 0.18;
+      // Subtle brightening on the upward hop
+      const hopLift = clamp(-b.offY / 0.16);
+      const h = 0.39 - 0.045 * focus + 0.02 * hopLift;
       return base({
-        sil: circle(1, { sx: b.sx, sy: b.sy }),
-        offY: b.offY,
+        sil: circle(1, { sx: b.sx, sy: b.sy, rot: dance * 0.115 }),
+        offX: dance * 0.05,
+        offY: b.offY + 0.04,
         gaze: {
-          yaw: 4 + 14 * look,
-          pitch: 4 + 5 * dwell(t + 1.3, 6.9),
-          roll: -2 + 3 * look,
+          yaw: 4 + 20 * look,
+          pitch: 5 + 6 * Math.sin((t / 1.44) * TAU + 0.5),
+          roll: -1.5 + 6.5 * dance,
         },
         split: 15.2,
         eyes: pair(0.195, h),
@@ -284,8 +289,8 @@ export const STATES: StateDef[] = [
 
   {
     /**
-     * Thinking, with the bot's own shape kept (`baseBody`): a slow upward,
-     * sideways look, as if recalling something, and a slower, shallower bob.
+     * Thinking, with the bot's own shape kept (`baseBody`): a curious upward,
+     * sideways look, as if recalling something, with a gentler bounce and sway.
      */
     id: "ponder",
     duration: 5.2,
@@ -294,15 +299,17 @@ export const STATES: StateDef[] = [
     baseFace: false,
     baseBody: true,
     pose: (t) => {
-      const b = bob(t, 2.4, 0.018, 0.014);
+      const b = bob(t, 1.4, 0.08, 0.045);
+      const sway = Math.sin((t / 2.8) * TAU);
       const drift = dwell(t, 5.6);
       return base({
-        sil: circle(1, { sx: b.sx, sy: b.sy }),
-        offY: b.offY,
+        sil: circle(1, { sx: b.sx, sy: b.sy, rot: sway * 0.06 }),
+        offX: sway * 0.025,
+        offY: b.offY + 0.02,
         gaze: {
-          yaw: 12 + 8 * drift,
-          pitch: 12 + 4 * dwell(t + 2.1, 7.4),
-          roll: -4 + 2 * drift,
+          yaw: 12 + 10 * drift,
+          pitch: 12 + 5 * dwell(t + 2.1, 7.4),
+          roll: -4 + 3 * drift,
         },
         split: 15,
         eyes: pair(0.19, 0.36),

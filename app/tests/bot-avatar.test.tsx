@@ -29,6 +29,23 @@ test("BotOSAvatar renders outside ThemeProvider with zero SVG filters", () => {
   expect(view.container.querySelector("filter")).toBeNull();
 });
 
+test("BotOSAvatar enters live working mode with overflow-visible for sidebar and working strip sizes", () => {
+  const view = render(
+    <BotOSAvatar
+      agentStatus="working"
+      name="Knowledge"
+      seed="knowledge"
+      size={32}
+    />,
+  );
+  const wrapper = view.container.querySelector('[data-agent-status="working"]');
+  expect(wrapper).not.toBeNull();
+  expect(wrapper?.className).toContain("overflow-visible");
+  const svg = wrapper?.querySelector("svg");
+  expect(svg).not.toBeNull();
+  expect(svg?.getAttribute("class")).toContain("overflow-visible");
+});
+
 test("BotOSAvatar never forces shades in dark mode, so the bot's own eyes stay visible", () => {
   document.documentElement.classList.add("dark");
   const view = render(
