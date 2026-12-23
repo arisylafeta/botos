@@ -9,8 +9,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { Shimmer, ShimmerGroup } from "@/components/liquid/shimmer";
 import { AiModelsSettings } from "@/components/settings/ai-models-settings";
-import { GroupedListSkeleton } from "@/components/skeletons";
+import { createWebProviderOAuthRenderers } from "@/components/settings/provider-oauth-panel";
+import { CardGridSkeleton } from "@/components/skeletons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -113,18 +115,14 @@ export function AiModelSection() {
   });
 
   if (media.isPending || connection.isPending || support.isPending) {
-    // The loaded section's own frame (title, tabs, a provider list), so nothing jumps when it lands.
+    // Matches the loaded Providers tab (tabs + search bar + 2-col card grid) so nothing jumps.
     return (
       <PageSection title="AI & Models">
-        {/* `mt-3` and six rows: the loaded tabs' offset under the title, and the six providers. */}
-        <GroupedListSkeleton
-          className="mt-3"
-          label="Loading AI & Models"
-          media="icon"
-          rows={6}
-          trailing="pill"
-          withTabs="sm"
-        />
+        <ShimmerGroup className="mt-3" label="Loading AI & Models">
+          <Shimmer className="mb-3 max-w-full" h={32} round w={300} />
+          <Shimmer className="mb-4" h={36} round />
+          <CardGridSkeleton cols={2} count={6} nested variant="compact" />
+        </ShimmerGroup>
       </PageSection>
     );
   }
@@ -172,10 +170,16 @@ export function AiModelSection() {
       );
     }
 
+    const oauthRenderers = createWebProviderOAuthRenderers(oauthStatus.data);
+
     return (
       <AiModelsSettings
+        activeEndpointHost={connection.data?.endpointHost ?? null}
+        canEditConnection={Boolean(connection.data?.editable)}
         chatContent={chatContent}
+        inDesktop={support.data === "in-place"}
         oauthStatus={oauthStatus.data}
+        {...oauthRenderers}
         settings={media.data}
       />
     );
@@ -451,7 +455,6 @@ function ChooseConnection({
   stopLatest.current = stopSignIn;
   useEffect(() => () => stopLatest.current(), []);
 
-  // Listen for same-origin popup completion when authenticating Google OAuth in the web browser.
   useEffect(() => {
     if (!isGoogleWebOAuth || !waiting) return;
     return subscribeProviderOAuthComplete((event) => {

@@ -160,8 +160,12 @@
         // Settings and Admin draw their own 256px rail (SettingsSidebar / AdminSidebar), not AppSidebar.
         const isRailRoute = cleanPath.startsWith("/settings") || cleanPath.startsWith("/admin");
         root.dataset.bootRail = isRailRoute ? "rail" : "app";
-        // Measure: wide (72rem) for Connections & Skills, full (100%) for Activity table.
-        if (bootPage === "connections" || bootPage === "skills") {
+        // Measure: wide (72rem) for Connections, Skills & AI Models, full (100%) for Activity table.
+        if (
+          bootPage === "connections" ||
+          bootPage === "skills" ||
+          bootPage === "settings-models"
+        ) {
           root.dataset.bootWidth = "wide";
         } else if (bootPage === "settings-activity") {
           root.dataset.bootWidth = "full";
@@ -593,6 +597,7 @@
         background: var(--boot-fill);
       }
       html[data-boot-page="connections"] #boot-shell .bs-search,
+      html[data-boot-page="settings-models"] #boot-shell .bs-search,
       html[data-boot-page="voice-chats"] #boot-shell .bs-search,
       html[data-boot-page="settings-people"] #boot-shell .bs-search {
         display: block;
@@ -652,7 +657,8 @@
         gap: 10px;
         margin-top: 16px;
       }
-      html[data-boot-page="connections"] #boot-shell .bs-grid {
+      html[data-boot-page="connections"] #boot-shell .bs-grid,
+      html[data-boot-page="settings-models"] #boot-shell .bs-grid {
         display: grid;
       }
       #boot-shell .bs-grid-card {
@@ -737,6 +743,7 @@
         overflow: hidden;
       }
       html[data-boot-page="connections"] #boot-shell .bs-page-card,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-card,
       html[data-boot-page="settings-activity"] #boot-shell .bs-page-card {
         display: none;
       }

@@ -16,8 +16,6 @@ import {
 } from "@openbot/shared/provider-registry";
 import {
   IconCheck,
-  IconCircleCheckFilled,
-  IconCopy,
   IconExternalLink,
   IconEye,
   IconEyeOff,
@@ -32,22 +30,22 @@ import {
   IconSparkles,
 } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
-import {
-  Fragment,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageRows, PageSection } from "@/components/layout/page-shell";
 import {
   InfoTip,
   PrimaryButton,
+  SearchField,
   type SegmentedTabOption,
   SegmentedTabs,
 } from "@/components/liquid";
 import { ProviderLogo } from "@/components/settings/provider-logo";
+import {
+  CORE_OAUTH_PROVIDER_MAP,
+  OAUTH_CONNECTED_LABEL,
+  PI_OAUTH_PROVIDER_MAP,
+} from "@/components/settings/provider-oauth-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -80,19 +78,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { connectAiMutationOptions } from "@/lib/ai-connection/mutations";
 import {
-  cancelProviderOAuthSession,
-  disconnectProviderOAuthMutationOptions,
-  invalidateProviderOAuthQueries,
-  openCenteredOAuthPopup,
-  pollProviderOAuthSession,
-  type RelaySessionSnapshot,
-  startProviderOAuth,
-  submitProviderOAuthCode,
-  subscribeProviderOAuthComplete,
-  type WebOAuthProviderId,
-  type WebOAuthProviderStatus,
-  type WebOAuthStatusResponse,
+  authModeBadgeLabel,
+  CORE_PROVIDER_AUTH_MODES,
+  CORE_PROVIDER_KEYWORDS,
+  hasPlaceholderHost,
+  matchesProviderSearch,
+  PI_ADDITIONAL_PROVIDERS,
+  type PiProviderSpec,
+  type ProviderAuthMethod,
+  visibleAuthModes,
+} from "@/lib/ai-connection/pi-providers";
+import { hostOf, isEndpointAddress } from "@/lib/ai-connection/providers";
+import type {
+  WebOAuthProviderStatus,
+  WebOAuthStatusResponse,
 } from "@/lib/ai-connection/web-oauth";
 import { updateMediaSettingsMutationOptions } from "@/lib/media/settings";
 import { cn } from "@/lib/utils";
@@ -159,40 +160,6 @@ const AUTO_PROVIDER = "__auto__";
 const DEFAULT_MODEL_VALUE = "__default__";
 const CUSTOM_MODEL_VALUE = "__custom__";
 
-const OAUTH_PROVIDER_FOR_CARD: Partial<
-  Record<CapabilityProviderId, WebOAuthProviderId>
-> = {
-  google: "google",
-  openrouter: "openrouter",
-  "github-copilot": "github-copilot",
-  openai: "openai-codex",
-  anthropic: "anthropic",
-};
-
-const OAUTH_TAB_LABEL: Record<WebOAuthProviderId, string> = {
-  google: "Sign in with Google (OAuth)",
-  openrouter: "Sign in with OpenRouter (OAuth)",
-  "github-copilot": "GitHub Copilot (OAuth)",
-  "openai-codex": "ChatGPT Plus/Pro (OAuth)",
-  anthropic: "Claude Pro/Max (OAuth)",
-};
-
-const OAUTH_BUTTON_LABEL: Record<WebOAuthProviderId, string> = {
-  google: "Sign in with Google",
-  openrouter: "Sign in with OpenRouter",
-  "github-copilot": "Sign in with GitHub Copilot",
-  "openai-codex": "Sign in with ChatGPT",
-  anthropic: "Sign in with Claude",
-};
-
-const OAUTH_CONNECTED_LABEL: Record<WebOAuthProviderId, string> = {
-  google: "Connected via Google OAuth",
-  openrouter: "Connected via OpenRouter OAuth",
-  "github-copilot": "Connected via GitHub Copilot OAuth",
-  "openai-codex": "Connected via ChatGPT OAuth",
-  anthropic: "Connected via Claude OAuth",
-};
-
 function capitalize(word: string): string {
   return word ? `${word.charAt(0).toUpperCase()}${word.slice(1)}` : word;
 }
@@ -201,7 +168,7 @@ function statusLabel(
   provider: MediaProviderStatus,
   oauth?: WebOAuthProviderStatus,
 ): string {
-  const oauthId = OAUTH_PROVIDER_FOR_CARD[provider.id];
+  const oauthId = CORE_OAUTH_PROVIDER_MAP[provider.id];
   if (oauth?.connected && oauthId) {
     return oauth.email
       ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
@@ -297,17 +264,46 @@ function RowLabel({
 export function AiModelsSettings({
   settings,
   chatContent,
-  oauthStatus,
   initialTab = "providers",
+  activeEndpointHost = null,
+  canEditConnection = false,
+  inDesktop = false,
+  oauthStatus = null,
+  renderProviderOAuth,
+  renderPiProviderOAuth,
 }: {
   settings: MediaSettingsResponse;
   chatContent?: ReactNode;
-  oauthStatus?: WebOAuthStatusResponse | null;
   initialTab?: AiModelsTab;
+  /** Active OpenAI-compatible endpoint host from the workspace's AI connection, if any. */
+  activeEndpointHost?: string | null;
+  /** True when the server supports live `PUT /ai-connection` switching (`connection.editable`). */
+  canEditConnection?: boolean;
+  /** True when running inside Supabots Desktop with in-place connection switching. */
+  inDesktop?: boolean;
+  /** Live Web OAuth status from `/api/providers/oauth/status`, used to light up connected badges and strip pills. */
+  oauthStatus?: WebOAuthStatusResponse | null;
+  /**
+   * Optional OAuth sign-in slot for `ProviderKeyDialog` (used by web OAuth flows such as
+   * `Sign in with Google` for Gemini without refactoring the dialog).
+   */
+  renderProviderOAuth?: (
+    provider: MediaProviderStatus,
+    onClose: () => void,
+  ) => ReactNode;
+  /** Optional OAuth sign-in slot for Pi providers (e.g. OpenRouter, GitHub Copilot). */
+  renderPiProviderOAuth?: (
+    provider: PiProviderSpec,
+    onClose: () => void,
+  ) => ReactNode;
 }) {
   const [tab, setTab] = useState<AiModelsTab>(initialTab);
-  const [keyDialogProviderId, setKeyDialogProviderId] =
-    useState<CapabilityProviderId | null>(null);
+  const [keyDialogProvider, setKeyDialogProvider] =
+    useState<MediaProviderStatus | null>(null);
+  const [piDialogProvider, setPiDialogProvider] =
+    useState<PiProviderSpec | null>(null);
+
+  const oauthEnabled = Boolean(renderProviderOAuth || renderPiProviderOAuth);
 
   const providersById = useMemo(
     () =>
@@ -317,19 +313,9 @@ export function AiModelsSettings({
     [settings.providers],
   );
 
-  const keyDialogProvider = keyDialogProviderId
-    ? (providersById.get(keyDialogProviderId) ?? null)
-    : null;
-
   const openKeyDialog = (providerId: CapabilityProviderId) => {
-    if (providersById.has(providerId)) setKeyDialogProviderId(providerId);
-  };
-
-  const oauthForProvider = (
-    providerId: CapabilityProviderId,
-  ): WebOAuthProviderStatus | undefined => {
-    const oauthId = OAUTH_PROVIDER_FOR_CARD[providerId];
-    return oauthId ? oauthStatus?.providers[oauthId] : undefined;
+    const found = providersById.get(providerId);
+    if (found) setKeyDialogProvider(found);
   };
 
   return (
@@ -358,9 +344,13 @@ export function AiModelsSettings({
         >
           {tab === "providers" ? (
             <ProvidersTab
+              activeEndpointHost={activeEndpointHost}
               canEdit={settings.canEdit}
-              oauthForProvider={oauthForProvider}
+              canEditConnection={canEditConnection}
+              oauthEnabled={oauthEnabled}
+              oauthStatus={oauthStatus}
               onConnect={openKeyDialog}
+              onConnectPi={setPiDialogProvider}
               providers={settings.providers}
             />
           ) : null}
@@ -391,105 +381,506 @@ export function AiModelsSettings({
 
       <Dialog
         onOpenChange={(open) => {
-          if (!open) setKeyDialogProviderId(null);
+          if (!open) setKeyDialogProvider(null);
         }}
         open={keyDialogProvider !== null}
       >
         {keyDialogProvider ? (
           <ProviderKeyDialog
             key={keyDialogProvider.id}
-            oauthProviderId={OAUTH_PROVIDER_FOR_CARD[keyDialogProvider.id]}
-            oauthStatus={oauthForProvider(keyDialogProvider.id)}
-            onClose={() => setKeyDialogProviderId(null)}
+            oauthContent={renderProviderOAuth?.(keyDialogProvider, () =>
+              setKeyDialogProvider(null),
+            )}
+            onClose={() => setKeyDialogProvider(null)}
             provider={keyDialogProvider}
           />
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open) setPiDialogProvider(null);
+        }}
+        open={piDialogProvider !== null}
+      >
+        {piDialogProvider ? (
+          piDialogProvider.transport === "openai-compatible" &&
+          canEditConnection ? (
+            <PiProviderDialog
+              inDesktop={inDesktop}
+              key={piDialogProvider.id}
+              oauthContent={renderPiProviderOAuth?.(piDialogProvider, () =>
+                setPiDialogProvider(null),
+              )}
+              onClose={() => setPiDialogProvider(null)}
+              provider={piDialogProvider}
+            />
+          ) : (
+            <PiProviderSetupDialog
+              key={piDialogProvider.id}
+              oauthContent={renderPiProviderOAuth?.(piDialogProvider, () =>
+                setPiDialogProvider(null),
+              )}
+              onClose={() => setPiDialogProvider(null)}
+              provider={piDialogProvider}
+            />
+          )
         ) : null}
       </Dialog>
     </PageSection>
   );
 }
 
+const PROVIDER_GRID = "grid grid-cols-1 gap-2.5 sm:grid-cols-2";
+
+const PROVIDER_CARD = cn(
+  SURFACE_CARD_CLASSES.default,
+  "flex min-h-[72px] min-w-0 items-center gap-3 px-3.5 py-3 transition-colors hover:bg-surface-hover/40",
+);
+
+const AUTH_BADGE =
+  "inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none dark:bg-white/[0.07]";
+
+type ProviderAuthFilter = "all" | ProviderAuthMethod;
+
+const PROVIDER_AUTH_FILTERS: readonly {
+  value: ProviderAuthFilter;
+  label: string;
+}[] = [
+  { value: "all", label: "All" },
+  { value: "oauth", label: "OAuth" },
+  { value: "api-key", label: "API Key" },
+  { value: "local", label: "Local" },
+];
+
 function ProvidersTab({
   providers,
   canEdit,
-  oauthForProvider,
+  canEditConnection,
+  oauthEnabled,
+  oauthStatus,
+  activeEndpointHost,
   onConnect,
+  onConnectPi,
 }: {
   providers: MediaProviderStatus[];
   canEdit: boolean;
-  oauthForProvider: (
-    providerId: CapabilityProviderId,
-  ) => WebOAuthProviderStatus | undefined;
+  canEditConnection: boolean;
+  oauthEnabled: boolean;
+  oauthStatus: WebOAuthStatusResponse | null;
+  activeEndpointHost: string | null;
   onConnect: (providerId: CapabilityProviderId) => void;
+  onConnectPi: (spec: PiProviderSpec) => void;
 }) {
-  return (
-    <PageRows>
-      {providers.map((provider, index) => {
-        const oauth = oauthForProvider(provider.id);
-        const oauthId = OAUTH_PROVIDER_FOR_CARD[provider.id];
-        const connected = provider.connected || Boolean(oauth?.connected);
-        const actionLabel = keyActionLabel(provider, oauth);
-        const oauthConnectedLine =
-          oauth?.connected && oauthId
-            ? oauth.email
-              ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
-              : OAUTH_CONNECTED_LABEL[oauthId]
-            : null;
+  const [query, setQuery] = useState("");
+  const [authFilter, setAuthFilter] = useState<ProviderAuthFilter>("all");
+
+  const coreOAuthFor = (
+    id: CapabilityProviderId,
+  ): WebOAuthProviderStatus | undefined => {
+    const oauthId = CORE_OAUTH_PROVIDER_MAP[id];
+    return oauthId ? oauthStatus?.providers[oauthId] : undefined;
+  };
+
+  const piOAuthFor = (id: string): WebOAuthProviderStatus | undefined => {
+    const oauthId = PI_OAUTH_PROVIDER_MAP[id];
+    return oauthId ? oauthStatus?.providers[oauthId] : undefined;
+  };
+
+  const filterOptions = useMemo(
+    () =>
+      oauthEnabled
+        ? PROVIDER_AUTH_FILTERS
+        : PROVIDER_AUTH_FILTERS.filter((opt) => opt.value !== "oauth"),
+    [oauthEnabled],
+  );
+
+  const connectedCore = useMemo(
+    () =>
+      providers.filter((p) => {
+        const oauthId = CORE_OAUTH_PROVIDER_MAP[p.id];
         return (
-          <Fragment key={provider.id}>
-            {index > 0 ? <Separator /> : null}
-            {/* One row at every width: mark, name and what it does, one action. */}
-            <div
-              className="flex min-h-[60px] items-center gap-3 px-3.5 py-2.5"
-              data-provider-card={provider.id}
+          p.connected ||
+          Boolean(oauthId && oauthStatus?.providers[oauthId]?.connected)
+        );
+      }),
+    [providers, oauthStatus],
+  );
+
+  const connectedPiSpecs = useMemo(() => {
+    const hostLower = activeEndpointHost?.toLowerCase() ?? null;
+    return PI_ADDITIONAL_PROVIDERS.filter((spec) => {
+      const isEndpointActive = Boolean(
+        hostLower &&
+          spec.baseUrl &&
+          hostOf(spec.baseUrl)?.toLowerCase() === hostLower,
+      );
+      const oauthId = PI_OAUTH_PROVIDER_MAP[spec.id];
+      const isOAuthConnected = Boolean(
+        oauthId && oauthStatus?.providers[oauthId]?.connected,
+      );
+      return isEndpointActive || isOAuthConnected;
+    });
+  }, [activeEndpointHost, oauthStatus]);
+
+  const filteredCore = useMemo(
+    () =>
+      providers.filter((provider) => {
+        const modes = visibleAuthModes(
+          CORE_PROVIDER_AUTH_MODES[provider.id] ?? ["api-key"],
+          oauthEnabled,
+        );
+        if (authFilter !== "all" && !modes.includes(authFilter)) return false;
+        return matchesProviderSearch(query, [
+          provider.id,
+          provider.displayName,
+          ...provider.capabilities,
+          ...modes,
+          ...(CORE_PROVIDER_KEYWORDS[provider.id] ?? []),
+        ]);
+      }),
+    [providers, query, authFilter, oauthEnabled],
+  );
+
+  const filteredPi = useMemo(
+    () =>
+      PI_ADDITIONAL_PROVIDERS.filter((spec) => {
+        const modes = visibleAuthModes(spec.authModes, oauthEnabled);
+        if (authFilter !== "all" && !modes.includes(authFilter)) {
+          return false;
+        }
+        return matchesProviderSearch(query, [
+          spec.id,
+          spec.displayName,
+          spec.modelSummary,
+          ...spec.capabilities,
+          ...spec.keywords,
+          ...modes,
+        ]);
+      }),
+    [query, authFilter, oauthEnabled],
+  );
+
+  const hasMatches = filteredCore.length > 0 || filteredPi.length > 0;
+  const hasConnected = connectedCore.length > 0 || connectedPiSpecs.length > 0;
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {hasConnected ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          data-providers-connected-strip=""
+        >
+          <span className="mr-0.5 font-medium text-[11.5px] text-muted-foreground">
+            Connected
+          </span>
+          {connectedCore.map((provider) => (
+            <button
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+              disabled={!canEdit}
+              key={provider.id}
+              onClick={() => onConnect(provider.id)}
+              type="button"
             >
               <ProviderLogo
                 name={provider.displayName}
                 providerId={provider.id}
+                size="sm"
               />
+              <span>{provider.displayName}</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 rounded-full",
+                  provider.source === "env" ? "bg-ring" : "bg-emerald-500",
+                )}
+              />
+            </button>
+          ))}
+          {connectedPiSpecs.map((spec) => (
+            <button
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+              disabled={!canEdit}
+              key={spec.id}
+              onClick={() => onConnectPi(spec)}
+              type="button"
+            >
+              <ProviderLogo
+                darkMark={spec.darkMark}
+                domain={spec.domain}
+                name={spec.displayName}
+                providerId={spec.id}
+                size="sm"
+                vendoredMarkId={spec.vendoredMarkId}
+              />
+              <span>{spec.displayName}</span>
+              <span
+                aria-hidden="true"
+                className="size-1.5 rounded-full bg-emerald-500"
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
-                    {provider.displayName}
-                  </span>
-                  <StatusDot oauth={oauth} provider={provider} />
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <SearchField
+          aria-label="Search AI providers"
+          className="flex-1"
+          clearLabel="Clear provider search"
+          onValueChange={setQuery}
+          placeholder="Search providers or models (Claude, GPT, OpenCode, DeepSeek…)"
+          value={query}
+        />
+        <fieldset
+          aria-label="Filter providers by authentication method"
+          className="flex flex-wrap items-center gap-1 border-0 p-0"
+        >
+          {filterOptions.map((opt) => {
+            const active = authFilter === opt.value;
+            return (
+              <button
+                aria-pressed={active}
+                className={cn(
+                  "cursor-pointer rounded-full px-2.5 py-1 font-medium text-[12px] transition-colors liquid-press",
+                  active
+                    ? "bg-foreground text-background"
+                    : "bg-foreground/[0.05] text-muted-foreground hover:bg-foreground/[0.09] hover:text-foreground dark:bg-white/[0.06] dark:hover:bg-white/[0.1]",
+                )}
+                key={opt.value}
+                onClick={() => setAuthFilter(opt.value)}
+                type="button"
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </fieldset>
+      </div>
+
+      {!hasMatches ? (
+        <div
+          className={cn(
+            SURFACE_CARD_CLASSES.default,
+            "flex flex-col items-center justify-center gap-2 px-4 py-8 text-center",
+          )}
+        >
+          <p className="font-medium text-[13.5px] text-foreground">
+            {query.trim()
+              ? `No providers match “${query.trim()}”`
+              : "No providers match this filter"}
+          </p>
+          <p className="text-[12px] text-muted-foreground">
+            Try a provider name, capability, or model family like Claude, GPT,
+            OpenCode, DeepSeek, or Ollama.
+          </p>
+          <Button
+            className="mt-1 rounded-full"
+            onClick={() => {
+              setQuery("");
+              setAuthFilter("all");
+            }}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            Clear search
+          </Button>
+        </div>
+      ) : null}
+
+      {filteredCore.length > 0 ? (
+        <div className={PROVIDER_GRID} data-providers-grid="core">
+          {filteredCore.map((provider) => {
+            const authModes = CORE_PROVIDER_AUTH_MODES[provider.id] ?? [
+              "api-key",
+            ];
+            const oauth = coreOAuthFor(provider.id);
+            const oauthId = CORE_OAUTH_PROVIDER_MAP[provider.id];
+            const isConnected = provider.connected || Boolean(oauth?.connected);
+            const actionLabel = keyActionLabel(provider, oauth);
+            const oauthLine =
+              oauth?.connected && oauthId
+                ? oauth.email
+                  ? `${OAUTH_CONNECTED_LABEL[oauthId]} · ${oauth.email}`
+                  : OAUTH_CONNECTED_LABEL[oauthId]
+                : null;
+            return (
+              <div
+                className={PROVIDER_CARD}
+                data-provider-card={provider.id}
+                key={provider.id}
+              >
+                <ProviderLogo
+                  name={provider.displayName}
+                  providerId={provider.id}
+                />
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
+                      {provider.displayName}
+                    </span>
+                    <StatusDot oauth={oauth} provider={provider} />
+                  </div>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                    <p className="truncate text-[12px] text-muted-foreground leading-4">
+                      {oauthLine ? (
+                        <span>{oauthLine}</span>
+                      ) : (
+                        provider.capabilities.map((cap, i) => (
+                          <Fragment key={cap}>
+                            {i > 0 ? <span aria-hidden="true"> · </span> : null}
+                            <span>{CAPABILITY_LABELS[cap]}</span>
+                          </Fragment>
+                        ))
+                      )}
+                    </p>
+                    <span
+                      className={cn(
+                        AUTH_BADGE,
+                        isConnected &&
+                          "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300",
+                      )}
+                    >
+                      {isConnected
+                        ? "Connected"
+                        : authModeBadgeLabel(authModes, oauthEnabled)}
+                    </span>
+                  </div>
                 </div>
-                <p className="truncate text-[12px] text-muted-foreground leading-4">
-                  {oauthConnectedLine ? (
-                    <span>{oauthConnectedLine}</span>
-                  ) : (
-                    provider.capabilities.map((cap, i) => (
-                      <Fragment key={cap}>
-                        {i > 0 ? <span aria-hidden="true"> · </span> : null}
-                        <span>{CAPABILITY_LABELS[cap]}</span>
-                      </Fragment>
-                    ))
-                  )}
-                </p>
-              </div>
 
-              {canEdit ? (
-                <Button
-                  aria-label={
-                    connected
-                      ? `${actionLabel} for ${provider.displayName}`
-                      : `Connect ${provider.displayName}`
-                  }
-                  className="shrink-0 rounded-full"
-                  onClick={() => onConnect(provider.id)}
-                  size="xs"
-                  type="button"
-                  variant={connected ? "outline" : "default"}
+                {canEdit ? (
+                  <Button
+                    aria-label={
+                      isConnected
+                        ? `${actionLabel} for ${provider.displayName}`
+                        : `Connect ${provider.displayName}`
+                    }
+                    className="shrink-0 rounded-full"
+                    onClick={() => onConnect(provider.id)}
+                    size="xs"
+                    type="button"
+                    variant={isConnected ? "outline" : "default"}
+                  >
+                    {actionLabel}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {filteredPi.length > 0 ? (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-medium text-[12px] text-muted-foreground tracking-[0.01em]">
+              More Pi Providers
+            </h3>
+            <span className="text-[11.5px] text-muted-foreground tabular-nums">
+              {filteredPi.length}
+            </span>
+          </div>
+          <div className={PROVIDER_GRID} data-providers-grid="pi">
+            {filteredPi.map((spec) => {
+              const specHost = spec.baseUrl ? hostOf(spec.baseUrl) : null;
+              const isEndpointActive = Boolean(
+                activeEndpointHost &&
+                  specHost &&
+                  activeEndpointHost.toLowerCase() === specHost.toLowerCase(),
+              );
+              const piOAuth = piOAuthFor(spec.id);
+              const isOAuthConnected = Boolean(piOAuth?.connected);
+              const isActive = isEndpointActive || isOAuthConnected;
+              const canSwitchDirect =
+                spec.transport === "openai-compatible" && canEditConnection;
+              const hasOAuthAction = Boolean(
+                oauthEnabled && spec.authModes.includes("oauth"),
+              );
+              const actionText = isActive
+                ? isOAuthConnected
+                  ? "Manage"
+                  : "Configure"
+                : canSwitchDirect || hasOAuthAction
+                  ? "Connect"
+                  : "Setup";
+              return (
+                <div
+                  className={PROVIDER_CARD}
+                  data-pi-provider-card={spec.id}
+                  key={spec.id}
                 >
-                  {actionLabel}
-                </Button>
-              ) : null}
-            </div>
-          </Fragment>
-        );
-      })}
-    </PageRows>
+                  <ProviderLogo
+                    darkMark={spec.darkMark}
+                    domain={spec.domain}
+                    name={spec.displayName}
+                    providerId={spec.id}
+                    vendoredMarkId={spec.vendoredMarkId}
+                  />
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate font-medium text-[13.5px] text-foreground leading-[18px]">
+                        {spec.displayName}
+                      </span>
+                      {isActive ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                          title={
+                            isOAuthConnected
+                              ? "Connected via OAuth"
+                              : "Active endpoint"
+                          }
+                        />
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                      <p className="truncate text-[12px] text-muted-foreground leading-4">
+                        {spec.modelSummary}
+                      </p>
+                      <span
+                        className={cn(
+                          AUTH_BADGE,
+                          isActive &&
+                            "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/12 dark:text-emerald-300",
+                        )}
+                      >
+                        {isActive
+                          ? "Connected"
+                          : canSwitchDirect || hasOAuthAction
+                            ? authModeBadgeLabel(spec.authModes, oauthEnabled)
+                            : spec.authModes.includes("local")
+                              ? "Local"
+                              : "Via env"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {canEdit ? (
+                    <Button
+                      aria-label={`${actionText} ${spec.displayName}`}
+                      className="shrink-0 rounded-full"
+                      onClick={() => onConnectPi(spec)}
+                      size="xs"
+                      type="button"
+                      variant={
+                        isActive || (!canSwitchDirect && !hasOAuthAction)
+                          ? "outline"
+                          : "default"
+                      }
+                    >
+                      {actionText}
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -1133,224 +1524,23 @@ function ImageTab({
   );
 }
 
-type AuthModeTab = "oauth" | "api-key";
-
 function ProviderKeyDialog({
   provider,
-  oauthProviderId,
-  oauthStatus,
+  oauthContent,
   onClose,
 }: {
   provider: MediaProviderStatus;
-  oauthProviderId?: WebOAuthProviderId;
-  oauthStatus?: WebOAuthProviderStatus;
+  /** Optional OAuth sign-in section (e.g. Sign in with Google for Gemini). */
+  oauthContent?: ReactNode;
   onClose: () => void;
 }) {
   const update = useMutation(updateMediaSettingsMutationOptions(queryClient));
-  const disconnectOAuth = useMutation(
-    disconnectProviderOAuthMutationOptions(queryClient),
-  );
-  const oauthAvailable = Boolean(oauthProviderId && oauthStatus?.available);
-  const oauthOnly = provider.id === "github-copilot";
-  const defaultTab: AuthModeTab =
-    oauthOnly ||
-    (oauthAvailable &&
-      (oauthStatus?.connected ||
-        provider.id === "google" ||
-        provider.id === "openrouter"))
-      ? "oauth"
-      : "api-key";
-
-  const [authTab, setAuthTab] = useState<AuthModeTab>(defaultTab);
   const [apiKey, setApiKey] = useState("");
   const [revealed, setRevealed] = useState(false);
-
-  // OAuth popup & Pi Relay state
-  const [oauthBusy, setOAuthBusy] = useState(false);
-  const [oauthWaiting, setOAuthWaiting] = useState(false);
-  const [oauthError, setOAuthError] = useState<string | null>(null);
-  const [relaySession, setRelaySession] = useState<RelaySessionSnapshot | null>(
-    null,
-  );
-  const [manualCode, setManualCode] = useState("");
-  const [enterpriseDomain, setEnterpriseDomain] = useState("");
-  const [copiedCode, setCopiedCode] = useState(false);
-  const activeSessionIdRef = useRef<string | null>(null);
 
   const capabilitiesList = provider.capabilities
     .map((cap) => CAPABILITY_LABELS[cap])
     .join(", ");
-
-  // Cleanup any in-flight Pi Relay session when dialog closes.
-  useEffect(() => {
-    return () => {
-      const pendingId = activeSessionIdRef.current;
-      activeSessionIdRef.current = null;
-      if (pendingId) {
-        void cancelProviderOAuthSession(pendingId).catch(() => {});
-      }
-    };
-  }, []);
-
-  // Listen for same-origin popup postMessage + BroadcastChannel completion.
-  useEffect(() => {
-    if (!oauthProviderId || !oauthWaiting) return;
-    return subscribeProviderOAuthComplete((event) => {
-      if (event.provider !== oauthProviderId) return;
-      setOAuthWaiting(false);
-      setOAuthBusy(false);
-      if (event.status === "connected") {
-        setOAuthError(null);
-        void invalidateProviderOAuthQueries(queryClient);
-      } else {
-        setOAuthError(
-          event.error ?? "OAuth authorization wasn't completed. Try again.",
-        );
-      }
-    });
-  }, [oauthProviderId, oauthWaiting]);
-
-  // Poll Pi Relay device-code session (GitHub Copilot) until connected or failed.
-  useEffect(() => {
-    if (relaySession?.flow !== "device" || relaySession.status !== "waiting") {
-      return;
-    }
-    let cancelled = false;
-    const controller = new AbortController();
-    const timer = setInterval(async () => {
-      if (cancelled) return;
-      try {
-        const next = await pollProviderOAuthSession(
-          relaySession.sessionId,
-          controller.signal,
-        );
-        if (cancelled) return;
-        setRelaySession(next);
-        if (next.status === "connected") {
-          activeSessionIdRef.current = null;
-          setOAuthWaiting(false);
-          setOAuthBusy(false);
-          setOAuthError(null);
-          void invalidateProviderOAuthQueries(queryClient);
-        } else if (next.status === "failed" || next.status === "canceled") {
-          activeSessionIdRef.current = null;
-          setOAuthWaiting(false);
-          setOAuthBusy(false);
-          setOAuthError(next.error ?? "OAuth sign-in did not complete.");
-        }
-      } catch {
-        // Keep polling while transient error settles.
-      }
-    }, 2_000);
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [relaySession]);
-
-  const handleStartOAuth = async () => {
-    if (!oauthProviderId || oauthBusy) return;
-    setOAuthError(null);
-    setOAuthBusy(true);
-    try {
-      const started = await startProviderOAuth(oauthProviderId, {
-        ...(oauthProviderId === "github-copilot" && enterpriseDomain.trim()
-          ? { enterpriseDomain: enterpriseDomain.trim() }
-          : {}),
-      });
-      if (started.flow === "redirect") {
-        setOAuthWaiting(true);
-        setOAuthBusy(false);
-        openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
-      } else {
-        activeSessionIdRef.current = started.sessionId;
-        setRelaySession({
-          sessionId: started.sessionId,
-          provider: oauthProviderId as
-            | "github-copilot"
-            | "openai-codex"
-            | "anthropic",
-          flow: started.flow,
-          status: "waiting",
-          authorizationUrl: started.authorizationUrl,
-          instructions: started.instructions,
-          userCode: started.userCode,
-        });
-        setOAuthWaiting(true);
-        setOAuthBusy(false);
-        if (started.flow === "manual-code") {
-          openCenteredOAuthPopup(started.authorizationUrl, 540, 680);
-        }
-      }
-    } catch (error) {
-      setOAuthBusy(false);
-      setOAuthWaiting(false);
-      setOAuthError(
-        error instanceof Error
-          ? error.message
-          : "Couldn't start OAuth sign-in.",
-      );
-    }
-  };
-
-  const handleSubmitManualCode = async () => {
-    if (!relaySession || !manualCode.trim() || oauthBusy) return;
-    setOAuthError(null);
-    setOAuthBusy(true);
-    try {
-      const result = await submitProviderOAuthCode(
-        relaySession.sessionId,
-        manualCode.trim(),
-      );
-      setRelaySession(result);
-      setOAuthBusy(false);
-      if (result.status === "connected") {
-        activeSessionIdRef.current = null;
-        setOAuthWaiting(false);
-        setManualCode("");
-        void invalidateProviderOAuthQueries(queryClient);
-      } else if (result.status === "failed") {
-        activeSessionIdRef.current = null;
-        setOAuthWaiting(false);
-        setOAuthError(result.error ?? "Couldn't complete OAuth sign-in.");
-      }
-    } catch (error) {
-      setOAuthBusy(false);
-      setOAuthError(
-        error instanceof Error
-          ? error.message
-          : "Couldn't complete OAuth sign-in.",
-      );
-    }
-  };
-
-  const handleCancelOAuth = async () => {
-    const pendingId = activeSessionIdRef.current;
-    activeSessionIdRef.current = null;
-    setRelaySession(null);
-    setOAuthWaiting(false);
-    setOAuthBusy(false);
-    setManualCode("");
-    if (pendingId) {
-      await cancelProviderOAuthSession(pendingId).catch(() => {});
-    }
-  };
-
-  const handleDisconnectOAuth = async () => {
-    if (!oauthProviderId || disconnectOAuth.isPending) return;
-    setOAuthError(null);
-    try {
-      await disconnectOAuth.mutateAsync(oauthProviderId);
-      setRelaySession(null);
-      setOAuthWaiting(false);
-    } catch (error) {
-      setOAuthError(
-        error instanceof Error ? error.message : "Couldn't disconnect OAuth.",
-      );
-    }
-  };
 
   const handleSubmit = async () => {
     const trimmed = apiKey.trim();
@@ -1370,27 +1560,13 @@ function ProviderKeyDialog({
     }
   };
 
-  const authModeOptions: readonly SegmentedTabOption<AuthModeTab>[] =
-    oauthProviderId
-      ? [
-          { value: "oauth", label: OAUTH_TAB_LABEL[oauthProviderId] },
-          { value: "api-key", label: "API Key" },
-        ]
-      : [];
-
-  const isOAuthConnected =
-    Boolean(oauthStatus?.connected) || relaySession?.status === "connected";
-  const connectedEmail = oauthStatus?.email;
-
   return (
     <DialogContent>
       <form
         className="contents"
         onSubmit={(event) => {
           event.preventDefault();
-          if (authTab === "api-key" && !oauthOnly) {
-            void handleSubmit();
-          }
+          void handleSubmit();
         }}
       >
         <DialogHeader>
@@ -1401,11 +1577,9 @@ function ProviderKeyDialog({
             />
             <div className="min-w-0">
               <DialogTitle>
-                {isOAuthConnected
-                  ? `Manage ${provider.displayName}`
-                  : provider.source === "vault"
-                    ? `Update ${provider.displayName} key`
-                    : `Connect ${provider.displayName}`}
+                {provider.source === "vault"
+                  ? `Update ${provider.displayName} key`
+                  : `Connect ${provider.displayName}`}
               </DialogTitle>
               <DialogDescription>
                 Unlocks {capabilitiesList} across your workspace.
@@ -1415,347 +1589,97 @@ function ProviderKeyDialog({
         </DialogHeader>
 
         <DialogBody className="mt-4 flex flex-col gap-4">
-          {oauthAvailable && !oauthOnly ? (
-            <SegmentedTabs
-              aria-label="Authentication method"
-              className="w-full"
-              onValueChange={(next) => {
-                setOAuthError(null);
-                if (update.error) update.reset();
-                setAuthTab(next);
-              }}
-              options={authModeOptions}
-              size="sm"
-              value={authTab}
-            />
+          {oauthContent ? (
+            <>
+              <div data-slot="provider-oauth-slot">{oauthContent}</div>
+              <div className="flex items-center gap-3">
+                <Separator className="flex-1" />
+                <span className="text-[11.5px] text-muted-foreground">
+                  or paste an API key
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            </>
           ) : null}
 
-          {oauthProviderId &&
-          (oauthOnly || (oauthAvailable && authTab === "oauth")) ? (
-            <div className="flex flex-col gap-3">
-              {isOAuthConnected ? (
-                <div className="flex flex-col gap-3">
-                  <div
-                    className="flex items-center justify-between gap-3 rounded-[14px] border border-foreground/[0.08] bg-foreground/[0.03] px-3.5 py-3 dark:bg-white/[0.04]"
-                    role="status"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <IconCircleCheckFilled
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                      />
-                      <span className="truncate font-medium text-[13.5px] text-foreground">
-                        {connectedEmail
-                          ? `${OAUTH_CONNECTED_LABEL[oauthProviderId]} · ${connectedEmail}`
-                          : OAUTH_CONNECTED_LABEL[oauthProviderId]}
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
-                    <IconLock
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="provider-vault-api-key">
+                {provider.displayName} API key
+              </FieldLabel>
+              <div className="relative flex items-center">
+                <Input
+                  aria-label={`${provider.displayName} API key`}
+                  autoComplete="off"
+                  autoFocus={!oauthContent}
+                  className="pr-10 font-mono text-sm"
+                  disabled={update.isPending}
+                  id="provider-vault-api-key"
+                  onChange={(event) => {
+                    if (update.error) update.reset();
+                    setApiKey(event.target.value);
+                  }}
+                  placeholder={`Paste your ${provider.displayName} API key`}
+                  spellCheck={false}
+                  type={revealed ? "text" : "password"}
+                  value={apiKey}
+                />
+                <button
+                  aria-label={revealed ? "Hide key" : "Show key"}
+                  aria-pressed={revealed}
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  disabled={update.isPending}
+                  onClick={() => setRevealed((prev) => !prev)}
+                  type="button"
+                >
+                  {revealed ? (
+                    <IconEyeOff
                       aria-hidden="true"
-                      className="size-3.5 shrink-0"
+                      className="size-4"
                       stroke={1.75}
                     />
-                    OAuth tokens are encrypted in your Vault and refreshed
-                    automatically.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Button
-                      className="rounded-full text-destructive hover:text-destructive"
-                      disabled={disconnectOAuth.isPending || oauthBusy}
-                      onClick={() => void handleDisconnectOAuth()}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      {disconnectOAuth.isPending
-                        ? "Disconnecting…"
-                        : "Disconnect"}
-                    </Button>
-                    <Button
-                      className="rounded-full"
-                      disabled={disconnectOAuth.isPending || oauthBusy}
-                      onClick={() => void handleStartOAuth()}
-                      size="sm"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Reconnect
-                    </Button>
-                  </div>
-                </div>
-              ) : relaySession && relaySession.status === "waiting" ? (
-                <div className="flex flex-col gap-3">
-                  {relaySession.userCode ? (
-                    <div className="flex items-center justify-between gap-2 rounded-[14px] border border-foreground/[0.08] bg-foreground/[0.03] px-3.5 py-3 dark:bg-white/[0.04]">
-                      <div className="min-w-0">
-                        <p className="text-[12px] text-muted-foreground">
-                          One-time device code
-                        </p>
-                        <p className="font-mono font-semibold text-base tracking-wider text-foreground">
-                          {relaySession.userCode}
-                        </p>
-                      </div>
-                      <Button
-                        className="rounded-full"
-                        onClick={() => {
-                          if (!relaySession.userCode) return;
-                          void navigator.clipboard
-                            ?.writeText(relaySession.userCode)
-                            .then(() => {
-                              setCopiedCode(true);
-                              setTimeout(() => setCopiedCode(false), 2000);
-                            })
-                            .catch(() => {});
-                        }}
-                        size="xs"
-                        type="button"
-                        variant="outline"
-                      >
-                        <IconCopy
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                        {copiedCode ? "Copied" : "Copy code"}
-                      </Button>
-                    </div>
-                  ) : null}
-
-                  {relaySession.authorizationUrl ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        className="rounded-full"
-                        onClick={() => {
-                          if (relaySession.authorizationUrl) {
-                            openCenteredOAuthPopup(
-                              relaySession.authorizationUrl,
-                              540,
-                              680,
-                            );
-                          }
-                        }}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        Open sign-in page
-                        <IconExternalLink
-                          aria-hidden="true"
-                          className="size-3.5"
-                          stroke={1.75}
-                        />
-                      </Button>
-                    </div>
-                  ) : null}
-
-                  {relaySession.flow === "manual-code" ? (
-                    <Field>
-                      <FieldLabel htmlFor="provider-oauth-manual-code">
-                        Redirect URL or authorization code
-                      </FieldLabel>
-                      <div className="flex gap-2">
-                        <Input
-                          autoComplete="off"
-                          disabled={oauthBusy}
-                          id="provider-oauth-manual-code"
-                          onChange={(event) => {
-                            setOAuthError(null);
-                            setManualCode(event.target.value);
-                          }}
-                          placeholder="Paste the redirect URL from your browser"
-                          spellCheck={false}
-                          value={manualCode}
-                        />
-                        <PrimaryButton
-                          disabled={!manualCode.trim() || oauthBusy}
-                          onClick={() => void handleSubmitManualCode()}
-                          size="sm"
-                          type="button"
-                        >
-                          {oauthBusy ? "Finishing…" : "Finish"}
-                        </PrimaryButton>
-                      </div>
-                      <FieldDescription>
-                        After approving sign-in, copy the browser URL (even if
-                        localhost says it can&apos;t connect) and paste it here.
-                      </FieldDescription>
-                    </Field>
                   ) : (
-                    <p className="text-[12.5px] text-muted-foreground">
-                      {relaySession.progress ??
-                        "Waiting for approval in GitHub…"}
-                    </p>
-                  )}
-
-                  <div>
-                    <Button
-                      className="rounded-full"
-                      onClick={() => void handleCancelOAuth()}
-                      size="xs"
-                      type="button"
-                      variant="ghost"
-                    >
-                      Cancel sign-in
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <p className="text-[13px] text-muted-foreground leading-relaxed">
-                    {oauthProviderId === "google"
-                      ? "Sign in with Google to authorize Gemini API access. Tokens are stored encrypted in your Vault and refreshed automatically."
-                      : oauthProviderId === "openrouter"
-                        ? "Sign in with OpenRouter to mint an encrypted API key automatically via PKCE."
-                        : oauthProviderId === "github-copilot"
-                          ? "Sign in with your GitHub Copilot account using a one-time device code."
-                          : oauthProviderId === "openai-codex"
-                            ? "Sign in with your ChatGPT Plus or Pro subscription and paste the final redirect URL."
-                            : "Sign in with your Claude Pro or Max subscription and paste the final redirect URL."}
-                  </p>
-
-                  {oauthProviderId === "github-copilot" ? (
-                    <Field>
-                      <FieldLabel htmlFor="copilot-enterprise-domain">
-                        GitHub Enterprise domain (optional)
-                      </FieldLabel>
-                      <Input
-                        autoComplete="off"
-                        disabled={oauthBusy}
-                        id="copilot-enterprise-domain"
-                        onChange={(event) =>
-                          setEnterpriseDomain(event.target.value)
-                        }
-                        placeholder="Leave blank for github.com"
-                        spellCheck={false}
-                        value={enterpriseDomain}
-                      />
-                    </Field>
-                  ) : null}
-
-                  {oauthWaiting ? (
-                    <div className="flex items-center gap-3">
-                      <span className="text-[13px] text-muted-foreground">
-                        Waiting for authorization in the popup window…
-                      </span>
-                      <Button
-                        className="rounded-full"
-                        onClick={() => void handleCancelOAuth()}
-                        size="xs"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  ) : (
-                    <div>
-                      <PrimaryButton
-                        disabled={oauthBusy || !oauthAvailable}
-                        onClick={() => void handleStartOAuth()}
-                        size="sm"
-                        type="button"
-                      >
-                        {oauthBusy
-                          ? "Starting…"
-                          : OAUTH_BUTTON_LABEL[oauthProviderId]}
-                      </PrimaryButton>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {oauthError ? (
-                <p className="text-destructive text-sm" role="alert">
-                  {oauthError}
-                </p>
-              ) : null}
-            </div>
-          ) : (
-            <>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="provider-vault-api-key">
-                    {provider.displayName} API key
-                  </FieldLabel>
-                  <div className="relative flex items-center">
-                    <Input
-                      aria-label={`${provider.displayName} API key`}
-                      autoComplete="off"
-                      autoFocus
-                      className="pr-10 font-mono text-sm"
-                      disabled={update.isPending}
-                      id="provider-vault-api-key"
-                      onChange={(event) => {
-                        if (update.error) update.reset();
-                        setApiKey(event.target.value);
-                      }}
-                      placeholder={`Paste your ${provider.displayName} API key`}
-                      spellCheck={false}
-                      type={revealed ? "text" : "password"}
-                      value={apiKey}
+                    <IconEye
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
                     />
-                    <button
-                      aria-label={revealed ? "Hide key" : "Show key"}
-                      aria-pressed={revealed}
-                      className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
-                      disabled={update.isPending}
-                      onClick={() => setRevealed((prev) => !prev)}
-                      type="button"
-                    >
-                      {revealed ? (
-                        <IconEyeOff
-                          aria-hidden="true"
-                          className="size-4"
-                          stroke={1.75}
-                        />
-                      ) : (
-                        <IconEye
-                          aria-hidden="true"
-                          className="size-4"
-                          stroke={1.75}
-                        />
-                      )}
-                    </button>
-                  </div>
-                  <FieldDescription className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1">
-                      <IconLock
-                        aria-hidden="true"
-                        className="size-3.5"
-                        stroke={1.75}
-                      />
-                      Stored encrypted in Vault. Never displayed again.
-                    </span>
-                    {provider.keyUrl ? (
-                      <a
-                        className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:opacity-80"
-                        href={provider.keyUrl}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        {provider.keyLabel ?? "Get an API key"}
-                        <IconExternalLink
-                          aria-hidden="true"
-                          className="size-3"
-                          stroke={1.75}
-                        />
-                      </a>
-                    ) : null}
-                  </FieldDescription>
-                </Field>
-              </FieldGroup>
+                  )}
+                </button>
+              </div>
+              <FieldDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <IconLock
+                    aria-hidden="true"
+                    className="size-3.5"
+                    stroke={1.75}
+                  />
+                  Stored encrypted in Vault. Never displayed again.
+                </span>
+                {provider.keyUrl ? (
+                  <a
+                    className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                    href={provider.keyUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {provider.keyLabel ?? "Get an API key"}
+                    <IconExternalLink
+                      aria-hidden="true"
+                      className="size-3"
+                      stroke={1.75}
+                    />
+                  </a>
+                ) : null}
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
 
-              {update.error ? (
-                <p className="text-destructive text-sm" role="alert">
-                  {update.error.message}
-                </p>
-              ) : null}
-            </>
-          )}
+          {update.error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {update.error.message}
+            </p>
+          ) : null}
         </DialogBody>
 
         <DialogFooter className="mt-4">
@@ -1767,19 +1691,329 @@ function ProviderKeyDialog({
             type="button"
             variant="ghost"
           >
-            {authTab === "oauth" || oauthOnly ? "Done" : "Cancel"}
+            Cancel
           </Button>
-          {!oauthOnly && authTab === "api-key" ? (
-            <PrimaryButton
-              disabled={!apiKey.trim() || update.isPending}
-              size="sm"
-              type="submit"
-            >
-              {update.isPending ? "Saving…" : "Save to Vault"}
-            </PrimaryButton>
-          ) : null}
+          <PrimaryButton
+            disabled={!apiKey.trim() || update.isPending}
+            size="sm"
+            type="submit"
+          >
+            {update.isPending ? "Saving…" : "Save to Vault"}
+          </PrimaryButton>
         </DialogFooter>
       </form>
+    </DialogContent>
+  );
+}
+
+function PiProviderDialog({
+  provider,
+  inDesktop,
+  oauthContent,
+  onClose,
+}: {
+  provider: PiProviderSpec;
+  inDesktop: boolean;
+  oauthContent?: ReactNode;
+  onClose: () => void;
+}) {
+  const connect = useMutation(connectAiMutationOptions(queryClient));
+  const [baseUrl, setBaseUrl] = useState(provider.baseUrl ?? "");
+  const [model, setModel] = useState(provider.defaultModel ?? "");
+  const [apiKey, setApiKey] = useState("");
+  const [revealed, setRevealed] = useState(false);
+
+  const validUrl = isEndpointAddress(baseUrl) && !hasPlaceholderHost(baseUrl);
+  const canSubmit =
+    validUrl &&
+    model.trim().length > 0 &&
+    (!provider.requiresApiKey || apiKey.trim().length > 0) &&
+    !connect.isPending;
+
+  const handleSubmit = async () => {
+    if (!canSubmit) return;
+    try {
+      await connect.mutateAsync({
+        desktop: inDesktop,
+        input: {
+          provider: "openai-compatible",
+          login: "endpoint",
+          baseUrl: baseUrl.trim(),
+          model: model.trim(),
+          ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+        },
+      });
+      setApiKey("");
+      setRevealed(false);
+      onClose();
+    } catch {
+      // Displayed via connect.error alert.
+    }
+  };
+
+  return (
+    <DialogContent>
+      <form
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
+      >
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <ProviderLogo
+              darkMark={provider.darkMark}
+              domain={provider.domain}
+              name={provider.displayName}
+              providerId={provider.id}
+              vendoredMarkId={provider.vendoredMarkId}
+            />
+            <div className="min-w-0">
+              <DialogTitle>Switch to {provider.displayName}</DialogTitle>
+              <DialogDescription>
+                Replaces the workspace’s active AI connection for all Bots (
+                {provider.modelSummary}).
+              </DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <DialogBody className="mt-4 flex flex-col gap-4">
+          {oauthContent ? (
+            <>
+              <div data-slot="provider-oauth-slot">{oauthContent}</div>
+              <div className="flex items-center gap-3">
+                <Separator className="flex-1" />
+                <span className="text-[11.5px] text-muted-foreground">
+                  or configure an API key
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            </>
+          ) : null}
+
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="pi-provider-api-key">
+                {provider.displayName} API key
+                {!provider.requiresApiKey ? " (optional)" : ""}
+              </FieldLabel>
+              <div className="relative flex items-center">
+                <Input
+                  aria-label={`${provider.displayName} API key`}
+                  autoComplete="off"
+                  autoFocus={provider.requiresApiKey && !oauthContent}
+                  className="pr-10 font-mono text-sm"
+                  disabled={connect.isPending}
+                  id="pi-provider-api-key"
+                  onChange={(event) => {
+                    if (connect.error) connect.reset();
+                    setApiKey(event.target.value);
+                  }}
+                  placeholder={
+                    provider.requiresApiKey
+                      ? `Paste your ${provider.displayName} API key`
+                      : "Optional for local endpoints"
+                  }
+                  spellCheck={false}
+                  type={revealed ? "text" : "password"}
+                  value={apiKey}
+                />
+                <button
+                  aria-label={revealed ? "Hide key" : "Show key"}
+                  aria-pressed={revealed}
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  disabled={connect.isPending}
+                  onClick={() => setRevealed((prev) => !prev)}
+                  type="button"
+                >
+                  {revealed ? (
+                    <IconEyeOff
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
+                  ) : (
+                    <IconEye
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
+                  )}
+                </button>
+              </div>
+              {provider.keyUrl ? (
+                <FieldDescription className="flex justify-end">
+                  <a
+                    className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                    href={provider.keyUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {provider.keyLabel ?? "Get an API key"}
+                    <IconExternalLink
+                      aria-hidden="true"
+                      className="size-3"
+                      stroke={1.75}
+                    />
+                  </a>
+                </FieldDescription>
+              ) : null}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="pi-provider-base-url">
+                Endpoint base URL
+              </FieldLabel>
+              <Input
+                aria-label="Endpoint base URL"
+                autoComplete="off"
+                className="font-mono text-sm"
+                disabled={connect.isPending}
+                id="pi-provider-base-url"
+                onChange={(event) => {
+                  if (connect.error) connect.reset();
+                  setBaseUrl(event.target.value);
+                }}
+                spellCheck={false}
+                type="url"
+                value={baseUrl}
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="pi-provider-model">Default model</FieldLabel>
+              <Input
+                aria-label="Default model"
+                autoComplete="off"
+                className="font-mono text-sm"
+                disabled={connect.isPending}
+                id="pi-provider-model"
+                onChange={(event) => {
+                  if (connect.error) connect.reset();
+                  setModel(event.target.value);
+                }}
+                spellCheck={false}
+                type="text"
+                value={model}
+              />
+            </Field>
+          </FieldGroup>
+
+          {connect.error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {connect.error.message}
+            </p>
+          ) : null}
+        </DialogBody>
+
+        <DialogFooter className="mt-4">
+          <Button
+            className="rounded-full"
+            disabled={connect.isPending}
+            onClick={onClose}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Cancel
+          </Button>
+          <PrimaryButton disabled={!canSubmit} size="sm" type="submit">
+            {connect.isPending
+              ? "Switching…"
+              : `Switch to ${provider.displayName}`}
+          </PrimaryButton>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+/**
+ * Honest setup guide dialog for Pi runtime providers when `PUT /ai-connection` is not editable
+ * on this deployment or when the provider uses a native Pi transport (e.g. OpenCode, Bedrock,
+ * GitHub Copilot, Azure OpenAI). Never submits a broken `501` request.
+ */
+function PiProviderSetupDialog({
+  provider,
+  oauthContent,
+  onClose,
+}: {
+  provider: PiProviderSpec;
+  oauthContent?: ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <div className="flex items-center gap-3">
+          <ProviderLogo
+            darkMark={provider.darkMark}
+            domain={provider.domain}
+            name={provider.displayName}
+            providerId={provider.id}
+            vendoredMarkId={provider.vendoredMarkId}
+          />
+          <div className="min-w-0">
+            <DialogTitle>{provider.displayName} setup</DialogTitle>
+            <DialogDescription>{provider.modelSummary}</DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <DialogBody className="mt-4 flex flex-col gap-3.5">
+        {oauthContent ? (
+          <div data-slot="provider-oauth-slot">{oauthContent}</div>
+        ) : null}
+
+        <div className="rounded-xl border border-border/60 bg-foreground/[0.03] px-3.5 py-3 text-[13px] text-muted-foreground dark:border-white/[0.08] dark:bg-white/[0.04]">
+          <p className="text-foreground">
+            Configured via server environment for the Pi runtime:
+          </p>
+          <code className="mt-2 block rounded-lg bg-background/80 px-2.5 py-1.5 font-mono text-[12px] text-foreground">
+            {provider.envVar}=...
+          </code>
+          {provider.baseUrl ? (
+            <p className="mt-2 text-[12px] text-muted-foreground">
+              Endpoint:{" "}
+              <code className="font-mono text-foreground">
+                {provider.baseUrl}
+              </code>
+            </p>
+          ) : null}
+        </div>
+
+        {provider.keyUrl ? (
+          <div className="flex justify-end">
+            <a
+              className="inline-flex items-center gap-1 font-medium text-[12.5px] text-foreground underline underline-offset-4 hover:opacity-80"
+              href={provider.keyUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {provider.keyLabel ?? `Open ${provider.displayName}`}
+              <IconExternalLink
+                aria-hidden="true"
+                className="size-3"
+                stroke={1.75}
+              />
+            </a>
+          </div>
+        ) : null}
+      </DialogBody>
+
+      <DialogFooter className="mt-4">
+        <Button
+          className="rounded-full"
+          onClick={onClose}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Done
+        </Button>
+      </DialogFooter>
     </DialogContent>
   );
 }

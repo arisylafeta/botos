@@ -24,6 +24,9 @@ mock.module("@/lib/marks", () => ({ markFor: vendoredMarkFor }));
 const { AiModelsSettings } = await import(
   "../src/components/settings/ai-models-settings"
 );
+const { createWebProviderOAuthRenderers } = await import(
+  "../src/components/settings/provider-oauth-panel"
+);
 const { queryClient } = await import("../src/query-client");
 
 const originalFetch = globalThis.fetch;
@@ -101,8 +104,8 @@ function renderWithQuery(ui: React.ReactNode) {
   );
 }
 
-describe("Web Provider OAuth Settings UI", () => {
-  it("shows Sign in with Google (OAuth) alongside API Key, opens 540x680 popup, handles postMessage, and disconnects", async () => {
+describe("Web Provider OAuth inside Providers Card Grid", () => {
+  it("lights up OAuth filter & badges, opens 540x680 Google OAuth popup, shows connected email, and disconnects", async () => {
     const popupCalls: Array<{ url: string; features: string }> = [];
     window.open = mock((url: string, _name: string, features: string) => {
       popupCalls.push({ url, features });
@@ -141,23 +144,25 @@ describe("Web Provider OAuth Settings UI", () => {
     ) as unknown as typeof fetch;
 
     const settings = buildSettings();
+    const initialOAuth = buildOAuthStatus();
     const view = renderWithQuery(
-      <AiModelsSettings oauthStatus={buildOAuthStatus()} settings={settings} />,
+      <AiModelsSettings
+        oauthStatus={initialOAuth}
+        {...createWebProviderOAuthRenderers(initialOAuth)}
+        settings={settings}
+      />,
     );
 
-    // Open Google Gemini provider dialog
+    // OAuth filter pill and OAuth · API Key badge are active
+    expect(view.getByRole("button", { name: "OAuth" })).toBeTruthy();
     const googleCard = view.container.querySelector(
       '[data-provider-card="google"]',
     ) as HTMLElement;
+    expect(googleCard.textContent).toContain("OAuth · API Key");
+
+    // Open Google Gemini card dialog -> shows both OAuth slot AND API key field
     fireEvent.click(googleCard.querySelector("button") as HTMLButtonElement);
-
-    // Segmented choice shows both OAuth and API Key
-    expect(
-      view.getByRole("radio", { name: "Sign in with Google (OAuth)" }),
-    ).toBeTruthy();
-    expect(view.getByRole("radio", { name: "API Key" })).toBeTruthy();
-
-    // Click Sign in with Google
+    expect(view.getByLabelText("Google Gemini API key")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Sign in with Google" }));
 
     await waitFor(() => {
@@ -174,7 +179,7 @@ describe("Web Provider OAuth Settings UI", () => {
       csrf: "1",
     });
 
-    // Simulate popup postMessage completion from same origin
+    // Simulate same-origin postMessage completion
     window.dispatchEvent(
       new MessageEvent("message", {
         origin: window.location.origin,
@@ -187,28 +192,11 @@ describe("Web Provider OAuth Settings UI", () => {
       }),
     );
 
-    // Re-render with connected status (as refreshed query does)
-    view.rerender(
-      <QueryClientProvider client={queryClient}>
-        <AiModelsSettings
-          oauthStatus={buildOAuthStatus({
-            google: {
-              flow: "redirect",
-              available: true,
-              connected: true,
-              email: "ari@example.com",
-            },
-          })}
-          settings={settings}
-        />
-      </QueryClientProvider>,
-    );
-
     expect(
-      view.getAllByText("Connected via Google OAuth · ari@example.com").length,
-    ).toBeGreaterThanOrEqual(1);
+      await view.findByText("Connected via Google OAuth · ari@example.com"),
+    ).toBeTruthy();
 
-    // Click Disconnect
+    // Disconnect via DELETE /api/providers/oauth/google with CSRF
     fireEvent.click(view.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => {
       expect(
@@ -222,7 +210,7 @@ describe("Web Provider OAuth Settings UI", () => {
     });
   });
 
-  it("supports GitHub Copilot device code display, ChatGPT manual-code paste, and OpenCode API key", async () => {
+  it("wires OpenRouter, GitHub Copilot device code, and ChatGPT manual-code into card-grid slots & Connected strip", async () => {
     window.open = mock(
       () => ({ focus: () => {}, closed: false }) as unknown as Window,
     ) as unknown as typeof window.open;
@@ -274,23 +262,28 @@ describe("Web Provider OAuth Settings UI", () => {
     ) as unknown as typeof fetch;
 
     const settings = buildSettings();
+    const oauthStatus = buildOAuthStatus({
+      openrouter: { flow: "redirect", available: true, connected: true },
+    });
     const view = renderWithQuery(
-      <AiModelsSettings oauthStatus={buildOAuthStatus()} settings={settings} />,
+      <AiModelsSettings
+        oauthStatus={oauthStatus}
+        {...createWebProviderOAuthRenderers(oauthStatus)}
+        settings={settings}
+      />,
     );
 
-    // 1. OpenCode card exists and opens Vault API key dialog
-    const openCodeCard = view.container.querySelector(
-      '[data-provider-card="opencode"]',
-    ) as HTMLElement;
-    expect(openCodeCard).toBeTruthy();
-    fireEvent.click(openCodeCard.querySelector("button") as HTMLButtonElement);
-    expect(view.getByLabelText("OpenCode API key")).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    // Connected strip shows OAuth-connected OpenRouter pill
+    const strip = view.container.querySelector(
+      "[data-providers-connected-strip]",
+    );
+    expect(strip?.textContent).toContain("OpenRouter");
 
-    // 2. GitHub Copilot device code flow
+    // 1. GitHub Copilot card -> device code flow via renderPiProviderOAuth slot
     const copilotCard = view.container.querySelector(
-      '[data-provider-card="github-copilot"]',
+      '[data-pi-provider-card="github-copilot"]',
     ) as HTMLElement;
+    expect(copilotCard.textContent).toContain("OAuth");
     fireEvent.click(copilotCard.querySelector("button") as HTMLButtonElement);
     fireEvent.click(
       view.getByRole("button", { name: "Sign in with GitHub Copilot" }),
@@ -299,14 +292,11 @@ describe("Web Provider OAuth Settings UI", () => {
     fireEvent.click(view.getByRole("button", { name: "Cancel sign-in" }));
     fireEvent.click(view.getByRole("button", { name: "Done" }));
 
-    // 3. OpenAI -> ChatGPT Plus/Pro manual-code relay
+    // 2. OpenAI card -> ChatGPT Plus/Pro manual-code relay via renderProviderOAuth slot
     const openaiCard = view.container.querySelector(
       '[data-provider-card="openai"]',
     ) as HTMLElement;
     fireEvent.click(openaiCard.querySelector("button") as HTMLButtonElement);
-    fireEvent.click(
-      view.getByRole("radio", { name: "ChatGPT Plus/Pro (OAuth)" }),
-    );
     fireEvent.click(view.getByRole("button", { name: "Sign in with ChatGPT" }));
     const codeInput = (await view.findByLabelText(
       "Redirect URL or authorization code",

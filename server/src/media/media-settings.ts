@@ -488,17 +488,12 @@ const OAUTH_CREDENTIAL_MATCHERS: Partial<
   Record<CapabilityProviderId, { provider: string; keyId: string }>
 > = {
   google: { provider: "google", keyId: "google-oauth" },
-  openrouter: { provider: "openrouter", keyId: "openrouter-oauth" },
-  "github-copilot": {
-    provider: "github-copilot",
-    keyId: "github-copilot-oauth",
-  },
   openai: { provider: "openai-codex", keyId: "openai-codex-oauth" },
   anthropic: { provider: "anthropic", keyId: "anthropic-oauth" },
 };
 
 /**
- * Computes safe connection status across all capability-aware providers.
+ * Computes safe connection status across all 6 core capability-aware providers.
  * NEVER returns raw API keys, prefixes, or encrypted envelopes.
  */
 export function resolveMediaProviderStatuses(input: {
@@ -521,15 +516,13 @@ export function resolveMediaProviderStatuses(input: {
             cred.keyId === oauthMatch.keyId,
         )
       : false;
-    const hasVaultKey =
-      id !== "github-copilot" &&
-      liveModelCreds.some(
-        (cred) =>
-          cred.provider === id &&
-          (cred.keyId === entry.vaultKeyId ||
-            (input.deploymentModelKey?.provider === id &&
-              cred.keyId === input.deploymentModelKey.keyId)),
-      );
+    const hasVaultKey = liveModelCreds.some(
+      (cred) =>
+        cred.provider === id &&
+        (cred.keyId === entry.vaultKeyId ||
+          (input.deploymentModelKey?.provider === id &&
+            cred.keyId === input.deploymentModelKey.keyId)),
+    );
     const hasEnvKey = hasAnyEnv(input.env, entry.envVars.apiKey);
     const hasCustomBaseUrlEnv =
       id === "custom" && hasAnyEnv(input.env, entry.envVars.baseUrl);
