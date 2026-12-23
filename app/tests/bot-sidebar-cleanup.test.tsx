@@ -119,6 +119,7 @@ function renderSidebar(agent: Bot = BOT) {
     offersMemory: false,
   });
   client.setQueryData(botLifecycleQueryOptions(agent.id).queryKey, {
+    botId: agent.id,
     paused: false,
     pausedAt: null,
     notify: "needs_input" as const,

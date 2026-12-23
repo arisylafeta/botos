@@ -19,8 +19,7 @@ function BotProfileRedirect() {
     return null;
   }
 
-  const allChannels = channels.data?.pages.flatMap((page) => page.channels);
-  const target = resolveBotChatTarget(agentId, allChannels);
+  const target = resolveBotChatTarget(agentId, channels.data);
 
   if (target.to === "/channel/$channelId") {
     return (
