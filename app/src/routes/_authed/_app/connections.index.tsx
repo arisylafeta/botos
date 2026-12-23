@@ -316,11 +316,14 @@ function RouteComponent() {
   const added = new Set((apps.data ?? []).map((s) => s.id));
 
   /*
-   * Only vendors reached as a person, and only ones an administrator has enabled. A vendor with a
-   * shared token has nothing for you to decide, and one nobody has enabled cannot be connected.
+   * Vendors reached as a person: everything an administrator has enabled, plus one-step dynamic
+   * OAuth first-party apps (such as Treg and Monid) that need no admin OAuth-client setup before
+   * being shown as first-party cards. A vendor with a shared token has nothing for you to decide,
+   * and one needing manual OAuth-client setup stays hidden until an admin enables it.
    */
   const yours = (catalogue.data ?? []).filter(
-    (entry) => entry.auth === "user-oauth" && added.has(entry.key),
+    (entry) =>
+      entry.auth === "user-oauth" && (added.has(entry.key) || entry.oneStep),
   );
 
   /*
@@ -364,6 +367,8 @@ function RouteComponent() {
       })
     : connectionRows({
         catalogue: yours,
+        added,
+        canAddCatalogue: canBrowseDirectory,
         brokered: brokeredAccountsListedOn(listed),
         shared: sharedAccountsListedOn(listed),
         byUrl: addedByUrlListedOn(listed),
@@ -372,14 +377,14 @@ function RouteComponent() {
         providers: providers.data,
       });
   /*
-   * THE API-KEY TWINS STAY OUT OF THE WAY. Parallel, Exa and Firecrawl each have a keyless entry and
-   * a "(API key)" one, and listing both side by side read as clutter. The keyed twin shows once it
-   * is added, or when somebody searches for it; otherwise the keyless one speaks for the vendor.
+   * THE API-KEY TWINS STAY OUT OF THE WAY. Parallel, Exa, Firecrawl and Treg each have a primary
+   * entry and a "(API key)" one, and listing both side by side read as clutter. The keyed twin
+   * shows once it is added, or when somebody searches for it; otherwise the primary entry speaks
+   * for the vendor.
    */
-  const shownRows =
-    personal && !query
-      ? rows.filter((row) => !isKeyVariant(row) || isYours(row))
-      : rows;
+  const shownRows = !query
+    ? rows.filter((row) => !isKeyVariant(row) || isYours(row))
+    : rows;
   const searched = shownRows.filter((row) =>
     `${row.title} ${row.summary}`.toLocaleLowerCase().includes(query),
   );

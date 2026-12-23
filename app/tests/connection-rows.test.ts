@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { connectionRows } from "@/lib/connections/rows";
+import { brandLogos, isDarkMark } from "@/lib/connections/brand-logos";
+import { connectionRows, personalConnectionRows } from "@/lib/connections/rows";
 import type { LinkedAccount } from "@/lib/identity/queries";
 import type { CatalogueItem } from "@/lib/plugins/queries";
 import { appBody, type TodayServer } from "./apps-api";
@@ -172,4 +173,87 @@ test("a key app nobody has connected says it needs a key; a sign-in app does not
     ["composio-mixpanel", "Needs a key from Mixpanel"],
     ["composio-gmail", ""],
   ]);
+});
+
+test("Treg and Monid appear as first-party rows in both Personal and Team editions", () => {
+  const treg = {
+    key: "treg",
+    title: "Treg",
+    summary: "Pay-per-call tool catalog.",
+    auth: "user-oauth",
+    oneStep: true,
+  } as CatalogueItem;
+  const tregKey = {
+    key: "treg-authenticated",
+    title: "Treg (API key)",
+    summary: "Pay-per-call tool catalog with API key.",
+    auth: "deployment-bearer",
+    oneStep: false,
+  } as CatalogueItem;
+  const monid = {
+    key: "monid",
+    title: "Monid",
+    summary: "Pay-per-call AI agent tool registry.",
+    auth: "user-oauth",
+    oneStep: true,
+  } as CatalogueItem;
+
+  // Personal edition: Treg and Monid are one-click Connect, Treg (API key) is Set up.
+  const personal = personalConnectionRows({
+    ...none,
+    catalogue: [treg, tregKey, monid],
+    added: new Set(),
+  });
+  expect(personal.map((row) => [row.key, row.state, row.action])).toEqual([
+    ["treg", "available", "connect"],
+    ["treg-authenticated", "available", "setup"],
+    ["monid", "available", "connect"],
+  ]);
+
+  // Team edition (admin): un-added one-step dynamic OAuth apps appear with direct Connect.
+  const teamAdmin = connectionRows({
+    ...none,
+    catalogue: [treg, monid],
+    added: new Set(),
+    canAddCatalogue: true,
+  });
+  expect(
+    teamAdmin.map((row) => [row.key, row.state, row.action, row.notConnected]),
+  ).toEqual([
+    ["treg", "available", "connect", false],
+    ["monid", "available", "connect", false],
+  ]);
+
+  // Team edition (member): un-added apps appear without direct add-on-press; added ones connect directly.
+  const teamMember = connectionRows({
+    ...none,
+    catalogue: [treg, monid],
+    added: new Set(["treg"]),
+    canAddCatalogue: false,
+  });
+  expect(
+    teamMember.map((row) => [
+      row.key,
+      row.state,
+      row.action ?? null,
+      row.notConnected,
+    ]),
+  ).toEqual([
+    ["treg", "available", "connect", true],
+    ["monid", "available", null, false],
+  ]);
+});
+
+test("Treg and Monid resolve to their own domain favicons and are not dark marks", () => {
+  expect(brandLogos("treg")).toEqual([
+    "https://www.google.com/s2/favicons?domain=treg.to&sz=64",
+  ]);
+  expect(brandLogos("treg-authenticated")).toEqual([
+    "https://www.google.com/s2/favicons?domain=treg.to&sz=64",
+  ]);
+  expect(brandLogos("monid")).toEqual([
+    "https://www.google.com/s2/favicons?domain=monid.ai&sz=64",
+  ]);
+  expect(isDarkMark("treg", "Treg")).toBe(false);
+  expect(isDarkMark("monid", "Monid")).toBe(false);
 });

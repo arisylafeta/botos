@@ -193,6 +193,11 @@ export const KEY_GUIDES: Record<string, KeyGuide> = {
     steps: "Sign in to Browserbase and copy your API key from Settings.",
     url: "https://www.browserbase.com/settings",
   },
+  "treg-authenticated": {
+    steps:
+      "Sign in to Treg, create or copy an organization bearer token from your dashboard, and paste it here.",
+    url: "https://treg.to/llms.txt",
+  },
 };
 
 /**

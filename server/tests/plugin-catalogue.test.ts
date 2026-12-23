@@ -279,6 +279,134 @@ describe("Notion", () => {
   });
 });
 
+describe("Treg", () => {
+  const entry = catalogueEntry("treg");
+  const keyed = catalogueEntry("treg-authenticated");
+
+  test("is in the catalogue with the MCP transport and available in both editions", () => {
+    expect(entry).not.toBeNull();
+    expect(entry?.transport).toBeUndefined();
+    expect(entry?.teamOnly).toBeUndefined();
+    expect(resolveServerUrl("treg")?.url).toBe("https://treg.to/mcp/");
+  });
+
+  test("registers its OAuth client dynamically with pinned https endpoints and scopes", () => {
+    if (entry?.auth.kind !== "user-oauth") throw new Error("wrong auth kind");
+    expect(entry.auth.clientRegistration).toBe("dynamic");
+    expect(entry.auth.registrationUrl).toBe("https://treg.to/oauth/register");
+    expect(entry.auth.authorizationUrl).toBe("https://treg.to/oauth/authorize");
+    expect(entry.auth.tokenUrl).toBe("https://treg.to/oauth/token");
+    expect(entry.auth.revokeUrl).toBe("https://treg.to/oauth/revoke");
+    expect(entry.auth.scopes).toEqual([
+      "treg:catalog",
+      "treg:call",
+      "treg:read",
+    ]);
+    expect(serverCredentialKind(entry)).toBeNull();
+  });
+
+  test("pins read and write tool lists and fails closed on unlisted tools", () => {
+    expect(entry?.writeTools).toEqual([
+      "call",
+      "call_media",
+      "catalog_request",
+      "feedback",
+      "review",
+      "mark",
+    ]);
+    expect(entry?.readTools).toEqual([
+      "catalog_search",
+      "catalog_get",
+      "task_status",
+      "call_result",
+      "resources_list",
+      "balance",
+      "my_tools",
+    ]);
+    for (const name of entry?.writeTools ?? []) {
+      expect(classifyTool(entry, name, true)).toBe("write");
+    }
+    for (const name of entry?.readTools ?? []) {
+      expect(classifyTool(entry, name, true)).toBe("read");
+      expect(reviewedRead(entry, name, { destructive: false })).toBe(true);
+    }
+    // Unlisted advertised tool fails closed to write.
+    expect(classifyTool(entry, "treg_future_tool", true)).toBe("write");
+    // Unadvertised tool fails closed to write.
+    expect(classifyTool(entry, "catalog_search", false)).toBe("write");
+    // No overlap between read and write lists.
+    expect(
+      entry?.readTools?.filter((name) => entry.writeTools.includes(name)),
+    ).toEqual([]);
+  });
+
+  test("offers an API-key twin using standard deployment-bearer auth", () => {
+    expect(keyed).not.toBeNull();
+    expect(keyed?.transport).toBeUndefined();
+    expect(keyed?.teamOnly).toBeUndefined();
+    expect(resolveServerUrl("treg-authenticated")?.url).toBe(
+      "https://treg.to/mcp/",
+    );
+    expect(keyed?.auth).toEqual({ kind: "deployment-bearer" });
+    expect(serverCredentialKind(keyed as CatalogueEntry)).toBe("mcp");
+    expect(classifyTool(keyed, "catalog_search", true)).toBe("read");
+    expect(classifyTool(keyed, "call", true)).toBe("write");
+  });
+});
+
+describe("Monid", () => {
+  const entry = catalogueEntry("monid");
+
+  test("is in the catalogue with the MCP transport and available in both editions", () => {
+    expect(entry).not.toBeNull();
+    expect(entry?.transport).toBeUndefined();
+    expect(entry?.teamOnly).toBeUndefined();
+    expect(resolveServerUrl("monid")?.url).toBe("https://mcp.monid.ai/v1");
+  });
+
+  test("registers its OAuth client dynamically across its split Clerk/MCP endpoints", () => {
+    if (entry?.auth.kind !== "user-oauth") throw new Error("wrong auth kind");
+    expect(entry.auth.clientRegistration).toBe("dynamic");
+    expect(entry.auth.registrationUrl).toBe(
+      "https://mcp.monid.ai/oauth/register",
+    );
+    expect(entry.auth.authorizationUrl).toBe(
+      "https://clerk.app.monid.ai/oauth/authorize",
+    );
+    expect(entry.auth.tokenUrl).toBe("https://clerk.app.monid.ai/oauth/token");
+    expect(entry.auth.revokeUrl).toBe(
+      "https://clerk.app.monid.ai/oauth/token/revoke",
+    );
+    expect(entry.auth.scopes).toEqual([
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "user:org:read",
+    ]);
+    expect(serverCredentialKind(entry)).toBeNull();
+  });
+
+  test("pins read and write tool lists and fails closed on unlisted tools", () => {
+    expect(entry?.writeTools).toEqual(["monid_run"]);
+    expect(entry?.readTools).toEqual([
+      "monid_discover",
+      "monid_inspect",
+      "monid_balance",
+    ]);
+    expect(classifyTool(entry, "monid_run", true)).toBe("write");
+    for (const name of entry?.readTools ?? []) {
+      expect(classifyTool(entry, name, true)).toBe("read");
+      expect(reviewedRead(entry, name, { destructive: false })).toBe(true);
+    }
+    expect(classifyTool(entry, "monid_future_tool", true)).toBe("write");
+    expect(classifyTool(entry, "monid_discover", false)).toBe("write");
+    expect(
+      entry?.readTools?.filter((name) => entry.writeTools.includes(name)),
+    ).toEqual([]);
+  });
+});
+
 describe("what a check-in may call: the tool's own read-only label", () => {
   const notion = catalogueEntry("notion");
   const nothing = { effect: null, destructive: false, declaredRead: false };
