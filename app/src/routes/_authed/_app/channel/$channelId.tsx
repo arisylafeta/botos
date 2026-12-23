@@ -12,7 +12,6 @@ import {
   ARTIFACT_PANEL_MIN_WIDTH,
   ARTIFACT_PANEL_WIDTH_STORAGE_KEY,
   ArtifactPane,
-  SCREEN_PANEL_WIDTH,
 } from "@/components/artifacts/artifact-pane";
 import type { SendToChannelFn } from "@/components/artifacts/widget-bridge";
 import { BotPausedBanner } from "@/components/bot-profile/pause-banner";
@@ -52,8 +51,10 @@ import { cn } from "@/lib/utils";
 
 const chatSearchSchema = z.object({
   settings: z.boolean().optional(),
-  /** Opens the Bot's screen in the shared detail pane. */
+  /** Opens the Bot's live browser/terminal in the shared detail pane. */
   watch: z.boolean().optional(),
+  /** Selects between the Browser and Terminal tabs when watching the Bot's computer. */
+  view: z.enum(["browser", "terminal"]).optional(),
   /** Opens a task's details (who ran it, what it read and made) in the shared detail pane. */
   details: z.boolean().optional(),
   /** Opens a workspace artifact tab in the unified Artifact Pane. */
@@ -69,7 +70,7 @@ export const Route = createFileRoute("/_authed/_app/channel/$channelId")({
 
 function RouteComponent() {
   const { channelId } = Route.useParams();
-  const { settings, watch, details, artifact } = Route.useSearch();
+  const { settings, watch, view, details, artifact } = Route.useSearch();
   const channel = useQuery(channelQueryOptions(channelId));
   const pinnedArtifactsQuery = useQuery(
     channelArtifactsQueryOptions(channelId),
@@ -95,6 +96,8 @@ function RouteComponent() {
   const isSettingsOpen = settings === true;
   const prefersReducedMotion = useReducedMotion();
   const isWatching = watch === true;
+  const activeComputerTab: "browser" | "terminal" =
+    view === "terminal" ? "terminal" : "browser";
   const activeArtifactId = artifact ?? null;
   const isArtifactOpen = activeArtifactId !== null;
   const isArtifactPaneOpen = isArtifactOpen || isWatching;
@@ -160,19 +163,26 @@ function RouteComponent() {
       navigate({ search: (previous) => ({ ...previous, watch: undefined }) }),
   });
 
-  // A command in the chat clicked opens the Computer on its terminal.
-  useOpenComputerOnRequest(agentId, () => show("watch"));
+  // A command in the chat clicked opens the Terminal tab directly.
+  useOpenComputerOnRequest(agentId, (requestedView) =>
+    show(requestedView === "terminal" ? "terminal" : "browser"),
+  );
 
-  // Settings, watch, task details, and artifacts share one pane; opening one clears the others' URL flags.
+  // Settings, browser, terminal, task details, and artifacts share one pane; opening one clears the others' URL flags.
   const show = useCallback(
-    (next: "settings" | "watch" | "details" | null) => {
+    (
+      next: "settings" | "watch" | "browser" | "terminal" | "details" | null,
+    ) => {
+      const openingComputer =
+        next === "watch" || next === "browser" || next === "terminal";
       // Dismissal applies only to the current browser-activity run.
-      if (next !== "watch" && isWatching) autoWatch.dismiss();
+      if (!openingComputer && isWatching) autoWatch.dismiss();
       return navigate({
         search: (previous) => ({
           ...previous,
           settings: next === "settings" ? true : undefined,
-          watch: next === "watch" ? true : undefined,
+          watch: openingComputer ? true : undefined,
+          view: next === "browser" || next === "terminal" ? next : undefined,
           details: next === "details" ? true : undefined,
           artifact: undefined,
         }),
@@ -189,6 +199,7 @@ function RouteComponent() {
           ...previous,
           settings: undefined,
           watch: undefined,
+          view: undefined,
           details: undefined,
           artifact: artifactId,
         }),
@@ -204,13 +215,15 @@ function RouteComponent() {
 
   return (
     <DetailPanel
-      accessibleTitle={isArtifactOpen ? "Artifacts" : "Computer"}
-      detailWidth={
+      accessibleTitle={
         isArtifactOpen
-          ? ARTIFACT_PANEL_DEFAULT_WIDTH
-          : isWatching
-            ? SCREEN_PANEL_WIDTH
-            : undefined
+          ? "Artifacts"
+          : activeComputerTab === "terminal"
+            ? "Terminal"
+            : "Browser"
+      }
+      detailWidth={
+        isArtifactPaneOpen ? ARTIFACT_PANEL_DEFAULT_WIDTH : undefined
       }
       fillHeight={isArtifactPaneOpen}
       hideHeader={isArtifactPaneOpen}
@@ -218,8 +231,10 @@ function RouteComponent() {
       minWidth={ARTIFACT_PANEL_MIN_WIDTH}
       onClose={() => show(null)}
       open={canOpenPane}
-      resizable={isArtifactOpen}
-      storageKey={isArtifactOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined}
+      resizable={isArtifactPaneOpen}
+      storageKey={
+        isArtifactPaneOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined
+      }
       title={isShowingDetails ? "Task details" : undefined}
       waiting={
         channel.data ? (
@@ -232,14 +247,15 @@ function RouteComponent() {
             activeTab={
               activeArtifactId
                 ? { kind: "artifact", artifactId: activeArtifactId }
-                : { kind: "computer" }
+                : { kind: activeComputerTab }
             }
             agentId={agentId}
             channelId={channelId}
             channelName={channel.data?.name}
             onClose={() => show(null)}
             onSelectArtifact={openArtifact}
-            onSelectComputer={() => show("watch")}
+            onSelectBrowser={() => show("browser")}
+            onSelectTerminal={() => show("terminal")}
             pinnedArtifacts={pinnedArtifacts}
             sendToChannel={sendToCurrentChannel}
           />

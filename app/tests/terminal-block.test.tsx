@@ -6,6 +6,7 @@ import {
   commandStatus,
   TerminalBlock,
 } from "@/components/computer/terminal-block";
+import { TERMINAL_BACKGROUND } from "@/components/computer/terminal-theme";
 import { recordActivity } from "@/lib/computers/activity";
 import { onComputerViewRequest } from "@/lib/computers/panel-view";
 
@@ -105,7 +106,7 @@ test("a command still running says so, and a blocked one says it did not run", (
   expect(blocked.container.textContent).toContain("Blocked");
 });
 
-test("the Activity pane draws a command as the same terminal block", () => {
+test("the Activity tray renders a compact expandable command row", () => {
   recordActivity("activity-bot", [
     {
       id: "call-1",
@@ -118,14 +119,20 @@ test("the Activity pane draws a command as the same terminal block", () => {
     },
   ]);
   const view = render(<ActivityLog computerId="activity-bot" />);
-  const block = view.container.querySelector("section");
-  expect(block?.textContent).toContain("$nmap 127.0.0.1");
-  expect(block?.textContent).toContain("Exit 0");
-  expect(block?.textContent).toContain("Nmap done");
-  // In the terminal's own dark ground, not plain text on the page.
+  const toggle = view.getByRole("button");
+  expect(toggle.textContent).toContain("Ran");
+  expect(toggle.textContent).toContain("nmap 127.0.0.1");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+  act(() => toggle.click());
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(view.container.textContent).toContain("$nmap 127.0.0.1");
+  expect(view.container.textContent).toContain("Exit 0");
+  expect(view.container.textContent).toContain("Nmap done");
+  // Expanded command output uses the terminal's neutral dark ground.
   expect(
     view.container
       .querySelector('[style*="background"]')
       ?.getAttribute("style"),
-  ).toContain("#0b0a10");
+  ).toContain(TERMINAL_BACKGROUND);
 });

@@ -237,7 +237,7 @@ function StatefulPaneHarness({
       <button
         onClick={() => {
           setChannelId(CHANNEL_2);
-          setActiveTab({ kind: "computer" });
+          setActiveTab({ kind: "browser" });
         }}
         type="button"
       >
@@ -255,7 +255,8 @@ function StatefulPaneHarness({
         onSelectArtifact={(id) =>
           setActiveTab({ kind: "artifact", artifactId: id })
         }
-        onSelectComputer={() => setActiveTab({ kind: "computer" })}
+        onSelectBrowser={() => setActiveTab({ kind: "browser" })}
+        onSelectTerminal={() => setActiveTab({ kind: "terminal" })}
         pinnedArtifacts={pinned}
       />
     </div>
@@ -518,14 +519,21 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       1,
     );
 
-    // Switch Artifact A → Computer: A stays mounted (hidden), zero second mint.
-    fireEvent.click(view.getByRole("tab", { name: "Computer" }));
+    // Switch Artifact A → Browser → Terminal: A stays mounted (hidden), zero second mint.
+    fireEvent.click(view.getByRole("tab", { name: "Browser" }));
     const instanceAWhileComputer = document.querySelector<HTMLElement>(
       '[data-artifact-instance="art_a"]',
     );
     expect(instanceAWhileComputer).not.toBeNull();
     expect(instanceAWhileComputer?.getAttribute("aria-hidden")).toBe("true");
     expect(instanceAWhileComputer?.className).toContain("hidden");
+
+    fireEvent.click(view.getByRole("tab", { name: "Terminal" }));
+    expect(
+      document
+        .querySelector('[data-artifact-instance="art_a"]')
+        ?.getAttribute("aria-hidden"),
+    ).toBe("true");
 
     // Switch Computer → Artifact A: exact same iframe DOM node, still only 1 mint!
     fireEvent.click(view.getByRole("tab", { name: "Widget A" }));

@@ -2,13 +2,18 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
 import {
   IconAlertTriangle,
+  IconArrowsMaximize,
+  IconBrowser,
+  IconDeviceDesktop,
   IconLock,
+  IconMoon,
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFittedWidth } from "@/components/browser/fitted-window";
+import { GlassIconButton, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -187,55 +192,92 @@ function NothingToSee({
   page?: { url?: string; title?: string } | undefined;
 }) {
   return (
-    <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-muted-foreground text-sm">
+    <span className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center text-muted-foreground text-xs">
       {settled ? (
-        <>
-          {/*
-            What this turn had open, named rather than drawn.
-
-            The picture is gone: nothing stored it, and fetching one now would show a different page.
-            Naming the page is the honest version of the same sentence, and it stays true however
-            many times the Bot has browsed since.
-
-            GATED ON THE TURN BEING OVER, not on whether a live frame happens to be in hand. A tile
-            that was live a moment ago keeps its last screenshot in state after it settles, and this
-            used to check for that: with one held and no frame stored, it fell through to "Waiting
-            for the assistant's screen…" and waited there for ever, because the poll that would have
-            ended the wait stops the moment a turn settles.
-          */}
-          {/* A turn that opened no page never gets here: it draws no card at all (see `nothingOpened`). */}
-          {page?.url ? (
-            <>
-              <span className="font-medium">{page.title || "A page"}</span>
-              <span className="break-all">{hostOf(page.url)}</span>
-              <span>
-                Opened during this turn. The screen has moved on since.
-              </span>
-            </>
-          ) : null}
-        </>
+        page?.url ? (
+          <>
+            <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+              <IconBrowser
+                aria-hidden="true"
+                className="size-4.5"
+                stroke={1.6}
+              />
+            </span>
+            <span className="font-medium text-foreground text-sm">
+              {page.title || "A page"}
+            </span>
+            <span className="break-all font-mono text-[11.5px]">
+              {hostOf(page.url)}
+            </span>
+            <span className="max-w-xs text-pretty">
+              Opened during this turn. The screen has moved on since.
+            </span>
+          </>
+        ) : null
       ) : problem ? (
         <>
-          <span className="font-medium">Can't show the screen right now</span>
-          <span>{problem}</span>
-          <span>
+          <span className="flex size-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+            <IconAlertTriangle
+              aria-hidden="true"
+              className="size-4.5"
+              stroke={1.75}
+            />
+          </span>
+          <span className="font-medium text-foreground text-sm">
+            Can't show the screen right now
+          </span>
+          <span className="max-w-xs text-pretty text-foreground/80">
+            {problem}
+          </span>
+          <span className="max-w-xs text-pretty">
             The Bot may still be working. If this keeps happening, ask an admin
             to check its Computer.
           </span>
         </>
       ) : waiting === "starting" ? (
-        <span role="status">
-          Starting {owner} computer. The first start takes about a minute.
-        </span>
+        <>
+          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+            <IconDeviceDesktop
+              aria-hidden="true"
+              className="size-4.5"
+              stroke={1.6}
+            />
+          </span>
+          <ShimmerBar h={8} round w="96px" />
+          <span className="max-w-xs text-pretty" role="status">
+            Starting {owner} computer. The first start takes about a minute.
+          </span>
+        </>
       ) : waiting === "asleep" ? (
-        <span role="status">
-          {capitalise(owner)} computer is off. It starts when the Bot next uses
-          it.
-        </span>
+        <>
+          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+            <IconMoon aria-hidden="true" className="size-4.5" stroke={1.6} />
+          </span>
+          <span className="max-w-xs text-pretty" role="status">
+            {capitalise(owner)} computer is off. It starts when the Bot next
+            uses it.
+          </span>
+        </>
       ) : blankBrowser ? (
-        <span>Nothing is open in the Bot's browser right now.</span>
+        <>
+          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+            <IconBrowser aria-hidden="true" className="size-4.5" stroke={1.6} />
+          </span>
+          <span className="text-pretty">
+            Nothing is open in the Bot's browser right now.
+          </span>
+        </>
       ) : (
-        <span>Waiting for the Bot's screen…</span>
+        <>
+          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+            <IconDeviceDesktop
+              aria-hidden="true"
+              className="size-4.5"
+              stroke={1.6}
+            />
+          </span>
+          <span>Waiting for the Bot's screen…</span>
+        </>
       )}
     </span>
   );
@@ -286,7 +328,7 @@ function BrowserWindow({
       {/* Clipped rather than hidden: a hidden overflow would let this shrink below the screen's own floor. */}
       <div
         ref={frame}
-        className="flex w-full min-w-0 flex-col overflow-clip rounded-row border border-hairline"
+        className="flex w-full min-w-0 flex-col overflow-clip rounded-card border border-sidebar-border/80 bg-card/50"
         style={width === undefined ? undefined : { width }}
       >
         <BotBrowserBar botId={botId} state={bar} onNavigated={onNavigated}>
@@ -314,7 +356,10 @@ function WheelColumn({
 }) {
   if (!live) return children;
   return (
-    <div className="@container flex min-w-0 flex-col gap-4 lg:min-h-0 lg:w-96 lg:shrink-0 lg:overflow-y-auto lg:pt-10">
+    <div
+      className="@container flex min-w-0 flex-col gap-3 border-sidebar-border/60 bg-sidebar/40 p-3.5 max-lg:border-t lg:min-h-0 lg:w-72 lg:shrink-0 lg:overflow-y-auto lg:border-l"
+      data-slot="wheel-column"
+    >
       {children}
     </div>
   );
@@ -358,6 +403,8 @@ type Props = {
   toolCallId?: string;
   /** How long to wait for a first frame before calling it a problem. Shortened by tests. */
   startupGraceMs?: number;
+  /** Rendered inside the Artifact Pane's Browser tab (calmer borderless-feeling surface). */
+  inPane?: boolean;
 };
 
 export function ComputerView({
@@ -372,6 +419,7 @@ export function ComputerView({
   finished,
   toolCallId,
   startupGraceMs = STARTUP_GRACE_MS,
+  inPane = false,
 }: Props) {
   const [shot, setShot] = useState<Screenshot | null>(null);
   /**
@@ -808,77 +856,89 @@ export function ComputerView({
           where the card is wide in the conversation. */}
       <figure
         ref={previewRef}
-        className="@container liquid-card overflow-hidden rounded-card"
+        className={cn(
+          "@container overflow-hidden rounded-card border border-sidebar-border/80 bg-background",
+          !inPane && "shadow-glass-1",
+        )}
       >
         {/*
-          The card read as a browser window: where it is, as an address bar says it (the site in ink, the rest of the
-          address quieter), with a dot in the colour that means a Bot is acting while the picture is of the browser as
-          it is now rather than of a turn that is over. With no page open, whose browser it is.
+          macOS-style 38px browser chrome bar: rounded-full address well holding the figcaption
+          (clean site + path, or Bot name when blank), subtle live dot, and an explicit circular
+          expand button so full-screen driving is always discoverable.
         */}
-        {address || name ? (
-          <figcaption className="flex h-8 items-center gap-2 px-3 text-xs">
-            {address ? (
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                {address.secure ? (
-                  <IconLock
-                    aria-hidden="true"
-                    className="size-3 shrink-0 text-muted-foreground"
-                  />
+        {address || name || !settled ? (
+          <div className="flex h-9 shrink-0 items-center gap-2 border-sidebar-border/60 border-b bg-card/50 pr-1.5 pl-2">
+            {address || name ? (
+              <figcaption className="flex h-6.5 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-foreground/[0.05] px-2.5 text-xs">
+                {address ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                    {address.secure ? (
+                      <IconLock
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                        stroke={1.75}
+                      />
+                    ) : (
+                      <IconWorld
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                        stroke={1.75}
+                      />
+                    )}
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium text-foreground">
+                        {address.host}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {address.rest}
+                      </span>
+                    </span>
+                  </span>
                 ) : (
-                  <IconWorld
-                    aria-hidden="true"
-                    className="size-3 shrink-0 text-muted-foreground"
-                  />
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-foreground">
+                    <ChannelAvatar participantIds={[computerId]} size={14} />
+                    <span className="truncate">{name}</span>
+                  </span>
                 )}
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">{address.host}</span>
-                  <span className="text-muted-foreground">{address.rest}</span>
-                </span>
-              </span>
+              </figcaption>
             ) : (
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
-                <ChannelAvatar participantIds={[computerId]} size={14} />
-                {name}
-              </span>
+              <span className="flex-1" />
             )}
-            {showScreen && !settled ? (
-              <span
-                aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-ring motion-safe:animate-pulse"
-              />
-            ) : null}
-          </figcaption>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {showScreen && !settled ? (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-ring motion-safe:animate-pulse"
+                />
+              ) : null}
+              <button
+                aria-label="Open the Bot's screen full size"
+                className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)"
+                onClick={openExpanded}
+                ref={expandButton}
+                title="Expand browser"
+                type="button"
+              >
+                <IconArrowsMaximize
+                  aria-hidden="true"
+                  className="size-3.5"
+                  stroke={1.75}
+                />
+              </button>
+            </div>
+          </div>
         ) : null}
-        {/*
-          The picture, and over its foot, while the Bot holds the wheel, a status with Take control: the one
-          thing a person watching may want to do, on the thing they are watching. A sibling of the picture's button
-          rather than inside it, because a control cannot sit inside another control.
-        */}
-        <div className="relative">
-          {/* Inline preview remains in transcript; click opens a readable full-size view. */}
+
+        {/* Unobstructed live viewport: zero floating control strip blocking webpage content. */}
+        <div className="relative bg-background">
           <button
-            type="button"
+            aria-label="Preview of the Bot's screen. Click to expand."
+            className="relative block w-full cursor-pointer bg-muted/40 outline-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring) focus-visible:after:ring-inset"
             onClick={openExpanded}
-            ref={expandButton}
-            /*
-             * Opens whether or not there is a picture in it. It used to be disabled without one, and
-             * the wheel is down there: a blank browser, a screen that had not arrived yet, or a
-             * computer that could not be reached left a person with no way to take control at all —
-             * the states where they most want it. With nothing to draw the full-size view shows these
-             * same words, and the wheel below them.
-             */
-            className="relative block w-full cursor-pointer bg-muted outline-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring) focus-visible:after:ring-inset"
             style={frameStyle}
-            aria-label="Open the Bot's screen full size"
+            type="button"
           >
             {polledScreen}
-
-            {/* Whose hands are on it, said on the picture itself. Whose computer it is, the frame above says. */}
-            {wheelHere ? (
-              <span className="absolute right-2 bottom-2 rounded-full border border-hairline bg-popover px-2.5 py-1 font-medium text-popover-foreground text-xs shadow-glass-1">
-                You have control
-              </span>
-            ) : null}
 
             {showScreen ? null : (
               <NothingToSee
@@ -891,92 +951,92 @@ export function ComputerView({
               />
             )}
           </button>
-          {!settled && !(driving && !control?.transitioning) ? (
-            // Solid, not frosted: a blur over a screen that keeps changing is redrawn with every frame of it.
-            <div
-              className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 rounded-row border border-hairline bg-popover py-1.5 pr-1.5 pl-3 text-popover-foreground shadow-glass-2"
-              data-slot="control-strip"
-            >
-              <span className="flex min-w-0 items-center gap-2 text-xs @sm:text-sm">
-                {control && !control.transitioning && !someoneElse ? (
-                  <span className="hidden shrink-0 @sm:flex">
-                    <ChannelAvatar participantIds={[computerId]} size={18} />
-                  </span>
-                ) : null}
-                {/* One line either way: what went wrong with the wheel takes the place of who has
-                    it, in full on hover, instead of a second line that covered the screen. */}
-                <span
-                  className={cn(
-                    "min-w-0",
-                    controlProblem
-                      ? "line-clamp-2 text-destructive text-xs"
-                      : "truncate",
-                  )}
-                  role={controlProblem ? "alert" : undefined}
-                  title={controlProblem ?? undefined}
-                >
-                  {controlProblem
-                    ? controlProblem
-                    : !control
-                      ? "Checking who has control…"
-                      : control.transitioning
-                        ? "Finishing the current action…"
-                        : someoneElse
-                          ? "Someone else has control."
-                          : // Who holds the wheel, which is always true; whether it is acting right now, the page shows.
-                            `${name ?? "The Bot"} has control`}
-                </span>
-              </span>
-              <ComputerControlButton
-                computerId={computerId}
-                onTakeControl={openExpanded}
-                problemElsewhere
-                prominent
-              />
-            </div>
-          ) : null}
         </div>
 
-        {/* The request reason appears above the always-available ownership controls. */}
-        {!driving && !settled && control?.requested ? (
-          <div className="m-3 flex items-start justify-between gap-3 rounded-row border border-hairline bg-warning/10 px-3 py-2 text-sm">
-            <span>
-              <strong className="font-medium">The Bot needs you.</strong>{" "}
-              {reason}
+        {/* Single calm footer bar below the viewport (never overlaid on top of the page). */}
+        {!settled && !(driving && !control?.transitioning) ? (
+          <div
+            className="flex min-h-10 items-center justify-between gap-2 border-sidebar-border/60 border-t bg-card/40 py-1.5 pr-2 pl-3"
+            data-slot="control-strip"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-xs">
+              {controlProblem ? (
+                <IconAlertTriangle
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-destructive"
+                  stroke={1.75}
+                />
+              ) : control && !control.transitioning && !someoneElse ? (
+                <span className="hidden shrink-0 @xs:flex">
+                  <ChannelAvatar participantIds={[computerId]} size={16} />
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+                />
+              )}
+              <span
+                className={cn(
+                  "min-w-0",
+                  controlProblem
+                    ? "line-clamp-2 text-destructive text-xs"
+                    : "truncate text-muted-foreground",
+                )}
+                role={controlProblem ? "alert" : undefined}
+                title={controlProblem ?? undefined}
+              >
+                {controlProblem
+                  ? controlProblem
+                  : !control
+                    ? "Checking who has control…"
+                    : control.transitioning
+                      ? "Finishing the current action…"
+                      : someoneElse
+                        ? "Someone else has control."
+                        : `${name ?? "The Bot"} has control`}
+              </span>
             </span>
+            <ComputerControlButton
+              compact
+              computerId={computerId}
+              onTakeControl={openExpanded}
+              problemElsewhere
+            />
           </div>
         ) : null}
 
-        {!settled && control?.requested ? (
-          <div className="px-3 pb-2 text-sm">
+        {/* The request reason appears calmly under the viewport when the Bot asks for help. */}
+        {!driving && !settled && control?.requested ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-sidebar-border/60 border-t bg-warning/10 px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1 text-foreground">
+              <strong className="font-medium">The Bot needs you.</strong>{" "}
+              {reason}
+            </span>
             <button
-              type="button"
-              className="rounded-xs underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+              className="inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded-full border border-foreground/15 bg-background/80 px-2.5 font-medium text-[11.5px] text-foreground outline-none transition-colors hover:bg-background focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
               disabled={changingControl}
               onClick={() => void changeControl?.("cancel")}
+              type="button"
             >
               Cancel request
             </button>
           </div>
         ) : null}
         {!settled && control?.transitioning ? (
-          <p className="px-3 py-2 text-sm">
+          <p className="border-sidebar-border/60 border-t px-3 py-2 text-muted-foreground text-xs">
             {someoneElse
               ? "Finishing the Bot's current action…"
               : "Finishing the Bot's current action before giving you control…"}
           </p>
         ) : null}
-        {/*
-          The request's own interruption reason is written for the assistant, so the person gets
-          their own sentence, and is only asked to act when the assistant is actually waiting on them.
-        */}
         {!settled && control?.recoveryRequired ? (
-          <p className="px-3 py-2 text-sm">
+          <p className="border-sidebar-border/60 border-t px-3 py-2 text-xs">
             The Computer stopped while you had control. Take control to check
             the page, then hand it back to the Bot.
           </p>
         ) : !settled && control?.request?.status === "interrupted" ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">
+          <p className="border-sidebar-border/60 border-t px-3 py-2 text-muted-foreground text-xs">
             The Computer stopped before anyone took control. The Bot will ask
             again if it still needs you.
           </p>
@@ -987,7 +1047,7 @@ export function ComputerView({
         */}
         {control?.secretWanted ? (
           <form
-            className="liquid-inset m-3 rounded-row p-3 text-sm"
+            className="border-sidebar-border/60 border-t bg-card/50 p-3 text-xs"
             onSubmit={async (event) => {
               event.preventDefault();
               if (!secret || sendingSecret) return;
@@ -1001,70 +1061,62 @@ export function ComputerView({
               await refreshControl?.();
             }}
           >
-            <label className="block" htmlFor="openbot-secret">
+            <label className="block text-foreground" htmlFor="openbot-secret">
               <span className="font-medium">The Bot needs </span>
               <span>{control.secretWanted}</span>
             </label>
             <div className="mt-2 flex items-center gap-2">
               <Input
-                id="openbot-secret"
-                type="password"
-                value={secret}
-                onChange={(event) => setSecret(event.target.value)}
                 autoComplete="off"
                 autoCorrect="off"
-                spellCheck={false}
+                className="h-8 min-w-0 flex-1 rounded-full text-xs md:h-8"
+                id="openbot-secret"
+                onChange={(event) => setSecret(event.target.value)}
                 placeholder="Never shown to the Bot"
-                className="h-9 min-w-0 flex-1 text-sm md:h-9"
+                spellCheck={false}
+                type="password"
+                value={secret}
               />
               <Button
-                type="submit"
+                className="h-8 shrink-0 rounded-full px-3 text-xs"
                 disabled={!secret || sendingSecret}
-                className="shrink-0"
                 size="sm"
+                type="submit"
               >
                 {sendingSecret ? "Sending…" : "Send to the page"}
               </Button>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1.5 text-[11.5px] text-muted-foreground">
               This goes straight to the page. It isn't shown in the
               conversation, and the Bot never sees it.
             </p>
             {secretProblem ? (
-              <p className="mt-1 text-xs text-destructive" role="alert">
+              <p className="mt-1 text-destructive text-xs" role="alert">
                 {secretProblem}
               </p>
             ) : null}
           </form>
         ) : secretProblem ? (
-          /*
-            A send that failed because the request had already ended closes the box with it, and the
-            reason went with the box: the person saw it vanish and nothing else. It stays here until
-            the Bot asks again.
-          */
           <p
-            className="border-t bg-muted/40 px-3 py-2 text-sm text-destructive"
+            className="border-sidebar-border/60 border-t bg-muted/40 px-3 py-2 text-destructive text-xs"
             role="alert"
           >
             {secretProblem}
           </p>
         ) : null}
 
-        {/*
-          Holding the wheel stops the Bot until the person hands it back, and closing the full-size
-          view never hands it back. So while they hold it, this line says so as plainly as "The Bot
-          needs you" does: someone who closes the big view and moves on is not left with a Bot
-          quietly waiting on them.
-        */}
+        {/* Single quiet takeover bar beneath the viewport while driving (never triplicated). */}
         {!settled && driving && !control?.transitioning ? (
-          <div className="m-3 flex flex-wrap items-center justify-between gap-2 rounded-row border border-hairline bg-warning/10 px-3 py-2">
-            <span className="text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-warning/25 border-t bg-warning/10 px-3 py-2">
+            <span className="min-w-0 flex-1 text-xs leading-snug">
               <strong className="font-medium">You have control.</strong> The Bot
               waits until you hand it back. Open the screen to click and type.
             </span>
             <ComputerControlButton
+              compact
               computerId={computerId}
               onTakeControl={openExpanded}
+              problemElsewhere
             />
           </div>
         ) : null}
@@ -1121,192 +1173,209 @@ export function ComputerView({
                 window the card grows past it and the view scrolls, so Record is always reachable.
               */}
             <div
-              className={`relative m-auto flex w-full min-w-0 shrink-0 flex-col rounded-float border border-hairline bg-background shadow-glass-3 ${settled ? "p-3 sm:max-w-[70vw] sm:p-4" : "min-h-[calc(100svh-1rem)] gap-4 p-3 sm:min-h-[calc(100svh-2rem)] lg:h-[calc(100svh-2rem)] lg:flex-row"}`}
+              className={cn(
+                "relative m-auto flex w-full min-w-0 shrink-0 flex-col overflow-hidden rounded-float border border-hairline bg-background shadow-glass-3",
+                settled
+                  ? "p-3 sm:max-w-[70vw] sm:p-4"
+                  : "min-h-[calc(100svh-1rem)] sm:min-h-[calc(100svh-2rem)] lg:h-[calc(100svh-2rem)]",
+              )}
             >
-              {/*
-                  The way back to the conversation. A live view fills the window, so the backdrop
-                  around it is a thin strip, and it does nothing while the person is driving: without
-                  this, Escape was the only way out and nothing on screen said so. Closing is what
-                  Escape does: it never hands the wheel back. In a wide live view it sits over the
-                  top of the wheel's column, which leaves it the room; otherwise it is a row of its
-                  own above the screen.
-                */}
+              {/* Single clean macOS dialog header bar: no floating orphan X button. */}
               <div
-                className={`flex justify-end ${settled ? "mb-2" : "lg:absolute lg:top-3 lg:right-3 lg:z-10"}`}
-              >
-                <button
-                  type="button"
-                  ref={closeButton}
-                  onClick={() => setExpanded(false)}
-                  aria-label="Close the Bot's screen"
-                  title="Close (Esc)"
-                  className="rounded-full p-1.5 text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) transition-colors duration-fast ease-out hover:bg-surface-hover hover:text-foreground active:bg-surface-pressed max-md:p-3"
-                >
-                  <IconX className="size-5" aria-hidden stroke={1.75} />
-                </button>
-              </div>
-              <BrowserWindow
-                live={!settled}
-                botId={computerId}
-                bar={barState}
-                aspectRatio={aspectRatio}
-                onNavigated={() => screen.current?.focus()}
-              >
-                {/*
-                  Overlay uses the live socket; the inline card keeps low-cost polling. With no page
-                  to draw it reserves the same frame and says the same thing the card does — the
-                  wheel below is the reason this view opens at all in that state.
-                */}
-                <div
-                  className={`relative min-h-0 ${settled ? "max-h-[75vh] overflow-auto rounded-row bg-muted" : "w-full overflow-hidden"} ${showLiveScreen ? "bg-black" : settled ? "" : "bg-background"}`}
-                >
-                  {settled && drawn ? (
-                    /*
-                     * A record, opened larger. Not a window on the browser.
-                     *
-                     * Zooming a past turn used to mount the live stream and offer Take control, so
-                     * the one gesture for looking closer at what a turn did was also the one that
-                     * replaced it with whatever the Bot has open now. The kept frame exists to stop
-                     * exactly that; its own zoom control was undoing it.
-                     */
-                    <div className="relative w-full" style={{ aspectRatio }}>
-                      <img
-                        alt="What this turn had open"
-                        className="absolute inset-0 h-full w-full object-contain"
-                        src={`data:image/png;base64,${drawn.base64}`}
-                      />
-                    </div>
-                  ) : showLiveScreen ? (
-                    <div className="relative w-full" style={{ aspectRatio }}>
-                      <LiveScreen
-                        // The person opened this view to drive: taking control puts the keyboard on the screen.
-                        autoFocus
-                        ref={screen}
-                        computerId={computerId}
-                        driving={driving}
-                        onProblem={setStreamProblem}
-                        onReconnecting={setReconnecting}
-                        retryKey={retryKey}
-                      />
-                      {/*
-                        A drop being retried, said quietly in a corner. The stream retries on its
-                        own with a backoff, and the screen under it is usually back in a second;
-                        covering it with the Retry panel made a routine reconnect look like a dead
-                        one. The panel below is for when the retries have run out.
-                      */}
-                      {reconnecting && !streamProblem ? (
-                        <span
-                          role="status"
-                          className="absolute top-2 left-2 rounded-full bg-black/70 px-2.5 py-1 font-medium text-white text-xs"
-                        >
-                          Reconnecting…
-                        </span>
-                      ) : null}
-                      {/*
-                        A live screen that ends reports why through `onProblem`, and this is the
-                        branch that is mounted when it does. Without drawing it here the message
-                        landed in `problem`, which only the sibling `NothingToSee` reads, so the
-                        screen ended with the stale last frame frozen on the canvas and nothing said.
-                      */}
-                      {streamProblem ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/85 p-4 text-center text-sm text-muted-foreground">
-                          <span>{streamProblem}</span>
-                          <button
-                            type="button"
-                            className="rounded-xs underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-                            onClick={() => {
-                              setStreamProblem(null);
-                              setRetryKey((value) => value + 1);
-                            }}
-                          >
-                            Retry
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <div className="relative w-full" style={{ aspectRatio }}>
-                      <NothingToSee
-                        blankBrowser={blankBrowser}
-                        owner={owner}
-                        page={knownPage}
-                        problem={shownProblem}
-                        settled={settled}
-                        waiting={waiting}
-                      />
-                    </div>
-                  )}
-                </div>
-              </BrowserWindow>
-              {/*
-                  NOT ON A TURN THAT IS OVER. Every past turn used to carry the wheel and the
-                  standing "who is driving" prose under a picture of a page it opened an hour ago,
-                  offering control of whatever the Bot has open now. Those sentences are about the
-                  present and this view is a record; a record does not get a steering wheel.
-                */}
-              <WheelColumn live={!settled}>
-                {control?.transitioning ? (
-                  <p
-                    className={settled ? "mt-3 text-center text-sm" : "text-sm"}
-                  >
-                    {someoneElse
-                      ? "Finishing the current action…"
-                      : "Finishing the current action before giving you control…"}
-                  </p>
-                ) : null}
-                {settled ? null : (
-                  <div className="flex items-center justify-center gap-4 lg:flex-col lg:items-start lg:gap-3">
-                    <span className="flex min-w-0 items-center gap-2 text-sm lg:flex-col lg:items-start lg:gap-1">
-                      {name ? (
-                        <span className="flex shrink-0 items-center gap-1.5 font-medium">
-                          <ChannelAvatar
-                            participantIds={[computerId]}
-                            size={20}
-                          />
-                          {name}
-                        </span>
-                      ) : null}
-                      {driving ? (
-                        <span className="truncate text-muted-foreground lg:whitespace-normal">
-                          You have control. Click and type on the page.
-                          {reason ? ` ${reason}` : null}
-                        </span>
-                      ) : someoneElse ? (
-                        <span className="truncate text-muted-foreground lg:whitespace-normal">
-                          Someone else has control.
-                        </span>
-                      ) : control?.requested ? (
-                        <span className="truncate text-muted-foreground lg:whitespace-normal">
-                          <strong className="font-medium text-foreground">
-                            The Bot needs you.
-                          </strong>{" "}
-                          {reason}
-                        </span>
-                      ) : null}
-                    </span>
-                    <ComputerControlButton computerId={computerId} />
-                  </div>
+                className={cn(
+                  "flex shrink-0 items-center justify-between gap-3",
+                  settled
+                    ? "mb-2"
+                    : "h-12 border-sidebar-border/60 border-b bg-sidebar/60 px-4",
                 )}
-                {/*
-                  Record, under the wheel, because it is only for the person holding it. Branched on
-                  the data first, so a read that fails after one has answered keeps what it showed.
-                */}
-                {settled ? null : botBrowser.data ? (
-                  <BotRecordPanel botId={computerId} state={botBrowser.data} />
-                ) : botBrowser.error ? (
-                  <p className="flex items-start gap-2 text-sm" role="alert">
-                    <IconAlertTriangle
-                      aria-hidden
-                      className="mt-0.5 size-4 shrink-0 text-destructive"
-                      stroke={1.75}
-                    />
-                    <span>
-                      Couldn't load the Bot's browser. Close this and open it
-                      again.
+              >
+                <div className="flex min-w-0 items-center gap-2.5 text-sm">
+                  {name ? (
+                    <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground">
+                      <ChannelAvatar participantIds={[computerId]} size={20} />
+                      <span>{name}</span>
                     </span>
-                  </p>
+                  ) : (
+                    <span className="font-medium text-foreground">Browser</span>
+                  )}
+                  {settled ? null : driving ? (
+                    <span className="truncate rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning text-xs">
+                      You have control
+                    </span>
+                  ) : someoneElse ? (
+                    <span className="truncate text-muted-foreground text-xs">
+                      Someone else has control.
+                    </span>
+                  ) : control?.requested ? (
+                    <span className="truncate rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning text-xs">
+                      <strong className="font-semibold">
+                        The Bot needs you.
+                      </strong>
+                      {reason ? ` ${reason}` : null}
+                    </span>
+                  ) : showScreen ? (
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-ring motion-safe:animate-pulse"
+                      />
+                      <span>Live</span>
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {settled ? null : (
+                    <ComputerControlButton
+                      compact
+                      computerId={computerId}
+                      problemElsewhere
+                    />
+                  )}
+                  <GlassIconButton
+                    aria-label="Close the Bot's screen"
+                    icon={
+                      <IconX aria-hidden className="size-4" stroke={1.75} />
+                    }
+                    onClick={() => setExpanded(false)}
+                    ref={closeButton}
+                    size="sm"
+                    title="Close (Esc)"
+                  />
+                </div>
+              </div>
+
+              <div
+                className={cn(
+                  "flex min-h-0 flex-1 flex-col",
+                  !settled && "lg:flex-row",
+                )}
+              >
+                <div
+                  className={cn(
+                    "flex min-h-0 min-w-0 flex-1 flex-col",
+                    !settled && "p-3 sm:p-4",
+                  )}
+                >
+                  <BrowserWindow
+                    aspectRatio={aspectRatio}
+                    bar={barState}
+                    botId={computerId}
+                    live={!settled}
+                    onNavigated={() => screen.current?.focus()}
+                  >
+                    <div
+                      className={`relative min-h-0 ${settled ? "max-h-[75vh] overflow-auto rounded-row bg-muted" : "w-full overflow-hidden"} ${showLiveScreen ? "bg-black" : settled ? "" : "bg-background"}`}
+                    >
+                      {settled && drawn ? (
+                        <div
+                          className="relative w-full"
+                          style={{ aspectRatio }}
+                        >
+                          <img
+                            alt="What this turn had open"
+                            className="absolute inset-0 h-full w-full object-contain"
+                            src={`data:image/png;base64,${drawn.base64}`}
+                          />
+                        </div>
+                      ) : showLiveScreen ? (
+                        <div
+                          className="relative w-full"
+                          style={{ aspectRatio }}
+                        >
+                          <LiveScreen
+                            autoFocus
+                            computerId={computerId}
+                            driving={driving}
+                            onProblem={setStreamProblem}
+                            onReconnecting={setReconnecting}
+                            ref={screen}
+                            retryKey={retryKey}
+                          />
+                          {reconnecting && !streamProblem ? (
+                            <span
+                              className="absolute top-2.5 left-2.5 rounded-full bg-black/75 px-2.5 py-1 font-medium text-white text-xs"
+                              role="status"
+                            >
+                              Reconnecting…
+                            </span>
+                          ) : null}
+                          {streamProblem ? (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/88 p-5 text-center text-muted-foreground text-sm">
+                              <span>{streamProblem}</span>
+                              <button
+                                className="inline-flex h-8 cursor-pointer items-center rounded-full border border-hairline bg-card px-4 font-medium text-foreground text-xs outline-none transition-colors hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                                onClick={() => {
+                                  setStreamProblem(null);
+                                  setRetryKey((value) => value + 1);
+                                }}
+                                type="button"
+                              >
+                                Retry
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div
+                          className="relative w-full"
+                          style={{ aspectRatio }}
+                        >
+                          <NothingToSee
+                            blankBrowser={blankBrowser}
+                            owner={owner}
+                            page={knownPage}
+                            problem={shownProblem}
+                            settled={settled}
+                            waiting={waiting}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </BrowserWindow>
+                </div>
+
+                {!settled &&
+                (control?.transitioning ||
+                  botBrowser.data ||
+                  botBrowser.error) ? (
+                  <WheelColumn live={!settled}>
+                    {control?.transitioning ? (
+                      <p className="text-muted-foreground text-xs">
+                        {someoneElse
+                          ? "Finishing the current action…"
+                          : "Finishing the current action before giving you control…"}
+                      </p>
+                    ) : null}
+                    {driving ? (
+                      <p className="text-muted-foreground text-xs">
+                        You have control. Click and type on the page.
+                        {reason ? ` ${reason}` : null}
+                      </p>
+                    ) : null}
+                    {botBrowser.data ? (
+                      <BotRecordPanel
+                        botId={computerId}
+                        state={botBrowser.data}
+                      />
+                    ) : botBrowser.error ? (
+                      <p
+                        className="flex items-start gap-2 text-xs"
+                        role="alert"
+                      >
+                        <IconAlertTriangle
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0 text-destructive"
+                          stroke={1.75}
+                        />
+                        <span>
+                          Couldn't load the Bot's browser. Close this and open
+                          it again.
+                        </span>
+                      </p>
+                    ) : null}
+                  </WheelColumn>
                 ) : null}
-              </WheelColumn>
+              </div>
             </div>
           </DialogPrimitive.Popup>
         </DialogPrimitive.Portal>

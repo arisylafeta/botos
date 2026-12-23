@@ -1,10 +1,11 @@
 import {
-  IconDeviceDesktop,
   IconLock,
   IconPin,
   IconPinnedOff,
   IconRefresh,
+  IconTerminal2,
   IconUsers,
+  IconWorld,
   IconX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -47,7 +48,8 @@ const TAB_INSPECT_HINT =
   "Double-click or right-click for version, sharing & refresh";
 
 export type ArtifactPaneActiveTab =
-  | { kind: "computer" }
+  | { kind: "browser" }
+  | { kind: "terminal" }
   | { kind: "artifact"; artifactId: string };
 
 export type ArtifactPaneProps = {
@@ -56,14 +58,15 @@ export type ArtifactPaneProps = {
   agentId?: string;
   pinnedArtifacts: readonly ArtifactSummary[];
   activeTab: ArtifactPaneActiveTab;
-  onSelectComputer: () => void;
+  onSelectBrowser: () => void;
+  onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
   onClose: () => void;
   sendToChannel?: SendToChannelFn;
 };
 
 const TAB_BASE_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-[13px] leading-5 outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
+  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-[13px] leading-5 outline-none transition-colors focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset";
 
 const TAB_ACTIVE_CLASS =
   "bg-foreground/[0.11] px-3 py-1 font-medium text-foreground";
@@ -295,8 +298,9 @@ function ArtifactTabButton({
 
 /**
  * Top tab strip for the unified Artifact Pane:
- * - Always offers the Computer tab (when the channel has a Bot) preserving existing
- *   LiveScreen / BotBrowser / LiveTerminal 100% intact.
+ * - Offers separate first-class Browser and Terminal tabs (when the channel has a Bot)
+ *   matching the Antigravity-clean tab strip (bare flat icon + muted label inactive,
+ *   soft rounded-full pill when active, zero second toolbar clutter).
  * - Lists every artifact pinned to the current channel (plus the active unpinned artifact if open).
  * - Close button sits cleanly on the right edge of the single header bar.
  */
@@ -304,7 +308,8 @@ export function ArtifactPaneHeader({
   hasComputer,
   tabs,
   activeTab,
-  onSelectComputer,
+  onSelectBrowser,
+  onSelectTerminal,
   onSelectArtifact,
   onClose,
   onInspectArtifact,
@@ -313,7 +318,8 @@ export function ArtifactPaneHeader({
   hasComputer: boolean;
   tabs: readonly ArtifactSummary[];
   activeTab: ArtifactPaneActiveTab;
-  onSelectComputer: () => void;
+  onSelectBrowser: () => void;
+  onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
   onClose: () => void;
   onInspectArtifact?: (
@@ -330,30 +336,51 @@ export function ArtifactPaneHeader({
     >
       <div
         aria-label="Artifact pane tabs"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-slot="detail-pane-title"
         role="tablist"
       >
         {hasComputer ? (
-          <button
-            aria-selected={activeTab.kind === "computer"}
-            className={cn(
-              TAB_BASE_CLASS,
-              activeTab.kind === "computer"
-                ? TAB_ACTIVE_CLASS
-                : TAB_INACTIVE_CLASS,
-            )}
-            onClick={onSelectComputer}
-            role="tab"
-            type="button"
-          >
-            <IconDeviceDesktop
-              aria-hidden="true"
-              className="size-[15px] shrink-0"
-              stroke={1.75}
-            />
-            <span>Computer</span>
-          </button>
+          <>
+            <button
+              aria-selected={activeTab.kind === "browser"}
+              className={cn(
+                TAB_BASE_CLASS,
+                activeTab.kind === "browser"
+                  ? TAB_ACTIVE_CLASS
+                  : TAB_INACTIVE_CLASS,
+              )}
+              onClick={onSelectBrowser}
+              role="tab"
+              type="button"
+            >
+              <IconWorld
+                aria-hidden="true"
+                className="size-[15px] shrink-0"
+                stroke={1.75}
+              />
+              <span>Browser</span>
+            </button>
+            <button
+              aria-selected={activeTab.kind === "terminal"}
+              className={cn(
+                TAB_BASE_CLASS,
+                activeTab.kind === "terminal"
+                  ? TAB_ACTIVE_CLASS
+                  : TAB_INACTIVE_CLASS,
+              )}
+              onClick={onSelectTerminal}
+              role="tab"
+              type="button"
+            >
+              <IconTerminal2
+                aria-hidden="true"
+                className="size-[15px] shrink-0"
+                stroke={1.75}
+              />
+              <span>Terminal</span>
+            </button>
+          </>
         ) : null}
 
         {tabs.map((item) => {
@@ -497,7 +524,8 @@ export function ArtifactPane({
   agentId,
   pinnedArtifacts,
   activeTab,
-  onSelectComputer,
+  onSelectBrowser,
+  onSelectTerminal,
   onSelectArtifact,
   onClose,
   sendToChannel,
@@ -754,7 +782,7 @@ export function ArtifactPane({
         if (fallback) {
           onSelectArtifact(fallback.id);
         } else if (agentId) {
-          onSelectComputer();
+          onSelectBrowser();
         } else {
           onClose();
         }
@@ -848,7 +876,7 @@ export function ArtifactPane({
         if (fallback) {
           onSelectArtifact(fallback.id);
         } else if (agentId) {
-          onSelectComputer();
+          onSelectBrowser();
         } else {
           onClose();
         }
@@ -861,7 +889,7 @@ export function ArtifactPane({
       evictArtifact,
       onClose,
       onSelectArtifact,
-      onSelectComputer,
+      onSelectBrowser,
       pinnedArtifacts,
       queryClient,
     ],
@@ -933,7 +961,8 @@ export function ArtifactPane({
         onClose={onClose}
         onInspectArtifact={handleInspectArtifact}
         onSelectArtifact={onSelectArtifact}
-        onSelectComputer={onSelectComputer}
+        onSelectBrowser={onSelectBrowser}
+        onSelectTerminal={onSelectTerminal}
         tabs={tabs}
       />
 
@@ -1148,10 +1177,14 @@ export function ArtifactPane({
         ) : null}
       </Popover>
 
-      {activeTab.kind === "computer" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+      {activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {agentId ? (
-            <ComputerViewPanel agentId={agentId} name={channelName} />
+            <ComputerViewPanel
+              agentId={agentId}
+              name={channelName}
+              view={activeTab.kind}
+            />
           ) : null}
         </div>
       ) : null}
