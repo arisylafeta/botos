@@ -363,21 +363,10 @@ describe("AiModelsSettings", () => {
     ) as HTMLInputElement;
     const user = userEvent.setup({ document });
 
-    // Auth filter pills narrow to OAuth or Local providers.
-    await user.click(view.getByRole("button", { name: "OAuth" }));
-    expect(
-      view.container.querySelector('[data-provider-card="google"]'),
-    ).toBeTruthy();
-    expect(
-      view.container.querySelector('[data-pi-provider-card="openrouter"]'),
-    ).toBeTruthy();
-    expect(
-      view.container.querySelector('[data-pi-provider-card="github-copilot"]'),
-    ).toBeTruthy();
-    expect(
-      view.container.querySelector('[data-pi-provider-card="ollama"]'),
-    ).toBeNull();
+    // Without an OAuth renderer wired, the OAuth filter pill is hidden so we never advertise unwired sign-in.
+    expect(view.queryByRole("button", { name: "OAuth" })).toBeNull();
 
+    // Local filter pill narrows to Ollama.
     await user.click(view.getByRole("button", { name: "Local" }));
     expect(
       view.container.querySelector('[data-pi-provider-card="ollama"]'),
@@ -407,10 +396,25 @@ describe("AiModelsSettings", () => {
     ).toBeTruthy();
   });
 
-  it("opens pre-filled endpoint dialog for a Pi provider and supports OAuth slot in ProviderKeyDialog", () => {
+  it("shows honest env setup dialog when connection editing is disabled, and pre-filled switch dialog + OAuth filter when wired", async () => {
     const settings = buildSettings({ vaultProviders: [], envProviders: [] });
+    const user = userEvent.setup({ document });
+
+    // Default (canEditConnection = false): OpenCode opens honest env setup guide (never hits 501).
+    const readOnlyView = renderWithQuery(
+      <AiModelsSettings settings={settings} />,
+    );
+    fireEvent.click(
+      readOnlyView.getByRole("button", { name: "Setup OpenCode" }),
+    );
+    expect(readOnlyView.getByText("OPENCODE_API_KEY=...")).toBeTruthy();
+    cleanup();
+
+    // With canEditConnection + renderProviderOAuth: OAuth filter lights up, Google shows OAuth slot,
+    // and OpenAI-compatible Pi providers (e.g. Groq) open the switch dialog with replacement warning.
     const view = renderWithQuery(
       <AiModelsSettings
+        canEditConnection
         renderProviderOAuth={(provider) =>
           provider.id === "google" ? (
             <button type="button">Sign in with Google</button>
@@ -419,6 +423,19 @@ describe("AiModelsSettings", () => {
         settings={settings}
       />,
     );
+
+    // OAuth filter pill appears when OAuth is wired.
+    await user.click(view.getByRole("button", { name: "OAuth" }));
+    expect(
+      view.container.querySelector('[data-provider-card="google"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="openrouter"]'),
+    ).toBeTruthy();
+    expect(
+      view.container.querySelector('[data-pi-provider-card="ollama"]'),
+    ).toBeNull();
+    await user.click(view.getByRole("button", { name: "All" }));
 
     // Open Google Gemini dialog and verify OAuth slot renders cleanly above API key input.
     fireEvent.click(
@@ -430,13 +447,16 @@ describe("AiModelsSettings", () => {
     expect(view.getByLabelText("Google Gemini API key")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Cancel" }));
 
-    // Open OpenRouter Pi provider dialog and verify pre-filled base URL & model.
-    fireEvent.click(view.getByRole("button", { name: "Connect OpenRouter" }));
+    // Open Groq Pi provider dialog and verify pre-filled base URL, model, and workspace-wide warning.
+    fireEvent.click(view.getByRole("button", { name: "Connect Groq" }));
+    expect(
+      view.getByText(/Replaces the workspace’s active AI connection/i),
+    ).toBeTruthy();
     const baseUrlInput = view.getByLabelText(
       "Endpoint base URL",
     ) as HTMLInputElement;
     const modelInput = view.getByLabelText("Default model") as HTMLInputElement;
-    expect(baseUrlInput.value).toBe("https://openrouter.ai/api/v1");
-    expect(modelInput.value).toBe("anthropic/claude-sonnet-4");
+    expect(baseUrlInput.value).toBe("https://api.groq.com/openai/v1");
+    expect(modelInput.value).toBe("llama-3.3-70b-versatile");
   });
 });

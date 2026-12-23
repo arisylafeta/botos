@@ -597,6 +597,7 @@
         background: var(--boot-fill);
       }
       html[data-boot-page="connections"] #boot-shell .bs-search,
+      html[data-boot-page="settings-models"] #boot-shell .bs-search,
       html[data-boot-page="voice-chats"] #boot-shell .bs-search,
       html[data-boot-page="settings-people"] #boot-shell .bs-search {
         display: block;
@@ -656,7 +657,8 @@
         gap: 10px;
         margin-top: 16px;
       }
-      html[data-boot-page="connections"] #boot-shell .bs-grid {
+      html[data-boot-page="connections"] #boot-shell .bs-grid,
+      html[data-boot-page="settings-models"] #boot-shell .bs-grid {
         display: grid;
       }
       #boot-shell .bs-grid-card {
@@ -741,6 +743,7 @@
         overflow: hidden;
       }
       html[data-boot-page="connections"] #boot-shell .bs-page-card,
+      html[data-boot-page="settings-models"] #boot-shell .bs-page-card,
       html[data-boot-page="settings-activity"] #boot-shell .bs-page-card {
         display: none;
       }

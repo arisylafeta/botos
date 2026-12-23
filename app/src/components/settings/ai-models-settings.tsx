@@ -78,10 +78,12 @@ import {
   authModeBadgeLabel,
   CORE_PROVIDER_AUTH_MODES,
   CORE_PROVIDER_KEYWORDS,
+  hasPlaceholderHost,
   matchesProviderSearch,
   PI_ADDITIONAL_PROVIDERS,
   type PiProviderSpec,
   type ProviderAuthMethod,
+  visibleAuthModes,
 } from "@/lib/ai-connection/pi-providers";
 import { hostOf, isEndpointAddress } from "@/lib/ai-connection/providers";
 import { updateMediaSettingsMutationOptions } from "@/lib/media/settings";
@@ -232,14 +234,18 @@ export function AiModelsSettings({
   chatContent,
   initialTab = "providers",
   activeEndpointHost = null,
+  canEditConnection = false,
   inDesktop = false,
   renderProviderOAuth,
+  renderPiProviderOAuth,
 }: {
   settings: MediaSettingsResponse;
   chatContent?: ReactNode;
   initialTab?: AiModelsTab;
   /** Active OpenAI-compatible endpoint host from the workspace's AI connection, if any. */
   activeEndpointHost?: string | null;
+  /** True when the server supports live `PUT /ai-connection` switching (`connection.editable`). */
+  canEditConnection?: boolean;
   /** True when running inside Supabots Desktop with in-place connection switching. */
   inDesktop?: boolean;
   /**
@@ -250,12 +256,19 @@ export function AiModelsSettings({
     provider: MediaProviderStatus,
     onClose: () => void,
   ) => ReactNode;
+  /** Optional OAuth sign-in slot for Pi providers (e.g. OpenRouter, GitHub Copilot). */
+  renderPiProviderOAuth?: (
+    provider: PiProviderSpec,
+    onClose: () => void,
+  ) => ReactNode;
 }) {
   const [tab, setTab] = useState<AiModelsTab>(initialTab);
   const [keyDialogProvider, setKeyDialogProvider] =
     useState<MediaProviderStatus | null>(null);
   const [piDialogProvider, setPiDialogProvider] =
     useState<PiProviderSpec | null>(null);
+
+  const oauthEnabled = Boolean(renderProviderOAuth || renderPiProviderOAuth);
 
   const providersById = useMemo(
     () =>
@@ -298,6 +311,8 @@ export function AiModelsSettings({
             <ProvidersTab
               activeEndpointHost={activeEndpointHost}
               canEdit={settings.canEdit}
+              canEditConnection={canEditConnection}
+              oauthEnabled={oauthEnabled}
               onConnect={openKeyDialog}
               onConnectPi={setPiDialogProvider}
               providers={settings.providers}
@@ -353,12 +368,27 @@ export function AiModelsSettings({
         open={piDialogProvider !== null}
       >
         {piDialogProvider ? (
-          <PiProviderDialog
-            inDesktop={inDesktop}
-            key={piDialogProvider.id}
-            onClose={() => setPiDialogProvider(null)}
-            provider={piDialogProvider}
-          />
+          piDialogProvider.transport === "openai-compatible" &&
+          canEditConnection ? (
+            <PiProviderDialog
+              inDesktop={inDesktop}
+              key={piDialogProvider.id}
+              oauthContent={renderPiProviderOAuth?.(piDialogProvider, () =>
+                setPiDialogProvider(null),
+              )}
+              onClose={() => setPiDialogProvider(null)}
+              provider={piDialogProvider}
+            />
+          ) : (
+            <PiProviderSetupDialog
+              key={piDialogProvider.id}
+              oauthContent={renderPiProviderOAuth?.(piDialogProvider, () =>
+                setPiDialogProvider(null),
+              )}
+              onClose={() => setPiDialogProvider(null)}
+              provider={piDialogProvider}
+            />
+          )
         ) : null}
       </Dialog>
     </PageSection>
@@ -390,18 +420,30 @@ const PROVIDER_AUTH_FILTERS: readonly {
 function ProvidersTab({
   providers,
   canEdit,
+  canEditConnection,
+  oauthEnabled,
   activeEndpointHost,
   onConnect,
   onConnectPi,
 }: {
   providers: MediaProviderStatus[];
   canEdit: boolean;
+  canEditConnection: boolean;
+  oauthEnabled: boolean;
   activeEndpointHost: string | null;
   onConnect: (providerId: CapabilityProviderId) => void;
   onConnectPi: (spec: PiProviderSpec) => void;
 }) {
   const [query, setQuery] = useState("");
   const [authFilter, setAuthFilter] = useState<ProviderAuthFilter>("all");
+
+  const filterOptions = useMemo(
+    () =>
+      oauthEnabled
+        ? PROVIDER_AUTH_FILTERS
+        : PROVIDER_AUTH_FILTERS.filter((opt) => opt.value !== "oauth"),
+    [oauthEnabled],
+  );
 
   const connectedCore = useMemo(
     () => providers.filter((p) => p.connected),
@@ -413,7 +455,8 @@ function ProvidersTab({
     const hostLower = activeEndpointHost.toLowerCase();
     return (
       PI_ADDITIONAL_PROVIDERS.find(
-        (spec) => hostOf(spec.baseUrl)?.toLowerCase() === hostLower,
+        (spec) =>
+          spec.baseUrl && hostOf(spec.baseUrl)?.toLowerCase() === hostLower,
       ) ?? null
     );
   }, [activeEndpointHost]);
@@ -421,7 +464,10 @@ function ProvidersTab({
   const filteredCore = useMemo(
     () =>
       providers.filter((provider) => {
-        const modes = CORE_PROVIDER_AUTH_MODES[provider.id] ?? ["api-key"];
+        const modes = visibleAuthModes(
+          CORE_PROVIDER_AUTH_MODES[provider.id] ?? ["api-key"],
+          oauthEnabled,
+        );
         if (authFilter !== "all" && !modes.includes(authFilter)) return false;
         return matchesProviderSearch(query, [
           provider.id,
@@ -431,13 +477,14 @@ function ProvidersTab({
           ...(CORE_PROVIDER_KEYWORDS[provider.id] ?? []),
         ]);
       }),
-    [providers, query, authFilter],
+    [providers, query, authFilter, oauthEnabled],
   );
 
   const filteredPi = useMemo(
     () =>
       PI_ADDITIONAL_PROVIDERS.filter((spec) => {
-        if (authFilter !== "all" && !spec.authModes.includes(authFilter)) {
+        const modes = visibleAuthModes(spec.authModes, oauthEnabled);
+        if (authFilter !== "all" && !modes.includes(authFilter)) {
           return false;
         }
         return matchesProviderSearch(query, [
@@ -446,10 +493,10 @@ function ProvidersTab({
           spec.modelSummary,
           ...spec.capabilities,
           ...spec.keywords,
-          ...spec.authModes,
+          ...modes,
         ]);
       }),
-    [query, authFilter],
+    [query, authFilter, oauthEnabled],
   );
 
   const hasMatches = filteredCore.length > 0 || filteredPi.length > 0;
@@ -526,7 +573,7 @@ function ProvidersTab({
           aria-label="Filter providers by authentication method"
           className="flex flex-wrap items-center gap-1 border-0 p-0"
         >
-          {PROVIDER_AUTH_FILTERS.map((opt) => {
+          {filterOptions.map((opt) => {
             const active = authFilter === opt.value;
             return (
               <button
@@ -621,7 +668,7 @@ function ProvidersTab({
                     >
                       {provider.connected
                         ? "Connected"
-                        : authModeBadgeLabel(authModes)}
+                        : authModeBadgeLabel(authModes, oauthEnabled)}
                     </span>
                   </div>
                 </div>
@@ -660,12 +707,14 @@ function ProvidersTab({
           </div>
           <div className={PROVIDER_GRID} data-providers-grid="pi">
             {filteredPi.map((spec) => {
-              const specHost = hostOf(spec.baseUrl);
+              const specHost = spec.baseUrl ? hostOf(spec.baseUrl) : null;
               const isActive = Boolean(
                 activeEndpointHost &&
                   specHost &&
                   activeEndpointHost.toLowerCase() === specHost.toLowerCase(),
               );
+              const canSwitchDirect =
+                spec.transport === "openai-compatible" && canEditConnection;
               return (
                 <div
                   className={PROVIDER_CARD}
@@ -706,7 +755,11 @@ function ProvidersTab({
                       >
                         {isActive
                           ? "Connected"
-                          : authModeBadgeLabel(spec.authModes)}
+                          : canSwitchDirect || oauthEnabled
+                            ? authModeBadgeLabel(spec.authModes, oauthEnabled)
+                            : spec.authModes.includes("local")
+                              ? "Local"
+                              : "Via env"}
                       </span>
                     </div>
                   </div>
@@ -716,15 +769,23 @@ function ProvidersTab({
                       aria-label={
                         isActive
                           ? `Configure ${spec.displayName}`
-                          : `Connect ${spec.displayName}`
+                          : canSwitchDirect
+                            ? `Connect ${spec.displayName}`
+                            : `Setup ${spec.displayName}`
                       }
                       className="shrink-0 rounded-full"
                       onClick={() => onConnectPi(spec)}
                       size="xs"
                       type="button"
-                      variant={isActive ? "outline" : "default"}
+                      variant={
+                        isActive || !canSwitchDirect ? "outline" : "default"
+                      }
                     >
-                      {isActive ? "Configure" : "Connect"}
+                      {isActive
+                        ? "Configure"
+                        : canSwitchDirect
+                          ? "Connect"
+                          : "Setup"}
                     </Button>
                   ) : null}
                 </div>
@@ -1562,19 +1623,21 @@ function ProviderKeyDialog({
 function PiProviderDialog({
   provider,
   inDesktop,
+  oauthContent,
   onClose,
 }: {
   provider: PiProviderSpec;
   inDesktop: boolean;
+  oauthContent?: ReactNode;
   onClose: () => void;
 }) {
   const connect = useMutation(connectAiMutationOptions(queryClient));
-  const [baseUrl, setBaseUrl] = useState(provider.baseUrl);
-  const [model, setModel] = useState(provider.defaultModel);
+  const [baseUrl, setBaseUrl] = useState(provider.baseUrl ?? "");
+  const [model, setModel] = useState(provider.defaultModel ?? "");
   const [apiKey, setApiKey] = useState("");
   const [revealed, setRevealed] = useState(false);
 
-  const validUrl = isEndpointAddress(baseUrl);
+  const validUrl = isEndpointAddress(baseUrl) && !hasPlaceholderHost(baseUrl);
   const canSubmit =
     validUrl &&
     model.trim().length > 0 &&
@@ -1621,9 +1684,9 @@ function PiProviderDialog({
               vendoredMarkId={provider.vendoredMarkId}
             />
             <div className="min-w-0">
-              <DialogTitle>Connect {provider.displayName}</DialogTitle>
+              <DialogTitle>Switch to {provider.displayName}</DialogTitle>
               <DialogDescription>
-                Connects via Pi’s OpenAI-compatible runtime (
+                Replaces the workspace’s active AI connection for all Bots (
                 {provider.modelSummary}).
               </DialogDescription>
             </div>
@@ -1631,6 +1694,19 @@ function PiProviderDialog({
         </DialogHeader>
 
         <DialogBody className="mt-4 flex flex-col gap-4">
+          {oauthContent ? (
+            <>
+              <div data-slot="provider-oauth-slot">{oauthContent}</div>
+              <div className="flex items-center gap-3">
+                <Separator className="flex-1" />
+                <span className="text-[11.5px] text-muted-foreground">
+                  or configure an API key
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            </>
+          ) : null}
+
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="pi-provider-api-key">
@@ -1641,7 +1717,7 @@ function PiProviderDialog({
                 <Input
                   aria-label={`${provider.displayName} API key`}
                   autoComplete="off"
-                  autoFocus={provider.requiresApiKey}
+                  autoFocus={provider.requiresApiKey && !oauthContent}
                   className="pr-10 font-mono text-sm"
                   disabled={connect.isPending}
                   id="pi-provider-api-key"
@@ -1759,11 +1835,99 @@ function PiProviderDialog({
           </Button>
           <PrimaryButton disabled={!canSubmit} size="sm" type="submit">
             {connect.isPending
-              ? "Connecting…"
-              : `Connect ${provider.displayName}`}
+              ? "Switching…"
+              : `Switch to ${provider.displayName}`}
           </PrimaryButton>
         </DialogFooter>
       </form>
+    </DialogContent>
+  );
+}
+
+/**
+ * Honest setup guide dialog for Pi runtime providers when `PUT /ai-connection` is not editable
+ * on this deployment or when the provider uses a native Pi transport (e.g. OpenCode, Bedrock,
+ * GitHub Copilot, Azure OpenAI). Never submits a broken `501` request.
+ */
+function PiProviderSetupDialog({
+  provider,
+  oauthContent,
+  onClose,
+}: {
+  provider: PiProviderSpec;
+  oauthContent?: ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <div className="flex items-center gap-3">
+          <ProviderLogo
+            darkMark={provider.darkMark}
+            domain={provider.domain}
+            name={provider.displayName}
+            providerId={provider.id}
+            vendoredMarkId={provider.vendoredMarkId}
+          />
+          <div className="min-w-0">
+            <DialogTitle>{provider.displayName} setup</DialogTitle>
+            <DialogDescription>{provider.modelSummary}</DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <DialogBody className="mt-4 flex flex-col gap-3.5">
+        {oauthContent ? (
+          <div data-slot="provider-oauth-slot">{oauthContent}</div>
+        ) : null}
+
+        <div className="rounded-xl border border-border/60 bg-foreground/[0.03] px-3.5 py-3 text-[13px] text-muted-foreground dark:border-white/[0.08] dark:bg-white/[0.04]">
+          <p className="text-foreground">
+            Configured via server environment for the Pi runtime:
+          </p>
+          <code className="mt-2 block rounded-lg bg-background/80 px-2.5 py-1.5 font-mono text-[12px] text-foreground">
+            {provider.envVar}=...
+          </code>
+          {provider.baseUrl ? (
+            <p className="mt-2 text-[12px] text-muted-foreground">
+              Endpoint:{" "}
+              <code className="font-mono text-foreground">
+                {provider.baseUrl}
+              </code>
+            </p>
+          ) : null}
+        </div>
+
+        {provider.keyUrl ? (
+          <div className="flex justify-end">
+            <a
+              className="inline-flex items-center gap-1 font-medium text-[12.5px] text-foreground underline underline-offset-4 hover:opacity-80"
+              href={provider.keyUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {provider.keyLabel ?? `Open ${provider.displayName}`}
+              <IconExternalLink
+                aria-hidden="true"
+                className="size-3"
+                stroke={1.75}
+              />
+            </a>
+          </div>
+        ) : null}
+      </DialogBody>
+
+      <DialogFooter className="mt-4">
+        <Button
+          className="rounded-full"
+          onClick={onClose}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Done
+        </Button>
+      </DialogFooter>
     </DialogContent>
   );
 }

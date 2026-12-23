@@ -7,9 +7,18 @@ import type {
 export type ProviderAuthMethod = "api-key" | "oauth" | "local";
 
 /**
+ * How `@mariozechner/pi-ai` talks to the provider:
+ * - `"openai-compatible"`: genuine OpenAI-compatible HTTP endpoint that can be connected via
+ *   `PUT /ai-connection` (`provider: "openai-compatible"`) when the workspace supports editable
+ *   AI connections.
+ * - `"native"`: uses a native Pi transport (e.g. `anthropic-messages`, `bedrock-converse-stream`,
+ *   GitHub Copilot OAuth, Azure deployment URLs) rather than a static generic OpenAI-compatible URL.
+ */
+export type PiProviderTransport = "openai-compatible" | "native";
+
+/**
  * Additional providers supported by `@mariozechner/pi-ai` beyond the 6 core Vault
- * capability providers. Each entry connects through an OpenAI-compatible endpoint
- * preset (`baseUrl`, `defaultModel`, `keyUrl`) so users can configure them in one click.
+ * capability providers.
  */
 export interface PiProviderSpec {
   id: string;
@@ -20,8 +29,13 @@ export interface PiProviderSpec {
   keywords: readonly string[];
   capabilities: readonly ProviderCapability[];
   authModes: readonly ProviderAuthMethod[];
-  baseUrl: string;
-  defaultModel: string;
+  transport: PiProviderTransport;
+  /** Verified OpenAI-compatible endpoint URL (only set when `transport === "openai-compatible"`). */
+  baseUrl?: string;
+  /** Default model ID for OpenAI-compatible connection presets. */
+  defaultModel?: string;
+  /** Environment variable recognized by the Pi runtime for this provider. */
+  envVar: string;
   keyUrl?: string;
   keyLabel?: string;
   /** Primary vendor domain used to resolve crisp real logos/favicons. */
@@ -53,7 +67,7 @@ export const CORE_PROVIDER_KEYWORDS: Record<
     "voice",
     "image",
   ],
-  google: ["gemini", "nano banana", "veo", "imagen", "oauth", "google"],
+  google: ["gemini", "nano banana", "veo", "imagen", "google"],
   xai: ["grok", "imagine", "voice", "image", "x.ai"],
   fal: ["flux", "sdxl", "image", "media", "fal.ai"],
   custom: [
@@ -67,8 +81,8 @@ export const CORE_PROVIDER_KEYWORDS: Record<
 };
 
 /**
- * Auth methods supported by each core Vault provider.
- * Google Gemini supports OAuth in addition to API keys (wired by `feat/web-provider-oauth`).
+ * Auth methods each core Vault provider can support once OAuth is wired.
+ * OAuth badges and filters are only shown when an OAuth flow is actually passed in.
  */
 export const CORE_PROVIDER_AUTH_MODES: Record<
   CapabilityProviderId,
@@ -102,8 +116,8 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     ],
     capabilities: ["chat"],
     authModes: ["api-key"],
-    baseUrl: "https://opencode.ai/zen/v1",
-    defaultModel: "claude-sonnet-4",
+    transport: "native",
+    envVar: "OPENCODE_API_KEY",
     keyUrl: "https://opencode.ai/auth",
     keyLabel: "Get an OpenCode API key",
     domain: "opencode.ai",
@@ -123,12 +137,11 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
       "gemini",
       "router",
       "aggregator",
-      "oauth",
     ],
     capabilities: ["chat"],
     authModes: ["oauth", "api-key"],
-    baseUrl: "https://openrouter.ai/api/v1",
-    defaultModel: "anthropic/claude-sonnet-4",
+    transport: "native",
+    envVar: "OPENROUTER_API_KEY",
     keyUrl: "https://openrouter.ai/keys",
     keyLabel: "Get an OpenRouter key",
     domain: "openrouter.ai",
@@ -142,8 +155,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["groq", "llama", "qwen", "whisper", "fast", "lpu", "inference"],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.groq.com/openai/v1",
     defaultModel: "llama-3.3-70b-versatile",
+    envVar: "GROQ_API_KEY",
     keyUrl: "https://console.groq.com/keys",
     keyLabel: "Get a Groq API key",
     domain: "groq.com",
@@ -156,8 +171,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["mistral", "codestral", "devstral", "pixtral", "mixtral", "eu"],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.mistral.ai/v1",
     defaultModel: "mistral-large-latest",
+    envVar: "MISTRAL_API_KEY",
     keyUrl: "https://console.mistral.ai/api-keys/",
     keyLabel: "Get a Mistral API key",
     domain: "mistral.ai",
@@ -170,8 +187,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["deepseek", "r1", "v3", "reasoner", "chat", "coding"],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.deepseek.com/v1",
     defaultModel: "deepseek-chat",
+    envVar: "DEEPSEEK_API_KEY",
     keyUrl: "https://platform.deepseek.com/api_keys",
     keyLabel: "Get a DeepSeek API key",
     domain: "deepseek.com",
@@ -184,8 +203,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["fireworks", "llama", "deepseek", "qwen", "fast", "serverless"],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.fireworks.ai/inference/v1",
     defaultModel: "accounts/fireworks/models/deepseek-v3",
+    envVar: "FIREWORKS_API_KEY",
     keyUrl: "https://fireworks.ai/account/api-keys",
     keyLabel: "Get a Fireworks API key",
     domain: "fireworks.ai",
@@ -198,8 +219,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["cerebras", "llama", "qwen", "fast", "wafer", "inference"],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.cerebras.ai/v1",
     defaultModel: "llama-3.3-70b",
+    envVar: "CEREBRAS_API_KEY",
     keyUrl: "https://cloud.cerebras.ai/",
     keyLabel: "Get a Cerebras API key",
     domain: "cerebras.ai",
@@ -220,8 +243,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     ],
     capabilities: ["chat"],
     authModes: ["api-key"],
+    transport: "openai-compatible",
     baseUrl: "https://api.moonshot.ai/v1",
     defaultModel: "kimi-k2-0711-preview",
+    envVar: "MOONSHOT_API_KEY",
     keyUrl: "https://platform.moonshot.ai/console/api-keys",
     keyLabel: "Get a Moonshot API key",
     domain: "moonshot.ai",
@@ -235,8 +260,8 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["vercel", "gateway", "claude", "gpt", "gemini", "routing"],
     capabilities: ["chat"],
     authModes: ["api-key"],
-    baseUrl: "https://ai-gateway.vercel.sh/v1",
-    defaultModel: "anthropic/claude-sonnet-4",
+    transport: "native",
+    envVar: "AI_GATEWAY_API_KEY",
     keyUrl: "https://vercel.com/dashboard",
     keyLabel: "Open Vercel AI Gateway",
     domain: "vercel.com",
@@ -246,25 +271,17 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
   {
     id: "github-copilot",
     displayName: "GitHub Copilot",
-    modelSummary: "Copilot · GPT · Claude · Llama",
-    keywords: [
-      "github",
-      "copilot",
-      "models",
-      "oauth",
-      "gpt",
-      "claude",
-      "llama",
-    ],
+    modelSummary: "Copilot · GPT · Claude · Gemini",
+    keywords: ["github", "copilot", "gpt", "claude", "gemini"],
     capabilities: ["chat"],
-    authModes: ["oauth", "api-key"],
-    baseUrl: "https://models.inference.ai.azure.com",
-    defaultModel: "gpt-4o",
-    keyUrl: "https://github.com/settings/tokens",
-    keyLabel: "Create a GitHub token",
+    authModes: ["oauth"],
+    transport: "native",
+    envVar: "GITHUB_COPILOT_TOKEN",
+    keyUrl: "https://github.com/features/copilot",
+    keyLabel: "Manage GitHub Copilot",
     domain: "github.com",
     darkMark: true,
-    requiresApiKey: true,
+    requiresApiKey: false,
   },
   {
     id: "amazon-bedrock",
@@ -273,8 +290,8 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["amazon", "aws", "bedrock", "claude", "nova", "enterprise"],
     capabilities: ["chat"],
     authModes: ["api-key"],
-    baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
-    defaultModel: "anthropic.claude-sonnet-4-20250514-v1:0",
+    transport: "native",
+    envVar: "AWS_BEARER_TOKEN_BEDROCK",
     keyUrl: "https://console.aws.amazon.com/bedrock/",
     keyLabel: "Open AWS Bedrock console",
     domain: "aws.amazon.com",
@@ -288,8 +305,8 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     keywords: ["azure", "microsoft", "openai", "gpt", "enterprise"],
     capabilities: ["chat"],
     authModes: ["api-key"],
-    baseUrl: "https://YOUR-RESOURCE.openai.azure.com/openai/v1",
-    defaultModel: "gpt-4o",
+    transport: "native",
+    envVar: "AZURE_OPENAI_API_KEY",
     keyUrl: "https://portal.azure.com/",
     keyLabel: "Open Azure Portal",
     domain: "azure.microsoft.com",
@@ -311,8 +328,10 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
     ],
     capabilities: ["chat"],
     authModes: ["local"],
+    transport: "openai-compatible",
     baseUrl: "http://localhost:11434/v1",
     defaultModel: "llama3.3",
+    envVar: "OLLAMA_HOST",
     keyUrl: "https://ollama.com/library",
     keyLabel: "Browse Ollama models",
     domain: "ollama.com",
@@ -321,16 +340,43 @@ export const PI_ADDITIONAL_PROVIDERS: readonly PiProviderSpec[] = [
   },
 ];
 
+/**
+ * Effective auth modes shown to the user: strips `"oauth"` unless an OAuth flow
+ * is actually wired in this build so we never advertise an unavailable sign-in.
+ */
+export function visibleAuthModes(
+  modes: readonly ProviderAuthMethod[],
+  oauthEnabled: boolean,
+): readonly ProviderAuthMethod[] {
+  if (oauthEnabled) return modes;
+  const filtered = modes.filter((m) => m !== "oauth");
+  return filtered.length > 0 ? filtered : modes;
+}
+
 /** Short human label for a provider's auth method badge. */
 export function authModeBadgeLabel(
   modes: readonly ProviderAuthMethod[],
+  oauthEnabled = false,
 ): string {
-  if (modes.includes("oauth") && modes.includes("api-key")) {
+  const effective = visibleAuthModes(modes, oauthEnabled);
+  if (effective.includes("oauth") && effective.includes("api-key")) {
     return "OAuth · API Key";
   }
-  if (modes.includes("oauth")) return "OAuth";
-  if (modes.includes("local")) return "Local";
+  if (effective.includes("oauth")) {
+    return oauthEnabled ? "OAuth" : "Via env";
+  }
+  if (effective.includes("local")) return "Local";
   return "API Key";
+}
+
+/** Rejects unfilled template hostnames (e.g. `YOUR-RESOURCE.openai.azure.com`). */
+export function hasPlaceholderHost(address: string): boolean {
+  try {
+    const host = new URL(address.trim()).hostname;
+    return /(?:^|[.-])your[-_]/i.test(host) || /[{}]/.test(address);
+  } catch {
+    return false;
+  }
 }
 
 /**
