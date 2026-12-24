@@ -233,22 +233,20 @@ function Sidebar({
           onClick={(event) => {
             if (followsLinkHere(event)) setOpenMobile(false);
           }}
-          className="w-(--sidebar-width) max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 text-sidebar-foreground data-[side=left]:rounded-r-[24px] data-[side=right]:rounded-l-[24px] [&>button]:hidden"
+          className="w-(--sidebar-width) max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 text-sidebar-foreground data-[side=left]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=left]:data-[variant=inset]:bottom-[max(0.5rem,var(--safe-bottom-tab-bar))] data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:rounded-[24px] max-md:data-[side=left]:data-[variant=inset]:bottom-[max(0.5rem,var(--safe-bottom-tab-bar))] max-md:data-[side=left]:data-[variant=inset]:rounded-[24px] data-[side=right]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=right]:data-[variant=inset]:bottom-[max(0.5rem,var(--safe-bottom-tab-bar))] data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:rounded-[24px] max-md:data-[side=right]:data-[variant=inset]:bottom-[max(0.5rem,var(--safe-bottom-tab-bar))] max-md:data-[side=right]:data-[variant=inset]:rounded-[24px] [&>button]:hidden"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
             } as React.CSSProperties
           }
           side={side}
-          variant="default"
+          variant="inset"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col pt-[env(safe-area-inset-top,0px)]">
-            {children}
-          </div>
+          <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
       </Sheet>
     );

@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useNavigationItems } from "@/lib/navigation";
+import "@/components/channels/chat-liquid.css";
 import { cn } from "@/lib/utils";
 
 /**
@@ -64,6 +65,14 @@ const PILL_SPRING = {
   stiffness: 480,
   damping: 34,
   mass: 0.75,
+} as const;
+
+/** The composer <-> nav morph: tactile Apple spring with a subtle settle. */
+const MORPH_SPRING = {
+  type: "spring",
+  stiffness: 460,
+  damping: 32,
+  mass: 0.72,
 } as const;
 
 const INSTANT = { duration: 0 } as const;
@@ -461,17 +470,25 @@ export function MobileTabBar() {
         <AnimatePresence>
           {navExpanded ? (
             <motion.nav
-              animate={{ opacity: 1, scale: 1, y: 0 }}
+              animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
               aria-label="Main"
               className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[var(--safe-bottom-tab-bar)] [[data-keyboard-open]_&]:hidden"
               data-slot="mobile-tab-bar"
-              exit={{ opacity: 0, scale: 0.92, y: 6 }}
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 6 }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.92, y: 8, filter: "blur(4px)" }
+              }
+              initial={
+                reduceMotion
+                  ? false
+                  : { opacity: 0, scale: 0.92, y: 8, filter: "blur(4px)" }
+              }
               key="composer-morph-nav"
-              transition={pillTransition}
+              transition={reduceMotion ? INSTANT : MORPH_SPRING}
             >
               <div
-                className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
+                className="chat-glass pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
                 ref={pillRef}
               >
                 {renderPillContents(true)}
@@ -509,7 +526,7 @@ export function MobileTabBar() {
           animate={{ opacity: 1, scale: 1 }}
           aria-expanded={false}
           aria-label="Expand navigation"
-          className="liquid-float pointer-events-auto inline-flex size-12 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
+          className="chat-glass pointer-events-auto inline-flex size-12 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
           data-slot="mobile-tab-bar-orb"
           initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }}
           key="orb"
@@ -527,7 +544,7 @@ export function MobileTabBar() {
       ) : (
         <motion.div
           animate={{ opacity: 1, scale: 1 }}
-          className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
+          className="chat-glass pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
           initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
           key="pill"
           ref={pillRef}

@@ -1899,9 +1899,9 @@ export function Composer({
       return (
         <div
           className={cn(
-            "flex flex-col transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+            "flex flex-col transition-[opacity,transform,filter] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
             mobileDock?.navExpanded &&
-              "pointer-events-none scale-[0.94] opacity-0",
+              "pointer-events-none -translate-y-1.5 scale-[0.92] opacity-0 blur-[4px]",
           )}
           inert={mobileDock?.navExpanded || undefined}
           ref={containerRef}

@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "../liquid/info-tip";
 import {
@@ -38,7 +38,7 @@ const COLUMN_WIDTH: Record<Exclude<ShellWidth, "full">, string> = {
 export function PageColumn({
   bar,
   barContent,
-  barTitle,
+  barTitle: _barTitle,
   children,
   className,
   width = "prose",
@@ -57,16 +57,7 @@ export function PageColumn({
   className?: string;
   width?: Exclude<ShellWidth, "full">;
 }) {
-  /*
-   * Whether the heading has left the top of the scroller. One boolean that flips at a threshold,
-   * so scrolling re-renders this twice per trip, not once per frame.
-   */
-  const [scrolled, setScrolled] = React.useState(false);
   const hasBarContent = bar && barContent != null;
-  const onScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>) => {
-    const past = event.currentTarget.scrollTop > 56;
-    setScrolled((was) => (was === past ? was : past));
-  }, []);
 
   return (
     <>
@@ -82,36 +73,13 @@ export function PageColumn({
        * Separate from the centred column below so the scrollbar rides the pane's edge instead of
        * appearing inside the measure with content either side of it.
        */}
-      <div
-        className="min-h-0 flex-1 overflow-y-auto"
-        data-slot="page-scroller"
-        onScroll={hasBarContent ? onScroll : undefined}
-      >
+      <div className="min-h-0 flex-1 overflow-y-auto" data-slot="page-scroller">
         {hasBarContent ? (
-          /*
-           * The bar rides the top of the scroller. At rest it is bare, so the page reads as one
-           * sheet; once the heading has scrolled under it, it frosts over and says the page's name,
-           * as a large title collapses into a navigation bar. No rule under it: the blur is the edge.
-           */
           <div
-            className={cn(
-              // The bar starts under the status bar in a standalone PWA, so its 48px are its own.
-              "sticky top-0 z-10 flex h-[calc(env(safe-area-inset-top)+3rem)] w-full shrink-0 items-center gap-1 px-3 pt-[env(safe-area-inset-top)] md:h-14 md:pt-0",
-              scrolled && "liquid-bar",
-            )}
-            data-scrolled={scrolled ? "" : undefined}
+            className="flex h-[calc(env(safe-area-inset-top)+3rem)] w-full shrink-0 items-center gap-1 px-3 pt-[env(safe-area-inset-top)] md:h-14 md:pt-0"
             data-slot="page-bar"
           >
             {barContent}
-            {/* Drawn only once the heading is gone, so the page never says its name twice at once. */}
-            {barTitle && scrolled ? (
-              <span
-                aria-hidden="true"
-                className="liquid-fade-in min-w-0 flex-1 truncate px-1.5 font-semibold text-sm"
-              >
-                {barTitle}
-              </span>
-            ) : null}
           </div>
         ) : null}
         <div
