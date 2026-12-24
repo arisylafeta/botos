@@ -2,6 +2,7 @@ import type { TodoItem, TodoStatus } from "@openbot/shared/bot-dock";
 import { IconCheck, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { Collapse } from "./shared";
 
 const TITLE_MAX = 64;
 
@@ -62,28 +63,6 @@ function Node({ status }: { status: TodoStatus }) {
     );
   }
   return <span aria-hidden="true" className={cn(base, "bg-border")} />;
-}
-
-function Collapse({
-  open,
-  children,
-}: {
-  open: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      aria-hidden={!open}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
-        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-      )}
-      data-open={open}
-      inert={!open}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  );
 }
 
 export interface TodoPanelProps {
@@ -165,7 +144,7 @@ export function TodoPanel({ items }: TodoPanelProps) {
               {detail ? (
                 <button
                   aria-expanded={expanded}
-                  className="group/todo flex w-full min-w-0 cursor-pointer items-start gap-1 rounded py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="group/todo flex w-full min-w-0 cursor-pointer items-start gap-1 rounded py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11 max-md:items-center"
                   onClick={() =>
                     setOverrides((prev) => ({ ...prev, [item.id]: !expanded }))
                   }
@@ -234,8 +213,7 @@ export function TodoPanel({ items }: TodoPanelProps) {
       <header className="flex items-center gap-2">
         <button
           aria-expanded={expandedPanel}
-          aria-label="Tasks"
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="flex min-w-0 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
           onClick={() => setOpenOverride(!expandedPanel)}
           type="button"
         >

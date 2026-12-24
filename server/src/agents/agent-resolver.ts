@@ -1,6 +1,7 @@
 import type { AbstractAgent } from "@ag-ui/client";
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
 import {
+  type AsksEveryStepForRun,
   type HandoffForRun,
   type HoldsTools,
   type LoadAgentsForActor,
@@ -35,11 +36,6 @@ import type { AgentActor } from "./profile-types";
 export type AgentResolutionContext = {
   initiator?: AuditInitiator;
   depth?: number;
-  /**
-   * A subagent's run (agents/subagent.ts): the same Bot with no coordination at all, so it can
-   * neither start a subagent of its own nor reach past itself to another Bot or a person.
-   */
-  subagent?: boolean;
   /**
    * Which runs on the Bots built may hold their tools. Absent means every run does. Set only for the
    * runtime's own map, which it also runs for itself (`isAskedRun` in copilot.ts).
@@ -135,6 +131,8 @@ export type ActorAgentResolverDependencies = {
   ) => TurnToolsForRun;
   /** Per-bot `todo_list` Pi runtime tool bound to the signed-in owner. */
   todoToolForActor?: (actorId: string) => TodoToolForBot;
+  /** Whether a thread asks for approval before every step (gates `delegate_subagent`). */
+  asksEveryStepForActor?: (actorId: string) => AsksEveryStepForRun;
 };
 
 /**
@@ -233,9 +231,7 @@ export function createActorAgentResolver(
       deps.loadVendors,
       checkIn ? undefined : deps.selectionForActor?.(actor.id),
       deps.agentFetch,
-      context?.subagent
-        ? undefined
-        : deps.handoffForActor?.(actor.id, context?.initiator, context?.depth),
+      deps.handoffForActor?.(actor.id, context?.initiator, context?.depth),
       onlyAgentId,
       deps.loadInstructionsForActor?.(actor.id),
       context?.initiator,
@@ -250,8 +246,8 @@ export function createActorAgentResolver(
       deps.turnToolsForActor?.(actor.id, context?.initiator),
       deps.resolveWebOAuthToken,
       deps.resolveProviderApiKey,
-      context?.subagent === true,
       deps.todoToolForActor?.(actor.id),
+      deps.asksEveryStepForActor?.(actor.id),
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

@@ -349,49 +349,6 @@ const COMPONENT_GUIDANCE_LINES = [
 export const COMPONENT_GUIDANCE = asParagraphs(COMPONENT_GUIDANCE_LINES);
 
 /**
- * How a Bot shares out its own work: to subagents, when the work is big enough to split.
- *
- * Every Bot is offered `run_subagent`, a fresh run of itself with the same tools, as the same person,
- * that sees none of the conversation and hands back only its answer. A Bot that does twenty lookups
- * itself fills its own context with every page it read and answers worse for it; one that gives the
- * reading to subagents keeps a clean context for the part only it can do. The pattern is the lead
- * agent of Anthropic's research system, and the split is Cognition's: subagents read and work, while
- * decisions and anything with a side effect stay with one agent.
- *
- * NOT FOR A SINGLE QUESTION. This used to say to hand off anything over two or three tool calls, and
- * a Bot asked for five companies from one web search started three subagents, searched the web
- * itself at the same time, and drew two tables. Each subagent is work the person watches, and one
- * search split three ways is slower and harder to follow than one search. So subagents are for a
- * request that falls into independent parts, each needing a lot of reading of its own, and never a
- * second pair of hands on the work the Bot is already doing.
- *
- * Conditional on holding the tool, because a subagent reads this prompt too and holds no such tool,
- * and a check-in is offered none.
- */
-const ORCHESTRATION_GUIDANCE_LINES = [
-  "When you hold delegate_subagent, you can give parts of a large job to subagents. A subagent is a",
-  "fresh copy of you, with your tools, acting for the same person, that sees none of this conversation.",
-  "Use them only when a request falls into several independent parts that each need a lot of reading",
-  "of their own, such as one account, document or company each. A single question, one search, or a",
-  "lookup that takes a handful of tool calls, do yourself. Do not work on the same thing yourself while",
-  "a subagent works on it, or start a second subagent for work the first is already doing.",
-  "",
-  "When you do use them, give each one a self-contained task with everything it needs to know, and",
-  "say what answer you want back. Start the independent parts together by calling",
-  "delegate_subagent several times in one step. A long list of independent parts is work to finish,",
-  "not a reason to stop partway: a set number run at once and the rest wait their turn, so give out",
-  "every part, in batches across several steps if that is easier, until each one is done.",
-  "",
-  "Keep the planning, the decisions, anything that needs the person's approval, and the final answer",
-  "yourself. A subagent that reaches an action needing approval stops and hands it back to you: if it",
-  "still needs doing, do it yourself in this conversation, where the person is asked.",
-];
-
-export const ORCHESTRATION_GUIDANCE = asParagraphs(
-  ORCHESTRATION_GUIDANCE_LINES,
-);
-
-/**
  * When a Bot asks the person anything: OpenBot's own cards first, then a closed test for the rest.
  *
  * OpenBot puts a card in front of the person before any delete, archive, send, share or post in their
@@ -833,7 +790,6 @@ export function workingGuidance(options: {
     ...promptSection("answer_format", COMPONENT_GUIDANCE),
     ...promptSection("replies", REPLY_GUIDANCE),
     ...promptSection("documents", DOCUMENT_GUIDANCE),
-    ...promptSection("subagents", ORCHESTRATION_GUIDANCE),
     ...promptSection("untrusted_content", options.untrusted),
   ];
 }

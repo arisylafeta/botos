@@ -201,6 +201,8 @@ export type TurnToolsForRun = (
 
 export type TodoToolForBot = (botId: string) => PiRuntimeTool | null;
 
+export type AsksEveryStepForRun = (input: AgentRunInput) => Promise<boolean>;
+
 export type HoldsTools = (input: AgentRunInput) => boolean;
 
 export type PickedModel = (input: AgentRunInput) => Promise<RunChoice | null>;
@@ -892,8 +894,8 @@ export async function buildAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
-  isSubagent = false,
   todoToolForBot?: TodoToolForBot,
+  asksEveryStepForRun?: AsksEveryStepForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -1051,8 +1053,11 @@ export async function buildAgents(
               };
               const fittedPiTools = buildPiTools(fittedTools);
               const turnPiTools: PiRuntimeTool[] = [...fittedPiTools];
+              const asksEveryStep = asksEveryStepForRun
+                ? await asksEveryStepForRun(input).catch(() => false)
+                : false;
               const includeSubagentTool =
-                !isSubagent &&
+                !asksEveryStep &&
                 allowsTools &&
                 !turnPiTools.some(
                   (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
@@ -1073,9 +1078,7 @@ export async function buildAgents(
                 );
               }
               const todoTool =
-                !isSubagent && allowsTools && todoToolForBot
-                  ? todoToolForBot(agent.id)
-                  : null;
+                allowsTools && todoToolForBot ? todoToolForBot(agent.id) : null;
               const includeTodoTool =
                 todoTool !== null &&
                 !turnPiTools.some((tool) => tool.name === TODO_LIST_TOOL) &&
@@ -1213,8 +1216,8 @@ export async function resolveRuntimeAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
-  isSubagent = false,
   todoToolForBot?: TodoToolForBot,
+  asksEveryStepForRun?: AsksEveryStepForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1257,7 +1260,7 @@ export async function resolveRuntimeAgents(
     turnTools,
     resolveWebOAuthToken,
     resolveProviderApiKey,
-    isSubagent,
     todoToolForBot,
+    asksEveryStepForRun,
   );
 }

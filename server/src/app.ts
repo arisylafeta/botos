@@ -70,6 +70,7 @@ import {
 } from "./auth/guards";
 import type { IdentityProviderStore } from "./auth/identity-provider-store";
 import { desktopAuthPage } from "./auth/native-browser";
+import { type BotDockRouteDeps, createBotDockRoutes } from "./bot-dock";
 import {
   type BotBrowserRouteDeps,
   createBotBrowser,
@@ -193,10 +194,6 @@ import type { IntentRouter } from "./routing/classify";
 import type { ModelCompleter } from "./routing/model";
 import { createRoutingRoutes } from "./routing/routes";
 import { createCoworkerRoutingService } from "./routing/service";
-import {
-  type BotDockRouteDeps,
-  createBotDockRoutes,
-} from "./runtime/bot-goals";
 import type { SelfHostBanner } from "./self-host-banner";
 import { createSetupRoutes, type SetupSources } from "./setup/checklist";
 import { createTaskRoutes } from "./tasks/routes";

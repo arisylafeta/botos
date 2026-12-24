@@ -10,6 +10,12 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { goalStatus } from "@/components/channels/prompt-dock/goal-card";
 import { PromptDock } from "@/components/channels/prompt-dock/prompt-dock";
 import { splitTodo } from "@/components/channels/prompt-dock/todo-panel";
+import { stepDetails } from "@/components/channels/tool-activity";
+import {
+  markNonTerminalSubagentsInterrupted,
+  parseBotDockDataPart,
+  parseSlashGoalCommand,
+} from "@/lib/bot-dock/use-bot-dock";
 import { settleReactWork } from "./settle-react-work";
 
 beforeAll(() => {
@@ -54,7 +60,7 @@ function makeGoal(overrides: Partial<GoalSnapshot> = {}): GoalSnapshot {
 }
 
 describe("PromptDock (denchclaw-private port)", () => {
-  it("renders GoalCard status phrases, expands contract, and fires pause/clear controls", async () => {
+  it("renders GoalCard status phrases, exposes full accessible disclosure name, and fires pause/clear controls", async () => {
     const calls: Array<{ action: GoalControlAction; args?: unknown }> = [];
     const goal = makeGoal();
 
@@ -81,9 +87,24 @@ describe("PromptDock (denchclaw-private port)", () => {
     expect(view.getByText("Turn 3 of 15")).toBeTruthy();
     expect(view.getAllByText("Ship Action Board v1").length).toBeGreaterThan(0);
 
-    fireEvent.click(view.getByRole("button", { name: "Goal" }));
+    // M12: Disclosure button should announce full status, not bare "Goal"
+    const toggle = view.getByRole("button", {
+      name: /Goal.*Turn 3 of 15.*Ship Action Board v1/i,
+    });
+    fireEvent.click(toggle);
     expect(view.getByText("All tests pass and staging is green")).toBeTruthy();
     expect(view.getByText("Verify dark & light modes")).toBeTruthy();
+
+    // M12: Remove button stays visible on touch devices (hover:none)
+    const removeBtn = view.getByRole("button", {
+      name: "Remove: Verify dark & light modes",
+    });
+    expect(removeBtn.className).toContain("[@media(hover:none)]:opacity-100");
+
+    // M12: New requirement input uses liquid-field styling
+    fireEvent.click(view.getByRole("button", { name: "Add requirement" }));
+    const reqInput = view.getByLabelText("New requirement");
+    expect(reqInput.className).toContain("liquid-field");
 
     fireEvent.click(view.getByRole("button", { name: "Pause goal" }));
     await settleReactWork();
@@ -94,7 +115,7 @@ describe("PromptDock (denchclaw-private port)", () => {
     expect(calls[1]?.action).toBe("goal.clear");
   });
 
-  it("renders TodoPanel with segmented progress, splitTodo details, cycle-safe nesting, and Hide done", () => {
+  it("renders TodoPanel with segmented progress, accessible header name, splitTodo details, cycle-safe nesting, and Hide done", () => {
     expect(splitTodo("Audit API: Check all routes")).toEqual({
       title: "Audit API",
       detail: "Check all routes",
@@ -124,7 +145,10 @@ describe("PromptDock (denchclaw-private port)", () => {
       />,
     );
 
-    expect(view.getByText("1/4 done")).toBeTruthy();
+    // M12: Tasks header button exposes count to screen readers
+    expect(
+      view.getByRole("button", { name: /Tasks.*1\/4 done/i }),
+    ).toBeTruthy();
     // Auto-expanded because done < total, and in_progress detail is auto-open
     expect(view.getByText("Port PromptDock components")).toBeTruthy();
     // Cyclic parents still render safely without infinite recursion
@@ -204,5 +228,189 @@ describe("PromptDock (denchclaw-private port)", () => {
     expect(view.getByLabelText("Subagent output").textContent).toContain(
       "Passport QR deadline is Feb 18, 2027.",
     );
+  });
+
+  it("M4: validates transient data-* parts with Zod and safely ignores malformed payloads", () => {
+    expect(
+      parseBotDockDataPart({
+        type: "data-subagent.progress",
+        data: { id: "sub-1", toolCallId: "tc-1" }, // missing required role/mode/goal/status/timestamps
+      }),
+    ).toBeNull();
+
+    expect(
+      parseBotDockDataPart({
+        type: "data-todos.updated",
+        data: { botId: "bot-1", revision: -5, todos: "not-an-array" },
+      }),
+    ).toBeNull();
+
+    expect(
+      parseBotDockDataPart({
+        type: "data-goal.updated",
+        data: { botId: "bot-1", goal: { id: "bad-goal" } },
+      }),
+    ).toBeNull();
+
+    const validSubagent = parseBotDockDataPart({
+      type: "data-subagent.start",
+      data: {
+        id: "sub-1",
+        toolCallId: "tc-1",
+        role: "Researcher",
+        mode: "research",
+        goal: "Check docs",
+        status: "running",
+        startedAt: 1000,
+        updatedAt: 1000,
+      },
+    });
+    expect(validSubagent?.kind).toBe("subagent");
+    if (validSubagent?.kind === "subagent") {
+      expect(validSubagent.item.activity).toEqual([]);
+      expect(validSubagent.item.outputTail).toEqual([]);
+    }
+  });
+
+  it("M9: unwraps double-encoded run_subagent results and extracts handedBack.said / reason", () => {
+    const doubleEncodedSaid = JSON.stringify(
+      JSON.stringify({
+        handedBack: {
+          said: "Needs your approval to send the email.",
+          reason: "approval_required",
+        },
+      }),
+    );
+    const details1 = stepDetails({
+      kind: "tool",
+      id: "step-1",
+      toolCall: {
+        id: "tc-1",
+        type: "function",
+        function: {
+          name: "run_subagent",
+          arguments: JSON.stringify({ task: "Draft reply" }),
+        },
+      },
+      result: doubleEncodedSaid,
+    });
+    expect(details1.output).toBe("Needs your approval to send the email.");
+    expect(details1.failed).toBe(false);
+
+    const details2 = stepDetails({
+      kind: "tool",
+      id: "step-2",
+      toolCall: {
+        id: "tc-2",
+        type: "function",
+        function: {
+          name: "run_subagent",
+          arguments: JSON.stringify({ task: "Check billing" }),
+        },
+      },
+      result: JSON.stringify({
+        handedBack: { reason: "Approval required before payment" },
+      }),
+    });
+    expect(details2.output).toBe("Approval required before payment");
+  });
+
+  it("M10: marks non-terminal subagents interrupted on stream end and surfaces PromptDock error alerts", () => {
+    const items: SubagentDockItem[] = [
+      {
+        id: "s1",
+        toolCallId: "tc-1",
+        parentId: null,
+        depth: 1,
+        role: "Worker",
+        mode: "worker",
+        goal: "Patch files",
+        taskIndex: 0,
+        taskCount: 2,
+        status: "running",
+        startedAt: 1000,
+        updatedAt: 1000,
+        filesRead: [],
+        filesWritten: [],
+        activity: [],
+        outputTail: [],
+      },
+      {
+        id: "s2",
+        toolCallId: "tc-2",
+        parentId: null,
+        depth: 1,
+        role: "Reader",
+        mode: "research",
+        goal: "Read logs",
+        taskIndex: 1,
+        taskCount: 2,
+        status: "completed",
+        startedAt: 1000,
+        updatedAt: 2000,
+        filesRead: [],
+        filesWritten: [],
+        activity: [],
+        outputTail: [],
+      },
+    ];
+    const next = markNonTerminalSubagentsInterrupted(items, 5000);
+    expect(next[0]?.status).toBe("interrupted");
+    expect(next[0]?.updatedAt).toBe(5000);
+    expect(next[1]?.status).toBe("completed");
+    expect(next[1]?.updatedAt).toBe(2000);
+
+    const view = render(
+      <PromptDock
+        error="Goal title must be at most 240 characters."
+        goal={null}
+        subagents={[]}
+        todos={[]}
+      />,
+    );
+    expect(view.getByRole("alert").textContent).toContain(
+      "Goal title must be at most 240 characters.",
+    );
+  });
+
+  it("M11: parses /goal pause|resume|clear|unwait and rejects >240-char titles", () => {
+    expect(parseSlashGoalCommand("/goal pause")).toEqual({
+      matched: true,
+      kind: "control",
+      action: "goal.pause",
+    });
+    expect(parseSlashGoalCommand("/goal RESUME")).toEqual({
+      matched: true,
+      kind: "control",
+      action: "goal.resume",
+    });
+    expect(parseSlashGoalCommand("/goal clear")).toEqual({
+      matched: true,
+      kind: "control",
+      action: "goal.clear",
+    });
+    expect(parseSlashGoalCommand("/goal unwait")).toEqual({
+      matched: true,
+      kind: "control",
+      action: "goal.unwait",
+    });
+    expect(parseSlashGoalCommand("/goal Ship v2 cleanly")).toEqual({
+      matched: true,
+      kind: "create",
+      title: "Ship v2 cleanly",
+    });
+    expect(parseSlashGoalCommand("/goals are cool")).toEqual({
+      matched: false,
+    });
+    expect(parseSlashGoalCommand("/goal")).toEqual({
+      matched: true,
+      kind: "error",
+      message: "Usage: /goal <title> or /goal pause|resume|clear|unwait",
+    });
+    const tooLong = parseSlashGoalCommand(`/goal ${"x".repeat(241)}`);
+    expect(tooLong.matched).toBe(true);
+    if (tooLong.matched) {
+      expect(tooLong.kind).toBe("error");
+    }
   });
 });

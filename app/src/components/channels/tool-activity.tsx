@@ -535,21 +535,40 @@ function subtaskDetails(
     summary?: string;
     error?: string;
     answer?: string;
+    handedBack?: {
+      said?: string;
+      reason?: string;
+    };
   };
   let parsed: ParsedSubagentResult | null = null;
   if (answer && !refused) {
     try {
-      const json: unknown = JSON.parse(answer);
-      if (json && typeof json === "object") {
+      let json: unknown = JSON.parse(answer);
+      if (typeof json === "string") {
+        try {
+          json = JSON.parse(json);
+        } catch {
+          // Leave as unwrapped string if the inner payload is not JSON.
+        }
+      }
+      if (json && typeof json === "object" && !Array.isArray(json)) {
         parsed = json as ParsedSubagentResult;
       }
     } catch {
       parsed = null;
     }
   }
+  const handedBackText =
+    parsed?.handedBack && typeof parsed.handedBack === "object"
+      ? (parsed.handedBack.said ?? parsed.handedBack.reason)
+      : undefined;
   const output = refused
     ? answer?.slice(REFUSAL_MARKER.length).trim()
-    : (parsed?.summary ?? parsed?.answer ?? parsed?.error ?? answer);
+    : (parsed?.summary ??
+      parsed?.answer ??
+      handedBackText ??
+      parsed?.error ??
+      answer);
   const failed =
     !refused &&
     answer !== undefined &&

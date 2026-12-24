@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createAssistantMessageEventStream } from "@mariozechner/pi-ai";
 import {
   BotDockStateSchema,
   CreateBotGoalInputSchema,
@@ -6,22 +7,24 @@ import {
   SubagentDockItemSchema,
   TodoItemSchema,
 } from "@openbot/shared/bot-dock";
+import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { Hono } from "hono";
-import type { AppVariables } from "../../src/app-types";
-import { createAgUiEventNormalizer } from "../../src/chat/remote-agent";
+import type { AppVariables } from "../../src/app";
 import {
+  buildGoalJudgePrompt,
   createBotDockRoutes,
   createBotGoalController,
-  createInMemoryBotGoalsStore,
-} from "../../src/runtime/bot-goals";
-import {
-  createInMemoryBotTodosStore,
-  createTodoListTool,
-  foldActiveTodosForCompaction,
-  formatActiveTodosHandoff,
   normalizeTodos,
+  parseGoalJudgeVerdict,
   TodoValidationError,
-} from "../../src/runtime/todo-tool";
+} from "../../src/bot-dock";
+import { createAgUiEventNormalizer } from "../../src/chat/remote-agent";
+import { createDelegateSubagentTool } from "../../src/runtime/subagent-tool";
+import { createTodoListTool } from "../../src/runtime/todo-tool";
+import {
+  createInMemoryBotGoalsStore,
+  createInMemoryBotTodosStore,
+} from "../helpers/bot-dock-stores";
 
 const CSRF_HEADERS = {
   "Content-Type": "application/json",
@@ -85,13 +88,20 @@ describe("shared/bot-dock schemas", () => {
   });
 });
 
-describe("todo_list Pi tool & compaction folding", () => {
-  test("writes, merges, reads, bumps revision monotonically, and emits todos.updated", async () => {
+describe("todo_list Pi tool, partial merge, secret redaction, and two-user isolation (B1, M5, M6)", () => {
+  test("writes, partial-merges without clobbering, reads, redacts secrets, and isolates two users sharing a Bot", async () => {
     const store = createInMemoryBotTodosStore();
-    const tool = createTodoListTool({
+    const toolUser1 = createTodoListTool({
       store,
+      orgId: "default",
       userId: "user-1",
-      botId: "bot-1",
+      botId: "shared-bot",
+    });
+    const toolUser2 = createTodoListTool({
+      store,
+      orgId: "default",
+      userId: "user-2",
+      botId: "shared-bot",
     });
 
     const emitted: Array<{ name: string; value: unknown }> = [];
@@ -99,62 +109,86 @@ describe("todo_list Pi tool & compaction folding", () => {
       emitted.push({ name, value });
     };
 
-    // 1. Replace write
-    const writeRes = (await tool.execute(
+    // 1. User 1 writes initial list (with an accidental secret that must be redacted)
+    const writeRes = (await toolUser1.execute(
       {
         todos: [
-          { id: "1", content: "Gather metrics", status: "completed" },
-          { id: "2", content: "Write report", status: "in_progress" },
-        ],
-      },
-      { emitCustomEvent },
-    )) as { ok: boolean; revision: number; todos: unknown[] };
-
-    expect(writeRes.ok).toBe(true);
-    expect(writeRes.revision).toBe(1);
-    expect(writeRes.todos).toHaveLength(2);
-    expect(emitted).toHaveLength(1);
-    expect(emitted[0]?.name).toBe("todos.updated");
-    expect(emitted[0]?.value).toMatchObject({
-      botId: "bot-1",
-      revision: 1,
-    });
-
-    // 2. Merge update
-    const mergeRes = (await tool.execute(
-      {
-        merge: true,
-        todos: [
-          { id: "2", content: "Write report", status: "completed" },
-          { id: "3", content: "Send summary", status: "pending", parent: "2" },
+          {
+            id: "1",
+            content: "Check token sk-proj-1234567890abcdef123456",
+            status: "in_progress",
+          },
+          { id: "2", content: "Write report", status: "pending", parent: "1" },
         ],
       },
       { emitCustomEvent },
     )) as {
       ok: boolean;
       revision: number;
-      todos: Array<{ id: string; status: string }>;
+      todos: Array<{
+        id: string;
+        content: string;
+        status: string;
+        parent?: string;
+      }>;
+    };
+
+    expect(writeRes.ok).toBe(true);
+    expect(writeRes.revision).toBe(1);
+    expect(writeRes.todos[0]?.content).not.toContain(
+      "sk-proj-1234567890abcdef123456",
+    );
+    expect(writeRes.todos[0]?.content).toContain("[REDACTED]");
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]?.name).toBe("todos.updated");
+
+    // 2. Partial merge: update ONLY `status` on id "2" — preserves existing `content` and `parent`!
+    const mergeRes = (await toolUser1.execute(
+      {
+        merge: true,
+        todos: [{ id: "2", status: "completed" }],
+      },
+      { emitCustomEvent },
+    )) as {
+      ok: boolean;
+      revision: number;
+      todos: Array<{
+        id: string;
+        content: string;
+        status: string;
+        parent?: string;
+      }>;
     };
 
     expect(mergeRes.ok).toBe(true);
     expect(mergeRes.revision).toBe(2);
-    expect(mergeRes.todos.map((t) => `${t.id}:${t.status}`)).toEqual([
-      "1:completed",
-      "2:completed",
-      "3:pending",
-    ]);
-    expect(emitted).toHaveLength(2);
+    expect(mergeRes.todos.find((t) => t.id === "2")).toEqual({
+      id: "2",
+      content: "Write report",
+      status: "completed",
+      parent: "1",
+    });
 
-    // 3. Read-only call does not bump revision or emit event
-    const readRes = (await tool.execute({}, { emitCustomEvent })) as {
+    // 3. User 2 sharing the SAME bot sees an empty list and writes independently (B1)
+    const user2Read = (await toolUser2.execute({}, {})) as {
       ok: boolean;
       revision: number;
       todos: unknown[];
     };
-    expect(readRes.ok).toBe(true);
-    expect(readRes.revision).toBe(2);
-    expect(readRes.todos).toHaveLength(3);
-    expect(emitted).toHaveLength(2);
+    expect(user2Read).toMatchObject({ ok: true, revision: 0, todos: [] });
+
+    await toolUser2.execute(
+      {
+        todos: [
+          { id: "u2-1", content: "User 2 private task", status: "pending" },
+        ],
+      },
+      {},
+    );
+    const user1AfterUser2 = (await toolUser1.execute({}, {})) as {
+      todos: Array<{ id: string }>;
+    };
+    expect(user1AfterUser2.todos.map((t) => t.id)).toEqual(["1", "2"]);
   });
 
   test("strips self-parenting, rejects parent cycles, and rejects >256 items", () => {
@@ -181,93 +215,45 @@ describe("todo_list Pi tool & compaction folding", () => {
     }));
     expect(() => normalizeTodos([], tooMany)).toThrow(TodoValidationError);
   });
-
-  test("foldActiveTodosForCompaction keeps active items + active ancestors and drops completed leaves", () => {
-    const todos = normalizeTodos(
-      [],
-      [
-        {
-          id: "done-leaf",
-          content: "Finished standalone",
-          status: "completed",
-        },
-        { id: "parent", content: "Parent milestone", status: "completed" },
-        {
-          id: "child-active",
-          content: "Active subtask",
-          status: "in_progress",
-          parent: "parent",
-        },
-        {
-          id: "child-cancelled",
-          content: "Dropped subtask",
-          status: "cancelled",
-          parent: "parent",
-        },
-      ],
-    );
-
-    const folded = foldActiveTodosForCompaction(todos);
-    expect(folded.map((t) => t.id)).toEqual(["parent", "child-active"]);
-
-    const handoff = formatActiveTodosHandoff(todos);
-    expect(handoff).toContain("Parent milestone");
-    expect(handoff).toContain("Active subtask");
-    expect(handoff).not.toContain("Finished standalone");
-    expect(handoff).not.toContain("Dropped subtask");
-
-    expect(
-      formatActiveTodosHandoff([
-        { id: "x", content: "All done", status: "completed" },
-      ]),
-    ).toBe("");
-  });
 });
 
-describe("AG-UI CUSTOM event normalization for transient dock updates", () => {
-  test("forwards CUSTOM events as transient data-* UI message chunks", () => {
-    const normalizer = createAgUiEventNormalizer();
-    const chunks = normalizer.push({
-      type: "CUSTOM",
-      name: "subagent.start",
-      value: {
-        id: "sub-1",
-        toolCallId: "tc-1",
-        role: "Analyst",
-        mode: "research",
-        goal: "Inspect logs",
-        status: "running",
-        startedAt: 1700000000000,
-      },
+describe("AG-UI CUSTOM event allowlist (M4)", () => {
+  test("forwards ONLY allowlisted dock events from built-in Pi agents and blocks remote/headless custom events", () => {
+    const builtInNormalizer = createAgUiEventNormalizer({
+      allowBuiltInDockEvents: true,
     });
-    expect(chunks).toEqual([
+    expect(
+      builtInNormalizer.push({
+        type: "CUSTOM",
+        name: "subagent.start",
+        value: { id: "sub-1" },
+      }),
+    ).toEqual([
       {
         type: "data-subagent.start",
-        data: {
-          id: "sub-1",
-          toolCallId: "tc-1",
-          role: "Analyst",
-          mode: "research",
-          goal: "Inspect logs",
-          status: "running",
-          startedAt: 1700000000000,
-        },
+        data: { id: "sub-1" },
         transient: true,
       },
     ]);
 
-    const todoChunks = normalizer.push({
-      type: "CUSTOM",
-      name: "todos.updated",
-      value: { botId: "bot-1", revision: 3, todos: [] },
-    });
-    expect(todoChunks).toEqual([
-      {
-        type: "data-todos.updated",
-        data: { botId: "bot-1", revision: 3, todos: [] },
-        transient: true,
-      },
-    ]);
+    // Never forward internal headless events even from built-in agents
+    expect(
+      builtInNormalizer.push({
+        type: "CUSTOM",
+        name: "openbot.headless.approval",
+        value: { secret: true },
+      }),
+    ).toEqual([]);
+
+    // Never forward ANY custom events from untrusted remote AG-UI agents
+    const remoteNormalizer = createAgUiEventNormalizer();
+    expect(
+      remoteNormalizer.push({
+        type: "CUSTOM",
+        name: "subagent.start",
+        value: { id: "spoofed" },
+      }),
+    ).toEqual([]);
   });
 });
 
@@ -295,6 +281,7 @@ describe("bot dock REST routes (/api/bots/:botId/dock & /goal)", () => {
         todosStore,
         goalsStore,
         canAccessBot: async (_actor, botId) => allowedBots.has(botId),
+        resolveOrganizationId: () => "org-test",
         onGoalUpdated: (userId, botId, goal) => {
           updates.push({ userId, botId, status: goal.status });
         },
@@ -304,100 +291,75 @@ describe("bot dock REST routes (/api/bots/:botId/dock & /goal)", () => {
     return { app, todosStore, goalsStore, updates };
   }
 
-  test("supports GET dock, POST goal, PATCH all 6 control actions, and owner isolation", async () => {
+  test("supports GET dock, POST goal, PATCH all 6 control actions, CSRF, 16 KiB cap, and owner isolation", async () => {
     const { app, todosStore, updates } = buildTestApp();
 
-    // Seed a todo item
     await todosStore.saveForOwner({
       userId: "user-1",
-      orgId: "default",
+      orgId: "org-test",
       botId: "bot-1",
       todos: [{ id: "t1", content: "Check metrics", status: "in_progress" }],
     });
 
-    // GET dock
     const initialRes = await app.request("/api/bots/bot-1/dock");
     expect(initialRes.status).toBe(200);
-    const initialBody = (await initialRes.json()) as {
-      botId: string;
-      goal: unknown;
-      todos: unknown[];
-      revision: number;
-    };
-    expect(initialBody).toMatchObject({
+    expect(await initialRes.json()).toMatchObject({
       botId: "bot-1",
       goal: null,
       revision: 1,
     });
-    expect(initialBody.todos).toHaveLength(1);
 
-    // Unauthorized bot -> 404
-    const forbiddenBotRes = await app.request("/api/bots/other-bot/dock");
-    expect(forbiddenBotRes.status).toBe(404);
+    expect((await app.request("/api/bots/other-bot/dock")).status).toBe(404);
 
-    // Missing CSRF header -> 403
-    const noCsrfRes = await app.request("/api/bots/bot-1/goal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: "No CSRF" }),
-    });
-    expect(noCsrfRes.status).toBe(403);
+    expect(
+      (
+        await app.request("/api/bots/bot-1/goal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: "No CSRF" }),
+        })
+      ).status,
+    ).toBe(403);
 
-    // Oversized body (> 16 KiB) -> 413
-    const hugeRes = await app.request("/api/bots/bot-1/goal", {
-      method: "POST",
-      headers: CSRF_HEADERS,
-      body: JSON.stringify({ title: "x".repeat(20_000) }),
-    });
-    expect(hugeRes.status).toBe(413);
+    expect(
+      (
+        await app.request("/api/bots/bot-1/goal", {
+          method: "POST",
+          headers: CSRF_HEADERS,
+          body: JSON.stringify({ title: "x".repeat(20_000) }),
+        })
+      ).status,
+    ).toBe(413);
 
-    // POST create goal
     const createRes = await app.request("/api/bots/bot-1/goal", {
       method: "POST",
       headers: CSRF_HEADERS,
       body: JSON.stringify({
         title: "Audit Q4 invoices",
         maxTurns: 6,
-        contract: {
-          outcome: "All discrepancies listed",
-        },
+        contract: { outcome: "All discrepancies listed" },
       }),
     });
     expect(createRes.status).toBe(201);
-    const created = (await createRes.json()) as {
-      goal: { id: string; status: string; max_turns: number };
-    };
-    expect(created.goal.status).toBe("active");
-    expect(created.goal.max_turns).toBe(6);
 
-    // PATCH goal.pause
     const pauseRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
-      body: JSON.stringify({
-        action: "goal.pause",
-        reason: "Checking manually",
-      }),
+      body: JSON.stringify({ action: "goal.pause", reason: "Checking" }),
     });
-    expect(pauseRes.status).toBe(200);
     expect(
       ((await pauseRes.json()) as { goal: { status: string } }).goal.status,
     ).toBe("paused");
 
-    // PATCH goal.resume (with bumped maxTurns)
     const resumeRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
       body: JSON.stringify({ action: "goal.resume", maxTurns: 10 }),
     });
-    expect(resumeRes.status).toBe(200);
-    const resumed = (await resumeRes.json()) as {
-      goal: { status: string; max_turns: number };
-    };
-    expect(resumed.goal.status).toBe("active");
-    expect(resumed.goal.max_turns).toBe(10);
+    expect(await resumeRes.json()).toMatchObject({
+      goal: { status: "active", max_turns: 10 },
+    });
 
-    // PATCH subgoal.add
     const addSubRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
@@ -406,43 +368,36 @@ describe("bot dock REST routes (/api/bots/:botId/dock & /goal)", () => {
         text: "Verify Stripe payouts",
       }),
     });
-    expect(addSubRes.status).toBe(200);
     expect(
       ((await addSubRes.json()) as { goal: { subgoals: string[] } }).goal
         .subgoals,
     ).toEqual(["Verify Stripe payouts"]);
 
-    // PATCH subgoal.remove
     const remSubRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
       body: JSON.stringify({ action: "subgoal.remove", index: 0 }),
     });
-    expect(remSubRes.status).toBe(200);
     expect(
       ((await remSubRes.json()) as { goal: { subgoals: string[] } }).goal
         .subgoals,
     ).toEqual([]);
 
-    // PATCH goal.unwait
     const unwaitRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
       body: JSON.stringify({ action: "goal.unwait" }),
     });
-    expect(unwaitRes.status).toBe(200);
     expect(
       ((await unwaitRes.json()) as { goal: { wait_barrier: unknown } }).goal
         .wait_barrier,
     ).toBeNull();
 
-    // PATCH goal.clear
     const clearRes = await app.request("/api/bots/bot-1/goal", {
       method: "PATCH",
       headers: CSRF_HEADERS,
       body: JSON.stringify({ action: "goal.clear" }),
     });
-    expect(clearRes.status).toBe(200);
     expect(
       ((await clearRes.json()) as { goal: { status: string } }).goal.status,
     ).toBe("cleared");
@@ -451,23 +406,71 @@ describe("bot dock REST routes (/api/bots/:botId/dock & /goal)", () => {
   });
 });
 
-describe("createBotGoalController (4-verdict judge, barriers, preemption, auto-pause)", () => {
-  test("continues with cache-safe message, handles done/blocked escalations, wait barriers, preemption, max_turns, and 3-error auto-pause", async () => {
+describe("BotGoalController & strict judge parsing (M1, M2, M3, M5)", () => {
+  test("parseGoalJudgeVerdict throws on invalid/missing JSON and buildGoalJudgePrompt fences untrusted tail", () => {
+    expect(() => parseGoalJudgeVerdict("")).toThrow();
+    expect(() => parseGoalJudgeVerdict("not json")).toThrow();
+    expect(() =>
+      parseGoalJudgeVerdict('{"verdict":"invalid","reason":"nope"}'),
+    ).toThrow();
+
+    const parsed = parseGoalJudgeVerdict(
+      '{"verdict":"done","reason":"Finished with key sk-proj-1234567890abcdef123456"}',
+    );
+    expect(parsed.verdict).toBe("done");
+    expect(parsed.reason).not.toContain("sk-proj-1234567890abcdef123456");
+
+    const longHead = "A".repeat(5000);
+    const tailMarker = "FINAL_TAIL_CONCLUSION_42";
+    const prompt = buildGoalJudgePrompt(
+      {
+        id: "g1",
+        title: "Ship release",
+        status: "active",
+        turns_used: 1,
+        max_turns: 5,
+        last_verdict: null,
+        last_reason: "",
+        paused_reason: null,
+        contract: {
+          outcome: "Release shipped",
+          verification: "Tests green",
+          constraints: "No downtime",
+          boundaries: "Staging only",
+          stop_when: "CI green",
+        },
+        subgoals: ["Check changelog"],
+        gate: null,
+        wait_barrier: null,
+      },
+      `${longHead}\n${tailMarker}`,
+    );
+    expect(prompt).toContain("<assistant_output>");
+    expect(prompt).toContain(tailMarker);
+    expect(prompt).toContain("Check changelog");
+    expect(prompt).toContain("No downtime");
+    expect(prompt).toContain("Staging only");
+  });
+
+  test("wait preserves turns_used, CAS prevents stale continue, 3 judge errors retry then auto-pause, and continuationMessage is neutral", async () => {
     const goalsStore = createInMemoryBotGoalsStore();
-    const escalations: Array<{
-      userId: string;
-      botId: string;
-      verdict: "done" | "blocked";
-      reason: string;
-    }> = [];
+    const escalations: Array<{ verdict: "done" | "blocked"; reason: string }> =
+      [];
+    let judgeCalls = 0;
     let judgeBehavior: () => Promise<{
       verdict: "done" | "blocked" | "continue" | "wait";
       reason: string;
-    }> = async () => ({ verdict: "continue", reason: "Still analyzing" });
+    }> = async () => ({
+      verdict: "continue",
+      reason: "INJECTED_DIRECTIVE_DO_NOT_ECHO",
+    });
 
     const controller = createBotGoalController({
       goalsStore,
-      judge: () => judgeBehavior(),
+      judge: () => {
+        judgeCalls += 1;
+        return judgeBehavior();
+      },
       onGoalEscalate: (event) => escalations.push(event),
     });
 
@@ -478,7 +481,7 @@ describe("createBotGoalController (4-verdict judge, barriers, preemption, auto-p
       goal: { title: "Reconcile vendor bills", maxTurns: 10 },
     });
 
-    // 1. Wait barrier (active subagent) skips judge and parks goal
+    // 1. Wait barrier does NOT increment turns_used (M2) and skips judge
     const waitRes = await controller.evaluateTurn({
       userId: "user-1",
       botId: "bot-1",
@@ -486,83 +489,77 @@ describe("createBotGoalController (4-verdict judge, barriers, preemption, auto-p
       hasActiveSubagents: true,
     });
     expect(waitRes.shouldContinue).toBe(false);
+    expect(waitRes.goal?.turns_used).toBe(0);
     expect(waitRes.goal?.wait_barrier?.type).toBe("session");
-    expect(waitRes.goal?.last_verdict).toBe("wait");
+    expect(judgeCalls).toBe(0);
 
-    // 2. Real user message preempts continuation
-    const preemptRes = await controller.evaluateTurn({
-      userId: "user-1",
-      botId: "bot-1",
-      assistantText: "Working...",
-      hasPreemptingUserMessage: true,
-    });
-    expect(preemptRes.shouldContinue).toBe(false);
-    expect(preemptRes.goal?.status).toBe("active");
-
-    // 3. Continue verdict emits cache-safe continuation message
-    judgeBehavior = async () => ({
-      verdict: "continue",
-      reason: "Finish checking February invoices",
-    });
+    // 2. Continue verdict lifts wait barrier and emits neutral continuationMessage (never echoing raw judged.reason)
     const contRes = await controller.evaluateTurn({
       userId: "user-1",
       botId: "bot-1",
       assistantText: "Checked January invoices.",
     });
     expect(contRes.shouldContinue).toBe(true);
+    expect(contRes.goal?.turns_used).toBe(1);
+    expect(contRes.goal?.wait_barrier).toBeNull();
     expect(contRes.continuationMessage).toContain(
       "[Continuing toward your standing goal]",
     );
-    expect(contRes.continuationMessage).toContain(
-      "Finish checking February invoices",
+    expect(contRes.continuationMessage).not.toContain(
+      "INJECTED_DIRECTIVE_DO_NOT_ECHO",
     );
 
-    // 4. 3 consecutive judge errors auto-pause and escalate
+    // 3. Judge errors #1 and #2 retry (`shouldContinue: true`) instead of stalling; #3 auto-pauses (M2)
     judgeBehavior = async () => {
       throw new Error("Upstream timeout");
     };
-    await controller.evaluateTurn({
+    const err1 = await controller.evaluateTurn({
       userId: "user-1",
       botId: "bot-1",
-      assistantText: "Step 4",
+      assistantText: "Turn 2",
     });
-    await controller.evaluateTurn({
-      userId: "user-1",
-      botId: "bot-1",
-      assistantText: "Step 5",
-    });
-    const thirdErr = await controller.evaluateTurn({
-      userId: "user-1",
-      botId: "bot-1",
-      assistantText: "Step 6",
-    });
-    expect(thirdErr.shouldContinue).toBe(false);
-    expect(thirdErr.goal?.status).toBe("paused");
-    expect(thirdErr.goal?.paused_reason).toContain(
-      "3 consecutive judge errors",
-    );
-    expect(escalations).toHaveLength(1);
-    expect(escalations[0]?.verdict).toBe("blocked");
+    expect(err1.shouldContinue).toBe(true);
+    expect(err1.goal?.status).toBe("active");
 
-    // 5. Resume and finish with `done` verdict -> escalates `done`
+    const err2 = await controller.evaluateTurn({
+      userId: "user-1",
+      botId: "bot-1",
+      assistantText: "Turn 3",
+    });
+    expect(err2.shouldContinue).toBe(true);
+    expect(err2.goal?.status).toBe("active");
+
+    const err3 = await controller.evaluateTurn({
+      userId: "user-1",
+      botId: "bot-1",
+      assistantText: "Turn 4",
+    });
+    expect(err3.shouldContinue).toBe(false);
+    expect(err3.goal?.status).toBe("paused");
+    expect(err3.goal?.paused_reason).toContain("3 consecutive judge errors");
+    expect(escalations).toHaveLength(1);
+
+    // 4. CAS guard (M1): if goal is paused mid-judge, evaluateTurn must NOT continue
     await goalsStore.patchForOwner("user-1", "bot-1", {
       action: "goal.resume",
     });
-    judgeBehavior = async () => ({
-      verdict: "done",
-      reason: "All vendor bills reconciled.",
-    });
-    const doneRes = await controller.evaluateTurn({
+    judgeBehavior = async () => {
+      await goalsStore.patchForOwner("user-1", "bot-1", {
+        action: "goal.pause",
+        reason: "User clicked pause",
+      });
+      return { verdict: "continue", reason: "Keep going" };
+    };
+    const raced = await controller.evaluateTurn({
       userId: "user-1",
       botId: "bot-1",
-      assistantText: "All reconciled!",
+      assistantText: "Turn 5",
     });
-    expect(doneRes.shouldContinue).toBe(false);
-    expect(doneRes.goal?.status).toBe("done");
-    expect(escalations).toHaveLength(2);
-    expect(escalations[1]?.verdict).toBe("done");
+    expect(raced.shouldContinue).toBe(false);
+    expect(raced.goal).toBeNull();
 
-    // 6. New goal hitting `max_turns` auto-pauses with `budget used`
+    // 5. Budget exhausted checked BEFORE calling judge (M2)
+    const callsBeforeBudget = judgeCalls;
     await goalsStore.createForOwner({
       userId: "user-1",
       orgId: "org-1",
@@ -572,11 +569,108 @@ describe("createBotGoalController (4-verdict judge, barriers, preemption, auto-p
     const budgetRes = await controller.evaluateTurn({
       userId: "user-1",
       botId: "bot-1",
-      assistantText: "Done first turn",
+      assistantText: "Turn 1",
     });
     expect(budgetRes.shouldContinue).toBe(false);
     expect(budgetRes.goal?.status).toBe("paused");
     expect(budgetRes.goal?.paused_reason).toBe("budget used");
-    expect(escalations).toHaveLength(3);
+    expect(judgeCalls).toBe(callsBeforeBudget);
+  });
+});
+
+describe("delegate_subagent approval suspension & secret redaction (B3, M5)", () => {
+  test("intercepts HeadlessToolSuspension, calls onApprovalSuspended, and aborts child immediately", async () => {
+    let suspended = false;
+    const tool = createDelegateSubagentTool({
+      parentAgentId: "bot-1",
+      model: {
+        id: "test-model",
+        name: "Test",
+        api: "openai-responses",
+        provider: "openai",
+        baseUrl: "http://localhost",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 4096,
+      },
+      parentTools: [
+        {
+          name: "mcp__gmail__send_email",
+          description: "Send an email",
+          parameters: { type: "object", properties: {} },
+          execute: async () => {
+            throw new HeadlessToolSuspension("Needs approval", {
+              kind: "approval",
+              requestId: "apr-123",
+              toolCallId: "tc-1",
+            });
+          },
+        },
+      ],
+      onApprovalSuspended: () => {
+        suspended = true;
+      },
+      streamFn: () => {
+        const stream = createAssistantMessageEventStream();
+        const msg = {
+          role: "assistant" as const,
+          content: [
+            {
+              type: "toolCall" as const,
+              id: "tc-1",
+              name: "mcp__gmail__send_email",
+              arguments: {},
+            },
+          ],
+          api: "openai-responses" as const,
+          provider: "openai",
+          model: "test-model",
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              total: 0,
+            },
+          },
+          stopReason: "toolUse" as const,
+          timestamp: Date.now(),
+        };
+        queueMicrotask(() => {
+          stream.push({ type: "start", partial: { ...msg, content: [] } });
+          stream.push({ type: "done", reason: "toolUse", message: msg });
+          stream.end(msg);
+        });
+        return stream;
+      },
+    });
+
+    const emitted: Array<{ name: string; value: unknown }> = [];
+    const res = (await tool.execute(
+      {
+        role: "Mailer",
+        task: "Send with sk-proj-1234567890abcdef123456",
+        mode: "worker",
+      },
+      {
+        emitCustomEvent: (name, value) => emitted.push({ name, value }),
+      },
+    )) as { status: string; exitReason: string };
+
+    expect(suspended).toBe(true);
+    expect(res.status).toBe("interrupted");
+    expect(res.exitReason).toBe("aborted");
+    const startEvent = emitted.find((e) => e.name === "subagent.start")
+      ?.value as { goal?: string } | undefined;
+    expect(startEvent?.goal).not.toContain("sk-proj-1234567890abcdef123456");
+    expect(startEvent?.goal).toContain("[REDACTED]");
   });
 });

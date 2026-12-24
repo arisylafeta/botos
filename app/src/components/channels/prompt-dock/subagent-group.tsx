@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
+import { formatDurationSeconds } from "./shared";
 
 function isTerminalSubagent(status: SubagentStatus): boolean {
   return (
@@ -22,14 +23,6 @@ function compactCount(value: number): string {
   return value >= 1000
     ? `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}k`
     : String(value);
-}
-
-function formatSeconds(sec: number): string {
-  const s = Math.max(0, Math.round(sec));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return rem ? `${m}m ${rem}s` : `${m}m`;
 }
 
 function Elapsed({
@@ -52,7 +45,7 @@ function Elapsed({
 
   const secs =
     seconds !== undefined ? seconds : ((completedAt ?? now) - startedAt) / 1000;
-  return <>{formatSeconds(secs)}</>;
+  return <>{formatDurationSeconds(secs)}</>;
 }
 
 function SubagentRow({
@@ -110,7 +103,7 @@ function SubagentRow({
       data-subagent-id={agent.id}
     >
       <details className="group/agent">
-        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] max-md:min-h-11 [&::-webkit-details-marker]:hidden">
           <IconChevronRight
             aria-hidden="true"
             className="size-3 shrink-0 text-muted-foreground transition-transform group-open/agent:rotate-90"
@@ -219,7 +212,7 @@ export function SubagentGroup({
 
   return (
     <details aria-label="Subagents" className="group/agents px-3 pt-1 pb-2">
-      <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] max-md:min-h-11 [&::-webkit-details-marker]:hidden">
         <IconChevronRight
           aria-hidden="true"
           className="size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agents:rotate-90"

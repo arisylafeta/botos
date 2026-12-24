@@ -315,7 +315,9 @@ async function* normalizeExecutionChunks(
     return;
   }
   if (execution.kind === "ag_ui_events") {
-    const normalizer = createAgUiEventNormalizer();
+    const normalizer = createAgUiEventNormalizer({
+      allowBuiltInDockEvents: true,
+    });
     for await (const event of execution.events) {
       for (const chunk of normalizer.push(event)) {
         yield chunk;

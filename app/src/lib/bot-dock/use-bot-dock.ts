@@ -1,11 +1,15 @@
-import type {
-  BotDockState,
-  CreateBotGoalInput,
-  GoalControlAction,
-  GoalSnapshot,
-  PatchBotGoalInput,
-  SubagentDockItem,
-  TodoItem,
+import {
+  BOT_DOCK_LIMITS,
+  type BotDockState,
+  type CreateBotGoalInput,
+  type GoalControlAction,
+  type GoalSnapshot,
+  GoalSnapshotSchema,
+  type PatchBotGoalInput,
+  type SubagentDockItem,
+  SubagentDockItemSchema,
+  type TodoItem,
+  TodosUpdatedEventSchema,
 } from "@openbot/shared/bot-dock";
 import {
   queryOptions,
@@ -28,6 +32,141 @@ export function botDockQueryOptions(botId: string) {
     staleTime: 10_000,
     enabled: Boolean(botId),
   });
+}
+
+export type ParsedDockDataPart =
+  | {
+      kind: "todos";
+      botId: string;
+      revision: number;
+      todos: TodoItem[];
+    }
+  | {
+      kind: "goal";
+      botId?: string;
+      goal: GoalSnapshot | null;
+    }
+  | {
+      kind: "subagent";
+      item: SubagentDockItem;
+    };
+
+/** Validate transient `data-*` SSE parts via Zod schemas so malformed payloads never crash the UI. */
+export function parseBotDockDataPart(part: {
+  type: string;
+  data?: unknown;
+}): ParsedDockDataPart | null {
+  if (part.type === "data-todos.updated") {
+    const parsed = TodosUpdatedEventSchema.safeParse(part.data);
+    if (!parsed.success) return null;
+    return {
+      kind: "todos",
+      botId: parsed.data.botId,
+      revision: parsed.data.revision,
+      todos: parsed.data.todos,
+    };
+  }
+
+  if (part.type === "data-goal.updated") {
+    if (
+      !part.data ||
+      typeof part.data !== "object" ||
+      Array.isArray(part.data)
+    ) {
+      return null;
+    }
+    const record = part.data as Record<string, unknown>;
+    if (!("goal" in record)) return null;
+    if (record.botId !== undefined && typeof record.botId !== "string") {
+      return null;
+    }
+    const parsedGoal = GoalSnapshotSchema.nullable().safeParse(record.goal);
+    if (!parsedGoal.success) return null;
+    return {
+      kind: "goal",
+      botId: typeof record.botId === "string" ? record.botId : undefined,
+      goal: parsedGoal.data,
+    };
+  }
+
+  if (
+    part.type === "data-subagent.start" ||
+    part.type === "data-subagent.progress" ||
+    part.type === "data-subagent.complete"
+  ) {
+    const parsed = SubagentDockItemSchema.safeParse(part.data);
+    if (!parsed.success) return null;
+    return { kind: "subagent", item: parsed.data };
+  }
+
+  return null;
+}
+
+export type SlashGoalCommand =
+  | { matched: false }
+  | { matched: true; kind: "error"; message: string }
+  | {
+      matched: true;
+      kind: "control";
+      action: "goal.pause" | "goal.resume" | "goal.clear" | "goal.unwait";
+    }
+  | { matched: true; kind: "create"; title: string };
+
+const SLASH_GOAL_CONTROL_MAP: Record<
+  string,
+  "goal.pause" | "goal.resume" | "goal.clear" | "goal.unwait"
+> = {
+  pause: "goal.pause",
+  resume: "goal.resume",
+  clear: "goal.clear",
+  unwait: "goal.unwait",
+};
+
+/** Parse `/goal <title>` and `/goal pause|resume|clear|unwait` slash commands with title length validation. */
+export function parseSlashGoalCommand(rawText: string): SlashGoalCommand {
+  const trimmed = rawText.trim();
+  const match = trimmed.match(/^\/goal(?:\s+([\s\S]*))?$/i);
+  if (!match) return { matched: false };
+
+  const arg = (match[1] ?? "").trim();
+  if (!arg) {
+    return {
+      matched: true,
+      kind: "error",
+      message: "Usage: /goal <title> or /goal pause|resume|clear|unwait",
+    };
+  }
+
+  const controlAction = SLASH_GOAL_CONTROL_MAP[arg.toLowerCase()];
+  if (controlAction) {
+    return { matched: true, kind: "control", action: controlAction };
+  }
+
+  if (arg.length > BOT_DOCK_LIMITS.maxGoalTitleChars) {
+    return {
+      matched: true,
+      kind: "error",
+      message: `Goal title must be at most ${BOT_DOCK_LIMITS.maxGoalTitleChars} characters.`,
+    };
+  }
+
+  return { matched: true, kind: "create", title: arg };
+}
+
+/** Mark any still-queued or still-running subagents as interrupted when a stream ends or aborts. */
+export function markNonTerminalSubagentsInterrupted(
+  current: readonly SubagentDockItem[],
+  now = Date.now(),
+): SubagentDockItem[] {
+  let changed = false;
+  const next = current.map((item) => {
+    if (item.status === "queued" || item.status === "running") {
+      changed = true;
+      return { ...item, status: "interrupted" as const, updatedAt: now };
+    }
+    return item;
+  });
+  return changed ? next : (current as SubagentDockItem[]);
 }
 
 function upsertSubagent(
@@ -69,16 +208,18 @@ export function useBotDock(botId: string | undefined) {
   });
 
   const createGoalMutation = useMutation({
-    mutationFn: (input: CreateBotGoalInput) => {
-      if (!botId) throw new Error("No Bot selected.");
-      return createBotGoal(botId, input);
-    },
-    onSuccess: ({ goal }) => {
-      if (!botId) return;
+    mutationFn: ({
+      targetBotId,
+      input,
+    }: {
+      targetBotId: string;
+      input: CreateBotGoalInput;
+    }) => createBotGoal(targetBotId, input),
+    onSuccess: ({ goal }, { targetBotId }) => {
       queryClient.setQueryData<BotDockState>(
-        botDockKeys.bot(botId),
+        botDockKeys.bot(targetBotId),
         (prev) => ({
-          botId,
+          botId: targetBotId,
           goal,
           todos: prev?.todos ?? [],
           revision: prev?.revision ?? 0,
@@ -88,16 +229,18 @@ export function useBotDock(botId: string | undefined) {
   });
 
   const patchGoalMutation = useMutation({
-    mutationFn: (input: PatchBotGoalInput) => {
-      if (!botId) throw new Error("No Bot selected.");
-      return patchBotGoal(botId, input);
-    },
-    onSuccess: ({ goal }) => {
-      if (!botId) return;
+    mutationFn: ({
+      targetBotId,
+      input,
+    }: {
+      targetBotId: string;
+      input: PatchBotGoalInput;
+    }) => patchBotGoal(targetBotId, input),
+    onSuccess: ({ goal }, { targetBotId }) => {
       queryClient.setQueryData<BotDockState>(
-        botDockKeys.bot(botId),
+        botDockKeys.bot(targetBotId),
         (prev) => ({
-          botId,
+          botId: targetBotId,
           goal: goal && goal.status !== "cleared" ? goal : null,
           todos: prev?.todos ?? [],
           revision: prev?.revision ?? 0,
@@ -106,65 +249,99 @@ export function useBotDock(botId: string | undefined) {
     },
   });
 
+  const createGoal = useCallback(
+    async (input: CreateBotGoalInput) => {
+      const targetBotId = botId;
+      if (!targetBotId) throw new Error("No Bot selected.");
+      return createGoalMutation.mutateAsync({ targetBotId, input });
+    },
+    [botId, createGoalMutation],
+  );
+
   const controlGoal = useCallback(
     async (
       action: GoalControlAction,
       args?: { text?: string; index?: number },
     ) => {
-      if (!botId) return;
+      const targetBotId = botId;
+      if (!targetBotId) throw new Error("No Bot selected.");
       if (action === "subgoal.add") {
         const text = args?.text?.trim();
         if (!text) return;
-        return patchGoalMutation.mutateAsync({ action, text });
+        return patchGoalMutation.mutateAsync({
+          targetBotId,
+          input: { action, text },
+        });
       }
       if (action === "subgoal.remove") {
         const index = args?.index ?? 0;
-        return patchGoalMutation.mutateAsync({ action, index });
+        return patchGoalMutation.mutateAsync({
+          targetBotId,
+          input: { action, index },
+        });
       }
-      return patchGoalMutation.mutateAsync({ action });
+      return patchGoalMutation.mutateAsync({ targetBotId, input: { action } });
     },
     [botId, patchGoalMutation],
   );
 
+  const handleSlashGoal = useCallback(
+    async (
+      rawText: string,
+    ): Promise<{ handled: boolean; sendText?: string }> => {
+      const parsed = parseSlashGoalCommand(rawText);
+      if (!parsed.matched) return { handled: false };
+      if (parsed.kind === "error") {
+        throw new Error(parsed.message);
+      }
+      if (parsed.kind === "control") {
+        await controlGoal(parsed.action);
+        return { handled: true };
+      }
+      await createGoal({
+        title: parsed.title,
+        maxTurns: BOT_DOCK_LIMITS.defaultGoalTurns,
+      });
+      return { handled: true, sendText: `Goal started: ${parsed.title}` };
+    },
+    [controlGoal, createGoal],
+  );
+
+  const onTurnStart = useCallback(() => {
+    setSubagents([]);
+  }, []);
+
+  const onStreamEnd = useCallback(() => {
+    setSubagents((prev) => markNonTerminalSubagentsInterrupted(prev));
+  }, []);
+
   const handleDataPart = useCallback(
     (part: { type: string; data?: unknown }) => {
       if (!botId) return;
+      const parsed = parseBotDockDataPart(part);
+      if (!parsed) return;
 
-      if (part.type === "data-todos.updated" && part.data) {
-        const payload = part.data as {
-          botId?: string;
-          revision?: number;
-          todos?: TodoItem[];
-        };
-        if (payload.botId && payload.botId !== botId) return;
-        if (!Array.isArray(payload.todos)) return;
-        const nextRev =
-          typeof payload.revision === "number" ? payload.revision : 0;
+      if (parsed.kind === "todos") {
+        if (parsed.botId !== botId) return;
         queryClient.setQueryData<BotDockState>(
           botDockKeys.bot(botId),
           (prev) => {
-            if (prev && nextRev < prev.revision) return prev;
+            if (prev && parsed.revision < prev.revision) return prev;
             return {
               botId,
               goal: prev?.goal ?? null,
-              todos: payload.todos ?? [],
-              revision: nextRev,
+              todos: parsed.todos,
+              revision: parsed.revision,
             };
           },
         );
         return;
       }
 
-      if (part.type === "data-goal.updated" && part.data) {
-        const payload = part.data as {
-          botId?: string;
-          goal?: GoalSnapshot | null;
-        };
-        if (payload.botId && payload.botId !== botId) return;
+      if (parsed.kind === "goal") {
+        if (parsed.botId && parsed.botId !== botId) return;
         const nextGoal =
-          payload.goal && payload.goal.status !== "cleared"
-            ? payload.goal
-            : null;
+          parsed.goal && parsed.goal.status !== "cleared" ? parsed.goal : null;
         queryClient.setQueryData<BotDockState>(
           botDockKeys.bot(botId),
           (prev) => ({
@@ -177,21 +354,7 @@ export function useBotDock(botId: string | undefined) {
         return;
       }
 
-      if (
-        (part.type === "data-subagent.start" ||
-          part.type === "data-subagent.progress" ||
-          part.type === "data-subagent.complete") &&
-        part.data &&
-        typeof part.data === "object"
-      ) {
-        const item = part.data as SubagentDockItem;
-        if (
-          typeof item.id === "string" &&
-          typeof item.toolCallId === "string"
-        ) {
-          setSubagents((prev) => upsertSubagent(prev, item));
-        }
-      }
+      setSubagents((prev) => upsertSubagent(prev, parsed.item));
     },
     [botId, queryClient],
   );
@@ -201,13 +364,22 @@ export function useBotDock(botId: string | undefined) {
       ? dockQuery.data.goal
       : null;
   const todos = dockQuery.data?.todos ?? [];
+  const dockError = dockQuery.error
+    ? dockQuery.error instanceof Error
+      ? dockQuery.error.message
+      : "Could not load Bot dock state."
+    : null;
 
   return {
     goal,
     todos,
     subagents,
-    createGoal: createGoalMutation.mutateAsync,
+    dockError,
+    createGoal,
     controlGoal,
+    handleSlashGoal,
     handleDataPart,
+    onTurnStart,
+    onStreamEnd,
   };
 }

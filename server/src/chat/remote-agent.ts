@@ -31,10 +31,27 @@ function safeParseJson(raw: string): unknown {
 }
 
 /**
+ * Built-in PromptDock AG-UI custom events explicitly allowed to cross into the
+ * transient AI SDK stream (`data-*`). Never forward `openbot.headless.*` or
+ * untrusted remote AG-UI custom events.
+ */
+const ALLOWED_BUILTIN_DOCK_CUSTOM_EVENTS = new Set<string>([
+  "subagent.start",
+  "subagent.progress",
+  "subagent.complete",
+  "todos.updated",
+  "goal.updated",
+]);
+
+/**
  * Normalizes a single AG-UI SSE event payload into AI SDK `UIMessageChunk`s.
  * Keeps tool-arg buffering per `toolCallId` so `tool-input-available` carries parsed input.
  */
-export function createAgUiEventNormalizer() {
+export function createAgUiEventNormalizer(options?: {
+  /** Only true for trusted built-in Pi agents; false for BYO remote AG-UI agents. */
+  allowBuiltInDockEvents?: boolean;
+}) {
+  const allowBuiltInDockEvents = options?.allowBuiltInDockEvents === true;
   const openText = new Set<string>();
   const openReasoning = new Set<string>();
   const toolNames = new Map<string, string>();
@@ -184,8 +201,9 @@ export function createAgUiEventNormalizer() {
           return [{ type: "error", errorText: message }];
         }
         case "CUSTOM": {
+          if (!allowBuiltInDockEvents) return [];
           const name = typeof event.name === "string" ? event.name : "";
-          if (!name) return [];
+          if (!ALLOWED_BUILTIN_DOCK_CUSTOM_EVENTS.has(name)) return [];
           return [
             {
               type: `data-${name}` as `data-${string}`,

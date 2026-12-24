@@ -19,6 +19,7 @@ export interface PromptDockProps {
   botId?: string;
   botSeed?: string;
   botAvatarDesign?: BotAvatarDesign | null;
+  error?: string | null;
 }
 
 /**
@@ -35,15 +36,25 @@ export function PromptDock({
   botId,
   botSeed,
   botAvatarDesign,
+  error,
 }: PromptDockProps) {
   const showGoal = Boolean(goal && onGoalControl);
   const hasTodos = todos.length > 0;
   const hasSubagents = subagents.length > 0;
+  const hasError = Boolean(error);
 
-  if (!showGoal && !hasTodos && !hasSubagents) return null;
+  if (!showGoal && !hasTodos && !hasSubagents && !hasError) return null;
 
   return (
     <div className="w-full" data-prompt-dock>
+      {hasError ? (
+        <p
+          className="px-4 pt-1.5 pb-1 text-[11px] text-destructive"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
       {goal && onGoalControl ? (
         <div className="px-1">
           <GoalCard

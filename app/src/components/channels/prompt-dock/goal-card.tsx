@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Collapse, formatDurationSeconds } from "./shared";
 
 export type GoalControl = (
   action: GoalControlAction,
@@ -27,39 +28,6 @@ const CONTRACT: [keyof GoalSnapshot["contract"], string][] = [
   ["boundaries", "Scope"],
   ["stop_when", "Stop if"],
 ];
-
-function formatDurationSeconds(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  if (m < 60) return rem ? `${m}m ${rem}s` : `${m}m`;
-  const h = Math.floor(m / 60);
-  const remM = m % 60;
-  return remM ? `${h}h ${remM}m` : `${h}h`;
-}
-
-function Collapse({
-  open,
-  children,
-}: {
-  open: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      aria-hidden={!open}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
-        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-      )}
-      data-open={open}
-      inert={!open}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  );
-}
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -184,7 +152,7 @@ export function GoalCard({
   };
 
   const iconButton =
-    "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-40";
+    "relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-40 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-['']";
   const toneText =
     status.tone === "blocked"
       ? "text-destructive"
@@ -202,8 +170,7 @@ export function GoalCard({
       <header className="flex items-center gap-2">
         <button
           aria-expanded={expanded}
-          aria-label="Goal"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
           onClick={() => setOpen(!expanded)}
           type="button"
         >
@@ -414,7 +381,7 @@ export function GoalCard({
                         aria-label={`Remove: ${text}`}
                         className={cn(
                           iconButton,
-                          "opacity-0 focus-visible:opacity-100 group-hover/sub:opacity-100",
+                          "opacity-0 focus-visible:opacity-100 group-hover/sub:opacity-100 [@media(hover:none)]:opacity-100",
                         )}
                         disabled={pending !== null}
                         onClick={() => void run("subgoal.remove", { index })}
@@ -431,7 +398,7 @@ export function GoalCard({
                   <form className="mt-1 flex items-center gap-2" onSubmit={add}>
                     <input
                       aria-label="New requirement"
-                      className="min-w-0 flex-1 rounded-full bg-surface-hover px-3 py-1 text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                      className="liquid-field min-w-0 flex-1 rounded-full px-3 py-1 text-[12px] text-foreground placeholder:text-muted-foreground"
                       maxLength={300}
                       onChange={(event) => setDraft(event.target.value)}
                       onKeyDown={(event) => {
@@ -444,7 +411,7 @@ export function GoalCard({
                       value={draft}
                     />
                     <button
-                      className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-[12px] text-[var(--ring)] hover:bg-surface-hover disabled:opacity-40"
+                      className="cursor-pointer rounded-full px-2.5 py-1 font-medium text-[12px] text-[var(--ring)] hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-40 max-md:min-h-11"
                       disabled={!draft.trim() || pending !== null}
                       type="submit"
                     >

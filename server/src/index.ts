@@ -6,6 +6,7 @@ import {
   type ImageProviderId,
   PROVIDER_REGISTRY,
 } from "@openbot/shared/provider-registry";
+import { redactSecrets } from "@openbot/shared/run-error";
 import { workOwner } from "@openbot/shared/work-owner";
 import {
   type HeadlessTool,
@@ -112,6 +113,13 @@ import { createRoleRepository } from "./auth/guards";
 import { createIdentityProviderStore } from "./auth/identity-provider-store";
 import { createOrganizationAuth } from "./auth/organization";
 import { organizationUserStore } from "./auth/organization-store";
+import {
+  buildGoalJudgePrompt,
+  createBotGoalController,
+  createBotGoalsStore,
+  createBotTodosStore,
+  parseGoalJudgeVerdict,
+} from "./bot-dock";
 import { openbotAddress } from "./browser/address";
 import { botBrowserNetwork } from "./browser/bot-browser";
 import { personBrowserEgressPolicy } from "./browser/egress";
@@ -155,8 +163,9 @@ import {
   toAgUiMessages,
   toThreadMessages,
 } from "./chat/pause-tools";
+import { type ChatRunnerDeps, runChannelTurn } from "./chat/runner";
 import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
-import { createChatStore } from "./chat/store";
+import { createChatStore, RunAlreadyActiveError } from "./chat/store";
 import { InMemoryRunHub } from "./chat/stream-bus";
 import {
   type ChannelMessagePart,
@@ -382,12 +391,7 @@ import {
   createSkillChooser,
   routingModelFor,
 } from "./routing/model";
-import {
-  createBotGoalController,
-  createBotGoalsStore,
-  createBotTodosStore,
-  createTodoListTool,
-} from "./runtime";
+import { createTodoListTool } from "./runtime";
 import type { PiProviderId } from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
@@ -1024,43 +1028,36 @@ const actionCardEmitters = createActionCardEmitters({
 });
 const botTodosStore = createBotTodosStore(database);
 const botGoalsStore = createBotGoalsStore(database);
+const lastThreadForBot = new Map<string, string>();
+const publishGoalUpdated = (
+  userId: string,
+  botId: string,
+  goal: import("@openbot/shared/bot-dock").GoalSnapshot,
+) => {
+  const threadId = lastThreadForBot.get(`${userId}:${botId}`);
+  if (!threadId) return;
+  const activeRunId = chatStreamBus.getActiveRunId(threadId);
+  if (!activeRunId) return;
+  chatStreamBus.publish(threadId, activeRunId, {
+    type: "data-goal.updated",
+    data: goal,
+    transient: true,
+  });
+};
 const botGoalController = createBotGoalController({
   goalsStore: botGoalsStore,
   judge: async ({ goal, assistantText }) => {
-    const prompt = [
-      `Evaluate the standing goal "${goal.title}" (turn ${goal.turns_used}/${goal.max_turns}).`,
-      goal.contract.outcome ? `Outcome: ${goal.contract.outcome}` : "",
-      goal.contract.verification
-        ? `Verification: ${goal.contract.verification}`
-        : "",
-      goal.contract.stop_when ? `Stop when: ${goal.contract.stop_when}` : "",
-      `Latest assistant output:\n${assistantText.slice(0, 4000)}`,
-      'Reply with strict JSON: {"verdict":"done"|"blocked"|"continue"|"wait","reason":"short explanation"}.',
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+    const prompt = buildGoalJudgePrompt(goal, assistantText);
     const raw = await reviewActions(prompt);
-    const match = raw?.match(/\{[\s\S]*\}/);
-    const parsed = match
-      ? (JSON.parse(match[0]) as { verdict?: unknown; reason?: unknown })
-      : null;
-    const verdict =
-      parsed?.verdict === "done" ||
-      parsed?.verdict === "blocked" ||
-      parsed?.verdict === "continue" ||
-      parsed?.verdict === "wait"
-        ? parsed.verdict
-        : "continue";
-    const reason =
-      typeof parsed?.reason === "string" && parsed.reason.trim()
-        ? parsed.reason.trim()
-        : "Evaluated goal progress.";
-    return { verdict, reason };
+    return parseGoalJudgeVerdict(raw);
   },
+  onGoalUpdated: publishGoalUpdated,
   onGoalEscalate: (event) => {
     // Presence-aware Action Card escalation when the user is away.
     if (channelPresence.isUserViewingChannel(event.userId, event.channelId))
       return;
+    const safeTitle = redactSecrets(event.goal.title);
+    const safeReason = redactSecrets(event.reason);
     void actionCardStore
       .upsertCard({
         ownerUserId: event.userId,
@@ -1074,11 +1071,11 @@ const botGoalController = createBotGoalController({
         kind: "steps",
         headline:
           event.verdict === "done"
-            ? `Goal complete: ${event.goal.title}`.slice(0, 120)
-            : `Goal blocked: ${event.goal.title}`.slice(0, 120),
-        summary: event.reason.slice(0, 500),
+            ? `Goal complete: ${safeTitle}`.slice(0, 120)
+            : `Goal paused: ${safeTitle}`.slice(0, 120),
+        summary: safeReason.slice(0, 500),
         rows: [],
-        ctaLabel: event.verdict === "done" ? "Mark reviewed" : "Unblock goal",
+        ctaLabel: event.verdict === "done" ? "Mark reviewed" : "Open chat",
       })
       .then(({ card, created }) => {
         actionCardEvents.publish(event.userId, {
@@ -1090,7 +1087,6 @@ const botGoalController = createBotGoalController({
       .catch(() => {});
   },
 });
-void botGoalController;
 // Assigned once `approvalService` and `channelStore` are constructed further down.
 let syncActionCardApprovalSettled: (event: {
   ownerUserId: string;
@@ -2678,10 +2674,13 @@ const actorAgentResolver = createActorAgentResolver({
   todoToolForActor: (actorId) => (botId) =>
     createTodoListTool({
       store: botTodosStore,
-      orgId: "default",
+      orgId: DEFAULT_ORGANIZATION_ID,
       userId: actorId,
       botId,
     }),
+  asksEveryStepForActor: (actorId) => async (input) =>
+    (await approvalService.store.asksEveryChange?.(actorId, input.threadId)) ===
+    true,
   turnToolsForActor: (actorId) => async (botId, input) => {
     const tools = [
       createBrowseSkillMarketplaceTool(),
@@ -3993,208 +3992,293 @@ const app = createApp(
           }),
         markAttachmentsSent: ({ actorId, threadId, ids }) =>
           markAttachmentsSent(database, { actorId, threadId }, ids),
-        runner: {
-          store: chatStore,
-          streamBus: chatStreamBus,
-          onTurnComplete: notifyPushForTurn,
-          resolveExecution: async ({ ctx, runId, messages, signal }) => {
-            if (!ctx.actorUserId) {
-              throw new Error("A chat run requires an actorUserId.");
-            }
-            const actor = await actorFor(ctx.actorUserId);
-            const [agent, profile, componentTools] = await Promise.all([
-              actorAgentResolver.resolveAgentForActor(actor, ctx.agentId, {
-                initiator: ctx.initiator,
-                ...(ctx.handoffDepth !== undefined
-                  ? { depth: ctx.handoffDepth }
-                  : {}),
-                ...(ctx.modelOverride
-                  ? { modelOverride: ctx.modelOverride }
-                  : {}),
-                ...(ctx.effort ? { effortOverride: ctx.effort } : {}),
-              }),
-              agentProfileStore.get(actor, ctx.agentId).catch(() => null),
-              componentCatalog
-                .toolsForTurn({
-                  agentId: ctx.agentId,
-                  ownerUserId: actor.id,
-                  initiator: ctx.initiator,
-                })
-                .catch(() => []),
-            ]);
-            let computerTools: HeadlessTool[] = [];
-            if (computerGateway && profile && canUseComputer(profile, actor)) {
-              try {
-                const seat = await computerGateway.seatFor(
-                  ctx.agentId,
-                  actor.id,
-                );
-                computerTools = createHeadlessComputerTools({
-                  gateway: computerGateway,
-                  seat,
-                  actor: {
-                    id: actor.id,
-                    userId: actor.id,
-                    initiator: ctx.initiator,
-                  },
-                  auditStore: bootAuditStore,
-                  ...(signInService ? { signIn: signInService } : {}),
-                });
-              } catch {
-                computerTools = [];
+        runner: (() => {
+          const chatRunnerDeps: ChatRunnerDeps = {
+            store: chatStore,
+            streamBus: chatStreamBus,
+            onTurnComplete: async (event) => {
+              void notifyPushForTurn(event);
+              if (!event.ctx.actorUserId) return;
+              const userId = event.ctx.actorUserId;
+              const botId = event.ctx.agentId;
+              lastThreadForBot.set(`${userId}:${botId}`, event.ctx.threadId);
+              if (
+                event.status !== "completed" &&
+                event.status !== "waiting_input"
+              ) {
+                return;
               }
-            }
-            // Standard computer actions + the 9 native gallery cards + generateSandboxedUi run server-side in a single pass.
-            // Pause tools (askApproval, askChoice, askForm, computer_request_*) stay client-owned so
-            // Pi pauses with `state: "input-available"` and `runChannelTurn` marks `waiting_input`.
-            const artifactTools = createArtifactTools({
-              store: artifactStore,
-              events: artifactEvents,
-              scope: {
-                organizationId: DEFAULT_ORGANIZATION_ID,
-                actorUserId: actor.id,
-              },
-              channelId: ctx.channelId ?? null,
-              botId: ctx.agentId,
-            });
-            const actionCardTools = createActionCardTools({
-              store: actionCardStore,
-              events: actionCardEvents,
-              presence: channelPresence,
-              notifyPush: notifyPushForActionCard,
-              ownerUserId: actor.id,
-              botId: ctx.agentId,
-              channelId: ctx.channelId ?? null,
-            });
-            const serverHeadlessTools = [
-              ...computerTools.filter(
-                (tool) => !PAUSE_TOOLS.has(tool.definition.name),
-              ),
-              ...componentTools,
-              createGenerateSandboxedUiTool(),
-              ...artifactTools,
-              ...actionCardTools,
-            ];
-            if (serverHeadlessTools.length > 0) {
-              agent.use(
-                new HeadlessToolsMiddleware(serverHeadlessTools, ctx.initiator),
-              );
-            }
-            const isDirectChat =
-              ctx.kind === "chat" || ctx.kind === "approval_resume";
-            const basePauseTools =
-              computerTools.length > 0
-                ? [...CHAT_PAUSE_TOOL_DEFS]
-                : CHAT_PAUSE_TOOL_DEFS.filter(
-                    (tool) => !tool.name.startsWith("computer_"),
-                  );
-            const pauseTools = isDirectChat
-              ? basePauseTools
-              : basePauseTools.filter(
-                  (tool) => tool.name !== REQUEST_APP_CONNECT_TOOL,
-                );
-            const seenToolNames = new Set<string>();
-            const tools = [
-              ...serverHeadlessTools
-                .filter((tool) => !tool.hidden)
-                .map((tool) => tool.definition),
-              ...pauseTools,
-            ].filter((tool) => {
-              if (seenToolNames.has(tool.name)) return false;
-              seenToolNames.add(tool.name);
-              return true;
-            });
-            const agUiMessages = toAgUiMessages(messages);
-            agent.threadId = ctx.threadId;
-            agent.setMessages?.(agUiMessages);
-            const events = {
-              async *[Symbol.asyncIterator]() {
-                const queue: Array<
-                  Record<string, unknown> & { type?: unknown }
-                > = [];
-                let done = false;
-                let failure: unknown = null;
-                let notify: (() => void) | null = null;
-                const wake = () => {
-                  const fn = notify;
-                  notify = null;
-                  fn?.();
-                };
-                const onAbort = () => {
-                  try {
-                    agent.abortRun();
-                  } catch {
-                    // Ignore abort errors so the loop exits cleanly.
-                  }
-                  done = true;
-                  wake();
-                };
-                signal.addEventListener("abort", onAbort, { once: true });
-                void agent
-                  .runAgent(
+              const activeRun = await chatStore
+                .getActiveRun(event.ctx.threadId)
+                .catch(() => null);
+              const result = await botGoalController
+                .evaluateTurn({
+                  userId,
+                  botId,
+                  channelId: event.ctx.channelId ?? null,
+                  assistantText: event.assistantText,
+                  hasPendingApprovals: event.status === "waiting_input",
+                  hasPreemptingUserMessage: Boolean(activeRun),
+                })
+                .catch(() => null);
+              if (!result?.shouldContinue || !result.continuationMessage) {
+                return;
+              }
+              let nextRun: Awaited<ReturnType<typeof chatStore.startRun>>;
+              try {
+                nextRun = await chatStore.startRun({
+                  threadId: event.ctx.threadId,
+                  agentId: botId,
+                  actorUserId: userId,
+                  workerId: chatWorkerId,
+                });
+              } catch (err) {
+                if (err instanceof RunAlreadyActiveError) {
+                  // A real user message preempted autonomous continuation.
+                  return;
+                }
+                return;
+              }
+              await chatStore
+                .appendMessage({
+                  id: crypto.randomUUID(),
+                  threadId: event.ctx.threadId,
+                  runId: nextRun.id,
+                  role: "user",
+                  parts: [
                     {
-                      runId,
-                      tools,
-                      context: [],
-                      forwardedProps: {},
+                      type: "text",
+                      text: result.continuationMessage,
+                      state: "done",
                     },
-                    {
-                      onEvent({ event }) {
-                        queue.push(
-                          event as unknown as Record<string, unknown> & {
-                            type?: unknown;
-                          },
-                        );
+                  ],
+                })
+                .catch(() => {});
+              const nextMessages = await chatStore
+                .listMessages(event.ctx.threadId)
+                .catch(() => []);
+              void runChannelTurn(
+                event.ctx,
+                {
+                  runId: nextRun.id,
+                  workerId: chatWorkerId,
+                  messages: nextMessages,
+                },
+                chatRunnerDeps,
+              ).catch(() => {});
+            },
+            resolveExecution: async ({ ctx, runId, messages, signal }) => {
+              if (!ctx.actorUserId) {
+                throw new Error("A chat run requires an actorUserId.");
+              }
+              const actor = await actorFor(ctx.actorUserId);
+              const [agent, profile, componentTools] = await Promise.all([
+                actorAgentResolver.resolveAgentForActor(actor, ctx.agentId, {
+                  initiator: ctx.initiator,
+                  ...(ctx.handoffDepth !== undefined
+                    ? { depth: ctx.handoffDepth }
+                    : {}),
+                  ...(ctx.modelOverride
+                    ? { modelOverride: ctx.modelOverride }
+                    : {}),
+                  ...(ctx.effort ? { effortOverride: ctx.effort } : {}),
+                }),
+                agentProfileStore.get(actor, ctx.agentId).catch(() => null),
+                componentCatalog
+                  .toolsForTurn({
+                    agentId: ctx.agentId,
+                    ownerUserId: actor.id,
+                    initiator: ctx.initiator,
+                  })
+                  .catch(() => []),
+              ]);
+              let computerTools: HeadlessTool[] = [];
+              if (
+                computerGateway &&
+                profile &&
+                canUseComputer(profile, actor)
+              ) {
+                try {
+                  const seat = await computerGateway.seatFor(
+                    ctx.agentId,
+                    actor.id,
+                  );
+                  computerTools = createHeadlessComputerTools({
+                    gateway: computerGateway,
+                    seat,
+                    actor: {
+                      id: actor.id,
+                      userId: actor.id,
+                      initiator: ctx.initiator,
+                    },
+                    auditStore: bootAuditStore,
+                    ...(signInService ? { signIn: signInService } : {}),
+                  });
+                } catch {
+                  computerTools = [];
+                }
+              }
+              // Standard computer actions + the 9 native gallery cards + generateSandboxedUi run server-side in a single pass.
+              // Pause tools (askApproval, askChoice, askForm, computer_request_*) stay client-owned so
+              // Pi pauses with `state: "input-available"` and `runChannelTurn` marks `waiting_input`.
+              const artifactTools = createArtifactTools({
+                store: artifactStore,
+                events: artifactEvents,
+                scope: {
+                  organizationId: DEFAULT_ORGANIZATION_ID,
+                  actorUserId: actor.id,
+                },
+                channelId: ctx.channelId ?? null,
+                botId: ctx.agentId,
+              });
+              const actionCardTools = createActionCardTools({
+                store: actionCardStore,
+                events: actionCardEvents,
+                presence: channelPresence,
+                notifyPush: notifyPushForActionCard,
+                ownerUserId: actor.id,
+                botId: ctx.agentId,
+                channelId: ctx.channelId ?? null,
+              });
+              const serverHeadlessTools = [
+                ...computerTools.filter(
+                  (tool) => !PAUSE_TOOLS.has(tool.definition.name),
+                ),
+                ...componentTools,
+                createGenerateSandboxedUiTool(),
+                ...artifactTools,
+                ...actionCardTools,
+              ];
+              if (serverHeadlessTools.length > 0) {
+                agent.use(
+                  new HeadlessToolsMiddleware(
+                    serverHeadlessTools,
+                    ctx.initiator,
+                  ),
+                );
+              }
+              const isDirectChat =
+                ctx.kind === "chat" || ctx.kind === "approval_resume";
+              const basePauseTools =
+                computerTools.length > 0
+                  ? [...CHAT_PAUSE_TOOL_DEFS]
+                  : CHAT_PAUSE_TOOL_DEFS.filter(
+                      (tool) => !tool.name.startsWith("computer_"),
+                    );
+              const pauseTools = isDirectChat
+                ? basePauseTools
+                : basePauseTools.filter(
+                    (tool) => tool.name !== REQUEST_APP_CONNECT_TOOL,
+                  );
+              const seenToolNames = new Set<string>();
+              const tools = [
+                ...serverHeadlessTools
+                  .filter((tool) => !tool.hidden)
+                  .map((tool) => tool.definition),
+                ...pauseTools,
+              ].filter((tool) => {
+                if (seenToolNames.has(tool.name)) return false;
+                seenToolNames.add(tool.name);
+                return true;
+              });
+              const agUiMessages = toAgUiMessages(messages);
+              agent.threadId = ctx.threadId;
+              agent.setMessages?.(agUiMessages);
+              const events = {
+                async *[Symbol.asyncIterator]() {
+                  const queue: Array<
+                    Record<string, unknown> & { type?: unknown }
+                  > = [];
+                  let done = false;
+                  let failure: unknown = null;
+                  let notify: (() => void) | null = null;
+                  const wake = () => {
+                    const fn = notify;
+                    notify = null;
+                    fn?.();
+                  };
+                  const onAbort = () => {
+                    try {
+                      agent.abortRun();
+                    } catch {
+                      // Ignore abort errors so the loop exits cleanly.
+                    }
+                    done = true;
+                    wake();
+                  };
+                  signal.addEventListener("abort", onAbort, { once: true });
+                  void agent
+                    .runAgent(
+                      {
+                        runId,
+                        tools,
+                        context: [],
+                        forwardedProps: {},
+                      },
+                      {
+                        onEvent({ event }) {
+                          queue.push(
+                            event as unknown as Record<string, unknown> & {
+                              type?: unknown;
+                            },
+                          );
+                          wake();
+                        },
+                      },
+                    )
+                    .then(
+                      () => {
+                        done = true;
                         wake();
                       },
-                    },
-                  )
-                  .then(
-                    () => {
-                      done = true;
-                      wake();
-                    },
-                    (err) => {
-                      failure = err;
-                      done = true;
-                      wake();
-                    },
-                  );
-                try {
-                  while (true) {
-                    while (queue.length > 0) {
-                      const next = queue.shift();
-                      if (next) yield next;
+                      (err) => {
+                        failure = err;
+                        done = true;
+                        wake();
+                      },
+                    );
+                  try {
+                    while (true) {
+                      while (queue.length > 0) {
+                        const next = queue.shift();
+                        if (next) yield next;
+                      }
+                      if (failure !== null) throw failure;
+                      if (done) break;
+                      await new Promise<void>((resolve) => {
+                        notify = resolve;
+                      });
                     }
-                    if (failure !== null) throw failure;
-                    if (done) break;
-                    await new Promise<void>((resolve) => {
-                      notify = resolve;
-                    });
+                  } finally {
+                    signal.removeEventListener("abort", onAbort);
                   }
-                } finally {
-                  signal.removeEventListener("abort", onAbort);
-                }
-              },
-            };
-            const modelInfo =
-              "getModelInfo" in agent &&
-              typeof (agent as { getModelInfo?: unknown }).getModelInfo ===
-                "function"
-                ? (
-                    agent as {
-                      getModelInfo: () => { provider?: string; model?: string };
-                    }
-                  ).getModelInfo()
-                : undefined;
-            return {
-              kind: "ag_ui_events" as const,
-              events,
-              ...(modelInfo?.provider ? { provider: modelInfo.provider } : {}),
-              ...(modelInfo?.model ? { model: modelInfo.model } : {}),
-            };
-          },
-        },
+                },
+              };
+              const modelInfo =
+                "getModelInfo" in agent &&
+                typeof (agent as { getModelInfo?: unknown }).getModelInfo ===
+                  "function"
+                  ? (
+                      agent as {
+                        getModelInfo: () => {
+                          provider?: string;
+                          model?: string;
+                        };
+                      }
+                    ).getModelInfo()
+                  : undefined;
+              return {
+                kind: "ag_ui_events" as const,
+                events,
+                ...(modelInfo?.provider
+                  ? { provider: modelInfo.provider }
+                  : {}),
+                ...(modelInfo?.model ? { model: modelInfo.model } : {}),
+              };
+            },
+          };
+          return chatRunnerDeps;
+        })(),
       };
     })(),
     shared: { modes: accountModes, use: sharedUseStore },
@@ -4378,6 +4462,8 @@ const app = createApp(
       goalsStore: botGoalsStore,
       canAccessBot: async (actor, botId) =>
         Boolean(await agentProfileStore.get(actor, botId)),
+      resolveOrganizationId: () => DEFAULT_ORGANIZATION_ID,
+      onGoalUpdated: publishGoalUpdated,
     },
     webProviderOAuth,
     webPush: {

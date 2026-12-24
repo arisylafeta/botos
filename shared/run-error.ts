@@ -260,6 +260,23 @@ export function extractRunErrorMessage(error: unknown): string {
 }
 
 /**
+ * Pure secret-redaction helper for prose/summaries/todo text before persistence,
+ * SSE emission, or push notification (applies `REDACTION_PATTERNS` without
+ * replacing normal text or triggering internal SQL error fallbacks).
+ */
+export function redactSecrets(raw: string): string {
+  if (!raw) return "";
+  let sanitized =
+    raw.length > MAX_INPUT_SCAN_LENGTH
+      ? raw.slice(0, MAX_INPUT_SCAN_LENGTH)
+      : raw;
+  for (const rule of REDACTION_PATTERNS) {
+    sanitized = sanitized.replace(rule.pattern, rule.replacement);
+  }
+  return sanitized;
+}
+
+/**
  * Redact accidental API keys, bearer/basic tokens, JWTs, cookies, DB URLs, OAuth tokens,
  * query secrets, internal SQL queries, and stack traces before display or persistence.
  */

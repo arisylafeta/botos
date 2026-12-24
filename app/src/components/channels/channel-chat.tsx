@@ -160,18 +160,44 @@ export function ChannelChat({
   }, [channel.id, directAgentId, chat.isStreaming, queryClient]);
 
   const [retrying, setRetrying] = useState(false);
+  const [goalCommandError, setGoalCommandError] = useState<string | null>(null);
+
+  // Clear slash-goal errors when switching Bots, and mark any still-running subagents
+  // interrupted whenever streaming transitions from active to idle.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset goal command error on bot switch
+  useEffect(() => {
+    setGoalCommandError(null);
+  }, [runtimeAgentId]);
+
+  const wasStreamingRef = useRef(chat.isStreaming);
+  useEffect(() => {
+    if (wasStreamingRef.current && !chat.isStreaming) {
+      dock.onStreamEnd();
+    }
+    wasStreamingRef.current = chat.isStreaming;
+  }, [chat.isStreaming, dock]);
 
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
-      const goalMatch = text.trim().match(/^\/goal\s+(.+)$/is);
-      if (goalMatch?.[1]) {
-        const title = goalMatch[1].trim();
-        await dock.createGoal({ title, maxTurns: 15 });
-        await runModelRef.current.beforeSend();
-        await chat.send(`Goal started: ${title}`, files);
+      setGoalCommandError(null);
+      try {
+        const slash = await dock.handleSlashGoal(text);
+        if (slash.handled) {
+          if (slash.sendText) {
+            dock.onTurnStart();
+            await runModelRef.current.beforeSend();
+            await chat.send(slash.sendText, files);
+          }
+          return;
+        }
+      } catch (err) {
+        setGoalCommandError(
+          err instanceof Error ? err.message : "Goal command failed.",
+        );
         return;
       }
+      dock.onTurnStart();
       await runModelRef.current.beforeSend();
       await chat.send(text, files);
     },
@@ -319,8 +345,9 @@ export function ChannelChat({
 
   const handleStop = useCallback(() => {
     voice.stopEpochRef.current += 1;
+    dock.onStreamEnd();
     void chat.stop();
-  }, [voice.stopEpochRef, chat]);
+  }, [voice.stopEpochRef, dock, chat]);
 
   const askFromComponent = useCallback(
     (text: string) => {
@@ -512,6 +539,7 @@ export function ChannelChat({
                 botId={runtimeAgentId}
                 botSeed={botSeed}
                 busy={chat.isStreaming}
+                error={goalCommandError ?? dock.dockError}
                 goal={dock.goal}
                 onGoalControl={dock.controlGoal}
                 readOnly={!channel.active}

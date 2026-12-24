@@ -38,8 +38,27 @@ export const TodoItemSchema = z.object({
 });
 export type TodoItem = z.infer<typeof TodoItemSchema>;
 
+export const TodoMergeItemSchema = z.object({
+  id: z.string().trim().min(1).max(BOT_DOCK_LIMITS.maxTodoIdChars),
+  content: z
+    .string()
+    .trim()
+    .min(1)
+    .max(BOT_DOCK_LIMITS.maxTodoContentChars)
+    .optional(),
+  status: TodoStatusSchema.optional(),
+  parent: z
+    .string()
+    .trim()
+    .min(1)
+    .max(BOT_DOCK_LIMITS.maxTodoIdChars)
+    .nullable()
+    .optional(),
+});
+export type TodoMergeItem = z.infer<typeof TodoMergeItemSchema>;
+
 export const TodoListToolInputSchema = z.object({
-  todos: z.array(TodoItemSchema).max(BOT_DOCK_LIMITS.maxTodos).optional(),
+  todos: z.array(TodoMergeItemSchema).max(BOT_DOCK_LIMITS.maxTodos).optional(),
   merge: z.boolean().optional(),
 });
 export type TodoListToolInput = z.infer<typeof TodoListToolInputSchema>;
