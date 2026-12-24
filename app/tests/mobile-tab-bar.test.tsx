@@ -88,7 +88,7 @@ async function bar(view: ReturnType<typeof renderBar>) {
 }
 
 describe("MobileTabBar", () => {
-  it("puts the menu first, then a hairline, then Chat, Routines, Skills and Connections", async () => {
+  it("puts the menu first, then a hairline, then Chat, Routines, Board, Connections and Skills", async () => {
     const view = renderBar("/routines");
     const nav = await bar(view);
     const capsule = nav.firstElementChild as HTMLElement;
@@ -98,7 +98,7 @@ describe("MobileTabBar", () => {
     expect(children[1]?.getAttribute("aria-hidden")).toBe("true");
     expect(
       children.slice(2).map((child) => child.getAttribute("aria-label")),
-    ).toEqual(["Chat", "Routines", "Skills", "Connections"]);
+    ).toEqual(["Chat", "Routines", "Board", "Connections", "Skills"]);
 
     // The current place carries the capsule and its name; the menu stays an icon.
     const routines = view.getByRole("link", { name: "Routines" });

@@ -32,8 +32,8 @@ import { useNavigationItems } from "@/lib/navigation";
 /** Routes whose foot belongs to a composer. */
 const COMPOSER_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
 
-/** The primary destinations the bar has room for, in the sidebar's order. */
-const TAB_IDS = ["routines", "skills", "connections"] as const;
+/** The primary destinations the bar has room for, with Board centered. */
+const TAB_IDS = ["routines", "board", "connections", "skills"] as const;
 
 type Tab = {
   key: string;

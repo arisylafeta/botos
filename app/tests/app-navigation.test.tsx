@@ -8,9 +8,9 @@ describe("unified navigation registry", () => {
       "board",
       "voice-chats",
       "routines",
+      "connections",
       "skills",
       "memory",
-      "connections",
       "browser",
       "settings",
     ]);
@@ -18,9 +18,9 @@ describe("unified navigation registry", () => {
       "/board",
       "/voice-chats",
       "/routines",
+      "/connections",
       "/skills",
       "/memory",
-      "/connections",
       "/browser",
       "/settings",
     ]);

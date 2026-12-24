@@ -62,6 +62,13 @@ export const NAVIGATION: readonly NavigationItem[] = [
     section: "primary",
   },
   {
+    id: "connections",
+    label: "Connections",
+    to: "/connections",
+    icon: primitive("apps").icon,
+    section: "primary",
+  },
+  {
     id: "skills",
     label: primitive("skills").label,
     to: "/skills",
@@ -73,13 +80,6 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: primitive("memory").label,
     to: "/memory",
     icon: primitive("memory").icon,
-    section: "primary",
-  },
-  {
-    id: "connections",
-    label: "Connections",
-    to: "/connections",
-    icon: primitive("apps").icon,
     section: "primary",
   },
   {
