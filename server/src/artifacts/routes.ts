@@ -259,6 +259,26 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
       if (!artifact) {
         return context.json({ error: "Artifact not found." }, 404);
       }
+
+      // Redirect browser document navigations cleanly into the pinned channel instead of dumping raw JSON.
+      const accept = (context.req.header("accept") ?? "").toLowerCase();
+      const secFetchDest = (
+        context.req.header("sec-fetch-dest") ?? ""
+      ).toLowerCase();
+      if (
+        accept.includes("text/html") &&
+        !accept.includes("application/json") &&
+        (secFetchDest === "" || secFetchDest === "document")
+      ) {
+        const pinnedChannelId = await deps.store
+          .getPinnedChannelId?.(scopeOf(context), artifact.id)
+          .catch(() => null);
+        const target = pinnedChannelId
+          ? `/channel/${encodeURIComponent(pinnedChannelId)}`
+          : "/";
+        return context.redirect(target, 302);
+      }
+
       return context.json({ artifact });
     } catch (error) {
       return handleArtifactError(context, error);

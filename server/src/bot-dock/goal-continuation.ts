@@ -402,8 +402,12 @@ export function createGoalContinuationService(
     });
   };
 
+  const getLastThreadId = (userId: string, botId: string): string | undefined =>
+    lastThreadForBot.get(continuationKey(userId, botId))?.threadId;
+
   return {
     rememberThread,
+    getLastThreadId,
     publishGoalUpdated,
     isAutonomousContinuation,
     preemptAutonomousContinuation,

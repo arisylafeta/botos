@@ -11,6 +11,8 @@ import { readToolName } from "@openbot/shared/tool-name";
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { Hono } from "hono";
 import type { AppVariables } from "../../src/app";
+import { createArtifactRoutes } from "../../src/artifacts/routes";
+import type { ArtifactStore } from "../../src/artifacts/store";
 import {
   buildGoalJudgePrompt,
   createBotDockRoutes,
@@ -1336,5 +1338,115 @@ describe("start_bot_goal Pi tool & Goal Crafting (smart goal crafting)", () => {
       initiator: { kind: "person" },
     });
     expect(directAgent).toBeTruthy();
+  });
+});
+
+describe("per-user goal judge identity & artifact browser redirect", () => {
+  test("passes { userId, botId } into goal controller judge", async () => {
+    const goalsStore = createInMemoryBotGoalsStore();
+    await goalsStore.createForOwner({
+      userId: "user-42",
+      orgId: "default",
+      botId: "bot-7",
+      goal: { title: "Ship feature", maxTurns: 5 },
+    });
+
+    const received: Array<{ userId: string; botId: string }> = [];
+    const controller = createBotGoalController({
+      goalsStore,
+      judge: async ({ userId, botId }) => {
+        received.push({ userId, botId });
+        return { verdict: "done", reason: "All checks passed." };
+      },
+    });
+
+    const res = await controller.evaluateTurn({
+      userId: "user-42",
+      botId: "bot-7",
+      assistantText: "Finished and verified.",
+    });
+
+    expect(res.goal?.status).toBe("done");
+    expect(received).toEqual([{ userId: "user-42", botId: "bot-7" }]);
+  });
+
+  test("GET /api/artifacts/:id redirects browser document requests to pinned channel (or /) while keeping JSON for API callers", async () => {
+    let pinnedChannelId: string | null = "chan-abc";
+    const fakeArtifactStore = {
+      getArtifact: async (_scope: unknown, id: string) =>
+        id === "art-1"
+          ? {
+              id: "art-1",
+              organizationId: "default",
+              ownerUserId: "user-1",
+              originChannelId: "chan-abc",
+              originBotId: "bot-1",
+              kind: "widget",
+              title: "Tracker",
+              icon: null,
+              visibility: "private",
+              currentVersion: 1,
+              state: {},
+              collections: [],
+              sourceText: "<h1>hi</h1>",
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            }
+          : null,
+      getPinnedChannelId: async () => pinnedChannelId,
+    } as unknown as ArtifactStore;
+
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/artifacts",
+      createArtifactRoutes({
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "u@example.com",
+            name: "User",
+            roles: ["member"],
+          });
+          await next();
+        },
+        store: fakeArtifactStore,
+        resolveOrganizationId: () => "default",
+        frameSigningSecret: "test-secret",
+      }),
+    );
+
+    // Browser document navigation -> 302 to /channel/<channelId>
+    const browserRes = await app.request("/api/artifacts/art-1", {
+      headers: {
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Sec-Fetch-Dest": "document",
+      },
+    });
+    expect(browserRes.status).toBe(302);
+    expect(browserRes.headers.get("location")).toBe("/channel/chan-abc");
+
+    // Unpinned artifact -> 302 to /
+    pinnedChannelId = null;
+    const unpinnedRes = await app.request("/api/artifacts/art-1", {
+      headers: {
+        Accept: "text/html",
+      },
+    });
+    expect(unpinnedRes.status).toBe(302);
+    expect(unpinnedRes.headers.get("location")).toBe("/");
+
+    // API / fetch() caller -> JSON unchanged
+    const apiRes = await app.request("/api/artifacts/art-1", {
+      headers: { Accept: "application/json" },
+    });
+    expect(apiRes.status).toBe(200);
+    const json = (await apiRes.json()) as { artifact: { id: string } };
+    expect(json.artifact.id).toBe("art-1");
+
+    const wildcardRes = await app.request("/api/artifacts/art-1", {
+      headers: { Accept: "*/*" },
+    });
+    expect(wildcardRes.status).toBe(200);
   });
 });

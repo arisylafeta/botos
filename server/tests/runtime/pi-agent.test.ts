@@ -11,6 +11,7 @@ import { finalize, lastValueFrom, toArray } from "rxjs";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { createPiRuntimeAgent, PiAgUiAgent } from "../../src/runtime";
+import { sanitizePiMessageToolPairs } from "../../src/runtime/pi-agent";
 
 const TEST_MODEL: Model<Api> = {
   id: "claude-sonnet-4-5",
@@ -885,5 +886,119 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
         process.env.PICKED_HARNESS_URL = prevHarness;
       if (prevRuntime !== undefined) process.env.SUPABOTS_RUNTIME = prevRuntime;
     }
+  });
+
+  test("sanitizePiMessageToolPairs strips orphaned/duplicate toolResults and synthesizes interrupted results for unmatched toolCalls", () => {
+    const now = Date.now();
+    const sanitized = sanitizePiMessageToolPairs([
+      // Orphaned toolResult at start (no preceding assistant toolCall) -> dropped
+      {
+        role: "toolResult",
+        toolCallId: "orphan-0",
+        toolName: "web_search",
+        content: [{ type: "text", text: "stale" }],
+        isError: false,
+        timestamp: now,
+      },
+      { role: "user", content: "Check weather", timestamp: now },
+      // Assistant with two toolCalls: tc-1 answered twice, tc-2 unanswered before user message
+      makeAssistantMessage({
+        content: [
+          {
+            type: "toolCall",
+            id: "tc-1",
+            name: "get_weather",
+            arguments: { city: "NYC" },
+          },
+          {
+            type: "toolCall",
+            id: "tc-2",
+            name: "get_time",
+            arguments: { city: "NYC" },
+          },
+        ],
+        stopReason: "toolUse",
+      }),
+      {
+        role: "toolResult",
+        toolCallId: "tc-1",
+        toolName: "get_weather",
+        content: [{ type: "text", text: "72F" }],
+        isError: false,
+        timestamp: now,
+      },
+      // Duplicate tc-1 -> dropped
+      {
+        role: "toolResult",
+        toolCallId: "tc-1",
+        toolName: "get_weather",
+        content: [{ type: "text", text: "duplicate" }],
+        isError: false,
+        timestamp: now,
+      },
+      // Mismatched toolCallId -> dropped
+      {
+        role: "toolResult",
+        toolCallId: "toolu_stale_from_prior_run",
+        toolName: "other_tool",
+        content: [{ type: "text", text: "orphan" }],
+        isError: false,
+        timestamp: now,
+      },
+      // Next user message forces synthetic error toolResult for tc-2
+      { role: "user", content: "Never mind, continue", timestamp: now },
+      // Trailing assistant with unmatched toolCall at end of history -> synthetic error toolResult appended
+      makeAssistantMessage({
+        content: [
+          {
+            type: "toolCall",
+            id: "tc-3",
+            name: "run_query",
+            arguments: {},
+          },
+        ],
+        stopReason: "toolUse",
+      }),
+    ]);
+
+    expect(sanitized.map((m) => m.role)).toEqual([
+      "user",
+      "assistant",
+      "toolResult",
+      "toolResult",
+      "user",
+      "assistant",
+      "toolResult",
+    ]);
+
+    const res1 = sanitized[2] as { toolCallId: string; isError: boolean };
+    expect(res1.toolCallId).toBe("tc-1");
+    expect(res1.isError).toBe(false);
+
+    const res2 = sanitized[3] as {
+      toolCallId: string;
+      toolName: string;
+      isError: boolean;
+      content: Array<{ type: string; text: string }>;
+    };
+    expect(res2.toolCallId).toBe("tc-2");
+    expect(res2.toolName).toBe("get_time");
+    expect(res2.isError).toBe(true);
+    expect(res2.content[0]?.text).toBe(
+      "[Tool execution was interrupted before completing.]",
+    );
+
+    const res3 = sanitized[6] as {
+      toolCallId: string;
+      toolName: string;
+      isError: boolean;
+      content: Array<{ type: string; text: string }>;
+    };
+    expect(res3.toolCallId).toBe("tc-3");
+    expect(res3.toolName).toBe("run_query");
+    expect(res3.isError).toBe(true);
+    expect(res3.content[0]?.text).toBe(
+      "[Tool execution was interrupted before completing.]",
+    );
   });
 });

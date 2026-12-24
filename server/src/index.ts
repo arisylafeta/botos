@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { AbstractAgent, Message } from "@ag-ui/client";
+import { completeSimple } from "@mariozechner/pi-ai";
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import {
@@ -37,6 +38,7 @@ import { fixSettings } from "./admin/settings-store";
 import {
   chooseOpenAIApi,
   normalizeModelBaseUrls,
+  resolveModelForRun,
   runtimeModelForEnvironment,
   type ToolSelection,
 } from "./agent-builder";
@@ -397,7 +399,11 @@ import {
 import { createTodoListTool } from "./runtime";
 import { createStartBotGoalTool } from "./runtime/goal-tool";
 import { PiAgUiAgent } from "./runtime/pi-agent";
-import type { PiProviderId } from "./runtime/provider-auth";
+import {
+  omitDisabledThinking,
+  type PiProviderId,
+  resolvePiProviderAuth,
+} from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
 import { createComputerCheck } from "./setup/computer-check";
@@ -1038,10 +1044,57 @@ let publishGoalUpdated: (
   botId: string,
   goal: import("@openbot/shared/bot-dock").GoalSnapshot,
 ) => void = () => {};
+let resolveGoalJudgeThreadId: (
+  userId: string,
+  botId: string,
+) => string | undefined = () => undefined;
 const botGoalController = createBotGoalController({
   goalsStore: botGoalsStore,
-  judge: async ({ goal, assistantText }) => {
+  judge: async ({ userId, botId, goal, assistantText }) => {
     const prompt = buildGoalJudgePrompt(goal, assistantText);
+    try {
+      const threadId = resolveGoalJudgeThreadId(userId, botId);
+      const picked = threadId
+        ? await modelChoices
+            .forRun(userId, threadId, { unattended: false })
+            .catch(() => null)
+        : null;
+      const effectiveModel = picked
+        ? resolveModelForRun(runtimeModel, picked)
+        : runtimeModel;
+      const providerKey = await resolveProviderApiKey(
+        effectiveModel.provider,
+      ).catch(() => null);
+      const resolved = await resolvePiProviderAuth({
+        provider: effectiveModel.provider,
+        model: effectiveModel.defaultModel,
+        apiKey: providerKey,
+        resolveWebOAuthToken: (provider) =>
+          webProviderOAuth.resolveAccessToken(provider),
+      });
+      const message = await completeSimple(
+        resolved.model,
+        {
+          messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
+        },
+        {
+          apiKey: resolved.apiKey,
+          maxTokens: 512,
+          signal: AbortSignal.timeout(20_000),
+          onPayload: omitDisabledThinking,
+        },
+      );
+      if (message.stopReason !== "error" && message.stopReason !== "aborted") {
+        const text = message.content
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("");
+        if (text.trim()) {
+          return parseGoalJudgeVerdict(text);
+        }
+      }
+    } catch {
+      // Fall back to deployment-level `reviewActions` when per-user/OAuth provider auth is unavailable.
+    }
     const raw = await reviewActions(prompt);
     return parseGoalJudgeVerdict(raw);
   },
@@ -2539,6 +2592,7 @@ const goalContinuation = createGoalContinuationService({
   },
 });
 publishGoalUpdated = goalContinuation.publishGoalUpdated;
+resolveGoalJudgeThreadId = goalContinuation.getLastThreadId;
 const artifactStore = createArtifactStore(database);
 const artifactEvents = createArtifactEventHub();
 

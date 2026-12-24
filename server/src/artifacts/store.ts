@@ -562,6 +562,10 @@ export type ArtifactStore = {
     artifactId: string,
     options?: { version?: number },
   ) => Promise<ArtifactSnapshot | null>;
+  getPinnedChannelId?: (
+    scope: ArtifactScope,
+    artifactId: string,
+  ) => Promise<string | null>;
   getVersionSource: (
     scope: ArtifactScope,
     artifactId: string,
@@ -906,6 +910,23 @@ export function createArtifactStore(database: Database): ArtifactStore {
           collections: insertedCollections,
         };
       });
+    },
+
+    async getPinnedChannelId(scope, artifactId) {
+      const [row] = await database
+        .select({ channelId: channelArtifactPins.channelId })
+        .from(channelArtifactPins)
+        .innerJoin(
+          channelMemberships,
+          and(
+            eq(channelMemberships.channelId, channelArtifactPins.channelId),
+            eq(channelMemberships.userId, scope.actorUserId),
+          ),
+        )
+        .where(eq(channelArtifactPins.artifactId, artifactId))
+        .orderBy(desc(channelArtifactPins.pinnedAt))
+        .limit(1);
+      return row?.channelId ?? null;
     },
 
     async getArtifact(scope, artifactId, options = {}) {

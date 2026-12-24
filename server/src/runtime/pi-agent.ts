@@ -442,6 +442,81 @@ interface TrackedToolCall {
  * Invariant: failed or aborted runs ALWAYS emit `RUN_ERROR` and complete the RxJS Observable
  * cleanly so thread locks (`createIntelligenceThreadLock`) are never wedged.
  */
+/**
+ * Ensures every `toolResult` matches a `toolCall` in the immediately preceding `assistant`
+ * message and every `assistant` `toolCall` has a matching `toolResult` before the next
+ * non-`toolResult` message or end of history (prevents Anthropic HTTP 400 orphaned `tool_result`).
+ */
+export function sanitizePiMessageToolPairs(
+  messages: readonly AgentMessage[],
+): AgentMessage[] {
+  const out: AgentMessage[] = [];
+  let pendingToolCalls = new Map<string, string>();
+  const seenForCurrentAssistant = new Set<string>();
+
+  const flushUnmatchedToolCalls = () => {
+    if (pendingToolCalls.size === 0) return;
+    const timestamp = Date.now();
+    for (const [toolCallId, toolName] of pendingToolCalls) {
+      out.push({
+        role: "toolResult",
+        toolCallId,
+        toolName,
+        content: [
+          {
+            type: "text",
+            text: "[Tool execution was interrupted before completing.]",
+          },
+        ],
+        isError: true,
+        timestamp,
+      });
+    }
+    pendingToolCalls = new Map();
+    seenForCurrentAssistant.clear();
+  };
+
+  for (const msg of messages) {
+    if (msg.role === "toolResult") {
+      if (
+        !pendingToolCalls.has(msg.toolCallId) ||
+        seenForCurrentAssistant.has(msg.toolCallId)
+      ) {
+        continue;
+      }
+      seenForCurrentAssistant.add(msg.toolCallId);
+      pendingToolCalls.delete(msg.toolCallId);
+      out.push(msg);
+      continue;
+    }
+
+    flushUnmatchedToolCalls();
+    out.push(msg);
+
+    if (msg.role === "assistant" && Array.isArray(msg.content)) {
+      pendingToolCalls = new Map();
+      seenForCurrentAssistant.clear();
+      for (const block of msg.content) {
+        if (
+          block &&
+          typeof block === "object" &&
+          block.type === "toolCall" &&
+          typeof block.id === "string" &&
+          block.id
+        ) {
+          pendingToolCalls.set(
+            block.id,
+            typeof block.name === "string" && block.name ? block.name : "tool",
+          );
+        }
+      }
+    }
+  }
+
+  flushUnmatchedToolCalls();
+  return out;
+}
+
 export class PiAgUiAgent extends AbstractAgent {
   private readonly options: PiAgUiAgentOptions;
   private activeAgent: Agent | undefined;
@@ -766,7 +841,9 @@ export class PiAgUiAgent extends AbstractAgent {
             history,
             input.context,
           );
-          const piMessages = convertAgUiMessagesToPi(history, resolvedModel);
+          const piMessages = sanitizePiMessageToolPairs(
+            convertAgUiMessagesToPi(history, resolvedModel),
+          );
           const emitCustomEvent = (name: string, value: unknown) => {
             if (subscriber.closed) return;
             subscriber.next({

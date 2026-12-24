@@ -6,6 +6,8 @@ const MAX_CONSECUTIVE_JUDGE_ERRORS = 3;
 const JUDGE_TAIL_CHARS = 4_000;
 
 export type GoalJudgeFn = (input: {
+  userId: string;
+  botId: string;
   goal: GoalSnapshot;
   assistantText: string;
 }) => Promise<{ verdict: GoalVerdict; reason: string }>;
@@ -238,6 +240,8 @@ export function createBotGoalController(deps: {
       let reason: string;
       try {
         const judged = await deps.judge({
+          userId: input.userId,
+          botId: input.botId,
           goal: { ...goal, turns_used: nextTurns },
           assistantText: input.assistantText,
         });

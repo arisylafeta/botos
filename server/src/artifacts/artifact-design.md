@@ -7,6 +7,7 @@ source and port its tokens, sizes and motion; do not imitate it from memory or a
 ## Where a widget runs
 - `window.supabots` exists only in artifact widgets, never in `generateSandboxedUi`.
 - A sandboxed iframe in a side pane that can be about 360px wide or very wide, and any height.
+- Artifacts open directly in the channel side pane — never link raw `/api/artifacts/*` URLs in replies to users.
 - No network: no CDN, web font, remote image or fetch. Plain HTML, CSS, JS and inline SVG only.
   React and Tailwind do not run; port them by hand.
 - No localStorage or form submission. Keep data with `window.supabots.db` and `.state`.
