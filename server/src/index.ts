@@ -118,6 +118,7 @@ import {
   createBotGoalController,
   createBotGoalsStore,
   createBotTodosStore,
+  createGoalContinuationService,
   parseGoalJudgeVerdict,
 } from "./bot-dock";
 import { openbotAddress } from "./browser/address";
@@ -138,6 +139,8 @@ import {
   validateAttachmentsForHandoff,
 } from "./channels/attachments";
 import {
+  CHANNEL_ACTIVITY_TOPIC,
+  type ChannelActivityEvent,
   createChannelEventHub,
   startChannelActivityListener,
 } from "./channels/events";
@@ -163,9 +166,9 @@ import {
   toAgUiMessages,
   toThreadMessages,
 } from "./chat/pause-tools";
-import { type ChatRunnerDeps, runChannelTurn } from "./chat/runner";
+import type { ChatRunnerDeps } from "./chat/runner";
 import { createGenerateSandboxedUiTool } from "./chat/sandboxed-ui-tool";
-import { createChatStore, RunAlreadyActiveError } from "./chat/store";
+import { createChatStore } from "./chat/store";
 import { InMemoryRunHub } from "./chat/stream-bus";
 import {
   type ChannelMessagePart,
@@ -392,6 +395,7 @@ import {
   routingModelFor,
 } from "./routing/model";
 import { createTodoListTool } from "./runtime";
+import { PiAgUiAgent } from "./runtime/pi-agent";
 import type { PiProviderId } from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
@@ -1028,22 +1032,11 @@ const actionCardEmitters = createActionCardEmitters({
 });
 const botTodosStore = createBotTodosStore(database);
 const botGoalsStore = createBotGoalsStore(database);
-const lastThreadForBot = new Map<string, string>();
-const publishGoalUpdated = (
+let publishGoalUpdated: (
   userId: string,
   botId: string,
   goal: import("@openbot/shared/bot-dock").GoalSnapshot,
-) => {
-  const threadId = lastThreadForBot.get(`${userId}:${botId}`);
-  if (!threadId) return;
-  const activeRunId = chatStreamBus.getActiveRunId(threadId);
-  if (!activeRunId) return;
-  chatStreamBus.publish(threadId, activeRunId, {
-    type: "data-goal.updated",
-    data: goal,
-    transient: true,
-  });
-};
+) => void = () => {};
 const botGoalController = createBotGoalController({
   goalsStore: botGoalsStore,
   judge: async ({ goal, assistantText }) => {
@@ -1051,7 +1044,8 @@ const botGoalController = createBotGoalController({
     const raw = await reviewActions(prompt);
     return parseGoalJudgeVerdict(raw);
   },
-  onGoalUpdated: publishGoalUpdated,
+  onGoalUpdated: (userId, botId, goal) =>
+    publishGoalUpdated(userId, botId, goal),
   onGoalEscalate: (event) => {
     // Presence-aware Action Card escalation when the user is away.
     if (channelPresence.isUserViewingChannel(event.userId, event.channelId))
@@ -2527,6 +2521,36 @@ const buildAgentFor = async ({
 const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const chatStore = createChatStore(database);
 const chatStreamBus = new InMemoryRunHub();
+let activeChatRunnerDeps: ChatRunnerDeps | null = null;
+const goalContinuation = createGoalContinuationService({
+  chatStore,
+  streamBus: chatStreamBus,
+  workerId: chatWorkerId,
+  goalController: botGoalController,
+  getChatRunnerDeps: () => {
+    if (!activeChatRunnerDeps) {
+      throw new Error("Chat runner dependencies are not initialized yet.");
+    }
+    return activeChatRunnerDeps;
+  },
+  notifyChannelActivity: async ({ channelId, userId, botId, busy }) => {
+    const event: ChannelActivityEvent = {
+      channelId,
+      memberIds: [userId],
+      lastMessage: null,
+      lastMessageAt: null,
+      lastMessageAgentId: botId,
+      busy,
+    };
+    await database.execute(
+      sql`select pg_notify(${CHANNEL_ACTIVITY_TOPIC}, ${JSON.stringify(event)})`,
+    );
+  },
+  onTurnComplete: (event) => {
+    void notifyPushForTurn(event);
+  },
+});
+publishGoalUpdated = goalContinuation.publishGoalUpdated;
 const artifactStore = createArtifactStore(database);
 const artifactEvents = createArtifactEventHub();
 
@@ -2681,6 +2705,32 @@ const actorAgentResolver = createActorAgentResolver({
   asksEveryStepForActor: (actorId) => async (input) =>
     (await approvalService.store.asksEveryChange?.(actorId, input.threadId)) ===
     true,
+  onSubagentApprovalSuspendedForActor:
+    (actorId) => async (suspension, meta) => {
+      const waiting = suspension.waiting;
+      const continuation =
+        waiting.continuation &&
+        typeof waiting.continuation === "object" &&
+        !Array.isArray(waiting.continuation)
+          ? (waiting.continuation as { toolCallId?: unknown })
+          : undefined;
+      const toolCallId =
+        meta?.toolCallId ??
+        (typeof waiting.toolCallId === "string"
+          ? waiting.toolCallId
+          : typeof continuation?.toolCallId === "string"
+            ? continuation.toolCallId
+            : undefined);
+      if (!toolCallId) return;
+      await approvalService.store.policy
+        ?.withdrawPending(
+          actorId,
+          "Sub-agent handed this action back to the parent Bot.",
+          (action) => action.toolCallId === toolCallId,
+          { resume: false },
+        )
+        .catch(() => {});
+    },
   turnToolsForActor: (actorId) => async (botId, input) => {
     const tools = [
       createBrowseSkillMarketplaceTool(),
@@ -2904,6 +2954,7 @@ const approvalContinuationRunner = createChatTurnRunner({
   buildAgentFor,
   toolsForTurn: async ({ ownerUserId, agentId, initiator }) =>
     approvalComputerTools(ownerUserId, agentId, initiator),
+  onTurnComplete: goalContinuation.handleTurnComplete,
 });
 /**
  * Conversations with several Bots. Each Bot turn is an ordinary headless AG-UI turn into that Bot's
@@ -3992,81 +4043,13 @@ const app = createApp(
           }),
         markAttachmentsSent: ({ actorId, threadId, ids }) =>
           markAttachmentsSent(database, { actorId, threadId }, ids),
+        preemptActiveRun: (threadId: string) =>
+          goalContinuation.preemptAutonomousContinuation(threadId),
         runner: (() => {
           const chatRunnerDeps: ChatRunnerDeps = {
             store: chatStore,
             streamBus: chatStreamBus,
-            onTurnComplete: async (event) => {
-              void notifyPushForTurn(event);
-              if (!event.ctx.actorUserId) return;
-              const userId = event.ctx.actorUserId;
-              const botId = event.ctx.agentId;
-              lastThreadForBot.set(`${userId}:${botId}`, event.ctx.threadId);
-              if (
-                event.status !== "completed" &&
-                event.status !== "waiting_input"
-              ) {
-                return;
-              }
-              const activeRun = await chatStore
-                .getActiveRun(event.ctx.threadId)
-                .catch(() => null);
-              const result = await botGoalController
-                .evaluateTurn({
-                  userId,
-                  botId,
-                  channelId: event.ctx.channelId ?? null,
-                  assistantText: event.assistantText,
-                  hasPendingApprovals: event.status === "waiting_input",
-                  hasPreemptingUserMessage: Boolean(activeRun),
-                })
-                .catch(() => null);
-              if (!result?.shouldContinue || !result.continuationMessage) {
-                return;
-              }
-              let nextRun: Awaited<ReturnType<typeof chatStore.startRun>>;
-              try {
-                nextRun = await chatStore.startRun({
-                  threadId: event.ctx.threadId,
-                  agentId: botId,
-                  actorUserId: userId,
-                  workerId: chatWorkerId,
-                });
-              } catch (err) {
-                if (err instanceof RunAlreadyActiveError) {
-                  // A real user message preempted autonomous continuation.
-                  return;
-                }
-                return;
-              }
-              await chatStore
-                .appendMessage({
-                  id: crypto.randomUUID(),
-                  threadId: event.ctx.threadId,
-                  runId: nextRun.id,
-                  role: "user",
-                  parts: [
-                    {
-                      type: "text",
-                      text: result.continuationMessage,
-                      state: "done",
-                    },
-                  ],
-                })
-                .catch(() => {});
-              const nextMessages = await chatStore
-                .listMessages(event.ctx.threadId)
-                .catch(() => []);
-              void runChannelTurn(
-                event.ctx,
-                {
-                  runId: nextRun.id,
-                  workerId: chatWorkerId,
-                  messages: nextMessages,
-                },
-                chatRunnerDeps,
-              ).catch(() => {});
-            },
+            onTurnComplete: goalContinuation.handleTurnComplete,
             resolveExecution: async ({ ctx, runId, messages, signal }) => {
               if (!ctx.actorUserId) {
                 throw new Error("A chat run requires an actorUserId.");
@@ -4270,6 +4253,7 @@ const app = createApp(
               return {
                 kind: "ag_ui_events" as const,
                 events,
+                allowBuiltInDockEvents: agent instanceof PiAgUiAgent,
                 ...(modelInfo?.provider
                   ? { provider: modelInfo.provider }
                   : {}),
@@ -4277,6 +4261,7 @@ const app = createApp(
               };
             },
           };
+          activeChatRunnerDeps = chatRunnerDeps;
           return chatRunnerDeps;
         })(),
       };
@@ -4463,7 +4448,11 @@ const app = createApp(
       canAccessBot: async (actor, botId) =>
         Boolean(await agentProfileStore.get(actor, botId)),
       resolveOrganizationId: () => DEFAULT_ORGANIZATION_ID,
-      onGoalUpdated: publishGoalUpdated,
+      onGoalUpdated: (userId, botId, goal) =>
+        goalContinuation.publishGoalUpdated(userId, botId, goal),
+      onGoalResumed: (userId, botId, goal) => {
+        void goalContinuation.kickoffIfIdle(userId, botId, goal);
+      },
     },
     webProviderOAuth,
     webPush: {

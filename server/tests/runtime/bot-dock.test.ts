@@ -14,11 +14,15 @@ import {
   buildGoalJudgePrompt,
   createBotDockRoutes,
   createBotGoalController,
+  createGoalContinuationService,
   normalizeTodos,
   parseGoalJudgeVerdict,
   TodoValidationError,
 } from "../../src/bot-dock";
 import { createAgUiEventNormalizer } from "../../src/chat/remote-agent";
+import { runChannelTurn } from "../../src/chat/runner";
+import type { ChatStore } from "../../src/chat/store";
+import { InMemoryRunHub } from "../../src/chat/stream-bus";
 import { createDelegateSubagentTool } from "../../src/runtime/subagent-tool";
 import { createTodoListTool } from "../../src/runtime/todo-tool";
 import {
@@ -672,5 +676,226 @@ describe("delegate_subagent approval suspension & secret redaction (B3, M5)", ()
       ?.value as { goal?: string } | undefined;
     expect(startEvent?.goal).not.toContain("sk-proj-1234567890abcdef123456");
     expect(startEvent?.goal).toContain("[REDACTED]");
+  });
+});
+
+describe("goal continuation service & BYO dock event gating (B2, B3, M1-M4)", () => {
+  test("publishes { botId, goal }, notifies channel activity, preempts autonomous runs, and fails closed on DB error", async () => {
+    const goalsStore = createInMemoryBotGoalsStore();
+    await goalsStore.createForOwner({
+      userId: "user-1",
+      orgId: "default",
+      botId: "bot-1",
+      goal: { title: "Complete audit", max_turns: 5 },
+    });
+
+    const streamBus = new InMemoryRunHub();
+    const activities: Array<{ channelId: string; busy: boolean }> = [];
+    const finishedRuns: Array<{ id: string; status: string }> = [];
+    const launchedRuns: string[] = [];
+    let failNextAppend = false;
+    let runSeq = 0;
+
+    const fakeStore = {
+      startRun: async ({ threadId, agentId, actorUserId, workerId }) => {
+        runSeq += 1;
+        return {
+          id: `run-${runSeq}`,
+          threadId,
+          agentId,
+          actorUserId: actorUserId ?? null,
+          workerId,
+          heartbeatAt: new Date(),
+          status: "running" as const,
+          error: null,
+          startedAt: new Date(),
+          finishedAt: null,
+        };
+      },
+      getActiveRun: async () => ({
+        id: "waiting-run",
+        threadId: "thread-1",
+        agentId: "bot-1",
+        actorUserId: "user-1",
+        workerId: "w-1",
+        heartbeatAt: new Date(),
+        // M2: waiting_input must NOT block continuation as a preempting user message.
+        status: "waiting_input" as const,
+        error: null,
+        startedAt: new Date(),
+        finishedAt: null,
+      }),
+      appendMessage: async () => {
+        if (failNextAppend) throw new Error("DB write failed");
+        return {
+          id: "msg-1",
+          threadId: "thread-1",
+          runId: "run-1",
+          seq: 1,
+          role: "user" as const,
+          parts: [],
+          createdAt: new Date(),
+        };
+      },
+      listMessages: async () => [],
+      finishRunCas: async (id: string, status: string) => {
+        finishedRuns.push({ id, status });
+        return null;
+      },
+    } as unknown as ChatStore;
+
+    let publishGoalFn: (
+      userId: string,
+      botId: string,
+      goal: import("@openbot/shared/bot-dock").GoalSnapshot,
+    ) => void = () => {};
+
+    const controller = createBotGoalController({
+      goalsStore,
+      judge: async () => ({ verdict: "continue", reason: "Keep going" }),
+      onGoalUpdated: (u, b, g) => publishGoalFn(u, b, g),
+    });
+
+    let resolveTurn: (() => void) | null = null;
+    const service = createGoalContinuationService({
+      chatStore: fakeStore,
+      streamBus,
+      workerId: "w-1",
+      goalController: controller,
+      getChatRunnerDeps: () => ({
+        store: fakeStore,
+        streamBus,
+        resolveExecution: async () => ({
+          kind: "chunks" as const,
+          stream: (async function* () {})(),
+        }),
+      }),
+      notifyChannelActivity: ({ channelId, busy }) => {
+        activities.push({ channelId, busy });
+      },
+      runTurnFn: async (_ctx, input) => {
+        launchedRuns.push(input.runId);
+        await new Promise<void>((resolve) => {
+          resolveTurn = resolve;
+        });
+        return {
+          runId: input.runId,
+          status: "completed",
+          assistantMessageId: null,
+          parts: [],
+          error: null,
+        };
+      },
+    });
+    publishGoalFn = service.publishGoalUpdated;
+
+    // B3: publishGoalUpdated emits { botId, goal } envelope on active stream
+    service.rememberThread("user-1", "bot-1", "thread-1", "chan-1");
+    streamBus.registerRun("thread-1", "live-run-1");
+    const receivedChunks: unknown[] = [];
+    streamBus.subscribeWithReplay("thread-1", (env) =>
+      receivedChunks.push(env.chunk),
+    );
+    const latestGoal = await goalsStore.getLatestForOwner("user-1", "bot-1");
+    if (!latestGoal) throw new Error("Expected goal");
+    service.publishGoalUpdated("user-1", "bot-1", latestGoal);
+    expect(receivedChunks).toEqual([
+      {
+        type: "data-goal.updated",
+        data: { botId: "bot-1", goal: latestGoal },
+        transient: true,
+      },
+    ]);
+    streamBus.finish("thread-1", "live-run-1", "completed");
+
+    // B2 + M2: handleTurnComplete launches continuation even when getActiveRun returns waiting_input,
+    // notifies CHANNEL_ACTIVITY_TOPIC, and allows user preemption.
+    await service.handleTurnComplete({
+      ctx: {
+        kind: "chat",
+        threadId: "thread-1",
+        channelId: "chan-1",
+        agentId: "bot-1",
+        actorUserId: "user-1",
+        initiator: { kind: "person" },
+      },
+      runId: "live-run-1",
+      status: "completed",
+      assistantMessageId: "m-1",
+      parts: [],
+      assistantText: "Step 1 done.",
+      error: null,
+    });
+    expect(launchedRuns).toEqual(["run-1"]);
+    expect(service.isAutonomousContinuation("thread-1", "run-1")).toBe(true);
+    expect(activities.some((a) => a.channelId === "chan-1" && a.busy)).toBe(
+      true,
+    );
+
+    const preempted = await service.preemptAutonomousContinuation("thread-1");
+    expect(preempted).toBe(true);
+    expect(service.isAutonomousContinuation("thread-1")).toBe(false);
+    expect(
+      finishedRuns.some((r) => r.id === "run-1" && r.status === "stopped"),
+    ).toBe(true);
+    resolveTurn?.();
+
+    // M4: DB failure during appendMessage fails closed and never launches runTurnFn.
+    failNextAppend = true;
+    await service.kickoffIfIdle("user-1", "bot-1", latestGoal);
+    expect(launchedRuns).toEqual(["run-1"]);
+    expect(
+      finishedRuns.some((r) => r.id === "run-2" && r.status === "failed"),
+    ).toBe(true);
+  });
+
+  test("M1: runChannelTurn blocks dock custom events unless allowBuiltInDockEvents is true", async () => {
+    const streamBus = new InMemoryRunHub();
+    const fakeStore = {
+      heartbeatRun: async () => {},
+      appendMessage: async () => ({
+        id: "m-1",
+        threadId: "t-byo",
+        runId: "r-byo",
+        seq: 1,
+        role: "assistant" as const,
+        parts: [],
+        createdAt: new Date(),
+      }),
+      finishRunCas: async () => null,
+    } as unknown as ChatStore;
+
+    const chunks: Array<{ type: string }> = [];
+    streamBus.registerRun("t-byo", "r-byo");
+    streamBus.subscribeWithReplay("t-byo", (env) => chunks.push(env.chunk));
+
+    await runChannelTurn(
+      {
+        kind: "chat",
+        threadId: "t-byo",
+        agentId: "bot-byo",
+        actorUserId: "user-1",
+        initiator: { kind: "person" },
+      },
+      { runId: "r-byo", workerId: "w-1", messages: [] },
+      {
+        store: fakeStore,
+        streamBus,
+        resolveExecution: async () => ({
+          kind: "ag_ui_events",
+          allowBuiltInDockEvents: false,
+          events: (async function* () {
+            yield {
+              type: "CUSTOM",
+              name: "goal.updated",
+              value: { botId: "bot-byo", goal: null },
+            };
+            yield { type: "RUN_FINISHED", outcome: "success" };
+          })(),
+        }),
+      },
+    );
+
+    expect(chunks.some((c) => c.type === "data-goal.updated")).toBe(false);
   });
 });

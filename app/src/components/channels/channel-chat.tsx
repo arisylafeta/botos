@@ -113,6 +113,7 @@ export function ChannelChat({
   const chat = useChannelChat({
     threadId: channel.threadId,
     channelId: channel.id,
+    botId: runtimeAgentId,
     onDataPart: dock.handleDataPart,
     getTurnOptions: () => {
       const pick = runModelRef.current.value;

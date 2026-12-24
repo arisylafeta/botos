@@ -11,7 +11,6 @@ import {
   check,
   index,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -19,6 +18,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { agents, users } from "./core";
+import { jsonb } from "./json";
 
 export const botTodos = pgTable(
   "bot_todos",

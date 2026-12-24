@@ -413,4 +413,82 @@ describe("PromptDock (denchclaw-private port)", () => {
       expect(tooLong.kind).toBe("error");
     }
   });
+
+  it("M5: SubagentGroup counts failed and interrupted separately with destructive styling and unconditional role=status", () => {
+    const subagents: SubagentDockItem[] = [
+      {
+        id: "sub-ok",
+        toolCallId: "tc-ok",
+        parentId: null,
+        depth: 1,
+        role: "Researcher",
+        mode: "research",
+        goal: "Check docs",
+        taskIndex: 0,
+        taskCount: 3,
+        status: "completed",
+        startedAt: Date.now() - 3_000,
+        updatedAt: Date.now() - 1_000,
+        toolCount: 1,
+        filesRead: [],
+        filesWritten: [],
+        activity: [],
+        outputTail: [],
+      },
+      {
+        id: "sub-fail",
+        toolCallId: "tc-fail",
+        parentId: null,
+        depth: 1,
+        role: "Fetcher",
+        mode: "research",
+        goal: "Fetch API",
+        taskIndex: 1,
+        taskCount: 3,
+        status: "failed",
+        startedAt: Date.now() - 3_000,
+        updatedAt: Date.now() - 1_000,
+        toolCount: 1,
+        filesRead: [],
+        filesWritten: [],
+        activity: [],
+        outputTail: [],
+        error: "HTTP 500",
+      },
+      {
+        id: "sub-int",
+        toolCallId: "tc-int",
+        parentId: null,
+        depth: 1,
+        role: "Writer",
+        mode: "worker",
+        goal: "Send note",
+        taskIndex: 2,
+        taskCount: 3,
+        status: "interrupted",
+        startedAt: Date.now() - 3_000,
+        updatedAt: Date.now() - 1_000,
+        toolCount: 0,
+        filesRead: [],
+        filesWritten: [],
+        activity: [],
+        outputTail: [],
+      },
+    ];
+
+    const view = render(
+      <PromptDock
+        goal={null}
+        onGoalControl={async () => {}}
+        subagents={subagents}
+        todos={[]}
+      />,
+    );
+
+    const statusEl = view.getByRole("status");
+    expect(statusEl.textContent).toBe(
+      "3 subagents · 1 done · 1 failed · 1 interrupted",
+    );
+    expect(statusEl.className).toContain("text-destructive");
+  });
 });

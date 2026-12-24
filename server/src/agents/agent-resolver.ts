@@ -10,6 +10,7 @@ import {
   type LoadInstructions,
   type LoadToolsForBot,
   type MarkAttachmentsSent,
+  type OnSubagentApprovalSuspended,
   onOpenBotRunner,
   type PickedModel,
   type RecordToolLimitRefusal,
@@ -133,6 +134,10 @@ export type ActorAgentResolverDependencies = {
   todoToolForActor?: (actorId: string) => TodoToolForBot;
   /** Whether a thread asks for approval before every step (gates `delegate_subagent`). */
   asksEveryStepForActor?: (actorId: string) => AsksEveryStepForRun;
+  /** Cleanup hook called if a sub-agent tool triggers `HeadlessToolSuspension` (withdraws orphaned approvals). */
+  onSubagentApprovalSuspendedForActor?: (
+    actorId: string,
+  ) => OnSubagentApprovalSuspended;
 };
 
 /**
@@ -248,6 +253,7 @@ export function createActorAgentResolver(
       deps.resolveProviderApiKey,
       deps.todoToolForActor?.(actor.id),
       deps.asksEveryStepForActor?.(actor.id),
+      deps.onSubagentApprovalSuspendedForActor?.(actor.id),
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

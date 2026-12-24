@@ -1,4 +1,8 @@
 export {
+  createGoalContinuationService,
+  type GoalContinuationServiceDeps,
+} from "./goal-continuation";
+export {
   buildGoalJudgePrompt,
   createBotGoalController,
   type EvaluateBotGoalTurnResult,

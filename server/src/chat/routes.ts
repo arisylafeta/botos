@@ -93,6 +93,11 @@ export type ChatRouteDeps = {
     ctx: RunContext,
     input: Parameters<typeof runChannelTurn>[1],
   ) => void;
+  /**
+   * Optional preemption hook invoked when `startRun` hits `RunAlreadyActiveError` for a real
+   * user message (e.g. cancels an autonomous goal continuation so the user message proceeds).
+   */
+  preemptActiveRun?: (threadId: string) => Promise<boolean>;
 };
 
 type PostChatBody = {
@@ -547,7 +552,8 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           : agentId;
 
       // Claim the exclusive run lock FIRST so a concurrent 409 can never delete partial
-      // assistant rows or race a finishing run.
+      // assistant rows or race a finishing run. If an autonomous goal continuation is
+      // active on this thread, preempt it cleanly so the user's message proceeds.
       let run: Awaited<ReturnType<ChatStore["startRun"]>>;
       try {
         run = await deps.store.startRun({
@@ -557,10 +563,32 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           workerId: deps.workerId,
         });
       } catch (error) {
-        if (error instanceof RunAlreadyActiveError) {
+        if (error instanceof RunAlreadyActiveError && deps.preemptActiveRun) {
+          const preempted = await deps
+            .preemptActiveRun(threadId)
+            .catch(() => false);
+          if (preempted) {
+            try {
+              run = await deps.store.startRun({
+                threadId,
+                agentId: effectiveAgentId,
+                actorUserId: context.var.actor.id,
+                workerId: deps.workerId,
+              });
+            } catch (retryError) {
+              if (retryError instanceof RunAlreadyActiveError) {
+                return context.json({ error: retryError.message }, 409);
+              }
+              throw retryError;
+            }
+          } else {
+            return context.json({ error: error.message }, 409);
+          }
+        } else if (error instanceof RunAlreadyActiveError) {
           return context.json({ error: error.message }, 409);
+        } else {
+          throw error;
         }
-        throw error;
       }
       runId = run.id;
 

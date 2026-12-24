@@ -31,6 +31,7 @@ import {
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { defer, from, map, Observable, switchMap } from "rxjs";
 import { ACTION_CARD_PROMPT_GUIDANCE } from "./action-cards/tools";
@@ -202,6 +203,11 @@ export type TurnToolsForRun = (
 export type TodoToolForBot = (botId: string) => PiRuntimeTool | null;
 
 export type AsksEveryStepForRun = (input: AgentRunInput) => Promise<boolean>;
+
+export type OnSubagentApprovalSuspended = (
+  suspension: HeadlessToolSuspension,
+  meta?: { toolCallId: string },
+) => void | Promise<void>;
 
 export type HoldsTools = (input: AgentRunInput) => boolean;
 
@@ -896,6 +902,7 @@ export async function buildAgents(
   resolveProviderApiKey?: ResolveProviderApiKey,
   todoToolForBot?: TodoToolForBot,
   asksEveryStepForRun?: AsksEveryStepForRun,
+  onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -1074,6 +1081,9 @@ export async function buildAgents(
                     resolveWebOAuthToken,
                     thinkingLevel: effectiveModel.effort,
                     parentTools: fittedPiTools,
+                    ...(onSubagentApprovalSuspended
+                      ? { onApprovalSuspended: onSubagentApprovalSuspended }
+                      : {}),
                   }),
                 );
               }
@@ -1218,6 +1228,7 @@ export async function resolveRuntimeAgents(
   resolveProviderApiKey?: ResolveProviderApiKey,
   todoToolForBot?: TodoToolForBot,
   asksEveryStepForRun?: AsksEveryStepForRun,
+  onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1262,5 +1273,6 @@ export async function resolveRuntimeAgents(
     resolveProviderApiKey,
     todoToolForBot,
     asksEveryStepForRun,
+    onSubagentApprovalSuspended,
   );
 }

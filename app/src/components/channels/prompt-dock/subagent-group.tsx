@@ -203,12 +203,39 @@ export function SubagentGroup({
   const running = items.filter(
     (agent) => !isTerminalSubagent(agent.status),
   ).length;
-  const finished = items.length - running;
+  const completed = items.filter(
+    (agent) => agent.status === "completed",
+  ).length;
+  const failed = items.filter((agent) => agent.status === "failed").length;
+  const interrupted = items.filter(
+    (agent) => agent.status === "interrupted",
+  ).length;
+  const hasProblems = failed > 0 || interrupted > 0;
   const plural = (count: number) =>
     `${count} ${count === 1 ? "subagent" : "subagents"}`;
-  const label = running
-    ? `${plural(running)} running${finished ? ` · ${finished} done` : ""}`
-    : `${plural(items.length)} finished`;
+
+  let label: string;
+  if (running > 0) {
+    const trailing = [
+      completed > 0 ? `${completed} done` : "",
+      failed > 0 ? `${failed} failed` : "",
+      interrupted > 0 ? `${interrupted} interrupted` : "",
+    ].filter(Boolean);
+    label = `${plural(running)} running${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`;
+  } else if (!hasProblems) {
+    label = `${plural(items.length)} finished`;
+  } else if (completed === 0 && interrupted === 0) {
+    label = `${plural(failed)} failed`;
+  } else if (completed === 0 && failed === 0) {
+    label = `${plural(interrupted)} interrupted`;
+  } else {
+    const parts = [
+      completed > 0 ? `${completed} done` : "",
+      failed > 0 ? `${failed} failed` : "",
+      interrupted > 0 ? `${interrupted} interrupted` : "",
+    ].filter(Boolean);
+    label = `${plural(items.length)} · ${parts.join(" · ")}`;
+  }
 
   return (
     <details aria-label="Subagents" className="group/agents px-3 pt-1 pb-2">
@@ -221,16 +248,21 @@ export function SubagentGroup({
         <span
           aria-hidden="true"
           className={cn(
-            "size-2 shrink-0 rounded-full bg-[var(--ring)]",
-            running ? "todo-node-active" : "opacity-40",
+            "size-2 shrink-0 rounded-full",
+            hasProblems && !running ? "bg-destructive" : "bg-[var(--ring)]",
+            running ? "todo-node-active" : hasProblems ? "" : "opacity-40",
           )}
         />
         <span
           className={cn(
             "font-medium",
-            running ? "text-foreground" : "text-muted-foreground",
+            hasProblems
+              ? "text-destructive"
+              : running
+                ? "text-foreground"
+                : "text-muted-foreground",
           )}
-          role={running ? "status" : undefined}
+          role="status"
         >
           {label}
         </span>

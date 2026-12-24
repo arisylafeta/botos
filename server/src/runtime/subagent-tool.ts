@@ -234,10 +234,14 @@ export function isReadOnlyTool(tool: PiRuntimeTool): boolean {
 
 /**
  * Determines whether a tool is allowed in `mode: "worker"`:
- * explicitly allows classified MCP app tools (`mcp__*`), read-only tools, and safe
- * non-interactive built-ins while blocking recursion, pause/approval tools, and host/computer tools.
+ * explicitly allows read-only tools, safe non-interactive built-ins, and classified
+ * MCP app tools (`mcp__*`) ONLY when `tool.reads === true` or an `onApprovalSuspended`
+ * handler is wired to withdraw orphaned approvals.
  */
-export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
+export function isAllowedWorkerTool(
+  tool: PiRuntimeTool,
+  options?: { hasApprovalSuspensionHandler?: boolean },
+): boolean {
   const normalized = tool.name.trim().toLowerCase();
   if (
     !normalized ||
@@ -251,7 +255,8 @@ export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
   }
   return (
     tool.reads === true ||
-    normalized.startsWith("mcp__") ||
+    (normalized.startsWith("mcp__") &&
+      options?.hasApprovalSuspensionHandler === true) ||
     WORKER_BUILT_IN_ALLOWLIST.has(normalized)
   );
 }
@@ -263,9 +268,12 @@ export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
 export function filterToolsForSubagent(
   parentTools: readonly PiRuntimeTool[],
   mode: SubagentMode,
+  options?: { hasApprovalSuspensionHandler?: boolean },
 ): PiRuntimeTool[] {
   return parentTools.filter((tool) =>
-    mode === "research" ? isReadOnlyTool(tool) : isAllowedWorkerTool(tool),
+    mode === "research"
+      ? isReadOnlyTool(tool)
+      : isAllowedWorkerTool(tool, options),
   );
 }
 
@@ -569,7 +577,10 @@ export interface CreateDelegateSubagentToolOptions {
     payload: SubagentDockItem,
   ) => void;
   /** Optional cleanup hook called if a child tool triggers `HeadlessToolSuspension` (e.g. to withdraw orphaned approvals). */
-  onApprovalSuspended?: (suspension: HeadlessToolSuspension) => void;
+  onApprovalSuspended?: (
+    suspension: HeadlessToolSuspension,
+    meta?: { toolCallId: string },
+  ) => void | Promise<void>;
 }
 
 function buildSubagentSystemPrompt(
@@ -597,7 +608,10 @@ function buildSubagentSystemPrompt(
 
 function toPiAgentTools(
   runtimeTools: readonly PiRuntimeTool[],
-  onSuspension?: (suspension: HeadlessToolSuspension) => void,
+  onSuspension?: (
+    suspension: HeadlessToolSuspension,
+    meta: { toolCallId: string },
+  ) => void,
 ): AgentTool<TSchema>[] {
   return runtimeTools.map((tool) => ({
     name: tool.name,
@@ -627,7 +641,7 @@ function toPiAgentTools(
           error instanceof HeadlessToolSuspension ||
           (error instanceof Error && error.name === "HeadlessToolSuspension")
         ) {
-          onSuspension?.(error as HeadlessToolSuspension);
+          onSuspension?.(error as HeadlessToolSuspension, { toolCallId });
           return {
             content: [
               {
@@ -1169,7 +1183,9 @@ export function createDelegateSubagentTool(
           });
         };
 
-        const scopedTools = filterToolsForSubagent(options.parentTools, mode);
+        const scopedTools = filterToolsForSubagent(options.parentTools, mode, {
+          hasApprovalSuspensionHandler: Boolean(options.onApprovalSuspended),
+        });
         const scopedToolByName = new Map(
           scopedTools.map((t) => [t.name.toLowerCase(), t]),
         );
@@ -1179,9 +1195,13 @@ export function createDelegateSubagentTool(
             systemPrompt: buildSubagentSystemPrompt(role, mode, output_schema),
             model: resolvedAuth.model,
             thinkingLevel: normalizeThinkingLevel(options.thinkingLevel),
-            tools: toPiAgentTools(scopedTools, (suspension) => {
+            tools: toPiAgentTools(scopedTools, (suspension, meta) => {
               try {
-                options.onApprovalSuspended?.(suspension);
+                void Promise.resolve(
+                  options.onApprovalSuspended?.(suspension, meta),
+                ).catch(() => {
+                  // Best-effort cleanup; never swallow child abort.
+                });
               } catch {
                 // Best-effort cleanup; never swallow child abort.
               }

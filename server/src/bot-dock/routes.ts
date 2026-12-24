@@ -32,6 +32,12 @@ export type BotDockRouteDeps = {
     context: Context<{ Variables: AppVariables }>,
   ) => string;
   onGoalUpdated?: (userId: string, botId: string, goal: GoalSnapshot) => void;
+  /** Optional hook invoked when `goal.resume` or `goal.unwait` leaves the goal active with no wait barrier. */
+  onGoalResumed?: (
+    userId: string,
+    botId: string,
+    goal: GoalSnapshot,
+  ) => void | Promise<void>;
 };
 
 export function createBotDockRoutes(deps: BotDockRouteDeps) {
@@ -137,6 +143,16 @@ export function createBotDockRoutes(deps: BotDockRouteDeps) {
         parsed.data,
       );
       deps.onGoalUpdated?.(actor.id, botId, goal);
+      if (
+        (parsed.data.action === "goal.resume" ||
+          parsed.data.action === "goal.unwait") &&
+        goal.status === "active" &&
+        !goal.wait_barrier
+      ) {
+        void Promise.resolve(deps.onGoalResumed?.(actor.id, botId, goal)).catch(
+          () => {},
+        );
+      }
       return context.json({ goal });
     } catch (error) {
       if (error instanceof BotGoalNotFoundError) {

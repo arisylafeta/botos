@@ -1,5 +1,7 @@
 import { useChat } from "@ai-sdk/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { botDockKeys } from "@/lib/bot-dock/use-bot-dock";
 import { subscribeChannelActivity } from "@/lib/channels/use-channel-events";
 import type { Attachment } from "./attachment-types";
 import {
@@ -50,6 +52,8 @@ export type UseChannelChatOptions = {
   threadId: string;
   /** Optional channel id used to subscribe to live `CHANNEL_ACTIVITY_TOPIC` wakeups. */
   channelId?: string;
+  /** Optional active Bot id so post-turn and channel-activity goal updates immediately refresh the Bot Dock. */
+  botId?: string;
   getTurnOptions?: () => { modelOverride?: string; effort?: string };
   onFinish?: (lastAssistantText?: string) => void;
   /** Receives transient `data-*` AG-UI custom event chunks (`data-subagent.*`, `data-todos.updated`, `data-goal.updated`). */
@@ -72,14 +76,18 @@ const WAKEUP_COALESCE_MS = 120;
 export function useChannelChat({
   threadId,
   channelId,
+  botId,
   getTurnOptions,
   onFinish,
   onDataPart,
 }: UseChannelChatOptions) {
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeRun, setActiveRun] = useState<ActiveRunInfo | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const botIdRef = useRef(botId);
+  botIdRef.current = botId;
   const turnOptionsRef = useRef(getTurnOptions);
   turnOptionsRef.current = getTurnOptions;
   const onFinishRef = useRef(onFinish);
@@ -116,6 +124,11 @@ export function useChannelChat({
       // keeping the local user message allows 1-click Retry to resend it cleanly.
       if (isError) return;
       void refetchRef.current();
+      if (botIdRef.current) {
+        void queryClient.invalidateQueries({
+          queryKey: botDockKeys.bot(botIdRef.current),
+        });
+      }
       const text = message.parts
         .map((part) => (part.type === "text" ? part.text : ""))
         .filter(Boolean)
@@ -303,6 +316,11 @@ export function useChannelChat({
     let disposed = false;
 
     const unsubscribe = subscribeChannelActivity(channelId, () => {
+      if (botIdRef.current) {
+        void queryClient.invalidateQueries({
+          queryKey: botDockKeys.bot(botIdRef.current),
+        });
+      }
       // Never thrash an active stream with refetches or duplicate resumeStream calls.
       if (isStreamingRef.current) return;
       if (wakeupTimer !== undefined) return;
@@ -328,7 +346,7 @@ export function useChannelChat({
       if (wakeupTimer !== undefined) clearTimeout(wakeupTimer);
       unsubscribe();
     };
-  }, [channelId, resumeStream]);
+  }, [channelId, queryClient, resumeStream]);
 
   const runError = chat.error?.message ?? null;
   const noticeError = actionError ?? loadError ?? null;

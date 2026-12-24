@@ -33,6 +33,7 @@ import {
   PICKED_SKILL_PROP,
   type TurnRunner,
 } from "@openbot/toolkit/turn-types";
+import { PiAgUiAgent } from "../runtime/pi-agent";
 import { toAgUiMessages } from "./pause-tools";
 import { type ChatRunnerDeps, runChannelTurn } from "./runner";
 import { type ChatStore, RunAlreadyActiveError } from "./store";
@@ -799,6 +800,7 @@ export function createChatTurnRunner(
           generateId,
           resolveExecution: async ({ signal: runSignal }) => ({
             kind: "ag_ui_events" as const,
+            allowBuiltInDockEvents: agent instanceof PiAgUiAgent,
             events: streamAgentEvents({
               agent,
               runInput,
