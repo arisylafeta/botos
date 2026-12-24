@@ -239,7 +239,7 @@ export function SubagentGroup({
 
   return (
     <details aria-label="Subagents" className="group/agents px-3 py-1">
-      <summary className="flex min-h-4 cursor-pointer list-none items-center gap-1.5 text-[11.5px] leading-4 max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+      <summary className="relative flex min-h-4 cursor-pointer list-none items-center gap-1.5 text-[11.5px] leading-4 max-md:after:absolute max-md:after:-inset-y-2 max-md:after:inset-x-0 max-md:after:content-[''] [&::-webkit-details-marker]:hidden">
         <IconChevronRight
           aria-hidden="true"
           className="size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agents:rotate-90"
