@@ -7,10 +7,12 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import {
   MobileTabBar,
   MobileTabBarShell,
+  useMobileChatDock,
+  useMobileTabBarVisible,
 } from "@/components/navigation/mobile-tab-bar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { authKeys } from "@/lib/auth/queries";
@@ -42,7 +44,24 @@ afterAll(async () => {
   GlobalRegistrator.unregister();
 });
 
-function renderBar(start: string) {
+function DockProbe() {
+  const dock = useMobileChatDock();
+  const visible = useMobileTabBarVisible();
+  return (
+    <div
+      data-composer-route={String(dock?.isComposerRoute ?? false)}
+      data-nav-expanded={String(dock?.navExpanded ?? false)}
+      data-tab-bar-visible={String(visible)}
+      data-testid="dock-probe"
+    >
+      <button onClick={() => dock?.setNavExpanded(true)} type="button">
+        Open dock nav
+      </button>
+    </div>
+  );
+}
+
+function renderBar(start: string, { withProbe = false } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -65,6 +84,8 @@ function renderBar(start: string) {
       component: () => (
         <SidebarProvider>
           <MobileTabBarShell>
+            {withProbe ? <DockProbe /> : null}
+            <div data-testid="scroller" />
             <MobileTabBar />
           </MobileTabBarShell>
         </SidebarProvider>
@@ -72,11 +93,12 @@ function renderBar(start: string) {
     }),
     history: createMemoryHistory({ initialEntries: [start] }),
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return Object.assign(view, { router });
 }
 
 async function bar(view: ReturnType<typeof renderBar>) {
@@ -133,5 +155,101 @@ describe("MobileTabBar", () => {
     expect(
       view.container.querySelector('[data-slot="mobile-tab-bar"]'),
     ).toBeNull();
+  });
+
+  it("morphs the centered nav pill in place on composer routes and closes on Chat, backdrop, or keyboard open", async () => {
+    const view = renderBar("/channel/models", { withProbe: true });
+    const probe = await waitFor(() => view.getByTestId("dock-probe"));
+    expect(probe.getAttribute("data-composer-route")).toBe("true");
+    expect(probe.getAttribute("data-tab-bar-visible")).toBe("false");
+    expect(probe.getAttribute("data-nav-expanded")).toBe("false");
+
+    // Expand nav pill in place
+    fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
+    const nav = await bar(view);
+    expect(
+      view.container.querySelector('[data-slot="mobile-tab-bar-backdrop"]'),
+    ).toBeTruthy();
+
+    // Chat tab is highlighted as active and closes without navigating away
+    const chatLink = view.getByRole("link", { name: "Chat" });
+    expect(chatLink.getAttribute("aria-current")).toBe("page");
+    expect(chatLink.textContent).toContain("Chat");
+    fireEvent.click(chatLink);
+    await waitFor(() =>
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false"),
+    );
+    expect(view.router.state.location.pathname).toBe("/channel/models");
+    expect(nav).toBeTruthy();
+
+    // Backdrop click closes navExpanded
+    fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
+    const backdrop = await waitFor(() => {
+      const el = view.container.querySelector(
+        '[data-slot="mobile-tab-bar-backdrop"]',
+      );
+      if (!el) throw new Error("backdrop not drawn");
+      return el;
+    });
+    fireEvent.click(backdrop);
+    await waitFor(() =>
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false"),
+    );
+
+    // Keyboard open attribute auto-closes navExpanded
+    fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
+    await waitFor(() =>
+      expect(probe.getAttribute("data-nav-expanded")).toBe("true"),
+    );
+    document.documentElement.setAttribute("data-keyboard-open", "");
+    await waitFor(() =>
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false"),
+    );
+    document.documentElement.removeAttribute("data-keyboard-open");
+  });
+
+  it("collapses to a bottom-left orb on scroll down and expands on tap or scroll up", async () => {
+    const view = renderBar("/routines");
+    const nav = await bar(view);
+    const scroller = view.getByTestId("scroller");
+
+    // Scroll down > 48px -> collapses to bottom-left orb
+    scroller.scrollTop = 80;
+    fireEvent.scroll(scroller);
+
+    const orb = await waitFor(() => {
+      const el = view.container.querySelector(
+        '[data-slot="mobile-tab-bar-orb"]',
+      );
+      if (!el) throw new Error("orb not drawn");
+      return el as HTMLElement;
+    });
+    expect(nav.className).toContain("justify-start");
+
+    // Tapping the orb expands back to the centered full pill
+    fireEvent.click(orb);
+    await waitFor(() =>
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar-orb"]'),
+      ).toBeNull(),
+    );
+    expect(nav.className).toContain("justify-center");
+
+    // Scrolling down again collapses, then scrolling up > 24px expands
+    scroller.scrollTop = 160;
+    fireEvent.scroll(scroller);
+    await waitFor(() =>
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar-orb"]'),
+      ).toBeTruthy(),
+    );
+
+    scroller.scrollTop = 120;
+    fireEvent.scroll(scroller);
+    await waitFor(() =>
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar-orb"]'),
+      ).toBeNull(),
+    );
   });
 });

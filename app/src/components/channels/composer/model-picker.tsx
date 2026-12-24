@@ -4,10 +4,17 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import {
   IconBrain,
   IconChevronDown,
+  IconChevronRight,
   IconCube,
   IconSearch,
 } from "@tabler/icons-react";
-import { useMemo, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useRef,
+} from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { Shimmer } from "@/components/liquid";
 import { ProviderLogo } from "@/components/settings/provider-logo";
@@ -67,6 +74,22 @@ const PILL_HIT =
   "relative max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-['']";
 const PILL_INTERACTIVE =
   "liquid-press cursor-pointer hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground disabled:pointer-events-none disabled:opacity-50";
+
+const MENU_ROW =
+  "flex w-full cursor-pointer select-none touch-manipulation items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) data-[popup-open]:bg-foreground/[0.06] disabled:pointer-events-none disabled:opacity-50";
+
+type ModelPickerLayout = "inline" | "menu";
+
+const ModelPickerLayoutContext = createContext<ModelPickerLayout>("inline");
+
+/** Renders any nested {@link ModelPicker} as stacked full-width menu rows (for the mobile `+` menu). */
+export function ModelPickerMenuProvider({ children }: { children: ReactNode }) {
+  return (
+    <ModelPickerLayoutContext.Provider value="menu">
+      {children}
+    </ModelPickerLayoutContext.Provider>
+  );
+}
 
 /**
  * The word beside OpenBot's own model: quiet text at the row's end, in one style on every row, so
@@ -139,13 +162,36 @@ export function ModelPicker({
   loading?: boolean;
   className?: string;
 }) {
+  const layout = useContext(ModelPickerLayoutContext);
   if (!catalogue || !value)
     return loading ? <ModelPickerPlaceholder className={className} /> : null;
   const selected =
     catalogue.models.find((model) => model.id === value.model) ??
     catalogue.models.find((model) => model.id === catalogue.default);
   if (!selected) return null;
-  if (!catalogue.choosable || catalogue.models.length < 2)
+  if (!catalogue.choosable || catalogue.models.length < 2) {
+    if (layout === "menu") {
+      return (
+        <div
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left",
+            className,
+          )}
+          data-slot="composer-model"
+          title={selected.label}
+        >
+          <ModelMark model={selected} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[11px] text-muted-foreground leading-tight">
+              Model
+            </span>
+            <span className="truncate font-medium text-[13px] text-foreground leading-snug">
+              {selected.label}
+            </span>
+          </div>
+        </div>
+      );
+    }
     return (
       <span
         className={cn(PILL, "max-w-[140px] sm:max-w-[12rem]", className)}
@@ -157,6 +203,7 @@ export function ModelPicker({
         <span className="min-w-0 truncate">{selected.label}</span>
       </span>
     );
+  }
   const effort = value.model === selected.id ? value.effort : null;
   /*
    * While a pick saves, a new one waits for it rather than racing it to the server; the pills stay
@@ -167,13 +214,19 @@ export function ModelPicker({
   };
   return (
     <div
-      className={cn("flex min-w-0 items-center gap-0.5", className)}
+      className={cn(
+        layout === "menu"
+          ? "flex w-full flex-col gap-0.5"
+          : "flex min-w-0 items-center gap-0.5",
+        className,
+      )}
       data-slot="composer-model-controls"
     >
       <ModelPill
         catalogue={catalogue}
         disabled={disabled}
         effort={effort}
+        layout={layout}
         onChange={pick}
         selected={selected}
       />
@@ -181,6 +234,7 @@ export function ModelPicker({
         <EffortPill
           disabled={disabled}
           effort={effort}
+          layout={layout}
           onChange={pick}
           selected={selected}
         />
@@ -278,12 +332,14 @@ function ModelPill({
   catalogue,
   selected,
   effort,
+  layout,
   onChange,
   disabled,
 }: {
   catalogue: ModelCatalogue;
   selected: ModelOption;
   effort: string | null;
+  layout: ModelPickerLayout;
   onChange: (pick: ModelPick) => void;
   disabled?: boolean;
 }) {
@@ -315,24 +371,50 @@ function ModelPill({
     >
       <ComboboxPrimitive.Trigger
         aria-label={`Model: ${selected.label}`}
-        className={cn(
-          PILL,
-          PILL_INTERACTIVE,
-          PILL_HIT,
-          // A phone's row also holds attach, dictation and send: the pill gives way, not them.
-          "max-w-[140px] sm:max-w-none",
-        )}
+        className={
+          layout === "menu"
+            ? MENU_ROW
+            : cn(
+                PILL,
+                PILL_INTERACTIVE,
+                PILL_HIT,
+                // A phone's row also holds attach, dictation and send: the pill gives way, not them.
+                "max-w-[140px] sm:max-w-none",
+              )
+        }
         data-slot="composer-model"
         nativeButton
         ref={trigger}
         title={selected.label}
         type="button"
       >
-        <ModelMark model={selected} />
-        <span className="min-w-0 truncate sm:max-w-[10rem]">
-          {selected.label}
-        </span>
-        <IconChevronDown aria-hidden className="size-3 opacity-60" />
+        {layout === "menu" ? (
+          <>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <ModelMark model={selected} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[11px] text-muted-foreground leading-tight">
+                  Model
+                </span>
+                <span className="truncate font-medium text-[13px] text-foreground leading-snug">
+                  {selected.label}
+                </span>
+              </div>
+            </div>
+            <IconChevronRight
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+          </>
+        ) : (
+          <>
+            <ModelMark model={selected} />
+            <span className="min-w-0 truncate sm:max-w-[10rem]">
+              {selected.label}
+            </span>
+            <IconChevronDown aria-hidden className="size-3 opacity-60" />
+          </>
+        )}
       </ComboboxPrimitive.Trigger>
       <ComboboxContent
         align="start"
@@ -402,11 +484,13 @@ function ModelPill({
 function EffortPill({
   selected,
   effort,
+  layout,
   onChange,
   disabled,
 }: {
   selected: ModelOption;
   effort: string | null;
+  layout: ModelPickerLayout;
   onChange: (pick: ModelPick) => void;
   disabled?: boolean;
 }) {
@@ -428,24 +512,53 @@ function EffortPill({
     <Popover>
       <PopoverTrigger
         aria-label={`Thinking: ${label}`}
-        className={cn(
-          PILL,
-          PILL_INTERACTIVE,
-          PILL_HIT,
-          // On a phone the brain alone, in a round target of its own.
-          "shrink-0 max-sm:w-7 max-sm:justify-center max-sm:px-0",
-        )}
+        className={
+          layout === "menu"
+            ? MENU_ROW
+            : cn(
+                PILL,
+                PILL_INTERACTIVE,
+                PILL_HIT,
+                // On a phone the brain alone, in a round target of its own.
+                "shrink-0 max-sm:w-7 max-sm:justify-center max-sm:px-0",
+              )
+        }
         data-slot="composer-effort"
         disabled={disabled}
         type="button"
       >
-        <IconBrain aria-hidden className="size-3.5" />
-        {/* On a phone the brain alone; the level is in its name and one tap away. */}
-        <span className="hidden whitespace-nowrap sm:inline">{label}</span>
-        <IconChevronDown
-          aria-hidden
-          className="hidden size-3 opacity-60 sm:block"
-        />
+        {layout === "menu" ? (
+          <>
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <IconBrain
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[11px] text-muted-foreground leading-tight">
+                  Thinking
+                </span>
+                <span className="truncate font-medium text-[13px] text-foreground leading-snug">
+                  {label}
+                </span>
+              </div>
+            </div>
+            <IconChevronRight
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+          </>
+        ) : (
+          <>
+            <IconBrain aria-hidden className="size-3.5" />
+            {/* On a phone the brain alone; the level is in its name and one tap away. */}
+            <span className="hidden whitespace-nowrap sm:inline">{label}</span>
+            <IconChevronDown
+              aria-hidden
+              className="hidden size-3 opacity-60 sm:block"
+            />
+          </>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="start"
