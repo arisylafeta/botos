@@ -1,0 +1,127 @@
+/* Scoped motion & tactile glass polish for the live Action Board (/board). */
+
+@keyframes ab-voice-bar-1 {
+  0%,
+  100% {
+    transform: scaleY(0.6);
+  }
+  50% {
+    transform: scaleY(1.18);
+  }
+}
+
+@keyframes ab-voice-bar-2 {
+  0%,
+  100% {
+    transform: scaleY(0.92);
+  }
+  45% {
+    transform: scaleY(0.5);
+  }
+  75% {
+    transform: scaleY(1.12);
+  }
+}
+
+@keyframes ab-voice-bar-3 {
+  0%,
+  100% {
+    transform: scaleY(0.72);
+  }
+  40% {
+    transform: scaleY(1.28);
+  }
+}
+
+.ab-voice-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-1,
+.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-1 {
+  animation: ab-voice-bar-1 0.72s ease-in-out infinite;
+}
+
+.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-2,
+.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-2 {
+  animation: ab-voice-bar-2 0.62s ease-in-out infinite;
+}
+
+.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-3,
+.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-3 {
+  animation: ab-voice-bar-3 0.78s ease-in-out infinite;
+}
+
+/* Tempered-glass Action Card surface built on Supabots liquid tokens */
+.ab-action-card {
+  background: var(--glass-card-surface);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--glass-highlight), var(--glass-shadow-1);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.ab-action-card:hover {
+  border-color: color-mix(in oklch, var(--foreground) 16%, transparent);
+}
+
+/* Smooth 0fr -> 1fr accordion grid wrapper */
+.ab-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+
+.ab-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.ab-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Pure borderless 2-line rolling streaming text viewport with soft vertical mask fade */
+.ab-rolling-viewport {
+  position: relative;
+  height: 46px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 22%,
+    black 80%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 22%,
+    black 80%,
+    transparent 100%
+  );
+}
+
+.ab-rolling-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-1,
+  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-2,
+  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-3,
+  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-1,
+  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-2,
+  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-3 {
+    animation: none;
+  }
+
+  .ab-accordion {
+    transition-duration: 0.01ms;
+  }
+}

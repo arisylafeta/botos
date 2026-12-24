@@ -1,0 +1,260 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type {
+  ActionCard as ActionCardModel,
+  AwaySummaryCounts,
+  ResolveActionCardInput,
+} from "@openbot/shared/action-card";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  ActionBoardView,
+  matchesBoardFilter,
+} from "@/components/action-board/action-board-page";
+import { settleReactWork } from "./settle-react-work";
+
+beforeAll(() => {
+  GlobalRegistrator.register({ url: "http://localhost/" });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+afterAll(async () => {
+  await settleReactWork();
+  GlobalRegistrator.unregister();
+});
+
+const NOW = new Date().toISOString();
+
+function makeCard(
+  overrides: Partial<ActionCardModel> & Pick<ActionCardModel, "id" | "ref">,
+): ActionCardModel {
+  return {
+    botId: "bot-sourcing",
+    channelId: "ch-1",
+    sourceKind: "tool",
+    sourceRef: null,
+    topic: "ReBattery",
+    stage: { step: 3, total: 5, label: "Negotiate" },
+    status: "needs_you",
+    stopReason: "decision",
+    kind: "draft",
+    icons: ["email", "payment"],
+    headline: "Send counter-offer to NordCell GmbH",
+    summary: "Countering at €2,040/t protects 14.2% net margin.",
+    recommendation: "Recommend approving before Friday 17:00 CET.",
+    verification: { passed: true, summary: "Margin floor verified" },
+    rows: [
+      {
+        key: "Offer",
+        lead: "€2,040/t · 18t LFP",
+        tone: "good",
+        details: [
+          { k: "Total Value", v: "€36,720" },
+          { k: "Incoterms", v: "DAP Rotterdam" },
+        ],
+      },
+      {
+        key: "Notes",
+        lead: "Spot index context",
+        body: "Two comparable German lots cleared at €1,990/t last week.",
+      },
+      {
+        key: "Quotes",
+        lead: "3 carrier options",
+        table: {
+          columns: ["Carrier", "Price", "ETA"],
+          rows: [
+            ["Kühne+Nagel", "€1,420", "Thu"],
+            ["DHL Freight", "€1,580", "Fri"],
+          ],
+        },
+      },
+    ],
+    preview: {
+      type: "draft",
+      channel: "email",
+      to: "l.weber@nordcell.de",
+      subject: "ReBattery Counter-Offer",
+      body: "Hi Lukas, we can commit at €2,040/t DAP Rotterdam.",
+    },
+    ctaLabel: "Slide to send",
+    safetyFloor: "External email requires human confirmation.",
+    recipientLabel: "l.weber@nordcell.de",
+    createdAt: NOW,
+    updatedAt: NOW,
+    resolvedAt: null,
+    resolution: null,
+    ...overrides,
+  };
+}
+
+const SUMMARY: AwaySummaryCounts = {
+  needsYou: 1,
+  ready: 1,
+  failed: 1,
+  working: 2,
+  doneToday: 1,
+};
+
+describe("ActionBoardView", () => {
+  it("expands kv details, prose body, and compact table row accordions", () => {
+    const card = makeCard({ id: "c-1", ref: "ACT-001" });
+    const view = render(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
+        cards={[card]}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+        summary={SUMMARY}
+      />,
+    );
+
+    const offerBtn = view.getByRole("button", { name: /Offer/i });
+    expect(offerBtn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(offerBtn);
+    expect(offerBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByText("€36,720")).toBeTruthy();
+    expect(view.getByText("DAP Rotterdam")).toBeTruthy();
+
+    const notesBtn = view.getByRole("button", { name: /Notes/i });
+    fireEvent.click(notesBtn);
+    expect(notesBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      view.getByText(
+        "Two comparable German lots cleared at €1,990/t last week.",
+      ),
+    ).toBeTruthy();
+
+    const quotesBtn = view.getByRole("button", { name: /Quotes/i });
+    fireEvent.click(quotesBtn);
+    expect(quotesBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(view.getByText("Kühne+Nagel")).toBeTruthy();
+    expect(view.getByText("€1,420")).toBeTruthy();
+  });
+
+  it("resolves via SlideToConfirm and supports Undo on resolved cards", () => {
+    const resolvedCalls: Array<{
+      cardId: string;
+      input: ResolveActionCardInput;
+    }> = [];
+    const activeCard = makeCard({ id: "c-active", ref: "ACT-010" });
+    const doneCard = makeCard({
+      id: "c-done",
+      ref: "ACT-011",
+      status: "done",
+      stopReason: "done",
+      resolution: { outcome: "approved", verb: "Sent" },
+    });
+
+    const view = render(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
+        cards={[activeCard, doneCard]}
+        liveSteers={{}}
+        onResolve={(cardId, input) => resolvedCalls.push({ cardId, input })}
+        onSteer={() => {}}
+        summary={SUMMARY}
+      />,
+    );
+
+    // Expand active card details and click SlideToConfirm
+    fireEvent.click(view.getByRole("button", { name: /Open for details/i }));
+    fireEvent.click(view.getByRole("button", { name: "Slide to send" }));
+    expect(resolvedCalls).toEqual([
+      { cardId: "c-active", input: { outcome: "approved" } },
+    ]);
+
+    // Switch to Done tab and click Undo
+    fireEvent.click(view.getByRole("tab", { name: /Done/i }));
+    fireEvent.click(view.getByRole("button", { name: /Undo/i }));
+    expect(resolvedCalls[1]).toEqual({
+      cardId: "c-done",
+      input: { outcome: "undo" },
+    });
+  });
+
+  it("renders live rolling steer text and dispatches inline text steering fallback", async () => {
+    const steerCalls: Array<{ cardId: string; prompt: string }> = [];
+    const card = makeCard({ id: "c-steer", ref: "ACT-020" });
+
+    const view = render(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
+        cards={[card]}
+        liveSteers={{
+          "c-steer": {
+            active: true,
+            prompt: "Drop offer to €1,990",
+            text: "Sharpening the counter-offer to €1,990/t with 7-day settlement.",
+          },
+        }}
+        onResolve={() => {}}
+        onSteer={(cardId, prompt) => steerCalls.push({ cardId, prompt })}
+        summary={SUMMARY}
+      />,
+    );
+
+    expect(
+      view.getByText(
+        "Sharpening the counter-offer to €1,990/t with 7-day settlement.",
+      ),
+    ).toBeTruthy();
+
+    const user = userEvent.setup({ document: view.container.ownerDocument });
+    // Tap Voice button (no SpeechRecognition in HappyDOM -> opens quiet inline text fallback)
+    await user.click(
+      view.getByRole("button", { name: /Speak to steer Sourcing on ACT-020/i }),
+    );
+    const input = view.getByLabelText("Steer Sourcing");
+    await user.type(input, "Switch to WhatsApp{Enter}");
+
+    expect(steerCalls).toEqual([
+      { cardId: "c-steer", prompt: "Switch to WhatsApp" },
+    ]);
+  });
+
+  it("buckets cards accurately across All, Needs You, Review, Blocked, Failed, and Done", () => {
+    const needsYou = makeCard({
+      id: "1",
+      ref: "ACT-1",
+      status: "needs_you",
+      stopReason: "decision",
+    });
+    const review = makeCard({
+      id: "2",
+      ref: "ACT-2",
+      status: "ready",
+      stopReason: "review",
+    });
+    const blocked = makeCard({
+      id: "3",
+      ref: "ACT-3",
+      status: "needs_you",
+      stopReason: "blocked",
+    });
+    const failed = makeCard({
+      id: "4",
+      ref: "ACT-4",
+      status: "failed",
+      stopReason: "failed",
+    });
+    const done = makeCard({
+      id: "5",
+      ref: "ACT-5",
+      status: "done",
+      stopReason: "done",
+    });
+
+    expect(matchesBoardFilter(needsYou, "all")).toBe(true);
+    expect(matchesBoardFilter(done, "all")).toBe(false);
+    expect(matchesBoardFilter(needsYou, "needs_you")).toBe(true);
+    expect(matchesBoardFilter(review, "review")).toBe(true);
+    expect(matchesBoardFilter(blocked, "blocked")).toBe(true);
+    expect(matchesBoardFilter(failed, "failed")).toBe(true);
+    expect(matchesBoardFilter(done, "done")).toBe(true);
+  });
+});

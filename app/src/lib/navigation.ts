@@ -1,4 +1,9 @@
-import { type Icon, IconBrowser, IconSettings } from "@tabler/icons-react";
+import {
+  type Icon,
+  IconBrowser,
+  IconLayoutBoard,
+  IconSettings,
+} from "@tabler/icons-react";
 import { IconWaveform } from "@/components/icons/waveform";
 import { primitive } from "@/lib/primitives";
 
@@ -12,6 +17,7 @@ import { primitive } from "@/lib/primitives";
  */
 export type NavigationItem = {
   id:
+    | "board"
     | "routines"
     | "skills"
     | "memory"
@@ -21,6 +27,7 @@ export type NavigationItem = {
     | "settings";
   label: string;
   to:
+    | "/board"
     | "/routines"
     | "/skills"
     | "/memory"
@@ -33,6 +40,13 @@ export type NavigationItem = {
 };
 
 export const NAVIGATION: readonly NavigationItem[] = [
+  {
+    id: "board",
+    label: "Board",
+    to: "/board",
+    icon: IconLayoutBoard,
+    section: "primary",
+  },
   {
     id: "voice-chats",
     label: "Voice chats",

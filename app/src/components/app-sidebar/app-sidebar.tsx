@@ -659,7 +659,7 @@ function SearchResults({
  */
 /** The Capabilities menu's groups, in order. Anything not named here gets a group of its own at the end. */
 const APP_MENU_GROUPS: readonly (readonly NavigationItem["id"][])[] = [
-  ["voice-chats"],
+  ["board", "voice-chats"],
   ["routines", "skills", "memory", "connections", "browser"],
 ];
 
