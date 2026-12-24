@@ -671,6 +671,9 @@ export function fitTurnTools(input: {
   };
 }
 
+/** delegate_subagent, the to-do list and start_bot_goal. */
+const TURN_BUILTIN_SLOTS = 3;
+
 /** How every built-in Bot designs artifact widgets. Edit the Markdown file, not this. */
 const ARTIFACT_DESIGN_GUIDANCE = readFileSync(
   join(import.meta.dir, "artifacts", "artifact-design.md"),
@@ -1051,11 +1054,16 @@ export async function buildAgents(
               );
               const modelLimit = toolLimitFor(effectiveModel);
               const effectiveLimit = modelLimit?.limit ?? MODEL_TOOL_LIMIT;
-              const { kept: fittedTools, later } = fitTurnTools({
+              const {
+                kept: fittedTools,
+                later,
+                totalToolCount,
+              } = fitTurnTools({
                 tools: resolvedTurnTools,
                 inputTools: input.tools,
                 messages: input.messages,
-                limit: effectiveLimit,
+                // Keep room for the per-turn built-ins added below, or a full catalog drops them.
+                limit: effectiveLimit - TURN_BUILTIN_SLOTS,
               });
               const toolGuidance = grantedToolGuidance(
                 resolvedTurnTools,
@@ -1075,6 +1083,10 @@ export async function buildAgents(
               };
               const fittedPiTools = buildPiTools(fittedTools);
               const turnPiTools: PiRuntimeTool[] = [...fittedPiTools];
+              // totalToolCount counts a tool the browser and server both name once.
+              const hasFreeSlot = () =>
+                totalToolCount + turnPiTools.length - fittedPiTools.length <
+                limitForRefusal.limit;
               const asksEveryStep = asksEveryStepForRun
                 ? await asksEveryStepForRun(input).catch(() => false)
                 : false;
@@ -1084,8 +1096,7 @@ export async function buildAgents(
                 !turnPiTools.some(
                   (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
                 ) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                hasFreeSlot();
               if (includeSubagentTool) {
                 turnPiTools.push(
                   createDelegateSubagentTool({
@@ -1107,8 +1118,7 @@ export async function buildAgents(
               const includeTodoTool =
                 todoTool !== null &&
                 !turnPiTools.some((tool) => tool.name === TODO_LIST_TOOL) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                hasFreeSlot();
               if (includeTodoTool && todoTool) {
                 turnPiTools.push(todoTool);
               }
@@ -1121,8 +1131,7 @@ export async function buildAgents(
                 !turnPiTools.some(
                   (tool) => tool.name === START_BOT_GOAL_TOOL,
                 ) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                hasFreeSlot();
               if (includeGoalTool && goalTool) {
                 turnPiTools.push(goalTool);
               }

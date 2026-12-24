@@ -281,6 +281,8 @@ describe("tool-budget guard (B4: fitToolLimit wired in agent-builder & pi-agent)
       expect(capturedToolNames).toContain(
         "mcp__composio-github__GITHUB_LIST_PULL_REQUESTS",
       );
+      // A full catalog must not crowd out the per-turn built-ins
+      expect(capturedToolNames).toContain("delegate_subagent");
       // Dropped tools are reported via grantedToolGuidance's `later` set
       expect(capturedSystemPrompt).toContain(
         "tools offered on a turn that needs them",
