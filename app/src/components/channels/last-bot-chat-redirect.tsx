@@ -73,7 +73,7 @@ export function LastBotChatRedirect() {
   return (
     <>
       {tabBar ? null : <SidebarToggleBar />}
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[calc(env(safe-area-inset-bottom,0px)*0.45+4.75rem)] md:pb-12">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[calc(var(--safe-bottom-tab-bar)+4.75rem)] md:pb-12">
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">

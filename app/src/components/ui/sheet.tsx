@@ -108,7 +108,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex flex-col gap-2 p-4 max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))]",
+        "mt-auto flex flex-col gap-2 p-4 max-md:pb-[var(--safe-bottom-snug)]",
         className,
       )}
       {...props}

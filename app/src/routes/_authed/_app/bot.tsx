@@ -416,7 +416,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                       : "Open Artifact Pane"
                   }
                   aria-pressed={isArtifactPaneOpen}
-                  className="inline-flex"
+                  className="inline-flex max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
                   icon={<IconStack2 className="size-4" stroke={1.75} />}
                   onClick={() => {
                     if (isArtifactPaneOpen) {
@@ -427,18 +427,27 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                   }}
                 />
               )}
-              <div className="hidden items-center gap-1.5 md:flex">
-                <ComputerChatControls
-                  computerId={agentId}
-                  noComputers={noComputers}
-                  open={isWatching}
-                  onOpenChange={(next) => void showComputer(next, view)}
-                />
-                <Button onClick={handleStartNew} size="sm" variant="secondary">
-                  <IconPlus data-icon="inline-start" />
-                  New chat
-                </Button>
-              </div>
+              <ComputerChatControls
+                computerId={agentId}
+                noComputers={noComputers}
+                open={isWatching}
+                onOpenChange={(next) => void showComputer(next, view)}
+              />
+              <GlassIconButton
+                aria-label="New chat"
+                className="md:hidden max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
+                icon={<IconPlus className="size-4" stroke={1.75} />}
+                onClick={handleStartNew}
+              />
+              <Button
+                className="hidden md:inline-flex"
+                onClick={handleStartNew}
+                size="sm"
+                variant="secondary"
+              >
+                <IconPlus data-icon="inline-start" />
+                New chat
+              </Button>
             </>
           }
         >

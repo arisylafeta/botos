@@ -524,7 +524,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-footer"
       data-sidebar="footer"
       className={cn(
-        "flex flex-col gap-2 p-2 max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))]",
+        "flex flex-col gap-2 p-2 max-md:pb-[var(--safe-bottom-snug)]",
         className,
       )}
       {...props}
@@ -552,7 +552,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden last:max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))]",
+        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden [&:not(:has(~[data-slot=sidebar-footer]))]:max-md:pb-[var(--safe-bottom-snug)]",
         className,
       )}
       {...props}

@@ -196,7 +196,7 @@ export function ConsentHandoffPage({
     if (words) document.title = words.heading;
   }, [words]);
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-4 text-foreground sm:p-6">
+    <main className="grid min-h-(--screen-h) place-items-center bg-background p-4 text-foreground sm:p-6">
       <SurfaceCard className="flex w-full max-w-md flex-col gap-5 p-6 text-card-foreground">
         {handoff && words ? (
           <>

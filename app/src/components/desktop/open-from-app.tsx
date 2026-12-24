@@ -13,7 +13,7 @@ import { DESKTOP_LINK } from "./desktop-return";
 export function OpenFromApp() {
   useDismissBootShell();
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-6 text-foreground">
+    <main className="grid min-h-(--screen-h) place-items-center bg-background p-6 text-foreground">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
         <h1 className="text-xl font-semibold">Open Supabots from its app</h1>
         <p className="text-balance text-sm text-muted-foreground">

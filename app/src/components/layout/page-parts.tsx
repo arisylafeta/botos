@@ -130,7 +130,7 @@ export function PageColumn({
              * inset) with modest breathing room, so the last card scrolls cleanly past it without
              * leaving a tall dead gap on short pages.
              */
-            "liquid-enter mx-auto flex w-full flex-col px-5 pb-[calc(env(safe-area-inset-bottom,0px)*0.45+4.75rem)] max-md:[[data-keyboard-open]_&]:pb-4 md:px-8 md:pb-16",
+            "liquid-enter mx-auto flex w-full flex-col px-5 pb-[calc(var(--safe-bottom-tab-bar)+4.75rem)] max-md:[[data-keyboard-open]_&]:pb-4 md:px-8 md:pb-16",
             "[&>header+*]:mt-7 [&>header+nav]:mt-6 [&>header+nav+*]:mt-7",
             /*
              * Under a bar the heading sits just below it; without one it keeps enough room above

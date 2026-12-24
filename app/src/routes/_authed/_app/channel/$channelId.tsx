@@ -347,7 +347,7 @@ function RouteComponent() {
                   : "Open Artifact Pane"
               }
               aria-pressed={isArtifactPaneOpen}
-              className="inline-flex"
+              className="inline-flex max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
               disabled={agentId === undefined}
               icon={<IconStack2 className="size-4" stroke={1.75} />}
               onClick={() => {

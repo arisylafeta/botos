@@ -286,7 +286,7 @@ function RouteComponent() {
     // a half-faded onboarding.
     <motion.div
       animate={{ opacity: leaving ? 0 : 1 }}
-      className={`min-h-screen w-full ${leaving ? "pointer-events-none" : ""}`}
+      className={`min-h-(--screen-h) w-full ${leaving ? "pointer-events-none" : ""}`}
       initial={false}
       transition={{ duration: reduced ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
     >
