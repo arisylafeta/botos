@@ -9,6 +9,7 @@ import type {
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { goalStatus } from "@/components/channels/prompt-dock/goal-card";
 import { PromptDock } from "@/components/channels/prompt-dock/prompt-dock";
+import { SubagentGroup } from "@/components/channels/prompt-dock/subagent-group";
 import { splitTodo } from "@/components/channels/prompt-dock/todo-panel";
 import { stepDetails } from "@/components/channels/tool-activity";
 import {
@@ -79,7 +80,6 @@ describe("PromptDock (denchclaw-private port)", () => {
         onGoalControl={async (action, args) => {
           calls.push({ action, args });
         }}
-        subagents={[]}
         todos={[]}
       />,
     );
@@ -137,12 +137,7 @@ describe("PromptDock (denchclaw-private port)", () => {
     ];
 
     const view = render(
-      <PromptDock
-        goal={null}
-        onGoalControl={async () => {}}
-        subagents={[]}
-        todos={todos}
-      />,
+      <PromptDock goal={null} onGoalControl={async () => {}} todos={todos} />,
     );
 
     // M12: Todos header button exposes count to screen readers (collapsed by default, click to expand)
@@ -211,16 +206,9 @@ describe("PromptDock (denchclaw-private port)", () => {
       },
     ];
 
-    const view = render(
-      <PromptDock
-        goal={null}
-        onGoalControl={async () => {}}
-        subagents={subagents}
-        todos={[]}
-      />,
-    );
+    const view = render(<SubagentGroup inline items={subagents} />);
 
-    expect(view.getByText("1 subagent working · 1 done")).toBeTruthy();
+    expect(view.getByText("Working with 1 subagent · 1 done")).toBeTruthy();
     expect(view.getByText("3 tools · 1.6k tokens")).toBeTruthy();
 
     const viewOutputBtn = view.getByRole("button", { name: "View output" });
@@ -364,7 +352,6 @@ describe("PromptDock (denchclaw-private port)", () => {
       <PromptDock
         error="Goal title must be at most 240 characters."
         goal={null}
-        subagents={[]}
         todos={[]}
       />,
     );
@@ -476,14 +463,7 @@ describe("PromptDock (denchclaw-private port)", () => {
       },
     ];
 
-    const view = render(
-      <PromptDock
-        goal={null}
-        onGoalControl={async () => {}}
-        subagents={subagents}
-        todos={[]}
-      />,
-    );
+    const view = render(<SubagentGroup items={subagents} />);
 
     const statusEl = view.getByRole("status");
     expect(statusEl.textContent).toBe(
@@ -491,9 +471,38 @@ describe("PromptDock (denchclaw-private port)", () => {
     );
     expect(statusEl.className).toContain("text-destructive");
 
-    // PromptDock uses the `.prompt-dock-glass` surface matching Composer's `.chat-glass`.
-    const dockEl = view.container.querySelector("[data-prompt-dock]");
+    // PromptDock renders QueueList with Steer & Remove actions and uses `.prompt-dock-glass`.
+    const steered: string[] = [];
+    const removed: string[] = [];
+    const dockView = render(
+      <PromptDock
+        busy
+        goal={null}
+        onGoalControl={async () => {}}
+        onRemoveQueue={(id) => removed.push(id)}
+        onSteerQueue={(id) => steered.push(id)}
+        queue={[
+          { id: "q-1", text: "Check mobile layout too", mode: "queued" },
+          { id: "q-2", text: "Focus on tests", mode: "steered" },
+        ]}
+        todos={[]}
+      />,
+    );
+    const dockEl = dockView.container.querySelector("[data-prompt-dock]");
     expect(dockEl?.className).toContain("prompt-dock-glass");
     expect(dockEl?.className).not.toContain("bg-surface/65");
+    expect(dockView.getByText("Queued · next")).toBeTruthy();
+    expect(dockView.getByText("Steer · after this step")).toBeTruthy();
+
+    fireEvent.click(dockView.getByRole("button", { name: "Steer" }));
+    expect(steered).toEqual(["q-1"]);
+
+    const removeButtons = dockView.getAllByRole("button", {
+      name: "Remove queued message",
+    });
+    const firstRemove = removeButtons[0];
+    if (!firstRemove) throw new Error("Expected remove button");
+    fireEvent.click(firstRemove);
+    expect(removed).toEqual(["q-1"]);
   });
 });

@@ -2562,6 +2562,7 @@ const buildAgentFor = async ({
 const chatWorkerId = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const chatStore = createChatStore(database);
 const chatStreamBus = new InMemoryRunHub();
+const activeSteerableAgents = new Map<string, PiAgUiAgent>();
 let activeChatRunnerDeps: ChatRunnerDeps | null = null;
 const goalContinuation = createGoalContinuationService({
   chatStore,
@@ -4112,6 +4113,14 @@ const app = createApp(
           markAttachmentsSent(database, { actorId, threadId }, ids),
         preemptActiveRun: (threadId: string, actorUserId: string) =>
           goalContinuation.preemptAutonomousContinuation(threadId, actorUserId),
+        steerActiveRun: (
+          threadId: string,
+          actorUserId: string,
+          message: string,
+        ) =>
+          activeSteerableAgents
+            .get(`${actorUserId}:${threadId}`)
+            ?.steer(message) ?? false,
         runner: (() => {
           const chatRunnerDeps: ChatRunnerDeps = {
             store: chatStore,
@@ -4240,6 +4249,10 @@ const app = createApp(
               const agUiMessages = toAgUiMessages(messages);
               agent.threadId = ctx.threadId;
               agent.setMessages?.(agUiMessages);
+              const steerKey = `${actor.id}:${ctx.threadId}`;
+              if (agent instanceof PiAgUiAgent) {
+                activeSteerableAgents.set(steerKey, agent);
+              }
               const events = {
                 async *[Symbol.asyncIterator]() {
                   const queue: Array<
@@ -4307,6 +4320,9 @@ const app = createApp(
                     }
                   } finally {
                     signal.removeEventListener("abort", onAbort);
+                    if (activeSteerableAgents.get(steerKey) === agent) {
+                      activeSteerableAgents.delete(steerKey);
+                    }
                   }
                 },
               };

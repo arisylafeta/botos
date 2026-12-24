@@ -102,6 +102,15 @@ export type ChatRouteDeps = {
     threadId: string,
     actorUserId: string,
   ) => Promise<boolean>;
+  /**
+   * Optional live-steer hook invoked by `POST /api/chat/:threadId/steer` to inject a
+   * user message into an active `PiAgUiAgent` run right after its current tool step.
+   */
+  steerActiveRun?: (
+    threadId: string,
+    actorUserId: string,
+    message: string,
+  ) => Promise<boolean> | boolean;
 };
 
 type PostChatBody = {
@@ -872,6 +881,51 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       status: updated?.status ?? activeRun.status,
     });
   });
+
+  // Inject a live steering message into the active Pi run right after its current tool step.
+  app.post(
+    "/:threadId/steer",
+    bodyLimit({
+      maxSize: ERROR_REPORT_MAX_BYTES,
+      onError: (context) =>
+        context.json({ error: "Steer payload too large." }, 413),
+    }),
+    async (context) => {
+      context.header("Cache-Control", "no-store");
+      const threadId = context.req.param("threadId");
+      const access = await deps.store.resolveThreadAccess(
+        context.var.actor.id,
+        threadId,
+      );
+      if (!access) {
+        return context.json({ error: "Thread not found." }, 404);
+      }
+
+      const rawBody: unknown = await context.req.json().catch(() => null);
+      const message =
+        rawBody &&
+        typeof rawBody === "object" &&
+        !Array.isArray(rawBody) &&
+        typeof (rawBody as { message?: unknown }).message === "string"
+          ? (rawBody as { message: string }).message.trim()
+          : "";
+      if (!message) {
+        return context.json({ error: "Steer message is required." }, 400);
+      }
+
+      const steered =
+        (await deps.steerActiveRun?.(
+          threadId,
+          context.var.actor.id,
+          message,
+        )) === true;
+      if (!steered) {
+        return context.json({ error: "No active steerable run." }, 409);
+      }
+
+      return context.json({ steered: true });
+    },
+  );
 
   // Record a user-flagged run error for future analytics with server-side classification & redaction.
   app.post(

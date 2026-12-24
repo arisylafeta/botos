@@ -1449,4 +1449,95 @@ describe("per-user goal judge identity & artifact browser redirect", () => {
     });
     expect(wildcardRes.status).toBe(200);
   });
+
+  test("POST /api/chat/:threadId/steer injects live steer message on active Pi run and returns 409 when idle", async () => {
+    const streamBus = new InMemoryRunHub();
+    const steeredMessages: Array<{
+      threadId: string;
+      actorUserId: string;
+      message: string;
+    }> = [];
+    let isSteerable = true;
+
+    const fakeStore = {
+      resolveThreadAccess: async () => ({
+        channelId: "chan-1",
+        threadId: "thread-steer-1",
+        agentIds: ["bot-1"],
+      }),
+    } as unknown as ChatStore;
+
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/chat",
+      createChatRoutes({
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "u@example.com",
+            name: "User",
+            roles: ["member"],
+          });
+          await next();
+        },
+        store: fakeStore,
+        streamBus,
+        workerId: "w-1",
+        runner: {
+          store: fakeStore,
+          streamBus,
+          resolveExecution: async () => ({
+            kind: "chunks" as const,
+            stream: (async function* () {})(),
+          }),
+        },
+        steerActiveRun: (threadId, actorUserId, message) => {
+          if (!isSteerable) return false;
+          steeredMessages.push({ threadId, actorUserId, message });
+          return true;
+        },
+      }),
+    );
+
+    // Missing CSRF header -> 403
+    const noCsrf = await app.request("/api/chat/thread-steer-1/steer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Focus on tests" }),
+    });
+    expect(noCsrf.status).toBe(403);
+
+    // Empty message -> 400
+    const emptyRes = await app.request("/api/chat/thread-steer-1/steer", {
+      method: "POST",
+      headers: CSRF_HEADERS,
+      body: JSON.stringify({ message: "   " }),
+    });
+    expect(emptyRes.status).toBe(400);
+
+    // Active steerable run -> 200 { steered: true }
+    const okRes = await app.request("/api/chat/thread-steer-1/steer", {
+      method: "POST",
+      headers: CSRF_HEADERS,
+      body: JSON.stringify({ message: "Skip docs, fix tests first" }),
+    });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ steered: true });
+    expect(steeredMessages).toEqual([
+      {
+        threadId: "thread-steer-1",
+        actorUserId: "user-1",
+        message: "Skip docs, fix tests first",
+      },
+    ]);
+
+    // Idle thread -> 409
+    isSteerable = false;
+    const idleRes = await app.request("/api/chat/thread-steer-1/steer", {
+      method: "POST",
+      headers: CSRF_HEADERS,
+      body: JSON.stringify({ message: "Too late" }),
+    });
+    expect(idleRes.status).toBe(409);
+  });
 });

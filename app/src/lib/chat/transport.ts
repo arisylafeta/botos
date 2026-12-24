@@ -25,6 +25,10 @@ export function chatStopPath(threadId: string): string {
   return `/api/chat/${encodeURIComponent(threadId)}/stop`;
 }
 
+export function chatSteerPath(threadId: string): string {
+  return `/api/chat/${encodeURIComponent(threadId)}/steer`;
+}
+
 export function chatErrorReportPath(threadId: string): string {
   return `/api/chat/${encodeURIComponent(threadId)}/error-report`;
 }
@@ -211,6 +215,35 @@ export async function stopChatRun(
     runId?: string;
     status?: string;
   };
+}
+
+/** Inject a live steering message into the active Pi run (`POST /api/chat/:threadId/steer`). */
+export async function steerChatRun(
+  threadId: string,
+  message: string,
+): Promise<{ steered: boolean }> {
+  const response = await tryClient(chatSteerPath(threadId), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+    },
+    body: JSON.stringify({ message }),
+  });
+  if (response.status === 409) {
+    return { steered: false };
+  }
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    throw new Error(
+      typeof payload?.error === "string"
+        ? payload.error
+        : "Couldn't steer this reply.",
+    );
+  }
+  return (await response.json()) as { steered: boolean };
 }
 
 /** Submit a human-wait / decision tool output via one-shot CAS (`POST /api/chat/:threadId`). */

@@ -988,6 +988,8 @@ export async function buildAgents(
       let activeTurnAgent: PiAgUiAgent | null = null;
       let abortRequested = false;
       const originalRun = runtimeAgent.run.bind(runtimeAgent);
+      runtimeAgent.steer = (text: string) =>
+        activeTurnAgent ? activeTurnAgent.steer(text) : false;
       runtimeAgent.abortRun = () => {
         abortRequested = true;
         activeTurnAgent?.abortRun();

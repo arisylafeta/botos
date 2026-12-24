@@ -1,49 +1,42 @@
-import type {
-  GoalSnapshot,
-  SubagentDockItem,
-  TodoItem,
-} from "@openbot/shared/bot-dock";
-import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
+import type { GoalSnapshot, TodoItem } from "@openbot/shared/bot-dock";
 import { GoalCard, type GoalControl } from "./goal-card";
-import { SubagentGroup } from "./subagent-group";
+import { type QueuedMessageItem, QueueList } from "./queue-list";
 import { TodoPanel } from "./todo-panel";
 import "./prompt-dock.css";
 
 export interface PromptDockProps {
   goal: GoalSnapshot | null;
   todos: readonly TodoItem[];
-  subagents: readonly SubagentDockItem[];
+  queue?: readonly QueuedMessageItem[];
   busy?: boolean;
   onGoalControl?: GoalControl;
+  onSteerQueue?: (id: string) => void | Promise<void>;
+  onRemoveQueue?: (id: string) => void;
   readOnly?: boolean;
-  botId?: string;
-  botSeed?: string;
-  botAvatarDesign?: BotAvatarDesign | null;
   error?: string | null;
 }
 
 /**
- * Everything the Bot is working toward or running on the side docks flat directly above
- * the composer instead of scrolling away in the transcript: Goal, Tasks, and Subagents.
+ * Everything the Bot is working toward or has queued docks flat directly above
+ * the composer instead of scrolling away in the transcript: Goal, Todos, and Queue/Steer.
  */
 export function PromptDock({
   goal,
   todos,
-  subagents,
+  queue = [],
   busy = false,
   onGoalControl,
+  onSteerQueue,
+  onRemoveQueue,
   readOnly = false,
-  botId,
-  botSeed,
-  botAvatarDesign,
   error,
 }: PromptDockProps) {
   const showGoal = Boolean(goal && onGoalControl);
   const hasTodos = todos.length > 0;
-  const hasSubagents = subagents.length > 0;
+  const hasQueue = queue.length > 0;
   const hasError = Boolean(error);
 
-  if (!showGoal && !hasTodos && !hasSubagents && !hasError) return null;
+  if (!showGoal && !hasTodos && !hasQueue && !hasError) return null;
 
   return (
     <div
@@ -64,12 +57,12 @@ export function PromptDock({
         />
       ) : null}
       {hasTodos ? <TodoPanel items={todos} /> : null}
-      {hasSubagents ? (
-        <SubagentGroup
-          botAvatarDesign={botAvatarDesign}
-          botId={botId}
-          botSeed={botSeed}
-          items={subagents}
+      {hasQueue ? (
+        <QueueList
+          busy={busy}
+          items={queue}
+          onRemove={readOnly ? undefined : onRemoveQueue}
+          onSteer={readOnly ? undefined : onSteerQueue}
         />
       ) : null}
     </div>

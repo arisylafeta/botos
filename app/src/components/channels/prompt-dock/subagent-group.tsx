@@ -189,14 +189,17 @@ export interface SubagentGroupProps {
   botId?: string;
   botSeed?: string;
   botAvatarDesign?: BotAvatarDesign | null;
+  /** Render as a compact muted inline disclosure in the active chat trace instead of inside PromptDock. */
+  inline?: boolean;
 }
 
-/** All subagents behind one line: "2 subagents running · 1 done". Open it for one accordion per subagent. */
+/** All subagents behind one line: "Working with 2 subagents" (inline) or "2 subagents working · 1 done". */
 export function SubagentGroup({
   items,
   botId,
   botSeed,
   botAvatarDesign,
+  inline = false,
 }: SubagentGroupProps) {
   if (!items.length) return null;
 
@@ -221,7 +224,9 @@ export function SubagentGroup({
       failed > 0 ? `${failed} failed` : "",
       interrupted > 0 ? `${interrupted} interrupted` : "",
     ].filter(Boolean);
-    label = `${plural(running)} working${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`;
+    label = inline
+      ? `Working with ${plural(running)}${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`
+      : `${plural(running)} working${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`;
   } else if (!hasProblems) {
     label = `${plural(items.length)} done`;
   } else if (completed === 0 && interrupted === 0) {
@@ -238,7 +243,10 @@ export function SubagentGroup({
   }
 
   return (
-    <details aria-label="Subagents" className="group/agents px-3 py-1">
+    <details
+      aria-label="Subagents"
+      className={cn("group/agents", inline ? "px-2 pb-1.5" : "px-3 py-1")}
+    >
       <summary className="relative flex min-h-4 cursor-pointer list-none items-center gap-1.5 text-[11.5px] leading-4 max-md:after:absolute max-md:after:-inset-y-2 max-md:after:inset-x-0 max-md:after:content-[''] [&::-webkit-details-marker]:hidden">
         <IconChevronRight
           aria-hidden="true"
@@ -258,9 +266,11 @@ export function SubagentGroup({
             "font-medium",
             hasProblems
               ? "text-destructive"
-              : running
-                ? "text-foreground"
-                : "text-muted-foreground",
+              : inline
+                ? "text-muted-foreground"
+                : running
+                  ? "text-foreground"
+                  : "text-muted-foreground",
           )}
           role="status"
         >
