@@ -1,0 +1,250 @@
+import { randomUUID } from "node:crypto";
+import type { ActionCard } from "@openbot/shared/action-card";
+import { sanitizeRunError } from "@openbot/shared/run-error";
+import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import {
+  ApprovalAlreadyAnsweredError,
+  type ApprovalDecision,
+  ApprovalNotFoundError,
+  type ApprovalRecord,
+  ApprovalRefusedError,
+} from "../approvals/types";
+import { PERSON_INITIATOR } from "../audit";
+import type { ActionCardEventHub } from "./events";
+import type {
+  ActionCardResolveHook,
+  ActionCardSteerDispatcher,
+} from "./routes";
+import {
+  ActionCardConflictError,
+  ActionCardNotFoundError,
+  ActionCardRefusedError,
+  type ActionCardStore,
+} from "./store";
+
+export type ApprovalBridge = {
+  get(ownerUserId: string, approvalId: string): Promise<ApprovalRecord | null>;
+  decide(
+    ownerUserId: string,
+    approvalId: string,
+    decision: ApprovalDecision,
+  ): Promise<ApprovalRecord>;
+};
+
+export type ActionCardWiringDeps = {
+  store: ActionCardStore;
+  events: ActionCardEventHub;
+  approvals: ApprovalBridge;
+  /** Resolve the threadId to steer on for an owner + card. */
+  resolveSteerThread: (
+    ownerUserId: string,
+    card: ActionCard,
+  ) => Promise<string>;
+  /** Executes a headless turn with `update_action_card` tool access and live `onText` streaming. */
+  runSteerTurn: (
+    input: Parameters<TurnRunner>[0],
+    card: ActionCard,
+  ) => Promise<{ replyText: string }>;
+  generateId?: () => string;
+  logError?: (event: {
+    type: "action-card-approval-sync-failed";
+    approvalId: string;
+    error: string;
+  }) => void;
+};
+
+function outcomeFromApprovalStatus(
+  status: ApprovalRecord["status"],
+): "approved" | "rejected" | null {
+  if (status === "approved" || status === "consumed" || status === "completed")
+    return "approved";
+  if (status === "denied") return "rejected";
+  return null;
+}
+
+export function createActionCardWiring(deps: ActionCardWiringDeps) {
+  const generateId = deps.generateId ?? randomUUID;
+  const logError =
+    deps.logError ??
+    ((event) => {
+      console.error(JSON.stringify(event));
+    });
+
+  async function reconcileCardFromApproval(
+    ownerUserId: string,
+    card: ActionCard,
+    approval: ApprovalRecord | null,
+  ): Promise<ActionCard | null> {
+    if (!approval) return null;
+    const outcome = outcomeFromApprovalStatus(approval.status);
+    if (!outcome) return null;
+    if (card.status === "done" && card.resolution?.outcome === outcome) {
+      return card;
+    }
+    return deps.store.resolveCard(ownerUserId, card.id, { outcome });
+  }
+
+  const onResolve: ActionCardResolveHook = async ({
+    ownerUserId,
+    card,
+    resolution,
+  }) => {
+    if (card.sourceKind !== "approval") return;
+
+    if (resolution.outcome === "undo") {
+      throw new ActionCardConflictError(
+        "Approval decisions cannot be undone from the Action Board.",
+      );
+    }
+
+    const approvalId = card.sourceRef;
+    if (!approvalId) return;
+
+    const currentApproval = await deps.approvals.get(ownerUserId, approvalId);
+    if (!currentApproval) {
+      throw new ActionCardNotFoundError(card.id);
+    }
+
+    const alreadySettled = await reconcileCardFromApproval(
+      ownerUserId,
+      card,
+      currentApproval,
+    );
+    if (alreadySettled) {
+      return { card: alreadySettled };
+    }
+
+    const isHandOff = currentApproval.action.policy?.behaviour === "hand_off";
+    const decision: ApprovalDecision =
+      resolution.outcome === "approved"
+        ? isHandOff
+          ? "handled"
+          : "allow_once"
+        : "deny";
+
+    try {
+      await deps.approvals.decide(ownerUserId, approvalId, decision);
+    } catch (error) {
+      if (error instanceof ApprovalNotFoundError) {
+        throw new ActionCardNotFoundError(card.id);
+      }
+      if (
+        error instanceof ApprovalAlreadyAnsweredError ||
+        error instanceof ApprovalRefusedError
+      ) {
+        const latest = await deps.approvals
+          .get(ownerUserId, approvalId)
+          .catch(() => null);
+        const reconciled = await reconcileCardFromApproval(
+          ownerUserId,
+          card,
+          latest,
+        );
+        if (reconciled) {
+          return { card: reconciled };
+        }
+        if (error instanceof ApprovalAlreadyAnsweredError) {
+          throw new ActionCardConflictError(sanitizeRunError(error.message));
+        }
+        throw new ActionCardRefusedError(sanitizeRunError(error.message));
+      }
+      throw error;
+    }
+  };
+
+  const dispatchSteer: ActionCardSteerDispatcher = async ({
+    ownerUserId,
+    card,
+    prompt,
+    emitDelta,
+  }) => {
+    const threadId = await deps.resolveSteerThread(ownerUserId, card);
+    const steerInstruction = [
+      `Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
+      `Current summary: ${card.summary}`,
+      `Owner instruction: ${prompt}`,
+      "Respond concisely in 1-2 short lines and call `update_action_card` with cardId if the card should be updated in place.",
+    ].join("\n");
+
+    let emittedLength = 0;
+    const { replyText } = await deps.runSteerTurn(
+      {
+        ownerUserId,
+        routineId: `action-card:${card.id}`,
+        agentId: card.botId,
+        threadId,
+        instruction: steerInstruction,
+        initiator: PERSON_INITIATOR,
+        userMessage: {
+          id: generateId(),
+          role: "user",
+          content: steerInstruction,
+        },
+        telemetry: {
+          trigger: "human",
+          surface: "web",
+        },
+        onText: (cumulativeText) => {
+          if (cumulativeText.length > emittedLength) {
+            emitDelta(cumulativeText.slice(emittedLength));
+            emittedLength = cumulativeText.length;
+          }
+        },
+      },
+      card,
+    );
+
+    if (replyText && replyText.length > emittedLength) {
+      emitDelta(replyText.slice(emittedLength));
+    }
+    return { text: replyText };
+  };
+
+  /**
+   * Non-blocking sync called when an approval is decided or withdrawn outside `/board`
+   * so its Action Card immediately transitions to `done` and broadcasts `card.resolved`.
+   */
+  const syncApprovalSettled = (input: {
+    ownerUserId: string;
+    approvalId: string;
+    status: ApprovalRecord["status"];
+  }): void => {
+    const outcome = outcomeFromApprovalStatus(input.status);
+    if (!outcome) return;
+
+    void (async () => {
+      const card = await deps.store.findBySource(
+        input.ownerUserId,
+        "approval",
+        input.approvalId,
+      );
+      if (!card) return;
+      if (card.status === "done" && card.resolution?.outcome === outcome) {
+        return;
+      }
+      const resolved = await deps.store.resolveCard(
+        input.ownerUserId,
+        card.id,
+        { outcome },
+      );
+      deps.events.publish(input.ownerUserId, {
+        type: "card.resolved",
+        card: resolved,
+      });
+    })().catch((error: unknown) => {
+      logError({
+        type: "action-card-approval-sync-failed",
+        approvalId: input.approvalId,
+        error: sanitizeRunError(
+          error instanceof Error ? error.message : String(error),
+        ),
+      });
+    });
+  };
+
+  return {
+    onResolve,
+    dispatchSteer,
+    syncApprovalSettled,
+  };
+}

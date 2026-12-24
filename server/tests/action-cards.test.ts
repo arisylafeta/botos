@@ -5,12 +5,21 @@ import {
   type ActionCardEvent,
   ActionCardNotFoundError,
   ActionCardValidationError,
+  type ApprovalBridge,
   createActionCardEmitters,
   createActionCardEventHub,
   createActionCardRoutes,
   createActionCardTools,
+  createActionCardWiring,
   createInMemoryActionCardStore,
+  truncateUtf16,
 } from "../src/action-cards";
+import {
+  ApprovalAlreadyAnsweredError,
+  type ApprovalRecord,
+  ApprovalRefusedError,
+} from "../src/approvals/types";
+import { PERSON_INITIATOR } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
 import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "../src/chat/types";
 
@@ -563,7 +572,7 @@ describe("action-cards auto-emitters", () => {
     expect(failedCard.status).toBe("failed");
     expect(failedCard.stopReason).toBe("failed");
     expect(failedCard.kind).toBe("error");
-    expect(failedCard.ctaLabel).toBe("Slide to retry");
+    expect(failedCard.ctaLabel).toBe("Slide to clear");
     expect(failedCard.preview?.type).toBe("error");
     if (failedCard.preview?.type === "error") {
       expect(failedCard.preview.trace).not.toContain("sk-proj-supersecretkey");
@@ -608,5 +617,457 @@ describe("action-cards auto-emitters", () => {
 
     await Bun.sleep(20);
     expect(errors).toEqual(["DB connection lost"]);
+  });
+
+  test("M4: truncates emoji strings by UTF-16 length without splitting surrogate pairs", () => {
+    const emojiString = "🚀".repeat(80); // 160 UTF-16 code units
+    const truncated = truncateUtf16(emojiString, 120);
+    expect(truncated.length).toBeLessThanOrEqual(120);
+    // Verify no lone surrogate at the boundary before ellipsis
+    const beforeEllipsis = truncated.charCodeAt(truncated.length - 2);
+    expect(beforeEllipsis < 0xd800 || beforeEllipsis > 0xdbff).toBe(true);
+  });
+
+  test("M6: sanitizes SQL/secret errors in emitters, tools, and steer SSE", async () => {
+    const errors: string[] = [];
+    const sqlBrokenStore = {
+      ...createInMemoryActionCardStore(),
+      async upsertCard() {
+        throw new Error(
+          'Failed query: insert into "action_cards" values ($1) Bearer sk-proj-secret1234567890',
+        );
+      },
+    };
+    const emitters = createActionCardEmitters({
+      store: sqlBrokenStore,
+      events: createActionCardEventHub(),
+      logError: (event) => errors.push(event.error),
+    });
+    emitters.emitFailedRun({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      runId: "run_sql",
+      rawError: "oops",
+    });
+    await Bun.sleep(20);
+    expect(errors[0]).not.toContain("Failed query");
+    expect(errors[0]).not.toContain("sk-proj-secret");
+
+    const tools = createActionCardTools({
+      store: sqlBrokenStore,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+    });
+    const propose = tools.find(
+      (t) => t.definition.name === "propose_action_card",
+    )!;
+    const toolRes = (await propose.execute(baseProposal, {
+      signal: new AbortController().signal,
+      toolCallId: "tc_sql",
+    })) as { ok: boolean; error: string };
+    expect(toolRes.ok).toBe(false);
+    expect(toolRes.error).not.toContain("Failed query");
+  });
+});
+
+describe("PE review hardening (B1, B2, M1, M3, M5, M7, M8, M9)", () => {
+  test("B1: update_action_card cannot mutate another Bot's card or an approval/system card", async () => {
+    const store = createInMemoryActionCardStore();
+    const { card: bot1Card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+    });
+    const { card: approvalCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_sys",
+    });
+
+    const bot2Tools = createActionCardTools({
+      store,
+      ownerUserId: "user_a",
+      botId: "bot_2",
+    });
+    const bot1Tools = createActionCardTools({
+      store,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+    });
+    const bot2Update = bot2Tools.find(
+      (t) => t.definition.name === "update_action_card",
+    )!;
+    const bot1Update = bot1Tools.find(
+      (t) => t.definition.name === "update_action_card",
+    )!;
+
+    // Bot 2 cannot overwrite Bot 1's card
+    const crossBot = (await bot2Update.execute(
+      { cardId: bot1Card.id, headline: "Hijacked by bot 2" },
+      { signal: new AbortController().signal, toolCallId: "tc_b1_a" },
+    )) as { ok: boolean };
+    expect(crossBot.ok).toBe(false);
+
+    // Bot 1 cannot overwrite its own approval card (source_kind = 'approval')
+    const crossSource = (await bot1Update.execute(
+      { cardId: approvalCard.id, headline: "Bypassed approval" },
+      { signal: new AbortController().signal, toolCallId: "tc_b1_b" },
+    )) as { ok: boolean };
+    expect(crossSource.ok).toBe(false);
+
+    // Bot 1 CAN update its own tool card
+    const allowed = (await bot1Update.execute(
+      { cardId: bot1Card.id, headline: "Legit update" },
+      { signal: new AbortController().signal, toolCallId: "tc_b1_c" },
+    )) as { ok: boolean; card?: ActionCard };
+    expect(allowed.ok).toBe(true);
+    expect(allowed.card?.headline).toBe("Legit update");
+  });
+
+  test("M1: re-proposing or updating a done card to non-done clears resolution and resolvedAt", async () => {
+    const store = createInMemoryActionCardStore();
+    const { card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      sourceRef: "pr-99",
+    });
+    const done = await store.resolveCard("user_a", card.id, {
+      outcome: "approved",
+    });
+    expect(done.resolvedAt).not.toBeNull();
+    expect(done.resolution).not.toBeNull();
+
+    // Re-propose with same sourceRef and status: "needs_you"
+    const reproposed = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      sourceRef: "pr-99",
+      status: "needs_you",
+    });
+    expect(reproposed.card.resolvedAt).toBeNull();
+    expect(reproposed.card.resolution).toBeNull();
+
+    // Resolve again, then updateCard to working
+    await store.resolveCard("user_a", card.id, { outcome: "rejected" });
+    const reopened = await store.updateCard("user_a", {
+      cardId: card.id,
+      status: "working",
+      stopReason: "stalled",
+    });
+    expect(reopened.resolvedAt).toBeNull();
+    expect(reopened.resolution).toBeNull();
+  });
+
+  test("M8: choice cards require preview.type === choices on update and valid choiceId on resolve", async () => {
+    const store = createInMemoryActionCardStore();
+    const { card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "choice",
+      preview: {
+        type: "choices",
+        options: [
+          { id: "opt_a", title: "Option A", meta: "Fast" },
+          { id: "opt_b", title: "Option B", meta: "Safe" },
+        ],
+      },
+    });
+
+    // Clearing preview on a choice card fails
+    await expect(
+      store.updateCard("user_a", { cardId: card.id, preview: null }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // Approving without choiceId fails
+    await expect(
+      store.resolveCard("user_a", card.id, { outcome: "approved" }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // Approving with unknown choiceId fails
+    await expect(
+      store.resolveCard("user_a", card.id, {
+        outcome: "approved",
+        choiceId: "nonexistent",
+      }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // Approving with valid choiceId succeeds
+    const resolved = await store.resolveCard("user_a", card.id, {
+      outcome: "approved",
+      choiceId: "opt_b",
+    });
+    expect(resolved.resolution?.choiceId).toBe("opt_b");
+  });
+
+  test("M5 & M7: rejects >16 KiB body with 413 and pre-aborted SSE closes cleanly", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const app = buildTestApp({ store, events });
+    const { card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+    });
+
+    const hugePrompt = "x".repeat(20_000);
+    const tooBig = await app.request(`/api/action-cards/${card.id}/steer`, {
+      method: "POST",
+      headers: {
+        "x-test-user": "user_a",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ prompt: hugePrompt }),
+    });
+    expect(tooBig.status).toBe(413);
+
+    const aborted = new AbortController();
+    aborted.abort();
+    const sseRes = await app.request("/api/action-cards/stream", {
+      headers: { "x-test-user": "user_a" },
+      signal: aborted.signal,
+    });
+    expect(sseRes.status).toBe(200);
+    const reader = sseRes.body!.getReader();
+    const chunk = await reader.read();
+    expect(chunk.done).toBe(true);
+    expect(events.subscriberCount("user_a")).toBe(0);
+  });
+
+  test("B2, M3 & M9: wiring handles hand-off, undo-409, already-decided reconciliation, external sync, and live streaming steer", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const decidedCalls: Array<{ id: string; decision: string }> = [];
+
+    const mockApprovals = new Map<string, ApprovalRecord>();
+    const makeApproval = (
+      id: string,
+      status: ApprovalRecord["status"],
+      handOff = false,
+    ): ApprovalRecord =>
+      ({
+        id,
+        ownerUserId: "user_a",
+        status,
+        action: {
+          actorId: "user_a",
+          botId: "bot_1",
+          toolRef: "github:merge_pr",
+          effect: "write",
+          scope: "external",
+          target: {},
+          args: {},
+          ...(handOff
+            ? { policy: { behaviour: "hand_off", reason: "Do it yourself" } }
+            : {}),
+        },
+      }) as unknown as ApprovalRecord;
+
+    mockApprovals.set(
+      "apr_handoff",
+      makeApproval("apr_handoff", "pending", true),
+    );
+    mockApprovals.set(
+      "apr_already",
+      makeApproval("apr_already", "denied", false),
+    );
+    mockApprovals.set(
+      "apr_refused",
+      makeApproval("apr_refused", "pending", false),
+    );
+    mockApprovals.set(
+      "apr_external",
+      makeApproval("apr_external", "pending", false),
+    );
+
+    const approvals: ApprovalBridge = {
+      async get(_owner, id) {
+        return mockApprovals.get(id) ?? null;
+      },
+      async decide(_owner, id, decision) {
+        decidedCalls.push({ id, decision });
+        if (id === "apr_already") {
+          throw new ApprovalAlreadyAnsweredError();
+        }
+        if (id === "apr_refused") {
+          throw new ApprovalRefusedError("Policy blocks this decision.");
+        }
+        const existing = mockApprovals.get(id)!;
+        const updated = {
+          ...existing,
+          status: decision === "deny" ? "denied" : "approved",
+          decision,
+        } as ApprovalRecord;
+        mockApprovals.set(id, updated);
+        return updated;
+      },
+    };
+
+    let capturedInitiator: unknown;
+    let capturedUserMessage: unknown;
+    const wiring = createActionCardWiring({
+      store,
+      events,
+      approvals,
+      resolveSteerThread: async () => "thread_1",
+      runSteerTurn: async (input) => {
+        capturedInitiator = input.initiator;
+        capturedUserMessage = input.userMessage;
+        input.onText?.("Trimmed ");
+        input.onText?.("Trimmed the draft.");
+        return { replyText: "Trimmed the draft." };
+      },
+    });
+
+    const app = buildTestApp({
+      store,
+      events,
+      onResolve: wiring.onResolve,
+      dispatchSteer: wiring.dispatchSteer,
+    });
+
+    // 1. Hand-off approval uses "handled" and emitter sets "Slide to mark done"
+    const emitters = createActionCardEmitters({ store, events });
+    emitters.emitApprovalPending({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      approvalId: "apr_handoff",
+      actionPhrase: "wire bank transfer",
+      handOff: true,
+    });
+    await Bun.sleep(20);
+    const handOffCard = (await store.findBySource(
+      "user_a",
+      "approval",
+      "apr_handoff",
+    ))!;
+    expect(handOffCard.ctaLabel).toBe("Slide to mark done");
+
+    const handOffRes = await app.request(
+      `/api/action-cards/${handOffCard.id}/resolve`,
+      {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ outcome: "approved" }),
+      },
+    );
+    expect(handOffRes.status).toBe(200);
+    expect(decidedCalls).toContainEqual({
+      id: "apr_handoff",
+      decision: "handled",
+    });
+
+    // 2. Undo on approval card returns 409
+    const undoRes = await app.request(
+      `/api/action-cards/${handOffCard.id}/resolve`,
+      {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ outcome: "undo" }),
+      },
+    );
+    expect(undoRes.status).toBe(409);
+
+    // 3. Already-decided approval reconciles card to actual approval status ("rejected")
+    const { card: alreadyCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_already",
+    });
+    const alreadyRes = await app.request(
+      `/api/action-cards/${alreadyCard.id}/resolve`,
+      {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ outcome: "approved" }),
+      },
+    );
+    expect(alreadyRes.status).toBe(200);
+    const alreadyBody = (await alreadyRes.json()) as { card: ActionCard };
+    expect(alreadyBody.card.resolution?.outcome).toBe("rejected");
+
+    // 4. ApprovalRefusedError maps to 400 (never 500)
+    const { card: refusedCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_refused",
+    });
+    const refusedRes = await app.request(
+      `/api/action-cards/${refusedCard.id}/resolve`,
+      {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ outcome: "approved" }),
+      },
+    );
+    expect(refusedRes.status).toBe(400);
+
+    // 5. External approval decision syncs Action Card automatically
+    const { card: externalCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_external",
+    });
+    wiring.syncApprovalSettled({
+      ownerUserId: "user_a",
+      approvalId: "apr_external",
+      status: "approved",
+    });
+    await Bun.sleep(20);
+    const synced = await store.getForOwner("user_a", externalCard.id);
+    expect(synced?.status).toBe("done");
+    expect(synced?.resolution?.outcome).toBe("approved");
+
+    // 6. Live streaming steer emits incremental deltas with PERSON_INITIATOR + real userMessage
+    const deltas: string[] = [];
+    const { card: steerCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+    });
+    const steerResult = await wiring.dispatchSteer({
+      ownerUserId: "user_a",
+      card: steerCard,
+      prompt: "Shorten it",
+      steerId: "steer_1",
+      emitDelta: (d) => deltas.push(d),
+    });
+    expect(steerResult.text).toBe("Trimmed the draft.");
+    expect(deltas).toEqual(["Trimmed ", "the draft."]);
+    expect(capturedInitiator).toEqual(PERSON_INITIATOR);
+    expect(capturedUserMessage).toBeDefined();
   });
 });

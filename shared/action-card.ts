@@ -234,107 +234,123 @@ export const ActionCardResolutionSchema = z.object({
 });
 export type ActionCardResolution = z.infer<typeof ActionCardResolutionSchema>;
 
-export const ActionCardSchema = z.object({
-  id: z.string().min(1),
-  botId: z.string().min(1),
-  channelId: z.string().nullable(),
-  sourceKind: ActionCardSourceKindSchema,
-  sourceRef: z
-    .string()
-    .max(ACTION_CARD_LIMITS.sourceRefMax)
-    .nullable()
-    .optional(),
-  ref: z.string().trim().min(1).max(ACTION_CARD_LIMITS.refMax),
-  topic: z.string().trim().min(1).max(ACTION_CARD_LIMITS.topicMax).optional(),
-  stage: ActionCardStageSchema.optional(),
-  status: ActionCardStatusSchema,
-  stopReason: ActionCardStopReasonSchema,
-  kind: ActionCardKindSchema,
-  icons: z
-    .array(ActionCardIconSchema)
-    .max(ACTION_CARD_LIMITS.iconsMax)
-    .optional(),
-  headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
-  summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
-  recommendation: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.recommendationMax)
-    .optional(),
-  verification: ActionCardVerificationSchema.optional(),
-  rows: z.array(ActionCardDataRowSchema).max(ACTION_CARD_LIMITS.rowsMax),
-  preview: ActionCardPreviewSchema.optional(),
-  ctaLabel: z.string().trim().min(1).max(ACTION_CARD_LIMITS.ctaLabelMax),
-  safetyFloor: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.safetyFloorMax)
-    .optional(),
-  recipientLabel: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.recipientLabelMax)
-    .optional(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-  resolvedAt: z.string().nullable().optional(),
-  resolution: ActionCardResolutionSchema.nullable().optional(),
-});
+export const ActionCardSchema = z
+  .object({
+    id: z.string().min(1),
+    botId: z.string().min(1),
+    channelId: z.string().nullable(),
+    sourceKind: ActionCardSourceKindSchema,
+    sourceRef: z
+      .string()
+      .max(ACTION_CARD_LIMITS.sourceRefMax)
+      .nullable()
+      .optional(),
+    ref: z.string().trim().min(1).max(ACTION_CARD_LIMITS.refMax),
+    topic: z.string().trim().min(1).max(ACTION_CARD_LIMITS.topicMax).optional(),
+    stage: ActionCardStageSchema.optional(),
+    status: ActionCardStatusSchema,
+    stopReason: ActionCardStopReasonSchema,
+    kind: ActionCardKindSchema,
+    icons: z
+      .array(ActionCardIconSchema)
+      .max(ACTION_CARD_LIMITS.iconsMax)
+      .optional(),
+    headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
+    summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
+    recommendation: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.recommendationMax)
+      .optional(),
+    verification: ActionCardVerificationSchema.optional(),
+    rows: z.array(ActionCardDataRowSchema).max(ACTION_CARD_LIMITS.rowsMax),
+    preview: ActionCardPreviewSchema.optional(),
+    ctaLabel: z.string().trim().min(1).max(ACTION_CARD_LIMITS.ctaLabelMax),
+    safetyFloor: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.safetyFloorMax)
+      .optional(),
+    recipientLabel: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.recipientLabelMax)
+      .optional(),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+    resolvedAt: z.string().nullable().optional(),
+    resolution: ActionCardResolutionSchema.nullable().optional(),
+  })
+  .refine(
+    (card) => card.kind !== "choice" || card.preview?.type === "choices",
+    {
+      message: 'Choice cards require preview.type === "choices"',
+      path: ["preview"],
+    },
+  );
 export type ActionCard = z.infer<typeof ActionCardSchema>;
 
-export const ProposeActionCardInputSchema = z.object({
-  sourceRef: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.sourceRefMax)
-    .optional(),
-  ref: z.string().trim().min(1).max(ACTION_CARD_LIMITS.refMax).optional(),
-  topic: z.string().trim().min(1).max(ACTION_CARD_LIMITS.topicMax).optional(),
-  stage: ActionCardStageSchema.optional(),
-  status: ActionCardStatusSchema.default("needs_you"),
-  stopReason: ActionCardStopReasonSchema.default("decision"),
-  kind: ActionCardKindSchema,
-  icons: z
-    .array(ActionCardIconSchema)
-    .max(ACTION_CARD_LIMITS.iconsMax)
-    .optional(),
-  headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
-  summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
-  recommendation: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.recommendationMax)
-    .optional(),
-  verification: ActionCardVerificationSchema.optional(),
-  rows: z
-    .array(ActionCardDataRowSchema)
-    .max(ACTION_CARD_LIMITS.rowsMax)
-    .default([]),
-  preview: ActionCardPreviewSchema.optional(),
-  ctaLabel: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.ctaLabelMax)
-    .default("Slide to confirm"),
-  safetyFloor: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.safetyFloorMax)
-    .optional(),
-  recipientLabel: z
-    .string()
-    .trim()
-    .min(1)
-    .max(ACTION_CARD_LIMITS.recipientLabelMax)
-    .optional(),
-});
+export const ProposeActionCardInputSchema = z
+  .object({
+    sourceRef: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.sourceRefMax)
+      .optional(),
+    ref: z.string().trim().min(1).max(ACTION_CARD_LIMITS.refMax).optional(),
+    topic: z.string().trim().min(1).max(ACTION_CARD_LIMITS.topicMax).optional(),
+    stage: ActionCardStageSchema.optional(),
+    status: ActionCardStatusSchema.default("needs_you"),
+    stopReason: ActionCardStopReasonSchema.default("decision"),
+    kind: ActionCardKindSchema,
+    icons: z
+      .array(ActionCardIconSchema)
+      .max(ACTION_CARD_LIMITS.iconsMax)
+      .optional(),
+    headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
+    summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
+    recommendation: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.recommendationMax)
+      .optional(),
+    verification: ActionCardVerificationSchema.optional(),
+    rows: z
+      .array(ActionCardDataRowSchema)
+      .max(ACTION_CARD_LIMITS.rowsMax)
+      .default([]),
+    preview: ActionCardPreviewSchema.optional(),
+    ctaLabel: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.ctaLabelMax)
+      .default("Slide to confirm"),
+    safetyFloor: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.safetyFloorMax)
+      .optional(),
+    recipientLabel: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.recipientLabelMax)
+      .optional(),
+  })
+  .refine(
+    (card) => card.kind !== "choice" || card.preview?.type === "choices",
+    {
+      message: 'Choice cards require preview.type === "choices"',
+      path: ["preview"],
+    },
+  );
 export type ProposeActionCardInput = z.infer<
   typeof ProposeActionCardInputSchema
 >;
