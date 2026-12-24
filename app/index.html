@@ -957,13 +957,14 @@
           padding: 48px 32px 64px;
         }
         #boot-shell .bs-page {
-          padding: 36px 32px 24px;
+          padding: 72px 32px 24px;
+        }
+        html[data-boot-page="bot-profile"] #boot-shell .bs-page,
+        html[data-boot-page="subpage"] #boot-shell .bs-page {
+          padding-top: 24px;
         }
         #boot-shell .bs-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        html[data-boot-sidebar="collapsed"] #boot-shell .bs-page {
-          padding-top: 76px;
         }
         #boot-shell .bs-hero-title {
           height: 28px;

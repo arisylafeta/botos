@@ -1,6 +1,7 @@
 import {
   IconArrowUp,
   IconFileUpload,
+  IconLayoutGrid,
   IconPhoto,
   IconPlayerStopFilled,
   IconPlus,
@@ -17,6 +18,7 @@ import {
   type DragEvent,
   type FormEvent,
   type ReactNode,
+  type TouchEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -27,12 +29,19 @@ import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
 import { ComposerAtmosphere } from "@/components/layout/composer-atmosphere";
 import { GlassIconButton } from "@/components/liquid";
+import { useMobileChatDock } from "@/components/navigation/mobile-tab-bar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   attachmentAddress,
   classifyAttachment,
@@ -76,6 +85,7 @@ import {
   enforceSingleAgent,
   toDraft,
 } from "./draft";
+import { ModelPickerMenuProvider } from "./model-picker";
 import { screenPickedFiles } from "./picked-files";
 import { type RejectedFile, RejectedFiles } from "./rejected-files";
 import { type AgentOption, buildTriggers } from "./triggers";
@@ -445,6 +455,94 @@ export function Composer({
 }: ComposerProps) {
   const [value, setValue] = useState<Segment[]>(
     initialValue ? [{ type: "text", text: initialValue }] : [],
+  );
+  const isMobile = useIsMobile();
+  const mobileDock = useMobileChatDock();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuPicked = useRef(false);
+  const navMorphButtonRef = useRef<HTMLButtonElement>(null);
+  const prevNavExpanded = useRef(false);
+  const grabberTouchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (mobileDock?.navExpanded || !isMobile) {
+      setMobileMenuOpen(false);
+    }
+  }, [mobileDock?.navExpanded, isMobile]);
+
+  useEffect(() => {
+    const expanded = Boolean(mobileDock?.navExpanded);
+    if (prevNavExpanded.current && !expanded) {
+      const keyboardOpen =
+        typeof document !== "undefined" &&
+        document.documentElement.hasAttribute("data-keyboard-open");
+      const activeInEditor =
+        typeof document !== "undefined" &&
+        Boolean(
+          document.activeElement?.closest?.('[data-slot="composer-input"]'),
+        );
+      if (!keyboardOpen && !activeInEditor) {
+        navMorphButtonRef.current?.focus();
+      }
+    }
+    prevNavExpanded.current = expanded;
+  }, [mobileDock?.navExpanded]);
+
+  const handleMobileMenuOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails?: {
+        reason?: string;
+        event?: Event;
+        cancel?: () => void;
+      },
+    ) => {
+      if (!nextOpen) {
+        const target = eventDetails?.event?.target;
+        const el = target instanceof Element ? target : null;
+        const nestedPortal =
+          el?.closest(
+            '[data-slot="combobox-content"], [data-slot="popover-content"]:not([data-mobile-composer-menu])',
+          ) ??
+          document.activeElement?.closest?.(
+            '[data-slot="combobox-content"], [data-slot="popover-content"]:not([data-mobile-composer-menu])',
+          );
+        if (
+          nestedPortal &&
+          (eventDetails?.reason === "outside-press" ||
+            eventDetails?.reason === "focus-out")
+        ) {
+          eventDetails?.cancel?.();
+          return;
+        }
+      }
+      setMobileMenuOpen(nextOpen);
+    },
+    [],
+  );
+
+  const handleMobileModelPicked = useCallback(() => {
+    mobileMenuPicked.current = true;
+    setMobileMenuOpen(false);
+  }, []);
+
+  const handleGrabberTouchStart = useCallback(
+    (event: TouchEvent<HTMLDivElement>) => {
+      grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
+    },
+    [],
+  );
+  const handleGrabberTouchEnd = useCallback(
+    (event: TouchEvent<HTMLDivElement>) => {
+      const startY = grabberTouchStartY.current;
+      grabberTouchStartY.current = null;
+      if (startY === null || !mobileDock?.isComposerRoute) return;
+      const endY = event.changedTouches[0]?.clientY;
+      if (endY !== undefined && endY - startY < -28) {
+        mobileDock.setNavExpanded(true);
+      }
+    },
+    [mobileDock],
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
@@ -1778,6 +1876,200 @@ export function Composer({
   ) : null;
 
   if (compact) {
+    if (isMobile) {
+      return (
+        <div
+          className={cn(
+            "flex flex-col transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+            mobileDock?.navExpanded &&
+              "pointer-events-none scale-[0.94] opacity-0",
+          )}
+          inert={mobileDock?.navExpanded || undefined}
+          ref={containerRef}
+          {...dropZone}
+        >
+          <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
+          {tooManyStagedNotice}
+          <LiveDictationNotice dictation={dictation} />
+          {mobileDock?.isComposerRoute ? (
+            <div
+              aria-hidden="true"
+              className="relative -my-1 touch-none py-1.5 after:absolute after:-inset-x-6 after:-inset-y-2 after:content-[''] [[data-keyboard-open]_&]:hidden"
+              data-slot="composer-nav-grabber"
+              onTouchEnd={handleGrabberTouchEnd}
+              onTouchStart={handleGrabberTouchStart}
+            >
+              <div className="mx-auto mb-1.5 h-[3px] w-7 rounded-full bg-foreground/20" />
+            </div>
+          ) : null}
+          {/* `relative` for the atmosphere's rim accent and curved top PromptDock sleeve. */}
+          <div className="relative">
+            {dock}
+            <form
+              aria-busy={isBusy}
+              className={cn(
+                COMPOSER_SURFACE,
+                "relative z-10 flex flex-col px-2.5 py-1.5",
+                className,
+              )}
+              data-slot="composer"
+              onSubmit={handleFormSubmit}
+            >
+              <DictationSurface
+                canSend={canSendRecording}
+                dictation={dictation}
+              >
+                {filePicker}
+                <AttachmentStrip
+                  files={files}
+                  images={images}
+                  onRemove={discardAttachment}
+                />
+                <div className="flex items-end gap-1.5">
+                  <div className="flex shrink-0 items-center gap-2.5 pb-0.5">
+                    {mobileDock?.isComposerRoute ? (
+                      <GlassIconButton
+                        aria-expanded={mobileDock.navExpanded}
+                        aria-label="Open navigation"
+                        className={cn(
+                          CONTROL_HIT,
+                          "[[data-keyboard-open]_&]:hidden",
+                        )}
+                        data-slot="composer-nav-morph"
+                        icon={
+                          <IconLayoutGrid className="size-4" stroke={1.8} />
+                        }
+                        onClick={() => mobileDock.setNavExpanded(true)}
+                        ref={navMorphButtonRef}
+                        size="sm"
+                      />
+                    ) : null}
+                    {attachmentsEnabled || modelPicker ? (
+                      <Popover
+                        onOpenChange={handleMobileMenuOpenChange}
+                        open={mobileMenuOpen}
+                      >
+                        <PopoverTrigger
+                          disabled={disabled}
+                          render={
+                            <GlassIconButton
+                              aria-label="More options"
+                              className={CONTROL_HIT}
+                              data-slot="composer-attach"
+                              disabled={disabled}
+                              icon={
+                                <IconPlus className="size-4" stroke={1.9} />
+                              }
+                              size="sm"
+                            />
+                          }
+                        />
+                        <PopoverContent
+                          align="start"
+                          className="w-64 gap-0.5 p-1.5"
+                          data-mobile-composer-menu=""
+                          finalFocus={() => {
+                            const picked = mobileMenuPicked.current;
+                            mobileMenuPicked.current = false;
+                            if (picked) {
+                              return (
+                                containerRef.current?.querySelector<HTMLElement>(
+                                  '[data-slot="composer-input"] [role="textbox"]',
+                                ) ?? true
+                              );
+                            }
+                            return true;
+                          }}
+                          side="top"
+                          sideOffset={10}
+                        >
+                          {attachmentsEnabled ? (
+                            <>
+                              <button
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                disabled={disabled}
+                                onClick={() => {
+                                  setMobileMenuOpen(false);
+                                  imageInputRef.current?.click();
+                                }}
+                                type="button"
+                              >
+                                <IconPhoto
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                  stroke={1.75}
+                                />
+                                Add image
+                              </button>
+                              <button
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                disabled={disabled}
+                                onClick={() => {
+                                  setMobileMenuOpen(false);
+                                  fileInputRef.current?.click();
+                                }}
+                                type="button"
+                              >
+                                <IconFileUpload
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                  stroke={1.75}
+                                />
+                                Add file
+                              </button>
+                            </>
+                          ) : null}
+                          {attachmentsEnabled && modelPicker ? (
+                            <div className="my-1 h-px bg-border/60" />
+                          ) : null}
+                          {modelPicker ? (
+                            <ModelPickerMenuProvider
+                              onPicked={handleMobileModelPicked}
+                            >
+                              {modelPicker}
+                            </ModelPickerMenuProvider>
+                          ) : null}
+                        </PopoverContent>
+                      </Popover>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1" data-slot="composer-input">
+                    <PromptArea
+                      aria-label="Message"
+                      className={cn(
+                        "min-h-[36px] w-full border-0 bg-transparent px-1 py-1.5 text-[16px] shadow-none",
+                        editorClassName,
+                      )}
+                      disabled={disabled}
+                      maxHeight={COMPACT_MAX_HEIGHT_PX}
+                      minHeight={36}
+                      onChange={handleChange}
+                      onImagePaste={canAttach ? stagePastedImage : undefined}
+                      onSubmit={submitDraft}
+                      placeholder={placeholder}
+                      ref={promptAreaRef}
+                      triggers={triggers}
+                      value={value}
+                    />
+                  </div>
+                  <div
+                    className="flex shrink-0 items-center gap-1.5 pb-0.5"
+                    data-composer-mic=""
+                  >
+                    <DictationButton
+                      dictation={dictation}
+                      disabled={disabled || voiceCall?.active === true}
+                      onStarted={focusForDictation}
+                    />
+                    {primaryAction}
+                  </div>
+                </div>
+              </DictationSurface>
+            </form>
+            <ComposerAtmosphere />
+          </div>
+        </div>
+      );
+    }
+
     return (
       /*
        * THE WRAPPER EXISTS TO HOLD `containerRef`, AND HOLDING IT IS NOT OPTIONAL. The ref is the
