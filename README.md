@@ -1,16 +1,17 @@
-# BotOS
+# SupaBots
 
-A self-hosted, open-source workspace for running AI agents ("Bots") with your team. It has a Liquid
-glass web UI, a built-in multi-provider agent runtime, and a deploy of two containers: `postgres`
-and `botos`.
+A self-hosted, open-source workspace for running AI agents ("Bots") with your team. It ships a
+modern web UI, an Action Board for multi-agent supervision, a built-in multi-provider Pi agent
+runtime, and a simple deploy of two containers: `postgres` and `supabots`.
 
 Everything it needs builds from this repository. It does not need a CopilotKit Cloud account,
 licence token, or closed image.
 
 ## What you get
 
-- **Liquid glass web app** (`app/`). Chat, Bots, routines, skills, memory, approvals and admin
-  screens, served by the same process as the API.
+- **Web app** (`app/`). Chat, Action Board, Bots, Bot Todos & Goals, routines, skills, connections
+  (Composio, Treg, Monid, custom MCP), shared standing memory, approvals, and admin screens — served
+  by the same process as the API.
 - **One server process** (`server/`, Bun + Hono). It runs the HTTP API (`/api/v2`), auth, the
   embedded thread and WebSocket engine (`server/src/threads/`), database migrations at startup, and
   routine sweeps in-process.
@@ -32,7 +33,7 @@ Requirements: Docker with Compose, and a key or subscription token for one model
 
 ```sh
 git clone https://github.com/arisylafeta/supabots.git
-cd botos
+cd supabots
 cp .env.example .env
 ```
 
@@ -54,7 +55,7 @@ sed -i "s|^KEY_ENCRYPTION_KEY=.*|KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)|"
 Start the stack:
 
 ```sh
-docker compose up -d --build      # builds botos:latest and starts postgres + botos
+docker compose up -d --build      # builds supabots:latest and starts postgres + supabots
 ```
 
 Open <http://localhost:3010>. The API is also on <http://localhost:3001>, and `/health` reports
@@ -63,7 +64,7 @@ readiness.
 `.env.example` turns on `SUPABOTS_SINGLE_USER=true`, so you are signed in as the only
 administrator with no login. Configure Google, Microsoft or Okta sign-in
 ([docs/configuration.md](docs/configuration.md)) and set `SUPABOTS_PUBLIC_URL` before anyone else can
-reach the server. BotOS refuses to start in single-user mode on a public address.
+reach the server. SupaBots refuses to start in single-user mode on a public address.
 
 Optional services are Compose profiles:
 
@@ -95,7 +96,7 @@ The generic names still work: `BOT_PROVIDER`, `BOT_MODEL` and
 ## Building the image
 
 ```sh
-docker build -f server/Dockerfile -t botos:latest .
+docker build -f server/Dockerfile -t supabots:latest .
 ```
 
 The image contains the built web app, the Bun server, the embedded thread engine and the
@@ -123,8 +124,8 @@ bun test
 ## Repository layout
 
 ```text
-app/             Web app (React, Vite, Liquid glass UI)
-server/          API, auth, runtime, threads, routines: the botos process
+app/             Web app (React, Vite)
+server/          API, auth, runtime, threads, routines: the supabots process
   src/v2/          /api/v2 routes (contract: api/openapi.yaml)
   src/runtime/     Pi multi-provider runtime → AG-UI
   src/threads/     Embedded thread / WebSocket engine
@@ -151,7 +152,7 @@ changes from upstream still merge cleanly.
 
 MIT. See [LICENSE](LICENSE).
 
-BotOS is a fork of [OpenBot](https://github.com/CopilotKit/OpenBot) by
+SupaBots is a fork of [OpenBot](https://github.com/CopilotKit/OpenBot) by
 [CopilotKit](https://github.com/CopilotKit), and it is built on
 [AG-UI](https://github.com/ag-ui-protocol/ag-ui) and
 [Pi](https://github.com/badlogic/pi-mono). The original copyright notice is kept in `LICENSE`.

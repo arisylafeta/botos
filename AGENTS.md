@@ -1,9 +1,9 @@
-# BotOS Agent & Contributor Rules
+# SupaBots Agent & Contributor Rules
 
 Read this before modifying code, proposing architecture, or running experiments in this repository.
 
 ## 1. Required Reading (In Order)
-1. **[docs/MISSION.md](docs/MISSION.md)** — Why BotOS exists, the HAI (Human-Agent Interaction) thesis, the flagship Voice-Facilitated Design Sprint ("The Sketchbook"), and product principles.
+1. **[docs/MISSION.md](docs/MISSION.md)** — Why SupaBots exists, the HAI (Human-Agent Interaction) thesis, the flagship Voice-Facilitated Design Sprint ("The Sketchbook"), and product principles.
 2. **[docs/plans/design-sprint-primitives.md](docs/plans/design-sprint-primitives.md)** — The core Sketchbook & Design Sprint primitives (Together Alone swarm, Art Museum, Heat Map, Voice Facilitator, Human Decider).
 3. **[docs/ROADMAP.md](docs/ROADMAP.md)** — Current phase, weekend/weekly deadlines, "good enough" test scenarios, and launch demos.
 4. **[docs/DISCOVERY-TAKEAWAYS.md](docs/DISCOVERY-TAKEAWAYS.md)** — Product discovery guardrails, 6-state awkward-state map, and anti-patterns.

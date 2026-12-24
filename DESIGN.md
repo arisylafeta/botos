@@ -1,7 +1,7 @@
-# Design Contract: BotOS
+# Design Contract: SupaBots
 
 ## Product and feel
-BotOS is a self-hosted, multi-agent workspace for builders and power users. The mood is **calm, tactile, restrained, and crisp**, closer to **Grok Bot**'s quiet high-contrast dark workspace elevated with subtle Apple Liquid Glass chrome on floating controls. Avatars and conversation content carry the screen; chrome stays quiet.
+SupaBots is a self-hosted, multi-agent workspace for builders and power users. The mood is **calm, tactile, restrained, and crisp**, closer to **Grok Bot**'s quiet high-contrast dark workspace elevated with subtle Apple Liquid Glass chrome on floating controls. Avatars and conversation content carry the screen; chrome stays quiet.
 
 ## Surfaces
 - **Web workspace (`app/`):** Tokens in [app/src/theme.css](app/src/theme.css) and [app/src/liquid.css](app/src/liquid.css); conversation surfaces in [app/src/components/channels/chat-liquid.css](app/src/components/channels/chat-liquid.css).

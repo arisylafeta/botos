@@ -1,7 +1,7 @@
 {
   "name": "botos",
   "version": "0.1.0",
-  "description": "BotOS CLI — deploy and manage your self-hosted multi-agent workspace anywhere",
+  "description": "SupaBots CLI — deploy and manage your self-hosted multi-agent workspace anywhere",
   "license": "MIT",
   "type": "module",
   "private": false,
