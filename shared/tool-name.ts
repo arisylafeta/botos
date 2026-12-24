@@ -855,6 +855,10 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Generating an image",
     done: "Generated an image",
   },
+  start_bot_goal: {
+    running: "Starting a goal",
+    done: "Started a goal",
+  },
 };
 
 /** One of OpenBot's own tools in words, or null for any other name. */

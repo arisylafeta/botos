@@ -395,6 +395,7 @@ import {
   routingModelFor,
 } from "./routing/model";
 import { createTodoListTool } from "./runtime";
+import { createStartBotGoalTool } from "./runtime/goal-tool";
 import { PiAgUiAgent } from "./runtime/pi-agent";
 import type { PiProviderId } from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
@@ -2702,6 +2703,15 @@ const actorAgentResolver = createActorAgentResolver({
       userId: actorId,
       botId,
     }),
+  goalToolForActor: (actorId) => (botId) =>
+    createStartBotGoalTool({
+      store: botGoalsStore,
+      orgId: DEFAULT_ORGANIZATION_ID,
+      userId: actorId,
+      botId,
+      onGoalUpdated: (userId, targetBotId, goal) =>
+        goalContinuation.publishGoalUpdated(userId, targetBotId, goal),
+    }),
   asksEveryStepForActor: (actorId) => async (input) =>
     (await approvalService.store.asksEveryChange?.(actorId, input.threadId)) ===
     true,
@@ -4079,6 +4089,7 @@ const app = createApp(
               const [agent, profile, componentTools] = await Promise.all([
                 actorAgentResolver.resolveAgentForActor(actor, ctx.agentId, {
                   initiator: ctx.initiator,
+                  ...(ctx.groupId ? { groupId: ctx.groupId } : {}),
                   ...(ctx.handoffDepth !== undefined
                     ? { depth: ctx.handoffDepth }
                     : {}),

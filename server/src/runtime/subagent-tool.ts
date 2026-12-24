@@ -164,6 +164,7 @@ const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>(
     "propose_action_card",
     "update_action_card",
     "schedule_follow_up",
+    "start_bot_goal",
     "save_observed_memory",
     "save_memory",
     "delete_memory",

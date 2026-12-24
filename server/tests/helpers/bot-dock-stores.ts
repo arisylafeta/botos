@@ -80,7 +80,13 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
         last_verdict: null,
         last_reason: "",
         paused_reason: null,
-        contract: emptyContract(input.goal.contract),
+        contract: emptyContract({
+          outcome: input.goal.outcome,
+          verification: input.goal.verification,
+          constraints: input.goal.constraints,
+          boundaries: input.goal.boundaries,
+          stop_when: input.goal.stopWhen,
+        }),
         subgoals: (input.goal.subgoals ?? [])
           .map((s) =>
             redactSecrets(s.trim()).slice(0, BOT_DOCK_LIMITS.maxSubgoalChars),

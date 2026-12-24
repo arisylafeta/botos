@@ -490,5 +490,10 @@ describe("PromptDock (denchclaw-private port)", () => {
       "3 subagents · 1 done · 1 failed · 1 interrupted",
     );
     expect(statusEl.className).toContain("text-destructive");
+
+    // PromptDock uses the `.prompt-dock-glass` surface matching Composer's `.chat-glass`.
+    const dockEl = view.container.querySelector("[data-prompt-dock]");
+    expect(dockEl?.className).toContain("prompt-dock-glass");
+    expect(dockEl?.className).not.toContain("bg-surface/65");
   });
 });

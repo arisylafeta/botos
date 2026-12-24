@@ -30,6 +30,13 @@ import {
 } from "./provider-auth";
 
 export {
+  createStartBotGoalTool,
+  START_BOT_GOAL_GUIDANCE,
+  START_BOT_GOAL_TOOL,
+  type StartBotGoalToolInput,
+  StartBotGoalToolInputSchema,
+} from "./goal-tool";
+export {
   type CreateDelegateSubagentToolOptions,
   createDelegateSubagentTool,
   DELEGATE_SUBAGENT_TOOL,

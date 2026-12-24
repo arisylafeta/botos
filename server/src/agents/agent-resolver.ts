@@ -2,6 +2,7 @@ import type { AbstractAgent } from "@ag-ui/client";
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
 import {
   type AsksEveryStepForRun,
+  type GoalToolForBot,
   type HandoffForRun,
   type HoldsTools,
   type LoadAgentsForActor,
@@ -49,6 +50,8 @@ export type AgentResolutionContext = {
   modelOverride?: string;
   /** Optional thinking effort override paired with `modelOverride` or the conversation's model. */
   effortOverride?: string;
+  /** Group conversation id when resolving for a multi-bot channel (suppresses direct-chat-only tools). */
+  groupId?: string;
 };
 
 export class CoworkerUnavailableError extends Error {}
@@ -132,6 +135,8 @@ export type ActorAgentResolverDependencies = {
   ) => TurnToolsForRun;
   /** Per-bot `todo_list` Pi runtime tool bound to the signed-in owner. */
   todoToolForActor?: (actorId: string) => TodoToolForBot;
+  /** Per-bot `start_bot_goal` Pi runtime tool (only offered on live person-initiated direct chat turns). */
+  goalToolForActor?: (actorId: string) => GoalToolForBot;
   /** Whether a thread asks for approval before every step (gates `delegate_subagent`). */
   asksEveryStepForActor?: (actorId: string) => AsksEveryStepForRun;
   /** Cleanup hook called if a sub-agent tool triggers `HeadlessToolSuspension` (withdraws orphaned approvals). */
@@ -254,6 +259,9 @@ export function createActorAgentResolver(
       deps.todoToolForActor?.(actor.id),
       deps.asksEveryStepForActor?.(actor.id),
       deps.onSubagentApprovalSuspendedForActor?.(actor.id),
+      !checkIn && context?.initiator?.kind === "person" && !context.groupId
+        ? deps.goalToolForActor?.(actor.id)
+        : undefined,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

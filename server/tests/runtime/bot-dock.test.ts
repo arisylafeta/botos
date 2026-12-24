@@ -7,6 +7,7 @@ import {
   SubagentDockItemSchema,
   TodoItemSchema,
 } from "@openbot/shared/bot-dock";
+import { readToolName } from "@openbot/shared/tool-name";
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { Hono } from "hono";
 import type { AppVariables } from "../../src/app";
@@ -24,7 +25,14 @@ import { createChatRoutes } from "../../src/chat/routes";
 import { runChannelTurn } from "../../src/chat/runner";
 import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
-import { createDelegateSubagentTool } from "../../src/runtime/subagent-tool";
+import {
+  createStartBotGoalTool,
+  START_BOT_GOAL_TOOL,
+} from "../../src/runtime/goal-tool";
+import {
+  createDelegateSubagentTool,
+  filterToolsForSubagent,
+} from "../../src/runtime/subagent-tool";
 import { createTodoListTool } from "../../src/runtime/todo-tool";
 import {
   createInMemoryBotGoalsStore,
@@ -1189,5 +1197,144 @@ describe("goal continuation service & BYO dock event gating (B2, B3, M1-M4)", ()
     );
 
     expect(chunks.some((c) => c.type === "data-goal.updated")).toBe(false);
+  });
+});
+
+describe("start_bot_goal Pi tool & Goal Crafting (smart goal crafting)", () => {
+  test("creates a full goal contract, calls onGoalUpdated, emits goal.updated custom event, and is forbidden in sub-agents", async () => {
+    const goalsStore = createInMemoryBotGoalsStore();
+    const updatedCalls: Array<{
+      userId: string;
+      botId: string;
+      title: string;
+    }> = [];
+    const customEvents: Array<{ name: string; value: unknown }> = [];
+
+    const tool = createStartBotGoalTool({
+      store: goalsStore,
+      orgId: "default",
+      userId: "user-1",
+      botId: "bot-1",
+      onGoalUpdated: (userId, botId, goal) => {
+        updatedCalls.push({ userId, botId, title: goal.title });
+      },
+    });
+
+    // Must be stripped from sub-agents in both research and worker modes.
+    expect(filterToolsForSubagent([tool], "research")).toHaveLength(0);
+    expect(
+      filterToolsForSubagent([tool], "worker", {
+        hasApprovalSuspensionHandler: true,
+      }),
+    ).toHaveLength(0);
+    expect(tool.name).toBe(START_BOT_GOAL_TOOL);
+
+    // Friendly tool labels in shared/tool-name.ts.
+    expect(readToolName(START_BOT_GOAL_TOOL, true).label).toBe(
+      "Starting a goal",
+    );
+    expect(readToolName(START_BOT_GOAL_TOOL, false).label).toBe(
+      "Started a goal",
+    );
+
+    const result = (await tool.execute(
+      {
+        title: "LiveAct MVP in Sandbox",
+        outcome: "Working prototype deployed in sandbox with live preview URL",
+        verification: "bun test passes and preview renders cleanly",
+        constraints: "Zero new external dependencies",
+        boundaries: "Do not modify production database",
+        stop_when: "Preview URL responds 200 and tests pass",
+        subgoals: ["Scaffold app", "Verify tests", "Deploy sandbox"],
+        maxTurns: 12,
+      },
+      {
+        emitCustomEvent: (name, value) => {
+          customEvents.push({ name, value });
+        },
+      },
+    )) as {
+      ok: boolean;
+      goal?: import("@openbot/shared/bot-dock").GoalSnapshot;
+    };
+
+    expect(result.ok).toBe(true);
+    expect(result.goal?.title).toBe("LiveAct MVP in Sandbox");
+    expect(result.goal?.max_turns).toBe(12);
+    expect(result.goal?.contract).toEqual({
+      outcome: "Working prototype deployed in sandbox with live preview URL",
+      verification: "bun test passes and preview renders cleanly",
+      constraints: "Zero new external dependencies",
+      boundaries: "Do not modify production database",
+      stop_when: "Preview URL responds 200 and tests pass",
+    });
+    expect(result.goal?.subgoals).toEqual([
+      "Scaffold app",
+      "Verify tests",
+      "Deploy sandbox",
+    ]);
+    expect(updatedCalls).toEqual([
+      { userId: "user-1", botId: "bot-1", title: "LiveAct MVP in Sandbox" },
+    ]);
+    expect(customEvents).toEqual([
+      {
+        name: "goal.updated",
+        value: { botId: "bot-1", goal: result.goal },
+      },
+    ]);
+  });
+
+  test("actorAgentResolver only wires goalToolForActor on person-initiated direct chat turns (never routines or groups)", async () => {
+    const { createActorAgentResolver } = await import(
+      "../../src/agents/agent-resolver"
+    );
+    let goalToolLookups = 0;
+    const resolver = createActorAgentResolver({
+      loadAgents: async () => [
+        {
+          id: "bot-1",
+          name: "Bot",
+          type: "built_in",
+          systemPrompt: "Helpful.",
+        },
+      ],
+      model: { provider: "openai", defaultModel: "gpt-4.1-mini" },
+      resolveModelApiKey: async () => "test-key",
+      goalToolForActor: (actorId) => (botId) => {
+        goalToolLookups += 1;
+        return createStartBotGoalTool({
+          store: createInMemoryBotGoalsStore(),
+          orgId: "default",
+          userId: actorId,
+          botId,
+        });
+      },
+    });
+
+    const actor = {
+      id: "user-1",
+      email: "u@example.com",
+      name: "User",
+      roles: ["member"],
+    };
+
+    // Routine turn: must NOT request goalToolForActor
+    await resolver.resolveAgentForActor(actor, "bot-1", {
+      initiator: { kind: "routine", id: "r-1" },
+    });
+    expect(goalToolLookups).toBe(0);
+
+    // Group turn: must NOT request goalToolForActor
+    await resolver.resolveAgentForActor(actor, "bot-1", {
+      initiator: { kind: "person" },
+      groupId: "group-1",
+    });
+    expect(goalToolLookups).toBe(0);
+
+    // Direct person chat turn: receives goalToolForActor
+    const directAgent = await resolver.resolveAgentForActor(actor, "bot-1", {
+      initiator: { kind: "person" },
+    });
+    expect(directAgent).toBeTruthy();
   });
 });

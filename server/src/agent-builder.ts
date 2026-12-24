@@ -75,6 +75,10 @@ import {
   grantedToolGuidance,
   holdsWebSearch,
 } from "./plugins/tools";
+import {
+  START_BOT_GOAL_GUIDANCE,
+  START_BOT_GOAL_TOOL,
+} from "./runtime/goal-tool";
 import { PiAgUiAgent, type PiRuntimeTool } from "./runtime/pi-agent";
 import {
   defaultPiModelFor,
@@ -201,6 +205,8 @@ export type TurnToolsForRun = (
 ) => Promise<GrantedTool[]>;
 
 export type TodoToolForBot = (botId: string) => PiRuntimeTool | null;
+
+export type GoalToolForBot = (botId: string) => PiRuntimeTool | null;
 
 export type AsksEveryStepForRun = (input: AgentRunInput) => Promise<boolean>;
 
@@ -688,6 +694,7 @@ function buildSystemPrompt(
     hasActionCardTools?: boolean;
     hasSubagentTool?: boolean;
     hasTodoTool?: boolean;
+    hasGoalTool?: boolean;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -728,6 +735,11 @@ function buildSystemPrompt(
   }
   if (options?.hasTodoTool) {
     sections.push(...promptSection("bot_todos", TODO_LIST_GUIDANCE));
+  }
+  if (options?.hasGoalTool) {
+    sections.push(
+      ...promptSection("bot_goal_crafting", START_BOT_GOAL_GUIDANCE),
+    );
   }
   if (options?.toolGuidance?.trim()) {
     sections.push(...promptSection("apps", options.toolGuidance));
@@ -903,6 +915,7 @@ export async function buildAgents(
   todoToolForBot?: TodoToolForBot,
   asksEveryStepForRun?: AsksEveryStepForRun,
   onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
+  goalToolForBot?: GoalToolForBot,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -1097,6 +1110,20 @@ export async function buildAgents(
               if (includeTodoTool && todoTool) {
                 turnPiTools.push(todoTool);
               }
+              const goalTool =
+                allowsTools && initiator?.kind === "person" && goalToolForBot
+                  ? goalToolForBot(agent.id)
+                  : null;
+              const includeGoalTool =
+                goalTool !== null &&
+                !turnPiTools.some(
+                  (tool) => tool.name === START_BOT_GOAL_TOOL,
+                ) &&
+                turnPiTools.length + (input.tools?.length ?? 0) <
+                  limitForRefusal.limit;
+              if (includeGoalTool && goalTool) {
+                turnPiTools.push(goalTool);
+              }
               const nextAgent = new PiAgUiAgent({
                 agentId: agent.id,
                 provider: effectiveModel.provider,
@@ -1121,6 +1148,7 @@ export async function buildAgents(
                     hasActionCardTools,
                     hasSubagentTool: includeSubagentTool,
                     hasTodoTool: includeTodoTool,
+                    hasGoalTool: includeGoalTool,
                   },
                 ),
                 tools: turnPiTools,
@@ -1229,6 +1257,7 @@ export async function resolveRuntimeAgents(
   todoToolForBot?: TodoToolForBot,
   asksEveryStepForRun?: AsksEveryStepForRun,
   onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
+  goalToolForBot?: GoalToolForBot,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1274,5 +1303,6 @@ export async function resolveRuntimeAgents(
     todoToolForBot,
     asksEveryStepForRun,
     onSubagentApprovalSuspended,
+    goalToolForBot,
   );
 }

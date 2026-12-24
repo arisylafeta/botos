@@ -298,16 +298,12 @@ export function useBotDock(botId: string | undefined) {
         await controlGoal(parsed.action);
         return { handled: true };
       }
-      await createGoal({
-        title: parsed.title,
-        maxTurns: BOT_DOCK_LIMITS.defaultGoalTurns,
-      });
       return {
         handled: true,
-        sendText: `Standing goal active: ${parsed.title}\n\nStart working on this goal immediately (use todo_list to track steps and delegate_subagent for parallel work if helpful; do not call create_goal for recurring routines).`,
+        sendText: `[Goal request] ${parsed.title}`,
       };
     },
-    [controlGoal, createGoal],
+    [controlGoal],
   );
 
   const onTurnStart = useCallback(() => {
