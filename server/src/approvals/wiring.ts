@@ -92,6 +92,14 @@ export function createServerApprovalService(deps: {
     scope: DeliveryScope,
     input: { id: string; kind: "approval"; requestId: string; text: string },
   ) => Promise<void>;
+  onApprovalPending?: (event: {
+    ownerUserId: string;
+    botId: string;
+    channelId: string | null;
+    approvalId: string;
+    actionPhrase: string;
+    botName?: string;
+  }) => void;
 }) {
   const {
     storedApprovals,
@@ -137,6 +145,7 @@ export function createServerApprovalService(deps: {
                   .catch(() => null)
               )?.name ?? action.botId)
             : action.botId;
+          const actionPhrase = approvalPhrase(action);
           if (source && run.threadId)
             await deps.notify(
               {
@@ -149,9 +158,21 @@ export function createServerApprovalService(deps: {
                 id: request.id,
                 kind: "approval",
                 requestId: request.id,
-                text: `${botName} wants to ${approvalPhrase(action)}. Open the Bot's page in Supabots to review it.`,
+                text: `${botName} wants to ${actionPhrase}. Open the Bot's page in Supabots to review it.`,
               },
             );
+          try {
+            deps.onApprovalPending?.({
+              ownerUserId: action.actorId,
+              botId: action.botId,
+              channelId: source?.channelId ?? null,
+              approvalId: request.id,
+              actionPhrase,
+              botName,
+            });
+          } catch {
+            // Non-blocking: never fail approval creation on Action Board emitter hooks.
+          }
         }
         return request;
       },

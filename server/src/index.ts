@@ -14,6 +14,12 @@ import {
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
+import {
+  createActionCardEmitters,
+  createActionCardEventHub,
+  createActionCardStore,
+  createActionCardTools,
+} from "./action-cards";
 import { createActivityStore } from "./activity/activity";
 import {
   auditRoutineStore,
@@ -78,7 +84,10 @@ import { waitForReplyInTranscript } from "./approvals/reply-in-transcript";
 import { createApprovalResumeTick } from "./approvals/resume-sweep";
 import { loadRuleVocabulary } from "./approvals/rule-vocabulary";
 import { createApprovalStore } from "./approvals/store";
-import { ApprovalRefusedError } from "./approvals/types";
+import {
+  ApprovalAlreadyAnsweredError,
+  ApprovalRefusedError,
+} from "./approvals/types";
 import { createServerApprovalService } from "./approvals/wiring";
 import {
   createArtifactEventHub,
@@ -994,6 +1003,13 @@ const approvalComputerTools = async (
     : [];
 };
 
+const actionCardStore = createActionCardStore(database);
+const actionCardEvents = createActionCardEventHub();
+const actionCardEmitters = createActionCardEmitters({
+  store: actionCardStore,
+  events: actionCardEvents,
+});
+
 const approvalService = createServerApprovalService({
   storedApprovals,
   config,
@@ -1007,6 +1023,7 @@ const approvalService = createServerApprovalService({
   review: (prompt, signal) => reviewActions(prompt, signal),
   // Assigned further down, once delivery is wired.
   notify: (scope, input) => deliveryNotifications(scope, input),
+  onApprovalPending: (event) => actionCardEmitters.emitApprovalPending(event),
 });
 // Check-ins' settings, items, run ledger and pings. See proactive/store.ts.
 const proactiveStore = createProactiveStore(database);
@@ -1417,13 +1434,26 @@ const webPushService = createWebPushService({
 });
 const notifyPushForTurn = ({
   ctx,
+  runId,
   status,
   assistantText,
+  error,
 }: {
   ctx: Parameters<typeof buildTurnPushPayload>[0]["ctx"];
+  runId: string;
   status: Parameters<typeof buildTurnPushPayload>[0]["status"];
   assistantText: string;
+  error: string | null;
 }) => {
+  if (status === "failed" && ctx.actorUserId) {
+    actionCardEmitters.emitFailedRun({
+      ownerUserId: ctx.actorUserId,
+      botId: ctx.agentId,
+      channelId: ctx.channelId ?? null,
+      runId,
+      rawError: error ?? "Unknown error",
+    });
+  }
   if (!webPushService.enabled || !ctx.actorUserId) return;
   const userId = ctx.actorUserId;
   void (async () => {
@@ -2360,6 +2390,7 @@ const artifactEvents = createArtifactEventHub();
 const routineRunner = createRoutineRunner({
   routineStore,
   channelStore,
+  onRoutineCompleted: (event) => actionCardEmitters.emitRoutineCompleted(event),
   runTurn: createChatTurnRunner({
     store: chatStore,
     streamBus: chatStreamBus,
@@ -2372,19 +2403,28 @@ const routineRunner = createRoutineRunner({
     components: componentCatalog,
     buildAgentFor,
     toolsForTurn: async ({ ownerUserId, agentId, initiator }) => {
-      if (!computerGateway) return [];
+      const actionCardTools = createActionCardTools({
+        store: actionCardStore,
+        events: actionCardEvents,
+        ownerUserId,
+        botId: agentId,
+      });
+      if (!computerGateway) return actionCardTools;
       const actor = await actorFor(ownerUserId);
       const profile = await agentProfileStore.get(actor, agentId);
       if (!profile) throw new Error("That Bot is not available to this owner.");
       // A Team Bot's teammate uses the Bot, not its owner's signed-in computer.
-      if (!canUseComputer(profile, actor)) return [];
-      return createHeadlessComputerTools({
-        gateway: computerGateway,
-        seat: await computerGateway.seatFor(agentId, actor.id),
-        actor: { id: actor.id, userId: actor.id, initiator },
-        auditStore: bootAuditStore,
-        ...(signInService ? { signIn: signInService } : {}),
-      });
+      if (!canUseComputer(profile, actor)) return actionCardTools;
+      return [
+        ...createHeadlessComputerTools({
+          gateway: computerGateway,
+          seat: await computerGateway.seatFor(agentId, actor.id),
+          actor: { id: actor.id, userId: actor.id, initiator },
+          auditStore: bootAuditStore,
+          ...(signInService ? { signIn: signInService } : {}),
+        }),
+        ...actionCardTools,
+      ];
     },
   }),
 });
@@ -3578,12 +3618,20 @@ const app = createApp(
                 channelId: history.channel?.id ?? null,
                 botId,
               });
+              const actionCardTools = createActionCardTools({
+                store: actionCardStore,
+                events: actionCardEvents,
+                ownerUserId: actor.id,
+                botId,
+                channelId: history.channel?.id ?? null,
+              });
               return {
                 agent,
                 headlessTools: [
                   ...computerTools,
                   ...componentTools,
                   ...artifactTools,
+                  ...actionCardTools,
                 ],
                 threadId: history.channel?.threadId,
                 channelId: history.channel?.id,
@@ -3725,6 +3773,80 @@ const app = createApp(
       store: artifactStore,
       events: artifactEvents,
     },
+    actionCards: {
+      store: actionCardStore,
+      events: actionCardEvents,
+      onResolve: async ({ ownerUserId, card, resolution }) => {
+        if (
+          card.sourceKind === "approval" &&
+          card.sourceRef &&
+          resolution.outcome !== "undo"
+        ) {
+          try {
+            await approvalService.decide(
+              ownerUserId,
+              card.sourceRef,
+              resolution.outcome === "approved" ? "allow_once" : "deny",
+            );
+          } catch (error) {
+            if (!(error instanceof ApprovalAlreadyAnsweredError)) {
+              throw error;
+            }
+          }
+        }
+      },
+      dispatchSteer: async ({ ownerUserId, card, prompt, emitDelta }) => {
+        const actor = await actorFor(ownerUserId);
+        const channel = card.channelId
+          ? await channelStore.get(actor, card.channelId)
+          : null;
+        const threadId = channel?.threadId ?? threadIdentity.mint();
+        const steerInstruction = [
+          `The owner is steering Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
+          `Current summary: ${card.summary}`,
+          `Owner instruction: ${prompt}`,
+          "Respond concisely in 1-2 short lines and call `update_action_card` with cardId if the card should be updated in place.",
+        ].join("\n");
+
+        const steerTurn = createChatTurnRunner({
+          store: chatStore,
+          streamBus: chatStreamBus,
+          workerId: chatWorkerId,
+          prepareRunInput: prepareProductRunInput,
+          onKnownStop: productTelemetry.stopKnown,
+          admission: serverTurnAdmission,
+          components: componentCatalog,
+          buildAgentFor,
+          toolsForTurn: async ({
+            ownerUserId: turnOwner,
+            agentId: turnBotId,
+          }) =>
+            createActionCardTools({
+              store: actionCardStore,
+              events: actionCardEvents,
+              ownerUserId: turnOwner,
+              botId: turnBotId,
+              channelId: card.channelId,
+            }),
+        });
+
+        const { replyText } = await steerTurn({
+          ownerUserId,
+          routineId: `action-card:${card.id}`,
+          agentId: card.botId,
+          threadId,
+          instruction: steerInstruction,
+          telemetry: {
+            trigger: "human",
+            surface: "web",
+          },
+        });
+        if (replyText) {
+          emitDelta(replyText);
+        }
+        return { text: replyText };
+      },
+    },
     chat: (() => {
       const multiNode = Boolean(process.env.REDIS_URL?.trim());
       void chatStore
@@ -3830,6 +3952,13 @@ const app = createApp(
               channelId: ctx.channelId ?? null,
               botId: ctx.agentId,
             });
+            const actionCardTools = createActionCardTools({
+              store: actionCardStore,
+              events: actionCardEvents,
+              ownerUserId: actor.id,
+              botId: ctx.agentId,
+              channelId: ctx.channelId ?? null,
+            });
             const serverHeadlessTools = [
               ...computerTools.filter(
                 (tool) => !PAUSE_TOOLS.has(tool.definition.name),
@@ -3837,6 +3966,7 @@ const app = createApp(
               ...componentTools,
               createGenerateSandboxedUiTool(),
               ...artifactTools,
+              ...actionCardTools,
             ];
             if (serverHeadlessTools.length > 0) {
               agent.use(

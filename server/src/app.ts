@@ -5,6 +5,10 @@ import type { Hono as HonoApp, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
+import {
+  type ActionCardRouteDeps,
+  createActionCardRoutes,
+} from "./action-cards/routes";
 import { createCapabilityChangeRoutes } from "./admin/capability-translate";
 import { enterpriseControls } from "./admin/controls";
 import { createEnterpriseGate } from "./admin/gate";
@@ -596,6 +600,10 @@ export function createApp(
       events: ArtifactEventHub;
     };
     /**
+     * Universal Action Board (`/api/action-cards/*`): owner-scoped cards, SSE stream, resolve & steer.
+     */
+    actionCards?: Omit<ActionCardRouteDeps, "requireUser">;
+    /**
      * Workspace-level AI & Media settings (`/api/media/settings`). Absent leaves routes unmounted.
      */
     mediaSettings?: MediaSettingsStore;
@@ -930,6 +938,15 @@ export function createApp(
         store: coworker.artifacts.store,
         events: coworker.artifacts.events,
         frameSigningSecret: config.auth?.secret ?? config.keyEncryptionKey,
+      }),
+    );
+  }
+  if (coworker?.actionCards) {
+    app.route(
+      "/api/action-cards",
+      createActionCardRoutes({
+        ...coworker.actionCards,
+        requireUser,
       }),
     );
   }

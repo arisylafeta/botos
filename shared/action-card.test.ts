@@ -1,0 +1,268 @@
+import { describe, expect, test } from "bun:test";
+import {
+  ACTION_CARD_LIMITS,
+  ActionCardPreviewSchema,
+  ActionCardSchema,
+  ActionCardStageSchema,
+  AwaySummaryCountsSchema,
+  ProposeActionCardInputSchema,
+  ResolveActionCardInputSchema,
+  SteerActionCardInputSchema,
+  UpdateActionCardInputSchema,
+} from "./action-card";
+
+const validBaseCard = {
+  id: "card_01",
+  botId: "bot_01",
+  channelId: "chan_01",
+  sourceKind: "tool" as const,
+  ref: "PR-412",
+  topic: "OAuth Fix",
+  stage: { step: 3, total: 5, label: "Review" },
+  status: "needs_you" as const,
+  stopReason: "decision" as const,
+  kind: "draft" as const,
+  headline: "Ship OAuth callback fix to staging",
+  summary:
+    "All 14 integration tests pass after adding state nonce verification.",
+  recommendation: "Approve staging deploy before production cutover.",
+  verification: { passed: true, summary: "14/14 auth tests passing" },
+  rows: [
+    {
+      key: "Diff",
+      lead: "+42 / -9 across 2 files",
+      tone: "good" as const,
+      details: [
+        { k: "File", v: "server/src/auth/oauth.ts" },
+        { k: "Coverage", v: "100% branch coverage", full: true },
+      ],
+    },
+  ],
+  preview: {
+    type: "draft" as const,
+    channel: "message" as const,
+    to: "#deploys",
+    body: "Deploying OAuth callback fix (PR-412) to staging.",
+  },
+  ctaLabel: "Slide to ship",
+  safetyFloor: "Touches authentication callback handler",
+  recipientLabel: "Staging cluster",
+  createdAt: "2026-12-24T12:00:00.000Z",
+  updatedAt: "2026-12-24T12:05:00.000Z",
+  resolvedAt: null,
+  resolution: null,
+};
+
+describe("shared/action-card Zod schemas", () => {
+  test("accepts a complete valid ActionCard", () => {
+    const parsed = ActionCardSchema.parse(validBaseCard);
+    expect(parsed.id).toBe("card_01");
+    expect(parsed.stage?.step).toBe(3);
+    expect(parsed.preview?.type).toBe("draft");
+  });
+
+  test("enforces headline <= 120 chars and summary <= 500 chars", () => {
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        headline: "a".repeat(ACTION_CARD_LIMITS.headlineMax),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        headline: "a".repeat(ACTION_CARD_LIMITS.headlineMax + 1),
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        summary: "b".repeat(ACTION_CARD_LIMITS.summaryMax),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        summary: "b".repeat(ACTION_CARD_LIMITS.summaryMax + 1),
+      }).success,
+    ).toBe(false);
+  });
+
+  test("enforces rows <= 8, details <= 12 per row, and icons <= 3", () => {
+    const eightRows = Array.from({ length: 8 }, (_, i) => ({
+      key: `K${i}`,
+      lead: `Lead ${i}`,
+      details: Array.from({ length: 12 }, (_, j) => ({
+        k: `d${j}`,
+        v: `v${j}`,
+      })),
+    }));
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        icons: ["code", "pr", "terminal"],
+        rows: eightRows,
+      }).success,
+    ).toBe(true);
+
+    const nineRows = [...eightRows, { key: "K8", lead: "Overflow" }];
+    expect(
+      ActionCardSchema.safeParse({ ...validBaseCard, rows: nineRows }).success,
+    ).toBe(false);
+
+    const thirteenDetails = [
+      {
+        key: "TooMany",
+        lead: "Thirteen details",
+        details: Array.from({ length: 13 }, (_, j) => ({
+          k: `d${j}`,
+          v: `v${j}`,
+        })),
+      },
+    ];
+    expect(
+      ActionCardSchema.safeParse({ ...validBaseCard, rows: thirteenDetails })
+        .success,
+    ).toBe(false);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        icons: ["code", "pr", "terminal", "bot"],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        icons: ["invalid_icon"],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("enforces stage.step <= stage.total <= 5", () => {
+    expect(
+      ActionCardStageSchema.safeParse({ step: 5, total: 5, label: "Done" })
+        .success,
+    ).toBe(true);
+    expect(
+      ActionCardStageSchema.safeParse({ step: 4, total: 3, label: "Invalid" })
+        .success,
+    ).toBe(false);
+    expect(
+      ActionCardStageSchema.safeParse({ step: 1, total: 6, label: "Too many" })
+        .success,
+    ).toBe(false);
+    expect(
+      ActionCardStageSchema.safeParse({ step: 0, total: 3, label: "Zero" })
+        .success,
+    ).toBe(false);
+  });
+
+  test("validates every ActionCardPreview discriminated union variant", () => {
+    const variants = [
+      {
+        type: "draft",
+        channel: "email",
+        to: "buyer@example.com",
+        subject: "Quote",
+        body: "Attached.",
+      },
+      {
+        type: "steps",
+        note: "Two-step rollout",
+        steps: [{ title: "Migrate DB", meta: "0096" }],
+      },
+      {
+        type: "choices",
+        options: [
+          { id: "opt_a", title: "Option A", meta: "Fastest" },
+          { id: "opt_b", title: "Option B", meta: "Safest" },
+        ],
+      },
+      {
+        type: "artifact",
+        artifactId: "art_123",
+        title: "Q4 Forecast",
+        summary: "Interactive scenario model",
+      },
+      {
+        type: "error",
+        summary: "Rate limited by provider",
+        trace: "429 Too Many Requests",
+        retryable: true,
+      },
+    ];
+
+    for (const variant of variants) {
+      expect(ActionCardPreviewSchema.safeParse(variant).success).toBe(true);
+    }
+
+    expect(
+      ActionCardPreviewSchema.safeParse({ type: "unknown", foo: "bar" })
+        .success,
+    ).toBe(false);
+  });
+
+  test("validates propose (with optional ref/topic/stage), update, resolve, steer, and away summary schemas", () => {
+    const proposed = ProposeActionCardInputSchema.parse({
+      kind: "steps",
+      icons: ["search", "bot"],
+      headline: "Morning X research brief ready",
+      summary: "3 high-signal threads summarized.",
+    });
+    expect(proposed.ref).toBeUndefined();
+    expect(proposed.topic).toBeUndefined();
+    expect(proposed.stage).toBeUndefined();
+    expect(proposed.icons).toEqual(["search", "bot"]);
+    expect(proposed.status).toBe("needs_you");
+    expect(proposed.stopReason).toBe("decision");
+    expect(proposed.rows).toEqual([]);
+    expect(proposed.ctaLabel).toBe("Slide to confirm");
+
+    expect(
+      UpdateActionCardInputSchema.safeParse({ cardId: "card_01" }).success,
+    ).toBe(false);
+    expect(
+      UpdateActionCardInputSchema.safeParse({
+        cardId: "card_01",
+        status: "ready",
+        stopReason: "review",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ResolveActionCardInputSchema.safeParse({
+        outcome: "approved",
+        choiceId: "opt_a",
+      }).success,
+    ).toBe(true);
+    expect(
+      ResolveActionCardInputSchema.safeParse({ outcome: "undo" }).success,
+    ).toBe(true);
+    expect(
+      ResolveActionCardInputSchema.safeParse({ outcome: "maybe" }).success,
+    ).toBe(false);
+
+    expect(
+      SteerActionCardInputSchema.safeParse({ prompt: "Make it shorter" })
+        .success,
+    ).toBe(true);
+    expect(
+      SteerActionCardInputSchema.safeParse({ prompt: "   " }).success,
+    ).toBe(false);
+
+    expect(
+      AwaySummaryCountsSchema.safeParse({
+        needsYou: 2,
+        ready: 3,
+        failed: 1,
+        working: 1,
+        doneToday: 4,
+      }).success,
+    ).toBe(true);
+  });
+});

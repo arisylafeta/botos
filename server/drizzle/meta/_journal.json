@@ -673,6 +673,13 @@
       "when": 1798031481041,
       "tag": "0095_agent_avatar_design",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798119475907,
+      "tag": "0096_action_cards",
+      "breakpoints": true
     }
   ]
 }

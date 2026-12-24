@@ -62,8 +62,17 @@ export function createRoutineRunner(options: {
   routineStore: RoutineStore;
   channelStore: ChannelStore;
   runTurn: TurnRunner;
+  onRoutineCompleted?: (event: {
+    ownerUserId: string;
+    botId: string;
+    channelId: string;
+    routineId: string;
+    routineRunId: string;
+    instruction: string;
+    replyText: string;
+  }) => void;
 }): RoutineRunner {
-  const { routineStore, channelStore, runTurn } = options;
+  const { routineStore, channelStore, runTurn, onRoutineCompleted } = options;
 
   async function runOnce(routineRunId: string): Promise<void> {
     const context = await routineStore.runContext(routineRunId);
@@ -225,6 +234,19 @@ export function createRoutineRunner(options: {
        */
       await say(replyText);
       await routineStore.finishRun(routineRunId, "succeeded");
+      try {
+        onRoutineCompleted?.({
+          ownerUserId,
+          botId: agentId,
+          channelId,
+          routineId,
+          routineRunId,
+          instruction,
+          replyText,
+        });
+      } catch {
+        // Non-blocking: never fail a completed routine firing on post-completion hooks.
+      }
     }
   }
 
