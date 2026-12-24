@@ -36,7 +36,7 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
  * outranks the single-attribute edge rules above it whatever order Tailwind writes them in.
  */
 const INSET_CLASSES =
-  "data-[variant=inset]:rounded-float data-[side=right]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=right]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:h-auto data-[side=left]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=left]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:h-auto data-[side=top]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=top]:data-[variant=inset]:inset-x-2 data-[side=bottom]:data-[variant=inset]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] data-[side=bottom]:data-[variant=inset]:inset-x-2";
+  "data-[variant=inset]:rounded-float data-[side=right]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=right]:data-[variant=inset]:bottom-2 max-md:data-[side=right]:data-[variant=inset]:bottom-0 max-md:data-[side=right]:data-[variant=inset]:rounded-b-none data-[side=right]:data-[variant=inset]:right-2 data-[side=right]:data-[variant=inset]:h-auto data-[side=left]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=left]:data-[variant=inset]:bottom-2 max-md:data-[side=left]:data-[variant=inset]:bottom-0 max-md:data-[side=left]:data-[variant=inset]:rounded-b-none data-[side=left]:data-[variant=inset]:left-2 data-[side=left]:data-[variant=inset]:h-auto data-[side=top]:data-[variant=inset]:top-[max(0.5rem,env(safe-area-inset-top))] data-[side=top]:data-[variant=inset]:inset-x-2 data-[side=bottom]:data-[variant=inset]:bottom-2 data-[side=bottom]:data-[variant=inset]:inset-x-2 max-md:data-[side=bottom]:data-[variant=inset]:bottom-0 max-md:data-[side=bottom]:data-[variant=inset]:inset-x-0 max-md:data-[side=bottom]:data-[variant=inset]:rounded-b-none";
 
 /*
  * Both ways on the strong `--ease-out` curve (`ease-out` here): 260ms in, 190ms out. A sheet that
@@ -65,7 +65,7 @@ function SheetContent({
         data-variant={variant}
         className={cn(
           "liquid-float-solid fixed z-50 flex flex-col gap-4 bg-clip-padding text-sm transition-[opacity,translate] duration-[260ms] ease-out data-ending-style:opacity-0 data-ending-style:duration-[190ms] data-starting-style:opacity-0 motion-reduce:translate-none! motion-reduce:duration-[120ms]",
-          "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[92svh] data-[side=bottom]:data-ending-style:translate-y-10 data-[side=bottom]:data-starting-style:translate-y-10",
+          "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.5rem)] data-[side=bottom]:data-ending-style:translate-y-10 data-[side=bottom]:data-starting-style:translate-y-10",
           "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:data-ending-style:-translate-x-10 data-[side=left]:data-starting-style:-translate-x-10 data-[side=left]:sm:max-w-sm",
           "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:data-ending-style:translate-x-10 data-[side=right]:data-starting-style:translate-x-10 data-[side=right]:sm:max-w-sm",
           "data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:data-ending-style:-translate-y-10 data-[side=top]:data-starting-style:-translate-y-10",
@@ -107,7 +107,10 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("mt-auto flex flex-col gap-2 p-4", className)}
+      className={cn(
+        "mt-auto flex flex-col gap-2 p-4 max-md:pb-[var(--safe-bottom-snug)]",
+        className,
+      )}
       {...props}
     />
   );

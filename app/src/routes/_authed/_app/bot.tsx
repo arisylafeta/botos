@@ -1,9 +1,4 @@
-import {
-  IconLayoutSidebarRight,
-  IconPlus,
-  IconRobot,
-  IconStack2,
-} from "@tabler/icons-react";
+import { IconPlus, IconRobot, IconStack2 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -421,12 +416,8 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                       : "Open Artifact Pane"
                   }
                   aria-pressed={isArtifactPaneOpen}
-                  className={
-                    isArtifactPaneOpen ? undefined : "hidden md:inline-flex"
-                  }
-                  icon={
-                    <IconLayoutSidebarRight className="size-4" stroke={1.75} />
-                  }
+                  className="inline-flex max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
+                  icon={<IconStack2 className="size-4" stroke={1.75} />}
                   onClick={() => {
                     if (isArtifactPaneOpen) {
                       void closePane();
@@ -442,7 +433,18 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                 open={isWatching}
                 onOpenChange={(next) => void showComputer(next, view)}
               />
-              <Button onClick={handleStartNew} size="sm" variant="secondary">
+              <GlassIconButton
+                aria-label="New chat"
+                className="md:hidden max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
+                icon={<IconPlus className="size-4" stroke={1.75} />}
+                onClick={handleStartNew}
+              />
+              <Button
+                className="hidden md:inline-flex"
+                onClick={handleStartNew}
+                size="sm"
+                variant="secondary"
+              >
                 <IconPlus data-icon="inline-start" />
                 New chat
               </Button>

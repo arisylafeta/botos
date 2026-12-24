@@ -1,4 +1,4 @@
-import { IconLayoutSidebarRight, IconStack2 } from "@tabler/icons-react";
+import { IconStack2 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
@@ -347,11 +347,9 @@ function RouteComponent() {
                   : "Open Artifact Pane"
               }
               aria-pressed={isArtifactPaneOpen}
-              className={
-                isArtifactPaneOpen ? undefined : "hidden md:inline-flex"
-              }
+              className="inline-flex max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
               disabled={agentId === undefined}
-              icon={<IconLayoutSidebarRight className="size-4" stroke={1.75} />}
+              icon={<IconStack2 className="size-4" stroke={1.75} />}
               onClick={() => {
                 if (isArtifactPaneOpen) {
                   void show(null);

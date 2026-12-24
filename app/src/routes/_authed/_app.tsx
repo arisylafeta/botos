@@ -32,7 +32,7 @@ function RouteComponent() {
       <MobileTabBarShell>
         <AppSidebar />
         {/* `isolate` keeps the ambient backdrop (z -1) above the panel's own background. */}
-        <SidebarInset className="isolate min-h-0 overflow-hidden">
+        <SidebarInset className="isolate h-full min-h-0 overflow-hidden">
           <AmbientBackdrop />
           <ConnectionBanner />
           <UpdateBanner />

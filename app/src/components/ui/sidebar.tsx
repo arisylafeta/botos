@@ -176,7 +176,7 @@ function SidebarProvider({
           } as React.CSSProperties
         }
         className={cn(
-          "group/sidebar-wrapper glass-backdrop flex min-h-[var(--app-vh,100dvh)] w-full",
+          "group/sidebar-wrapper glass-backdrop flex max-md:min-h-0 md:min-h-[var(--app-vh,100dvh)] w-full",
           className,
         )}
         {...props}
@@ -233,19 +233,22 @@ function Sidebar({
           onClick={(event) => {
             if (followsLinkHere(event)) setOpenMobile(false);
           }}
-          className="w-(--sidebar-width) max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 text-sidebar-foreground [&>button]:hidden"
+          className="w-(--sidebar-width) max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0 text-sidebar-foreground data-[side=left]:rounded-r-[24px] data-[side=right]:rounded-l-[24px] [&>button]:hidden"
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
             } as React.CSSProperties
           }
           side={side}
+          variant="default"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          <div className="flex h-full w-full flex-col pt-[env(safe-area-inset-top,0px)]">
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     );
@@ -520,7 +523,10 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      className={cn(
+        "flex flex-col gap-2 p-2 max-md:pb-[var(--safe-bottom-snug)]",
+        className,
+      )}
       {...props}
     />
   );
@@ -546,7 +552,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden [&:not(:has(~[data-slot=sidebar-footer]))]:max-md:pb-[var(--safe-bottom-snug)]",
         className,
       )}
       {...props}

@@ -95,7 +95,7 @@ export function RoutePending() {
     return (
       <div
         aria-busy="true"
-        className="flex h-dvh w-full overflow-hidden bg-background text-foreground"
+        className="flex h-dvh w-full overflow-hidden bg-background text-foreground max-md:fixed max-md:inset-0 max-md:h-auto"
         data-slot="route-pending"
         role="status"
       >

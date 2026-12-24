@@ -32,7 +32,7 @@ function RouteComponent() {
       <MobileTabBarShell>
         <SettingsSidebar />
         {/* Same backdrop as the app shell, so picking one in Appearance shows it right here. */}
-        <SidebarInset className="isolate min-h-0 min-w-0 overflow-hidden">
+        <SidebarInset className="isolate h-full min-h-0 min-w-0 overflow-hidden">
           <AmbientBackdrop />
           <ConnectionBanner />
           <Outlet />

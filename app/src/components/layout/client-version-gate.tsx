@@ -104,7 +104,7 @@ export function ClientVersionGate({
  */
 export function UpdateScreen({ verdict }: { verdict: UpdateVerdict }) {
   return (
-    <main className="flex min-h-dvh w-full flex-col items-center justify-center bg-background text-foreground">
+    <main className="flex min-h-(--screen-h) w-full flex-col items-center justify-center overflow-y-auto bg-background text-foreground max-md:fixed max-md:inset-0 max-md:min-h-0">
       <div className="-mt-12 flex w-full max-w-82 flex-col items-center p-4 text-center">
         <AgentOrb size="56px" />
         {verdict.update === "server" ? (

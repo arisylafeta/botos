@@ -103,7 +103,7 @@ export function OnboardingFrame({
     "h-[52px]! w-full rounded-full px-5 text-sm font-semibold lg:h-10! lg:w-auto lg:min-w-32";
   return (
     <div
-      className="glass-backdrop grid min-h-svh w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_auto_1fr_auto] text-foreground lg:h-svh lg:grid-cols-[minmax(28rem,36rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr_auto]"
+      className="glass-backdrop grid min-h-(--screen-h) w-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_auto_1fr_auto] text-foreground lg:h-(--screen-h) lg:grid-cols-[minmax(28rem,36rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr_auto]"
       data-onboarding-frame=""
     >
       {/*
@@ -202,7 +202,7 @@ export function OnboardingFrame({
        * takes up the space between them and the sentence: Back at its left edge and the way
        * forward at its right, in the same place on every step.
        */}
-      <footer className="sticky bottom-0 isolate col-start-1 row-start-5 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] lg:relative lg:col-start-1 lg:row-start-4 lg:px-10 lg:pt-8 lg:pb-10">
+      <footer className="sticky bottom-0 isolate col-start-1 row-start-5 px-4 pt-3 pb-[var(--safe-bottom-snug)] lg:relative lg:col-start-1 lg:row-start-4 lg:px-10 lg:pt-8 lg:pb-10">
         <div
           aria-hidden
           className="liquid-bar pointer-events-none absolute inset-x-0 -top-6 bottom-0 -z-10 [mask-image:linear-gradient(to_top,black_calc(100%-2rem),transparent)] lg:hidden"
