@@ -43,13 +43,13 @@ test("a brokered app somebody connects is listed", () => {
   ).toEqual(["composio-gmail", "composio-linear"]);
 });
 
-test("a brokered app that needs no account is not listed", () => {
+test("a brokered app that needs no account (NO_AUTH) stays listed so it renders as keyless On", () => {
   expect(
     brokeredAccountsListedOn([
-      server({ id: "composio-hackernews", authScheme: "NO_AUTH" }),
+      server({ id: "composio-deepwiki_mcp", authScheme: "NO_AUTH" }),
       server({ id: "composio-gmail", authScheme: "OAUTH2" }),
     ]).map((row) => row.id),
-  ).toEqual(["composio-gmail"]);
+  ).toEqual(["composio-deepwiki_mcp", "composio-gmail"]);
 });
 
 /**

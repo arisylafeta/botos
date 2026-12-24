@@ -322,3 +322,40 @@ test("Team edition includes deployment-bearer catalogue apps (e.g. Treg (API key
   });
   expect(brokenPersonal[0]?.state).toBe("needs_reconnect");
 });
+
+test("Composio NO_AUTH directory apps (e.g. DeepWiki MCP) render as keyless On and flag errors as needs_reconnect", () => {
+  const deepwikiHealthy = app(
+    "composio-deepwiki_mcp",
+    "DeepWiki MCP",
+    "composio",
+    {
+      authScheme: "NO_AUTH",
+    },
+  );
+  const deepwikiBroken = app(
+    "composio-deepwiki_broken",
+    "DeepWiki Broken",
+    "composio",
+    {
+      authScheme: "NO_AUTH",
+      lastError: "Upstream 502",
+    },
+  );
+
+  const rows = connectionRows({
+    ...none,
+    brokered: [deepwikiHealthy, deepwikiBroken],
+  });
+
+  expect(
+    rows.map((r) => [
+      r.key,
+      r.state,
+      r.noAccount ?? false,
+      r.notConnected ?? false,
+    ]),
+  ).toEqual([
+    ["composio-deepwiki_mcp", "connected", true, false],
+    ["composio-deepwiki_broken", "needs_reconnect", true, false],
+  ]);
+});

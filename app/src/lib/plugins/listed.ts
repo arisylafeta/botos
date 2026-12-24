@@ -27,7 +27,6 @@ export function brokeredAccountsListedOn(
   return servers.filter(
     (server) =>
       isBrokered(server) &&
-      server.connectsWith !== "nothing" &&
       server.accountMode !== "shared" &&
       /* One that can only hold a shared account has nothing here for a person to connect. */
       !server.sharedOnly,

@@ -180,22 +180,30 @@ export function connectionRows(input: {
     }),
     ...input.brokered
       .filter((server) => !(githubListed && isBrokeredGithub(server)))
-      .map(
-        (server): ConnectionRow => ({
+      .map((server): ConnectionRow => {
+        const noAccount = server.connectsWith === "nothing";
+        const hasError = Boolean(server.lastError?.trim());
+        const isConnected = noAccount || input.connected.has(server.id);
+        return {
           key: server.id,
           title: server.title,
           // No line rather than "Connect your Todoist account.", which only repeated the tile's
           // Connect button. A key app not yet connected says it needs a key, so nobody who
           // expected a sign-in is surprised when the page asks for one.
           summary:
-            !input.connected.has(server.id) && appNeedsKey(server)
+            !isConnected && appNeedsKey(server)
               ? `Needs a key from ${server.title}`
               : server.summary,
-          state: input.connected.has(server.id) ? "connected" : "available",
-          notConnected: !input.connected.has(server.id),
+          state: hasError
+            ? "needs_reconnect"
+            : isConnected
+              ? "connected"
+              : "available",
+          notConnected: !noAccount && !isConnected && !hasError,
+          ...(noAccount ? { noAccount: true } : {}),
           mark: { kind: "logo", logo: server.logo },
-        }),
-      ),
+        };
+      }),
     ...input.shared.map(
       (server): ConnectionRow => ({
         key: server.id,

@@ -32,7 +32,10 @@ test("Arcade rows are listed by both functions under the same rules", () => {
     server({ id: "arcade-noauth", authScheme: "NO_AUTH" }),
     server({ id: "arcade-team", accountMode: "shared" }),
   ];
-  expect(ids(brokeredAccountsListedOn(rows))).toEqual(["arcade-gmail"]);
+  expect(ids(brokeredAccountsListedOn(rows))).toEqual([
+    "arcade-gmail",
+    "arcade-noauth",
+  ]);
   expect(ids(sharedAccountsListedOn(rows))).toEqual(["arcade-team"]);
 });
 
@@ -50,7 +53,10 @@ test("Composio rows are listed exactly as before", () => {
       accountMode: "shared",
     }),
   ];
-  expect(ids(brokeredAccountsListedOn(rows))).toEqual(["composio-gmail"]);
+  expect(ids(brokeredAccountsListedOn(rows))).toEqual([
+    "composio-gmail",
+    "composio-noauth",
+  ]);
   expect(ids(sharedAccountsListedOn(rows))).toEqual(["composio-team"]);
 });
 
