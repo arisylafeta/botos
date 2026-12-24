@@ -33,13 +33,13 @@ import {
   seedAppReads,
   type TodayServer,
 } from "./apps-api";
-import { settleReactWork } from "./settle-react-work";
 import {
   connectionPage,
   MY_CONNECTIONS_PATH,
   myConnectionPath,
   startResponse,
 } from "./connections-api";
+import { settleReactWork } from "./settle-react-work";
 
 beforeAll(() => GlobalRegistrator.register());
 afterEach(cleanup);
@@ -309,7 +309,7 @@ describe("Connections in the personal edition", () => {
     await waitFor(() =>
       expect(within(yours).getByTestId("account-exa")).toBeTruthy(),
     );
-    expect(within(tile(view, "exa")).getByText("On")).toBeTruthy();
+    expect(within(tile(view, "exa")).getByText("Connected")).toBeTruthy();
     const add = view.getByRole("heading", { name: "Add an app" }).parentElement
       ?.parentElement as HTMLElement;
     expect(within(add).getByTestId("account-exa-authenticated")).toBeTruthy();
@@ -363,7 +363,7 @@ describe("Connections in the personal edition", () => {
     await user.click(await view.findByTestId("account-exa"));
     await waitFor(() => expect(writes).toEqual([`POST ${APPS_PATH}`]));
     await waitFor(() =>
-      expect(within(tile(view, "exa")).getByText("On")).toBeTruthy(),
+      expect(within(tile(view, "exa")).getByText("Connected")).toBeTruthy(),
     );
   });
 

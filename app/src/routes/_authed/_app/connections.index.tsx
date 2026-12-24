@@ -997,9 +997,7 @@ function ConnectionRows({
 /** Where a row stands, as a dot and a word, and a Connect pill where one press is left. */
 function RowState({ row, pending }: { row: ConnectionRow; pending: boolean }) {
   if (row.state === "connected")
-    return (
-      <StateText tone="success">{row.noAccount ? "On" : "Connected"}</StateText>
-    );
+    return <StatusPill tone="success">Connected</StatusPill>;
   if (row.state === "team") return <StateText>Shared account</StateText>;
   if (row.state === "needs_reconnect")
     return <StateText tone="warning">Reconnect</StateText>;
@@ -1364,11 +1362,7 @@ function ConnectionStateLabel({
 }) {
   const { state } = row;
   if (state === "connected") {
-    return (
-      <StatusPill dot tone="success">
-        {row.noAccount ? "On" : "Connected"}
-      </StatusPill>
-    );
+    return <StatusPill tone="success">Connected</StatusPill>;
   }
   if (state === "team") {
     return <StatusPill>Shared account</StatusPill>;

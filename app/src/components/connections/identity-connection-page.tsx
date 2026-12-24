@@ -28,9 +28,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
 import { IDENTITY_SUMMARIES, isBrokeredGithub } from "@/lib/connections/rows";
 import { linkedAccountsQueryOptions } from "@/lib/identity/queries";
-import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
 import {
   connectionsQueryOptions,
   personalConnections,
@@ -130,9 +130,7 @@ function GithubTools() {
           </ItemContent>
           <ItemActions>
             {connected ? (
-              <StatusPill dot tone="success">
-                Connected
-              </StatusPill>
+              <StatusPill tone="success">Connected</StatusPill>
             ) : (
               <StatusPill>Not connected</StatusPill>
             )}

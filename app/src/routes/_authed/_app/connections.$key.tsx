@@ -693,9 +693,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                 </ItemDescription>
               </ItemContent>
               <ItemActions className={HEAD_ROW.actions}>
-                <StatusPill dot tone="success">
-                  On
-                </StatusPill>
+                <StatusPill tone="success">Connected</StatusPill>
               </ItemActions>
             </Item>
           </PageRows>
@@ -759,9 +757,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                  * something slides back.
                  */
                 <>
-                  <StatusPill dot tone="success">
-                    Connected
-                  </StatusPill>
+                  <StatusPill tone="success">Connected</StatusPill>
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       render={
