@@ -82,6 +82,11 @@ import {
   parseProviderAndModel,
   type ResolveWebOAuthTokenFn,
 } from "./runtime/provider-auth";
+import {
+  createDelegateSubagentTool,
+  DELEGATE_SUBAGENT_TOOL,
+  SUBAGENT_DELEGATION_GUIDANCE,
+} from "./runtime/subagent-tool";
 import { inlineToolImages } from "./tool-images";
 
 export type IdentifyUser = (
@@ -670,6 +675,7 @@ function buildSystemPrompt(
     hasDiscover?: boolean;
     hasArtifactTools?: boolean;
     hasActionCardTools?: boolean;
+    hasSubagentTool?: boolean;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -701,6 +707,11 @@ function buildSystemPrompt(
   if (options?.hasActionCardTools) {
     sections.push(
       ...promptSection("action_board", ACTION_CARD_PROMPT_GUIDANCE),
+    );
+  }
+  if (options?.hasSubagentTool) {
+    sections.push(
+      ...promptSection("subagent_delegation", SUBAGENT_DELEGATION_GUIDANCE),
     );
   }
   if (options?.toolGuidance?.trim()) {
@@ -1017,6 +1028,28 @@ export async function buildAgents(
                 provider: OPENBOT_TOOL_LIMIT,
                 limit: effectiveLimit,
               };
+              const fittedPiTools = buildPiTools(fittedTools);
+              const includeSubagentTool =
+                allowsTools &&
+                !fittedPiTools.some(
+                  (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
+                ) &&
+                fittedPiTools.length + (input.tools?.length ?? 0) <
+                  limitForRefusal.limit;
+              const turnPiTools = includeSubagentTool
+                ? [
+                    ...fittedPiTools,
+                    createDelegateSubagentTool({
+                      parentAgentId: agent.id,
+                      provider: effectiveModel.provider,
+                      model: effectiveModel.defaultModel,
+                      apiKey: effectiveApiKey,
+                      resolveWebOAuthToken,
+                      thinkingLevel: effectiveModel.effort,
+                      parentTools: fittedPiTools,
+                    }),
+                  ]
+                : fittedPiTools;
               const nextAgent = new PiAgUiAgent({
                 agentId: agent.id,
                 provider: effectiveModel.provider,
@@ -1039,9 +1072,10 @@ export async function buildAgents(
                     hasDiscover,
                     hasArtifactTools,
                     hasActionCardTools,
+                    hasSubagentTool: includeSubagentTool,
                   },
                 ),
-                tools: buildPiTools(fittedTools),
+                tools: turnPiTools,
                 hooks: {
                   admitTools: (toolNames) => {
                     if (toolNames.length <= limitForRefusal.limit)
