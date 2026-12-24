@@ -491,8 +491,8 @@ describe("PromptDock (denchclaw-private port)", () => {
     const dockEl = dockView.container.querySelector("[data-prompt-dock]");
     expect(dockEl?.className).toContain("prompt-dock-glass");
     expect(dockEl?.className).not.toContain("bg-surface/65");
-    expect(dockView.getByText("Queued · next")).toBeTruthy();
-    expect(dockView.getByText("Steer · after this step")).toBeTruthy();
+    expect(dockView.getByText("Queued")).toBeTruthy();
+    expect(dockView.getAllByText("Steer").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(dockView.getByRole("button", { name: "Steer" }));
     expect(steered).toEqual(["q-1"]);

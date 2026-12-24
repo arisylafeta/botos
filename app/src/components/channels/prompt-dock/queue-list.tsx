@@ -58,7 +58,7 @@ export function QueueList({
                       className="size-3 shrink-0"
                       stroke={2}
                     />
-                    <span>Steer · after this step</span>
+                    <span>Steer</span>
                   </>
                 ) : (
                   <>
@@ -67,7 +67,7 @@ export function QueueList({
                       className="size-3 shrink-0"
                       stroke={2}
                     />
-                    <span>Queued · next</span>
+                    <span>Queued</span>
                   </>
                 )}
               </span>

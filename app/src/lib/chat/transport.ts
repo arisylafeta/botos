@@ -225,10 +225,9 @@ export async function steerChatRun(
   const response = await tryClient(chatSteerPath(threadId), {
     method: "POST",
     headers: {
-      "Content-Type": "application/json",
       [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
     },
-    body: JSON.stringify({ message }),
+    body: { message },
   });
   if (response.status === 409) {
     return { steered: false };

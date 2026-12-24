@@ -227,6 +227,8 @@ export type ComposerProps = {
    * else's turn and block the next correction.
    */
   onQueue?: (draft: ComposerDraft) => void;
+  /** Inject a live steering message into the active run (`Shift+Enter` while busy). */
+  onSteer?: (draft: ComposerDraft) => void;
   /** Stop the Bot mid-answer; while pending, the send button becomes a stop button. */
   onStop?: () => void;
   /**
@@ -436,6 +438,7 @@ export function Composer({
   commands = NO_COMMANDS,
   onSubmit,
   onQueue,
+  onSteer,
   onStop,
   disabled = false,
   onSendHeld,
@@ -564,6 +567,7 @@ export function Composer({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitInFlight = useRef(false);
+  const steerNextSubmitRef = useRef(false);
   const promptAreaRef = useRef<PromptAreaHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   /**
@@ -1500,26 +1504,22 @@ export function Composer({
        * typed while it worked — the exact thing this exists to allow.
        */
       if (isBusy) {
-        if (!onQueue) {
+        const shouldSteer = steerNextSubmitRef.current && Boolean(onSteer);
+        steerNextSubmitRef.current = false;
+        if (!shouldSteer && !onQueue) {
           return;
         }
         setValue([]);
         dismissRejections();
-        // Taken off the composer as the message is parked, so the strip empties with the words
-        // rather than leaving the files looking like they are still to be sent. Only these —
-        // `consumeAttachments()` takes every `ready` attachment, including ones a send already
-        // in flight is riding, and that send's own `finally` still needs them to hand back if it
-        // fails. `submitted.attachments` is `staged`, which already excludes those.
-        //
-        // Released BEFORE the chips go, and this order is not cosmetic: the parked message owns
-        // these rows now and will send them later, so the reconciler must be told before it sees
-        // the chips disappear — otherwise it reads a queued message's attachments as abandoned and
-        // deletes the rows out from under it.
         releaseStagedRows(submitted.attachments);
         for (const attachment of submitted.attachments) {
           removeAttachment(attachment.id);
         }
-        onQueue(submitted);
+        if (shouldSteer && onSteer) {
+          onSteer(submitted);
+        } else {
+          onQueue?.(submitted);
+        }
         return;
       }
 
@@ -1617,6 +1617,7 @@ export function Composer({
       isBusy,
       onQueue,
       onSendHeld,
+      onSteer,
       onSubmit,
       releaseStagedRows,
       removeAttachment,
@@ -2127,7 +2128,26 @@ export function Composer({
                * and the model on the left, the microphone and send on the right, so the controls
                * keep their place however long the message grows.
                */}
-              <div className="min-w-0" data-slot="composer-input">
+              <div
+                className="min-w-0"
+                data-slot="composer-input"
+                onKeyDownCapture={(event) => {
+                  if (
+                    isBusy &&
+                    onSteer &&
+                    event.key === "Enter" &&
+                    event.shiftKey &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.altKey
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    steerNextSubmitRef.current = true;
+                    void submitDraft(valueRef.current);
+                  }
+                }}
+              >
                 <PromptArea
                   aria-label="Message"
                   className={cn(

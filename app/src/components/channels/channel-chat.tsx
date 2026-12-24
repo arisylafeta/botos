@@ -392,10 +392,47 @@ export function ChannelChat({
     ]);
   }, []);
 
+  const handleSteerDraft = useCallback(
+    (draft: ComposerDraft) => {
+      const files = chatFilesOf(draft.attachments);
+      const trimmed = draft.text.trim();
+      if (!trimmed && files.length === 0) return;
+      const id = crypto.randomUUID();
+      setGoalCommandError(null);
+      setQueuedMessages((prev) => [
+        ...prev,
+        {
+          id,
+          text: trimmed,
+          ...(files.length > 0 ? { files } : {}),
+          mode: "queued",
+        },
+      ]);
+      if (!trimmed) return;
+      void steerChatRun(channel.threadId, trimmed)
+        .then((res) => {
+          if (res.steered) {
+            setQueuedMessages((prev) =>
+              prev.map((item) =>
+                item.id === id ? { ...item, mode: "steered" } : item,
+              ),
+            );
+          }
+        })
+        .catch((err) => {
+          setGoalCommandError(
+            err instanceof Error ? err.message : "Couldn't steer this reply.",
+          );
+        });
+    },
+    [channel.threadId],
+  );
+
   const handleSteerQueued = useCallback(
     async (id: string) => {
       const target = queuedMessagesRef.current.find((item) => item.id === id);
       if (!target || !target.text.trim()) return;
+      setGoalCommandError(null);
       try {
         const res = await steerChatRun(channel.threadId, target.text);
         if (res.steered) {
@@ -661,6 +698,7 @@ export function ChannelChat({
                   />
                 }
                 onQueue={channel.active ? handleQueueDraft : undefined}
+                onSteer={channel.active ? handleSteerDraft : undefined}
                 onStop={chat.isStreaming ? handleStop : undefined}
                 onSubmit={submitDraft}
                 pending={chat.isStreaming || runModel.saving}
