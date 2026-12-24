@@ -527,16 +527,34 @@ export function Composer({
   }, []);
 
   const handleGrabberTouchStart = useCallback(
-    (event: TouchEvent<HTMLDivElement>) => {
+    (event: TouchEvent<HTMLElement>) => {
+      if (document.documentElement.hasAttribute("data-keyboard-open")) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const editor = target?.closest<HTMLElement>(
+        '[data-slot="composer-input"] [role="textbox"]',
+      );
+      if (editor && editor.scrollHeight > editor.clientHeight) {
+        grabberTouchStartY.current = null;
+        return;
+      }
       grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
     },
     [],
   );
   const handleGrabberTouchEnd = useCallback(
-    (event: TouchEvent<HTMLDivElement>) => {
+    (event: TouchEvent<HTMLElement>) => {
       const startY = grabberTouchStartY.current;
       grabberTouchStartY.current = null;
-      if (startY === null || !mobileDock?.isComposerRoute) return;
+      if (
+        startY === null ||
+        !mobileDock?.isComposerRoute ||
+        document.documentElement.hasAttribute("data-keyboard-open")
+      ) {
+        return;
+      }
       const endY = event.changedTouches[0]?.clientY;
       if (endY !== undefined && endY - startY < -28) {
         mobileDock.setNavExpanded(true);
