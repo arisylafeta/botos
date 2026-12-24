@@ -247,6 +247,7 @@ export function createActorAgentResolver(
       deps.turnToolsForActor?.(actor.id, context?.initiator),
       deps.resolveWebOAuthToken,
       deps.resolveProviderApiKey,
+      context?.subagent === true,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

@@ -62,6 +62,10 @@ export interface PiRuntimeTool {
   description: string;
   /** Zod schema, TypeBox schema, or plain JSON Schema object. */
   parameters: unknown;
+  /** True when the tool is classified as strictly read-only. */
+  reads?: boolean;
+  /** Canonical `<serverId>/<toolName>` reference when known. */
+  ref?: string;
   execute: (
     args: unknown,
     execution?: PiToolExecutionContext,
@@ -132,7 +136,7 @@ const VALID_THINKING_LEVELS = new Set<ThinkingLevel>([
   "xhigh",
 ]);
 
-function normalizeThinkingLevel(raw: string | undefined): ThinkingLevel {
+export function normalizeThinkingLevel(raw: string | undefined): ThinkingLevel {
   const normalized = raw?.trim().toLowerCase();
   // Anthropic models expose `max`, which maps cleanly to Pi's highest thinking tier (`xhigh`).
   if (normalized === "max") {
@@ -144,7 +148,7 @@ function normalizeThinkingLevel(raw: string | undefined): ThinkingLevel {
   return "off";
 }
 
-function isModelObject(value: unknown): value is Model<Api> {
+export function isModelObject(value: unknown): value is Model<Api> {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -154,7 +158,7 @@ function isModelObject(value: unknown): value is Model<Api> {
   );
 }
 
-function toTypeBoxSchema(parameters: unknown): TSchema {
+export function toTypeBoxSchema(parameters: unknown): TSchema {
   if (!parameters || typeof parameters !== "object") {
     return Type.Object({});
   }

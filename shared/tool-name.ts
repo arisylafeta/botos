@@ -499,7 +499,7 @@ type OwnTool = {
    */
   attempted?: string;
   /** The argument naming what the step acted on, said beside its words: a file's path. */
-  subject?: "path";
+  subject?: "path" | "role";
   /**
    * What it was given and what it answered were both written for the model (a tool search's query
    * and limit), so its step in a folded group says what it did and does not open.
@@ -581,6 +581,11 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   ask_person: { running: "Asking you", done: "Asked you" },
   message_bot: { running: "Asking another Bot", done: "Asked another Bot" },
   [SUBAGENT_TOOL]: { running: "Working on a subtask", done: "Ran a subtask" },
+  delegate_subagent: {
+    running: "Delegating",
+    done: "Delegated",
+    subject: "role",
+  },
   [DELEGATE_TOOL]: { running: "Starting a task", done: "Started a task" },
   [FOLLOW_UP_TOOL]: {
     running: "Telling a task more",

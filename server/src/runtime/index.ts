@@ -29,6 +29,23 @@ import {
   type WebOAuthRuntimeProviderId,
 } from "./provider-auth";
 
+export {
+  type CreateDelegateSubagentToolOptions,
+  createDelegateSubagentTool,
+  DELEGATE_SUBAGENT_TOOL,
+  type DelegateSubagentInput,
+  DelegateSubagentInputSchema,
+  type DelegateSubagentResult,
+  filterToolsForSubagent,
+  isAllowedWorkerTool,
+  isReadOnlyTool,
+  MAX_CONCURRENT_SUBAGENTS,
+  MAX_SUBAGENT_CALLS_PER_TURN,
+  SUBAGENT_DELEGATION_GUIDANCE,
+  type SubagentToolTraceEntry,
+  truncateHeadTail,
+  validateJsonAgainstSchema,
+} from "./subagent-tool";
 export type {
   PiAgUiAgentHooks,
   PiAgUiAgentOptions,
