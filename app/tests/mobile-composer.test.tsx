@@ -162,13 +162,13 @@ describe("Mobile compact Composer", () => {
       return btn;
     });
 
-    // 1-row mobile layout exposes the nav-morph trigger, grabber, and + menu.
+    // 1-row mobile layout exposes the nav-morph trigger and + menu (no stray grabber bar).
     expect(
       view.container.querySelector('[data-slot="composer-nav-morph"]'),
     ).toBeTruthy();
     expect(
       view.container.querySelector('[data-slot="composer-nav-grabber"]'),
-    ).toBeTruthy();
+    ).toBeNull();
 
     // Open + popover and verify attachment buttons + nested model/thinking rows.
     const body = within(document.body);

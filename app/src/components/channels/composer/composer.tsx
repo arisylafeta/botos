@@ -527,16 +527,34 @@ export function Composer({
   }, []);
 
   const handleGrabberTouchStart = useCallback(
-    (event: TouchEvent<HTMLDivElement>) => {
+    (event: TouchEvent<HTMLElement>) => {
+      if (document.documentElement.hasAttribute("data-keyboard-open")) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const editor = target?.closest<HTMLElement>(
+        '[data-slot="composer-input"] [role="textbox"]',
+      );
+      if (editor && editor.scrollHeight > editor.clientHeight) {
+        grabberTouchStartY.current = null;
+        return;
+      }
       grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
     },
     [],
   );
   const handleGrabberTouchEnd = useCallback(
-    (event: TouchEvent<HTMLDivElement>) => {
+    (event: TouchEvent<HTMLElement>) => {
       const startY = grabberTouchStartY.current;
       grabberTouchStartY.current = null;
-      if (startY === null || !mobileDock?.isComposerRoute) return;
+      if (
+        startY === null ||
+        !mobileDock?.isComposerRoute ||
+        document.documentElement.hasAttribute("data-keyboard-open")
+      ) {
+        return;
+      }
       const endY = event.changedTouches[0]?.clientY;
       if (endY !== undefined && endY - startY < -28) {
         mobileDock.setNavExpanded(true);
@@ -1891,17 +1909,6 @@ export function Composer({
           <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
           {tooManyStagedNotice}
           <LiveDictationNotice dictation={dictation} />
-          {mobileDock?.isComposerRoute ? (
-            <div
-              aria-hidden="true"
-              className="relative -my-1 touch-none py-1.5 after:absolute after:-inset-x-6 after:-inset-y-2 after:content-[''] [[data-keyboard-open]_&]:hidden"
-              data-slot="composer-nav-grabber"
-              onTouchEnd={handleGrabberTouchEnd}
-              onTouchStart={handleGrabberTouchStart}
-            >
-              <div className="mx-auto mb-1.5 h-[3px] w-7 rounded-full bg-foreground/20" />
-            </div>
-          ) : null}
           {/* `relative` for the atmosphere's rim accent and curved top PromptDock sleeve. */}
           <div className="relative">
             {dock}
@@ -1909,11 +1916,19 @@ export function Composer({
               aria-busy={isBusy}
               className={cn(
                 COMPOSER_SURFACE,
-                "relative z-10 flex flex-col px-2.5 py-1.5",
+                "relative z-10 flex flex-col rounded-[24px] px-2 py-1.5",
                 className,
               )}
               data-slot="composer"
               onSubmit={handleFormSubmit}
+              onTouchEnd={
+                mobileDock?.isComposerRoute ? handleGrabberTouchEnd : undefined
+              }
+              onTouchStart={
+                mobileDock?.isComposerRoute
+                  ? handleGrabberTouchStart
+                  : undefined
+              }
             >
               <DictationSurface
                 canSend={canSendRecording}
@@ -1925,24 +1940,20 @@ export function Composer({
                   images={images}
                   onRemove={discardAttachment}
                 />
-                <div className="flex items-end gap-1.5">
-                  <div className="flex shrink-0 items-center gap-2.5 pb-0.5">
+                <div className="flex items-end gap-1">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     {mobileDock?.isComposerRoute ? (
-                      <GlassIconButton
+                      <button
                         aria-expanded={mobileDock.navExpanded}
                         aria-label="Open navigation"
-                        className={cn(
-                          CONTROL_HIT,
-                          "[[data-keyboard-open]_&]:hidden",
-                        )}
+                        className="relative inline-flex size-8 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-[''] [[data-keyboard-open]_&]:hidden"
                         data-slot="composer-nav-morph"
-                        icon={
-                          <IconLayoutGrid className="size-4" stroke={1.8} />
-                        }
                         onClick={() => mobileDock.setNavExpanded(true)}
                         ref={navMorphButtonRef}
-                        size="sm"
-                      />
+                        type="button"
+                      >
+                        <IconLayoutGrid className="size-[18px]" stroke={1.75} />
+                      </button>
                     ) : null}
                     {attachmentsEnabled || modelPicker ? (
                       <Popover
@@ -1952,16 +1963,15 @@ export function Composer({
                         <PopoverTrigger
                           disabled={disabled}
                           render={
-                            <GlassIconButton
+                            <button
                               aria-label="More options"
-                              className={CONTROL_HIT}
+                              className="relative inline-flex size-8 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 data-[popup-open]:bg-foreground/[0.08] data-[popup-open]:text-foreground max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-['']"
                               data-slot="composer-attach"
                               disabled={disabled}
-                              icon={
-                                <IconPlus className="size-4" stroke={1.9} />
-                              }
-                              size="sm"
-                            />
+                              type="button"
+                            >
+                              <IconPlus className="size-[19px]" stroke={1.85} />
+                            </button>
                           }
                         />
                         <PopoverContent
@@ -2035,12 +2045,12 @@ export function Composer({
                     <PromptArea
                       aria-label="Message"
                       className={cn(
-                        "min-h-[36px] w-full border-0 bg-transparent px-1 py-1.5 text-[16px] shadow-none",
+                        "min-h-0 w-full border-0 bg-transparent px-1 py-[5px] text-[16px] leading-[22px] shadow-none",
                         editorClassName,
                       )}
                       disabled={disabled}
                       maxHeight={COMPACT_MAX_HEIGHT_PX}
-                      minHeight={36}
+                      minHeight={22}
                       onChange={handleChange}
                       onImagePaste={canAttach ? stagePastedImage : undefined}
                       onSubmit={submitDraft}
@@ -2050,10 +2060,7 @@ export function Composer({
                       value={value}
                     />
                   </div>
-                  <div
-                    className="flex shrink-0 items-center gap-1.5 pb-0.5"
-                    data-composer-mic=""
-                  >
+                  <div className="flex shrink-0 items-center gap-1">
                     <DictationButton
                       dictation={dictation}
                       disabled={disabled || voiceCall?.active === true}
