@@ -1,3 +1,4 @@
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { recordAuditEvent } from "../../audit";
 import { encryptSecret } from "../../credentials";
@@ -270,6 +271,10 @@ export function serverMethods(context: StoreContext) {
           : await credentials.create(value, transaction);
         return stored.id;
       });
+    },
+
+    async revokeServerKey(credentialId: string): Promise<void> {
+      await credentials.revoke(credentialId);
     },
 
     /**
@@ -1701,7 +1706,7 @@ export function serverMethods(context: StoreContext) {
          * rotation path started writing one; the door costs nothing and does not need to be
          * rediscovered at the next site.
          */
-        const message = reasonWithoutStatement(error);
+        const message = sanitizeRunError(reasonWithoutStatement(error));
         // The failure is recorded rather than thrown away, because a server with no tools and no
         // explanation reads as a server that offers nothing, and an operator would go looking in
         // the wrong place. The tools already held are left alone: a vendor being briefly

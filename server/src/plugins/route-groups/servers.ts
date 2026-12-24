@@ -317,6 +317,29 @@ export function mountServerRoutes({
         409,
       );
     }
+    const curatedMatches = CATALOGUE.filter((entry) => {
+      if (!entry.host || !entry.path) return false;
+      const entryUrl = `${entry.host}${entry.path}`;
+      return address !== null && normalizedServerAddress(entryUrl) === address;
+    });
+    const curatedMatch =
+      (token
+        ? curatedMatches.find(
+            (entry) => entry.auth.kind === "deployment-bearer",
+          )
+        : curatedMatches.find(
+            (entry) => entry.auth.kind !== "deployment-bearer",
+          )) ?? curatedMatches[0];
+    if (curatedMatch) {
+      return context.json(
+        {
+          error: `${curatedMatch.title} is already in the Connections catalogue — set it up there to keep its built-in tool classifications.`,
+          code: "curated-catalogue-match",
+          catalogueKey: curatedMatch.key,
+        },
+        409,
+      );
+    }
     const id = serverIdFor(title, new Set(servers.map((server) => server.id)));
 
     let oauth: RemoteOAuthConfig | undefined;
@@ -342,10 +365,13 @@ export function mountServerRoutes({
       if (probe.kind === "oauth") oauth = probe.config;
     }
 
+    let storedCredentialId: string | undefined;
+    let serverCreated = false;
     try {
       const credentialId = token
         ? await store.storeServerKey({ serverId: id, token })
         : undefined;
+      storedCredentialId = credentialId;
       let server = await store.addCustomServer({
         id,
         title,
@@ -355,6 +381,7 @@ export function mountServerRoutes({
         by: actorEmail(context),
         actorId: context.var.actor.id,
       });
+      serverCreated = true;
       /*
        * A server that is reached right away and listed nothing, with an error, was not really added:
        * the key was refused, or the address answered something other than MCP. It is taken back out,
@@ -403,6 +430,9 @@ export function mountServerRoutes({
         (await store.listServers()).find((row) => row.id === id) ?? server;
       return context.json({ server, signIn: Boolean(oauth) });
     } catch (error) {
+      if (storedCredentialId && !serverCreated) {
+        await store.revokeServerKey(storedCredentialId).catch(() => {});
+      }
       if (
         error instanceof CustomServerRefusedError ||
         error instanceof CatalogueEntryUnknownError

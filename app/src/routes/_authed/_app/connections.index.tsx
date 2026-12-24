@@ -30,6 +30,7 @@ import {
   PageShell,
 } from "@/components/layout/page-shell";
 import {
+  PrimaryButton,
   SearchField,
   SecondaryGlassButton,
   SegmentedTabs,
@@ -68,6 +69,7 @@ import {
   storeDirectory,
 } from "@/lib/connections/directory-cache";
 import {
+  ALWAYS_ON_APP,
   type ConnectionRow,
   connectionRows,
   personalConnectionRows,
@@ -314,16 +316,10 @@ function RouteComponent() {
     ),
   );
   const added = new Set((apps.data ?? []).map((s) => s.id));
-
-  /*
-   * Vendors reached as a person: everything an administrator has enabled, plus one-step dynamic
-   * OAuth first-party apps (such as Treg and Monid) that need no admin OAuth-client setup before
-   * being shown as first-party cards. A vendor with a shared token has nothing for you to decide,
-   * and one needing manual OAuth-client setup stays hidden until an admin enables it.
-   */
-  const yours = (catalogue.data ?? []).filter(
-    (entry) =>
-      entry.auth === "user-oauth" && (added.has(entry.key) || entry.oneStep),
+  const errored = new Set(
+    (apps.data ?? [])
+      .filter((s) => Boolean(s.lastError?.trim()))
+      .map((s) => s.id),
   );
 
   /*
@@ -347,6 +343,21 @@ function RouteComponent() {
   const edition = capabilities.data?.edition;
   const personal = edition === "personal";
   const canBrowseDirectory = personal || isOrganizationAdmin(me.data?.role);
+
+  /*
+   * Vendors reached in Team edition:
+   * - `user-oauth`: enabled by an admin or one-step first-party OAuth (e.g. Treg, Monid).
+   * - `deployment-bearer` / `none`: already added, OR visible to Team admins so searching for
+   *   keyed variants (e.g. "Treg (API key)") finds and sets them up cleanly.
+   */
+  const yours = (catalogue.data ?? []).filter((entry) => {
+    if (entry.key === ALWAYS_ON_APP) return false;
+    if (entry.auth === "user-oauth") {
+      return added.has(entry.key) || entry.oneStep;
+    }
+    return added.has(entry.key) || canBrowseDirectory;
+  });
+
   const connectApp = useConnectApp();
   const paths = useManagePaths();
   const provider = directoryProvider(setup.data);
@@ -359,6 +370,7 @@ function RouteComponent() {
     ? personalConnectionRows({
         catalogue: catalogue.data ?? [],
         added,
+        errored,
         brokered: brokeredAccountsListedOn(listed),
         byUrl: addedByUrlListedOn(listed),
         connected,
@@ -368,6 +380,7 @@ function RouteComponent() {
     : connectionRows({
         catalogue: yours,
         added,
+        errored,
         canAddCatalogue: canBrowseDirectory,
         brokered: brokeredAccountsListedOn(listed),
         shared: sharedAccountsListedOn(listed),
@@ -527,12 +540,12 @@ function RouteComponent() {
        * name, an address and sometimes a key. A quiet glass pill: the page's presses are its apps.
        */
       action={
-        <SecondaryGlassButton asChild size="sm">
+        <PrimaryButton asChild size="sm">
           <Link to="/connections/new">
             <IconPlus aria-hidden="true" className="size-3.5" />
             Add server
           </Link>
-        </SecondaryGlassButton>
+        </PrimaryButton>
       }
       className="@container"
       description={

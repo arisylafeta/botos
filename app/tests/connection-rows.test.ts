@@ -257,3 +257,68 @@ test("Treg and Monid resolve to their own domain favicons and are not dark marks
   expect(isDarkMark("treg", "Treg")).toBe(false);
   expect(isDarkMark("monid", "Monid")).toBe(false);
 });
+
+test("Team edition includes deployment-bearer catalogue apps (e.g. Treg (API key)) with action setup and flags errored servers as needs_reconnect", () => {
+  const tregKey = {
+    key: "treg-authenticated",
+    title: "Treg (API key)",
+    summary: "Treg with a shared API key.",
+    auth: "deployment-bearer",
+  } as CatalogueItem;
+
+  // Before added: available with action "setup"
+  const available = connectionRows({
+    ...none,
+    catalogue: [tregKey],
+    added: new Set(),
+    canAddCatalogue: true,
+  });
+  expect(available).toEqual([
+    expect.objectContaining({
+      key: "treg-authenticated",
+      state: "available",
+      action: "setup",
+      noAccount: true,
+    }),
+  ]);
+
+  // Added and healthy: connected ("On")
+  const healthy = connectionRows({
+    ...none,
+    catalogue: [tregKey],
+    added: new Set(["treg-authenticated"]),
+    errored: new Set(),
+  });
+  expect(healthy[0]?.state).toBe("connected");
+
+  // Added with lastError (e.g. bad/revoked API key): MUST be needs_reconnect, NOT green connected
+  const brokenTeam = connectionRows({
+    ...none,
+    catalogue: [tregKey],
+    added: new Set(["treg-authenticated"]),
+    errored: new Set(["treg-authenticated"]),
+    byUrl: [
+      app("custom-mcp", "Custom MCP", "custom", {
+        url: "https://custom.example.com/mcp",
+        signIn: false,
+        lastError: "401 Unauthorized",
+      }),
+    ],
+  });
+  expect(brokenTeam.map((r) => [r.key, r.state])).toEqual([
+    ["treg-authenticated", "needs_reconnect"],
+    ["custom-mcp", "needs_reconnect"],
+  ]);
+
+  // Personal edition also flags errored key apps as needs_reconnect
+  const brokenPersonal = personalConnectionRows({
+    catalogue: [tregKey],
+    added: new Set(["treg-authenticated"]),
+    errored: new Set(["treg-authenticated"]),
+    brokered: [],
+    connected: new Set(),
+    links: [],
+    providers: { github: false, slack: false },
+  });
+  expect(brokenPersonal[0]?.state).toBe("needs_reconnect");
+});

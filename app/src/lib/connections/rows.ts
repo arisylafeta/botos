@@ -82,6 +82,8 @@ export function connectionRows(input: {
   catalogue: CatalogueItem[];
   /** Server ids already added in this deployment. Absent means every catalogue entry passed in is added. */
   added?: ReadonlySet<string>;
+  /** Server ids whose latest tool refresh or connection failed (`server.lastError` is non-empty). */
+  errored?: ReadonlySet<string>;
   /** Whether this person can add a one-step catalogue app directly on press (e.g. a Team admin). */
   canAddCatalogue?: boolean;
   /** Brokered apps a person connects for themselves. */
@@ -138,17 +140,41 @@ export function connectionRows(input: {
   const rows: ConnectionRow[] = [
     ...input.catalogue.map((entry): ConnectionRow => {
       const isAdded = input.added ? input.added.has(entry.key) : true;
+      const hasError = isAdded && Boolean(input.errored?.has(entry.key));
+      if (entry.auth !== "user-oauth") {
+        return {
+          key: entry.key,
+          title: entry.title,
+          summary: entry.summary,
+          state: isAdded
+            ? hasError
+              ? "needs_reconnect"
+              : "connected"
+            : "available",
+          action: !isAdded
+            ? entry.auth === "deployment-bearer"
+              ? "setup"
+              : "add"
+            : undefined,
+          noAccount: true,
+          mark: { kind: "catalogue", key: entry.key },
+        };
+      }
       const isConnected = input.connected.has(entry.key);
       return {
         key: entry.key,
         title: entry.title,
         summary: entry.summary,
-        state: isConnected ? "connected" : "available",
+        state: hasError
+          ? "needs_reconnect"
+          : isConnected
+            ? "connected"
+            : "available",
         action:
           !isConnected && entry.oneStep && (isAdded || input.canAddCatalogue)
             ? "connect"
             : undefined,
-        notConnected: isAdded && !isConnected,
+        notConnected: isAdded && !isConnected && !hasError,
         mark: { kind: "catalogue", key: entry.key },
       };
     }),
@@ -211,6 +237,7 @@ export const ALWAYS_ON_APP = "routines";
 export function personalConnectionRows(input: {
   catalogue: CatalogueItem[];
   added: ReadonlySet<string>;
+  errored?: ReadonlySet<string>;
   brokered: PluginServer[];
   byUrl?: PluginServer[];
   connected: ReadonlySet<string>;
@@ -236,7 +263,11 @@ export function personalConnectionRows(input: {
 
 function personalAppRow(
   entry: CatalogueItem,
-  input: { added: ReadonlySet<string>; connected: ReadonlySet<string> },
+  input: {
+    added: ReadonlySet<string>;
+    errored?: ReadonlySet<string>;
+    connected: ReadonlySet<string>;
+  },
 ): ConnectionRow {
   const base = {
     key: entry.key,
@@ -244,17 +275,22 @@ function personalAppRow(
     summary: entry.summary,
     mark: { kind: "catalogue", key: entry.key } as const,
   };
+  const isAdded = input.added.has(entry.key);
+  const hasError = isAdded && Boolean(input.errored?.has(entry.key));
   if (entry.auth === "user-oauth")
     return {
       ...base,
-      state: input.connected.has(entry.key) ? "connected" : "available",
+      state: hasError
+        ? "needs_reconnect"
+        : input.connected.has(entry.key)
+          ? "connected"
+          : "available",
       action: "connect",
-      notConnected:
-        input.added.has(entry.key) && !input.connected.has(entry.key),
+      notConnected: isAdded && !input.connected.has(entry.key) && !hasError,
     };
   return {
     ...base,
-    state: input.added.has(entry.key) ? "connected" : "available",
+    state: isAdded ? (hasError ? "needs_reconnect" : "connected") : "available",
     action: entry.auth === "deployment-bearer" ? "setup" : "add",
     noAccount: true,
   };
@@ -270,6 +306,7 @@ function byUrlRow(
   connected: ReadonlySet<string>,
 ): ConnectionRow {
   const host = hostOf(server.address ?? "");
+  const hasError = Boolean(server.lastError?.trim());
   const base = {
     key: server.id,
     title: server.title,
@@ -280,16 +317,21 @@ function byUrlRow(
     return {
       ...base,
       summary: host,
-      state: yours ? "connected" : "available",
+      state: hasError ? "needs_reconnect" : yours ? "connected" : "available",
       /*
        * No press-to-connect here, unlike a catalogue app: the tile opens the server's own page,
        * which offers Connect beside the switch that takes the server away again. A server added by
        * its address has no other way back to that switch.
        */
-      notConnected: !yours,
+      notConnected: !yours && !hasError,
     };
   }
-  return { ...base, summary: host, state: "connected", noAccount: true };
+  return {
+    ...base,
+    summary: host,
+    state: hasError ? "needs_reconnect" : "connected",
+    noAccount: true,
+  };
 }
 
 function hostOf(url: string): string {
