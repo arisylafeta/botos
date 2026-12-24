@@ -143,6 +143,96 @@ describe("shared/action-card Zod schemas", () => {
     ).toBe(false);
   });
 
+  test("accepts row body prose (<= 1200 chars) and compact table (<= 6 cols x 10 rows)", () => {
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        rows: [
+          {
+            key: "Analysis",
+            lead: "Key tradeoffs summarized",
+            body: "- Lower latency by 40ms\n- Zero schema breaking changes",
+          },
+          {
+            key: "Quotes",
+            lead: "3 vendor offers compared",
+            table: {
+              columns: ["Vendor", "Price", "Lead time"],
+              rows: [
+                ["Alpha", "$1,200", "2d"],
+                ["Beta", "$1,050", "5d"],
+              ],
+            },
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    // Body > 1200 chars rejected
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        rows: [
+          {
+            key: "TooLong",
+            lead: "Overflow",
+            body: "x".repeat(ACTION_CARD_LIMITS.rowBodyMax + 1),
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    // Table with mismatched column count rejected
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        rows: [
+          {
+            key: "BadTable",
+            lead: "Mismatch",
+            table: {
+              columns: ["A", "B"],
+              rows: [["only-one"]],
+            },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    // Table > 6 columns or > 10 rows rejected
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        rows: [
+          {
+            key: "TooWide",
+            lead: "7 cols",
+            table: {
+              columns: ["1", "2", "3", "4", "5", "6", "7"],
+              rows: [],
+            },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ActionCardSchema.safeParse({
+        ...validBaseCard,
+        rows: [
+          {
+            key: "TooTall",
+            lead: "11 rows",
+            table: {
+              columns: ["A"],
+              rows: Array.from({ length: 11 }, (_, i) => [`r${i}`]),
+            },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
   test("enforces stage.step <= stage.total <= 5", () => {
     expect(
       ActionCardStageSchema.safeParse({ step: 5, total: 5, label: "Done" })

@@ -16,6 +16,10 @@ export const ACTION_CARD_LIMITS = {
   rowDetailsMax: 12,
   rowDetailKeyMax: 48,
   rowDetailValueMax: 240,
+  rowBodyMax: 1200,
+  rowTableColsMax: 6,
+  rowTableRowsMax: 10,
+  rowTableCellMax: 120,
   ctaLabelMax: 64,
   safetyFloorMax: 240,
   recipientLabelMax: 120,
@@ -103,6 +107,30 @@ export const ActionCardRowDetailSchema = z.object({
 });
 export type ActionCardRowDetail = z.infer<typeof ActionCardRowDetailSchema>;
 
+export const ActionCardRowTableSchema = z
+  .object({
+    columns: z
+      .array(z.string().trim().min(1).max(48))
+      .min(1)
+      .max(ACTION_CARD_LIMITS.rowTableColsMax),
+    rows: z
+      .array(
+        z
+          .array(z.string().trim().max(ACTION_CARD_LIMITS.rowTableCellMax))
+          .min(1)
+          .max(ACTION_CARD_LIMITS.rowTableColsMax),
+      )
+      .max(ACTION_CARD_LIMITS.rowTableRowsMax),
+  })
+  .refine(
+    (table) => table.rows.every((row) => row.length === table.columns.length),
+    {
+      message: "Every table row must match table.columns length",
+      path: ["rows"],
+    },
+  );
+export type ActionCardRowTable = z.infer<typeof ActionCardRowTableSchema>;
+
 export const ActionCardDataRowSchema = z.object({
   key: z.string().trim().min(1).max(ACTION_CARD_LIMITS.rowKeyMax),
   lead: z.string().trim().min(1).max(ACTION_CARD_LIMITS.rowLeadMax),
@@ -111,6 +139,8 @@ export const ActionCardDataRowSchema = z.object({
     .array(ActionCardRowDetailSchema)
     .max(ACTION_CARD_LIMITS.rowDetailsMax)
     .optional(),
+  body: z.string().trim().min(1).max(ACTION_CARD_LIMITS.rowBodyMax).optional(),
+  table: ActionCardRowTableSchema.optional(),
 });
 export type ActionCardDataRow = z.infer<typeof ActionCardDataRowSchema>;
 
