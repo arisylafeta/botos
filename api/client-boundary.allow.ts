@@ -585,4 +585,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting /api/action-cards/* into api/openapi.yaml and switching app/src/lib/action-cards/api.ts to the generated client",
   },
+  {
+    file: "app/src/lib/bot-dock/api.ts",
+    what: /^\/api\/bots\/\{\}\/(dock|goal)$/,
+    rule: "temporary",
+    why: "Bot Dock (Todos & Goals) REST read/create/patch endpoints before graduating /api/bots/{botId}/dock and /goal into api/openapi.yaml",
+    until:
+      "promoting /api/bots/{botId}/dock and /goal into api/openapi.yaml and switching app/src/lib/bot-dock/api.ts to the generated client",
+  },
 ];

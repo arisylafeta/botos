@@ -1,5 +1,4 @@
 import { SEND_FILE_TOOL } from "@openbot/shared/send-file";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import {
   asksThePerson,
   type TranscriptItem,
@@ -58,7 +57,12 @@ function isWorkStep(item: Extract<TranscriptItem, { kind: "tool" }>): boolean {
   const { name, arguments: args } = item.toolCall.function;
   if (name === SEND_FILE_TOOL && sentFileOf(readOutcome(item.result)))
     return false;
-  if (name.startsWith("mcp__") || name === SUBAGENT_TOOL) return true;
+  if (
+    name.startsWith("mcp__") ||
+    name === "delegate_subagent" ||
+    name === "run_subagent"
+  )
+    return true;
   if (name.startsWith("computer_"))
     return !name.startsWith("computer_request_");
   return claudeCodeCall(name, args);

@@ -17,6 +17,7 @@ import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { Composer, type ComposerDraft } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
+import { PromptDock } from "@/components/channels/prompt-dock/prompt-dock";
 import { takeFirstMessage } from "@/components/channels/transcript-messages";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import {
@@ -27,6 +28,7 @@ import { StarterSuggestions } from "@/components/starter-tour/starter-suggestion
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { artifactKeys } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
+import { useBotDock } from "@/lib/bot-dock";
 import {
   recordChannelActivityMutationOptions,
   setChannelBusy,
@@ -106,9 +108,12 @@ export function ChannelChat({
   const recordActivityRef = useRef(recordActivity);
   recordActivityRef.current = recordActivity;
 
+  const dock = useBotDock(runtimeAgentId);
+
   const chat = useChannelChat({
     threadId: channel.threadId,
     channelId: channel.id,
+    onDataPart: dock.handleDataPart,
     getTurnOptions: () => {
       const pick = runModelRef.current.value;
       const resolved = pick
@@ -159,10 +164,18 @@ export function ChannelChat({
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
+      const goalMatch = text.trim().match(/^\/goal\s+(.+)$/is);
+      if (goalMatch?.[1]) {
+        const title = goalMatch[1].trim();
+        await dock.createGoal({ title, maxTurns: 15 });
+        await runModelRef.current.beforeSend();
+        await chat.send(`Goal started: ${title}`, files);
+        return;
+      }
       await runModelRef.current.beforeSend();
       await chat.send(text, files);
     },
-    [channel.active, chat],
+    [channel.active, chat, dock],
   );
 
   const handleRetry = useCallback(async () => {
@@ -494,6 +507,17 @@ export function ChannelChat({
             ) : null}
 
             <div className="relative w-full">
+              <PromptDock
+                botAvatarDesign={botProfile?.avatarDesign}
+                botId={runtimeAgentId}
+                botSeed={botSeed}
+                busy={chat.isStreaming}
+                goal={dock.goal}
+                onGoalControl={dock.controlGoal}
+                readOnly={!channel.active}
+                subagents={dock.subagents}
+                todos={dock.todos}
+              />
               <BotWorkingStripSlot
                 avatarDesign={botProfile?.avatarDesign}
                 avatarSeed={botSeed}

@@ -52,6 +52,8 @@ export type UseChannelChatOptions = {
   channelId?: string;
   getTurnOptions?: () => { modelOverride?: string; effort?: string };
   onFinish?: (lastAssistantText?: string) => void;
+  /** Receives transient `data-*` AG-UI custom event chunks (`data-subagent.*`, `data-todos.updated`, `data-goal.updated`). */
+  onDataPart?: (part: { type: string; data?: unknown }) => void;
 };
 
 /** Coalesce rapid `CHANNEL_ACTIVITY_TOPIC` bursts so idle tabs don't thrash `refetchMessages()`. */
@@ -72,6 +74,7 @@ export function useChannelChat({
   channelId,
   getTurnOptions,
   onFinish,
+  onDataPart,
 }: UseChannelChatOptions) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,6 +84,8 @@ export function useChannelChat({
   turnOptionsRef.current = getTurnOptions;
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+  const onDataPartRef = useRef(onDataPart);
+  onDataPartRef.current = onDataPart;
   const mountedThreadRef = useRef(threadId);
   mountedThreadRef.current = threadId;
 
@@ -103,6 +108,7 @@ export function useChannelChat({
       if (part.type === "data-truncated") {
         void refetchRef.current();
       }
+      onDataPartRef.current?.(part as { type: string; data?: unknown });
     },
     onFinish: ({ message, isError }) => {
       // Never overwrite optimistic local messages with server history on error:

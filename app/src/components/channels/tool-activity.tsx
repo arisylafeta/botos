@@ -5,11 +5,6 @@ import {
 } from "@openbot/shared/connect-prompt";
 import { researchRoleOfTool } from "@openbot/shared/research";
 import {
-  readSubagentResult,
-  SUBAGENT_TOOL,
-  type SubagentResult,
-} from "@openbot/shared/subagent";
-import {
   answersTheModel,
   connectorName,
   ownToolAttempt,
@@ -63,7 +58,6 @@ import {
 import type { VisibleChatItem } from "./chat-messages";
 import { codingOutcome, lookStep } from "./coding-tool-cards";
 import { ResearchResults } from "./research-results";
-import { SubtaskStep } from "./subtask-step";
 import { ToolLine } from "./tool-line";
 
 type ToolItem = Extract<VisibleChatItem, { kind: "tool" }>;
@@ -169,7 +163,7 @@ function foldable(item: ToolItem, isDrawn: (name: string) => boolean): boolean {
    * of its own, task and answer and steps, and a Bot that started three of them beside a search put
    * five boxes between a question and its answer. Its row opens to all of that instead.
    */
-  if (name === SUBAGENT_TOOL) return true;
+  if (name === "delegate_subagent" || name === "run_subagent") return true;
   // Another harness's tool under one of Claude Code's names is not drawn as Claude Code's.
   if (
     !name.startsWith("mcp__") &&
@@ -293,13 +287,6 @@ export type StepDetails = {
    * session id) and its output was the provider's JSON.
    */
   sources?: ResearchSource[];
-  /** A subtask's own facts, which its row reads to find and draw the steps it took. */
-  subtask?: {
-    toolCallId: string;
-    task?: string;
-    /** Null while it works, after a turn that stopped before it answered, or when it was refused. */
-    result: SubagentResult | null;
-  };
 };
 
 function objectOf(value: string | undefined): Record<string, unknown> {
@@ -378,7 +365,7 @@ function detailsOf(step: ToolItem, folders: FolderNames): StepDetails {
   if (cutOffStep(step.result)) {
     // Read as the step it was while under way, then marked: what the Bot was told is not shown.
     const { result: _told, ...underWay } = step;
-    const { subtask: _subtask, ...details } = detailsOf(underWay, folders);
+    const details = detailsOf(underWay, folders);
     return {
       ...details,
       // A subtask's own row reads its result; a cut-off one has none, so it is an ordinary step.
@@ -409,7 +396,8 @@ function detailsOf(step: ToolItem, folders: FolderNames): StepDetails {
   }
 
   const name = step.toolCall.function.name;
-  if (name === SUBAGENT_TOOL) return subtaskDetails(step, args);
+  if (name === "delegate_subagent" || name === "run_subagent")
+    return subtaskDetails(step, args);
   const look = codingLook(name, step.toolCall.function.arguments);
   if (look !== null) {
     // Running whenever it has no result: whether the turn still is, the step's status says.
@@ -532,40 +520,54 @@ function subtaskDetails(
   step: ToolItem,
   args: Record<string, unknown>,
 ): StepDetails {
+  const role =
+    typeof args.role === "string" && args.role.trim()
+      ? args.role.trim()
+      : undefined;
   const task =
     typeof args.task === "string" && args.task.trim()
       ? args.task.trim()
       : undefined;
   const answer = step.result === undefined ? undefined : asText(step.result);
   const refused = answer?.startsWith(REFUSAL_MARKER) ?? false;
-  const result =
-    answer === undefined || refused ? null : readSubagentResult(answer);
+  type ParsedSubagentResult = {
+    status?: string;
+    summary?: string;
+    error?: string;
+    answer?: string;
+  };
+  let parsed: ParsedSubagentResult | null = null;
+  if (answer && !refused) {
+    try {
+      const json: unknown = JSON.parse(answer);
+      if (json && typeof json === "object") {
+        parsed = json as ParsedSubagentResult;
+      }
+    } catch {
+      parsed = null;
+    }
+  }
   const output = refused
     ? answer?.slice(REFUSAL_MARKER.length).trim()
-    : result && "answer" in result
-      ? result.answer
-      : result && "error" in result
-        ? result.error
-        : undefined;
+    : (parsed?.summary ?? parsed?.answer ?? parsed?.error ?? answer);
+  const failed =
+    !refused &&
+    answer !== undefined &&
+    (parsed?.status === "failed" ||
+      parsed?.status === "timeout" ||
+      Boolean(parsed?.error));
+  const detail = role && task ? `${role} · ${task}` : (role ?? task);
   return {
     id: step.id,
     kind: "subtask",
-    label: "Subtask",
-    ...(task ? { detail: task } : {}),
+    label: role ? `Delegated · ${role}` : "Delegated",
+    ...(detail ? { detail } : {}),
     pending: answer === undefined,
-    failed:
-      !refused &&
-      answer !== undefined &&
-      (result === null || "error" in result),
+    failed,
     refused,
     pages: 0,
-    inputs: [],
+    inputs: task ? [["Task", task]] : [],
     ...(output ? { output } : {}),
-    subtask: {
-      toolCallId: step.toolCall.id,
-      ...(task ? { task } : {}),
-      result,
-    },
   };
 }
 
@@ -729,8 +731,6 @@ export function StepRow({
   step: StepDetails;
   active: boolean;
 }) {
-  if (step.kind === "subtask")
-    return <SubtaskStep active={active} step={step} />;
   /*
    * The step still working shimmers, as the group's own line does while it runs. "In progress" in
    * muted text beside a label drawn exactly like the finished steps above it read as one more static
