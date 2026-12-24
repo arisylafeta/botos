@@ -40,8 +40,14 @@ type V1Memory = {
   formedBy: "person" | "import" | "bot" | "intelligence";
   formedByAgentId?: string | null;
   sourceApp?: string | null;
+  sourceRef?: string | null;
   sourceLink?: string | null;
   observedAt?: V1Date;
+  scope?: "user_global" | "bot_private";
+  kind?: "semantic" | "procedural" | "episodic";
+  pinned?: boolean;
+  supersededBy?: string | null;
+  isActive?: boolean;
   createdAt: V1Date;
   updatedAt: V1Date;
 };
@@ -80,8 +86,15 @@ function toMemory(row: V1Memory) {
     formedBy: row.formedBy,
     formedByBotId: row.formedByAgentId ?? null,
     sourceApp: row.sourceApp ?? null,
+    sourceRef: row.sourceRef ?? null,
     sourceLink: row.sourceLink ?? null,
     observedAt: iso(row.observedAt),
+    scope:
+      row.scope ?? (row.formedBy === "person" ? "user_global" : "bot_private"),
+    kind: row.kind ?? "semantic",
+    pinned: Boolean(row.pinned),
+    supersededBy: row.supersededBy ?? null,
+    isActive: row.isActive ?? true,
     createdAt: iso(row.createdAt) ?? EPOCH,
     updatedAt: iso(row.updatedAt) ?? EPOCH,
   };

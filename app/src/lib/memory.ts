@@ -28,11 +28,21 @@ import { everyPage } from "@/lib/routines/queries";
 /** Memory is always the signed-in person's own: the API addresses them as `me`. */
 const ME = "me";
 
+export type MemoryScope = "user_global" | "bot_private";
+export type MemoryKind = "semantic" | "procedural" | "episodic";
+
 /**
  * One fact the person's Bots remember about them, as the API answers it. `formedBy` says who formed
  * it; `intelligence` is one held by CopilotKit Intelligence for this person, formed outside OpenBot.
  */
-export type MemoryRecord = Memory;
+export type MemoryRecord = Memory & {
+  scope?: MemoryScope;
+  kind?: MemoryKind;
+  pinned?: boolean;
+  sourceRef?: string | null;
+  supersededBy?: string | null;
+  isActive?: boolean;
+};
 /** One app action a Bot reads facts in from: the API's `MemorySource`, with the Bot as `botId`. */
 export type MemorySource = ApiMemorySource;
 /** One of a Bot's read actions it could read facts in from. */
@@ -102,14 +112,18 @@ export const createMemory = (content: string) =>
 export type MemoryChange = Pick<
   UpdateMemoryRequest,
   "content" | "enabled" | "reviewState"
->;
+> & {
+  scope?: MemoryScope;
+  kind?: MemoryKind;
+  pinned?: boolean;
+};
 
 export const updateMemory = (id: string, input: MemoryChange) =>
   updateMemoryOperation(
     organizationId(),
     ME,
     id,
-    input,
+    input as UpdateMemoryRequest,
     { "Idempotency-Key": idempotencyKey() },
     { fallback: "Could not update memory" },
   );

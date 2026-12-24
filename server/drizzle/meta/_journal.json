@@ -680,6 +680,13 @@
       "when": 1798119475907,
       "tag": "0096_action_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798123700000,
+      "tag": "0097_memory_scope_and_kind",
+      "breakpoints": true
     }
   ]
 }

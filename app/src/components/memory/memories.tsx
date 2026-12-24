@@ -2,9 +2,12 @@ import {
   IconBrain,
   IconDatabase,
   IconDots,
+  IconPin,
+  IconPinFilled,
   IconPlus,
   IconRobot,
   IconUser,
+  IconWorld,
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useId, useState } from "react";
@@ -59,6 +62,7 @@ import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   createMemoryMutationOptions,
   deleteMemoryMutationOptions,
+  type MemoryChange,
   type MemoryRecord,
   memoriesQueryOptions,
   updateMemoryMutationOptions,
@@ -194,23 +198,28 @@ export function MemoryList({
         </InlineNotice>
       ) : all.length ? (
         <div className="liquid-fade-in">
-          {/* Three ways to read the one list. The counts say whether a view is worth opening. */}
+          {/* Four ways to slice memories: All, All Bots (shared), Standing Rules, and Per-Bot. */}
           <SegmentedTabs
             aria-label="Which memories to show"
             // A block of its own, so its height is the control's 34px and not a text line's.
-            className="mt-3 flex w-fit"
+            className="mt-3 flex w-fit flex-wrap"
             onValueChange={setView}
             options={[
               { value: "all", label: "All", count: all.length },
               {
-                value: "review",
-                label: "Needs review",
-                count: all.filter(VIEW_FILTER.review).length,
+                value: "all_bots",
+                label: "All Bots",
+                count: all.filter(VIEW_FILTER.all_bots).length,
               },
               {
-                value: "off",
-                label: "Turned off",
-                count: all.filter(VIEW_FILTER.off).length,
+                value: "standing_rules",
+                label: "Standing Rules",
+                count: all.filter(VIEW_FILTER.standing_rules).length,
+              },
+              {
+                value: "per_bot",
+                label: "Per-Bot",
+                count: all.filter(VIEW_FILTER.per_bot).length,
               },
             ]}
             value={view}
@@ -229,9 +238,11 @@ export function MemoryList({
               ))
             ) : (
               <PageEmpty inline>
-                {view === "review"
-                  ? "Nothing needs your review."
-                  : "No memory is turned off."}
+                {view === "standing_rules"
+                  ? "No standing rules pinned yet."
+                  : view === "all_bots"
+                    ? "No memories shared across all Bots yet."
+                    : "No per-Bot memories yet."}
               </PageEmpty>
             )}
           </PageRows>
@@ -246,14 +257,24 @@ export function MemoryList({
   );
 }
 
-type MemoryView = "all" | "review" | "off";
+type MemoryView = "all" | "all_bots" | "standing_rules" | "per_bot";
 
-/** Intelligence keeps only a memory's words, so one it holds is never paused or waiting for review. */
+function effectiveScope(memory: MemoryRecord): "user_global" | "bot_private" {
+  return (
+    memory.scope ??
+    (memory.formedBy === "person" || memory.formedBy === "intelligence"
+      ? "user_global"
+      : "bot_private")
+  );
+}
+
+/** Four calm views over the person's memories: All, All Bots, Standing Rules, and Per-Bot. */
 const VIEW_FILTER: Record<MemoryView, (memory: MemoryRecord) => boolean> = {
   all: () => true,
-  review: (memory) =>
-    memory.formedBy !== "intelligence" && memory.reviewState === "unreviewed",
-  off: (memory) => memory.formedBy !== "intelligence" && !memory.enabled,
+  all_bots: (memory) => effectiveScope(memory) === "user_global",
+  standing_rules: (memory) =>
+    Boolean(memory.pinned) || memory.kind === "procedural",
+  per_bot: (memory) => effectiveScope(memory) === "bot_private",
 };
 
 /** A date and a time, short enough to sit in a row's one meta line. */
@@ -279,14 +300,14 @@ function MemoryRow({
   const [editing, setEditing] = useState(false);
   const save = useMutation(updateMemoryMutationOptions(queryClient));
   const forget = useMutation(deleteMemoryMutationOptions(queryClient));
-  const update = (input: {
-    content?: string;
-    enabled?: boolean;
-    reviewState?: "confirmed";
-  }) => save.mutate({ id: memory.id, input });
+  const update = (input: MemoryChange) => save.mutate({ id: memory.id, input });
   // Intelligence keeps only the words of a memory it holds for this person, so it can be edited or
   // forgotten here but not paused or reviewed.
   const heldByIntelligence = memory.formedBy === "intelligence";
+  const isAppSourced = Boolean(memory.sourceId || memory.sourceRef);
+  const scope = effectiveScope(memory);
+  const isGlobal = scope === "user_global";
+  const isPinned = Boolean(memory.pinned);
   const unreviewed = !heldByIntelligence && memory.reviewState === "unreviewed";
   const status = heldByIntelligence
     ? "Kept in the backend"
@@ -343,19 +364,82 @@ function MemoryRow({
       {/* On the title's line at every width: the switch, then the menu. The switch is named for a
           screen reader by the fact it turns on and off. */}
       <ItemActions className="shrink-0 gap-1.5 self-start">
+        {isPinned ? (
+          <StatusPill className="max-sm:hidden" tone="neutral">
+            {memory.kind === "procedural" ? "Standing rule" : "Pinned"}
+          </StatusPill>
+        ) : null}
         {unreviewed ? (
           <StatusPill className="max-sm:hidden" tone="warning">
             Needs review
           </StatusPill>
         ) : null}
         {heldByIntelligence ? null : (
-          // Binary and immediate: Bots stop or start using it when switched.
-          <Switch
-            aria-label={`Use this memory: ${clip(memory.content)}`}
-            checked={memory.enabled}
-            disabled={save.isPending}
-            onCheckedChange={(enabled) => update({ enabled })}
-          />
+          <>
+            <Button
+              aria-label={
+                isPinned
+                  ? `Unpin memory: ${clip(memory.content)}`
+                  : `Pin memory: ${clip(memory.content)}`
+              }
+              aria-pressed={isPinned}
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              disabled={save.isPending}
+              onClick={() => update({ pinned: !isPinned })}
+              size="sm"
+              title={isPinned ? "Unpin" : "Pin as standing rule"}
+              type="button"
+              variant={isPinned ? "secondary" : "ghost"}
+            >
+              {isPinned ? (
+                <IconPinFilled aria-hidden="true" className="size-3.5" />
+              ) : (
+                <IconPin aria-hidden="true" className="size-3.5" />
+              )}
+              <span className="max-md:hidden">
+                {isPinned ? "Pinned" : "Pin"}
+              </span>
+            </Button>
+            {isAppSourced ? null : (
+              <Button
+                aria-label={
+                  isGlobal
+                    ? `Switch to just this Bot: ${clip(memory.content)}`
+                    : `Share with all Bots: ${clip(memory.content)}`
+                }
+                aria-pressed={isGlobal}
+                className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                disabled={save.isPending}
+                onClick={() =>
+                  update({ scope: isGlobal ? "bot_private" : "user_global" })
+                }
+                size="sm"
+                title={
+                  isGlobal
+                    ? "Shared across all Bots — click to limit to just this Bot"
+                    : "Just this Bot — click to share with all Bots"
+                }
+                type="button"
+                variant="ghost"
+              >
+                {isGlobal ? (
+                  <IconWorld aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <IconRobot aria-hidden="true" className="size-3.5" />
+                )}
+                <span className="max-md:hidden">
+                  {isGlobal ? "All Bots" : "Just this Bot"}
+                </span>
+              </Button>
+            )}
+            {/* Binary and immediate: Bots stop or start using it when switched. */}
+            <Switch
+              aria-label={`Use this memory: ${clip(memory.content)}`}
+              checked={memory.enabled}
+              disabled={save.isPending}
+              onCheckedChange={(enabled) => update({ enabled })}
+            />
+          </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger

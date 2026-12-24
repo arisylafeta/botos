@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   pgTable,
   text,
@@ -82,6 +83,17 @@ export const personalMemories = pgTable(
     sourceRef: text("source_ref"),
     sourceLink: text("source_link"),
     observedAt: timestamp("observed_at", { withTimezone: true }),
+    scope: text("scope")
+      .$type<MemoryRecord["scope"]>()
+      .notNull()
+      .default("bot_private"),
+    kind: text("kind")
+      .$type<MemoryRecord["kind"]>()
+      .notNull()
+      .default("semantic"),
+    pinned: boolean("pinned").notNull().default(false),
+    supersededBy: text("superseded_by"),
+    isActive: boolean("is_active").notNull().default(true),
     /**
      * The memory's id in CopilotKit Intelligence, when this deployment is entitled to Intelligence
      * memory and the memory has been mirrored there. Intelligence holds the content and does the
@@ -107,6 +119,21 @@ export const personalMemories = pgTable(
     index("personal_memories_formed_idx").on(
       table.ownerUserId,
       table.formedByAgentId,
+    ),
+    index("personal_memories_active_scope_idx").on(
+      table.ownerUserId,
+      table.isActive,
+      table.scope,
+      table.pinned.desc(),
+      table.updatedAt.desc(),
+    ),
+    check(
+      "personal_memories_scope_check",
+      sql`${table.scope} IN ('user_global', 'bot_private')`,
+    ),
+    check(
+      "personal_memories_kind_check",
+      sql`${table.kind} IN ('semantic', 'procedural', 'episodic')`,
     ),
     uniqueIndex("personal_memories_import_idx").on(
       table.sourceId,

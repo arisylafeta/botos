@@ -52,15 +52,87 @@ const digestOf = (content: string) =>
  */
 // Parenthesised: drizzle's `not()` does not wrap a raw fragment, so without them `not(mirrorEligible)`
 // negated only its first clause.
-const mirrorEligible = sql`(${personalMemories.deletedAt} IS NULL AND ${personalMemories.enabled} AND ${personalMemories.reviewState} IN ('confirmed', 'edited') AND ${personalMemories.content} <> '')`;
+const mirrorEligible = sql`(${personalMemories.deletedAt} IS NULL AND ${personalMemories.isActive} AND ${personalMemories.enabled} AND ${personalMemories.reviewState} IN ('confirmed', 'edited') AND ${personalMemories.content} <> '')`;
 const contentDigest = sql`encode(sha256(convert_to(${personalMemories.content}, 'UTF8')), 'hex')`;
 
 type MemoryRow = typeof personalMemories.$inferSelect;
 const isMirrorEligible = (row: MemoryRow) =>
   row.deletedAt === null &&
+  row.isActive &&
   row.enabled &&
   (row.reviewState === "confirmed" || row.reviewState === "edited") &&
   row.content !== "";
+
+/**
+ * Pure visibility check mirroring `eligibleRows()` SQL predicates for isolated unit tests.
+ * - Inactive, disabled, or soft-deleted rows are never visible.
+ * - `user_global` rows are visible to EVERY Bot of that owner ONLY when `sourceRef === null && sourceId === null`
+ *   (strictly preserving app-revocation security).
+ * - Bot-formed private rows are visible only to `formedByAgentId === botId` while that Bot still holds `sourceRef`.
+ * - Imported rows are visible only when their `sourceId` is in `eligibleSourceIds`.
+ */
+export function isMemoryEligibleForBot(
+  row: Pick<
+    MemoryRecord,
+    | "ownerUserId"
+    | "enabled"
+    | "isActive"
+    | "deletedAt"
+    | "scope"
+    | "formedBy"
+    | "formedByAgentId"
+    | "sourceRef"
+    | "sourceId"
+  >,
+  query: {
+    ownerUserId: string;
+    botId?: string;
+    eligibleSourceIds?: ReadonlySet<string>;
+    heldServerIds?: ReadonlySet<string>;
+  },
+): boolean {
+  if (row.ownerUserId !== query.ownerUserId) return false;
+  if (!row.enabled || !row.isActive || row.deletedAt !== null) return false;
+
+  if (
+    row.scope === "user_global" &&
+    row.sourceRef === null &&
+    row.sourceId === null
+  ) {
+    return true;
+  }
+
+  if (row.formedBy === "import") {
+    return Boolean(row.sourceId && query.eligibleSourceIds?.has(row.sourceId));
+  }
+
+  if (row.formedBy === "bot" && query.botId) {
+    if (row.formedByAgentId !== query.botId) return false;
+    if (row.sourceRef === null) return true;
+    const serverId = row.sourceRef.split("/")[0] ?? "";
+    return Boolean(serverId && query.heldServerIds?.has(serverId));
+  }
+
+  return false;
+}
+
+/**
+ * Pure priority ordering matching `eligibleRows()`:
+ * 1. Pinned `procedural` standing rules first
+ * 2. Other pinned memories
+ * 3. Most recently updated
+ */
+export function sortMemoriesForPrompt<
+  T extends Pick<MemoryRecord, "pinned" | "kind" | "updatedAt">,
+>(rows: readonly T[]): T[] {
+  const rank = (row: T) =>
+    row.pinned && row.kind === "procedural" ? 0 : row.pinned ? 1 : 2;
+  return [...rows].sort((a, b) => {
+    const diff = rank(a) - rank(b);
+    if (diff !== 0) return diff;
+    return b.updatedAt.getTime() - a.updatedAt.getTime();
+  });
+}
 
 function fromIntelligence(
   ownerUserId: string,
@@ -83,6 +155,11 @@ function fromIntelligence(
     sourceRef: null,
     sourceLink: null,
     observedAt: null,
+    scope: "user_global",
+    kind: "semantic",
+    pinned: false,
+    supersededBy: null,
+    isActive: true,
     deletedAt: null,
     intelligenceMemoryId: memory.id,
     intelligenceDigest: null,
@@ -278,10 +355,16 @@ export function createMemoryStore(
       .map((memory) => fromIntelligence(ownerUserId, memory));
   }
 
+  const priorityOrder = sql`CASE WHEN ${personalMemories.pinned} AND ${personalMemories.kind} = 'procedural' THEN 0 WHEN ${personalMemories.pinned} THEN 1 ELSE 2 END`;
+
   /**
-   * The rows a Bot may recall, every filter in the query. Bot-formed memories go only to the Bot that
-   * formed them, and only while it still holds their source app; imported ones only through a source
-   * this Bot may use; the person's own to every Bot of theirs.
+   * The rows a Bot may recall, every filter in the query.
+   * - Only active (`is_active = true`), enabled, non-deleted rows are eligible.
+   * - `scope = 'user_global'` (with `source_ref IS NULL` and `source_id IS NULL`) flows to EVERY
+   *   Bot of this owner (ending cross-Bot amnesia while preserving app-revocation security).
+   * - `bot_private` Bot-formed memories go only to the Bot that formed them while it still holds `source_ref`.
+   * - Imported memories flow only through an eligible `source_id`.
+   * - Pinned `procedural` standing rules sort FIRST.
    */
   function eligibleRows(
     ownerUserId: string,
@@ -290,6 +373,11 @@ export function createMemoryStore(
     narrow: { term?: string; intelligenceIds?: string[] },
   ) {
     const held = [...(formed?.heldServerIds ?? [])];
+    const userGlobalVisible = and(
+      eq(personalMemories.scope, "user_global"),
+      isNull(personalMemories.sourceRef),
+      isNull(personalMemories.sourceId),
+    );
     const formedByThisBot = formed
       ? and(
           eq(personalMemories.formedBy, "bot"),
@@ -305,15 +393,18 @@ export function createMemoryStore(
           ),
         )
       : undefined;
-    const personOrSource = and(
-      sql`${personalMemories.formedBy} <> 'bot'`,
-      or(
-        isNull(personalMemories.sourceId),
-        eligibleSourceIds.length > 0
-          ? inArray(personalMemories.sourceId, eligibleSourceIds)
-          : sql`false`,
-      ),
-    );
+    const importedSourceVisible =
+      eligibleSourceIds.length > 0
+        ? and(
+            eq(personalMemories.formedBy, "import"),
+            inArray(personalMemories.sourceId, eligibleSourceIds),
+          )
+        : undefined;
+    const visibilityClauses = [
+      userGlobalVisible,
+      ...(formedByThisBot ? [formedByThisBot] : []),
+      ...(importedSourceVisible ? [importedSourceVisible] : []),
+    ];
     return database
       .select()
       .from(personalMemories)
@@ -321,10 +412,9 @@ export function createMemoryStore(
         and(
           eq(personalMemories.ownerUserId, ownerUserId),
           eq(personalMemories.enabled, true),
+          eq(personalMemories.isActive, true),
           isNull(personalMemories.deletedAt),
-          formedByThisBot
-            ? or(formedByThisBot, personOrSource)
-            : personOrSource,
+          or(...visibilityClauses),
           narrow.term
             ? sql`strpos(lower(${personalMemories.content}), lower(${narrow.term})) > 0`
             : undefined,
@@ -338,7 +428,7 @@ export function createMemoryStore(
             : undefined,
         ),
       )
-      .orderBy(desc(personalMemories.updatedAt))
+      .orderBy(priorityOrder, desc(personalMemories.updatedAt))
       .limit(40);
   }
 
@@ -350,10 +440,11 @@ export function createMemoryStore(
         .where(
           and(
             eq(personalMemories.ownerUserId, ownerUserId),
+            eq(personalMemories.isActive, true),
             isNull(personalMemories.deletedAt),
           ),
         )
-        .orderBy(desc(personalMemories.updatedAt))
+        .orderBy(priorityOrder, desc(personalMemories.updatedAt))
         .limit(500);
       if (!intelligence) return rows;
       const remote = await intelligence.list(ownerUserId);
@@ -361,17 +452,44 @@ export function createMemoryStore(
       return [...rows, ...(await intelligenceOnly(ownerUserId, remote))];
     },
     async create(ownerUserId: string, input: unknown) {
-      const [row] = await database
-        .insert(personalMemories)
-        .values({
-          id: randomUUID(),
-          ownerUserId,
-          ...parseMemoryInput(input),
-          reviewState: "confirmed",
-        })
-        .returning();
-      if (!row) throw new Error("Memory insert returned no row.");
+      const { supersedesId, ...parsed } = parseMemoryInput(input);
+      const newId = randomUUID();
+      const row = await database.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(personalMemories)
+          .values({
+            id: newId,
+            ownerUserId,
+            ...parsed,
+            reviewState: "confirmed",
+          })
+          .returning();
+        if (!inserted) throw new Error("Memory insert returned no row.");
+        if (supersedesId) {
+          const [superseded] = await tx
+            .update(personalMemories)
+            .set({
+              isActive: false,
+              supersededBy: newId,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(personalMemories.id, supersedesId),
+                eq(personalMemories.ownerUserId, ownerUserId),
+                eq(personalMemories.isActive, true),
+                isNull(personalMemories.deletedAt),
+              ),
+            )
+            .returning({ id: personalMemories.id });
+          if (!superseded) {
+            throw new MemoryNotFoundError();
+          }
+        }
+        return inserted;
+      });
       await mirror(ownerUserId, row.id);
+      if (supersedesId) await mirror(ownerUserId, supersedesId);
       return row;
     },
     /**
@@ -388,11 +506,20 @@ export function createMemoryStore(
         sourceApp: input.sourceApp,
         ...(input.sourceLink ? { sourceLink: input.sourceLink } : {}),
         ...(input.observedAt ? { observedAt: input.observedAt } : {}),
+        ...(input.scope ? { scope: input.scope } : {}),
+        ...(input.kind ? { kind: input.kind } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.supersedesId ? { supersedesId: input.supersedesId } : {}),
       });
       if (!parsed.success)
         throw new MemoryRefusedError(
           parsed.error.issues[0]?.message ?? "Invalid memory.",
         );
+      if (input.sourceRef && parsed.data.scope === "user_global") {
+        throw new MemoryRefusedError(
+          "App-sourced memories stay scoped to the Bot that holds that app.",
+        );
+      }
       const digest = createHash("sha256")
         .update(parsed.data.content.toLocaleLowerCase())
         .digest("hex");
@@ -423,35 +550,63 @@ export function createMemoryStore(
           forgotten: !!existing.deletedAt,
         };
       const observedAt = parsed.data.observedAt ?? new Date();
-      const [row] = await database
-        .insert(personalMemories)
-        .values({
-          id: randomUUID(),
-          ownerUserId,
-          content: parsed.data.content,
-          provenance:
-            `${parsed.data.sourceApp}${parsed.data.sourceLink ? ` (${parsed.data.sourceLink})` : ""}, observed ${observedAt.toISOString()}`.slice(
-              0,
-              500,
-            ),
-          reviewState: "unreviewed",
-          formedBy: "bot",
-          formedByAgentId: input.agentId,
-          sourceApp: parsed.data.sourceApp,
-          sourceRef: input.sourceRef ?? null,
-          sourceLink: parsed.data.sourceLink ?? null,
-          observedAt,
-          importDigest: digest,
-        })
-        .onConflictDoNothing({
-          target: [
-            personalMemories.ownerUserId,
-            personalMemories.formedByAgentId,
-            personalMemories.importDigest,
-          ],
-          where: sql`${personalMemories.formedBy} = 'bot'`,
-        })
-        .returning({ id: personalMemories.id });
+      const newId = randomUUID();
+      const row = await database.transaction(async (tx) => {
+        const [inserted] = await tx
+          .insert(personalMemories)
+          .values({
+            id: newId,
+            ownerUserId,
+            content: parsed.data.content,
+            provenance:
+              `${parsed.data.sourceApp}${parsed.data.sourceLink ? ` (${parsed.data.sourceLink})` : ""}, observed ${observedAt.toISOString()}`.slice(
+                0,
+                500,
+              ),
+            reviewState: "unreviewed",
+            formedBy: "bot",
+            formedByAgentId: input.agentId,
+            sourceApp: parsed.data.sourceApp,
+            sourceRef: input.sourceRef ?? null,
+            sourceLink: parsed.data.sourceLink ?? null,
+            observedAt,
+            scope: parsed.data.scope,
+            kind: parsed.data.kind,
+            pinned: parsed.data.pinned,
+            importDigest: digest,
+          })
+          .onConflictDoNothing({
+            target: [
+              personalMemories.ownerUserId,
+              personalMemories.formedByAgentId,
+              personalMemories.importDigest,
+            ],
+            where: sql`${personalMemories.formedBy} = 'bot'`,
+          })
+          .returning({ id: personalMemories.id });
+        if (inserted && parsed.data.supersedesId) {
+          const [superseded] = await tx
+            .update(personalMemories)
+            .set({
+              isActive: false,
+              supersededBy: inserted.id,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(personalMemories.id, parsed.data.supersedesId),
+                eq(personalMemories.ownerUserId, ownerUserId),
+                eq(personalMemories.isActive, true),
+                isNull(personalMemories.deletedAt),
+              ),
+            )
+            .returning({ id: personalMemories.id });
+          if (!superseded) {
+            throw new MemoryNotFoundError();
+          }
+        }
+        return inserted;
+      });
       if (row) return { id: row.id, duplicate: false, forgotten: false };
       // Formed by a concurrent run between the check above and this insert.
       const [raced] = await database
@@ -506,6 +661,30 @@ export function createMemoryStore(
           content: patch.content,
         });
       }
+      if (patch.scope === "user_global") {
+        const [current] = await database
+          .select({
+            id: personalMemories.id,
+            sourceRef: personalMemories.sourceRef,
+            sourceId: personalMemories.sourceId,
+          })
+          .from(personalMemories)
+          .where(
+            and(
+              eq(personalMemories.id, id),
+              eq(personalMemories.ownerUserId, ownerUserId),
+              eq(personalMemories.isActive, true),
+              isNull(personalMemories.deletedAt),
+            ),
+          )
+          .limit(1);
+        if (!current) throw new MemoryNotFoundError();
+        if (current.sourceRef !== null || current.sourceId !== null) {
+          throw new MemoryRefusedError(
+            "App-sourced memories stay scoped to the Bot that holds that app.",
+          );
+        }
+      }
       const [row] = await database
         .update(personalMemories)
         .set({
@@ -517,6 +696,7 @@ export function createMemoryStore(
           and(
             eq(personalMemories.id, id),
             eq(personalMemories.ownerUserId, ownerUserId),
+            eq(personalMemories.isActive, true),
             isNull(personalMemories.deletedAt),
           ),
         )

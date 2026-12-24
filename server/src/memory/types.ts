@@ -1,11 +1,24 @@
 import { z } from "zod";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+
+export const MEMORY_SCOPES = ["user_global", "bot_private"] as const;
+export const memoryScopeSchema = z.enum(MEMORY_SCOPES);
+export type MemoryScope = z.infer<typeof memoryScopeSchema>;
+
+export const MEMORY_KINDS = ["semantic", "procedural", "episodic"] as const;
+export const memoryKindSchema = z.enum(MEMORY_KINDS);
+export type MemoryKind = z.infer<typeof memoryKindSchema>;
+
 export const memoryInputSchema = z
   .object({
     content: text(6000),
     provenance: text(500).default("You"),
     enabled: z.boolean().default(true),
+    scope: memoryScopeSchema.default("user_global"),
+    kind: memoryKindSchema.default("semantic"),
+    pinned: z.boolean().default(false),
+    supersedesId: text(128).optional(),
   })
   .strict();
 /**
@@ -21,6 +34,9 @@ export const memoryPatchSchema = z
     content: text(6000).optional(),
     enabled: z.boolean().optional(),
     reviewState: z.enum(["unreviewed", "confirmed", "edited"]).optional(),
+    scope: memoryScopeSchema.optional(),
+    kind: memoryKindSchema.optional(),
+    pinned: z.boolean().optional(),
   })
   .strict();
 export const memorySourceInputSchema = z
@@ -76,7 +92,7 @@ export const parseMemorySourceInput = (input: unknown) =>
   parse(memorySourceInputSchema, input);
 export type MemoryInput = z.infer<typeof memoryInputSchema>;
 export type MemorySourceInput = z.infer<typeof memorySourceInputSchema>;
-export type MemoryRecord = MemoryInput & {
+export type MemoryRecord = Omit<MemoryInput, "supersedesId"> & {
   id: string;
   ownerUserId: string;
   sourceId: string | null;
@@ -94,6 +110,11 @@ export type MemoryRecord = MemoryInput & {
   sourceRef: string | null;
   sourceLink: string | null;
   observedAt: Date | null;
+  scope: MemoryScope;
+  kind: MemoryKind;
+  pinned: boolean;
+  supersededBy: string | null;
+  isActive: boolean;
   deletedAt: Date | null;
   intelligenceMemoryId: string | null;
   intelligenceDigest: string | null;
@@ -126,9 +147,13 @@ export const formedMemorySchema = z
       )
       .optional(),
     observedAt: z.coerce.date().optional(),
+    scope: memoryScopeSchema.default("bot_private"),
+    kind: memoryKindSchema.default("semantic"),
+    pinned: z.boolean().default(false),
+    supersedesId: text(128).optional(),
   })
   .strict();
-export type FormedMemoryInput = z.infer<typeof formedMemorySchema> & {
+export type FormedMemoryInput = z.input<typeof formedMemorySchema> & {
   agentId: string;
   sourceRef?: string | null;
 };
