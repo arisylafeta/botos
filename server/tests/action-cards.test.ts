@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { ActionCard } from "@openbot/shared/action-card";
 import { Hono } from "hono";
 import {
+  ACTION_CARD_PROMPT_GUIDANCE,
   type ActionCardEvent,
   ActionCardNotFoundError,
   ActionCardValidationError,
@@ -11,6 +12,7 @@ import {
   createActionCardRoutes,
   createActionCardTools,
   createActionCardWiring,
+  createChannelPresenceTracker,
   createInMemoryActionCardStore,
   truncateUtf16,
 } from "../src/action-cards";
@@ -22,6 +24,7 @@ import {
 import { PERSON_INITIATOR } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
 import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "../src/chat/types";
+import { buildActionCardPushPayload } from "../src/delivery/web-push";
 
 function buildTestApp(options: {
   store: ReturnType<typeof createInMemoryActionCardStore>;
@@ -1069,5 +1072,164 @@ describe("PE review hardening (B1, B2, M1, M3, M5, M7, M8, M9)", () => {
     expect(deltas).toEqual(["Trimmed ", "the draft."]);
     expect(capturedInitiator).toEqual(PERSON_INITIATOR);
     expect(capturedUserMessage).toBeDefined();
+  });
+});
+
+describe("presence-aware Action Cards, push deep-link, and prompt guidance", () => {
+  test("ChannelPresenceTracker ref-counts tabs and isolates owners/channels", () => {
+    const presence = createChannelPresenceTracker();
+    expect(presence.isUserViewingChannel("user_a", "chan_1")).toBe(false);
+
+    const leaveTab1 = presence.enterChannel("user_a", "chan_1");
+    const leaveTab2 = presence.enterChannel("user_a", "chan_1");
+    expect(presence.isUserViewingChannel("user_a", "chan_1")).toBe(true);
+    expect(presence.isUserViewingChannel("user_a", "chan_2")).toBe(false);
+    expect(presence.isUserViewingChannel("user_b", "chan_1")).toBe(false);
+    expect(presence.activeViewers("chan_1")).toBe(2);
+
+    // Leaving one tab keeps user viewing while tab 2 is open (and double-leave is idempotent)
+    leaveTab1();
+    leaveTab1();
+    expect(presence.isUserViewingChannel("user_a", "chan_1")).toBe(true);
+    expect(presence.activeViewers("chan_1")).toBe(1);
+
+    leaveTab2();
+    expect(presence.isUserViewingChannel("user_a", "chan_1")).toBe(false);
+    expect(presence.activeViewers("chan_1")).toBe(0);
+  });
+
+  test("buildActionCardPushPayload deep-links to /board?card=<id> with bot avatar", () => {
+    const payload = buildActionCardPushPayload({
+      cardId: "card_abc",
+      botId: "bot_1",
+      botName: "Devin",
+      headline: "PR-412 ready to ship",
+      summary: "All tests pass.",
+      secret: "test-secret",
+    });
+    expect(payload.title).toBe("Devin");
+    expect(payload.body).toBe("PR-412 ready to ship");
+    expect(payload.url).toBe("/board?card=card_abc");
+    expect(payload.tag).toBe("supabots-card-card_abc");
+    expect(payload.icon).toContain("/api/bots/bot_1/avatar.png");
+  });
+
+  test("suppresses push when user is viewing channel, fires push when away", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const presence = createChannelPresenceTracker();
+    const pushed: Array<{ cardId: string; ownerUserId: string }> = [];
+
+    const tools = createActionCardTools({
+      store,
+      events,
+      presence,
+      notifyPush: (card, ownerUserId) =>
+        pushed.push({ cardId: card.id, ownerUserId }),
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      channelId: "chan_1",
+    });
+    const propose = tools.find(
+      (t) => t.definition.name === "propose_action_card",
+    )!;
+
+    // While viewing chan_1: card persists, push is suppressed
+    const leave = presence.enterChannel("user_a", "chan_1");
+    const whileViewing = (await propose.execute(baseProposal, {
+      signal: new AbortController().signal,
+      toolCallId: "tc_p1",
+    })) as { ok: boolean; card: ActionCard };
+    expect(whileViewing.ok).toBe(true);
+    expect(pushed).toEqual([]);
+
+    // After stepping away: card persists AND push fires
+    leave();
+    const whileAway = (await propose.execute(baseProposal, {
+      signal: new AbortController().signal,
+      toolCallId: "tc_p2",
+    })) as { ok: boolean; card: ActionCard };
+    expect(whileAway.ok).toBe(true);
+    expect(pushed).toEqual([
+      { cardId: whileAway.card.id, ownerUserId: "user_a" },
+    ]);
+  });
+
+  test("emitAwayTurnCompleted: skips when viewing, trivial, or already proposed; emits + pushes when away & substantive", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const presence = createChannelPresenceTracker();
+    const pushed: string[] = [];
+
+    const emitters = createActionCardEmitters({
+      store,
+      events,
+      presence,
+      notifyPush: (card) => pushed.push(card.id),
+    });
+
+    const longReply =
+      "I audited all 14 authentication routes, fixed the missing nonce check on the OAuth callback, and verified every integration test passes cleanly.";
+
+    // 1. User viewing channel -> skipped
+    const leave = presence.enterChannel("user_a", "chan_1");
+    expect(
+      emitters.emitAwayTurnCompleted({
+        ownerUserId: "user_a",
+        botId: "bot_1",
+        channelId: "chan_1",
+        runId: "run_viewing",
+        assistantText: longReply,
+      }),
+    ).toBe(false);
+    leave();
+
+    // 2. Trivial short reply without tools -> skipped
+    expect(
+      emitters.emitAwayTurnCompleted({
+        ownerUserId: "user_a",
+        botId: "bot_1",
+        channelId: "chan_1",
+        runId: "run_short",
+        assistantText: "Sure, sounds good!",
+      }),
+    ).toBe(false);
+
+    // 3. Bot already called propose_action_card in the turn -> skipped (no duplicate)
+    expect(
+      emitters.emitAwayTurnCompleted({
+        ownerUserId: "user_a",
+        botId: "bot_1",
+        channelId: "chan_1",
+        runId: "run_dup",
+        assistantText: longReply,
+        parts: [{ type: "dynamic-tool", toolName: "propose_action_card" }],
+      }),
+    ).toBe(false);
+
+    // 4. Away + substantive reply -> emits ready/review card + triggers push
+    expect(
+      emitters.emitAwayTurnCompleted({
+        ownerUserId: "user_a",
+        botId: "bot_1",
+        channelId: "chan_1",
+        runId: "run_away",
+        assistantText: longReply,
+        botName: "Devin",
+      }),
+    ).toBe(true);
+
+    await Bun.sleep(25);
+    const { cards } = await store.listForOwner("user_a");
+    expect(cards.length).toBe(1);
+    expect(cards[0]?.status).toBe("ready");
+    expect(cards[0]?.stopReason).toBe("review");
+    expect(cards[0]?.sourceRef).toBe("turn:run_away");
+    expect(pushed).toEqual([cards[0]!.id]);
+
+    // Prompt guidance covers when/when-not and row payloads
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("propose_action_card");
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("When NOT to call");
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("table");
   });
 });

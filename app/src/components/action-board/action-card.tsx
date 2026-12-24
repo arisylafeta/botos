@@ -523,6 +523,8 @@ export interface ActionCardProps {
   card: ActionCardModel;
   bot?: ActionCardBotMeta;
   liveSteer?: LiveSteerState;
+  defaultExpanded?: boolean;
+  highlighted?: boolean;
   resolving?: boolean;
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
@@ -533,12 +535,20 @@ export function ActionCard({
   card,
   bot,
   liveSteer,
+  defaultExpanded = false,
+  highlighted = false,
   resolving = false,
   onResolve,
   onSteer,
   onOpenChat,
 }: ActionCardProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  useEffect(() => {
+    if (defaultExpanded) {
+      setExpanded(true);
+    }
+  }, [defaultExpanded]);
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | undefined>(
     card.preview?.type === "choices" ? card.preview.options[0]?.id : undefined,
@@ -727,7 +737,10 @@ export function ActionCard({
 
   return (
     <article
-      className="ab-action-card flex min-w-0 flex-col rounded-[16px] px-[20px] pt-[18px] pb-[14px] sm:px-[22px]"
+      className={cn(
+        "ab-action-card flex min-w-0 flex-col rounded-[16px] px-[20px] pt-[18px] pb-[14px] sm:px-[22px]",
+        highlighted && "ring-2 ring-[var(--focus-ring)]",
+      )}
       data-card-id={card.id}
       data-expanded={expanded}
     >

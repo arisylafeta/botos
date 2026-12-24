@@ -6,7 +6,7 @@ import type {
 import { IconCheck, IconLayoutBoard } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   SidebarToggle,
   useSidebarToggleVisible,
@@ -68,6 +68,7 @@ export interface ActionBoardViewProps {
   summary: AwaySummaryCounts;
   botsById: Record<string, ActionCardBotMeta>;
   liveSteers: Record<string, LiveSteerState>;
+  initialCardId?: string;
   isLoading?: boolean;
   errorMessage?: string | null;
   resolvingCardId?: string | null;
@@ -83,6 +84,7 @@ export function ActionBoardView({
   summary,
   botsById,
   liveSteers,
+  initialCardId,
   isLoading = false,
   errorMessage = null,
   resolvingCardId = null,
@@ -93,6 +95,30 @@ export function ActionBoardView({
   toast = null,
 }: ActionBoardViewProps) {
   const [filter, setFilter] = useState<BoardFilter>("all");
+  const scrolledCardRef = useRef<string | null>(null);
+
+  // If deep-linked to a resolved card, switch to the "done" tab so it is visible.
+  useEffect(() => {
+    if (!initialCardId) return;
+    const target = cards.find((c) => c.id === initialCardId);
+    if (target?.status === "done" && filter === "all") {
+      setFilter("done");
+    }
+  }, [initialCardId, cards, filter]);
+
+  // Smoothly scroll the deep-linked card into view once rendered.
+  useEffect(() => {
+    if (!initialCardId || scrolledCardRef.current === initialCardId) return;
+    const target = cards.find((c) => c.id === initialCardId);
+    if (!target || !matchesBoardFilter(target, filter)) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-card-id="${CSS.escape ? CSS.escape(initialCardId) : initialCardId}"]`,
+    );
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrolledCardRef.current = initialCardId;
+    }
+  }, [initialCardId, cards, filter]);
 
   const filterCounts = useMemo(() => {
     const out: Record<BoardFilter, number> = {
@@ -240,6 +266,12 @@ export function ActionBoardView({
               <ActionCard
                 bot={botsById[card.botId]}
                 card={card}
+                defaultExpanded={Boolean(
+                  initialCardId && card.id === initialCardId,
+                )}
+                highlighted={Boolean(
+                  initialCardId && card.id === initialCardId,
+                )}
                 key={card.id}
                 liveSteer={liveSteers[card.id]}
                 onOpenChat={onOpenChat}
@@ -275,7 +307,11 @@ const EMPTY_SUMMARY: AwaySummaryCounts = {
   doneToday: 0,
 };
 
-export function ActionBoardPage() {
+export function ActionBoardPage({
+  initialCardId,
+}: {
+  initialCardId?: string;
+} = {}) {
   const navigate = useNavigate();
   const showSidebarToggle = useSidebarToggleVisible();
   const [toast, setToast] = useState<string | null>(null);
@@ -361,6 +397,7 @@ export function ActionBoardPage() {
             : "Couldn't load your Action Board."
           : null
       }
+      initialCardId={initialCardId}
       isLoading={cardsQuery.isPending}
       liveSteers={liveSteers}
       onOpenChat={handleOpenChat}

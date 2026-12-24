@@ -20,6 +20,7 @@ import {
   createActionCardStore,
   createActionCardTools,
   createActionCardWiring,
+  createChannelPresenceTracker,
 } from "./action-cards";
 import { createActivityStore } from "./activity/activity";
 import {
@@ -213,6 +214,7 @@ import { createDeliveryStore } from "./delivery/store";
 import type { DeliveryScope } from "./delivery/types";
 import { DeliveryRefusedError } from "./delivery/types";
 import {
+  buildActionCardPushPayload,
   buildTurnPushPayload,
   createWebPushService,
   createWebPushStore,
@@ -1003,9 +1005,17 @@ const approvalComputerTools = async (
 
 const actionCardStore = createActionCardStore(database);
 const actionCardEvents = createActionCardEventHub();
+const channelPresence = createChannelPresenceTracker();
+// Assigned once `webPushService` is initialized further down.
+let notifyPushForActionCard: (
+  card: import("@openbot/shared/action-card").ActionCard,
+  ownerUserId: string,
+) => void = () => {};
 const actionCardEmitters = createActionCardEmitters({
   store: actionCardStore,
   events: actionCardEvents,
+  presence: channelPresence,
+  notifyPush: (card, ownerUserId) => notifyPushForActionCard(card, ownerUserId),
 });
 // Assigned once `approvalService` and `channelStore` are constructed further down.
 let syncActionCardApprovalSettled: (event: {
@@ -1437,16 +1447,49 @@ const webPushService = createWebPushService({
   store: createWebPushStore(database),
   avatarSecret: avatarSigningSecret,
 });
+notifyPushForActionCard = (card, ownerUserId) => {
+  if (!webPushService.enabled) return;
+  void (async () => {
+    const [botRow] = await database
+      .select({ name: agents.name })
+      .from(agents)
+      .where(eq(agents.id, card.botId))
+      .limit(1);
+    const payload = buildActionCardPushPayload({
+      cardId: card.id,
+      botId: card.botId,
+      botName: botRow?.name ?? "Supabots",
+      headline: card.headline,
+      summary: card.summary,
+      secret: avatarSigningSecret,
+    });
+    if (card.status === "needs_you" || card.status === "failed") {
+      await webPushService.notifyUser(ownerUserId, payload);
+      return;
+    }
+    const cooldownSeconds = await webPushService
+      .getCooldownSeconds(ownerUserId)
+      .catch(() => DEFAULT_PUSH_COOLDOWN_SECONDS);
+    await webPushService.notifyUser(ownerUserId, payload, {
+      cooldownKey: `card:${card.botId}`,
+      cooldownMs: cooldownSeconds * 1000,
+    });
+  })().catch(() => {
+    // Never fail or delay Action Card emission on push delivery errors.
+  });
+};
 const notifyPushForTurn = ({
   ctx,
   runId,
   status,
+  parts,
   assistantText,
   error,
 }: {
   ctx: Parameters<typeof buildTurnPushPayload>[0]["ctx"];
   runId: string;
   status: Parameters<typeof buildTurnPushPayload>[0]["status"];
+  parts?: ReadonlyArray<{ type: string; toolName?: string }>;
   assistantText: string;
   error: string | null;
 }) => {
@@ -1459,7 +1502,32 @@ const notifyPushForTurn = ({
       rawError: error ?? "Unknown error",
     });
   }
+  let emittedAwayCard = false;
+  if (
+    status === "completed" &&
+    ctx.actorUserId &&
+    ctx.kind !== "handoff" &&
+    ctx.kind !== "subagent" &&
+    ctx.initiator.kind !== "handoff"
+  ) {
+    emittedAwayCard = actionCardEmitters.emitAwayTurnCompleted({
+      ownerUserId: ctx.actorUserId,
+      botId: ctx.agentId,
+      channelId: ctx.channelId ?? null,
+      runId,
+      assistantText,
+      parts,
+    });
+  }
   if (!webPushService.enabled || !ctx.actorUserId) return;
+  // Avoid double-pushing when an away-turn Action Card already triggers the `/board?card=<id>` push.
+  if (emittedAwayCard) return;
+  if (
+    status === "completed" &&
+    channelPresence.isUserViewingChannel(ctx.actorUserId, ctx.channelId)
+  ) {
+    return;
+  }
   const userId = ctx.actorUserId;
   void (async () => {
     const [botRow] = await database
@@ -2421,6 +2489,8 @@ const routineRunner = createRoutineRunner({
       const actionCardTools = createActionCardTools({
         store: actionCardStore,
         events: actionCardEvents,
+        presence: channelPresence,
+        notifyPush: notifyPushForActionCard,
         ownerUserId,
         botId: agentId,
         channelId: mappingRow?.channelId ?? null,
@@ -3637,6 +3707,8 @@ const app = createApp(
               const actionCardTools = createActionCardTools({
                 store: actionCardStore,
                 events: actionCardEvents,
+                presence: channelPresence,
+                notifyPush: notifyPushForActionCard,
                 ownerUserId: actor.id,
                 botId,
                 channelId: history.channel?.id ?? null,
@@ -3866,6 +3938,8 @@ const app = createApp(
         store: chatStore,
         streamBus: chatStreamBus,
         workerId: chatWorkerId,
+        onChannelStreamAttached: (ownerUserId: string, channelId: string) =>
+          channelPresence.enterChannel(ownerUserId, channelId),
         inspectApp: async ({ userId, agentId, app }) =>
           pluginStore.inspectApp({
             app,
@@ -3947,6 +4021,8 @@ const app = createApp(
             const actionCardTools = createActionCardTools({
               store: actionCardStore,
               events: actionCardEvents,
+              presence: channelPresence,
+              notifyPush: notifyPushForActionCard,
               ownerUserId: actor.id,
               botId: ctx.agentId,
               channelId: ctx.channelId ?? null,

@@ -257,4 +257,43 @@ describe("ActionBoardView", () => {
     expect(matchesBoardFilter(failed, "failed")).toBe(true);
     expect(matchesBoardFilter(done, "done")).toBe(true);
   });
+
+  it("auto-expands and scrolls into view when initialCardId (?card=<id>) is provided", () => {
+    const scrolled: string[] = [];
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset.cardId ?? "");
+    };
+
+    try {
+      const cardA = makeCard({ id: "card_a", ref: "ACT-001" });
+      const cardB = makeCard({ id: "card_b", ref: "ACT-002" });
+
+      const { container } = render(
+        <ActionBoardView
+          botsById={{ bot_1: { name: "Devin", avatarSeed: "bot_1" } }}
+          cards={[cardA, cardB]}
+          initialCardId="card_b"
+          liveSteers={{}}
+          onResolve={() => {}}
+          onSteer={() => {}}
+          summary={{
+            needsYou: 2,
+            ready: 0,
+            failed: 0,
+            working: 0,
+            doneToday: 0,
+          }}
+        />,
+      );
+
+      const elA = container.querySelector('[data-card-id="card_a"]');
+      const elB = container.querySelector('[data-card-id="card_b"]');
+      expect(elA?.getAttribute("data-expanded")).toBe("false");
+      expect(elB?.getAttribute("data-expanded")).toBe("true");
+      expect(scrolled).toContain("card_b");
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });

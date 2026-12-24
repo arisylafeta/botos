@@ -83,6 +83,11 @@ export type ChatRouteDeps = {
   onErrorReport?: (event: ChatRunErrorReportEvent) => void;
   /** Optional model catalogue used to validate `modelOverride` and `effort` before running. */
   modelCatalogue?: Pick<ModelCatalogueReader, "allows" | "effortsFor">;
+  /** Optional hook invoked when a user attaches to a channel's live stream; returns a cleanup function. */
+  onChannelStreamAttached?: (
+    ownerUserId: string,
+    channelId: string,
+  ) => () => void;
   /** Optional hook to launch background turn execution (injectable for tests). */
   launchTurn?: (
     ctx: RunContext,
@@ -217,6 +222,7 @@ function createSseReplayResponse(
   threadId: string,
   keepaliveMs: number,
   signal: AbortSignal,
+  onClose?: () => void,
 ): Response | null {
   let closed = false;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
@@ -230,6 +236,7 @@ function createSseReplayResponse(
     clearInterval(pingTimer);
     signal.removeEventListener("abort", cleanup);
     unsubscribe();
+    onClose?.();
     try {
       controllerRef?.close();
     } catch {
@@ -708,8 +715,43 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       return context.json({ runId, status: "running" }, 202);
     }
 
+    const leaveChannel = deps.onChannelStreamAttached?.(
+      context.var.actor.id,
+      access.channelId,
+    );
+    let outputStream = subscribed.stream;
+    if (leaveChannel) {
+      const reader = subscribed.stream.getReader();
+      const abortSignal = context.req.raw.signal;
+      const release = () => {
+        abortSignal.removeEventListener("abort", release);
+        leaveChannel();
+      };
+      abortSignal.addEventListener("abort", release, { once: true });
+      outputStream = new ReadableStream({
+        async pull(streamController) {
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              release();
+              streamController.close();
+              return;
+            }
+            streamController.enqueue(value);
+          } catch (error) {
+            release();
+            streamController.error(error);
+          }
+        },
+        async cancel(reason) {
+          release();
+          await reader.cancel(reason).catch(() => {});
+        },
+      });
+    }
+
     return createUIMessageStreamResponse({
-      stream: subscribed.stream,
+      stream: outputStream,
       headers: {
         "cache-control": "no-store",
         "x-botos-run-id": runId,
@@ -729,18 +771,25 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       return context.json({ error: "Thread not found." }, 404);
     }
 
+    const leaveChannel = deps.onChannelStreamAttached?.(
+      context.var.actor.id,
+      access.channelId,
+    );
     try {
       const response = createSseReplayResponse(
         deps.streamBus,
         threadId,
         keepaliveMs,
         context.req.raw.signal,
+        leaveChannel,
       );
       if (!response) {
+        leaveChannel?.();
         return context.body(null, 204);
       }
       return response;
     } catch (error) {
+      leaveChannel?.();
       if (error instanceof SubscriberLimitError) {
         return context.json({ error: error.message }, 429);
       }

@@ -33,6 +33,7 @@ import { runTimeZone } from "@openbot/shared/person-time-zone";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { defer, from, map, Observable, switchMap } from "rxjs";
+import { ACTION_CARD_PROMPT_GUIDANCE } from "./action-cards/tools";
 import { frameworkOf } from "./agents/framework";
 import {
   type PlanModelConfig,
@@ -668,6 +669,7 @@ function buildSystemPrompt(
     canRequestAppConnect?: boolean;
     hasDiscover?: boolean;
     hasArtifactTools?: boolean;
+    hasActionCardTools?: boolean;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -694,6 +696,11 @@ function buildSystemPrompt(
   if (options?.hasArtifactTools) {
     sections.push(
       ...promptSection("artifact_design", ARTIFACT_DESIGN_GUIDANCE),
+    );
+  }
+  if (options?.hasActionCardTools) {
+    sections.push(
+      ...promptSection("action_board", ACTION_CARD_PROMPT_GUIDANCE),
     );
   }
   if (options?.toolGuidance?.trim()) {
@@ -978,6 +985,11 @@ export async function buildAgents(
                   tool.name === "artifact_create" ||
                   tool.name === "artifact_edit",
               );
+              const hasActionCardTools = (input.tools ?? []).some(
+                (tool) =>
+                  tool.name === "propose_action_card" ||
+                  tool.name === "update_action_card",
+              );
               const hasDiscover = resolvedTurnTools.some(
                 (tool) => tool.name === DISCOVER_APPS_TOOL,
               );
@@ -1026,6 +1038,7 @@ export async function buildAgents(
                     canRequestAppConnect,
                     hasDiscover,
                     hasArtifactTools,
+                    hasActionCardTools,
                   },
                 ),
                 tools: buildPiTools(fittedTools),

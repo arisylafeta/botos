@@ -317,6 +317,30 @@ export function buildTurnPushPayload(input: {
   };
 }
 
+export function buildActionCardPushPayload(input: {
+  cardId: string;
+  botId: string;
+  botName: string;
+  headline: string;
+  summary: string;
+  secret: string;
+}): WebPushPayload {
+  const icon = signBotAvatarUrl(input.botId, input.secret);
+  const badge = "/icon-192.png";
+  const body = truncatePushPreview(
+    input.headline || input.summary || "New item on your Action Board",
+    MAX_PUSH_PREVIEW_CHARS,
+  );
+  return {
+    title: input.botName,
+    body,
+    icon,
+    badge,
+    tag: `supabots-card-${input.cardId}`,
+    url: `/board?card=${encodeURIComponent(input.cardId)}`,
+  };
+}
+
 export function createWebPushStore(database: Database): WebPushStore {
   return {
     async listForUser(userId) {
