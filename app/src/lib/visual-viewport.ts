@@ -20,9 +20,12 @@ export type VisualViewportEnv = {
 };
 
 /**
- * Unconditionally mirrors the live `visualViewport.height` and `offsetTop` onto the root so the
- * fixed mobile shell (`SidebarShell`) ALWAYS fits the exact visible area above the iOS keyboard,
- * even on iOS PWA builds where `window.innerHeight` shrinks alongside `visualViewport.height`.
+ * Mirrors the live `visualViewport.height` and `offsetTop` onto the root ONLY while the software
+ * keyboard is open (`open === true`).
+ *
+ * When the keyboard is closed, `--app-vh` and `--app-vv-top` are removed so the mobile shell falls
+ * back to pure CSS `fixed inset-0` — avoiding iOS standalone PWA WebKit bugs where `visualViewport.height`
+ * reports short on cold start or after keyboard dismissal and leaves a gap above the curved bottom.
  */
 export function syncVisualViewport(
   env: VisualViewportEnv,
@@ -36,12 +39,13 @@ export function syncVisualViewport(
   const reference = Math.max(env.innerHeight(), baselineHeight ?? 0);
   const open = reference - viewport.height > KEYBOARD_THRESHOLD_PX;
 
-  root.style.setProperty("--app-vh", `${height}px`);
-  root.style.setProperty("--app-vv-top", `${offsetTop}px`);
-
   if (open) {
+    root.style.setProperty("--app-vh", `${height}px`);
+    root.style.setProperty("--app-vv-top", `${offsetTop}px`);
     root.dataset.keyboardOpen = "true";
   } else {
+    root.style.removeProperty("--app-vh");
+    root.style.removeProperty("--app-vv-top");
     delete root.dataset.keyboardOpen;
     if (env.scrollY() !== 0) env.scrollTo(0, 0);
   }
@@ -57,12 +61,22 @@ export function subscribeVisualViewport(env: VisualViewportEnv): () => void {
     if (currentMax > baselineHeight) baselineHeight = currentMax;
     syncVisualViewport(env, baselineHeight);
   };
+  const onOrientationChange = () => {
+    baselineHeight = 0;
+    sync();
+  };
   viewport.addEventListener("resize", sync);
   viewport.addEventListener("scroll", sync);
+  if (typeof window !== "undefined") {
+    window.addEventListener("orientationchange", onOrientationChange);
+  }
   sync();
   return () => {
     viewport.removeEventListener("resize", sync);
     viewport.removeEventListener("scroll", sync);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("orientationchange", onOrientationChange);
+    }
     root.style.removeProperty("--app-vh");
     root.style.removeProperty("--app-vv-top");
     delete root.dataset.keyboardOpen;

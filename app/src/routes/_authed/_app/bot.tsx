@@ -2,6 +2,7 @@ import {
   IconLayoutSidebarRight,
   IconPlus,
   IconRobot,
+  IconStack2,
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -405,7 +406,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                   }}
                   size="sm"
                 >
-                  <IconLayoutSidebarRight
+                  <IconStack2
                     aria-hidden="true"
                     className="size-3.5"
                     stroke={1.75}
@@ -420,6 +421,9 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                       : "Open Artifact Pane"
                   }
                   aria-pressed={isArtifactPaneOpen}
+                  className={
+                    isArtifactPaneOpen ? undefined : "hidden md:inline-flex"
+                  }
                   icon={
                     <IconLayoutSidebarRight className="size-4" stroke={1.75} />
                   }

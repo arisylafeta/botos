@@ -693,7 +693,7 @@ function Arriving({
        * the bubble's own width and short messages wrap for no reason, and `self-end` does nothing at
        * all outside a flex container.
        */
-      className="flex w-full flex-col"
+      className="flex w-full min-w-0 flex-col"
       initial={
         live
           ? {

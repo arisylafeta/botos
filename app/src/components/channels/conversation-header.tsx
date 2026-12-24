@@ -48,7 +48,7 @@ export function ConversationHeader({
   return (
     <header
       className={cn(
-        "relative z-10 grid min-h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-2 md:grid-cols-[1fr_auto_1fr] md:px-4 md:py-2",
+        "relative z-10 grid min-h-14 shrink-0 grid-cols-[minmax(2rem,auto)_minmax(0,1fr)_minmax(2rem,auto)] items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-2 md:grid-cols-[1fr_auto_1fr] md:px-4 md:py-2",
         className,
       )}
       data-slot="conversation-header"

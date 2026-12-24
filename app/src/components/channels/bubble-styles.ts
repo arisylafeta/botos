@@ -33,17 +33,17 @@ export const THEIRS_BUBBLE =
 // Written out in full: Tailwind finds class names by reading this file, so none may be assembled.
 const STREAMDOWN_SKIN = [
   // A table: a card, its grid inset inside it, header as quiet text, hairlines between rows.
-  "[&_[data-streamdown=table-wrapper]]:my-3 [&_[data-streamdown=table-wrapper]]:gap-1 [&_[data-streamdown=table-wrapper]]:rounded-card [&_[data-streamdown=table-wrapper]]:border-hairline [&_[data-streamdown=table-wrapper]]:bg-(--glass-card-fill) [&_[data-streamdown=table-wrapper]]:p-1.5 [&_[data-streamdown=table-wrapper]]:shadow-glass-1",
+  "[&_[data-streamdown=table-wrapper]]:my-3 [&_[data-streamdown=table-wrapper]]:min-w-0 [&_[data-streamdown=table-wrapper]]:max-w-full [&_[data-streamdown=table-wrapper]]:gap-1 [&_[data-streamdown=table-wrapper]]:rounded-card [&_[data-streamdown=table-wrapper]]:border-hairline [&_[data-streamdown=table-wrapper]]:bg-(--glass-card-fill) [&_[data-streamdown=table-wrapper]]:p-1.5 [&_[data-streamdown=table-wrapper]]:shadow-glass-1",
   "[&_[data-streamdown=table-wrapper]>div:first-child]:h-7 [&_[data-streamdown=table-wrapper]>div:first-child]:px-1",
   // On a phone the header's Copy, Download and Full screen buttons are 44px targets, not 22px icons
   // (only those three: the menus Copy and Download open are buttons a level deeper).
   "max-md:[&_[data-streamdown=table-wrapper]>div:first-child]:h-11 max-md:[&_[data-streamdown=table-wrapper]>div:first-child]:gap-0 max-md:[&_[data-streamdown=table-wrapper]>div:first-child]:px-0",
   "max-md:[&_[data-streamdown=table-wrapper]>div:first-child>button]:flex max-md:[&_[data-streamdown=table-wrapper]>div:first-child>button]:size-11 max-md:[&_[data-streamdown=table-wrapper]>div:first-child>button]:items-center max-md:[&_[data-streamdown=table-wrapper]>div:first-child>button]:justify-center",
   "max-md:[&_[data-streamdown=table-wrapper]>div:first-child>div>button]:flex max-md:[&_[data-streamdown=table-wrapper]>div:first-child>div>button]:size-11 max-md:[&_[data-streamdown=table-wrapper]>div:first-child>div>button]:items-center max-md:[&_[data-streamdown=table-wrapper]>div:first-child>div>button]:justify-center",
-  "[&_[data-streamdown=table-wrapper]>div:last-child]:rounded-[8px] [&_[data-streamdown=table-wrapper]>div:last-child]:border-0 [&_[data-streamdown=table-wrapper]>div:last-child]:bg-inset",
+  "[&_[data-streamdown=table-wrapper]>div:last-child]:min-w-0 [&_[data-streamdown=table-wrapper]>div:last-child]:max-w-full [&_[data-streamdown=table-wrapper]>div:last-child]:overscroll-x-contain [&_[data-streamdown=table-wrapper]>div:last-child]:rounded-[8px] [&_[data-streamdown=table-wrapper]>div:last-child]:border-0 [&_[data-streamdown=table-wrapper]>div:last-child]:bg-inset [&_[data-streamdown=table-wrapper]>div:last-child]:[-webkit-overflow-scrolling:touch]",
   "[&_[data-streamdown=table]]:divide-hairline [&_[data-streamdown=table-body]]:divide-hairline [&_[data-streamdown=table-header]]:bg-transparent",
-  "[&_[data-streamdown=table-header-cell]]:px-3 [&_[data-streamdown=table-header-cell]]:font-medium [&_[data-streamdown=table-header-cell]]:text-muted-foreground [&_[data-streamdown=table-header-cell]]:text-xs",
-  "[&_[data-streamdown=table-cell]]:px-3 [&_[data-streamdown=table-cell]]:tabular-nums",
+  "[&_[data-streamdown=table-header-cell]]:px-3 [&_[data-streamdown=table-header-cell]]:font-medium [&_[data-streamdown=table-header-cell]]:text-muted-foreground [&_[data-streamdown=table-header-cell]]:text-xs max-md:[&_[data-streamdown=table-header-cell]]:whitespace-normal max-md:[&_[data-streamdown=table-header-cell]]:px-2.5 max-md:[&_[data-streamdown=table-header-cell]]:py-1.5",
+  "[&_[data-streamdown=table-cell]]:px-3 [&_[data-streamdown=table-cell]]:tabular-nums max-md:[&_[data-streamdown=table-cell]]:px-2.5 max-md:[&_[data-streamdown=table-cell]]:py-1.5 max-md:[&_[data-streamdown=table-cell]]:align-top max-md:[&_[data-streamdown=table-cell]]:text-xs max-md:[&_[data-streamdown=table-cell]]:wrap-break-word",
   // Inline code, a quote, a rule.
   "[&_[data-streamdown=inline-code]]:rounded-xs [&_[data-streamdown=inline-code]]:bg-inset [&_[data-streamdown=inline-code]]:text-[0.8125rem]",
   "[&_[data-streamdown=blockquote]]:border-hairline [&_[data-streamdown=blockquote]]:text-muted-foreground [&_[data-streamdown=horizontal-rule]]:border-hairline",

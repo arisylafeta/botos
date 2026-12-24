@@ -532,7 +532,7 @@ export function ConversationView({
        * menu, which is `position: fixed` at the caret (see `DictationSurface`).
        */}
       <div
-        className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))] max-md:[[data-keyboard-open]_&]:pb-2"
+        className="mx-auto w-full max-w-[calc(var(--container-3xl)+2rem)] shrink-0 px-4 pb-4 max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))] max-md:[[data-keyboard-open]_&]:pb-2"
         data-slot="composer-column"
       >
         {notice}
