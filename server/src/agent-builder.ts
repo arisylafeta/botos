@@ -30,6 +30,7 @@ import {
 } from "@openbot/shared/model-providers";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
+import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { defer, from, map, Observable, switchMap } from "rxjs";
@@ -743,6 +744,8 @@ function buildPiTools(tools: readonly GrantedTool[]): PiRuntimeTool[] {
     name: tool.name,
     description: tool.description,
     parameters: tool.parameters,
+    ...(tool.reads ? { reads: true } : {}),
+    ...(tool.ref ? { ref: tool.ref } : {}),
     execute: (args, execution) =>
       tool.execute(args, {
         toolCallId: execution?.toolCallId,
@@ -883,6 +886,7 @@ export async function buildAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
+  isSubagent = false,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -950,10 +954,20 @@ export async function buildAgents(
       }
 
       // Resolve per-turn dynamic tools (handoffs, picked model, timezone) cleanly before running Pi.
+      // Track the active per-turn PiAgUiAgent so `runtimeAgent.abortRun()` immediately aborts
+      // both the parent turn and any in-flight child sub-agents (even if Stop fires mid-setup).
+      let activeTurnAgent: PiAgUiAgent | null = null;
+      let abortRequested = false;
       const originalRun = runtimeAgent.run.bind(runtimeAgent);
+      runtimeAgent.abortRun = () => {
+        abortRequested = true;
+        activeTurnAgent?.abortRun();
+      };
       runtimeAgent.run = (input) =>
-        defer(() =>
-          from(
+        defer(() => {
+          abortRequested = false;
+          activeTurnAgent = null;
+          return from(
             (async () => {
               const allowsTools = holdsTools ? holdsTools(input) : true;
               const runChoice = pickedModel
@@ -1029,8 +1043,13 @@ export async function buildAgents(
                 limit: effectiveLimit,
               };
               const fittedPiTools = buildPiTools(fittedTools);
+              const hasLegacySubagentTool =
+                fittedPiTools.some((tool) => tool.name === SUBAGENT_TOOL) ||
+                (input.tools ?? []).some((tool) => tool.name === SUBAGENT_TOOL);
               const includeSubagentTool =
+                !isSubagent &&
                 allowsTools &&
+                !hasLegacySubagentTool &&
                 !fittedPiTools.some(
                   (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
                 ) &&
@@ -1114,15 +1133,35 @@ export async function buildAgents(
                   new PersonalMemoryMiddleware(agent.id, loadPersonalMemory),
                 );
               }
+              activeTurnAgent = nextAgent;
+              if (abortRequested) {
+                nextAgent.abortRun();
+              }
               void isUnattended;
               void HeadlessToolsMiddleware;
               return nextAgent;
             })(),
           ).pipe(
-            switchMap((agentInstance) => agentInstance.run(input)),
+            switchMap(
+              (agentInstance) =>
+                new Observable<import("@ag-ui/client").BaseEvent>(
+                  (observer) => {
+                    if (abortRequested) {
+                      agentInstance.abortRun();
+                    }
+                    const sub = agentInstance.run(input).subscribe(observer);
+                    return () => {
+                      sub.unsubscribe();
+                      if (activeTurnAgent === agentInstance) {
+                        activeTurnAgent = null;
+                      }
+                    };
+                  },
+                ),
+            ),
             map((event) => event),
-          ),
-        );
+          );
+        });
       void originalRun;
 
       entries[agent.id] = runtimeAgent;
@@ -1158,6 +1197,7 @@ export async function resolveRuntimeAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
+  isSubagent = false,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1200,5 +1240,6 @@ export async function resolveRuntimeAgents(
     turnTools,
     resolveWebOAuthToken,
     resolveProviderApiKey,
+    isSubagent,
   );
 }

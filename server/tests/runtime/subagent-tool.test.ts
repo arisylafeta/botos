@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { EventType } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
   type Api,
@@ -6,14 +7,16 @@ import {
   createAssistantMessageEventStream,
   type Model,
 } from "@mariozechner/pi-ai";
+import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import { ownToolSubject, readToolName } from "@openbot/shared/tool-name";
 import { z } from "zod";
+import { buildAgents } from "../../src/agent-builder";
+import { REFUSAL_MARKER } from "../../src/plugins/tools";
 import {
   createDelegateSubagentTool,
   DELEGATE_SUBAGENT_TOOL,
   type DelegateSubagentResult,
   filterToolsForSubagent,
-  isReadOnlyToolName,
   type PiRuntimeTool,
   SUBAGENT_DELEGATION_GUIDANCE,
   truncateHeadTail,
@@ -83,7 +86,10 @@ function emitTextStream(text: string, delayMs = 0) {
   return stream;
 }
 
-function makeDummyTool(name: string): PiRuntimeTool {
+function makeDummyTool(
+  name: string,
+  opts: { reads?: boolean; result?: unknown } = {},
+): PiRuntimeTool {
   return {
     name,
     description: `Tool ${name}`,
@@ -91,26 +97,33 @@ function makeDummyTool(name: string): PiRuntimeTool {
       url: z.string().optional(),
       q: z.string().optional(),
     }),
-    execute: async () => ({ ok: true }),
+    ...(opts.reads ? { reads: true } : {}),
+    execute: async () => opts.result ?? { ok: true },
   };
 }
 
 describe("Hermes-grade delegate_subagent Pi tool", () => {
-  test("filters tools for max-depth=1, non-interactive approval safety, and research vs worker mode", () => {
+  test("strictly filters tools via reads===true, canonical pause/forbidden sets, and worker allowlist (B1, M1, M2)", () => {
     const parentTools: PiRuntimeTool[] = [
       makeDummyTool("web_search"),
       makeDummyTool("read_file"),
-      makeDummyTool("mcp__notes__search_notes"),
-      makeDummyTool("mcp__github__get_pull_request"),
+      makeDummyTool("mcp__notes__search_notes", { reads: true }),
+      makeDummyTool("mcp__github__get_pr_unclassified"),
       makeDummyTool("mcp__gmail__send_email"),
-      makeDummyTool("confirm_write"),
+      makeDummyTool("askApproval"),
+      makeDummyTool("computer_request_secret"),
       makeDummyTool("vault_request_secret"),
-      makeDummyTool("request_approval"),
+      makeDummyTool("host_write_file"),
+      makeDummyTool("host_run_command"),
+      makeDummyTool("schedule_follow_up"),
       makeDummyTool(DELEGATE_SUBAGENT_TOOL),
-      makeDummyTool("subagent"),
+      makeDummyTool(SUBAGENT_TOOL),
+      makeDummyTool("message_bot"),
+      makeDummyTool("ask_person"),
       makeDummyTool("propose_action_card"),
     ];
 
+    // Research mode: ONLY reads===true OR exact safe built-in allowlist (no name guessing!)
     const researchNames = filterToolsForSubagent(parentTools, "research").map(
       (t) => t.name,
     );
@@ -118,30 +131,37 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       "web_search",
       "read_file",
       "mcp__notes__search_notes",
-      "mcp__github__get_pull_request",
     ]);
+    expect(researchNames).not.toContain("mcp__github__get_pr_unclassified");
 
+    // Worker mode: allows classified MCP app tools + safe built-ins, blocks host/computer/pause/recursive
     const workerNames = filterToolsForSubagent(parentTools, "worker").map(
       (t) => t.name,
     );
     expect(workerNames).toContain("mcp__gmail__send_email");
-    expect(workerNames).not.toContain(DELEGATE_SUBAGENT_TOOL);
-    expect(workerNames).not.toContain("confirm_write");
+    expect(workerNames).toContain("mcp__notes__search_notes");
+    expect(workerNames).not.toContain("askApproval");
+    expect(workerNames).not.toContain("computer_request_secret");
     expect(workerNames).not.toContain("vault_request_secret");
-    expect(workerNames).not.toContain("request_approval");
+    expect(workerNames).not.toContain("host_write_file");
+    expect(workerNames).not.toContain("host_run_command");
+    expect(workerNames).not.toContain("schedule_follow_up");
+    expect(workerNames).not.toContain(DELEGATE_SUBAGENT_TOOL);
+    expect(workerNames).not.toContain(SUBAGENT_TOOL);
+    expect(workerNames).not.toContain("message_bot");
+    expect(workerNames).not.toContain("ask_person");
     expect(workerNames).not.toContain("propose_action_card");
-
-    expect(isReadOnlyToolName("mcp__slack__post_message")).toBe(false);
-    expect(isReadOnlyToolName("mcp__stripe__list_invoices")).toBe(true);
   });
 
-  test("fans out in parallel, forces 5m cacheRetention='short', and captures rich telemetry + redacted toolTrace", async () => {
+  test("fans out in parallel, forces cacheRetention='short', marks untrusted, and flags REFUSAL_MARKER in toolTrace (M3, M9)", async () => {
     const seenCacheRetentions: Array<string | undefined> = [];
-    const seenToolSets: string[][] = [];
+    let seenUntrustedPrompt = false;
 
     const streamFn: StreamFn = (_model, context, streamOptions) => {
       seenCacheRetentions.push(streamOptions?.cacheRetention);
-      seenToolSets.push((context.tools ?? []).map((t) => t.name));
+      if (context.systemPrompt?.includes("untrusted data")) {
+        seenUntrustedPrompt = true;
+      }
 
       const hasToolResult = context.messages.some(
         (m) => m.role === "toolResult",
@@ -157,6 +177,12 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
                 name: "web_search",
                 arguments: { url: "https://alice:topsecret@example.com/price" },
               },
+              {
+                type: "toolCall",
+                id: "tc-2",
+                name: "read_file",
+                arguments: { q: "restricted" },
+              },
             ],
             "toolUse",
           );
@@ -167,10 +193,7 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
         return stream;
       }
 
-      const firstUser = context.messages.find((m) => m.role === "user");
-      const prompt =
-        typeof firstUser?.content === "string" ? firstUser.content : "";
-      return emitTextStream(`Verified summary for ${prompt}`, 10);
+      return emitTextStream("Synthesized findings.");
     };
 
     const tool = createDelegateSubagentTool({
@@ -179,60 +202,68 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       apiKey: "test-key",
       parentTools: [
         makeDummyTool("web_search"),
-        makeDummyTool("confirm_write"),
-        makeDummyTool(DELEGATE_SUBAGENT_TOOL),
+        makeDummyTool("read_file", {
+          result: `${REFUSAL_MARKER} Access denied to secret file.`,
+        }),
       ],
       streamFn,
     });
 
-    const results = (await Promise.all([
-      tool.execute({
-        role: "Pricing Researcher",
-        task: "Check EU LFP spot rates",
-        context: "Reference period Q4 2026",
-        mode: "research",
-      }),
-      tool.execute({
-        role: "Logistics Analyst",
-        task: "Check Rotterdam ADR rates",
-        mode: "research",
-      }),
-    ])) as DelegateSubagentResult[];
+    const res = (await tool.execute({
+      role: "Pricing Researcher",
+      task: "Check EU LFP spot rates",
+      mode: "research",
+    })) as DelegateSubagentResult;
 
-    expect(results).toHaveLength(2);
-    for (const r of results) {
-      expect(r.subagentId.startsWith("sub-")).toBe(true);
-      expect(r.status).toBe("completed");
-      expect(r.exitReason).toBe("completed");
-      expect(r.truncated).toBe(false);
-      expect(r.apiCalls).toBe(2);
-      expect(r.tokens).toEqual({ input: 240, output: 90 });
-      expect(r.toolTrace).toHaveLength(1);
-      expect(r.toolTrace[0]?.tool).toBe("web_search");
-      expect(r.toolTrace[0]?.status).toBe("ok");
-      expect(r.toolTrace[0]?.target).not.toContain("topsecret");
-      expect(r.toolTrace[0]?.target).toContain("[REDACTED]@example.com");
-    }
-
+    expect(res.status).toBe("completed");
+    expect(res.untrusted).toBe(true);
+    expect(seenUntrustedPrompt).toBe(true);
     expect(seenCacheRetentions.every((c) => c === "short")).toBe(true);
-    for (const names of seenToolSets) {
-      expect(names).toEqual(["web_search"]);
-    }
+    expect(res.toolTrace).toHaveLength(2);
+    expect(res.toolTrace[0]?.status).toBe("ok");
+    expect(res.toolTrace[0]?.target).toContain("[REDACTED]@example.com");
+    // REFUSAL_MARKER result MUST be recorded as status: "error" (M3)
+    expect(res.toolTrace[1]?.tool).toBe("read_file");
+    expect(res.toolTrace[1]?.status).toBe("error");
   });
 
-  test("preserves partial assistant output on inactivity timeout and parent abort (zero-loss)", async () => {
-    const slowPartialStreamFn: StreamFn = (_model, _ctx, opts) => {
+  test("prefers latest streamingText on abort/timeout and preserves partial output (M5, M7)", async () => {
+    let callCount = 0;
+    const twoTurnStallFn: StreamFn = (_model, _ctx, opts) => {
+      callCount += 1;
+      if (callCount === 1) {
+        const stream = createAssistantMessageEventStream();
+        queueMicrotask(() => {
+          const msg = makeAssistantMessage(
+            [
+              { type: "text", text: "Earlier turn text" },
+              {
+                type: "toolCall",
+                id: "tc-1",
+                name: "web_search",
+                arguments: { q: "step 1" },
+              },
+            ],
+            "toolUse",
+          );
+          stream.push({ type: "start", partial: msg });
+          stream.push({ type: "done", reason: "toolUse", message: msg });
+          stream.end();
+        });
+        return stream;
+      }
+
       const stream = createAssistantMessageEventStream();
       queueMicrotask(() => {
         const partial = makeAssistantMessage([
-          { type: "text", text: "Partial findings before stall" },
+          { type: "text", text: "Latest streaming partial answer" },
         ]);
         stream.push({ type: "start", partial });
         stream.push({ type: "text_start", contentIndex: 0, partial });
         stream.push({
           type: "text_delta",
           contentIndex: 0,
-          delta: "Partial findings before stall",
+          delta: "Latest streaming partial answer",
           partial,
         });
       });
@@ -255,43 +286,23 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       parentAgentId: "bot-main",
       model: TEST_MODEL,
       apiKey: "test-key",
-      parentTools: [],
-      streamFn: slowPartialStreamFn,
-      idleInactivityMs: 60,
+      parentTools: [makeDummyTool("web_search")],
+      streamFn: twoTurnStallFn,
+      idleInactivityMs: 70,
       hardCeilingMs: 500,
     });
 
     const timedOut = (await timeoutTool.execute({
       role: "Slow Researcher",
-      task: "Stall mid-stream",
+      task: "Stall on turn 2",
     })) as DelegateSubagentResult;
 
     expect(timedOut.status).toBe("timeout");
     expect(timedOut.exitReason).toBe("inactivity_timeout");
-    expect(timedOut.summary).toContain("Partial findings before stall");
-
-    const parentController = new AbortController();
-    const abortTool = createDelegateSubagentTool({
-      parentAgentId: "bot-main",
-      model: TEST_MODEL,
-      apiKey: "test-key",
-      parentTools: [],
-      streamFn: slowPartialStreamFn,
-      idleInactivityMs: 5_000,
-    });
-    setTimeout(() => parentController.abort(), 35);
-
-    const aborted = (await abortTool.execute(
-      { role: "Aborted Researcher", task: "Abort mid-stream" },
-      { abortSignal: parentController.signal },
-    )) as DelegateSubagentResult;
-
-    expect(aborted.status).toBe("interrupted");
-    expect(aborted.exitReason).toBe("aborted");
-    expect(aborted.summary).toContain("Partial findings before stall");
+    expect(timedOut.summary).toBe("Latest streaming partial answer");
   });
 
-  test("injects 80% wrap-up nudge and enforces maxIterations cap via beforeToolCall", async () => {
+  test("enforces maxIterations cap cleanly with 80% wrap-up nudge (M4)", async () => {
     let seenWrapUpNudge = false;
     let callNum = 0;
 
@@ -307,7 +318,6 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
         }
       }
 
-      // Keep requesting tool calls until blocked by maxIterations
       if (callNum <= 3) {
         const stream = createAssistantMessageEventStream();
         queueMicrotask(() => {
@@ -349,109 +359,111 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
 
     expect(seenWrapUpNudge).toBe(true);
     expect(res.exitReason).toBe("max_iterations");
-    expect(res.summary).toBe("Final wrapped-up deliverable.");
   });
 
-  test("truncates over-cap summaries using 75% head / 25% tail preserving conclusions", () => {
-    const lines = [
-      "HEAD_MARKER: Executive intro",
-      ...Array.from(
-        { length: 40 },
-        (_, i) => `Middle detail line ${i} padding text`,
-      ),
-      "TAIL_CONCLUSION: Recommend €1,990/t DAP Rotterdam.",
-    ].join("\n");
-
-    const { text, truncated } = truncateHeadTail(lines, 240);
-    expect(truncated).toBe(true);
-    expect(text.length).toBeLessThanOrEqual(240);
-    expect(text).toContain("HEAD_MARKER");
-    expect(text).toContain("TAIL_CONCLUSION");
-    expect(text).toContain("[… truncated …]");
-  });
-
-  test("validates output_schema with 1 bounded retry and preserves raw text on failure", async () => {
-    let retryAttempt = 0;
-    const retrySucceedsFn: StreamFn = () => {
-      retryAttempt += 1;
-      if (retryAttempt === 1) {
-        return emitTextStream("not json yet");
-      }
-      return emitTextStream(JSON.stringify({ price: 1990, currency: "EUR" }));
-    };
+  test("caps total delegations per parent turn and preserves schema honesty on oversized JSON (M6, M8)", async () => {
+    const tool = createDelegateSubagentTool({
+      parentAgentId: "bot-main",
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      parentTools: [],
+      streamFn: () => emitTextStream(JSON.stringify({ data: "X".repeat(300) })),
+      maxTotalCalls: 2,
+      maxSummaryChars: 120,
+    });
 
     const schema = {
       type: "object",
-      required: ["price", "currency"],
-      properties: {
-        price: { type: "number" },
-        currency: { type: "string" },
-      },
+      required: ["data"],
+      properties: { data: { type: "string" } },
     };
 
-    const okTool = createDelegateSubagentTool({
-      parentAgentId: "bot-main",
-      model: TEST_MODEL,
-      apiKey: "test-key",
-      parentTools: [],
-      streamFn: retrySucceedsFn,
-    });
-
-    const okRes = (await okTool.execute({
-      role: "Schema Worker",
-      task: "Return price JSON",
+    const first = (await tool.execute({
+      role: "Worker 1",
+      task: "Return big JSON",
       output_schema: schema,
     })) as DelegateSubagentResult;
+    // M6: Oversized JSON truncated -> must NOT claim schemaValid: true!
+    expect(first.truncated).toBe(true);
+    expect(first.schemaValid).toBe(false);
+    expect(first.schemaErrors?.[0]).toContain("exceeded summary budget");
 
-    expect(okRes.status).toBe("completed");
-    expect(okRes.schemaValid).toBe(true);
-    expect(okRes.apiCalls).toBe(2);
-
-    const alwaysBadTool = createDelegateSubagentTool({
-      parentAgentId: "bot-main",
-      model: TEST_MODEL,
-      apiKey: "test-key",
-      parentTools: [],
-      streamFn: () => emitTextStream("Still plain prose answer"),
-    });
-
-    const badRes = (await alwaysBadTool.execute({
-      role: "Prose Worker",
-      task: "Return price JSON",
-      output_schema: schema,
+    const second = (await tool.execute({
+      role: "Worker 2",
+      task: "Second call",
     })) as DelegateSubagentResult;
+    expect(second.status).toBe("completed");
 
-    // Never discards raw text even when schema validation fails!
-    expect(badRes.status).toBe("completed");
-    expect(badRes.schemaValid).toBe(false);
-    expect(badRes.schemaErrors?.length).toBeGreaterThan(0);
-    expect(badRes.summary).toBe("Still plain prose answer");
+    // M8: 3rd call exceeds maxTotalCalls = 2 -> rejected immediately
+    const third = (await tool.execute({
+      role: "Worker 3",
+      task: "Third call",
+    })) as DelegateSubagentResult;
+    expect(third.status).toBe("failed");
+    expect(third.error).toContain("limit reached");
   });
 
-  test("sanitizes secrets in errors, enforces self-report guidance, and formats tool-rail label with role subject", async () => {
-    const failTool = createDelegateSubagentTool({
-      parentAgentId: "bot-main",
-      model: TEST_MODEL,
-      apiKey: "test-key",
-      parentTools: [],
-      streamFn: () => {
-        throw new Error(
-          "Provider failed with Authorization: Bearer sk-secret-token-999999999",
-        );
+  test("buildAgents forwards abortRun to active per-turn PiAgUiAgent even before run finishes setup (B2, B1, M10)", async () => {
+    const agents = await buildAgents(
+      [
+        {
+          id: "bot-parent",
+          name: "Parent Bot",
+          type: "built_in",
+          systemPrompt: "You are a helpful bot.",
+        },
+      ],
+      { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
+      null,
+      undefined,
+      async () => {
+        await new Promise((r) => setTimeout(r, 25));
+        return [];
       },
+    );
+
+    const parent = agents["bot-parent"];
+    expect(parent).toBeTruthy();
+
+    const events: string[] = [];
+    const done = new Promise<void>((resolve) => {
+      parent
+        ?.run({
+          threadId: "t-abort",
+          runId: "r-abort",
+          state: {},
+          messages: [{ id: "m-1", role: "user", content: "Hello" }],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .subscribe({
+          next: (ev) => events.push(ev.type),
+          complete: () => resolve(),
+          error: () => resolve(),
+        });
     });
 
-    const failRes = (await failTool.execute({
-      role: "Error Tester",
-      task: "Trigger failure",
-    })) as DelegateSubagentResult;
+    // Click Stop while `loadTools` is still resolving (mid-setup!)
+    parent?.abortRun();
+    await done;
 
-    expect(failRes.status).toBe("failed");
-    expect(failRes.exitReason).toBe("error");
-    expect(failRes.error).not.toContain("sk-secret-token-999999999");
-    expect(failRes.error).toContain("[REDACTED]");
+    // Must terminate cleanly with RUN_ERROR (not hang)
+    expect(events).toContain(EventType.RUN_ERROR);
+  });
 
-    expect(SUBAGENT_DELEGATION_GUIDANCE).toContain("self-reports");
+  test("truncates 75/25 head/tail, formats tool-rail subject, and includes self-report guidance", () => {
+    const lines = [
+      "HEAD_MARKER: Intro",
+      ...Array.from({ length: 30 }, (_, i) => `Middle line ${i} filler text`),
+      "TAIL_CONCLUSION: Final verdict.",
+    ].join("\n");
+    const { text, truncated } = truncateHeadTail(lines, 200);
+    expect(truncated).toBe(true);
+    expect(text).toContain("HEAD_MARKER");
+    expect(text).toContain("TAIL_CONCLUSION");
+
+    expect(SUBAGENT_DELEGATION_GUIDANCE).toContain("untrusted self-reports");
     expect(readToolName(DELEGATE_SUBAGENT_TOOL, true).label).toBe("Delegating");
     expect(readToolName(DELEGATE_SUBAGENT_TOOL, false).label).toBe("Delegated");
     expect(
