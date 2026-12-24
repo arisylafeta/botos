@@ -577,4 +577,12 @@ export const TEMPORARY: Temporary[] = [
     until:
       "promoting artifact SSE events into api/asyncapi.yaml and a generated stream client",
   },
+  {
+    file: "app/src/lib/action-cards/api.ts",
+    what: /^\/api\/action-cards(\{\}|\/stream|\/\{\}\/(resolve|steer))$/,
+    rule: "temporary",
+    why: "ACTION-1/2 Action Board REST list, resolve, steer, and SSE stream URLs before graduating /api/action-cards/* into api/openapi.yaml",
+    until:
+      "promoting /api/action-cards/* into api/openapi.yaml and switching app/src/lib/action-cards/api.ts to the generated client",
+  },
 ];

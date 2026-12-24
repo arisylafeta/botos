@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   pgTable,
   text,
@@ -127,6 +128,11 @@ export const personalMemories = pgTable(
       table.pinned.desc(),
       table.updatedAt.desc(),
     ),
+    foreignKey({
+      columns: [table.supersededBy],
+      foreignColumns: [table.id],
+      name: "personal_memories_superseded_by_fk",
+    }).onDelete("set null"),
     check(
       "personal_memories_scope_check",
       sql`${table.scope} IN ('user_global', 'bot_private')`,
@@ -134,6 +140,10 @@ export const personalMemories = pgTable(
     check(
       "personal_memories_kind_check",
       sql`${table.kind} IN ('semantic', 'procedural', 'episodic')`,
+    ),
+    check(
+      "personal_memories_global_no_source_check",
+      sql`${table.scope} <> 'user_global' OR (${table.sourceRef} IS NULL AND ${table.sourceId} IS NULL)`,
     ),
     uniqueIndex("personal_memories_import_idx").on(
       table.sourceId,

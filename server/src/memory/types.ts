@@ -147,9 +147,7 @@ export const formedMemorySchema = z
       )
       .optional(),
     observedAt: z.coerce.date().optional(),
-    scope: memoryScopeSchema.default("bot_private"),
     kind: memoryKindSchema.default("semantic"),
-    pinned: z.boolean().default(false),
     supersedesId: text(128).optional(),
   })
   .strict();

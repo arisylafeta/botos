@@ -453,6 +453,11 @@ export function createMemoryStore(
     },
     async create(ownerUserId: string, input: unknown) {
       const { supersedesId, ...parsed } = parseMemoryInput(input);
+      if (parsed.scope === "bot_private") {
+        throw new MemoryRefusedError(
+          "Personal memories not tied to a specific Bot are shared across all your Bots.",
+        );
+      }
       const newId = randomUUID();
       const row = await database.transaction(async (tx) => {
         const [inserted] = await tx
@@ -506,20 +511,13 @@ export function createMemoryStore(
         sourceApp: input.sourceApp,
         ...(input.sourceLink ? { sourceLink: input.sourceLink } : {}),
         ...(input.observedAt ? { observedAt: input.observedAt } : {}),
-        ...(input.scope ? { scope: input.scope } : {}),
         ...(input.kind ? { kind: input.kind } : {}),
-        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
         ...(input.supersedesId ? { supersedesId: input.supersedesId } : {}),
       });
       if (!parsed.success)
         throw new MemoryRefusedError(
           parsed.error.issues[0]?.message ?? "Invalid memory.",
         );
-      if (input.sourceRef && parsed.data.scope === "user_global") {
-        throw new MemoryRefusedError(
-          "App-sourced memories stay scoped to the Bot that holds that app.",
-        );
-      }
       const digest = createHash("sha256")
         .update(parsed.data.content.toLocaleLowerCase())
         .digest("hex");
@@ -527,6 +525,7 @@ export function createMemoryStore(
         .select({
           id: personalMemories.id,
           deletedAt: personalMemories.deletedAt,
+          isActive: personalMemories.isActive,
         })
         .from(personalMemories)
         .where(
@@ -543,12 +542,61 @@ export function createMemoryStore(
         // A forgotten row first, so another Bot's tombstone wins over this Bot's live row.
         .orderBy(sql`${personalMemories.deletedAt} IS NULL`)
         .limit(1);
-      if (existing)
-        return {
-          id: existing.id,
-          duplicate: true,
-          forgotten: !!existing.deletedAt,
-        };
+      if (existing) {
+        if (existing.deletedAt || existing.isActive) {
+          return {
+            id: existing.id,
+            duplicate: true,
+            forgotten: !!existing.deletedAt,
+          };
+        }
+        // Reactivate an inactive (previously superseded) observation for this Bot and apply supersedesId atomically.
+        const now = new Date();
+        await database.transaction(async (tx) => {
+          await tx
+            .update(personalMemories)
+            .set({
+              isActive: true,
+              supersededBy: null,
+              kind: parsed.data.kind,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(personalMemories.id, existing.id),
+                eq(personalMemories.ownerUserId, ownerUserId),
+                isNull(personalMemories.deletedAt),
+              ),
+            );
+          if (
+            parsed.data.supersedesId &&
+            parsed.data.supersedesId !== existing.id
+          ) {
+            const [superseded] = await tx
+              .update(personalMemories)
+              .set({
+                isActive: false,
+                supersededBy: existing.id,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(personalMemories.id, parsed.data.supersedesId),
+                  eq(personalMemories.ownerUserId, ownerUserId),
+                  eq(personalMemories.formedBy, "bot"),
+                  eq(personalMemories.formedByAgentId, input.agentId),
+                  eq(personalMemories.isActive, true),
+                  isNull(personalMemories.deletedAt),
+                ),
+              )
+              .returning({ id: personalMemories.id });
+            if (!superseded) {
+              throw new MemoryNotFoundError();
+            }
+          }
+        });
+        return { id: existing.id, duplicate: false, forgotten: false };
+      }
       const observedAt = parsed.data.observedAt ?? new Date();
       const newId = randomUUID();
       const row = await database.transaction(async (tx) => {
@@ -570,9 +618,9 @@ export function createMemoryStore(
             sourceRef: input.sourceRef ?? null,
             sourceLink: parsed.data.sourceLink ?? null,
             observedAt,
-            scope: parsed.data.scope,
+            scope: "bot_private",
             kind: parsed.data.kind,
-            pinned: parsed.data.pinned,
+            pinned: false,
             importDigest: digest,
           })
           .onConflictDoNothing({
@@ -596,6 +644,8 @@ export function createMemoryStore(
               and(
                 eq(personalMemories.id, parsed.data.supersedesId),
                 eq(personalMemories.ownerUserId, ownerUserId),
+                eq(personalMemories.formedBy, "bot"),
+                eq(personalMemories.formedByAgentId, input.agentId),
                 eq(personalMemories.isActive, true),
                 isNull(personalMemories.deletedAt),
               ),
@@ -661,12 +711,13 @@ export function createMemoryStore(
           content: patch.content,
         });
       }
-      if (patch.scope === "user_global") {
+      if (patch.scope !== undefined || patch.pinned === true) {
         const [current] = await database
           .select({
             id: personalMemories.id,
             sourceRef: personalMemories.sourceRef,
             sourceId: personalMemories.sourceId,
+            formedByAgentId: personalMemories.formedByAgentId,
           })
           .from(personalMemories)
           .where(
@@ -679,9 +730,25 @@ export function createMemoryStore(
           )
           .limit(1);
         if (!current) throw new MemoryNotFoundError();
-        if (current.sourceRef !== null || current.sourceId !== null) {
+        if (
+          patch.scope === "user_global" &&
+          (current.sourceRef !== null || current.sourceId !== null)
+        ) {
           throw new MemoryRefusedError(
             "App-sourced memories stay scoped to the Bot that holds that app.",
+          );
+        }
+        if (patch.scope === "bot_private" && current.formedByAgentId === null) {
+          throw new MemoryRefusedError(
+            "Personal memories not tied to a specific Bot cannot be restricted to one Bot.",
+          );
+        }
+        if (
+          patch.pinned === true &&
+          (current.sourceRef !== null || current.sourceId !== null)
+        ) {
+          throw new MemoryRefusedError(
+            "App-sourced memories cannot be pinned as standing rules.",
           );
         }
       }

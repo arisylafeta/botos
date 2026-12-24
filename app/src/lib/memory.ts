@@ -35,14 +35,7 @@ export type MemoryKind = "semantic" | "procedural" | "episodic";
  * One fact the person's Bots remember about them, as the API answers it. `formedBy` says who formed
  * it; `intelligence` is one held by CopilotKit Intelligence for this person, formed outside OpenBot.
  */
-export type MemoryRecord = Memory & {
-  scope?: MemoryScope;
-  kind?: MemoryKind;
-  pinned?: boolean;
-  sourceRef?: string | null;
-  supersededBy?: string | null;
-  isActive?: boolean;
-};
+export type MemoryRecord = Memory;
 /** One app action a Bot reads facts in from: the API's `MemorySource`, with the Bot as `botId`. */
 export type MemorySource = ApiMemorySource;
 /** One of a Bot's read actions it could read facts in from. */
@@ -111,19 +104,15 @@ export const createMemory = (content: string) =>
 
 export type MemoryChange = Pick<
   UpdateMemoryRequest,
-  "content" | "enabled" | "reviewState"
-> & {
-  scope?: MemoryScope;
-  kind?: MemoryKind;
-  pinned?: boolean;
-};
+  "content" | "enabled" | "reviewState" | "scope" | "kind" | "pinned"
+>;
 
 export const updateMemory = (id: string, input: MemoryChange) =>
   updateMemoryOperation(
     organizationId(),
     ME,
     id,
-    input as UpdateMemoryRequest,
+    input,
     { "Idempotency-Key": idempotencyKey() },
     { fallback: "Could not update memory" },
   );

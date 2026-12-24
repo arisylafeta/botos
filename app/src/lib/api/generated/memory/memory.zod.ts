@@ -97,6 +97,36 @@ export const ListMemoriesResponse = zod.object({
         sourceApp: zod.string().nullable(),
         sourceLink: zod.string().nullable(),
         observedAt: zod.iso.datetime({ offset: true }).nullable(),
+        scope: zod
+          .enum(["user_global", "bot_private"])
+          .optional()
+          .describe(
+            "Whether this memory is shared across all Bots or private to one Bot.",
+          ),
+        kind: zod
+          .enum(["semantic", "procedural", "episodic"])
+          .optional()
+          .describe(
+            "Memory class (semantic fact, procedural standing rule, or episodic note).",
+          ),
+        pinned: zod
+          .boolean()
+          .optional()
+          .describe("True when pinned as a high-priority standing rule."),
+        sourceRef: zod
+          .string()
+          .nullish()
+          .describe(
+            "Tool reference of the connected app this memory was read from, if any.",
+          ),
+        supersededBy: zod
+          .string()
+          .nullish()
+          .describe("ID of the newer memory that superseded this one, if any."),
+        isActive: zod
+          .boolean()
+          .optional()
+          .describe("False once superseded by a newer memory."),
         createdAt: zod.iso.datetime({ offset: true }),
         updatedAt: zod.iso.datetime({ offset: true }),
       })
@@ -158,6 +188,10 @@ export const createMemoryBodyProvenanceMax = 500;
 
 export const createMemoryBodyProvenanceRegExp = new RegExp("\\S");
 export const createMemoryBodyEnabledDefault = true;
+export const createMemoryBodyScopeDefault = `user_global`;
+export const createMemoryBodyKindDefault = `semantic`;
+export const createMemoryBodyPinnedDefault = false;
+export const createMemoryBodySupersedesIdMax = 128;
 
 export const CreateMemoryBody = zod.object({
   content: zod
@@ -174,6 +208,18 @@ export const CreateMemoryBody = zod.object({
     .default(createMemoryBodyProvenanceDefault)
     .describe("Where it came from, in words. Trimmed."),
   enabled: zod.boolean().default(createMemoryBodyEnabledDefault),
+  scope: zod
+    .enum(["user_global", "bot_private"])
+    .default(createMemoryBodyScopeDefault),
+  kind: zod
+    .enum(["semantic", "procedural", "episodic"])
+    .default(createMemoryBodyKindDefault),
+  pinned: zod.boolean().default(createMemoryBodyPinnedDefault),
+  supersedesId: zod
+    .string()
+    .min(1)
+    .max(createMemoryBodySupersedesIdMax)
+    .optional(),
 });
 
 export const CreateMemoryResponse = zod
@@ -211,6 +257,36 @@ export const CreateMemoryResponse = zod
     sourceApp: zod.string().nullable(),
     sourceLink: zod.string().nullable(),
     observedAt: zod.iso.datetime({ offset: true }).nullable(),
+    scope: zod
+      .enum(["user_global", "bot_private"])
+      .optional()
+      .describe(
+        "Whether this memory is shared across all Bots or private to one Bot.",
+      ),
+    kind: zod
+      .enum(["semantic", "procedural", "episodic"])
+      .optional()
+      .describe(
+        "Memory class (semantic fact, procedural standing rule, or episodic note).",
+      ),
+    pinned: zod
+      .boolean()
+      .optional()
+      .describe("True when pinned as a high-priority standing rule."),
+    sourceRef: zod
+      .string()
+      .nullish()
+      .describe(
+        "Tool reference of the connected app this memory was read from, if any.",
+      ),
+    supersededBy: zod
+      .string()
+      .nullish()
+      .describe("ID of the newer memory that superseded this one, if any."),
+    isActive: zod
+      .boolean()
+      .optional()
+      .describe("False once superseded by a newer memory."),
     createdAt: zod.iso.datetime({ offset: true }),
     updatedAt: zod.iso.datetime({ offset: true }),
   })
@@ -285,6 +361,15 @@ export const UpdateMemoryBody = zod.object({
     .enum(["unreviewed", "confirmed", "edited"])
     .optional()
     .describe("confirmed accepts a memory a Bot formed or a source read in."),
+  scope: zod
+    .enum(["user_global", "bot_private"])
+    .optional()
+    .describe("Share across all Bots or limit to the Bot that formed it."),
+  kind: zod
+    .enum(["semantic", "procedural", "episodic"])
+    .optional()
+    .describe("Classify as semantic, procedural, or episodic."),
+  pinned: zod.boolean().optional().describe("Pin or unpin this memory."),
 });
 
 export const UpdateMemoryResponse = zod
@@ -322,6 +407,36 @@ export const UpdateMemoryResponse = zod
     sourceApp: zod.string().nullable(),
     sourceLink: zod.string().nullable(),
     observedAt: zod.iso.datetime({ offset: true }).nullable(),
+    scope: zod
+      .enum(["user_global", "bot_private"])
+      .optional()
+      .describe(
+        "Whether this memory is shared across all Bots or private to one Bot.",
+      ),
+    kind: zod
+      .enum(["semantic", "procedural", "episodic"])
+      .optional()
+      .describe(
+        "Memory class (semantic fact, procedural standing rule, or episodic note).",
+      ),
+    pinned: zod
+      .boolean()
+      .optional()
+      .describe("True when pinned as a high-priority standing rule."),
+    sourceRef: zod
+      .string()
+      .nullish()
+      .describe(
+        "Tool reference of the connected app this memory was read from, if any.",
+      ),
+    supersededBy: zod
+      .string()
+      .nullish()
+      .describe("ID of the newer memory that superseded this one, if any."),
+    isActive: zod
+      .boolean()
+      .optional()
+      .describe("False once superseded by a newer memory."),
     createdAt: zod.iso.datetime({ offset: true }),
     updatedAt: zod.iso.datetime({ offset: true }),
   })

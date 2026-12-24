@@ -273,7 +273,7 @@ const VIEW_FILTER: Record<MemoryView, (memory: MemoryRecord) => boolean> = {
   all: () => true,
   all_bots: (memory) => effectiveScope(memory) === "user_global",
   standing_rules: (memory) =>
-    Boolean(memory.pinned) || memory.kind === "procedural",
+    Boolean(memory.pinned) && memory.kind === "procedural",
   per_bot: (memory) => effectiveScope(memory) === "bot_private",
 };
 
@@ -305,9 +305,11 @@ function MemoryRow({
   // forgotten here but not paused or reviewed.
   const heldByIntelligence = memory.formedBy === "intelligence";
   const isAppSourced = Boolean(memory.sourceId || memory.sourceRef);
+  const canToggleScope = !isAppSourced && Boolean(memory.formedByBotId);
   const scope = effectiveScope(memory);
   const isGlobal = scope === "user_global";
   const isPinned = Boolean(memory.pinned);
+  const isStandingRule = isPinned && memory.kind === "procedural";
   const unreviewed = !heldByIntelligence && memory.reviewState === "unreviewed";
   const status = heldByIntelligence
     ? "Kept in the backend"
@@ -364,9 +366,13 @@ function MemoryRow({
       {/* On the title's line at every width: the switch, then the menu. The switch is named for a
           screen reader by the fact it turns on and off. */}
       <ItemActions className="shrink-0 gap-1.5 self-start">
-        {isPinned ? (
+        {isStandingRule ? (
           <StatusPill className="max-sm:hidden" tone="neutral">
-            {memory.kind === "procedural" ? "Standing rule" : "Pinned"}
+            Standing rule
+          </StatusPill>
+        ) : isPinned ? (
+          <StatusPill className="max-sm:hidden" tone="neutral">
+            Pinned
           </StatusPill>
         ) : null}
         {unreviewed ? (
@@ -376,31 +382,39 @@ function MemoryRow({
         ) : null}
         {heldByIntelligence ? null : (
           <>
-            <Button
-              aria-label={
-                isPinned
-                  ? `Unpin memory: ${clip(memory.content)}`
-                  : `Pin memory: ${clip(memory.content)}`
-              }
-              aria-pressed={isPinned}
-              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              disabled={save.isPending}
-              onClick={() => update({ pinned: !isPinned })}
-              size="sm"
-              title={isPinned ? "Unpin" : "Pin as standing rule"}
-              type="button"
-              variant={isPinned ? "secondary" : "ghost"}
-            >
-              {isPinned ? (
-                <IconPinFilled aria-hidden="true" className="size-3.5" />
-              ) : (
-                <IconPin aria-hidden="true" className="size-3.5" />
-              )}
-              <span className="max-md:hidden">
-                {isPinned ? "Pinned" : "Pin"}
-              </span>
-            </Button>
             {isAppSourced ? null : (
+              <Button
+                aria-label={
+                  isPinned
+                    ? `Unpin memory: ${clip(memory.content)}`
+                    : `Pin standing rule: ${clip(memory.content)}`
+                }
+                aria-pressed={isPinned}
+                className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                disabled={save.isPending}
+                onClick={() =>
+                  update(
+                    isPinned
+                      ? { pinned: false }
+                      : { pinned: true, kind: "procedural" },
+                  )
+                }
+                size="sm"
+                title={isPinned ? "Unpin" : "Pin as standing rule"}
+                type="button"
+                variant={isPinned ? "secondary" : "ghost"}
+              >
+                {isPinned ? (
+                  <IconPinFilled aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <IconPin aria-hidden="true" className="size-3.5" />
+                )}
+                <span className="max-md:hidden">
+                  {isPinned ? "Pinned" : "Pin"}
+                </span>
+              </Button>
+            )}
+            {canToggleScope ? (
               <Button
                 aria-label={
                   isGlobal
@@ -431,7 +445,7 @@ function MemoryRow({
                   {isGlobal ? "All Bots" : "Just this Bot"}
                 </span>
               </Button>
-            )}
+            ) : null}
             {/* Binary and immediate: Bots stop or start using it when switched. */}
             <Switch
               aria-label={`Use this memory: ${clip(memory.content)}`}

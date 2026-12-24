@@ -36252,6 +36252,35 @@ components:
             - string
             - 'null'
           format: date-time
+        scope:
+          type: string
+          enum:
+            - user_global
+            - bot_private
+          description: Whether this memory is shared across all Bots or private to one Bot.
+        kind:
+          type: string
+          enum:
+            - semantic
+            - procedural
+            - episodic
+          description: Memory class (semantic fact, procedural standing rule, or episodic note).
+        pinned:
+          type: boolean
+          description: True when pinned as a high-priority standing rule.
+        sourceRef:
+          type:
+            - string
+            - 'null'
+          description: Tool reference of the connected app this memory was read from, if any.
+        supersededBy:
+          type:
+            - string
+            - 'null'
+          description: ID of the newer memory that superseded this one, if any.
+        isActive:
+          type: boolean
+          description: False once superseded by a newer memory.
         createdAt:
           type: string
           format: date-time
@@ -36297,6 +36326,26 @@ components:
         enabled:
           type: boolean
           default: true
+        scope:
+          type: string
+          enum:
+            - user_global
+            - bot_private
+          default: user_global
+        kind:
+          type: string
+          enum:
+            - semantic
+            - procedural
+            - episodic
+          default: semantic
+        pinned:
+          type: boolean
+          default: false
+        supersedesId:
+          type: string
+          minLength: 1
+          maxLength: 128
     UpdateMemoryRequest:
       type: object
       additionalProperties: false
@@ -36318,6 +36367,22 @@ components:
             - confirmed
             - edited
           description: confirmed accepts a memory a Bot formed or a source read in.
+        scope:
+          type: string
+          enum:
+            - user_global
+            - bot_private
+          description: Share across all Bots or limit to the Bot that formed it.
+        kind:
+          type: string
+          enum:
+            - semantic
+            - procedural
+            - episodic
+          description: Classify as semantic, procedural, or episodic.
+        pinned:
+          type: boolean
+          description: Pin or unpin this memory.
     MemorySource:
       type: object
       description: One app action a person's Bot reads facts in from.
