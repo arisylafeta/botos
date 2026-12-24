@@ -12,7 +12,6 @@ import {
   STOP_TOOL,
 } from "./orchestration";
 import { RESEARCH_ROLE_LABELS, researchRoleOfTool } from "./research";
-import { SUBAGENT_TOOL } from "./subagent";
 import { lowerFirst, nameInWords } from "./tool-name-words";
 import { SEARCH_TOOLS } from "./tool-search";
 
@@ -580,7 +579,7 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   // Bringing someone else in.
   ask_person: { running: "Asking you", done: "Asked you" },
   message_bot: { running: "Asking another Bot", done: "Asked another Bot" },
-  [SUBAGENT_TOOL]: { running: "Working on a subtask", done: "Ran a subtask" },
+  run_subagent: { running: "Working on a subtask", done: "Ran a subtask" },
   delegate_subagent: {
     running: "Delegating",
     done: "Delegated",

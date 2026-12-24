@@ -183,6 +183,17 @@ export function createAgUiEventNormalizer() {
               : "Remote agent run failed.";
           return [{ type: "error", errorText: message }];
         }
+        case "CUSTOM": {
+          const name = typeof event.name === "string" ? event.name : "";
+          if (!name) return [];
+          return [
+            {
+              type: `data-${name}` as `data-${string}`,
+              data: event.value ?? null,
+              transient: true,
+            },
+          ];
+        }
         default:
           return [];
       }

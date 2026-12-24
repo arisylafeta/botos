@@ -17,6 +17,7 @@ import {
   resolveModelForRun,
   resolveRuntimeAgents,
   type SignRun,
+  type TodoToolForBot,
   type ToolSelection,
   type TurnToolsForRun,
 } from "../agent-builder";
@@ -132,6 +133,8 @@ export type ActorAgentResolverDependencies = {
     actorId: string,
     initiator?: AuditInitiator,
   ) => TurnToolsForRun;
+  /** Per-bot `todo_list` Pi runtime tool bound to the signed-in owner. */
+  todoToolForActor?: (actorId: string) => TodoToolForBot;
 };
 
 /**
@@ -248,6 +251,7 @@ export function createActorAgentResolver(
       deps.resolveWebOAuthToken,
       deps.resolveProviderApiKey,
       context?.subagent === true,
+      deps.todoToolForActor?.(actor.id),
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

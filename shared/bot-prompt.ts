@@ -16,7 +16,6 @@ import {
 } from "./connect-prompt";
 import { DELEGATE_TOOL, DELEGATING_GUIDANCE } from "./orchestration";
 import { RESEARCH_APP_NAMES } from "./research";
-import { SUBAGENT_TOOL } from "./subagent";
 
 const OPENING_A_PAGE_LINES = [
   "You are a Bot with your own computer, a real web browser the person can watch you use.",
@@ -370,7 +369,7 @@ export const COMPONENT_GUIDANCE = asParagraphs(COMPONENT_GUIDANCE_LINES);
  * and a check-in is offered none.
  */
 const ORCHESTRATION_GUIDANCE_LINES = [
-  `When you hold ${SUBAGENT_TOOL}, you can give parts of a large job to subagents. A subagent is a`,
+  "When you hold delegate_subagent, you can give parts of a large job to subagents. A subagent is a",
   "fresh copy of you, with your tools, acting for the same person, that sees none of this conversation.",
   "Use them only when a request falls into several independent parts that each need a lot of reading",
   "of their own, such as one account, document or company each. A single question, one search, or a",
@@ -379,7 +378,7 @@ const ORCHESTRATION_GUIDANCE_LINES = [
   "",
   "When you do use them, give each one a self-contained task with everything it needs to know, and",
   "say what answer you want back. Start the independent parts together by calling",
-  `${SUBAGENT_TOOL} several times in one step. A long list of independent parts is work to finish,`,
+  "delegate_subagent several times in one step. A long list of independent parts is work to finish,",
   "not a reason to stop partway: a set number run at once and the rest wait their turn, so give out",
   "every part, in batches across several steps if that is easier, until each one is done.",
   "",

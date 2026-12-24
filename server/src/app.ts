@@ -193,6 +193,10 @@ import type { IntentRouter } from "./routing/classify";
 import type { ModelCompleter } from "./routing/model";
 import { createRoutingRoutes } from "./routing/routes";
 import { createCoworkerRoutingService } from "./routing/service";
+import {
+  type BotDockRouteDeps,
+  createBotDockRoutes,
+} from "./runtime/bot-goals";
 import type { SelfHostBanner } from "./self-host-banner";
 import { createSetupRoutes, type SetupSources } from "./setup/checklist";
 import { createTaskRoutes } from "./tasks/routes";
@@ -618,6 +622,10 @@ export function createApp(
       resolveAvatar?: (botId: string) => Promise<ResolvedBotAvatar | null>;
       resolveAvatarSeed?: (botId: string) => Promise<string | null>;
     };
+    /**
+     * Bot PromptDock state & standing goal controls (`/api/bots/:botId/dock`, `/api/bots/:botId/goal`).
+     */
+    botDock?: Omit<BotDockRouteDeps, "requireUser">;
     /**
      * PWA Web Push config, subscription management, and test push (`/api/push/*`).
      */
@@ -2061,6 +2069,15 @@ export function createApp(
         requireUser,
         resolveAvatar: coworker.botAvatar.resolveAvatar,
         resolveAvatarSeed: coworker.botAvatar.resolveAvatarSeed,
+      }),
+    );
+  }
+  if (coworker?.botDock) {
+    app.route(
+      "/api/bots",
+      createBotDockRoutes({
+        ...coworker.botDock,
+        requireUser,
       }),
     );
   }

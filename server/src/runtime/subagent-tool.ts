@@ -14,6 +14,12 @@ import {
   type TextContent,
   type TSchema,
 } from "@mariozechner/pi-ai";
+import type {
+  SubagentActivityItem,
+  SubagentDockItem,
+  SubagentOutputTailItem,
+  SubagentStatus,
+} from "@openbot/shared/bot-dock";
 import { OFFER_CHECK_IN_TOOL } from "@openbot/shared/check-in-offer";
 import {
   DISCOVER_APPS_TOOL,
@@ -28,7 +34,6 @@ import {
   STOP_TOOL,
 } from "@openbot/shared/orchestration";
 import { sanitizeRunError } from "@openbot/shared/run-error";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import { SEARCH_TOOLS } from "@openbot/shared/tool-search";
 import { z } from "zod";
 import { ESCALATE_TOOL } from "../agents/escalation";
@@ -146,7 +151,7 @@ export const SUBAGENT_DELEGATION_GUIDANCE = `You can call \`${DELEGATE_SUBAGENT_
 const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>(
   [
     DELEGATE_SUBAGENT_TOOL,
-    SUBAGENT_TOOL,
+    "run_subagent",
     DELEGATE_TOOL,
     FOLLOW_UP_TOOL,
     LINK_TOOL,
@@ -556,6 +561,11 @@ export interface CreateDelegateSubagentToolOptions {
   maxIterationsWorker?: number;
   maxSummaryChars?: number;
   parentHeadroomChars?: number;
+  /** Optional live progress callback for AG-UI `subagent.*` events. */
+  onProgress?: (
+    eventName: "subagent.start" | "subagent.progress" | "subagent.complete",
+    payload: SubagentDockItem,
+  ) => void;
 }
 
 function buildSubagentSystemPrompt(
@@ -764,6 +774,78 @@ export function createDelegateSubagentTool(
       let streamingText = "";
       const toolTrace: SubagentToolTraceEntry[] = [];
       const pendingTargets = new Map<string, string | undefined>();
+      const callIndex = totalCalls;
+      const toolCallId = execution?.toolCallId?.trim() || subagentId;
+      const goalText = `${role}: ${task}`.slice(0, 240);
+      const activity: SubagentActivityItem[] = [];
+      const outputTail: SubagentOutputTailItem[] = [];
+      let currentTool: string | undefined;
+      let resolvedModelLabel: string | undefined;
+      let lastProgressEmitAt = 0;
+
+      const emitSubagentEvent = (
+        eventName: "subagent.start" | "subagent.progress" | "subagent.complete",
+        status: SubagentStatus,
+        summaryText?: string,
+      ) => {
+        const ts = Date.now();
+        if (
+          eventName === "subagent.progress" &&
+          ts - lastProgressEmitAt < 250
+        ) {
+          return;
+        }
+        lastProgressEmitAt = ts;
+        const payload: SubagentDockItem = {
+          id: subagentId,
+          toolCallId,
+          parentId: null,
+          depth: 1,
+          role,
+          mode,
+          goal: goalText,
+          taskIndex: Math.max(0, callIndex - 1),
+          taskCount: Math.max(callIndex, gate.activeCount),
+          status,
+          startedAt,
+          updatedAt: ts,
+          ...(resolvedModelLabel ? { model: resolvedModelLabel } : {}),
+          durationSeconds: Math.max(0, Math.round((ts - startedAt) / 100) / 10),
+          inputTokens,
+          outputTokens,
+          toolCount: toolTrace.length,
+          filesRead: [],
+          filesWritten: [],
+          ...(currentTool ? { currentTool } : {}),
+          activity: activity.slice(-12),
+          outputTail: outputTail.slice(-6),
+          ...(summaryText ? { summary: summaryText } : {}),
+        };
+        try {
+          options.onProgress?.(eventName, payload);
+          execution?.emitCustomEvent?.(eventName, payload);
+        } catch {
+          // Never fail a sub-agent run on live telemetry emission.
+        }
+      };
+
+      const pushActivity = (
+        kind: SubagentActivityItem["kind"],
+        text: string,
+        isError?: boolean,
+      ) => {
+        const clean = text.trim().slice(0, 240);
+        if (!clean) return;
+        activity.push({
+          at: Date.now(),
+          kind,
+          text: clean,
+          ...(isError ? { isError: true } : {}),
+        });
+        if (activity.length > 20) activity.shift();
+      };
+
+      emitSubagentEvent("subagent.start", "running");
 
       let piAgent: Agent | null = null;
 
@@ -819,6 +901,9 @@ export function createDelegateSubagentTool(
         );
         const kind = stopState.kind;
         if (kind === "max_iterations") {
+          const summary =
+            text || "Sub-agent reached its iteration limit before finishing.";
+          emitSubagentEvent("subagent.complete", "completed", summary);
           return {
             subagentId,
             role,
@@ -827,8 +912,7 @@ export function createDelegateSubagentTool(
             exitReason: "max_iterations",
             truncated,
             untrusted: true,
-            summary:
-              text || "Sub-agent reached its iteration limit before finishing.",
+            summary,
             durationMs: Date.now() - startedAt,
             apiCalls,
             ...(inputTokens > 0 || outputTokens > 0
@@ -837,6 +921,13 @@ export function createDelegateSubagentTool(
             toolTrace,
           };
         }
+        const dockStatus: SubagentStatus =
+          kind === "aborted" ? "interrupted" : "failed";
+        emitSubagentEvent(
+          "subagent.complete",
+          dockStatus,
+          text || sanitizeRunError(fallbackErr ?? "Sub-agent failed."),
+        );
         return {
           subagentId,
           role,
@@ -913,10 +1004,14 @@ export function createDelegateSubagentTool(
             }
           } else if (event.type === "tool_execution_start") {
             inToolCount += 1;
-            pendingTargets.set(
-              event.toolCallId,
-              extractSafeToolTarget(event.args),
+            const target = extractSafeToolTarget(event.args);
+            pendingTargets.set(event.toolCallId, target);
+            currentTool = event.toolName;
+            pushActivity(
+              "tool",
+              target ? `${event.toolName}: ${target}` : event.toolName,
             );
+            emitSubagentEvent("subagent.progress", "running");
             resetInactivityTimer();
           } else if (event.type === "tool_execution_end") {
             inToolCount = Math.max(0, inToolCount - 1);
@@ -932,6 +1027,14 @@ export function createDelegateSubagentTool(
               status: failed ? "error" : "ok",
               ...(target ? { target } : {}),
             });
+            outputTail.push({
+              tool: event.toolName,
+              preview: target || (failed ? "Tool error" : "Completed"),
+              is_error: failed,
+            });
+            if (outputTail.length > 8) outputTail.shift();
+            if (inToolCount === 0) currentTool = undefined;
+            emitSubagentEvent("subagent.progress", "running");
             resetInactivityTimer();
           }
         });
@@ -974,6 +1077,7 @@ export function createDelegateSubagentTool(
         if (stopState.kind || !resolvedAuth) {
           return buildStopResult();
         }
+        resolvedModelLabel = `${resolvedAuth.model.provider}/${resolvedAuth.model.id}`;
 
         const baseStreamFn: StreamFn =
           options.streamFn ??
@@ -1111,6 +1215,8 @@ export function createDelegateSubagentTool(
             `Validated JSON exceeded summary budget (${perChildCap} chars) and was truncated.`,
           ];
         }
+
+        emitSubagentEvent("subagent.complete", "completed", text);
 
         return {
           subagentId,

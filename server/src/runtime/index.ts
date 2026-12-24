@@ -30,6 +30,18 @@ import {
 } from "./provider-auth";
 
 export {
+  type BotDockRouteDeps,
+  BotGoalNotFoundError,
+  type BotGoalsStore,
+  BotGoalValidationError,
+  createBotDockRoutes,
+  createBotGoalController,
+  createBotGoalsStore,
+  createInMemoryBotGoalsStore,
+  type EvaluateBotGoalTurnResult,
+  type GoalJudgeFn,
+} from "./bot-goals";
+export {
   type CreateDelegateSubagentToolOptions,
   createDelegateSubagentTool,
   DELEGATE_SUBAGENT_TOOL,
@@ -46,6 +58,19 @@ export {
   truncateHeadTail,
   validateJsonAgainstSchema,
 } from "./subagent-tool";
+export {
+  type BotTodosState,
+  type BotTodosStore,
+  createBotTodosStore,
+  createInMemoryBotTodosStore,
+  createTodoListTool,
+  foldActiveTodosForCompaction,
+  formatActiveTodosHandoff,
+  normalizeTodos,
+  TODO_LIST_GUIDANCE,
+  TODO_LIST_TOOL,
+  TodoValidationError,
+} from "./todo-tool";
 export type {
   PiAgUiAgentHooks,
   PiAgUiAgentOptions,

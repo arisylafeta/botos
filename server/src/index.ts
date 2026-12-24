@@ -67,7 +67,6 @@ import { createAgentProfileStore } from "./agents/profile-store";
 import type { AgentActor } from "./agents/profile-types";
 import { isUnattended, runModeOf } from "./agents/run-mode";
 import { createRuntimeAgentLoader } from "./agents/runtime-agents";
-import { createSubagents, SUBAGENT_HANDED_BACK } from "./agents/subagent";
 import { toolLimitRecorder } from "./agents/tool-limit";
 import { serverTurnAdmission } from "./agents/turn-admission";
 import {
@@ -383,6 +382,12 @@ import {
   createSkillChooser,
   routingModelFor,
 } from "./routing/model";
+import {
+  createBotGoalController,
+  createBotGoalsStore,
+  createBotTodosStore,
+  createTodoListTool,
+} from "./runtime";
 import type { PiProviderId } from "./runtime/provider-auth";
 import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
@@ -1017,6 +1022,75 @@ const actionCardEmitters = createActionCardEmitters({
   presence: channelPresence,
   notifyPush: (card, ownerUserId) => notifyPushForActionCard(card, ownerUserId),
 });
+const botTodosStore = createBotTodosStore(database);
+const botGoalsStore = createBotGoalsStore(database);
+const botGoalController = createBotGoalController({
+  goalsStore: botGoalsStore,
+  judge: async ({ goal, assistantText }) => {
+    const prompt = [
+      `Evaluate the standing goal "${goal.title}" (turn ${goal.turns_used}/${goal.max_turns}).`,
+      goal.contract.outcome ? `Outcome: ${goal.contract.outcome}` : "",
+      goal.contract.verification
+        ? `Verification: ${goal.contract.verification}`
+        : "",
+      goal.contract.stop_when ? `Stop when: ${goal.contract.stop_when}` : "",
+      `Latest assistant output:\n${assistantText.slice(0, 4000)}`,
+      'Reply with strict JSON: {"verdict":"done"|"blocked"|"continue"|"wait","reason":"short explanation"}.',
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const raw = await reviewActions(prompt);
+    const match = raw?.match(/\{[\s\S]*\}/);
+    const parsed = match
+      ? (JSON.parse(match[0]) as { verdict?: unknown; reason?: unknown })
+      : null;
+    const verdict =
+      parsed?.verdict === "done" ||
+      parsed?.verdict === "blocked" ||
+      parsed?.verdict === "continue" ||
+      parsed?.verdict === "wait"
+        ? parsed.verdict
+        : "continue";
+    const reason =
+      typeof parsed?.reason === "string" && parsed.reason.trim()
+        ? parsed.reason.trim()
+        : "Evaluated goal progress.";
+    return { verdict, reason };
+  },
+  onGoalEscalate: (event) => {
+    // Presence-aware Action Card escalation when the user is away.
+    if (channelPresence.isUserViewingChannel(event.userId, event.channelId))
+      return;
+    void actionCardStore
+      .upsertCard({
+        ownerUserId: event.userId,
+        botId: event.botId,
+        channelId: event.channelId,
+        sourceKind: "routine",
+        sourceRef: `goal:${event.goal.id}:${event.verdict}`,
+        topic: "Goal",
+        status: event.verdict === "done" ? "ready" : "needs_you",
+        stopReason: event.verdict === "done" ? "review" : "blocked",
+        kind: "steps",
+        headline:
+          event.verdict === "done"
+            ? `Goal complete: ${event.goal.title}`.slice(0, 120)
+            : `Goal blocked: ${event.goal.title}`.slice(0, 120),
+        summary: event.reason.slice(0, 500),
+        rows: [],
+        ctaLabel: event.verdict === "done" ? "Mark reviewed" : "Unblock goal",
+      })
+      .then(({ card, created }) => {
+        actionCardEvents.publish(event.userId, {
+          type: created ? "card.created" : "card.updated",
+          card,
+        });
+        notifyPushForActionCard(card, event.userId);
+      })
+      .catch(() => {});
+  },
+});
+void botGoalController;
 // Assigned once `approvalService` and `channelStore` are constructed further down.
 let syncActionCardApprovalSettled: (event: {
   ownerUserId: string;
@@ -2526,38 +2600,6 @@ const routineSweep = startInProcessRoutineSweep({
 });
 
 /**
- * Subagents: every Bot's way to give part of its work to a fresh run of itself (agents/subagent.ts).
- *
- * A subagent's turn is a background turn like a routine's, on the same runner and with the same
- * computer, built as a subagent so it holds no coordination. Its approval requests are withdrawn
- * without resuming its thread, because the action goes back to the conversation instead.
- */
-const subagents = createSubagents({
-  turn: {
-    store: chatStore,
-    streamBus: chatStreamBus,
-    workerId: chatWorkerId,
-    contextKind: "subagent",
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
-    admission: serverTurnAdmission,
-    toolsForTurn: ({ ownerUserId, agentId, initiator }) =>
-      approvalComputerTools(ownerUserId, agentId, initiator),
-  },
-  buildAgentFor: (input) => buildAgentFor({ ...input, subagent: true }),
-  withdrawApprovals: async (ownerUserId, runId) =>
-    approvalService.store.policy?.withdrawPending(
-      ownerUserId,
-      SUBAGENT_HANDED_BACK,
-      (action) => action.runId === runId,
-      { resume: false },
-    ),
-  asksEveryStep: async (ownerUserId, threadId) =>
-    (await approvalService.store.asksEveryChange?.(ownerUserId, threadId)) ===
-    true,
-});
-
-/**
  * The runtime, and the two things beside it a hop needs.
  *
  * `agentFor` builds the addressed Bot exactly the way a person's run builds it, and `history` reads
@@ -2613,20 +2655,10 @@ const actorAgentResolver = createActorAgentResolver({
   loadVendors,
   selectionForActor,
   agentFetch,
-  // Handing work on and asking a person, then a subagent of its own, offered on every run.
+  // Handing work on and asking a person, offered on every run (sub-agents use built-in Pi `delegate_subagent`).
   handoffForActor: (actorId, initiator, depth) =>
     restrictCoordinationForRun(initiator, async (botId, input) => [
       ...(await coordinationForActor(actorId, initiator, depth)(botId, input)),
-      subagents.toolForRun({
-        actorId,
-        botId,
-        threadId: input.threadId,
-        runId: input.runId,
-        // The subagent carries on the asking run's task, on the asking run's surface.
-        ...productTelemetry.lineageOf(actorId, input.forwardedProps),
-        initiator: initiator ?? PERSON_INITIATOR,
-        ...(depth ? { depth } : {}),
-      }),
     ]),
   loadInstructionsForActor,
   loadNameForActor: async (actorId) => {
@@ -2643,6 +2675,13 @@ const actorAgentResolver = createActorAgentResolver({
     ? { loadPersonalMemoryForActor: memoryRuntime.loadForActor }
     : {}),
   recordToolLimitRefusalForActor: toolLimitRecorder(bootAuditStore),
+  todoToolForActor: (actorId) => (botId) =>
+    createTodoListTool({
+      store: botTodosStore,
+      orgId: "default",
+      userId: actorId,
+      botId,
+    }),
   turnToolsForActor: (actorId) => async (botId, input) => {
     const tools = [
       createBrowseSkillMarketplaceTool(),
@@ -4333,6 +4372,12 @@ const app = createApp(
     },
     botAvatar: {
       resolveAvatar: createBotAvatarResolver(database),
+    },
+    botDock: {
+      todosStore: botTodosStore,
+      goalsStore: botGoalsStore,
+      canAccessBot: async (actor, botId) =>
+        Boolean(await agentProfileStore.get(actor, botId)),
     },
     webProviderOAuth,
     webPush: {
