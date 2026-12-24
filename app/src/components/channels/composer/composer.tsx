@@ -41,6 +41,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   attachmentAddress,
   classifyAttachment,
@@ -185,35 +186,6 @@ const CONTROL_HIT =
  */
 const COMPACT_MIN_HEIGHT_PX = 44;
 const COMPACT_MAX_HEIGHT_PX = 160;
-const MOBILE_VIEWPORT_QUERY = "(max-width: 767px)";
-
-function useIsMobileViewport(): boolean {
-  const [isMobile, setIsMobile] = useState(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    ) {
-      return false;
-    }
-    return window.matchMedia(MOBILE_VIEWPORT_QUERY).matches;
-  });
-
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    ) {
-      return;
-    }
-    const mediaQuery = window.matchMedia(MOBILE_VIEWPORT_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
-    setIsMobile(mediaQuery.matches);
-    mediaQuery.addEventListener("change", onChange);
-    return () => mediaQuery.removeEventListener("change", onChange);
-  }, []);
-
-  return isMobile;
-}
 
 export type ComposerProps = {
   className?: string;
@@ -484,10 +456,76 @@ export function Composer({
   const [value, setValue] = useState<Segment[]>(
     initialValue ? [{ type: "text", text: initialValue }] : [],
   );
-  const isMobile = useIsMobileViewport();
+  const isMobile = useIsMobile();
   const mobileDock = useMobileChatDock();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuPicked = useRef(false);
+  const navMorphButtonRef = useRef<HTMLButtonElement>(null);
+  const prevNavExpanded = useRef(false);
   const grabberTouchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (mobileDock?.navExpanded || !isMobile) {
+      setMobileMenuOpen(false);
+    }
+  }, [mobileDock?.navExpanded, isMobile]);
+
+  useEffect(() => {
+    const expanded = Boolean(mobileDock?.navExpanded);
+    if (prevNavExpanded.current && !expanded) {
+      const keyboardOpen =
+        typeof document !== "undefined" &&
+        document.documentElement.hasAttribute("data-keyboard-open");
+      const activeInEditor =
+        typeof document !== "undefined" &&
+        Boolean(
+          document.activeElement?.closest?.('[data-slot="composer-input"]'),
+        );
+      if (!keyboardOpen && !activeInEditor) {
+        navMorphButtonRef.current?.focus();
+      }
+    }
+    prevNavExpanded.current = expanded;
+  }, [mobileDock?.navExpanded]);
+
+  const handleMobileMenuOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails?: {
+        reason?: string;
+        event?: Event;
+        cancel?: () => void;
+      },
+    ) => {
+      if (!nextOpen) {
+        const target = eventDetails?.event?.target;
+        const el = target instanceof Element ? target : null;
+        const nestedPortal =
+          el?.closest(
+            '[data-slot="combobox-content"], [data-slot="popover-content"]:not([data-mobile-composer-menu])',
+          ) ??
+          document.activeElement?.closest?.(
+            '[data-slot="combobox-content"], [data-slot="popover-content"]:not([data-mobile-composer-menu])',
+          );
+        if (
+          nestedPortal &&
+          (eventDetails?.reason === "outside-press" ||
+            eventDetails?.reason === "focus-out")
+        ) {
+          eventDetails?.cancel?.();
+          return;
+        }
+      }
+      setMobileMenuOpen(nextOpen);
+    },
+    [],
+  );
+
+  const handleMobileModelPicked = useCallback(() => {
+    mobileMenuPicked.current = true;
+    setMobileMenuOpen(false);
+  }, []);
+
   const handleGrabberTouchStart = useCallback(
     (event: TouchEvent<HTMLDivElement>) => {
       grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
@@ -1856,7 +1894,7 @@ export function Composer({
           {mobileDock?.isComposerRoute ? (
             <div
               aria-hidden="true"
-              className="touch-none pt-1 [[data-keyboard-open]_&]:hidden"
+              className="relative -my-1 touch-none py-1.5 after:absolute after:-inset-x-6 after:-inset-y-2 after:content-[''] [[data-keyboard-open]_&]:hidden"
               data-slot="composer-nav-grabber"
               onTouchEnd={handleGrabberTouchEnd}
               onTouchStart={handleGrabberTouchStart}
@@ -1888,9 +1926,10 @@ export function Composer({
                   onRemove={discardAttachment}
                 />
                 <div className="flex items-end gap-1.5">
-                  <div className="flex shrink-0 items-center gap-1 pb-0.5">
+                  <div className="flex shrink-0 items-center gap-2.5 pb-0.5">
                     {mobileDock?.isComposerRoute ? (
                       <GlassIconButton
+                        aria-expanded={mobileDock.navExpanded}
                         aria-label="Open navigation"
                         className={cn(
                           CONTROL_HIT,
@@ -1901,12 +1940,13 @@ export function Composer({
                           <IconLayoutGrid className="size-4" stroke={1.8} />
                         }
                         onClick={() => mobileDock.setNavExpanded(true)}
+                        ref={navMorphButtonRef}
                         size="sm"
                       />
                     ) : null}
                     {attachmentsEnabled || modelPicker ? (
                       <Popover
-                        onOpenChange={setMobileMenuOpen}
+                        onOpenChange={handleMobileMenuOpenChange}
                         open={mobileMenuOpen}
                       >
                         <PopoverTrigger
@@ -1927,13 +1967,26 @@ export function Composer({
                         <PopoverContent
                           align="start"
                           className="w-64 gap-0.5 p-1.5"
+                          data-mobile-composer-menu=""
+                          finalFocus={() => {
+                            const picked = mobileMenuPicked.current;
+                            mobileMenuPicked.current = false;
+                            if (picked) {
+                              return (
+                                containerRef.current?.querySelector<HTMLElement>(
+                                  '[data-slot="composer-input"] [role="textbox"]',
+                                ) ?? true
+                              );
+                            }
+                            return true;
+                          }}
                           side="top"
                           sideOffset={10}
                         >
                           {attachmentsEnabled ? (
                             <>
                               <button
-                                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
                                 disabled={disabled}
                                 onClick={() => {
                                   setMobileMenuOpen(false);
@@ -1948,7 +2001,7 @@ export function Composer({
                                 Add image
                               </button>
                               <button
-                                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
                                 disabled={disabled}
                                 onClick={() => {
                                   setMobileMenuOpen(false);
@@ -1968,7 +2021,9 @@ export function Composer({
                             <div className="my-1 h-px bg-border/60" />
                           ) : null}
                           {modelPicker ? (
-                            <ModelPickerMenuProvider>
+                            <ModelPickerMenuProvider
+                              onPicked={handleMobileModelPicked}
+                            >
                               {modelPicker}
                             </ModelPickerMenuProvider>
                           ) : null}

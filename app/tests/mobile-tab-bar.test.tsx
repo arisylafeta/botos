@@ -8,6 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { MotionGlobalConfig } from "motion/react";
 import {
   MobileTabBar,
   MobileTabBarShell,
@@ -28,6 +29,7 @@ import { settleReactWork } from "./settle-react-work";
 const clients: QueryClient[] = [];
 
 beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
   GlobalRegistrator.register({
     url: "http://localhost/",
     width: 390,
@@ -41,6 +43,7 @@ afterEach(() => {
 });
 afterAll(async () => {
   await settleReactWork();
+  MotionGlobalConfig.skipAnimations = false;
   GlobalRegistrator.unregister();
 });
 
@@ -109,6 +112,23 @@ async function bar(view: ReturnType<typeof renderBar>) {
   });
 }
 
+function setScrollMetrics(
+  el: HTMLElement,
+  {
+    clientHeight,
+    scrollHeight,
+  }: { clientHeight: number; scrollHeight: number },
+) {
+  Object.defineProperty(el, "clientHeight", {
+    configurable: true,
+    value: clientHeight,
+  });
+  Object.defineProperty(el, "scrollHeight", {
+    configurable: true,
+    value: scrollHeight,
+  });
+}
+
 describe("MobileTabBar", () => {
   it("puts the menu first, then a hairline, then Chat, Routines, Board, Connections and Skills", async () => {
     const view = renderBar("/routines");
@@ -166,21 +186,26 @@ describe("MobileTabBar", () => {
 
     // Expand nav pill in place
     fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
-    const nav = await bar(view);
-    expect(
-      view.container.querySelector('[data-slot="mobile-tab-bar-backdrop"]'),
-    ).toBeTruthy();
+    await bar(view);
+    const backdropEl = view.container.querySelector(
+      '[data-slot="mobile-tab-bar-backdrop"]',
+    );
+    expect(backdropEl).toBeTruthy();
+    expect(backdropEl?.getAttribute("tabindex")).toBe("-1");
 
-    // Chat tab is highlighted as active and closes without navigating away
+    // Chat tab is highlighted as active, receives focus, and closes without navigating away
     const chatLink = view.getByRole("link", { name: "Chat" });
     expect(chatLink.getAttribute("aria-current")).toBe("page");
     expect(chatLink.textContent).toContain("Chat");
+    expect(document.activeElement).toBe(chatLink);
     fireEvent.click(chatLink);
-    await waitFor(() =>
-      expect(probe.getAttribute("data-nav-expanded")).toBe("false"),
-    );
+    await waitFor(() => {
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false");
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar"]'),
+      ).toBeNull();
+    });
     expect(view.router.state.location.pathname).toBe("/channel/models");
-    expect(nav).toBeTruthy();
 
     // Backdrop click closes navExpanded
     fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
@@ -192,9 +217,25 @@ describe("MobileTabBar", () => {
       return el;
     });
     fireEvent.click(backdrop);
+    await waitFor(() => {
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false");
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar"]'),
+      ).toBeNull();
+    });
+
+    // Escape keydown closes navExpanded
+    fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
     await waitFor(() =>
-      expect(probe.getAttribute("data-nav-expanded")).toBe("false"),
+      expect(probe.getAttribute("data-nav-expanded")).toBe("true"),
     );
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(probe.getAttribute("data-nav-expanded")).toBe("false");
+      expect(
+        view.container.querySelector('[data-slot="mobile-tab-bar"]'),
+      ).toBeNull();
+    });
 
     // Keyboard open attribute auto-closes navExpanded
     fireEvent.click(view.getByRole("button", { name: "Open dock nav" }));
@@ -208,12 +249,42 @@ describe("MobileTabBar", () => {
     document.documentElement.removeAttribute("data-keyboard-open");
   });
 
-  it("collapses to a bottom-left orb on scroll down and expands on tap or scroll up", async () => {
+  it("collapses to a bottom-left orb on scroll down, ignores non-page scrollers, and expands on tap or scroll up", async () => {
     const view = renderBar("/routines");
     const nav = await bar(view);
     const scroller = view.getByTestId("scroller");
+    setScrollMetrics(scroller, { clientHeight: 844, scrollHeight: 2000 });
 
-    // Scroll down > 48px -> collapses to bottom-left orb
+    // Horizontal-only scroller (scrollHeight <= clientHeight) is ignored
+    const horizontalScroller = document.createElement("div");
+    setScrollMetrics(horizontalScroller, {
+      clientHeight: 844,
+      scrollHeight: 844,
+    });
+    view.container.appendChild(horizontalScroller);
+    horizontalScroller.scrollTop = 120;
+    fireEvent.scroll(horizontalScroller);
+    expect(
+      view.container.querySelector('[data-slot="mobile-tab-bar-orb"]'),
+    ).toBeNull();
+
+    // Popover scroller is ignored
+    const popover = document.createElement("div");
+    popover.setAttribute("data-slot", "popover-content");
+    const popoverScroller = document.createElement("div");
+    setScrollMetrics(popoverScroller, {
+      clientHeight: 844,
+      scrollHeight: 2000,
+    });
+    popover.appendChild(popoverScroller);
+    view.container.appendChild(popover);
+    popoverScroller.scrollTop = 120;
+    fireEvent.scroll(popoverScroller);
+    expect(
+      view.container.querySelector('[data-slot="mobile-tab-bar-orb"]'),
+    ).toBeNull();
+
+    // Scroll down > 48px on primary page scroller -> collapses to bottom-left orb
     scroller.scrollTop = 80;
     fireEvent.scroll(scroller);
 
@@ -226,7 +297,7 @@ describe("MobileTabBar", () => {
     });
     expect(nav.className).toContain("justify-start");
 
-    // Tapping the orb expands back to the centered full pill
+    // Tapping the orb expands back to the centered full pill and focuses the active tab
     fireEvent.click(orb);
     await waitFor(() =>
       expect(
@@ -234,6 +305,9 @@ describe("MobileTabBar", () => {
       ).toBeNull(),
     );
     expect(nav.className).toContain("justify-center");
+    expect(document.activeElement).toBe(
+      view.getByRole("link", { name: "Routines" }),
+    );
 
     // Scrolling down again collapses, then scrolling up > 24px expands
     scroller.scrollTop = 160;

@@ -136,6 +136,17 @@ export function MobileTabBarShell({ children }: { children: React.ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (!navExpanded || typeof document === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNavExpanded(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [navExpanded]);
+
   const dockValue = useMemo<MobileChatDockValue>(
     () => ({ isComposerRoute, navExpanded, setNavExpanded }),
     [isComposerRoute, navExpanded],
@@ -168,19 +179,51 @@ export function useMobileChatDock(): MobileChatDockValue | null {
   return useContext(MobileChatDockContext);
 }
 
-function readScrollTop(target: EventTarget | null): number | null {
-  if (!target) return null;
+const OVERLAY_SCROLLER_SELECTOR =
+  '[role="dialog"], [data-slot="popover-content"], [data-slot="combobox-content"], [data-slot="sheet-content"]';
+
+function readClampedScrollTop(target: EventTarget | null): number | null {
+  if (!target || typeof window === "undefined") return null;
+  const minHeight = window.innerHeight / 2;
+
   if (
     target === document ||
     target === document.documentElement ||
     target === document.body
   ) {
-    return document.scrollingElement?.scrollTop ?? window.scrollY ?? 0;
+    const el = document.scrollingElement ?? document.documentElement;
+    if (el.scrollHeight <= el.clientHeight || el.clientHeight < minHeight) {
+      return null;
+    }
+    return Math.max(
+      0,
+      Math.min(el.scrollTop, el.scrollHeight - el.clientHeight),
+    );
   }
+
   if (target instanceof HTMLElement) {
-    return target.scrollTop;
+    if (target.closest(OVERLAY_SCROLLER_SELECTOR)) return null;
+    if (
+      target.scrollHeight <= target.clientHeight ||
+      target.clientHeight < minHeight
+    ) {
+      return null;
+    }
+    return Math.max(
+      0,
+      Math.min(target.scrollTop, target.scrollHeight - target.clientHeight),
+    );
   }
+
   return null;
+}
+
+function focusActiveOrFirstNavItem(container: HTMLElement | null) {
+  if (!container) return;
+  const target =
+    container.querySelector<HTMLElement>('[aria-current="page"]') ??
+    container.querySelector<HTMLElement>("a, button");
+  target?.focus();
 }
 
 export function MobileTabBar() {
@@ -191,6 +234,8 @@ export function MobileTabBar() {
   const dock = useMobileChatDock();
   const reduceMotion = useReducedMotion();
   const [collapsed, setCollapsed] = useState(false);
+  const pillRef = useRef<HTMLDivElement | null>(null);
+  const focusPillOnExpandRef = useRef(false);
   const scrollStateRef = useRef<{
     target: EventTarget | null;
     lastTop: number;
@@ -226,9 +271,8 @@ export function MobileTabBar() {
 
     const onScroll = (event: Event) => {
       if (openMobile) return;
-      const rawTop = readScrollTop(event.target);
-      if (rawTop === null) return;
-      const top = Math.max(0, rawTop);
+      const top = readClampedScrollTop(event.target);
+      if (top === null) return;
       const state = scrollStateRef.current;
 
       if (top < SCROLL_TOP_RESET_PX) {
@@ -281,6 +325,19 @@ export function MobileTabBar() {
 
   const isComposerRoute = dock?.isComposerRoute ?? false;
   const navExpanded = dock?.navExpanded ?? false;
+
+  useEffect(() => {
+    if (isMobile && isComposerRoute && navExpanded) {
+      focusActiveOrFirstNavItem(pillRef.current);
+    }
+  }, [isMobile, isComposerRoute, navExpanded]);
+
+  useEffect(() => {
+    if (!collapsed && focusPillOnExpandRef.current) {
+      focusPillOnExpandRef.current = false;
+      focusActiveOrFirstNavItem(pillRef.current);
+    }
+  }, [collapsed]);
 
   if (!visible && !(isMobile && isComposerRoute)) return null;
 
@@ -397,6 +454,7 @@ export function MobileTabBar() {
             className="fixed inset-0 z-20 cursor-default bg-transparent"
             data-slot="mobile-tab-bar-backdrop"
             onClick={() => dock?.setNavExpanded(false)}
+            tabIndex={-1}
             type="button"
           />
         ) : null}
@@ -412,7 +470,10 @@ export function MobileTabBar() {
               key="composer-morph-nav"
               transition={pillTransition}
             >
-              <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
+              <div
+                className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
+                ref={pillRef}
+              >
                 {renderPillContents(true)}
               </div>
             </motion.nav>
@@ -455,6 +516,7 @@ export function MobileTabBar() {
           onClick={() => {
             scrollStateRef.current.direction = null;
             scrollStateRef.current.anchorTop = scrollStateRef.current.lastTop;
+            focusPillOnExpandRef.current = true;
             setCollapsed(false);
           }}
           transition={pillTransition}
@@ -468,6 +530,7 @@ export function MobileTabBar() {
           className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
           initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
           key="pill"
+          ref={pillRef}
           transition={pillTransition}
         >
           {renderPillContents(false)}

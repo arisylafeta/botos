@@ -80,12 +80,29 @@ const MENU_ROW =
 
 type ModelPickerLayout = "inline" | "menu";
 
-const ModelPickerLayoutContext = createContext<ModelPickerLayout>("inline");
+type ModelPickerContextValue = {
+  layout: ModelPickerLayout;
+  onPicked?: () => void;
+};
+
+const ModelPickerLayoutContext = createContext<ModelPickerContextValue>({
+  layout: "inline",
+});
 
 /** Renders any nested {@link ModelPicker} as stacked full-width menu rows (for the mobile `+` menu). */
-export function ModelPickerMenuProvider({ children }: { children: ReactNode }) {
+export function ModelPickerMenuProvider({
+  children,
+  onPicked,
+}: {
+  children: ReactNode;
+  onPicked?: () => void;
+}) {
+  const value = useMemo<ModelPickerContextValue>(
+    () => ({ layout: "menu", onPicked }),
+    [onPicked],
+  );
   return (
-    <ModelPickerLayoutContext.Provider value="menu">
+    <ModelPickerLayoutContext.Provider value={value}>
       {children}
     </ModelPickerLayoutContext.Provider>
   );
@@ -162,7 +179,7 @@ export function ModelPicker({
   loading?: boolean;
   className?: string;
 }) {
-  const layout = useContext(ModelPickerLayoutContext);
+  const { layout, onPicked } = useContext(ModelPickerLayoutContext);
   if (!catalogue || !value)
     return loading ? <ModelPickerPlaceholder className={className} /> : null;
   const selected =
@@ -228,6 +245,7 @@ export function ModelPicker({
         effort={effort}
         layout={layout}
         onChange={pick}
+        onPicked={onPicked}
         selected={selected}
       />
       {thinks(selected) ? (
@@ -236,6 +254,7 @@ export function ModelPicker({
           effort={effort}
           layout={layout}
           onChange={pick}
+          onPicked={onPicked}
           selected={selected}
         />
       ) : null}
@@ -334,6 +353,7 @@ function ModelPill({
   effort,
   layout,
   onChange,
+  onPicked,
   disabled,
 }: {
   catalogue: ModelCatalogue;
@@ -341,6 +361,7 @@ function ModelPill({
   effort: string | null;
   layout: ModelPickerLayout;
   onChange: (pick: ModelPick) => void;
+  onPicked?: () => void;
   disabled?: boolean;
 }) {
   const { contains } = ComboboxPrimitive.useFilter();
@@ -366,6 +387,7 @@ function ModelPill({
         picked.current = true;
         if (model.id !== selected.id)
           onChange(switchModel({ model: selected.id, effort }, model));
+        if (layout === "menu") onPicked?.();
       }}
       value={selected}
     >
@@ -423,6 +445,7 @@ function ModelPill({
         finalFocus={() => {
           const toMessage = picked.current;
           picked.current = false;
+          if (toMessage && layout === "menu") return false;
           return (toMessage && messageBox(trigger.current)) || true;
         }}
         side="top"
@@ -486,12 +509,14 @@ function EffortPill({
   effort,
   layout,
   onChange,
+  onPicked,
   disabled,
 }: {
   selected: ModelOption;
   effort: string | null;
   layout: ModelPickerLayout;
   onChange: (pick: ModelPick) => void;
+  onPicked?: () => void;
   disabled?: boolean;
 }) {
   const levels = selected.efforts ?? [];
@@ -500,12 +525,18 @@ function EffortPill({
   const index = running ? levels.indexOf(running) : -1;
   const label = running ? effortLabel(running) : "Default";
   const group = useRef<HTMLDivElement>(null);
+  const picked = useRef(false);
 
   /** Saves a level; the model's own default saves none, so it follows the model. */
   const pick = (level: string | null) => {
     const next = level === selected.defaultEffort ? null : level;
-    if (next === effort) return;
-    onChange({ model: selected.id, effort: next });
+    if (next !== effort) {
+      onChange({ model: selected.id, effort: next });
+    }
+    if (layout === "menu") {
+      picked.current = true;
+      onPicked?.();
+    }
   };
 
   return (
@@ -563,6 +594,11 @@ function EffortPill({
       <PopoverContent
         align="start"
         className="w-56 gap-2.5 rounded-[12px] p-2"
+        finalFocus={() => {
+          const wasPicked = picked.current;
+          picked.current = false;
+          return !(wasPicked && layout === "menu");
+        }}
         // The level in use, as a radio group takes focus; the first when nothing says which.
         initialFocus={() =>
           group.current?.querySelector<HTMLElement>(

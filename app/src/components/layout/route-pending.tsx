@@ -10,7 +10,7 @@ import {
 } from "@/components/skeletons";
 import { useOptionalSidebar } from "@/components/ui/sidebar";
 import { PageColumn } from "./page-parts";
-import { useSidebarToggleVisible } from "./sidebar-toggle";
+import { SidebarToggle, useSidebarToggleVisible } from "./sidebar-toggle";
 
 export type PageSkeletonKind =
   | "home"
@@ -163,10 +163,11 @@ function ShellPending() {
         <PageColumn
           bar={showBar}
           barContent={
-            hasBackBar ? (
-              <Shimmer h={28} round w={72} />
-            ) : sidebarToggleBar ? (
-              <span className="size-8" />
+            showBar ? (
+              <>
+                <SidebarToggle />
+                {hasBackBar ? <Shimmer h={28} round w={72} /> : null}
+              </>
             ) : undefined
           }
           width={width}
