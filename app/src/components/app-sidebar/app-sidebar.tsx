@@ -1675,7 +1675,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         </SidebarMenu>
       </SidebarContent>
-      <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
+      <SidebarFooter className="border-sidebar-border/45 border-t px-2 pt-2 pb-2 max-md:pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))]">
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <AccountMenu>

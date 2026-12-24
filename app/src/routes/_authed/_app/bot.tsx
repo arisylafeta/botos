@@ -1,9 +1,4 @@
-import {
-  IconLayoutSidebarRight,
-  IconPlus,
-  IconRobot,
-  IconStack2,
-} from "@tabler/icons-react";
+import { IconPlus, IconRobot, IconStack2 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -421,12 +416,8 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                       : "Open Artifact Pane"
                   }
                   aria-pressed={isArtifactPaneOpen}
-                  className={
-                    isArtifactPaneOpen ? undefined : "hidden md:inline-flex"
-                  }
-                  icon={
-                    <IconLayoutSidebarRight className="size-4" stroke={1.75} />
-                  }
+                  className="inline-flex"
+                  icon={<IconStack2 className="size-4" stroke={1.75} />}
                   onClick={() => {
                     if (isArtifactPaneOpen) {
                       void closePane();
@@ -436,16 +427,18 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                   }}
                 />
               )}
-              <ComputerChatControls
-                computerId={agentId}
-                noComputers={noComputers}
-                open={isWatching}
-                onOpenChange={(next) => void showComputer(next, view)}
-              />
-              <Button onClick={handleStartNew} size="sm" variant="secondary">
-                <IconPlus data-icon="inline-start" />
-                New chat
-              </Button>
+              <div className="hidden items-center gap-1.5 md:flex">
+                <ComputerChatControls
+                  computerId={agentId}
+                  noComputers={noComputers}
+                  open={isWatching}
+                  onOpenChange={(next) => void showComputer(next, view)}
+                />
+                <Button onClick={handleStartNew} size="sm" variant="secondary">
+                  <IconPlus data-icon="inline-start" />
+                  New chat
+                </Button>
+              </div>
             </>
           }
         >

@@ -27,13 +27,13 @@ export function SignInStage({
   const productName = appConfig.brand.productName;
 
   return (
-    <main className="signin-stage min-h-svh w-full text-foreground">
+    <main className="signin-stage min-h-screen w-full text-foreground">
       <Sky />
       <div aria-hidden="true" className="signin-horizon-glow" />
       <div aria-hidden="true" className="signin-horizon" />
       <BotCrew />
 
-      <div className="pointer-events-none relative z-20 mx-auto flex min-h-svh w-full max-w-[1360px] flex-col px-5 pb-10 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-16 lg:px-14 lg:pb-0">
+      <div className="pointer-events-none relative z-20 mx-auto flex min-h-screen w-full max-w-[1360px] flex-col px-5 pb-10 sm:px-8 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-16 lg:px-14 lg:pb-0">
         <div className="flex flex-col">
           <div className="pointer-events-auto flex h-16 items-center gap-2.5 lg:h-24">
             <SupabotsMark className="shrink-0" size={24} />

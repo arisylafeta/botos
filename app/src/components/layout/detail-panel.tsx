@@ -197,7 +197,7 @@ export function DetailPanel({
             className={cn(
               "gap-0 overflow-hidden bg-sidebar! backdrop-blur-none!",
               phone
-                ? "h-[90dvh]! max-h-[90dvh]! rounded-t-[24px] [&>[data-slot=sheet-close]]:top-[1.625rem] [&>[data-slot=sheet-close]]:right-3"
+                ? "inset-x-0! top-[max(0.75rem,env(safe-area-inset-top))]! bottom-0! h-auto! max-h-none! rounded-t-[24px] [&>[data-slot=sheet-close]]:top-[1.625rem] [&>[data-slot=sheet-close]]:right-3"
                 : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
               hideHeader && "[&>[data-slot=sheet-close]]:hidden",
             )}
@@ -233,7 +233,8 @@ export function DetailPanel({
                 fillHeight
                   ? "flex flex-col overflow-hidden"
                   : "overflow-y-auto overscroll-y-contain",
-                phone && "pb-[env(safe-area-inset-bottom,0px)]",
+                phone &&
+                  "pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)*0.6))]",
               )}
               data-slot="sheet-scroller"
             >

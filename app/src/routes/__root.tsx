@@ -186,7 +186,7 @@ function RootComponent() {
   // OpenBot Desktop opens a notice's page here, as a route change. See `lib/desktop/open-requests.ts`.
   useDesktopOpenRequests();
   return (
-    <div className="min-h-dvh w-full antialiased">
+    <div className="min-h-screen w-full antialiased">
       <StagingEnvironmentBanner />
       <ThemeProvider>
         {/* `motion/react` follows the system's reduced-motion setting everywhere, once, here. */}

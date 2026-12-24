@@ -92,7 +92,7 @@ export function StatePage({
       className={cn(
         "flex w-full flex-1 items-center justify-center",
         where === "page"
-          ? "glass-backdrop min-h-svh p-4 text-foreground"
+          ? "glass-backdrop min-h-screen p-4 text-foreground"
           : "min-h-0 px-4 py-12",
         // Held back for the one frame before the layout is known.
         where === null && "invisible",

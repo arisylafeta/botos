@@ -479,11 +479,11 @@
         align-items: center;
         justify-content: flex-end;
         min-width: 0;
-        padding: 0 12px max(12px, env(safe-area-inset-bottom, 0px));
+        padding: 0 12px max(12px, calc(env(safe-area-inset-bottom, 0px) * 0.6));
       }
       html[data-boot-route="home"] #boot-shell .bs-main {
         justify-content: center;
-        padding: 32px 16px calc(env(safe-area-inset-bottom, 0px) + 120px);
+        padding: 32px 16px calc(env(safe-area-inset-bottom, 0px) * 0.45 + 76px);
       }
       html[data-boot-route="workspace"] #boot-shell .bs-main {
         justify-content: flex-start;
@@ -932,7 +932,7 @@
       #boot-shell .bs-tabs {
         position: absolute;
         left: 50%;
-        bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+        bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) * 0.45));
         /* MobileTabBar's capsule: menu, hairline, four 44px items and the current one's name. */
         width: 288px;
         height: 52px;

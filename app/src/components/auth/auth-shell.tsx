@@ -34,7 +34,7 @@ export function AuthShell({
 }) {
   return (
     <main
-      className="glass-backdrop flex min-h-svh w-full flex-col items-center justify-center gap-4 p-4 text-foreground"
+      className="glass-backdrop flex min-h-screen w-full flex-col items-center justify-center gap-4 p-4 text-foreground"
       data-slot="auth-shell"
     >
       <div

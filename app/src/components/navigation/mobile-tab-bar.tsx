@@ -143,7 +143,7 @@ export function MobileTabBar() {
      */
     <nav
       aria-label="Main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] [[data-keyboard-open]_&]:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[max(0.5rem,calc(env(safe-area-inset-bottom,0px)*0.45))] [[data-keyboard-open]_&]:hidden"
       data-slot="mobile-tab-bar"
     >
       <div className="liquid-float pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1">
