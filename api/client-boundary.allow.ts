@@ -264,6 +264,12 @@ export const ALLOWED: Allowed[] = [
   },
   {
     file: "app/src/lib/chat/transport.ts",
+    what: "/api/chat/{}/steer",
+    rule: "runtime",
+    why: "the native AI SDK chat live steer endpoint for in-flight Pi runs",
+  },
+  {
+    file: "app/src/lib/chat/transport.ts",
     what: "/api/chat/{}/error-report",
     rule: "runtime",
     why: "the native AI SDK chat user-flagged run error analytics log endpoint",

@@ -110,6 +110,7 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       makeDummyTool("mcp__github__get_pr_unclassified"),
       makeDummyTool("mcp__gmail__send_email"),
       makeDummyTool("askApproval"),
+      makeDummyTool("computer_run_command"),
       makeDummyTool("computer_request_secret"),
       makeDummyTool("vault_request_secret"),
       makeDummyTool("host_write_file"),
@@ -132,19 +133,23 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       "mcp__notes__search_notes",
     ]);
     expect(researchNames).not.toContain("mcp__github__get_pr_unclassified");
+    expect(researchNames).not.toContain("computer_run_command");
 
-    // Worker mode without approval suspension handler: only reads===true MCP tools + safe built-ins
+    // Worker mode without approval suspension handler: allows sandbox computer_* + reads===true MCP tools + safe built-ins
     const workerWithoutHandler = filterToolsForSubagent(
       parentTools,
       "worker",
     ).map((t) => t.name);
     expect(workerWithoutHandler).toContain("mcp__notes__search_notes");
+    expect(workerWithoutHandler).toContain("computer_run_command");
+    expect(workerWithoutHandler).not.toContain("computer_request_secret");
     expect(workerWithoutHandler).not.toContain("mcp__gmail__send_email");
 
-    // Worker mode with approval suspension handler: allows classified MCP app tools + safe built-ins, blocks host/computer/pause/recursive
+    // Worker mode with approval suspension handler: allows sandbox computer_* + classified MCP app tools + safe built-ins, blocks host/vault/pause/recursive
     const workerNames = filterToolsForSubagent(parentTools, "worker", {
       hasApprovalSuspensionHandler: true,
     }).map((t) => t.name);
+    expect(workerNames).toContain("computer_run_command");
     expect(workerNames).toContain("mcp__gmail__send_email");
     expect(workerNames).toContain("mcp__notes__search_notes");
     expect(workerNames).not.toContain("askApproval");

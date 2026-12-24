@@ -540,6 +540,18 @@ export class PiAgUiAgent extends AbstractAgent {
     super.abortRun();
   }
 
+  /** Injects a live steering message into the active Pi agent after the current tool step. */
+  steer(text: string): boolean {
+    const trimmed = text.trim();
+    if (!trimmed || !this.activeAgent) return false;
+    this.activeAgent.steer({
+      role: "user",
+      content: trimmed,
+      timestamp: Date.now(),
+    });
+    return true;
+  }
+
   /** Expose configured provider/model identifiers for structured server error logs. */
   getModelInfo(): { provider?: string; model?: string } {
     if (isModelObject(this.options.model)) {

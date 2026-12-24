@@ -18,6 +18,8 @@ import { Composer, type ComposerDraft } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
 import { PromptDock } from "@/components/channels/prompt-dock/prompt-dock";
+import type { QueuedMessageItem } from "@/components/channels/prompt-dock/queue-list";
+import { SubagentGroup } from "@/components/channels/prompt-dock/subagent-group";
 import { takeFirstMessage } from "@/components/channels/transcript-messages";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import {
@@ -38,7 +40,7 @@ import {
   type ChannelPage,
   channelKeys,
 } from "@/lib/channels/queries";
-import { reportChatRunError } from "@/lib/chat/transport";
+import { reportChatRunError, steerChatRun } from "@/lib/chat/transport";
 import {
   type ChatFile,
   chatFilesOf,
@@ -162,25 +164,27 @@ export function ChannelChat({
 
   const [retrying, setRetrying] = useState(false);
   const [goalCommandError, setGoalCommandError] = useState<string | null>(null);
+  const [queuedMessages, setQueuedMessages] = useState<QueuedMessageItem[]>([]);
+  const queuedMessagesRef = useRef(queuedMessages);
+  queuedMessagesRef.current = queuedMessages;
+  const stoppedByUserRef = useRef(false);
 
-  // Clear slash-goal errors when switching Bots, and mark any still-running subagents
-  // interrupted whenever streaming transitions from active to idle.
+  // Clear slash-goal errors when switching Bots, and reset local message queue on channel switch.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset goal command error on bot switch
   useEffect(() => {
     setGoalCommandError(null);
   }, [runtimeAgentId]);
 
-  const wasStreamingRef = useRef(chat.isStreaming);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset queued messages on channel switch
   useEffect(() => {
-    if (wasStreamingRef.current && !chat.isStreaming) {
-      dock.onStreamEnd();
-    }
-    wasStreamingRef.current = chat.isStreaming;
-  }, [chat.isStreaming, dock]);
+    setQueuedMessages([]);
+    stoppedByUserRef.current = false;
+  }, [channel.id]);
 
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
+      stoppedByUserRef.current = false;
       setGoalCommandError(null);
       try {
         const slash = await dock.handleSlashGoal(text);
@@ -204,6 +208,28 @@ export function ChannelChat({
     },
     [channel.active, chat, dock],
   );
+
+  const wasStreamingRef = useRef(chat.isStreaming);
+  useEffect(() => {
+    if (wasStreamingRef.current && !chat.isStreaming) {
+      dock.onStreamEnd();
+      const wasStopped = stoppedByUserRef.current;
+      stoppedByUserRef.current = false;
+      const remaining = queuedMessagesRef.current.filter(
+        (item) => item.mode !== "steered",
+      );
+      if (!wasStopped && remaining.length > 0 && channel.active) {
+        const [next, ...rest] = remaining;
+        setQueuedMessages(rest);
+        if (next) {
+          void sendText(next.text, next.files).catch(() => undefined);
+        }
+      } else if (remaining.length !== queuedMessagesRef.current.length) {
+        setQueuedMessages(remaining);
+      }
+    }
+    wasStreamingRef.current = chat.isStreaming;
+  }, [chat.isStreaming, dock, channel.active, sendText]);
 
   const handleRetry = useCallback(async () => {
     if (!channel.active || retrying || chat.isStreaming) return;
@@ -345,10 +371,52 @@ export function ChannelChat({
   });
 
   const handleStop = useCallback(() => {
+    stoppedByUserRef.current = true;
     voice.stopEpochRef.current += 1;
     dock.onStreamEnd();
     void chat.stop();
   }, [voice.stopEpochRef, dock, chat]);
+
+  const handleQueueDraft = useCallback((draft: ComposerDraft) => {
+    const files = chatFilesOf(draft.attachments);
+    const trimmed = draft.text.trim();
+    if (!trimmed && files.length === 0) return;
+    setQueuedMessages((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        text: trimmed,
+        ...(files.length > 0 ? { files } : {}),
+        mode: "queued",
+      },
+    ]);
+  }, []);
+
+  const handleSteerQueued = useCallback(
+    async (id: string) => {
+      const target = queuedMessagesRef.current.find((item) => item.id === id);
+      if (!target || !target.text.trim()) return;
+      try {
+        const res = await steerChatRun(channel.threadId, target.text);
+        if (res.steered) {
+          setQueuedMessages((prev) =>
+            prev.map((item) =>
+              item.id === id ? { ...item, mode: "steered" } : item,
+            ),
+          );
+        }
+      } catch (err) {
+        setGoalCommandError(
+          err instanceof Error ? err.message : "Couldn't steer this reply.",
+        );
+      }
+    },
+    [channel.threadId],
+  );
+
+  const handleRemoveQueued = useCallback((id: string) => {
+    setQueuedMessages((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const askFromComponent = useCallback(
     (text: string) => {
@@ -546,6 +614,15 @@ export function ChannelChat({
                     : null
                 }
               />
+              {dock.subagents.length > 0 ? (
+                <SubagentGroup
+                  botAvatarDesign={botProfile?.avatarDesign}
+                  botId={runtimeAgentId}
+                  botSeed={botSeed}
+                  inline
+                  items={dock.subagents}
+                />
+              ) : null}
               <Composer
                 autoFocus={
                   typeof window !== "undefined" &&
@@ -557,15 +634,14 @@ export function ChannelChat({
                 disabled={!channel.active}
                 dock={
                   <PromptDock
-                    botAvatarDesign={botProfile?.avatarDesign}
-                    botId={runtimeAgentId}
-                    botSeed={botSeed}
                     busy={chat.isStreaming}
                     error={goalCommandError ?? dock.dockError}
                     goal={dock.goal}
                     onGoalControl={dock.controlGoal}
+                    onRemoveQueue={handleRemoveQueued}
+                    onSteerQueue={handleSteerQueued}
+                    queue={queuedMessages}
                     readOnly={!channel.active}
-                    subagents={dock.subagents}
                     todos={dock.todos}
                   />
                 }
@@ -584,6 +660,7 @@ export function ChannelChat({
                     value={runModel.value}
                   />
                 }
+                onQueue={channel.active ? handleQueueDraft : undefined}
                 onStop={chat.isStreaming ? handleStop : undefined}
                 onSubmit={submitDraft}
                 pending={chat.isStreaming || runModel.saving}

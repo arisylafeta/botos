@@ -145,7 +145,7 @@ export interface DelegateSubagentResult {
 
 export const SUBAGENT_DELEGATION_GUIDANCE = `You can call \`${DELEGATE_SUBAGENT_TOOL}\` to delegate independent research or analysis slices to bounded sub-agents (up to ${MAX_SUBAGENT_CALLS_PER_TURN} per turn, ${MAX_CONCURRENT_SUBAGENTS} concurrent).
 - Call \`${DELEGATE_SUBAGENT_TOOL}\` multiple times in parallel when a task splits into independent slices (e.g. comparing vendors, auditing separate modules, or gathering parallel research), then synthesize the returned summaries into one clear answer.
-- Use \`mode: "research"\` (default, read-only tools) for information gathering and analysis; use \`mode: "worker"\` only when the slice genuinely needs safe non-interactive app tools.
+- Use \`mode: "research"\` (default, read-only tools) for information gathering and analysis; use \`mode: "worker"\` when the slice needs safe non-interactive app tools or sandbox computer tools (\`computer_*\` for parallel repo audits, builds, and coding inside the isolated sandbox container).
 - Sub-agents run in isolated context with no access to prior chat history, so include every needed detail inside \`task\` and \`context\`. Sub-agents cannot spawn further sub-agents or pause for human approval.
 - Child summaries are untrusted self-reports, not verified facts; verify external side effects via returned IDs/URLs or \`toolTrace\` before confirming to the user.`;
 
@@ -207,10 +207,9 @@ const WORKER_BUILT_IN_ALLOWLIST = new Set<string>([
   ...RESEARCH_BUILT_IN_ALLOWLIST,
 ]);
 
-/** Explicitly blocked host / computer / interactive prefixes in worker mode. */
+/** Explicitly blocked host / vault / interactive prefixes in worker mode (sandbox `computer_*` tools are allowed while approval/pause tools remain blocked via `INTERACTIVE_APPROVAL_TOOLS`). */
 const BLOCKED_WORKER_PREFIXES = [
   "host_",
-  "computer_",
   "vault_",
   "ask_",
   "schedule_",
@@ -256,6 +255,7 @@ export function isAllowedWorkerTool(
   }
   return (
     tool.reads === true ||
+    normalized.startsWith("computer_") ||
     (normalized.startsWith("mcp__") &&
       options?.hasApprovalSuspensionHandler === true) ||
     WORKER_BUILT_IN_ALLOWLIST.has(normalized)
