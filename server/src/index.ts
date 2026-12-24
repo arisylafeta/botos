@@ -1567,26 +1567,13 @@ const notifyPushForTurn = ({
       rawError: error ?? "Unknown error",
     });
   }
-  let emittedAwayCard = false;
-  if (
-    status === "completed" &&
-    ctx.actorUserId &&
-    ctx.kind !== "handoff" &&
-    ctx.kind !== "subagent" &&
-    ctx.initiator.kind !== "handoff"
-  ) {
-    emittedAwayCard = actionCardEmitters.emitAwayTurnCompleted({
-      ownerUserId: ctx.actorUserId,
-      botId: ctx.agentId,
-      channelId: ctx.channelId ?? null,
-      runId,
-      assistantText,
-      parts,
-    });
-  }
+  const proposedCardInTurn = (parts ?? []).some(
+    (part) =>
+      part.type === "dynamic-tool" && part.toolName === "propose_action_card",
+  );
   if (!webPushService.enabled || !ctx.actorUserId) return;
-  // Avoid double-pushing when an away-turn Action Card already triggers the `/board?card=<id>` push.
-  if (emittedAwayCard) return;
+  // Avoid double-pushing when the Bot already emitted an Action Card in this turn.
+  if (proposedCardInTurn) return;
   if (
     status === "completed" &&
     channelPresence.isUserViewingChannel(ctx.actorUserId, ctx.channelId)

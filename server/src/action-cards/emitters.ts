@@ -8,8 +8,6 @@ import type { ChannelPresenceTracker } from "./presence";
 import type { ActionCardStore } from "./store";
 import type { ActionCardPushNotifier } from "./tools";
 
-export const AWAY_TURN_MIN_TEXT_LENGTH = 120;
-
 export type ActionCardEmittersDeps = {
   store: ActionCardStore;
   events: ActionCardEventHub;
@@ -17,7 +15,7 @@ export type ActionCardEmittersDeps = {
   notifyPush?: ActionCardPushNotifier;
   logError?: (event: {
     type: "action-card-emitter-failed";
-    emitter: "failed_run" | "approval" | "routine" | "away_turn";
+    emitter: "failed_run" | "approval" | "routine";
     error: string;
   }) => void;
 };
@@ -52,17 +50,6 @@ export type EmitRoutineCompletedInput = {
   routineName?: string;
   instruction: string;
   replyText: string;
-};
-
-export type EmitAwayTurnCompletedInput = {
-  ownerUserId: string;
-  botId: string;
-  channelId?: string | null;
-  runId: string;
-  assistantText: string;
-  parts?: ReadonlyArray<{ type: string; toolName?: string }>;
-  botName?: string;
-  cardEmittedInTurn?: boolean;
 };
 
 /**
@@ -102,7 +89,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
     });
 
   const safeRun = (
-    emitter: "failed_run" | "approval" | "routine" | "away_turn",
+    emitter: "failed_run" | "approval" | "routine",
     work: () => Promise<void>,
   ): void => {
     void work().catch((error: unknown) => {
@@ -126,7 +113,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
     } catch (error) {
       logError({
         type: "action-card-emitter-failed",
-        emitter: "away_turn",
+        emitter: "routine",
         error: sanitizeRunError(
           error instanceof Error ? error.message : String(error),
         ),
@@ -310,98 +297,6 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
         });
         maybeNotifyPush(input.ownerUserId, card);
       });
-    },
-
-    /**
-     * Auto-emit a `ready` ("review") card when a Bot finishes a substantive turn
-     * while the user is NOT actively viewing that channel AND no card was proposed in the turn.
-     * Returns `true` if emission was scheduled, `false` if skipped.
-     */
-    emitAwayTurnCompleted(input: EmitAwayTurnCompletedInput): boolean {
-      if (input.cardEmittedInTurn) return false;
-      const parts = input.parts ?? [];
-      const alreadyProposed = parts.some(
-        (part) =>
-          part.type === "dynamic-tool" &&
-          part.toolName === "propose_action_card",
-      );
-      if (alreadyProposed) return false;
-
-      if (
-        deps.presence?.isUserViewingChannel(input.ownerUserId, input.channelId)
-      ) {
-        return false;
-      }
-
-      const trimmedText = input.assistantText.trim();
-      const ranTools = parts.some((part) => part.type === "dynamic-tool");
-      if (!ranTools && trimmedText.length < AWAY_TURN_MIN_TEXT_LENGTH) {
-        return false;
-      }
-      if (!trimmedText && !ranTools) return false;
-
-      safeRun("away_turn", async () => {
-        const actor = input.botName?.trim() || "Your Bot";
-        const firstSentence =
-          trimmedText.split(/(?<=[.!?])\s+|\r?\n/)[0]?.trim() ||
-          `${actor} finished a task`;
-        const headline = truncate(
-          firstSentence.length >= 12
-            ? firstSentence
-            : `${actor}: ${firstSentence}`,
-          ACTION_CARD_LIMITS.headlineMax,
-        );
-        const summary = truncate(
-          trimmedText || `${actor} completed tool work while you were away.`,
-          ACTION_CARD_LIMITS.summaryMax,
-        );
-        const toolCount = parts.filter((p) => p.type === "dynamic-tool").length;
-
-        const { card, created } = await deps.store.upsertCard({
-          ownerUserId: input.ownerUserId,
-          botId: input.botId,
-          channelId: input.channelId ?? null,
-          sourceKind: "tool",
-          sourceRef: `turn:${input.runId}`,
-          status: "ready",
-          stopReason: "review",
-          kind: "steps",
-          icons: ["bot"],
-          headline,
-          summary,
-          rows: [
-            ...(toolCount > 0
-              ? [
-                  {
-                    key: "Work",
-                    lead: `${toolCount} tool ${toolCount === 1 ? "step" : "steps"} completed`,
-                    tone: "good" as const,
-                  },
-                ]
-              : []),
-            ...(trimmedText
-              ? [
-                  {
-                    key: "Summary",
-                    lead: truncate(
-                      firstSentence,
-                      ACTION_CARD_LIMITS.rowLeadMax,
-                    ),
-                    body: truncate(trimmedText, ACTION_CARD_LIMITS.rowBodyMax),
-                  },
-                ]
-              : []),
-          ],
-          ctaLabel: "Slide to clear",
-        });
-
-        deps.events.publish(input.ownerUserId, {
-          type: created ? "card.created" : "card.updated",
-          card,
-        });
-        maybeNotifyPush(input.ownerUserId, card);
-      });
-      return true;
     },
   };
 }

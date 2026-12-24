@@ -17,9 +17,9 @@ export type ActionCardPushNotifier = (
 
 export const ACTION_CARD_PROMPT_GUIDANCE = [
   "## Action Board (`propose_action_card` & `update_action_card`)",
-  '- **When to call `propose_action_card`:** Deliverables ready for review, explicit decisions or choices (`kind: "choice"` with `preview.type: "choices"`), multi-step plans needing sign-off, high-impact drafts/approvals, or substantial async work completed while the user may have stepped away.',
-  "- **When NOT to call `propose_action_card`:** Quick back-and-forth small talk, clarifying questions, or trivial acknowledgements while the user is actively chatting with you.",
-  "- **How to structure `rows` (up to 8):** Pick the cleanest payload per row — `details` (2-column KV grid, up to 12 items) for metrics/metadata, `body` (concise prose/bullets, <= 1200 chars) for narrative or tradeoffs, or `table` (<= 6 cols × 10 rows) for comparisons. Omit `ref`, `topic`, and `stage` unless genuinely helpful.",
+  '- **Cards are tool-authored only:** Chat replies are never auto-scraped onto `/board`. Call `propose_action_card` yourself whenever you finish a substantial deliverable, research brief, multi-step plan, or need an explicit decision (`kind: "choice"` with `preview.type: "choices"`) or approval.',
+  "- **When NOT to call `propose_action_card`:** Quick back-and-forth small talk, clarifying questions, or trivial acknowledgements in live chat.",
+  "- **Write crisp, scannable cards:** Use a clean 5–8 word plain-English `headline` and 1–2 sentence `summary` (never paste raw markdown tables or pre-tool narration). Structure `rows` (up to 8) with the cleanest payload per row — `details` (2-column KV grid) for metrics/metadata, `body` (concise prose/bullets) for narrative/tradeoffs, or `table` (<= 6 cols × 10 rows) for comparisons. Omit `ref`, `topic`, and `stage` unless genuinely helpful.",
   "- **Updating in place:** Pass a stable `sourceRef` on `propose_action_card` or call `update_action_card` with `cardId` to refine an existing card instead of creating duplicates.",
 ].join("\n");
 
