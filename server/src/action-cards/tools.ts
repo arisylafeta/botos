@@ -2,6 +2,7 @@ import {
   ProposeActionCardInputSchema,
   UpdateActionCardInputSchema,
 } from "@openbot/shared/action-card";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import { z } from "zod";
 import type { ActionCardEventHub } from "./events";
@@ -16,9 +17,10 @@ export type ActionCardToolsDeps = {
 };
 
 function formatToolError(error: unknown): { ok: false; error: string } {
+  const raw = error instanceof Error ? error.message : String(error);
   return {
     ok: false,
-    error: error instanceof Error ? error.message : String(error),
+    error: sanitizeRunError(raw),
   };
 }
 
@@ -81,7 +83,10 @@ export function createActionCardTools(
                 `Invalid action card update: ${issue?.path.join(".") || "input"} ${issue?.message ?? "validation failed"}`.trim(),
             };
           }
-          const card = await store.updateCard(ownerUserId, parsed.data);
+          const card = await store.updateCard(ownerUserId, parsed.data, {
+            botId,
+            sourceKind: "tool",
+          });
           events?.publish(ownerUserId, {
             type: "card.updated",
             card,

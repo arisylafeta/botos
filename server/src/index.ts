@@ -19,6 +19,7 @@ import {
   createActionCardEventHub,
   createActionCardStore,
   createActionCardTools,
+  createActionCardWiring,
 } from "./action-cards";
 import { createActivityStore } from "./activity/activity";
 import {
@@ -84,10 +85,7 @@ import { waitForReplyInTranscript } from "./approvals/reply-in-transcript";
 import { createApprovalResumeTick } from "./approvals/resume-sweep";
 import { loadRuleVocabulary } from "./approvals/rule-vocabulary";
 import { createApprovalStore } from "./approvals/store";
-import {
-  ApprovalAlreadyAnsweredError,
-  ApprovalRefusedError,
-} from "./approvals/types";
+import { type ApprovalRecord, ApprovalRefusedError } from "./approvals/types";
 import { createServerApprovalService } from "./approvals/wiring";
 import {
   createArtifactEventHub,
@@ -1009,6 +1007,12 @@ const actionCardEmitters = createActionCardEmitters({
   store: actionCardStore,
   events: actionCardEvents,
 });
+// Assigned once `approvalService` and `channelStore` are constructed further down.
+let syncActionCardApprovalSettled: (event: {
+  ownerUserId: string;
+  approvalId: string;
+  status: ApprovalRecord["status"];
+}) => void = () => {};
 
 const approvalService = createServerApprovalService({
   storedApprovals,
@@ -1024,6 +1028,7 @@ const approvalService = createServerApprovalService({
   // Assigned further down, once delivery is wired.
   notify: (scope, input) => deliveryNotifications(scope, input),
   onApprovalPending: (event) => actionCardEmitters.emitApprovalPending(event),
+  onApprovalSettled: (event) => syncActionCardApprovalSettled(event),
 });
 // Check-ins' settings, items, run ledger and pings. See proactive/store.ts.
 const proactiveStore = createProactiveStore(database);
@@ -2402,12 +2407,23 @@ const routineRunner = createRoutineRunner({
     admission: serverTurnAdmission,
     components: componentCatalog,
     buildAgentFor,
-    toolsForTurn: async ({ ownerUserId, agentId, initiator }) => {
+    toolsForTurn: async ({ ownerUserId, agentId, initiator, threadId }) => {
+      const [mappingRow] = await database
+        .select({ channelId: intelligenceChannelMappings.channelId })
+        .from(intelligenceChannelMappings)
+        .where(
+          and(
+            eq(intelligenceChannelMappings.threadId, threadId),
+            eq(intelligenceChannelMappings.userId, ownerUserId),
+          ),
+        )
+        .limit(1);
       const actionCardTools = createActionCardTools({
         store: actionCardStore,
         events: actionCardEvents,
         ownerUserId,
         botId: agentId,
+        channelId: mappingRow?.channelId ?? null,
       });
       if (!computerGateway) return actionCardTools;
       const actor = await actorFor(ownerUserId);
@@ -3773,80 +3789,56 @@ const app = createApp(
       store: artifactStore,
       events: artifactEvents,
     },
-    actionCards: {
-      store: actionCardStore,
-      events: actionCardEvents,
-      onResolve: async ({ ownerUserId, card, resolution }) => {
-        if (
-          card.sourceKind === "approval" &&
-          card.sourceRef &&
-          resolution.outcome !== "undo"
-        ) {
-          try {
-            await approvalService.decide(
-              ownerUserId,
-              card.sourceRef,
-              resolution.outcome === "approved" ? "allow_once" : "deny",
-            );
-          } catch (error) {
-            if (!(error instanceof ApprovalAlreadyAnsweredError)) {
-              throw error;
-            }
-          }
-        }
-      },
-      dispatchSteer: async ({ ownerUserId, card, prompt, emitDelta }) => {
-        const actor = await actorFor(ownerUserId);
-        const channel = card.channelId
-          ? await channelStore.get(actor, card.channelId)
-          : null;
-        const threadId = channel?.threadId ?? threadIdentity.mint();
-        const steerInstruction = [
-          `The owner is steering Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
-          `Current summary: ${card.summary}`,
-          `Owner instruction: ${prompt}`,
-          "Respond concisely in 1-2 short lines and call `update_action_card` with cardId if the card should be updated in place.",
-        ].join("\n");
-
-        const steerTurn = createChatTurnRunner({
-          store: chatStore,
-          streamBus: chatStreamBus,
-          workerId: chatWorkerId,
-          prepareRunInput: prepareProductRunInput,
-          onKnownStop: productTelemetry.stopKnown,
-          admission: serverTurnAdmission,
-          components: componentCatalog,
-          buildAgentFor,
-          toolsForTurn: async ({
-            ownerUserId: turnOwner,
-            agentId: turnBotId,
-          }) =>
-            createActionCardTools({
-              store: actionCardStore,
-              events: actionCardEvents,
+    actionCards: (() => {
+      const wiring = createActionCardWiring({
+        store: actionCardStore,
+        events: actionCardEvents,
+        approvals: {
+          get: (ownerUserId, approvalId) =>
+            storedApprovals.get(ownerUserId, approvalId),
+          decide: (ownerUserId, approvalId, decision) =>
+            approvalService.decide(ownerUserId, approvalId, decision),
+        },
+        resolveSteerThread: async (ownerUserId, card) => {
+          const actor = await actorFor(ownerUserId);
+          const channel = card.channelId
+            ? await channelStore.get(actor, card.channelId)
+            : null;
+          return channel?.threadId ?? threadIdentity.mint();
+        },
+        runSteerTurn: async (turnInput, card) => {
+          const steerTurn = createChatTurnRunner({
+            store: chatStore,
+            streamBus: chatStreamBus,
+            workerId: chatWorkerId,
+            prepareRunInput: prepareProductRunInput,
+            onKnownStop: productTelemetry.stopKnown,
+            admission: serverTurnAdmission,
+            components: componentCatalog,
+            buildAgentFor,
+            toolsForTurn: async ({
               ownerUserId: turnOwner,
-              botId: turnBotId,
-              channelId: card.channelId,
-            }),
-        });
-
-        const { replyText } = await steerTurn({
-          ownerUserId,
-          routineId: `action-card:${card.id}`,
-          agentId: card.botId,
-          threadId,
-          instruction: steerInstruction,
-          telemetry: {
-            trigger: "human",
-            surface: "web",
-          },
-        });
-        if (replyText) {
-          emitDelta(replyText);
-        }
-        return { text: replyText };
-      },
-    },
+              agentId: turnBotId,
+            }) =>
+              createActionCardTools({
+                store: actionCardStore,
+                events: actionCardEvents,
+                ownerUserId: turnOwner,
+                botId: turnBotId,
+                channelId: card.channelId,
+              }),
+          });
+          return steerTurn(turnInput);
+        },
+      });
+      syncActionCardApprovalSettled = wiring.syncApprovalSettled;
+      return {
+        store: actionCardStore,
+        events: actionCardEvents,
+        onResolve: wiring.onResolve,
+        dispatchSteer: wiring.dispatchSteer,
+      };
+    })(),
     chat: (() => {
       const multiNode = Boolean(process.env.REDIS_URL?.trim());
       void chatStore

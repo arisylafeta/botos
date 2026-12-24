@@ -12,7 +12,11 @@ import type { DeliveryScope } from "../delivery/types";
 import type { ReviewModel } from "./policy";
 import { createApprovalQuestions, type PersonQuestion } from "./questions";
 import { createApprovalService } from "./service";
-import { ApprovalRefusedError, type ApprovalStore } from "./types";
+import {
+  type ApprovalRecord,
+  ApprovalRefusedError,
+  type ApprovalStore,
+} from "./types";
 
 type ThreadHistory = Awaited<
   ReturnType<Pick<IntelligenceLike, "getThreadMessages">["getThreadMessages"]>
@@ -99,6 +103,12 @@ export function createServerApprovalService(deps: {
     approvalId: string;
     actionPhrase: string;
     botName?: string;
+    handOff?: boolean;
+  }) => void;
+  onApprovalSettled?: (event: {
+    ownerUserId: string;
+    approvalId: string;
+    status: ApprovalRecord["status"];
   }) => void;
 }) {
   const {
@@ -112,6 +122,7 @@ export function createServerApprovalService(deps: {
     readThreadMessages,
     approvalComputerTools,
   } = deps;
+  const storedPolicy = storedApprovals.policy;
   return createApprovalService(
     {
       ...storedApprovals,
@@ -169,6 +180,7 @@ export function createServerApprovalService(deps: {
               approvalId: request.id,
               actionPhrase,
               botName,
+              handOff: request.action.policy?.behaviour === "hand_off",
             });
           } catch {
             // Non-blocking: never fail approval creation on Action Board emitter hooks.
@@ -176,6 +188,46 @@ export function createServerApprovalService(deps: {
         }
         return request;
       },
+      decide: async (owner, id, decision) => {
+        const updated = await storedApprovals.decide(owner, id, decision);
+        try {
+          deps.onApprovalSettled?.({
+            ownerUserId: owner,
+            approvalId: id,
+            status: updated.status,
+          });
+        } catch {
+          // Non-blocking: never fail approval decisions on Action Board sync hooks.
+        }
+        return updated;
+      },
+      ...(storedPolicy
+        ? {
+            policy: {
+              ...storedPolicy,
+              withdrawPending: async (owner, reason, match, options) => {
+                const withdrawn = await storedPolicy.withdrawPending(
+                  owner,
+                  reason,
+                  match,
+                  options,
+                );
+                for (const approvalId of withdrawn) {
+                  try {
+                    deps.onApprovalSettled?.({
+                      ownerUserId: owner,
+                      approvalId,
+                      status: "denied",
+                    });
+                  } catch {
+                    // Non-blocking: never fail withdrawal on Action Board sync hooks.
+                  }
+                }
+                return withdrawn;
+              },
+            },
+          }
+        : {}),
     },
     createApprovalQuestions(database, authoriseQuestion),
     async (ownerUserId, botId, snapshot) => {

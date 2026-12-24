@@ -233,6 +233,31 @@ describe("shared/action-card Zod schemas", () => {
     ).toBe(false);
   });
 
+  test("enforces kind === choice requires preview.type === choices", () => {
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "choice",
+        headline: "Pick rollout window",
+        summary: "Choose when to deploy.",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "choice",
+        headline: "Pick rollout window",
+        summary: "Choose when to deploy.",
+        preview: {
+          type: "choices",
+          options: [
+            { id: "now", title: "Now", meta: "Immediate" },
+            { id: "tonight", title: "Tonight", meta: "02:00 UTC" },
+          ],
+        },
+      }).success,
+    ).toBe(true);
+  });
+
   test("enforces stage.step <= stage.total <= 5", () => {
     expect(
       ActionCardStageSchema.safeParse({ step: 5, total: 5, label: "Done" })

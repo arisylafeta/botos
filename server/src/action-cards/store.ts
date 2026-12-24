@@ -34,6 +34,25 @@ export class ActionCardValidationError extends Error {
   }
 }
 
+export class ActionCardConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ActionCardConflictError";
+  }
+}
+
+export class ActionCardRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ActionCardRefusedError";
+  }
+}
+
+export type UpdateActionCardScope = {
+  botId: string;
+  sourceKind: ActionCardSourceKind;
+};
+
 export type ActionCardListFilters = {
   status?: ActionCardStatus;
   stopReason?: ActionCardStopReason;
@@ -61,6 +80,11 @@ export type UpsertActionCardResult = {
 
 export type ActionCardStore = {
   getForOwner(ownerUserId: string, cardId: string): Promise<ActionCard | null>;
+  findBySource(
+    ownerUserId: string,
+    sourceKind: ActionCardSourceKind,
+    sourceRef: string,
+  ): Promise<ActionCard | null>;
   listForOwner(
     ownerUserId: string,
     filters?: ActionCardListFilters,
@@ -69,6 +93,7 @@ export type ActionCardStore = {
   updateCard(
     ownerUserId: string,
     input: UpdateActionCardInput,
+    scope?: UpdateActionCardScope,
   ): Promise<ActionCard>;
   resolveCard(
     ownerUserId: string,
@@ -216,6 +241,42 @@ function parseOrThrow<T>(
   );
 }
 
+function assertChoiceInvariant(
+  kind: ActionCard["kind"],
+  preview: ActionCard["preview"] | null | undefined,
+): void {
+  if (kind === "choice" && preview?.type !== "choices") {
+    throw new ActionCardValidationError(
+      'preview: Choice cards require preview.type === "choices"',
+    );
+  }
+}
+
+function assertValidChoiceSelection(
+  card: Pick<ActionCard, "kind" | "preview">,
+  outcome: "approved" | "rejected",
+  choiceId?: string,
+): void {
+  if (outcome !== "approved") return;
+  if (card.preview?.type === "choices") {
+    const validIds = new Set(card.preview.options.map((opt) => opt.id));
+    if (card.kind === "choice" && !choiceId) {
+      throw new ActionCardValidationError(
+        "choiceId: A choiceId matching one of the card options is required to approve a choice card.",
+      );
+    }
+    if (choiceId && !validIds.has(choiceId)) {
+      throw new ActionCardValidationError(
+        `choiceId: "${choiceId}" is not a valid option for this card.`,
+      );
+    }
+  } else if (card.kind === "choice") {
+    throw new ActionCardValidationError(
+      'Choice card is missing preview.type === "choices" options.',
+    );
+  }
+}
+
 export function createActionCardStore(
   database: Database,
   options: { now?: () => Date; generateId?: () => string } = {},
@@ -231,6 +292,23 @@ export function createActionCardStore(
         .select()
         .from(actionCards)
         .where(and(eq(actionCards.id, id), eq(actionCards.ownerUserId, owner)))
+        .limit(1);
+      return row ? rowToActionCard(row) : null;
+    },
+
+    async findBySource(ownerUserId, sourceKind, sourceRef) {
+      const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
+      const ref = assertNonEmptyId(sourceRef, "sourceRef");
+      const [row] = await database
+        .select()
+        .from(actionCards)
+        .where(
+          and(
+            eq(actionCards.ownerUserId, owner),
+            eq(actionCards.sourceKind, sourceKind),
+            eq(actionCards.sourceRef, ref),
+          ),
+        )
         .limit(1);
       return row ? rowToActionCard(row) : null;
     },
@@ -375,6 +453,9 @@ export function createActionCardStore(
               ctaLabel: validated.ctaLabel,
               safetyFloor: validated.safetyFloor ?? null,
               recipientLabel: validated.recipientLabel ?? null,
+              ...(validated.status !== "done"
+                ? { resolution: null, resolvedAt: null }
+                : {}),
               updatedAt: timestamp,
             },
           })
@@ -442,11 +523,30 @@ export function createActionCardStore(
       };
     },
 
-    async updateCard(ownerUserId, rawInput) {
+    async updateCard(ownerUserId, rawInput, scope) {
       const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
       const validated = parseOrThrow(
         UpdateActionCardInputSchema.safeParse(rawInput),
       );
+      const existing = await this.getForOwner(owner, validated.cardId);
+      if (
+        !existing ||
+        (scope &&
+          (existing.botId !== scope.botId ||
+            existing.sourceKind !== scope.sourceKind))
+      ) {
+        throw new ActionCardNotFoundError(validated.cardId);
+      }
+
+      const mergedKind = validated.kind ?? existing.kind;
+      const mergedPreview =
+        validated.preview === undefined
+          ? existing.preview
+          : validated.preview === null
+            ? undefined
+            : validated.preview;
+      assertChoiceInvariant(mergedKind, mergedPreview);
+
       const timestamp = now();
 
       const patch: Partial<typeof actionCards.$inferInsert> = {
@@ -454,7 +554,13 @@ export function createActionCardStore(
       };
       if (validated.topic !== undefined) patch.topic = validated.topic;
       if (validated.stage !== undefined) patch.stage = validated.stage;
-      if (validated.status !== undefined) patch.status = validated.status;
+      if (validated.status !== undefined) {
+        patch.status = validated.status;
+        if (validated.status !== "done") {
+          patch.resolution = null;
+          patch.resolvedAt = null;
+        }
+      }
       if (validated.stopReason !== undefined)
         patch.stopReason = validated.stopReason;
       if (validated.kind !== undefined) patch.kind = validated.kind;
@@ -473,15 +579,21 @@ export function createActionCardStore(
       if (validated.recipientLabel !== undefined)
         patch.recipientLabel = validated.recipientLabel;
 
+      const whereConditions = [
+        eq(actionCards.id, validated.cardId),
+        eq(actionCards.ownerUserId, owner),
+      ];
+      if (scope) {
+        whereConditions.push(
+          eq(actionCards.botId, scope.botId),
+          eq(actionCards.sourceKind, scope.sourceKind),
+        );
+      }
+
       const [updated] = await database
         .update(actionCards)
         .set(patch)
-        .where(
-          and(
-            eq(actionCards.id, validated.cardId),
-            eq(actionCards.ownerUserId, owner),
-          ),
-        )
+        .where(and(...whereConditions))
         .returning();
 
       if (!updated) {
@@ -523,6 +635,12 @@ export function createActionCardStore(
         }
         return rowToActionCard(updated);
       }
+
+      assertValidChoiceSelection(
+        existing,
+        validated.outcome,
+        validated.choiceId,
+      );
 
       const resolution: ActionCardResolution = {
         outcome: validated.outcome,
@@ -583,6 +701,16 @@ export function createInMemoryActionCardStore(
       const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
       const id = assertNonEmptyId(cardId, "cardId");
       const entry = cards.get(id);
+      if (!entry || entry.ownerUserId !== owner) return null;
+      return structuredClone(entry.card);
+    },
+
+    async findBySource(ownerUserId, sourceKind, sourceRef) {
+      const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
+      const ref = assertNonEmptyId(sourceRef, "sourceRef");
+      const existingId = sourceIndex.get(sourceKey(owner, sourceKind, ref));
+      if (!existingId) return null;
+      const entry = cards.get(existingId);
       if (!entry || entry.ownerUserId !== owner) return null;
       return structuredClone(entry.card);
     },
@@ -670,8 +798,14 @@ export function createInMemoryActionCardStore(
               : {}),
             createdAt: existing.card.createdAt,
             updatedAt: iso,
-            resolvedAt: existing.card.resolvedAt ?? null,
-            resolution: existing.card.resolution ?? null,
+            resolvedAt:
+              validated.status !== "done"
+                ? null
+                : (existing.card.resolvedAt ?? null),
+            resolution:
+              validated.status !== "done"
+                ? null
+                : (existing.card.resolution ?? null),
           };
           cards.set(updated.id, { ownerUserId, card: updated });
           return { card: structuredClone(updated), created: false };
@@ -726,19 +860,37 @@ export function createInMemoryActionCardStore(
       return { card: structuredClone(createdCard), created: true };
     },
 
-    async updateCard(ownerUserId, rawInput) {
+    async updateCard(ownerUserId, rawInput, scope) {
       const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
       const validated = parseOrThrow(
         UpdateActionCardInputSchema.safeParse(rawInput),
       );
       const entry = cards.get(validated.cardId);
-      if (!entry || entry.ownerUserId !== owner) {
+      if (
+        !entry ||
+        entry.ownerUserId !== owner ||
+        (scope &&
+          (entry.card.botId !== scope.botId ||
+            entry.card.sourceKind !== scope.sourceKind))
+      ) {
         throw new ActionCardNotFoundError(validated.cardId);
       }
+
+      const mergedKind = validated.kind ?? entry.card.kind;
+      const mergedPreview =
+        validated.preview === undefined
+          ? entry.card.preview
+          : validated.preview === null
+            ? undefined
+            : validated.preview;
+      assertChoiceInvariant(mergedKind, mergedPreview);
 
       const next: ActionCard = {
         ...entry.card,
         ...(validated.status !== undefined ? { status: validated.status } : {}),
+        ...(validated.status !== undefined && validated.status !== "done"
+          ? { resolution: null, resolvedAt: null }
+          : {}),
         ...(validated.stopReason !== undefined
           ? { stopReason: validated.stopReason }
           : {}),
@@ -814,6 +966,12 @@ export function createInMemoryActionCardStore(
         cards.set(id, { ownerUserId: owner, card: next });
         return structuredClone(next);
       }
+
+      assertValidChoiceSelection(
+        entry.card,
+        validated.outcome,
+        validated.choiceId,
+      );
 
       const next: ActionCard = {
         ...entry.card,

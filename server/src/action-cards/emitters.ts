@@ -1,5 +1,5 @@
 import { ACTION_CARD_LIMITS } from "@openbot/shared/action-card";
-import { classifyRunError } from "@openbot/shared/run-error";
+import { classifyRunError, sanitizeRunError } from "@openbot/shared/run-error";
 import type { ActionCardEventHub } from "./events";
 import type { ActionCardStore } from "./store";
 
@@ -31,6 +31,7 @@ export type EmitApprovalPendingInput = {
   botName?: string;
   targetSummary?: string;
   safetyFloor?: string;
+  handOff?: boolean;
 };
 
 export type EmitRoutineCompletedInput = {
@@ -44,13 +45,25 @@ export type EmitRoutineCompletedInput = {
   replyText: string;
 };
 
-function truncate(text: string, max: number): string {
+/**
+ * Truncate to at most `max` UTF-16 code units (matching Zod `.max()` string length checks)
+ * without splitting a UTF-16 surrogate pair.
+ */
+export function truncateUtf16(text: string, max: number): string {
   const cleaned = text.replace(/\s+/g, " ").trim();
-  if (!cleaned) return "";
-  const chars = Array.from(cleaned);
-  if (chars.length <= max) return cleaned;
-  return `${chars.slice(0, max - 1).join("")}…`;
+  if (!cleaned || max <= 0) return "";
+  if (cleaned.length <= max) return cleaned;
+  if (max === 1) return "…";
+  let end = max - 1;
+  // If the last kept code unit is a high surrogate (0xD800..0xDBFF), back up by 1 so we never split a pair.
+  const lastCode = cleaned.charCodeAt(end - 1);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+    end -= 1;
+  }
+  return `${cleaned.slice(0, end)}…`;
 }
+
+const truncate = truncateUtf16;
 
 function shortRef(prefix: string, id: string): string {
   const tail =
@@ -76,7 +89,9 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
       logError({
         type: "action-card-emitter-failed",
         emitter,
-        error: error instanceof Error ? error.message : String(error),
+        error: sanitizeRunError(
+          error instanceof Error ? error.message : String(error),
+        ),
       });
     });
   };
@@ -90,7 +105,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           ACTION_CARD_LIMITS.headlineMax,
         );
         const summary = truncate(
-          `Run failed — ${classified.summary}. Inspect the sanitized trace or slide to retry.`,
+          `Run failed — ${classified.summary}. Inspect the sanitized trace or slide to clear.`,
           ACTION_CARD_LIMITS.summaryMax,
         );
 
@@ -127,10 +142,10 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           preview: {
             type: "error",
             summary: truncate(classified.summary, 300),
-            trace: classified.sanitizedMessage.slice(0, 4000),
+            trace: truncate(classified.sanitizedMessage, 4000),
             retryable: classified.category !== "auth",
           },
-          ctaLabel: "Slide to retry",
+          ctaLabel: "Slide to clear",
         });
 
         deps.events.publish(input.ownerUserId, {
@@ -153,9 +168,12 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
             `${actor} paused before executing "${phrase}". Review the details and approve or dismiss.`,
           ACTION_CARD_LIMITS.summaryMax,
         );
+        const isHandOff = Boolean(input.handOff);
         const safetyFloor = truncate(
           input.safetyFloor?.trim() ||
-            "Guarded action — requires explicit human confirmation.",
+            (isHandOff
+              ? "Hand-off action — complete this yourself, then mark it done."
+              : "Guarded action — requires explicit human confirmation."),
           ACTION_CARD_LIMITS.safetyFloorMax,
         );
 
@@ -166,14 +184,16 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           sourceKind: "approval",
           sourceRef: input.approvalId,
           ref: shortRef("APR", input.approvalId),
-          topic: "Approval",
+          topic: isHandOff ? "Hand-off" : "Approval",
           status: "needs_you",
           stopReason: "decision",
           kind: "draft",
           icons: ["approval"],
           headline,
           summary,
-          recommendation: "Approve only if this matches your intent.",
+          recommendation: isHandOff
+            ? "Complete this yourself, then slide to mark done."
+            : "Approve only if this matches your intent.",
           rows: [
             {
               key: "Action",
@@ -181,7 +201,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
               tone: "warn",
             },
           ],
-          ctaLabel: "Slide to approve",
+          ctaLabel: isHandOff ? "Slide to mark done" : "Slide to approve",
           safetyFloor,
         });
 

@@ -8,7 +8,9 @@ import {
   ResolveActionCardInputSchema,
   SteerActionCardInputSchema,
 } from "@openbot/shared/action-card";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { AppVariables } from "../auth/guards";
 import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "../chat/types";
 import {
@@ -17,21 +19,32 @@ import {
   ActionCardSubscriberLimitError,
 } from "./events";
 import {
+  ActionCardConflictError,
   ActionCardNotFoundError,
+  ActionCardRefusedError,
   type ActionCardStore,
   ActionCardValidationError,
 } from "./store";
 
 const DEFAULT_SSE_KEEPALIVE_MS = 8_000;
 const MAX_PENDING_SSE_FRAMES = 64;
+const MAX_MUTATION_BODY_BYTES = 16_384;
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 const sseEncoder = new TextEncoder();
+
+export type ActionCardResolveHookResult = {
+  /** If the hook already reconciled and persisted the card, return it to skip the default resolveCard call. */
+  card?: ActionCard;
+};
 
 export type ActionCardResolveHook = (input: {
   ownerUserId: string;
   card: ActionCard;
   resolution: ResolveActionCardInput;
-}) => Promise<void> | void;
+}) =>
+  | Promise<ActionCardResolveHookResult | undefined>
+  | ActionCardResolveHookResult
+  | undefined;
 
 export type ActionCardSteerDispatcher = (input: {
   ownerUserId: string;
@@ -59,7 +72,13 @@ function handleActionCardError(
   if (error instanceof ActionCardNotFoundError) {
     return context.json({ error: error.message }, 404);
   }
-  if (error instanceof ActionCardValidationError) {
+  if (error instanceof ActionCardConflictError) {
+    return context.json({ error: error.message }, 409);
+  }
+  if (
+    error instanceof ActionCardValidationError ||
+    error instanceof ActionCardRefusedError
+  ) {
     return context.json({ error: error.message }, 400);
   }
   if (error instanceof ActionCardSubscriberLimitError) {
@@ -233,6 +252,10 @@ export function createActionCardRoutes(deps: ActionCardRouteDeps) {
       {
         start(controller) {
           controllerRef = controller;
+          if (closed || signal.aborted) {
+            cleanup();
+            return;
+          }
           const connectedEvent: ActionCardEvent = {
             type: "card.connected",
             summary,
@@ -305,8 +328,14 @@ export function createActionCardRoutes(deps: ActionCardRouteDeps) {
     });
   });
 
+  const mutationBodyLimit = bodyLimit({
+    maxSize: MAX_MUTATION_BODY_BYTES,
+    onError: (context) =>
+      context.json({ error: "Request body exceeds 16 KiB limit." }, 413),
+  });
+
   // POST /api/action-cards/:id/resolve
-  app.post("/:id/resolve", async (context) => {
+  app.post("/:id/resolve", mutationBodyLimit, async (context) => {
     context.header("Cache-Control", "no-store");
     const ownerUserId = context.var.actor.id;
     const cardId = context.req.param("id") ?? "";
@@ -329,21 +358,24 @@ export function createActionCardRoutes(deps: ActionCardRouteDeps) {
         );
       }
 
-      if (deps.onResolve) {
-        await deps.onResolve({
-          ownerUserId,
-          card: existing,
-          resolution: parsed.data,
-        });
-      }
+      const hookResult = deps.onResolve
+        ? await deps.onResolve({
+            ownerUserId,
+            card: existing,
+            resolution: parsed.data,
+          })
+        : undefined;
 
-      const card = await deps.store.resolveCard(
-        ownerUserId,
-        cardId,
-        parsed.data,
-      );
+      const card =
+        hookResult?.card ??
+        (await deps.store.resolveCard(ownerUserId, cardId, parsed.data));
       deps.events.publish(ownerUserId, {
-        type: parsed.data.outcome === "undo" ? "card.updated" : "card.resolved",
+        type:
+          card.status === "done"
+            ? "card.resolved"
+            : parsed.data.outcome === "undo"
+              ? "card.updated"
+              : "card.resolved",
         card,
       });
       return context.json({ card });
@@ -353,7 +385,7 @@ export function createActionCardRoutes(deps: ActionCardRouteDeps) {
   });
 
   // POST /api/action-cards/:id/steer
-  app.post("/:id/steer", async (context) => {
+  app.post("/:id/steer", mutationBodyLimit, async (context) => {
     context.header("Cache-Control", "no-store");
     const ownerUserId = context.var.actor.id;
     const cardId = context.req.param("id") ?? "";
@@ -419,7 +451,9 @@ export function createActionCardRoutes(deps: ActionCardRouteDeps) {
               cardId: card.id,
               steerId,
               text: streamedText,
-              error: error instanceof Error ? error.message : String(error),
+              error: sanitizeRunError(
+                error instanceof Error ? error.message : String(error),
+              ),
             });
           }
         })();
