@@ -1,0 +1,49 @@
+/* Flat, opacity-only motion ported from denchclaw-private PromptDock. */
+
+@keyframes todo-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes todo-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.todo-node-active {
+  animation: todo-breathe 1.6s ease-in-out infinite;
+}
+
+.todo-check {
+  animation: todo-pop 0.28s ease-out;
+}
+
+.todo-seg {
+  transition: background-color 0.3s ease;
+}
+
+.todo-seg-active {
+  animation: todo-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-node-active,
+  .todo-check,
+  .todo-seg-active {
+    animation: none;
+  }
+}

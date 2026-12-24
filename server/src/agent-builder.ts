@@ -30,8 +30,8 @@ import {
 } from "@openbot/shared/model-providers";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { defer, from, map, Observable, switchMap } from "rxjs";
 import { ACTION_CARD_PROMPT_GUIDANCE } from "./action-cards/tools";
@@ -88,6 +88,7 @@ import {
   DELEGATE_SUBAGENT_TOOL,
   SUBAGENT_DELEGATION_GUIDANCE,
 } from "./runtime/subagent-tool";
+import { TODO_LIST_GUIDANCE, TODO_LIST_TOOL } from "./runtime/todo-tool";
 import { inlineToolImages } from "./tool-images";
 
 export type IdentifyUser = (
@@ -198,6 +199,15 @@ export type TurnToolsForRun = (
   botId: string,
   input: AgentRunInput,
 ) => Promise<GrantedTool[]>;
+
+export type TodoToolForBot = (botId: string) => PiRuntimeTool | null;
+
+export type AsksEveryStepForRun = (input: AgentRunInput) => Promise<boolean>;
+
+export type OnSubagentApprovalSuspended = (
+  suspension: HeadlessToolSuspension,
+  meta?: { toolCallId: string },
+) => void | Promise<void>;
 
 export type HoldsTools = (input: AgentRunInput) => boolean;
 
@@ -677,6 +687,7 @@ function buildSystemPrompt(
     hasArtifactTools?: boolean;
     hasActionCardTools?: boolean;
     hasSubagentTool?: boolean;
+    hasTodoTool?: boolean;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -714,6 +725,9 @@ function buildSystemPrompt(
     sections.push(
       ...promptSection("subagent_delegation", SUBAGENT_DELEGATION_GUIDANCE),
     );
+  }
+  if (options?.hasTodoTool) {
+    sections.push(...promptSection("bot_todos", TODO_LIST_GUIDANCE));
   }
   if (options?.toolGuidance?.trim()) {
     sections.push(...promptSection("apps", options.toolGuidance));
@@ -886,7 +900,9 @@ export async function buildAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
-  isSubagent = false,
+  todoToolForBot?: TodoToolForBot,
+  asksEveryStepForRun?: AsksEveryStepForRun,
+  onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -1043,32 +1059,44 @@ export async function buildAgents(
                 limit: effectiveLimit,
               };
               const fittedPiTools = buildPiTools(fittedTools);
-              const hasLegacySubagentTool =
-                fittedPiTools.some((tool) => tool.name === SUBAGENT_TOOL) ||
-                (input.tools ?? []).some((tool) => tool.name === SUBAGENT_TOOL);
+              const turnPiTools: PiRuntimeTool[] = [...fittedPiTools];
+              const asksEveryStep = asksEveryStepForRun
+                ? await asksEveryStepForRun(input).catch(() => false)
+                : false;
               const includeSubagentTool =
-                !isSubagent &&
+                !asksEveryStep &&
                 allowsTools &&
-                !hasLegacySubagentTool &&
-                !fittedPiTools.some(
+                !turnPiTools.some(
                   (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
                 ) &&
-                fittedPiTools.length + (input.tools?.length ?? 0) <
+                turnPiTools.length + (input.tools?.length ?? 0) <
                   limitForRefusal.limit;
-              const turnPiTools = includeSubagentTool
-                ? [
-                    ...fittedPiTools,
-                    createDelegateSubagentTool({
-                      parentAgentId: agent.id,
-                      provider: effectiveModel.provider,
-                      model: effectiveModel.defaultModel,
-                      apiKey: effectiveApiKey,
-                      resolveWebOAuthToken,
-                      thinkingLevel: effectiveModel.effort,
-                      parentTools: fittedPiTools,
-                    }),
-                  ]
-                : fittedPiTools;
+              if (includeSubagentTool) {
+                turnPiTools.push(
+                  createDelegateSubagentTool({
+                    parentAgentId: agent.id,
+                    provider: effectiveModel.provider,
+                    model: effectiveModel.defaultModel,
+                    apiKey: effectiveApiKey,
+                    resolveWebOAuthToken,
+                    thinkingLevel: effectiveModel.effort,
+                    parentTools: fittedPiTools,
+                    ...(onSubagentApprovalSuspended
+                      ? { onApprovalSuspended: onSubagentApprovalSuspended }
+                      : {}),
+                  }),
+                );
+              }
+              const todoTool =
+                allowsTools && todoToolForBot ? todoToolForBot(agent.id) : null;
+              const includeTodoTool =
+                todoTool !== null &&
+                !turnPiTools.some((tool) => tool.name === TODO_LIST_TOOL) &&
+                turnPiTools.length + (input.tools?.length ?? 0) <
+                  limitForRefusal.limit;
+              if (includeTodoTool && todoTool) {
+                turnPiTools.push(todoTool);
+              }
               const nextAgent = new PiAgUiAgent({
                 agentId: agent.id,
                 provider: effectiveModel.provider,
@@ -1092,6 +1120,7 @@ export async function buildAgents(
                     hasArtifactTools,
                     hasActionCardTools,
                     hasSubagentTool: includeSubagentTool,
+                    hasTodoTool: includeTodoTool,
                   },
                 ),
                 tools: turnPiTools,
@@ -1197,7 +1226,9 @@ export async function resolveRuntimeAgents(
   turnTools?: TurnToolsForRun,
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn,
   resolveProviderApiKey?: ResolveProviderApiKey,
-  isSubagent = false,
+  todoToolForBot?: TodoToolForBot,
+  asksEveryStepForRun?: AsksEveryStepForRun,
+  onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1240,6 +1271,8 @@ export async function resolveRuntimeAgents(
     turnTools,
     resolveWebOAuthToken,
     resolveProviderApiKey,
-    isSubagent,
+    todoToolForBot,
+    asksEveryStepForRun,
+    onSubagentApprovalSuspended,
   );
 }

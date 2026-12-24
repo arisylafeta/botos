@@ -17,6 +17,7 @@ import { ChannelWorkRows } from "@/components/channels/channel-work";
 import { Composer, type ComposerDraft } from "@/components/channels/composer";
 import { ModelPicker } from "@/components/channels/composer/model-picker";
 import { ConversationIntro } from "@/components/channels/conversation-intro";
+import { PromptDock } from "@/components/channels/prompt-dock/prompt-dock";
 import { takeFirstMessage } from "@/components/channels/transcript-messages";
 import { VoiceCallWidget } from "@/components/channels/voice-call-widget";
 import {
@@ -27,6 +28,7 @@ import { StarterSuggestions } from "@/components/starter-tour/starter-suggestion
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { artifactKeys } from "@/lib/artifacts";
 import { useBotModelChoice } from "@/lib/bot-agents/queries";
+import { useBotDock } from "@/lib/bot-dock";
 import {
   recordChannelActivityMutationOptions,
   setChannelBusy,
@@ -106,9 +108,13 @@ export function ChannelChat({
   const recordActivityRef = useRef(recordActivity);
   recordActivityRef.current = recordActivity;
 
+  const dock = useBotDock(runtimeAgentId);
+
   const chat = useChannelChat({
     threadId: channel.threadId,
     channelId: channel.id,
+    botId: runtimeAgentId,
+    onDataPart: dock.handleDataPart,
     getTurnOptions: () => {
       const pick = runModelRef.current.value;
       const resolved = pick
@@ -155,14 +161,48 @@ export function ChannelChat({
   }, [channel.id, directAgentId, chat.isStreaming, queryClient]);
 
   const [retrying, setRetrying] = useState(false);
+  const [goalCommandError, setGoalCommandError] = useState<string | null>(null);
+
+  // Clear slash-goal errors when switching Bots, and mark any still-running subagents
+  // interrupted whenever streaming transitions from active to idle.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset goal command error on bot switch
+  useEffect(() => {
+    setGoalCommandError(null);
+  }, [runtimeAgentId]);
+
+  const wasStreamingRef = useRef(chat.isStreaming);
+  useEffect(() => {
+    if (wasStreamingRef.current && !chat.isStreaming) {
+      dock.onStreamEnd();
+    }
+    wasStreamingRef.current = chat.isStreaming;
+  }, [chat.isStreaming, dock]);
 
   const sendText = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       if (!channel.active) return;
+      setGoalCommandError(null);
+      try {
+        const slash = await dock.handleSlashGoal(text);
+        if (slash.handled) {
+          if (slash.sendText) {
+            dock.onTurnStart();
+            await runModelRef.current.beforeSend();
+            await chat.send(slash.sendText, files);
+          }
+          return;
+        }
+      } catch (err) {
+        setGoalCommandError(
+          err instanceof Error ? err.message : "Goal command failed.",
+        );
+        return;
+      }
+      dock.onTurnStart();
       await runModelRef.current.beforeSend();
       await chat.send(text, files);
     },
-    [channel.active, chat],
+    [channel.active, chat, dock],
   );
 
   const handleRetry = useCallback(async () => {
@@ -306,8 +346,9 @@ export function ChannelChat({
 
   const handleStop = useCallback(() => {
     voice.stopEpochRef.current += 1;
+    dock.onStreamEnd();
     void chat.stop();
-  }, [voice.stopEpochRef, chat]);
+  }, [voice.stopEpochRef, dock, chat]);
 
   const askFromComponent = useCallback(
     (text: string) => {
@@ -494,6 +535,18 @@ export function ChannelChat({
             ) : null}
 
             <div className="relative w-full">
+              <PromptDock
+                botAvatarDesign={botProfile?.avatarDesign}
+                botId={runtimeAgentId}
+                botSeed={botSeed}
+                busy={chat.isStreaming}
+                error={goalCommandError ?? dock.dockError}
+                goal={dock.goal}
+                onGoalControl={dock.controlGoal}
+                readOnly={!channel.active}
+                subagents={dock.subagents}
+                todos={dock.todos}
+              />
               <BotWorkingStripSlot
                 avatarDesign={botProfile?.avatarDesign}
                 avatarSeed={botSeed}

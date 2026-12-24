@@ -93,6 +93,15 @@ export type ChatRouteDeps = {
     ctx: RunContext,
     input: Parameters<typeof runChannelTurn>[1],
   ) => void;
+  /**
+   * Optional preemption hook invoked when `startRun` or `submitToolOutputCas` hits
+   * `RunAlreadyActiveError` for a real user action (e.g. cancels an autonomous goal
+   * continuation owned by `actorUserId` so the user's message or answer proceeds).
+   */
+  preemptActiveRun?: (
+    threadId: string,
+    actorUserId: string,
+  ) => Promise<boolean>;
 };
 
 type PostChatBody = {
@@ -483,17 +492,33 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         });
       }
 
-      try {
-        const resumed = await deps.store.submitToolOutputCas({
+      const submitToolOutput = () =>
+        deps.store.submitToolOutputCas({
           threadId,
-          runId: body.toolOutput.runId,
-          toolCallId: body.toolOutput.toolCallId,
+          runId: body.toolOutput?.runId ?? "",
+          toolCallId: body.toolOutput?.toolCallId ?? "",
           output: sanitizedOutput,
           actorUserId: context.var.actor.id,
           workerId: deps.workerId,
-          expectedRequestId: body.toolOutput.requestId,
+          expectedRequestId: body.toolOutput?.requestId,
           expiresAt,
         });
+
+      try {
+        let resumed: Awaited<ReturnType<ChatStore["submitToolOutputCas"]>>;
+        try {
+          resumed = await submitToolOutput();
+        } catch (error) {
+          if (error instanceof RunAlreadyActiveError && deps.preemptActiveRun) {
+            const preempted = await deps
+              .preemptActiveRun(threadId, context.var.actor.id)
+              .catch(() => false);
+            if (!preempted) throw error;
+            resumed = await submitToolOutput();
+          } else {
+            throw error;
+          }
+        }
         runId = resumed.run.id;
       } catch (error) {
         if (error instanceof ToolOutputInvalidError) {
@@ -547,7 +572,8 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           : agentId;
 
       // Claim the exclusive run lock FIRST so a concurrent 409 can never delete partial
-      // assistant rows or race a finishing run.
+      // assistant rows or race a finishing run. If an autonomous goal continuation is
+      // active on this thread, preempt it cleanly so the user's message proceeds.
       let run: Awaited<ReturnType<ChatStore["startRun"]>>;
       try {
         run = await deps.store.startRun({
@@ -557,10 +583,32 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           workerId: deps.workerId,
         });
       } catch (error) {
-        if (error instanceof RunAlreadyActiveError) {
+        if (error instanceof RunAlreadyActiveError && deps.preemptActiveRun) {
+          const preempted = await deps
+            .preemptActiveRun(threadId, context.var.actor.id)
+            .catch(() => false);
+          if (preempted) {
+            try {
+              run = await deps.store.startRun({
+                threadId,
+                agentId: effectiveAgentId,
+                actorUserId: context.var.actor.id,
+                workerId: deps.workerId,
+              });
+            } catch (retryError) {
+              if (retryError instanceof RunAlreadyActiveError) {
+                return context.json({ error: retryError.message }, 409);
+              }
+              throw retryError;
+            }
+          } else {
+            return context.json({ error: error.message }, 409);
+          }
+        } else if (error instanceof RunAlreadyActiveError) {
           return context.json({ error: error.message }, 409);
+        } else {
+          throw error;
         }
-        throw error;
       }
       runId = run.id;
 

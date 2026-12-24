@@ -6,7 +6,6 @@ import {
 } from "@openbot/shared/connect-prompt";
 import { answeredBy } from "@openbot/shared/handoff-markers";
 import { readBrief, readTaskReport } from "@openbot/shared/orchestration";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import {
   answersTheModel,
   ownToolAttempt,
@@ -1560,7 +1559,8 @@ const ToolRow = memo(function ToolRow({
         only &&
         !isBrowserStep(only) &&
         // A subtask is drawn as work even alone, so a second call joining it does not change its shape.
-        only.toolCall.function.name !== SUBAGENT_TOOL ? (
+        only.toolCall.function.name !== "delegate_subagent" &&
+        only.toolCall.function.name !== "run_subagent" ? (
           <ArgumentsArrivingContext.Provider value={active}>
             <ToolCallBody
               args={only.toolCall.function.arguments}

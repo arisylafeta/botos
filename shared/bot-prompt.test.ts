@@ -7,7 +7,6 @@ import {
   DOCUMENT_GUIDANCE,
   HOW_TO_WORK_GUIDANCE,
   howToWorkGuidance,
-  ORCHESTRATION_GUIDANCE,
   PROVENANCE_GUIDANCE,
   promptSection,
   REPLY_GUIDANCE,
@@ -227,7 +226,9 @@ describe("how a Bot asks, and how an unattended run ends", () => {
 
   test("a brought Bot is told OpenBot asks only for what OpenBot gives it", () => {
     const said = flat(BROUGHT_BOT_ASKING_GUIDANCE);
-    expect(said).toContain("when you use the apps and tools supabots gives you");
+    expect(said).toContain(
+      "when you use the apps and tools supabots gives you",
+    );
     expect(said).toContain(
       "tools of your own that supabots did not give you are not covered",
     );
@@ -495,7 +496,6 @@ describe("how a Bot asks, and how an unattended run ends", () => {
         "answer_format",
         "replies",
         "documents",
-        "subagents",
         "untrusted_content",
       ]);
     }
@@ -572,7 +572,6 @@ describe("how a Bot asks, and how an unattended run ends", () => {
       BROUGHT_BOT_ASKING_GUIDANCE,
       PROVENANCE_GUIDANCE,
       COMPONENT_GUIDANCE,
-      ORCHESTRATION_GUIDANCE,
       runModeGuidance("routine"),
       runModeGuidance("check-in"),
     ])

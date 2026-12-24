@@ -70,6 +70,7 @@ import {
 } from "./auth/guards";
 import type { IdentityProviderStore } from "./auth/identity-provider-store";
 import { desktopAuthPage } from "./auth/native-browser";
+import { type BotDockRouteDeps, createBotDockRoutes } from "./bot-dock";
 import {
   type BotBrowserRouteDeps,
   createBotBrowser,
@@ -618,6 +619,10 @@ export function createApp(
       resolveAvatar?: (botId: string) => Promise<ResolvedBotAvatar | null>;
       resolveAvatarSeed?: (botId: string) => Promise<string | null>;
     };
+    /**
+     * Bot PromptDock state & standing goal controls (`/api/bots/:botId/dock`, `/api/bots/:botId/goal`).
+     */
+    botDock?: Omit<BotDockRouteDeps, "requireUser">;
     /**
      * PWA Web Push config, subscription management, and test push (`/api/push/*`).
      */
@@ -2061,6 +2066,15 @@ export function createApp(
         requireUser,
         resolveAvatar: coworker.botAvatar.resolveAvatar,
         resolveAvatarSeed: coworker.botAvatar.resolveAvatarSeed,
+      }),
+    );
+  }
+  if (coworker?.botDock) {
+    app.route(
+      "/api/bots",
+      createBotDockRoutes({
+        ...coworker.botDock,
+        requireUser,
       }),
     );
   }

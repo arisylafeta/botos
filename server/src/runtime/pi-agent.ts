@@ -51,6 +51,8 @@ import {
 export interface PiToolExecutionContext {
   toolCallId?: string;
   abortSignal?: AbortSignal;
+  /** Emits an AG-UI `EventType.CUSTOM` event on the active run stream (e.g. `subagent.*`, `todos.updated`). */
+  emitCustomEvent?: (name: string, value: unknown) => void;
 }
 
 /**
@@ -381,6 +383,7 @@ function convertAgUiMessagesToPi(
 function buildPiTools(
   serverTools: readonly PiRuntimeTool[],
   clientTools: readonly AgUiTool[],
+  emitCustomEvent?: (name: string, value: unknown) => void,
 ): { tools: AgentTool<TSchema>[]; clientToolNames: Set<string> } {
   const byName = new Map<string, AgentTool<TSchema>>();
   const clientToolNames = new Set<string>();
@@ -395,6 +398,7 @@ function buildPiTools(
         const rawResult = await tool.execute(params, {
           toolCallId,
           abortSignal: signal,
+          ...(emitCustomEvent ? { emitCustomEvent } : {}),
         });
         return toAgentToolResult(rawResult);
       },
@@ -763,9 +767,18 @@ export class PiAgUiAgent extends AbstractAgent {
             input.context,
           );
           const piMessages = convertAgUiMessagesToPi(history, resolvedModel);
+          const emitCustomEvent = (name: string, value: unknown) => {
+            if (subscriber.closed) return;
+            subscriber.next({
+              type: EventType.CUSTOM,
+              name,
+              value,
+            } as BaseEvent);
+          };
           const { tools: piTools, clientToolNames } = buildPiTools(
             serverTools,
             input.tools ?? [],
+            emitCustomEvent,
           );
 
           const lastMessage = piMessages[piMessages.length - 1];

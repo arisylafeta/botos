@@ -9,11 +9,18 @@ import {
 import {
   type Api,
   type AssistantMessage,
+  createAssistantMessageEventStream,
   type Model,
   streamSimple,
   type TextContent,
   type TSchema,
 } from "@mariozechner/pi-ai";
+import type {
+  SubagentActivityItem,
+  SubagentDockItem,
+  SubagentOutputTailItem,
+  SubagentStatus,
+} from "@openbot/shared/bot-dock";
 import { OFFER_CHECK_IN_TOOL } from "@openbot/shared/check-in-offer";
 import {
   DISCOVER_APPS_TOOL,
@@ -27,9 +34,9 @@ import {
   REACT_TOOL,
   STOP_TOOL,
 } from "@openbot/shared/orchestration";
-import { sanitizeRunError } from "@openbot/shared/run-error";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
+import { redactSecrets, sanitizeRunError } from "@openbot/shared/run-error";
 import { SEARCH_TOOLS } from "@openbot/shared/tool-search";
+import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { z } from "zod";
 import { ESCALATE_TOOL } from "../agents/escalation";
 import { HANDOFF_TOOL } from "../agents/handoff-tool";
@@ -146,7 +153,7 @@ export const SUBAGENT_DELEGATION_GUIDANCE = `You can call \`${DELEGATE_SUBAGENT_
 const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>(
   [
     DELEGATE_SUBAGENT_TOOL,
-    SUBAGENT_TOOL,
+    "run_subagent",
     DELEGATE_TOOL,
     FOLLOW_UP_TOOL,
     LINK_TOOL,
@@ -227,10 +234,14 @@ export function isReadOnlyTool(tool: PiRuntimeTool): boolean {
 
 /**
  * Determines whether a tool is allowed in `mode: "worker"`:
- * explicitly allows classified MCP app tools (`mcp__*`), read-only tools, and safe
- * non-interactive built-ins while blocking recursion, pause/approval tools, and host/computer tools.
+ * explicitly allows read-only tools, safe non-interactive built-ins, and classified
+ * MCP app tools (`mcp__*`) ONLY when `tool.reads === true` or an `onApprovalSuspended`
+ * handler is wired to withdraw orphaned approvals.
  */
-export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
+export function isAllowedWorkerTool(
+  tool: PiRuntimeTool,
+  options?: { hasApprovalSuspensionHandler?: boolean },
+): boolean {
   const normalized = tool.name.trim().toLowerCase();
   if (
     !normalized ||
@@ -244,7 +255,8 @@ export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
   }
   return (
     tool.reads === true ||
-    normalized.startsWith("mcp__") ||
+    (normalized.startsWith("mcp__") &&
+      options?.hasApprovalSuspensionHandler === true) ||
     WORKER_BUILT_IN_ALLOWLIST.has(normalized)
   );
 }
@@ -256,9 +268,12 @@ export function isAllowedWorkerTool(tool: PiRuntimeTool): boolean {
 export function filterToolsForSubagent(
   parentTools: readonly PiRuntimeTool[],
   mode: SubagentMode,
+  options?: { hasApprovalSuspensionHandler?: boolean },
 ): PiRuntimeTool[] {
   return parentTools.filter((tool) =>
-    mode === "research" ? isReadOnlyTool(tool) : isAllowedWorkerTool(tool),
+    mode === "research"
+      ? isReadOnlyTool(tool)
+      : isAllowedWorkerTool(tool, options),
   );
 }
 
@@ -556,6 +571,16 @@ export interface CreateDelegateSubagentToolOptions {
   maxIterationsWorker?: number;
   maxSummaryChars?: number;
   parentHeadroomChars?: number;
+  /** Optional live progress callback for AG-UI `subagent.*` events. */
+  onProgress?: (
+    eventName: "subagent.start" | "subagent.progress" | "subagent.complete",
+    payload: SubagentDockItem,
+  ) => void;
+  /** Optional cleanup hook called if a child tool triggers `HeadlessToolSuspension` (e.g. to withdraw orphaned approvals). */
+  onApprovalSuspended?: (
+    suspension: HeadlessToolSuspension,
+    meta?: { toolCallId: string },
+  ) => void | Promise<void>;
 }
 
 function buildSubagentSystemPrompt(
@@ -583,6 +608,10 @@ function buildSubagentSystemPrompt(
 
 function toPiAgentTools(
   runtimeTools: readonly PiRuntimeTool[],
+  onSuspension?: (
+    suspension: HeadlessToolSuspension,
+    meta: { toolCallId: string },
+  ) => void,
 ): AgentTool<TSchema>[] {
   return runtimeTools.map((tool) => ({
     name: tool.name,
@@ -594,16 +623,37 @@ function toPiAgentTools(
       params,
       signal,
     ): Promise<AgentToolResult<unknown>> => {
-      const result = await tool.execute(params, {
-        toolCallId,
-        abortSignal: signal,
-      });
-      const text =
-        typeof result === "string" ? result : JSON.stringify(result ?? null);
-      return {
-        content: [{ type: "text", text }],
-        details: result,
-      };
+      try {
+        const result = await tool.execute(params, {
+          toolCallId,
+          abortSignal: signal,
+        });
+        const text =
+          typeof result === "string" ? result : JSON.stringify(result ?? null);
+        return {
+          content: [{ type: "text", text }],
+          details: result,
+        };
+      } catch (error) {
+        // B3: Sub-agents cannot pause for human approval — abort the child immediately
+        // and notify cleanup hooks so no orphaned pending approval is left behind.
+        if (
+          error instanceof HeadlessToolSuspension ||
+          (error instanceof Error && error.name === "HeadlessToolSuspension")
+        ) {
+          onSuspension?.(error as HeadlessToolSuspension, { toolCallId });
+          return {
+            content: [
+              {
+                type: "text",
+                text: `${REFUSAL_MARKER} Tool "${tool.name}" requires human approval and cannot run inside a sub-agent. Hand this action back to the parent Bot.`,
+              },
+            ],
+            details: { error: "approval_required_in_subagent" },
+          };
+        }
+        throw error;
+      }
     },
   }));
 }
@@ -764,6 +814,81 @@ export function createDelegateSubagentTool(
       let streamingText = "";
       const toolTrace: SubagentToolTraceEntry[] = [];
       const pendingTargets = new Map<string, string | undefined>();
+      const callIndex = totalCalls;
+      const toolCallId = execution?.toolCallId?.trim() || subagentId;
+      const goalText = redactSecrets(`${role}: ${task}`).slice(0, 240);
+      const activity: SubagentActivityItem[] = [];
+      const outputTail: SubagentOutputTailItem[] = [];
+      let currentTool: string | undefined;
+      let resolvedModelLabel: string | undefined;
+      let lastProgressEmitAt = 0;
+
+      const emitSubagentEvent = (
+        eventName: "subagent.start" | "subagent.progress" | "subagent.complete",
+        status: SubagentStatus,
+        summaryText?: string,
+      ) => {
+        const ts = Date.now();
+        if (
+          eventName === "subagent.progress" &&
+          ts - lastProgressEmitAt < 250
+        ) {
+          return;
+        }
+        lastProgressEmitAt = ts;
+        const safeSummaryText = summaryText
+          ? redactSecrets(summaryText)
+          : undefined;
+        const payload: SubagentDockItem = {
+          id: subagentId,
+          toolCallId,
+          parentId: null,
+          depth: 1,
+          role,
+          mode,
+          goal: goalText,
+          taskIndex: Math.max(0, callIndex - 1),
+          taskCount: Math.max(callIndex, gate.activeCount),
+          status,
+          startedAt,
+          updatedAt: ts,
+          ...(resolvedModelLabel ? { model: resolvedModelLabel } : {}),
+          durationSeconds: Math.max(0, Math.round((ts - startedAt) / 100) / 10),
+          inputTokens,
+          outputTokens,
+          toolCount: toolTrace.length,
+          filesRead: [],
+          filesWritten: [],
+          ...(currentTool ? { currentTool } : {}),
+          activity: activity.slice(-12),
+          outputTail: outputTail.slice(-6),
+          ...(safeSummaryText ? { summary: safeSummaryText } : {}),
+        };
+        try {
+          options.onProgress?.(eventName, payload);
+          execution?.emitCustomEvent?.(eventName, payload);
+        } catch {
+          // Never fail a sub-agent run on live telemetry emission.
+        }
+      };
+
+      const pushActivity = (
+        kind: SubagentActivityItem["kind"],
+        text: string,
+        isError?: boolean,
+      ) => {
+        const clean = text.trim().slice(0, 240);
+        if (!clean) return;
+        activity.push({
+          at: Date.now(),
+          kind,
+          text: clean,
+          ...(isError ? { isError: true } : {}),
+        });
+        if (activity.length > 20) activity.shift();
+      };
+
+      emitSubagentEvent("subagent.start", "running");
 
       let piAgent: Agent | null = null;
 
@@ -819,6 +944,11 @@ export function createDelegateSubagentTool(
         );
         const kind = stopState.kind;
         if (kind === "max_iterations") {
+          const summary = redactSecrets(
+            text || "Sub-agent reached its iteration limit before finishing.",
+          );
+          // M10: Emit "interrupted" (not "completed") when stopped due to max_iterations.
+          emitSubagentEvent("subagent.complete", "interrupted", summary);
           return {
             subagentId,
             role,
@@ -827,8 +957,7 @@ export function createDelegateSubagentTool(
             exitReason: "max_iterations",
             truncated,
             untrusted: true,
-            summary:
-              text || "Sub-agent reached its iteration limit before finishing.",
+            summary,
             durationMs: Date.now() - startedAt,
             apiCalls,
             ...(inputTokens > 0 || outputTokens > 0
@@ -837,6 +966,14 @@ export function createDelegateSubagentTool(
             toolTrace,
           };
         }
+        const safeText = redactSecrets(text);
+        const dockStatus: SubagentStatus =
+          kind === "aborted" ? "interrupted" : "failed";
+        emitSubagentEvent(
+          "subagent.complete",
+          dockStatus,
+          safeText || sanitizeRunError(fallbackErr ?? "Sub-agent failed."),
+        );
         return {
           subagentId,
           role,
@@ -850,7 +987,7 @@ export function createDelegateSubagentTool(
           exitReason: kind ?? "error",
           truncated,
           untrusted: true,
-          summary: text,
+          summary: safeText,
           error:
             kind === "inactivity_timeout"
               ? "Sub-agent stopped due to inactivity or safety ceiling."
@@ -913,10 +1050,14 @@ export function createDelegateSubagentTool(
             }
           } else if (event.type === "tool_execution_start") {
             inToolCount += 1;
-            pendingTargets.set(
-              event.toolCallId,
-              extractSafeToolTarget(event.args),
+            const target = extractSafeToolTarget(event.args);
+            pendingTargets.set(event.toolCallId, target);
+            currentTool = event.toolName;
+            pushActivity(
+              "tool",
+              target ? `${event.toolName}: ${target}` : event.toolName,
             );
+            emitSubagentEvent("subagent.progress", "running");
             resetInactivityTimer();
           } else if (event.type === "tool_execution_end") {
             inToolCount = Math.max(0, inToolCount - 1);
@@ -932,6 +1073,14 @@ export function createDelegateSubagentTool(
               status: failed ? "error" : "ok",
               ...(target ? { target } : {}),
             });
+            outputTail.push({
+              tool: event.toolName,
+              preview: target || (failed ? "Tool error" : "Completed"),
+              is_error: failed,
+            });
+            if (outputTail.length > 8) outputTail.shift();
+            if (inToolCount === 0) currentTool = undefined;
+            emitSubagentEvent("subagent.progress", "running");
             resetInactivityTimer();
           }
         });
@@ -974,6 +1123,7 @@ export function createDelegateSubagentTool(
         if (stopState.kind || !resolvedAuth) {
           return buildStopResult();
         }
+        resolvedModelLabel = `${resolvedAuth.model.provider}/${resolvedAuth.model.id}`;
 
         const baseStreamFn: StreamFn =
           options.streamFn ??
@@ -989,13 +1139,53 @@ export function createDelegateSubagentTool(
             : streamSimple);
 
         // Force 5m prompt-cache TTL (`cacheRetention: "short"`) on short-lived children.
-        const shortCacheStreamFn: StreamFn = (model, streamCtx, streamOpts) =>
-          baseStreamFn(model, streamCtx, {
+        // Also short-circuit immediately if the sub-agent has already been stopped/aborted
+        // so background turns can never spin after Promise.race resolves.
+        const shortCacheStreamFn: StreamFn = (model, streamCtx, streamOpts) => {
+          if (stopState.kind || streamOpts?.signal?.aborted) {
+            const aborted = createAssistantMessageEventStream();
+            const emptyMsg: AssistantMessage = {
+              role: "assistant",
+              content: [],
+              api: model.api,
+              provider: model.provider,
+              model: model.id,
+              usage: {
+                input: 0,
+                output: 0,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 0,
+                cost: {
+                  input: 0,
+                  output: 0,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  total: 0,
+                },
+              },
+              stopReason: "aborted",
+              timestamp: Date.now(),
+            };
+            queueMicrotask(() => {
+              aborted.push({
+                type: "error",
+                reason: "aborted",
+                error: emptyMsg,
+              });
+              aborted.end(emptyMsg);
+            });
+            return aborted;
+          }
+          return baseStreamFn(model, streamCtx, {
             ...streamOpts,
             cacheRetention: "short",
           });
+        };
 
-        const scopedTools = filterToolsForSubagent(options.parentTools, mode);
+        const scopedTools = filterToolsForSubagent(options.parentTools, mode, {
+          hasApprovalSuspensionHandler: Boolean(options.onApprovalSuspended),
+        });
         const scopedToolByName = new Map(
           scopedTools.map((t) => [t.name.toLowerCase(), t]),
         );
@@ -1005,7 +1195,18 @@ export function createDelegateSubagentTool(
             systemPrompt: buildSubagentSystemPrompt(role, mode, output_schema),
             model: resolvedAuth.model,
             thinkingLevel: normalizeThinkingLevel(options.thinkingLevel),
-            tools: toPiAgentTools(scopedTools),
+            tools: toPiAgentTools(scopedTools, (suspension, meta) => {
+              try {
+                void Promise.resolve(
+                  options.onApprovalSuspended?.(suspension, meta),
+                ).catch(() => {
+                  // Best-effort cleanup; never swallow child abort.
+                });
+              } catch {
+                // Best-effort cleanup; never swallow child abort.
+              }
+              triggerStop("aborted");
+            }),
             messages: [],
           },
           sessionId: `${options.parentAgentId}:${subagentId}`,
@@ -1025,6 +1226,12 @@ export function createDelegateSubagentTool(
             return resolvedAuth.apiKey;
           },
           beforeToolCall: async (ctx) => {
+            if (stopState.kind) {
+              return {
+                block: true,
+                reason: "Sub-agent has already stopped.",
+              };
+            }
             const lower = ctx.toolCall.name.toLowerCase();
             if (
               FORBIDDEN_SUBAGENT_TOOLS.has(lower) ||
@@ -1112,6 +1319,13 @@ export function createDelegateSubagentTool(
           ];
         }
 
+        const safeFinalSummary = redactSecrets(text);
+        emitSubagentEvent(
+          "subagent.complete",
+          hitMaxIterations ? "interrupted" : "completed",
+          safeFinalSummary,
+        );
+
         return {
           subagentId,
           role,
@@ -1120,7 +1334,7 @@ export function createDelegateSubagentTool(
           exitReason: hitMaxIterations ? "max_iterations" : "completed",
           truncated,
           untrusted: true,
-          summary: text,
+          summary: safeFinalSummary,
           ...(schemaValid !== undefined ? { schemaValid } : {}),
           ...(schemaErrors ? { schemaErrors } : {}),
           durationMs: Date.now() - startedAt,

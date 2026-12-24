@@ -7,7 +7,6 @@ import {
   createAssistantMessageEventStream,
   type Model,
 } from "@mariozechner/pi-ai";
-import { SUBAGENT_TOOL } from "@openbot/shared/subagent";
 import { ownToolSubject, readToolName } from "@openbot/shared/tool-name";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
@@ -117,7 +116,7 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       makeDummyTool("host_run_command"),
       makeDummyTool("schedule_follow_up"),
       makeDummyTool(DELEGATE_SUBAGENT_TOOL),
-      makeDummyTool(SUBAGENT_TOOL),
+      makeDummyTool("run_subagent"),
       makeDummyTool("message_bot"),
       makeDummyTool("ask_person"),
       makeDummyTool("propose_action_card"),
@@ -134,10 +133,18 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
     ]);
     expect(researchNames).not.toContain("mcp__github__get_pr_unclassified");
 
-    // Worker mode: allows classified MCP app tools + safe built-ins, blocks host/computer/pause/recursive
-    const workerNames = filterToolsForSubagent(parentTools, "worker").map(
-      (t) => t.name,
-    );
+    // Worker mode without approval suspension handler: only reads===true MCP tools + safe built-ins
+    const workerWithoutHandler = filterToolsForSubagent(
+      parentTools,
+      "worker",
+    ).map((t) => t.name);
+    expect(workerWithoutHandler).toContain("mcp__notes__search_notes");
+    expect(workerWithoutHandler).not.toContain("mcp__gmail__send_email");
+
+    // Worker mode with approval suspension handler: allows classified MCP app tools + safe built-ins, blocks host/computer/pause/recursive
+    const workerNames = filterToolsForSubagent(parentTools, "worker", {
+      hasApprovalSuspensionHandler: true,
+    }).map((t) => t.name);
     expect(workerNames).toContain("mcp__gmail__send_email");
     expect(workerNames).toContain("mcp__notes__search_notes");
     expect(workerNames).not.toContain("askApproval");
@@ -147,7 +154,7 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
     expect(workerNames).not.toContain("host_run_command");
     expect(workerNames).not.toContain("schedule_follow_up");
     expect(workerNames).not.toContain(DELEGATE_SUBAGENT_TOOL);
-    expect(workerNames).not.toContain(SUBAGENT_TOOL);
+    expect(workerNames).not.toContain("run_subagent");
     expect(workerNames).not.toContain("message_bot");
     expect(workerNames).not.toContain("ask_person");
     expect(workerNames).not.toContain("propose_action_card");

@@ -33,6 +33,8 @@ export type ResolvedAgentExecution = (
   | {
       kind: "ag_ui_events";
       events: AsyncIterable<Record<string, unknown> & { type?: unknown }>;
+      /** Must only be `true` for trusted built-in `PiAgUiAgent` runs (never BYO remote agents). */
+      allowBuiltInDockEvents?: boolean;
     }
   | {
       kind: RemoteAgentKind;
@@ -84,6 +86,8 @@ export type ChatRunnerDeps = {
     parts: ChannelMessagePart[];
     assistantText: string;
     error: string | null;
+    /** True when the underlying AG-UI run ended with an interrupt / headless waiting suspension. */
+    interrupted?: boolean;
   }) => void | Promise<void>;
 };
 
@@ -307,6 +311,7 @@ async function* normalizeExecutionChunks(
   runId: string,
   messages: ChannelMessageRecord[],
   signal: AbortSignal,
+  onInterrupt?: () => void,
 ): AsyncGenerator<ChatStreamChunk> {
   if (execution.kind === "chunks") {
     for await (const chunk of execution.stream) {
@@ -315,8 +320,17 @@ async function* normalizeExecutionChunks(
     return;
   }
   if (execution.kind === "ag_ui_events") {
-    const normalizer = createAgUiEventNormalizer();
+    const normalizer = createAgUiEventNormalizer({
+      allowBuiltInDockEvents: execution.allowBuiltInDockEvents === true,
+    });
     for await (const event of execution.events) {
+      if (
+        (event.type === "CUSTOM" &&
+          event.name === "openbot.headless.waiting") ||
+        (event.type === "RUN_FINISHED" && event.outcome === "interrupt")
+      ) {
+        onInterrupt?.();
+      }
       for (const chunk of normalizer.push(event)) {
         yield chunk;
       }
@@ -378,6 +392,7 @@ export async function runChannelTurn(
   let terminalStatus: TerminalRunStatus = "completed";
   let runError: string | null = null;
   let emittedTerminalChunk = false;
+  let hadInterrupt = false;
   const fallbackModelSpec = splitModelSpec(ctx.modelOverride);
   let resolvedProvider: string | null = fallbackModelSpec.provider;
   let resolvedModel: string | null = fallbackModelSpec.model;
@@ -398,6 +413,9 @@ export async function runChannelTurn(
       input.runId,
       input.messages,
       signal,
+      () => {
+        hadInterrupt = true;
+      },
     )) {
       if (signal.aborted) {
         terminalStatus = "stopped";
@@ -544,6 +562,7 @@ export async function runChannelTurn(
         parts: accumulator.parts,
         assistantText,
         error: runError,
+        ...(hadInterrupt ? { interrupted: true } : {}),
       }),
     ).catch(() => {
       // Never let notification/observer hooks fail or delay a chat turn.

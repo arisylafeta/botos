@@ -46,6 +46,11 @@ export {
   truncateHeadTail,
   validateJsonAgainstSchema,
 } from "./subagent-tool";
+export {
+  createTodoListTool,
+  TODO_LIST_GUIDANCE,
+  TODO_LIST_TOOL,
+} from "./todo-tool";
 export type {
   PiAgUiAgentHooks,
   PiAgUiAgentOptions,

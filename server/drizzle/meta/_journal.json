@@ -687,6 +687,13 @@
       "when": 1798123700000,
       "tag": "0097_memory_scope_and_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798135600000,
+      "tag": "0098_bot_todos_and_goals",
+      "breakpoints": true
     }
   ]
 }
