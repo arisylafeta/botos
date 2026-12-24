@@ -77,7 +77,7 @@ export function SidebarShell({
   return (
     <SidebarProvider
       className={cn(
-        "h-[var(--app-vh,100dvh)] overflow-hidden max-md:fixed max-md:inset-x-0 max-md:top-[var(--app-vv-top,0px)]",
+        "h-dvh overflow-hidden max-md:fixed max-md:inset-0 max-md:h-auto max-md:min-h-0 max-md:[[data-keyboard-open]_&]:top-[var(--app-vv-top,0px)] max-md:[[data-keyboard-open]_&]:bottom-auto max-md:[[data-keyboard-open]_&]:h-[var(--app-vh,100dvh)]",
         SIDEBAR_GUTTER,
         className,
       )}

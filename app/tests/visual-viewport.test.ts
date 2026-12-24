@@ -52,18 +52,18 @@ function env(
 }
 
 describe("syncVisualViewport", () => {
-  it("always mirrors height and offsetTop while keeping keyboardOpen unset at full height", () => {
+  it("leaves --app-vh and --app-vv-top unset while keyboard is closed so fixed inset-0 fills the screen", () => {
     const e = env(fakeViewport(844, 0));
     syncVisualViewport(e);
-    expect(e.root.style.getPropertyValue("--app-vh")).toBe("844px");
-    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("0px");
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
-  it("ignores a small gap such as the URL bar settling", () => {
+  it("ignores a small gap such as the URL bar settling or iOS PWA safe-area delta", () => {
     const e = env(fakeViewport(780));
     syncVisualViewport(e);
-    expect(e.root.style.getPropertyValue("--app-vh")).toBe("780px");
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
   });
 
@@ -95,15 +95,15 @@ describe("syncVisualViewport", () => {
     stop();
   });
 
-  it("clears keyboardOpen and resets leftover document scroll when the keyboard closes", () => {
+  it("clears --app-vh, --app-vv-top, keyboardOpen and resets leftover document scroll when the keyboard closes", () => {
     const viewport = fakeViewport(500, 32);
     const e = env(viewport, 32);
     syncVisualViewport(e, 844);
     viewport.height = 844;
     viewport.offsetTop = 0;
     syncVisualViewport(e, 844);
-    expect(e.root.style.getPropertyValue("--app-vh")).toBe("844px");
-    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("0px");
+    expect(e.root.style.getPropertyValue("--app-vh")).toBe("");
+    expect(e.root.style.getPropertyValue("--app-vv-top")).toBe("");
     expect(e.root.dataset.keyboardOpen).toBeUndefined();
     expect(e.scrolls).toEqual([[0, 0]]);
   });

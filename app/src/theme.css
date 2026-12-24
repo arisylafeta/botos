@@ -112,6 +112,15 @@ body {
     "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+/* iOS standalone PWAs can short-report 100dvh on cold start; lock html/body to full 100vh edge-to-edge. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+    min-height: 100vh;
+  }
+}
+
 /*
  * THERE IS DELIBERATELY NO `button, input, textarea, select { font: inherit }` HERE.
  *
