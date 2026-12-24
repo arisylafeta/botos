@@ -1795,8 +1795,9 @@ export function Composer({
         <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
         {tooManyStagedNotice}
         <LiveDictationNotice dictation={dictation} />
-        {/* `relative` for the atmosphere's rim accent, which reaches just above the form. */}
+        {/* `relative` for the atmosphere's rim accent and curved top PromptDock sleeve. */}
         <div className="relative">
+          {dock}
           <form
             aria-busy={isBusy}
             data-slot="composer"
@@ -1810,12 +1811,11 @@ export function Composer({
                * controls row at the bottom.
                */
               COMPOSER_SURFACE,
-              "flex flex-col px-3.5 pt-3 pb-2.5",
+              "relative z-10 flex flex-col px-3.5 pt-3 pb-2.5",
               className,
             )}
             onSubmit={handleFormSubmit}
           >
-            {dock}
             <DictationSurface dictation={dictation} canSend={canSendRecording}>
               {filePicker}
               <AttachmentStrip

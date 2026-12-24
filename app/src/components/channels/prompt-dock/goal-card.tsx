@@ -50,7 +50,7 @@ export function goalStatus(
   const barrier = goal.wait_barrier;
   if (goal.status === "done") {
     return {
-      label: `Done in ${goal.turns_used} ${goal.turns_used === 1 ? "turn" : "turns"}`,
+      label: "Done",
       tone: "done",
     };
   }
@@ -63,7 +63,7 @@ export function goalStatus(
         goal.last_verdict === "blocked"
           ? "Blocked"
           : budget
-            ? "Paused · budget used"
+            ? "Budget used"
             : "Paused",
       tone: goal.last_verdict === "blocked" ? "blocked" : "paused",
     };
@@ -76,13 +76,13 @@ export function goalStatus(
     return {
       label:
         barrier.type === "until"
-          ? `Waiting · ${formatDurationSeconds(left)}`
-          : "Waiting on a process",
+          ? `Waiting ${formatDurationSeconds(left)}`
+          : "Waiting",
       tone: "waiting",
     };
   }
   return {
-    label: `Turn ${Math.min(goal.turns_used + 1, goal.max_turns)} of ${goal.max_turns}`,
+    label: `${Math.min(goal.turns_used + 1, goal.max_turns)}/${goal.max_turns}`,
     tone: "active",
   };
 }
@@ -163,14 +163,14 @@ export function GoalCard({
   return (
     <section
       aria-label="Goal"
-      className="px-3 pt-2.5 pb-1 text-[13px] leading-5"
+      className="px-3 py-1 text-[11.5px] leading-4"
       data-goal-status={goal.status}
       data-open={expanded}
     >
-      <header className="flex items-center gap-2">
+      <header className="flex items-center gap-1.5">
         <button
           aria-expanded={expanded}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
           onClick={() => setOpen(!expanded)}
           type="button"
         >
@@ -185,7 +185,7 @@ export function GoalCard({
           <span
             aria-hidden="true"
             className={cn(
-              "flex size-4 shrink-0 items-center justify-center rounded-full",
+              "flex size-3.5 shrink-0 items-center justify-center rounded-full",
               finished ? "bg-[var(--ring)] text-white" : toneText,
               live && "todo-node-active",
             )}
@@ -193,15 +193,15 @@ export function GoalCard({
             {finished ? (
               <IconCheck className="size-2.5" stroke={3.5} />
             ) : (
-              <IconTarget className="size-3.5" stroke={2} />
+              <IconTarget className="size-3" stroke={2} />
             )}
           </span>
-          <span className="shrink-0 font-semibold text-[13px] text-foreground">
+          <span className="shrink-0 font-medium text-[11.5px] text-foreground">
             Goal
           </span>
           <span
             className={cn(
-              "shrink-0 font-mono text-[11px] tabular-nums",
+              "shrink-0 font-mono text-[10.5px] tabular-nums",
               toneText,
             )}
             data-goal-state={status.tone}
@@ -210,8 +210,7 @@ export function GoalCard({
           </span>
           <span
             className={cn(
-              "min-w-0 truncate text-[12px]",
-              finished ? "text-muted-foreground" : "text-foreground",
+              "min-w-0 truncate text-[11.5px] text-muted-foreground",
             )}
             title={goal.title}
           >
@@ -225,7 +224,7 @@ export function GoalCard({
             aria-valuemax={goal.max_turns}
             aria-valuemin={0}
             aria-valuenow={goal.turns_used}
-            className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-border"
+            className="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-border"
             role="progressbar"
           >
             <span

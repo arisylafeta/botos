@@ -47,32 +47,23 @@ export function PromptDock({
 
   return (
     <div
-      className="-mx-3.5 -mt-1.5 mb-1.5 border-b border-border/50 px-2 pb-1.5"
+      className="relative z-0 -mb-6 divide-y divide-border/35 rounded-t-[26px] border border-b-0 border-border/55 bg-surface/65 px-1 pt-1 pb-7 backdrop-blur-md"
       data-prompt-dock
     >
       {hasError ? (
-        <p
-          className="px-4 pt-1.5 pb-1 text-[11px] text-destructive"
-          role="alert"
-        >
+        <p className="px-3.5 py-1 text-[11px] text-destructive" role="alert">
           {error}
         </p>
       ) : null}
       {goal && onGoalControl ? (
-        <div className="px-1">
-          <GoalCard
-            busy={busy}
-            goal={goal}
-            onControl={onGoalControl}
-            readOnly={readOnly}
-          />
-        </div>
+        <GoalCard
+          busy={busy}
+          goal={goal}
+          onControl={onGoalControl}
+          readOnly={readOnly}
+        />
       ) : null}
-      {hasTodos ? (
-        <div className="px-1 pb-1">
-          <TodoPanel items={todos} />
-        </div>
-      ) : null}
+      {hasTodos ? <TodoPanel items={todos} /> : null}
       {hasSubagents ? (
         <SubagentGroup
           botAvatarDesign={botAvatarDesign}

@@ -202,18 +202,18 @@ export function TodoPanel({ items }: TodoPanelProps) {
   };
 
   const active = items.find((item) => item.status === "in_progress");
-  const expandedPanel = openOverride ?? done < items.length;
+  const expandedPanel = openOverride ?? false;
 
   return (
     <section
-      aria-label="Tasks"
-      className="todo-panel px-3 pt-2.5 pb-1 text-[13px] leading-5"
+      aria-label="Todos"
+      className="todo-panel px-3 py-1 text-[11.5px] leading-4"
       data-open={expandedPanel}
     >
-      <header className="flex items-center gap-2">
+      <header className="flex items-center gap-1.5">
         <button
           aria-expanded={expandedPanel}
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
           onClick={() => setOpenOverride(!expandedPanel)}
           type="button"
         >
@@ -225,14 +225,14 @@ export function TodoPanel({ items }: TodoPanelProps) {
             )}
             stroke={2}
           />
-          <span className="font-semibold text-[13px] text-foreground">
-            Tasks
+          <span className="shrink-0 font-medium text-[11.5px] text-foreground">
+            Todos
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-            {done}/{items.length} done
+          <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+            {done}/{items.length}
           </span>
           {!expandedPanel && active ? (
-            <span className="min-w-0 truncate text-[12px] text-foreground">
+            <span className="min-w-0 truncate text-[11.5px] text-muted-foreground">
               {splitTodo(active.content).title}
             </span>
           ) : null}
@@ -243,7 +243,7 @@ export function TodoPanel({ items }: TodoPanelProps) {
           aria-valuemax={items.length}
           aria-valuemin={0}
           aria-valuenow={done}
-          className="flex min-w-6 flex-1 gap-0.5"
+          className="flex w-12 shrink-0 gap-0.5"
           role="progressbar"
         >
           {items.map((item) => (

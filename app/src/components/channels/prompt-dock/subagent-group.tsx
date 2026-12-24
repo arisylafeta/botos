@@ -221,9 +221,9 @@ export function SubagentGroup({
       failed > 0 ? `${failed} failed` : "",
       interrupted > 0 ? `${interrupted} interrupted` : "",
     ].filter(Boolean);
-    label = `${plural(running)} running${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`;
+    label = `${plural(running)} working${trailing.length ? ` · ${trailing.join(" · ")}` : ""}`;
   } else if (!hasProblems) {
-    label = `${plural(items.length)} finished`;
+    label = `${plural(items.length)} done`;
   } else if (completed === 0 && interrupted === 0) {
     label = `${plural(failed)} failed`;
   } else if (completed === 0 && failed === 0) {
@@ -238,8 +238,8 @@ export function SubagentGroup({
   }
 
   return (
-    <details aria-label="Subagents" className="group/agents px-3 pt-1 pb-2">
-      <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] max-md:min-h-11 [&::-webkit-details-marker]:hidden">
+    <details aria-label="Subagents" className="group/agents px-3 py-1">
+      <summary className="flex min-h-4 cursor-pointer list-none items-center gap-1.5 text-[11.5px] leading-4 max-md:min-h-11 [&::-webkit-details-marker]:hidden">
         <IconChevronRight
           aria-hidden="true"
           className="size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agents:rotate-90"

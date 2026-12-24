@@ -64,9 +64,9 @@ describe("PromptDock (denchclaw-private port)", () => {
     const calls: Array<{ action: GoalControlAction; args?: unknown }> = [];
     const goal = makeGoal();
 
-    expect(goalStatus(goal).label).toBe("Turn 3 of 15");
+    expect(goalStatus(goal).label).toBe("3/15");
     expect(goalStatus(makeGoal({ status: "done", turns_used: 4 })).label).toBe(
-      "Done in 4 turns",
+      "Done",
     );
     expect(
       goalStatus(makeGoal({ status: "paused", last_verdict: "blocked" })).label,
@@ -84,12 +84,12 @@ describe("PromptDock (denchclaw-private port)", () => {
       />,
     );
 
-    expect(view.getByText("Turn 3 of 15")).toBeTruthy();
+    expect(view.getByText("3/15")).toBeTruthy();
     expect(view.getAllByText("Ship Action Board v1").length).toBeGreaterThan(0);
 
     // M12: Disclosure button should announce full status, not bare "Goal"
     const toggle = view.getByRole("button", {
-      name: /Goal.*Turn 3 of 15.*Ship Action Board v1/i,
+      name: /Goal.*3\/15.*Ship Action Board v1/i,
     });
     fireEvent.click(toggle);
     expect(view.getByText("All tests pass and staging is green")).toBeTruthy();
@@ -145,11 +145,11 @@ describe("PromptDock (denchclaw-private port)", () => {
       />,
     );
 
-    // M12: Tasks header button exposes count to screen readers
-    expect(
-      view.getByRole("button", { name: /Tasks.*1\/4 done/i }),
-    ).toBeTruthy();
-    // Auto-expanded because done < total, and in_progress detail is auto-open
+    // M12: Todos header button exposes count to screen readers (collapsed by default, click to expand)
+    const todosToggle = view.getByRole("button", { name: /Todos.*1\/4/i });
+    expect(todosToggle).toBeTruthy();
+    fireEvent.click(todosToggle);
+    // Expanded: in_progress detail is auto-open
     expect(view.getByText("Port PromptDock components")).toBeTruthy();
     // Cyclic parents still render safely without infinite recursion
     expect(view.getAllByText("Cyclic child").length).toBeGreaterThan(0);
@@ -220,7 +220,7 @@ describe("PromptDock (denchclaw-private port)", () => {
       />,
     );
 
-    expect(view.getByText("1 subagent running · 1 done")).toBeTruthy();
+    expect(view.getByText("1 subagent working · 1 done")).toBeTruthy();
     expect(view.getByText("3 tools · 1.6k tokens")).toBeTruthy();
 
     const viewOutputBtn = view.getByRole("button", { name: "View output" });
