@@ -47,7 +47,7 @@ export function PromptDock({
 
   return (
     <div
-      className="prompt-dock-glass relative z-0 -mb-6 divide-y divide-border/35 rounded-t-[26px] px-1 pt-1 pb-7"
+      className="prompt-dock-glass relative z-0 -mb-6 divide-y divide-border/25 rounded-t-[26px] px-1.5 pt-1.5 pb-7"
       data-prompt-dock
     >
       {hasError ? (

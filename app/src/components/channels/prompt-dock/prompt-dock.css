@@ -1,21 +1,16 @@
 /* Flat, opacity-only motion ported from denchclaw-private PromptDock. */
 
-/* Same glass family as `.chat-glass` in `chat-liquid.css`, one hair recessed behind `<Composer>`. */
+/* Same glass family as `.chat-glass` in `chat-liquid.css`, lighter border and a dash more translucent. */
 .prompt-dock-glass {
-  border: 1px solid var(--glass-hairline);
+  border: 1px solid color-mix(in oklab, var(--glass-hairline) 48%, transparent);
   border-bottom: 0;
-  background: color-mix(in oklab, var(--card) 82%, var(--background) 18%);
-  backdrop-filter: blur(var(--glass-blur-frost)) saturate(170%);
-  -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(170%);
-  box-shadow: var(--glass-highlight);
+  background: color-mix(in oklab, var(--card) 58%, transparent);
+  backdrop-filter: blur(var(--glass-blur-frost)) saturate(165%);
+  -webkit-backdrop-filter: blur(var(--glass-blur-frost)) saturate(165%);
 }
 
 .dark .prompt-dock-glass {
-  background: color-mix(
-    in oklab,
-    color-mix(in oklab, var(--card), var(--foreground) 5%) 82%,
-    var(--background) 18%
-  );
+  background: color-mix(in oklab, var(--card) 52%, transparent);
 }
 
 @keyframes todo-pop {
